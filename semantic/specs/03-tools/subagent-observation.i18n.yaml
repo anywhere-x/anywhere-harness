@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for semantic/specs/03-tools/subagent-observation.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/03-tools/subagent-observation.md
+/subagent-observation:
+  en: bde2d811203cd497
+  zh: d14788b67a2bbe83
+/subagent-observation/problems-and-goals:
+  en: f9be2f9670d4226b
+  zh: a9d2ed552cd2ac9b
+/subagent-observation/overview-and-summary:
+  en: 8a3c36f256b525ea
+  zh: c60ef4a19195c4e7
+/subagent-observation/work-record-and-single-item-expansion:
+  en: 95ca57866802e2a3
+  zh: d2430bb55ba7dce7
+/subagent-observation/permission-content-and-read-boundary:
+  en: 979bfb2f02defa44
+  zh: 32af35622642e8a9
+/subagent-observation/异常和边界场景:
+  en: 79dac2fbeda1d416
+  zh: c7c29c5ea6db14f3
+/subagent-observation/system-boundary-and-reuse:
+  en: 90921881f000e169
+  zh: 028f4c7d75b939c4
+/subagent-observation/key-trade-offs:
+  en: df05b16df89da33c
+  zh: 2695a55fb231fe37
+/subagent-observation/acceptance-criteria:
+  en: 72705246d95d4111
+  zh: b3afc88c0bcdf220
+/subagent-observation/glossary:
+  en: dfd904c5039e235d
+  zh: 7a973a3d9c810dfe

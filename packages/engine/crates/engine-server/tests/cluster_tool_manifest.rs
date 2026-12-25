@@ -1,7 +1,7 @@
 #![cfg(feature = "database-contract-tests")]
 // @proves SV-15
-// @scenario tool-assembly-manifest@9b192cfb3ec7ac5d
-// @scenario long-session-reads-committed-views@3a087199dc5822f2
+// @scenario tool-assembly-manifest@3b2e6046e0f0b9e4
+// @scenario long-session-reads-committed-views@df889659c0422ed0
 
 //! SV-15 normal-path takeover on real PostgreSQL/MySQL and Redis. Node A commits
 //! `tools.resolved` and parks on a human approval, node B takes the approval over

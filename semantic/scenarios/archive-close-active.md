@@ -1,27 +1,29 @@
 ---
 id: archive-close-active
-title: 显式归档原子收尾全部执行且恢复不自动执行旧任务
+title: An explicit archive winds down all runs atomically, and restore does not run old tasks automatically
 proves: [AR-01, AR-02, AR-03, AR-08, AR-12, AR-13, AR-15, S-05, O-03, O-04, BP-05, SK-07, SK-09]
 edge: [地基：显式收尾归档遇到执行、投递、排队输入与后台进程]
 ---
 
-## 前提
+English | [中文](archive-close-active.zh.md)
 
-隔离测试会话里主代理和子代理正在执行或挂起，另有空闲但已取得执行权的代理、未读用户任务、已接受但未生效的派遣与结果，以及设备身份已变化或无法连接的后台进程登记。
+## Given
 
-## 经过
+In an isolated test session the main agent and subagents are running or suspended; there are also agents that are idle but hold the execution right, unread user tasks, accepted-but-not-yet-effective dispatches and results, and background-process registrations whose device identity has changed or that cannot be connected to.
 
-1. 先按默认检查归档，随后显式请求收尾归档；分别提供非法标志、无授权或另一个产品身份。
-2. 归档与消息准入、执行开始、迟到工具结果、投递生效竞争；在投递生效、执行收尾、登记放弃或打包中途制造失败。
-3. 让归档在外层事务中成功或回滚，观察停止提示、实时进展和后台等待者；在提交后的加速通知中制造失败。
-4. 重试归档、取消归档并重试，再进行巡检与唤醒判断；随后发送一条新用户请求。
-5. 通过真实 HTTP SDK 和 Runtime 执行同一新模式，并读取默认拒绝里的结构化阻塞对象。
+## When
 
-## 应该看到
+1. First check archiving with the default, then explicitly request wind-down archiving; provide an invalid flag, no authorisation or another product identity respectively.
+2. Make archiving race with message admission, run start, late tool results and delivery taking effect; manufacture failures at delivery taking effect, run wind-down, registration abandonment or midway through packing.
+3. Let archiving succeed or roll back in the outer transaction, observing the stop hints, live progress and background waiters; manufacture a failure in the post-commit accelerated notification.
+4. Retry archiving, cancel archiving and retry, then patrol and judge the wake; afterwards send a new user request.
+5. Run the same new pattern through the real HTTP SDK and Runtime, and read the structured blocking object in the default rejection.
 
-- 默认归档保持拒绝；显式收尾在一个事务内结束全部运行及挂起，压缩与工具调用正确闭合，全部租约释放，后台登记被放弃但 OS 进程未被强杀、未伪造完成。
-- 已接受投递按产生顺序落实为目标事实；未生效派遣创建真实空闲子代理，任务不执行，停止衍生结果也进入主代理收件箱，没有孤立的工具或子代理引用。
-- 归档成功后全部热写拒绝；任一收尾或打包失败则事实、租约、投递、登记、归档块与实时进展保持原样，外层回滚不会发送停止提示或取消等待者。
-- 成功提交后才发送停止提示、清理对应实时进展与取消等待者，归档事实可用于确认终止；通知失败不把已提交归档变成失败。
-- 全部未读消息保留身份、内容和到达顺序，明确不唤醒；取消归档后巡检不自动启动模型或工具。新用户请求仍可主动启动执行。归档和恢复重试不产生重复终止或标记，保留期仍由原请求确定。
-- 非法参数、权限与缺失会话仍真实拒绝。SDK 将显式收尾选项序列化为布尔值，并按 HTTP 拒绝回执读取会话活动状态、待答复数和排队输入数。
+## Then
+
+- The default archive keeps rejecting; the explicit wind-down ends all running and suspended runs within one transaction, compaction and tool calls close correctly, all leases are released, and background registrations are abandoned but the OS process is neither force-killed nor given a fabricated completion.
+- Accepted deliveries are materialised as target facts in production order; a dispatch not yet taken effect creates a real idle subagent, the task does not execute, and stop-derived results also enter the main agent's inbox, with no orphaned tool or subagent references.
+- After archiving succeeds, all hot writes are rejected; if any wind-down or packing step fails, the facts, leases, deliveries, registrations, archive block and live progress stay as they were, and the outer rollback sends no stop hint and cancels no waiter.
+- Only after the successful commit are stop hints sent, the corresponding live progress cleaned up and waiters cancelled; the archive facts can confirm the termination; a notification failure does not turn a committed archive into a failure.
+- All unread messages keep their identity, content and arrival order and are explicitly not woken; after cancelling archiving, patrol does not automatically start the model or tools. A new user request can still start a run on its own initiative. Archive and restore retries produce no duplicate termination or marker, and the retention is still decided by the original request.
+- Invalid arguments, permissions and missing sessions are still genuinely rejected. The SDK serialises the explicit wind-down option as a boolean, and reads session-activity status, number of pending answers and number of queued inputs from the HTTP rejection receipt.

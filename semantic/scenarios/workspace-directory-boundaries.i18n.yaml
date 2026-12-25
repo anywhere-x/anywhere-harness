@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/workspace-directory-boundaries.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/workspace-directory-boundaries.md
+/:
+  en: c7eb18095d0bc968
+  zh: 1755921f58a59c3c
+/given:
+  en: 991f16d341a6b34c
+  zh: df7160ea88edd2ae
+/when:
+  en: 35197ac37fc5c0c1
+  zh: 2ac9f9af293b855b
+/then:
+  en: c664d7b2567d67de
+  zh: cd2d35902929a903
+/glossary:
+  en: 3ad5c3a0a325fcff
+  zh: 507502f6f38800ee

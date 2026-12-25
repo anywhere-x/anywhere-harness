@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/rewind-boundary.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/rewind-boundary.md
+/boundaries-of-rewind---across-a-compaction-cut-point-rewinding-away-a-dispatch-step-a-request-to-rewind-a-subagent-rejected:
+  en: 3556d59300a9d5d7
+  zh: e0b87ec2076636f9
+/boundaries-of-rewind---across-a-compaction-cut-point-rewinding-away-a-dispatch-step-a-request-to-rewind-a-subagent-rejected/given:
+  en: be9b0753fa504547
+  zh: 084b6b49da189b0d
+/boundaries-of-rewind---across-a-compaction-cut-point-rewinding-away-a-dispatch-step-a-request-to-rewind-a-subagent-rejected/when:
+  en: a9ebc4ffb508f282
+  zh: 60b2d3ce726db16c
+/boundaries-of-rewind---across-a-compaction-cut-point-rewinding-away-a-dispatch-step-a-request-to-rewind-a-subagent-rejected/then:
+  en: 8c89f74e38b5e7d8
+  zh: bb0fb1296576f098
+/boundaries-of-rewind---across-a-compaction-cut-point-rewinding-away-a-dispatch-step-a-request-to-rewind-a-subagent-rejected/glossary:
+  en: 00238a87572c0c7d
+  zh: 6cbc565c2bda284b

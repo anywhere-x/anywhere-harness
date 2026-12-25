@@ -1,27 +1,29 @@
 ---
 id: archive-admission-races
-title: 归档前提与竞争写入由同一会话锁裁定
+title: Archive preconditions and competing writes are decided by the same session lock
 proves: [AR-01, AR-03, AR-08, AR-12, L-04]
 edge: [地基：归档前提检查时新执行、投递或后台进程正在准入, 地基：执行权已取得但执行开始尚未提交]
 ---
 
-## 前提
+English | [中文](archive-admission-races.zh.md)
 
-同一会话由两个数据库连接访问；一个请求归档，另一个正在准入执行、跨代理投递、后台进程、收件箱消息或执行权。
+## Given
 
-## 经过
+The same session is accessed through two database connections; one requests archiving, and the other is admitting a run, a cross-agent delivery, a background process, an inbox message or an execution right.
 
-1. 让准入方先持有会话写锁，在完成准入之前启动归档，再释放准入事务。
-2. 对照让归档先持锁，在检查完条件、打包前启动各类准入，再完成归档。
-3. 单独检查执行权已取得、执行开始尚未提交的窗口，并用数据库时间越过该权利的到期点。
+## When
 
-## 应该看到
+1. Let the admitting side hold the session write lock first, start archiving before the admission completes, then release the admission transaction.
+2. As a control, let archiving hold the lock first, start each kind of admission after the conditions are checked and before packing, then finish archiving.
+3. Check separately the window where the execution right has been acquired but the run start is not yet committed, and cross that right's expiry point using database time.
 
-- 新执行、投递或进程先准入，归档按其持久事实拒绝；先送达的未读消息被完整打包。
-- 归档先完成，执行、投递、进程、消息与执行权准入均被归档写禁令拒绝，没有热事实漏进已归档会话。
-- 有效执行权即使尚未产生执行开始记录，也保留原样并阻止归档；到期后不再阻止。
-- SQLite 与 PostgreSQL 遵守相同次序，取消归档仍完整恢复。
+## Then
 
-## 术语表
+- When a new run, delivery or process is admitted first, archiving is rejected on its persistent facts; unread messages that arrived first are packed completely.
+- When archiving completes first, admissions of runs, deliveries, processes, messages and execution rights are all rejected by the archive write ban, and no hot fact leaks into the archived session.
+- A valid execution right, even with no run-start row yet, is kept as it is and prevents archiving; after expiry it no longer prevents it.
+- SQLite and PostgreSQL follow the same order, and cancelling the archive still restores completely.
 
-- **准入**：一种运行事实开始持久存在，归档必须与它串行裁定先后。
+## Glossary
+
+- **Admission**: a run fact begins to exist persistently; archiving MUST serialise with it to decide which comes first.

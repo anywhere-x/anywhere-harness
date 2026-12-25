@@ -726,7 +726,7 @@ mod tests {
     }
 
     // @proves TL-29 DV-28
-    // @scenario mcp-http-fixed-pool-isolation@433841ec319e37db
+    // @scenario mcp-http-fixed-pool-isolation@69ff4218e72518c7
     #[test]
     fn a_wider_declared_scope_is_another_authorization_domain_and_the_pool_keeps_it_apart() {
         let config = run_config();

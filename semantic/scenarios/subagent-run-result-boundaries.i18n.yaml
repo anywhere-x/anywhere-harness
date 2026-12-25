@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/subagent-run-result-boundaries.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/subagent-run-result-boundaries.md
+/each-real-subagent-run-hands-back-only-this-runs-result-and-a-failure-hands-back-atomically-too:
+  en: abf89b88e6eb5f55
+  zh: 865f973f837afcda
+/each-real-subagent-run-hands-back-only-this-runs-result-and-a-failure-hands-back-atomically-too/given:
+  en: 676a0a14af822f06
+  zh: 374426f62f5d7f31
+/each-real-subagent-run-hands-back-only-this-runs-result-and-a-failure-hands-back-atomically-too/when:
+  en: fc43ea3af03ab235
+  zh: f87bcb643ee2b6a4
+/each-real-subagent-run-hands-back-only-this-runs-result-and-a-failure-hands-back-atomically-too/then:
+  en: 2424d1da27dd6f62
+  zh: 15e0f546f5687638
+/each-real-subagent-run-hands-back-only-this-runs-result-and-a-failure-hands-back-atomically-too/glossary:
+  en: cb1996d164dd1231
+  zh: ddfb89c6d6772f73

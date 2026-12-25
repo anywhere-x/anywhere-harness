@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for semantic/scenarios/runtime-deployment-isomorphism.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/runtime-deployment-isomorphism.md
+/swapping-the-infrastructure-keeps-the-execution-rules-and-the-takeover-flow-shared:
+  en: 6cdb4835d759c191
+  zh: fa827369c6b06160
+/swapping-the-infrastructure-keeps-the-execution-rules-and-the-takeover-flow-shared/given:
+  en: 0fb396d1ef94db99
+  zh: ca2a82cb43edd615
+/swapping-the-infrastructure-keeps-the-execution-rules-and-the-takeover-flow-shared/when:
+  en: 9ea9fa220ea65a04
+  zh: 7a8af6d857dd2bea
+/swapping-the-infrastructure-keeps-the-execution-rules-and-the-takeover-flow-shared/then:
+  en: 97c1d9242b21987d
+  zh: dae172129cfd6270
+/swapping-the-infrastructure-keeps-the-execution-rules-and-the-takeover-flow-shared/independent-fault-acceptance:
+  en: ce844bc10edacf97
+  zh: e958ac82f1d80eec
+/swapping-the-infrastructure-keeps-the-execution-rules-and-the-takeover-flow-shared/glossary:
+  en: 4de74b3b6f312b4d
+  zh: 0c14d35950cd49ee

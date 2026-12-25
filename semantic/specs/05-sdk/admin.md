@@ -1,24 +1,26 @@
 ---
-title: 引擎管理后台
+title: Engine admin console
 artifact: design
 carrier: markdown
 ---
 
-# 引擎管理后台
+# Engine admin console
 
-云端通过独立管理员会话管理产品。本地宿主明确开放产品注册时不提供管理入口。私钥只在当前成功响应交付，丢失不能重新下载；回执和审计均不保存秘密。机器单源为 [admin.schema.json](contracts/admin.schema.json)。
+English | [中文](admin.zh.md)
 
-## 约束
+The cloud manages products through a standalone admin session. The local host provides no admin entry when product registration is explicitly opened. The private key is delivered only in the current successful response; once lost it cannot be downloaded again; neither receipts nor audit store secrets. The single machine source is [admin.schema.json](contracts/admin.schema.json).
 
-- **AM-01** 云端启动自动创建唯一管理员，用户名固定 admin。初始口令由运维通过 auth.admin.initial_password: ${ANYWHERE_ADMIN_INITIAL_PASSWORD} 提供，不设公开默认值，不打印或入库明文。初始口令只建立受限设密会话；password_state=initial 时除 me/logout/set-password 外拒绝所有管理动作。正式密码使用至少 16-byte 随机 salt 的 scrypt verifier，参数由机器 policy 声明；set-password 成功令 password_state=formal、递增 auth_version 并撤销全部旧管理员会话，初始口令不能再登录。配置变更不得覆盖已有正式密码。运维必须停全部实例后离线明确清空现有账号 password_hash 为 SQL NULL 或空字符串；只有这两种明确空值表示重置，启动仍要求初始口令、保留账号 ID、递增 auth_version 并撤销旧会话。缺配置、数据库错误或损坏不作为重置指令。产品 JWT、设备凭证和 socket 不能替代管理员身份。不提供 CLI init/recover 或匿名 HTTP 初始化路径。
-- **AM-02** 管理会话使用独立 256-bit 随机 opaque cookie；Store 只存 cookie/CSRF 摘要及期限。生产 HTTPS，cookie 名为 __Host-anywhere_admin，使用 __Host-、Secure、HttpOnly、SameSite=Strict、Path=/，无 Domain。所有 POST 必须精确匹配 Origin、JSON content type 和会话 CSRF；预登录和登录后更换会话材料。空闲、绝对期限、密码复验、共享限速参数由机器 policy 单源声明，活动不延长绝对期限。显式 loopback HTTP 例外要求配置和真实 peer 均 loopback，使用独立 cookie 名 anywhere_admin_dev。代理 TLS 头只接受显式可信 peer CIDR，重复安全头与超限管理 body 拒绝。显式声明 auth.admin.allow_insecure_http=true 时，管理员入口接受任意声明 HTTP origin 与非回环真实 peer（受控降级，用于可信内网测试部署）：cookie 名保持 anywhere_admin_dev 且不带 Secure，Origin/CSRF/限速与安全头校验不变；缺省 false 时维持「HTTPS 或仅回环 HTTP」闸门，声明 allow_insecure_http 不改变产品接口与设备面的任何要求。
-- **AM-03** 创建、启停、恢复和普通产品轮换使用稳定 request_id 和非秘密规范化指纹。同 actor/request 相同意图仅执行一次，异内容冲突；产品 ID 由引擎生成并通过持久回执关联请求。首次成功响应才交付新私钥，任何重试/查询只返回非秘密回执，不保存私钥缓存或可恢复副本。页面只在内存展示，离页/退出清除，不写 localStorage、会话存储或日志。本地匿名同 ID 注册的再次轮换由 CF-16 单独定义。
-- **AM-04** 管理 mutation 在共享数据库事务中读取状态，以 expected_product_revision 和当前 expected auth/key 原子 CAS，遵守 DI-04 的状态/轮换/安全恢复边界。同一 revision 并发变更仅一个胜者；禁用不撤销已接受、排队和内部派生工作，安全恢复仍撤销旧 auth，普通轮换不改变 auth。恢复不隐式启用 disabled 产品；不得改写历史来源或宣称停用已经 kill 全部设备进程。
-- **AM-05** 产品 mutation、非秘密回执和成功/业务拒绝审计同事务提交；回执/审计失败必须回滚产品变更。审计使用封闭非秘密字段：事件、actor、动作、目标、请求、expected/actual auth/key、数据库时间和结果码。不得包含密码、cookie/JWT/设备 token、私钥、完整命令/env/config 或原 body。审计失败和业务冲突分别分类，安全日志只输出固定分类；列表、详情和审计分页脱敏。
+## Constraints
 
-## 配置与启动
+- **AM-01** Cloud startup automatically creates the unique admin, with the fixed username admin. The initial password is supplied by operations through auth.admin.initial_password: ${ANYWHERE_ADMIN_INITIAL_PASSWORD}; no public default is set, and it is neither printed nor stored in plaintext. The initial password only establishes a restricted password-setup session; when password_state=initial, every admin action other than me/logout/set-password is rejected. The formal password uses a scrypt verifier with at least 16-byte random salt, its parameters declared by the machine policy; a successful set-password sets password_state=formal, increments auth_version and revokes all old admin sessions, and the initial password can no longer log in. A configuration change MUST NOT overwrite an existing formal password. To reset, operations MUST stop all instances and then, offline and explicitly, clear the existing account's password_hash to SQL NULL or the empty string; only these two explicit empty values mean reset, and startup then still requires the initial password, keeps the account ID, increments auth_version and revokes old sessions. A missing configuration, a database error or corruption is not a reset instruction. A product JWT, device credentials and a socket cannot substitute for admin identity. No CLI init/recover or anonymous HTTP initialisation path is provided.
+- **AM-02** The admin session uses an independent 256-bit random opaque cookie; the Store stores only the cookie / CSRF digests and their expiry. In production HTTPS, the cookie name is __Host-anywhere_admin, using __Host-, Secure, HttpOnly, SameSite=Strict, Path=/, with no Domain. All POSTs MUST exactly match Origin, JSON content type and the session CSRF; the session material is changed before login and again after login. Idle, absolute expiry, password re-verification and shared rate-limit parameters are declared by the single machine policy source, and activity does not extend the absolute expiry. The explicit loopback HTTP exception requires both the configuration and the real peer to be loopback, and uses the separate cookie name anywhere_admin_dev. Proxied TLS headers are accepted only from explicitly trusted peer CIDRs; duplicate security headers and over-limit admin bodies are rejected. When auth.admin.allow_insecure_http=true is explicitly declared, the admin entry accepts any declared HTTP origin and non-loopback real peers (a controlled downgrade, for trusted intranet test deployments): the cookie name stays anywhere_admin_dev without Secure, and Origin / CSRF / rate-limit and security-header validation are unchanged; when it defaults to false, the "HTTPS or loopback HTTP only" gate is kept, and declaring allow_insecure_http changes no requirement of the product interface or the device surface.
+- **AM-03** Create, enable / disable, recover and ordinary product rotation use a stable request_id and a non-secret normalised fingerprint. The same intent under the same actor/request is executed only once; different content conflicts; the product ID is generated by the engine and linked to the request through a persistent receipt. Only the first successful response delivers the new private key; any retry or query returns only a non-secret receipt, and no private-key cache or recoverable copy is stored. The page displays it only in memory, clears it on leaving the page or logging out, and writes it to neither localStorage, session storage nor logs. A further rotation of a local, anonymously registered ID of the same kind is defined separately by CF-16.
+- **AM-04** An admin mutation reads state in the shared database transaction and atomically CASes with expected_product_revision and the current expected auth/key, obeying the status / rotation / safe-recovery boundaries of DI-04. Of concurrent changes at the same revision only one wins; disabling does not revoke accepted, queued and internally derived work, safe recovery still revokes the old auth, and ordinary rotation does not change auth. Recovery does not implicitly enable a disabled product; it MUST NOT rewrite historical provenance or claim that disabling has already killed all device processes.
+- **AM-05** A product mutation, its non-secret receipt and the success / business-rejection audit commit in the same transaction; a receipt / audit failure MUST roll back the product change. The audit uses a closed set of non-secret fields: event, actor, action, target, request, expected/actual auth/key, database time and result code. It MUST NOT contain passwords, cookie / JWT / device tokens, private keys, complete commands / env / config or the original body. Audit failure and business conflict are classified separately, and the security log outputs only fixed classifications; list, detail and audit pagination are redacted.
 
-唯一开关 `auth.allow_product_registration` 默认 false。false 关闭 POST /v1/products、开放独立认证管理员入口；管理员 origin 必须明确声明，未有正式密码时必须有初始口令。true 只允许回环监听，产品注册无需口令或 HTTPS，管理员入口关闭；非空管理员配置与该形态冲突时启动明确拒绝。不再接受 bootstrap_token 或 admin.enabled，不根据字段缺失猜部署形态。
+## Configuration and startup
+
+The only switch `auth.allow_product_registration` defaults to false. false closes POST /v1/products and opens the standalone authenticated admin entry; the admin origin MUST be explicitly declared, and when there is no formal password an initial password MUST be present. true allows loopback listening only, product registration needs neither a password nor HTTPS, and the admin entry is closed; when a non-empty admin configuration conflicts with this shape, startup explicitly rejects. bootstrap_token or admin.enabled are no longer accepted, and the deployment shape is not guessed from missing fields.
 
 ```yaml
 auth:
@@ -28,27 +30,29 @@ auth:
     initial_password: ${ANYWHERE_ADMIN_INITIAL_PASSWORD}
 ```
 
-`origin` 不含 path/query/fragment/userinfo；另有 allow_insecure_loopback（默认 false）、allow_insecure_http（默认 false）与 trusted_proxy_cidrs（默认空）。普通产品接口监听和管理员 TLS gate 分别校验；仅声明 HTTPS origin 不会把明文 admin 请求变成安全请求。allow_insecure_http 是显式声明的受控降级：声明后 HTTP origin 不要求回环、真实 peer 可为任意地址，cookie 使用 anywhere_admin_dev 名且不带 Secure；Origin/CSRF/限速与安全头校验全部保留。它只适用于可信内网测试部署，与 allow_insecure_loopback 互不替代；两者都缺省时保持「HTTPS 或仅回环 HTTP」的既有闸门。
+`origin` carries no path / query / fragment / userinfo; there are also allow_insecure_loopback (default false), allow_insecure_http (default false) and trusted_proxy_cidrs (default empty). The ordinary product interface listener and the admin TLS gate are validated separately; declaring an HTTPS origin alone does not turn a plaintext admin request into a secure one. allow_insecure_http is an explicitly declared controlled downgrade: once declared, an HTTP origin does not require loopback, the real peer may be any address, and the cookie uses the anywhere_admin_dev name without Secure; Origin / CSRF / rate-limit and security-header validation are all kept. It applies only to trusted intranet test deployments and is no substitute for allow_insecure_loopback; when both are left at their defaults, the existing "HTTPS or loopback HTTP only" gate is kept.
 
-管理员配置在装配 Store 前校验。声明 `auth.admin` 后，SQLite、PostgreSQL 和 MySQL 共用启动入口，在监听和恢复工作前读取或初始化管理员。云端实例从同一 PostgreSQL schema 或 MySQL 数据库读取唯一账号，并通过共享事务串行提交账号变更。已有正式密码直接使用数据库 verifier，不用 env 初始值覆盖。pending 初始阶段若运维改初始值会重新生成 verifier 并撤销旧受限会话；多实例应提供一致初始值。登录验证成功后必须按验证时的 `auth_version` 创建会话，设密必须按会话授权时的版本提交，两者均拒绝已失效的旧版本。
+The admin configuration is validated before the Store is assembled. Once `auth.admin` is declared, SQLite, PostgreSQL and MySQL share one startup entry, and read or initialise the admin before listening and before recovery work. A cloud instance reads the unique account from the same PostgreSQL schema or MySQL database, and commits account changes serially through a shared transaction. An existing formal password uses the database verifier directly and is not overwritten by the env initial value. In the pending initial phase, if operations change the initial value, the verifier is regenerated and old restricted sessions revoked; multiple instances should be given a consistent initial value. After login verification succeeds, the session MUST be created at the `auth_version` at verification time, and setting a password MUST commit at the version authorised by the session; both reject an already-invalidated old version.
 
-## 设置、改密与离线重置
+## Setup, password change and offline reset
 
-GET /admin/v1/csrf 只创建预登录 CSRF。页面重新打开时，通过 GET /admin/v1/session-csrf 凭有效管理员 Cookie 恢复当前会话的 CSRF 令牌，要求匹配的 Origin、浏览器的同源请求标记，或不可通过普通跨站导航发送的专用请求头。明确声明外部来源的请求一律拒绝。恢复不会更换 Cookie 或延长绝对期限。会话 CSRF 由 Cookie 做密钥并按固定用途做 HMAC，Store 仍只保存摘要。恢复旧会话时，在校验有效期的同一事务中将其旧摘要替换为可恢复令牌的摘要，多标签页恢复得到同一令牌。无有效会话返回 401。POST login 返回 password_setup_required；初始登录页面只显示正式密码设置表单。set-password 只接受 new_password，须与初始口令不同；成功后清 cookie，要求正式密码重新登录。初始会话不能访问产品列表、创建、审计、请求查询、reauthenticate 或正常改密。
+GET /admin/v1/csrf creates only a pre-login CSRF. When the page is reopened, GET /admin/v1/session-csrf recovers the current session's CSRF token with a valid admin Cookie, requiring a matching Origin, the browser's same-origin request marker, or a dedicated request header that ordinary cross-site navigation cannot send. A request that explicitly declares an external origin is always rejected. Recovery neither changes the Cookie nor extends the absolute expiry. The session CSRF uses the Cookie as key and HMACs it for a fixed purpose; the Store still stores only the digest. When an old session is recovered, its old digest is replaced by the recoverable token's digest in the same transaction that validates the expiry, so recovery from multiple tabs obtains the same token. With no valid session, 401 is returned. POST login returns password_setup_required; the initial login page shows only the formal-password setup form. set-password accepts only new_password, which MUST differ from the initial password; on success it clears the cookie and requires re-login with the formal password. The initial session cannot reach the product list, create, audit, request query, reauthenticate or normal password change.
 
-已有正式会话通过 change-password 提交当前正式密码和新密码；成功撤销所有旧会话。遗忘正式密码时，运维停止所有实例，备份确认目标库；仅离线将唯一账号 password_hash 置为 SQL NULL 或空字符串；其余字段和账号不删除。再次启动先用配置初始口令进入受限设密，再设置新正式密码。运行时不提供清 hash 接口，不自动 ALTER 或迁移旧表。本阶段不执行现用库操作，升级方案单独记录。
+An existing formal session submits the current formal password and a new password through change-password; on success all old sessions are revoked. When the formal password is forgotten, operations stop all instances and back up and confirm the target database; only offline, the unique account's password_hash is set to SQL NULL or the empty string; no other field and no account is deleted. On the next startup, the restricted password setup is first entered with the configured initial password, and a new formal password is then set. No hash-clearing interface is provided at runtime, and old tables are not automatically ALTERed or migrated. No operation on a live database is performed at this stage; the upgrade plan is recorded separately.
 
-## HTTP 与页面
+## HTTP and pages
 
-`AdminService(store, settings).handle(AdminRequest(...))` 返回 AdminResponse。main 只适配可信 transport metadata，body 上限 32768 bytes，拒绝重复安全头。路由和输入/输出 schema 由机器 x-routes/x-operation-schemas 声明；新增 set-password 和 ADMIN_PASSWORD_SETUP_REQUIRED(403)、ADMIN_PASSWORD_ALREADY_SET(409)。所有响应含 no-store、nosniff、no-referrer 与 CSP。
+`AdminService(store, settings).handle(AdminRequest(...))` returns AdminResponse. main only adapts trusted transport metadata, with a body limit of 32768 bytes, and rejects duplicate security headers. Routes and input / output schemas are declared by the machine x-routes/x-operation-schemas; set-password and ADMIN_PASSWORD_SETUP_REQUIRED(403), ADMIN_PASSWORD_ALREADY_SET(409) are added. All responses carry no-store, nosniff, no-referrer and CSP.
 
-后台产品创建仅需 request_id/name，ID 与 key 都由引擎生成。状态/恢复和普通轮换必须带 expected_product_revision/auth/key，回执返回 product_revision。普通轮换使用真实当前产品 principal，只能轮换自身。管理回执键为 actor_id/request_id，不含部署身份。
+Background product creation needs only request_id/name; both the ID and the key are generated by the engine. Status / recovery and ordinary rotation MUST carry expected_product_revision/auth/key, and the receipt returns product_revision. Ordinary rotation uses the real current product principal and can rotate only itself. The admin receipt key is actor_id/request_id and carries no deployment identity.
 
-静态白名单只包含 `/admin`、`/admin/` 与两项静态资源。控制台由 Vue 3 和 Element Plus 预编译为 HTML、JavaScript 和 CSS，由引擎同源交付。页面按总览、产品管理、审计日志与账户设置组织，动态名称按纯文本展示。
+The static allowlist contains only `/admin`, `/admin/` and the two static assets. The console is precompiled by Vue 3 and Element Plus into HTML, JavaScript and CSS, and delivered same-origin by the engine. Pages are organised as overview, product management, audit log and account settings, and dynamic names are displayed as plain text.
 
-页面内部生成请求编号。响应不明确时，页面用原编号自动查询回执。需要重试时继续同一次操作，已完成的操作只返回回执。页面可在当前标签页保留待确认操作的非秘密参数，以便刷新后继续核对。管理员 Cookie 由浏览器按 AM-02 管理。页面脚本仅在内存中使用输入的密码、CSRF 令牌和首发私钥，离页或退出时清除私钥。私钥遗失时，从产品管理为该产品恢复新私钥。
+The request id is generated inside the page. When a response is ambiguous, the page automatically queries the receipt with the original id. When a retry is needed, the same operation continues, and an already-completed operation returns only the receipt. The page may keep the non-secret parameters of a to-be-confirmed operation in the current tab so that verification can continue after a refresh. The admin Cookie is managed by the browser per AM-02. The page script uses the entered password, CSRF token and first-delivery private key in memory only, and clears the private key on leaving the page or logging out. When the private key is lost, a new private key is recovered for the product from product management.
 
 ## 异常和边界场景
+
+> 本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。表上方的章节与下方各节的正文是英文权威。
 
 | 场景 | 应看到 |
 |---|---|
@@ -62,9 +66,9 @@ GET /admin/v1/csrf 只创建预登录 CSRF。页面重新打开时，通过 GET 
 | 并发 mutation、丢响应、审计失败 | CAS 单赢家、重试无秘密、失败整体回滚。 |
 | 静态路径伪造或页面展示恶意名称 | 仅白名单资产，名称按文本显示，秘密不写缓存。 |
 
-## 术语表
+## Glossary
 
-- 受限设密会话：已经验证初始口令但尚无管理权限的会话。
-- 正式密码：管理员通过受限设置或正常改密写入的当前认证 verifier。
-- 管理回执：稳定 mutation 的非秘密结果，不能恢复私钥。
-- 产品记录 revision：产品状态/密钥记录的并发 CAS 水位，不进入执行来源。
+- Restricted password-setup session: a session that has verified the initial password but does not yet have admin rights.
+- Formal password: the current authentication verifier an admin writes through the restricted setup or a normal password change.
+- Admin receipt: the non-secret result of a stable mutation; it cannot recover the private key.
+- Product record revision: the concurrent CAS watermark of the product status / key record; it does not enter the execution provenance.

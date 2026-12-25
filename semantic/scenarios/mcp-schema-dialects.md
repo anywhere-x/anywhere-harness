@@ -1,29 +1,31 @@
 ---
 id: mcp-schema-dialects
-title: MCP工具模式按声明方言校验，未知方言拒绝准备
+title: An MCP tool schema is validated by its declared dialect, and an unknown dialect is refused at preparation
 proves: [TL-31, TL-07]
 edge: [工具与权限：MCP 工具模式声明 Draft 07 方言, 工具与权限：MCP 工具模式声明其他方言或 `$schema` 非法, 工具与权限：模式内嵌套 `$schema` 与根部声明不一致]
 ---
 
-# MCP工具模式按声明方言校验，未知方言拒绝准备
+# An MCP tool schema is validated by its declared dialect, and an unknown dialect is refused at preparation
 
-## 前提
+English | [中文](mcp-schema-dialects.zh.md)
 
-MCP 生态里两种 JSON Schema 方言都有真实产出：有的服务器省略 `$schema` 或声明 Draft 2020-12，有的（如 TypeScript SDK 默认产出）声明 Draft 07。两种方言对数组元素、引用兄弟关键字和引用容器的语义不同，引擎必须按声明执行，不能猜。
+## Given
 
-## 经过
+Both JSON Schema dialects have real output in the MCP ecosystem: some servers omit `$schema` or declare Draft 2020-12, and some (such as the TypeScript SDK's default output) declare Draft 07. The two dialects differ in semantics for array elements, reference sibling keywords and reference containers; the engine MUST execute by the declaration and must not guess.
 
-1. 服务器公布的工具模式声明 Draft 07：数组 `items` 写成逐位置的模式数组并用 `additionalItems` 约束其余元素，`$ref` 带兄弟关键字，本地引用放在 `definitions` 容器。模型先交出违反逐位置约束的参数，再交出合法参数。
-2. 另一台服务器公布的模式省略 `$schema`，使用 `prefixItems` 与 `$defs`，模型交出合法参数。
-3. 服务器公布的模式声明引擎不支持的方言（如 Draft 2019-09），或 `$schema` 不是字符串，或嵌套子模式的 `$schema` 与根部不一致。
+## When
 
-## 应该看到
+1. A tool schema published by the server declares Draft 07: array `items` is written as a positional array of schemas and `additionalItems` constrains the remaining elements, `$ref` carries sibling keywords, and local references are placed in the `definitions` container. The model first hands over arguments that violate the positional constraint, then hands over legal arguments.
+2. A schema published by another server omits `$schema` and uses `prefixItems` and `$defs`; the model hands over legal arguments.
+3. A schema published by the server declares a dialect the engine does not support (such as Draft 2019-09), or `$schema` is not a string, or a nested sub-schema's `$schema` is inconsistent with the root.
 
-- Draft 07 模式按它自己的语义校验：逐位置约束和 `additionalItems` 生效，`$ref` 的兄弟关键字不参与校验，`definitions` 里的引用可解析；违规参数在派发前以 `invalid_params` 结束并带参数路径与关键字，服务器只收到合法那次调用，参数原值送达（TL-31）。
-- 省略 `$schema` 的模式仍按 Draft 2020-12 校验，`prefixItems` 与 `$defs` 照常工作（TL-31）。
-- 不支持的方言、非法 `$schema` 或嵌套声明不一致的工具在读取清单时按 `mcp_invalid_response` 拒绝准备，该工具不进清单，不按缺省方言猜测执行（TL-31、TL-07）。
+## Then
 
-## 术语表
+- The Draft 07 schema is validated by its own semantics: the positional constraint and `additionalItems` take effect, `$ref`'s sibling keywords take no part in validation, and the references in `definitions` resolve; the violating arguments end as `invalid_params` before dispatch carrying the argument path and keyword, the server receives only the legal call, and the arguments are delivered with the original values (TL-31).
+- A schema omitting `$schema` is still validated as Draft 2020-12, and `prefixItems` and `$defs` work as usual (TL-31).
+- A tool with an unsupported dialect, an illegal `$schema` or an inconsistent nested declaration is refused at preparation as `mcp_invalid_response` when the manifest is read; that tool does not enter the manifest, and is not executed by guessing the default dialect (TL-31, TL-07).
 
-- **方言**：JSON Schema 标准的一个版本，由模式根部 `$schema` 的 URI 声明；不同版本对同一关键字可能有不同语义。
-- **逐位置校验**：Draft 07 中数组 `items` 写成模式数组时，第 n 个元素按第 n 个模式校验，其余元素按 `additionalItems` 校验。
+## Glossary
+
+- **Dialect** means one version of the JSON Schema standard, declared by the URI of the schema root's `$schema`; different versions may give the same keyword different semantics.
+- **Positional validation** means that in Draft 07, when array `items` is written as an array of schemas, the nth element is validated by the nth schema and the remaining elements by `additionalItems`.

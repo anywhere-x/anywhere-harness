@@ -110,7 +110,7 @@ test("submission sends the validated snapshot and correlates its original reques
   assert.deepEqual(transmitted, expected);
 });
 
-// @scenario session-resource-locators@9db37d6ac9109ddb
+// @scenario session-resource-locators@70d0e9549984ffc1
 test("session resource locations use kind-specific URI fields", async () => {
   const { client, requests } = fixture();
   const request = {

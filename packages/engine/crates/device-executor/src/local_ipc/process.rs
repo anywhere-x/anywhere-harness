@@ -921,8 +921,8 @@ mod tests {
     use crate::local_ipc::exit_fact::of_status;
     use std::{fs, os::unix::process::ExitStatusExt, process::ExitStatus};
 
-    // @scenario process-log-rewrite-io-error@741291162ed4b395
-    // @scenario process-log-archive@2de0fbd22a10729b
+    // @scenario process-log-rewrite-io-error@34fac76a28fd3b58
+    // @scenario process-log-archive@f5e88d2a7b5e12d1
     #[test]
     fn a_failed_log_rewrite_preserves_output_and_exit_facts() {
         const CAP: usize = 2 * 1024 * 1024;

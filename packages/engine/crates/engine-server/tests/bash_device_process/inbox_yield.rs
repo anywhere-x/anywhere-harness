@@ -3,7 +3,7 @@
 //! Every run uses the real processes and fixture files. Timed delivery tests
 //! wait only to create the two intended arrival times. The journal, mailbox
 //! and files establish when the other prerequisites are met:
-// @scenario bash-inbox-yield@f15ce22422724ea0
+// @scenario bash-inbox-yield@ac8a906ce9aac679
 //!
 //! * the command announces that it started by writing its PID and a marker line;
 //! * the synthetic message is sent only once that marker exists, and it counts as

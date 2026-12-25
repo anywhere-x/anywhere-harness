@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for semantic/specs/03-tools/fixed-device-http-mcp.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/03-tools/fixed-device-http-mcp.md
+/fixed-device-http-mcp:
+  en: 7661a635f4ab92b2
+  zh: c0be6cb5874cd21e
+/fixed-device-http-mcp/execution-location-and-protocol-lifecycle:
+  en: 7a34bc21367db1c5
+  zh: 7f17eb6ac51ebf53
+/fixed-device-http-mcp/model-declaration-of-mcp-tools:
+  en: 66f6e62efe67cae3
+  zh: 463ce894bad77b49
+/fixed-device-http-mcp/device-side-connection-pool:
+  en: 283b1b288d1977e3
+  zh: 432b691bf8338b73
+/fixed-device-http-mcp/failure-and-approval-resumption:
+  en: 5f4122b667508496
+  zh: c5b3de5484226140
+/fixed-device-http-mcp/异常和边界场景:
+  en: 41d8efe31d43c7a4
+  zh: b4e321e49f64d999
+/fixed-device-http-mcp/key-trade-offs:
+  en: 4cc485e0c3b90b47
+  zh: 6d19a806caae2f3e
+/fixed-device-http-mcp/glossary/terms-coined-here:
+  en: 2af0d5fd455aefff
+  zh: 4bb513f9a774736c
+/fixed-device-http-mcp/glossary/industry-terms:
+  en: 024bbbdbfd1969c8
+  zh: 799942e068a06ef4

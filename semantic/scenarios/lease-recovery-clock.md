@@ -1,27 +1,29 @@
 ---
 id: lease-recovery-clock
-title: 时钟偏差与总线重连后执行权及时停手
+title: The execution right stops in time after clock skew and a bus reconnect
 proves: [L-03, L-09, L-10, N-04]
 ---
 
-## 前提
+English | [中文](lease-recovery-clock.zh.md)
 
-一个节点持有代理执行权。节点墙钟与数据库不一致；消息总线可能断连，停止提示可能丢失。
+## Given
 
-## 经过
+One node holds an agent's execution right. The node's wall clock disagrees with the database; the message bus may disconnect, and a stop hint may be lost.
 
-1. 首次续约前数据库暂时不可用，本地经过的时长进入提前放弃余量。
-2. 另一次续约数据库一直没有回答。
-3. 另一个节点收回执行权，旧节点随后恢复总线订阅。
+## When
 
-## 应该看到
+1. Before the first renewal the database is temporarily unavailable, and the time elapsed locally enters the early-abandon margin.
+2. Another renewal gets no answer from the database at all.
+3. Another node reclaims the execution right, and the old node then restores its bus subscription.
 
-- 数据库声明的剩余时长与本地经过的时长决定保守停手期限，节点墙钟不延长执行权。
-- 数据库等待不阻塞执行事件循环，到达安全余量即取消执行。
-- 恢复订阅后立即查询租约，旧凭证即使尚未到下一次续约也停止执行。
-- 失权节点不删除新持有者租约，不追加收尾流水。
+## Then
 
-## 术语表
+- The remaining duration declared by the database and the time elapsed locally decide the conservative stop deadline; the node's wall clock extends no execution right.
+- Waiting for the database does not block the execution event loop; on reaching the safety margin, execution is cancelled.
+- After the subscription is restored the lease is queried at once, and the old credential stops execution even before the next renewal is due.
+- A node that lost the right deletes no new holder's lease and appends no wind-down journal rows.
 
-- **单调计时**：只记录经过的时长，不受墙钟校时影响。
-- **执行权**：持有有效租约才能提交代理执行内的事实。
+## Glossary
+
+- **Monotonic time**: records elapsed duration only, unaffected by wall-clock adjustment.
+- **Execution right**: only by holding a valid lease can one commit an agent's facts inside a run.

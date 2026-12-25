@@ -1,31 +1,33 @@
 ---
 id: mysql-cluster-admission
-title: MySQL 集群双进程同库准入、会话幂等与独立退出
+title: MySQL cluster admission of two processes on one database, session idempotency and independent exit
 proves: [CF-13, N-08, N-12, RQ-02, SK-01, SK-13]
 edge: [运行设施：同一 MySQL 数据库启动多个真实 cluster 副本, 运行设施：真实进程以服务器数据库声明 single]
 ---
 
-## 前提
+English | [中文](mysql-cluster-admission.zh.md)
 
-隔离的 MySQL 8 数据库和 Redis 可用。两份部署配置指向同一数据库与 Redis，声明 `cluster` 和各自的监听地址，满足集群就绪配置。一个已授权产品可以向两个入口发送请求，测试模型可以接收执行进程发出的真实 HTTP 调用。
+## Given
 
-## 经过
+An isolated MySQL 8 database and Redis are available. Two deployment configurations point at the same database and Redis, declare `cluster` and their own listening addresses, and satisfy the cluster readiness configuration. One authorised product can send requests to both entries, and the test model can receive the real HTTP calls made by the execution processes.
 
-1. 从 CLI 分别启动两个真实 MySQL + Redis 主进程，通过各自的 HTTP 地址请求 `/readyz`。
-2. 同一产品向两个主进程并发发送 `POST /sessions/create`，两次请求的编号和内容相同。用响应中的会话编号向两个入口调用 `/sessions/status/read`，再核对共享数据库中的创建事实。
-3. 从两个主进程各提交一个独立的创建请求，再经另一入口读取各自会话的代理列表。
-4. 保持 MySQL 配置可用，以 `single` 启动另一个真实 CLI 进程，查看启动结果和已有会话。
-5. 关闭其中一个副本并确认它退出。在存活副本检查 `/readyz`，创建并读回新会话，再向此前跨入口创建的会话发送一条用户消息，观察执行和测试模型的调用。
+## When
 
-## 应该看到
+1. Start two real MySQL + Redis main processes separately from the CLI, and request `/readyz` through each one's HTTP address.
+2. The same product sends `POST /sessions/create` to both main processes concurrently, with the same request id and content both times. Use the session id from the responses to call `/sessions/status/read` on both entries, then check the creation fact in the shared database.
+3. Submit one independent create request through each of the two main processes, then read each session's agent list through the other entry.
+4. Keeping the MySQL configuration available, start another real CLI process as `single`, and look at the startup result and the existing sessions.
+5. Shut one replica down and confirm that it exits. On the surviving replica check `/readyz`, create and read back a new session, then send a user message to the session created earlier across the two entries, and observe the run and the call to the test model.
 
-- 两个主进程同时就绪，`GET /readyz` 都返回 200，`checks.mode_guard` 都为 `null`。两个入口都能接收同一产品的业务请求。
-- 并发创建得到同一份 `created` 回执，包含 `request_id`、`session_id` 和 `main_agent_id`。两个入口读取同一个空闲会话，共享数据库只留一份创建事实。
-- 两个入口各自提交的独立创建都实际落库，另一入口可以读出对应会话的主代理。
-- MySQL 配 `single` 明确报启动配置错误并退出，早于打开业务 Store、启动执行进程或接收 HTTP 请求，已有会话事实保持原样。
-- 一个副本退出后，另一个仍返回就绪 200、可创建和读回新会话，并通过一次真实 HTTP 调用测试模型完成一次执行。数据库留下一个用户输入、一条 `run.started` 和一条结局为 `completed` 的 `run.ended`。
+## Then
 
-## 术语表
+- The two main processes are ready at the same time, `GET /readyz` returns 200 for both, and `checks.mode_guard` is `null` for both. Both entries can receive business requests of the same product.
+- The concurrent creates get the same `created` receipt, containing `request_id`, `session_id` and `main_agent_id`. The two entries read the same idle session, and the shared database keeps only one creation fact.
+- The independent creates submitted through each of the two entries both actually land, and the other entry can read out the corresponding session's main agent.
+- MySQL configured with `single` explicitly reports a startup configuration error and exits, before opening the business Store, starting execution processes or receiving HTTP requests; the existing session facts stay as they are.
+- After one replica exits, the other still returns readiness 200, can create and read back a new session, and completes one run through one real HTTP call to the test model. The database is left with one user input, one `run.started` and one `run.ended` whose outcome is `completed`.
 
-- **会话身份**：同一产品调用方和请求编号确定的会话编号，以及本次创建的主代理编号。
-- **部署 guard**：本地 SQLite `single` 使用的固定独占文件锁。集群的业务并发由数据库事务和代理租约协调。
+## Glossary
+
+- **Session identity**: the session id determined by the same product caller and request id, together with the main agent id of this creation.
+- **Deployment guard**: the fixed exclusive file lock used by local SQLite `single`. Business concurrency in a cluster is coordinated by database transactions and agent leases.

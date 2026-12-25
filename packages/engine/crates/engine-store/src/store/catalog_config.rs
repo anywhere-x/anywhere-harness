@@ -833,7 +833,7 @@ fn closed(
 
 #[cfg(test)]
 mod tests {
-    // @scenario device-token-plaintext-accepted@a426914454f8e259
+    // @scenario device-token-plaintext-accepted@1d85238ed10bc3f8
     #[test]
     fn a_plaintext_device_token_is_refused_at_admission() {
         let mut config = Map::new();

@@ -130,7 +130,7 @@ mod tests {
         command
     }
 
-    // @scenario postgres-business-resource-deadlines@4bb7bf9fa1bc8fda
+    // @scenario postgres-business-resource-deadlines@61b38291352945e8
     #[tokio::test]
     async fn cancellation_reaps_lookup_before_releasing_its_slot() {
         let temp = tempfile::tempdir().unwrap();

@@ -1,35 +1,45 @@
 ---
 id: lease-takeover
-title: 执行权易主四种时点：崩溃等过期、过期未抢先提交、暂停后醒来、巡检撞车
+title: Four moments the execution right changes hands - a crash waiting for expiry, an expired lease committed before anyone takes it, waking after a pause, a patrol collision
 proves: [L-01, L-04, L-09, P-02, P-01]
 edge: [运行设施：推进者崩溃, 运行设施：租约刚过期、还没人抢，旧推进者来提交, 运行设施：旧推进者被暂停后醒来, 运行设施：两个节点同时巡检到同一个代理]
 ---
 
-# 执行权易主四种时点：崩溃等过期、过期未抢先提交、暂停后醒来、巡检撞车
+# Four moments the execution right changes hands - a crash waiting for expiry, an expired lease committed before anyone takes it, waking after a pause, a patrol collision
 
-## 前提
+English | [中文](lease-takeover.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。节点 A
-推进主代理 `m`，节点 B 待命。
+## Given
 
-## 经过
+Reproduce with a real engine process plus a scripted model service. Node A
+advances the main agent `m`, and node B stands by.
 
-1. 推进者 A 崩溃：没人杀它的租约，等 30 秒过期后，巡检发现"需要推进、
-   没有租约"，节点 B 接手续做（L-01、P-02）。
-2. 租约刚过期、还没人抢，旧推进者带着草稿来提交：拒绝，旧推进者放弃
-   （L-04）——过期与被抢之间没有"宽限期"，写权随过期就没了。
-3. 旧推进者被暂停（比如整机冻结）后醒来：续约被拒或提交被拒，任一
-   先发生都置上执行权失效标记，一行不写、直接退出（L-09）。
-4. 两个节点同时巡检到同一个代理：只有一个抢到租约，另一个退出（L-01、
-   P-01）。
+## When
 
-## 应该看到
+1. Advancer A crashes: nobody kills its lease; after 30 seconds it expires,
+   patrol finds "needs advancing, no lease", and node B takes over and
+   continues (L-01, P-02).
+2. The lease has just expired and nobody has taken it yet; the old advancer
+   comes to commit with its drafts: refused, and the old advancer gives up
+   (L-04) — there is no "grace period" between expiry and being taken; the
+   write right is gone the moment it expires.
+3. The old advancer is paused (say the whole machine is frozen) and wakes up:
+   the renewal is refused or the commit is refused; whichever happens first
+   sets the execution-right-invalid flag, no row is written, and it exits
+   directly (L-09).
+4. Two nodes patrol to the same agent at the same time: only one wins the
+   lease, and the other exits (L-01, P-01).
 
-- 过期前后的每一秒，同一个代理最多只有一个合法写者（L-01）。
-- 旧推进者的三条退路（续约被拒、提交被拒、失效标记）殊途同归：不写
-  任何行（L-09、L-04）。
-- 巡检抢租约与普通抢租约走同一存储口，胜负由条件更新裁定（P-01）。
+## Then
 
-## 术语表
+- For every second before and after expiry, the same agent has at most one
+  legitimate writer (L-01).
+- The old advancer's three ways out (refused renewal, refused commit, the
+  invalid flag) all arrive at the same place: write no row (L-09, L-04).
+- Patrol contending for the lease and ordinary contending go through the same
+  storage port, and the outcome is decided by the conditional update (P-01).
 
-- **执行权失效标记**：推进者发现自己已无执行权时置上的退出信号。
+## Glossary
+
+- **Execution-right-invalid flag**: the exit signal set when the advancer finds
+  it no longer has the execution right.

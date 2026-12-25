@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/stop-one-subagent.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/stop-one-subagent.md
+/the-product-stopping-a-single-subagent-accepts-the-delivery-first-and-winds-down-by-the-actual-state-when-it-takes-effect:
+  en: b087ac21a8f43efe
+  zh: 53ec8ce2602ca8a0
+/the-product-stopping-a-single-subagent-accepts-the-delivery-first-and-winds-down-by-the-actual-state-when-it-takes-effect/given:
+  en: 9445f0d0aa8c6dab
+  zh: a75c795b2b387421
+/the-product-stopping-a-single-subagent-accepts-the-delivery-first-and-winds-down-by-the-actual-state-when-it-takes-effect/when:
+  en: 7932625226d28525
+  zh: c1d56e9574c11978
+/the-product-stopping-a-single-subagent-accepts-the-delivery-first-and-winds-down-by-the-actual-state-when-it-takes-effect/then:
+  en: 48628f6ada932e7a
+  zh: 6a27575fd966bbf1
+/the-product-stopping-a-single-subagent-accepts-the-delivery-first-and-winds-down-by-the-actual-state-when-it-takes-effect/glossary:
+  en: 5f86a92b583e82d6
+  zh: d2c38fbf0eda83f8

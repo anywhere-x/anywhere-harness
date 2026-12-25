@@ -1,5 +1,5 @@
 // @proves L-01 MB-01
-// @scenario wake-decision@2a4965780c91cf3f
+// @scenario wake-decision@43beb1696f54a838
 //! A claim names the product it believes the agent belongs to. The Store checks
 //! that against the agent's committed row inside the claim transaction, before
 //! any lease write. This contract runs against every provider: with no lease,
@@ -328,7 +328,7 @@ impl Fixture for SqliteFixture {
     }
 }
 
-// @scenario startup-history-bounded@d0c0dcb94e54ffcb
+// @scenario startup-history-bounded@d2cdd0e8e56181ad
 #[tokio::test]
 async fn sqlite_claim_refuses_a_wrong_product_without_touching_the_lease() {
     let directory = tempfile::tempdir().unwrap();

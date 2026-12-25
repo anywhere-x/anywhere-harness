@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-execution.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-execution.md
+/device-execution-capability-query-request-identity-disconnect-failure-background-process-outcome:
+  en: 3b69df41b388aec3
+  zh: 91f674e7614db7dd
+/device-execution-capability-query-request-identity-disconnect-failure-background-process-outcome/given:
+  en: 051f4cea6d6f4a53
+  zh: decb0c265754fc9d
+/device-execution-capability-query-request-identity-disconnect-failure-background-process-outcome/when:
+  en: 820691f9af2932dc
+  zh: 34e5c8d4a88f97e6
+/device-execution-capability-query-request-identity-disconnect-failure-background-process-outcome/then:
+  en: eea4949c73cf30e4
+  zh: 9d4939f4706f09b4
+/device-execution-capability-query-request-identity-disconnect-failure-background-process-outcome/glossary:
+  en: 568e941a4c855454
+  zh: 8320237ad298131d

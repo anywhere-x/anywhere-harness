@@ -5,7 +5,7 @@ use super::{
     CHILD_TITLE, MAIN, PARENT_SEED,
 };
 
-// @scenario config-no-request-config@f300788eeedbbebd
+// @scenario config-no-request-config@a6a8d497d4089d6e
 // @proves CF-01
 #[tokio::test]
 async fn a_message_without_an_effective_model_is_rejected_before_a_run() {
@@ -148,7 +148,7 @@ async fn a_message_without_an_effective_model_is_rejected_before_a_run() {
     engine.stop().await;
 }
 
-// @scenario subagent-budget-step-override@9356d5797254d0c4
+// @scenario subagent-budget-step-override@b147a7ac4ab23c24
 // @proves CF-11 K-14
 #[tokio::test]
 async fn a_child_definition_overrides_only_the_written_budget_key_and_stops_at_its_own_cap() {

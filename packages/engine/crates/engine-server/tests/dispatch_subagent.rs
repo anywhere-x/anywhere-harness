@@ -374,7 +374,7 @@ async fn eventually<T>(description: &str, mut read: impl FnMut() -> Option<T>) -
     .unwrap_or_else(|_| panic!("missing persisted {description}"))
 }
 
-// @scenario subagent-dispatch-catalogue-selection@f33a169db126cea9
+// @scenario subagent-dispatch-catalogue-selection@bb01c8d3e22b02b5
 #[tokio::test]
 async fn catalogue_dispatch_sends_the_selected_model_and_thinking_level() {
     let engine = Engine::start().await;
@@ -672,21 +672,21 @@ fn model_tool_result(request: &Value, call_id: &str) -> String {
         .to_owned()
 }
 
-// @scenario fork-session@88bd1676b9502045
-// @scenario dispatch-subagent@796feeaec7b4001f
-// @scenario system-prompt-assembly@7910a8d9942c6787
-// @scenario archive-child-target-rejected@52ae7cd9134c4064
-// @scenario archive-pending@1c67c1d614a03d21
-// @scenario model-identity-roundtrip@d781abe52d367a52
-// @scenario journal-order-and-fields@fbd0423875f6eb99
-// @scenario delegation-inflight-boundaries@db9119f918b86cfa
-// @scenario orchestration-tools@cc5011cb76fb0ad3
-// @scenario orchestration-role-isolation@3b7d74d3db6423fd
-// @scenario orchestration-rejects@31bd81066e501c25
+// @scenario fork-session@e692c12877f4135b
+// @scenario dispatch-subagent@c989245163f8fe31
+// @scenario system-prompt-assembly@325fac7dfde55ed7
+// @scenario archive-child-target-rejected@2b7582e37302a035
+// @scenario archive-pending@164cd7e12adc6bd9
+// @scenario model-identity-roundtrip@270dafce6a0b3c74
+// @scenario journal-order-and-fields@2728028b20bbd983
+// @scenario delegation-inflight-boundaries@745844b76ee5dc89
+// @scenario orchestration-tools@fccd9826318ac5ed
+// @scenario orchestration-role-isolation@2b38f330a08ab988
+// @scenario orchestration-rejects@cfef7db57c2a3156
 // @proves CF-22 SA-01 SA-02 SA-03 SA-04 SA-11 SA-14 BL-01 BL-02 BL-04 BL-09 PM-25 TL-15 O-02
 #[tokio::test]
-// @scenario agent-directory@3ae59b93b955eaac
-// @scenario inbox-handover-to-timeline@e5774055f1cbd5e1
+// @scenario agent-directory@67cb228d54318989
+// @scenario inbox-handover-to-timeline@e75ba943e9beeb7a
 async fn dispatches_once_and_reads_the_return_at_an_ordinary_boundary() {
     let engine = Engine::start().await;
     let mut model = Responses::start().await;
@@ -991,10 +991,10 @@ async fn dispatches_once_and_reads_the_return_at_an_ordinary_boundary() {
     engine.stop().await;
 }
 
-// @scenario subagent-contract@f62f3fe72393de55
-// @scenario list-subagents-committed-directory@87edb85690802177
-// @scenario orchestration-tools@cc5011cb76fb0ad3
-// @scenario orchestration-role-isolation@3b7d74d3db6423fd
+// @scenario subagent-contract@1f15817c06f546aa
+// @scenario list-subagents-committed-directory@b95852b368679400
+// @scenario orchestration-tools@fccd9826318ac5ed
+// @scenario orchestration-role-isolation@2b38f330a08ab988
 // @proves BL-18 BL-19 BL-23 BL-27 BL-28
 #[tokio::test]
 async fn lists_dispatched_and_completed_children_from_committed_state() {
@@ -1101,12 +1101,12 @@ async fn lists_dispatched_and_completed_children_from_committed_state() {
     engine.stop().await;
 }
 
-// @scenario subagent-contract@f62f3fe72393de55
-// @scenario subagent-progress-facts@3c06402eccbd0141
+// @scenario subagent-contract@1f15817c06f546aa
+// @scenario subagent-progress-facts@d35933cec90b2b26
 // @proves BL-23 BL-27
-// @scenario subagent-observation-boundaries@9c038a97c6673171
-// @scenario subagent-observation-history@fbf3630186187393
-// @scenario subagent-definition-identity@eb67883fef98d45f
+// @scenario subagent-observation-boundaries@5ec92d735777397e
+// @scenario subagent-observation-history@94df37e52ffd51f5
+// @scenario subagent-definition-identity@274e85ff9d15cc36
 #[tokio::test]
 async fn list_subagents_paginates_by_identity_and_binds_the_cursor_to_its_session() {
     const LIST: &str = "ListSubagents";
@@ -1229,12 +1229,12 @@ async fn list_subagents_paginates_by_identity_and_binds_the_cursor_to_its_sessio
     engine.stop().await;
 }
 
-// @scenario delivery-pump-stop-recovery@988a34b893a6881c
-// @scenario subagent-contract@f62f3fe72393de55
-// @scenario stop-idempotent@36facd15f7babdb4
-// @scenario subagent-lifecycle@bc620c903c07c223
-// @scenario inbox-delivery-origin@5e6b4fd7c5e16b74
-// @scenario compaction-stop-ownership@ac53106a84219115
+// @scenario delivery-pump-stop-recovery@556779d0f9006ede
+// @scenario subagent-contract@1f15817c06f546aa
+// @scenario stop-idempotent@696060d540b814ce
+// @scenario subagent-lifecycle@a8ea2d7d6817634d
+// @scenario inbox-delivery-origin@0cb9bf2cfe6234c6
+// @scenario compaction-stop-ownership@3b5f5bc759d53119
 // @proves SA-04 SK-05 S-05
 #[tokio::test]
 async fn stopping_a_child_returns_one_result_to_its_parent() {
@@ -1369,12 +1369,12 @@ fn queued_stops(db: &Connection, session: &str) -> Vec<(String, String, String, 
     .unwrap()
 }
 
-// @scenario delivery-pump-stop-recovery@988a34b893a6881c
-// @scenario stop-one-subagent@669cfc411137abf3
-// @scenario subagent-lifecycle@bc620c903c07c223
-// @scenario stop-status-views@9f061fec96fc4d46
-// @scenario subagent-final-followup-runs@cab17912f72f3e4f
-// @scenario subagent-stop-initiator@6354eccdc462453e
+// @scenario delivery-pump-stop-recovery@556779d0f9006ede
+// @scenario stop-one-subagent@34eb4a5ba1d6c208
+// @scenario subagent-lifecycle@a8ea2d7d6817634d
+// @scenario stop-status-views@79f190028629a6e0
+// @scenario subagent-final-followup-runs@860d51782f83937f
+// @scenario subagent-stop-initiator@3edf1db614717728
 #[tokio::test]
 async fn product_stop_is_queued_fenced_and_applied_to_the_selected_child_run() {
     let engine = Engine::start().await;

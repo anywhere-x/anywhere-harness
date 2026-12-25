@@ -1,30 +1,27 @@
 ---
 id: purged-session-rejects-reuse
-title: 已清除的会话编号不再复用：消息、新建、分叉三处都拒绝
+title: A purged session id is never reused - message, re-create and fork are all rejected
 proves: [AR-03, AR-05]
 edge: [地基：已清除的会话编号又收到消息或新建请求]
 ---
 
-# 已清除的会话编号不再复用：消息、新建、分叉三处都拒绝
+# A purged session id is never reused - message, re-create and fork are all rejected
 
-## 前提
+English | [中文](purged-session-rejects-reuse.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。会话 `s-ar` 已归档且清理期限
-已过：归档块被清空成清除记号（内容没了，这一行永久保留）。
+## Given
 
-## 经过
+Reproduced with a real engine process and a scripted model service. Session `s-ar` has been archived and its cleanup retention has passed: the archive block has been emptied into a purge marker (the content is gone, and this row is kept forever).
 
-1. 清理到期跑过：归档块只剩清除记号，`archive_expired` 不再把它当到期块
-   （清空就是终点，没有第二次清理）。
-2. 这个会话编号又收到一条用户消息：收件箱拒绝写入（AR-03）。
-3. 用同一个会话编号新建（提交口写 `session.created`）：提交口拒绝写入
-   （AR-03）。
-4. 从别的会话分叉、目标落在这个编号上：分叉拒绝（AR-03）。
-5. 三处拒绝之后查库：这个会话没有任何流水行、没有任何收件箱行——
-   清除记号挡住的是写入，不是"先写进去再删"。
+## When
 
-## 应该看到
+1. The due cleanup has run: the archive block holds only the purge marker, and `archive_expired` no longer treats it as a due block (emptying is the end; there is no second cleanup).
+2. This session id receives a user message again: the inbox rejects the write (AR-03).
+3. A new session is created with the same session id (the commit port writing `session.created`): the commit port rejects the write (AR-03).
+4. A fork from another session lands on this id as target: the fork is rejected (AR-03).
+5. After the three rejections the database is examined: this session has no journal rows and no inbox rows — what the purge marker blocks is the write, not "write first and then delete".
 
-- 清除记号让已清除的会话编号继续被 AR-03 拒绝写入，新建会话也不能再用
-  它（AR-05）——编号不复用不靠约定，靠表里那一行记号。
-- 拒绝发生在写入之前：库里不留下任何新行（AR-03）。
+## Then
+
+- The purge marker keeps a purged session id rejected for writes by AR-03, and a newly created session cannot use it either (AR-05) — id non-reuse does not rely on convention but on that one marker row in the table.
+- The rejection happens before the write: no new row is left in the database (AR-03).

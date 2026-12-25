@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/read-page-unicode-continuation.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/read-page-unicode-continuation.md
+/:
+  en: b1e9a7d8434ff258
+  zh: 3619bafe8b15b30c
+/given:
+  en: 725cd8e052b95df2
+  zh: 46f6cf997037cd8b
+/when:
+  en: 2bc1c43f3f5b8ae6
+  zh: eb873e0ca53399de
+/then:
+  en: 781a78f80a123d50
+  zh: 15e1ffe680c47e60
+/glossary:
+  en: c269ea2919dbb333
+  zh: 0dbc4ab1f429eea6

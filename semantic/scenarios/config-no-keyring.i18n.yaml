@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/config-no-keyring.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/config-no-keyring.md
+/without-a-master-key-ring-the-transport-public-key-is-still-delivered-and-a-closed-list-transport-envelope-cannot-be-sealed:
+  en: 5fbc40aa68f624e2
+  zh: 71f740ca674639c6
+/without-a-master-key-ring-the-transport-public-key-is-still-delivered-and-a-closed-list-transport-envelope-cannot-be-sealed/given:
+  en: ebaea962e33022ff
+  zh: c9228a24cde7e872
+/without-a-master-key-ring-the-transport-public-key-is-still-delivered-and-a-closed-list-transport-envelope-cannot-be-sealed/when:
+  en: 3c76ebfa5957f8ab
+  zh: 292c8d23b416e2ce
+/without-a-master-key-ring-the-transport-public-key-is-still-delivered-and-a-closed-list-transport-envelope-cannot-be-sealed/then:
+  en: 66c2fb75a99bc4df
+  zh: 5c3c139bbd75270c
+/without-a-master-key-ring-the-transport-public-key-is-still-delivered-and-a-closed-list-transport-envelope-cannot-be-sealed/glossary:
+  en: 2bb46b45a12dd9ff
+  zh: 09b834ae0c7308ef

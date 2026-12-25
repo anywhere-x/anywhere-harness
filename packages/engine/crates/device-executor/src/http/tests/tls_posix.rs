@@ -560,7 +560,7 @@ fn capabilities_receipt(reply: &Value) -> Value {
     reply["result"]["admission_clock"]["runtime_instance_id"].clone()
 }
 
-// @scenario device-https-listener@3d5044e28e3a631c
+// @scenario device-https-listener@bf8398e289d39b79
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_tls_listener_serves_the_same_device_v11_contract_as_loopback_http() {
     let fixture = Fixture::new();
@@ -701,7 +701,7 @@ async fn a_tls_listener_serves_the_same_device_v11_contract_as_loopback_http() {
     restarted.finish().await;
 }
 
-// @scenario device-https-listener-reject@457cb7d16dba28ba
+// @scenario device-https-listener-reject@fd287f23dab4d544
 #[tokio::test]
 async fn stalled_handshakes_release_their_slots_and_keep_the_listener_usable() {
     let fixture = Fixture::new();
@@ -773,7 +773,7 @@ async fn stalled_handshakes_release_their_slots_and_keep_the_listener_usable() {
     listener.finish().await;
 }
 
-// @scenario device-https-listener-reject@457cb7d16dba28ba
+// @scenario device-https-listener-reject@fd287f23dab4d544
 #[tokio::test]
 async fn a_completed_handshake_that_never_sends_headers_is_closed_on_the_plaintext_clock() {
     let fixture = Fixture::new();

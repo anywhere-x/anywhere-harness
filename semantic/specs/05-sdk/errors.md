@@ -1,70 +1,74 @@
-# 错误码目录
+# Error code catalogue
 
-本章属于[服务接口规范](./README.md)。约束写法与编号规则见规范总览。
+English | [中文](errors.zh.md)
 
-## 错误码目录
+This chapter belongs to the [service interface spec](./README.md). For how constraints are written and numbered, see the spec overview.
 
-下一代会话入口使用 `{"error":{"code":<错误码>,"message":<一句话>,"details":<可选结构化信息>}}`。当前 `/v1/` 接口使用 `{"error": <错误码>, "detail": <一句话>}`。错误码是封闭集合：实现里抛出的每一个码都必须在下表里，下表里的每一个码都有实现；机器版本是 [`contracts/openapi.json`](./contracts/openapi.json) 的 `x-errors` 目录，两者一一对应。
+## Error code catalogue
 
-HTTP 状态按失败类型区分：凭证问题使用 401 / 403，请求或状态不对使用 400，路径不在路由表使用 404，超过明确上传上限使用 413，引擎或设备暂不可用使用 503；时间线工具卡补全时的存储完整性失败或不支持的流水格式使用 500，并只返回封闭错误码与固定安全说明。会话或代理不存在是**请求的问题**（产品拿错了编号），不是服务端异常，所以用 400 加 `SESSION_NOT_FOUND` / `AGENT_NOT_FOUND`，不用 404——404 只表示"没有这条路由"。
+The next-generation session entry uses `{"error":{"code":<error code>,"message":<one sentence>,"details":<optional structured information>}}`. The current `/v1/` interface uses `{"error": <error code>, "detail": <one sentence>}`. Error codes are a closed set: every code the implementation raises MUST be in the table below, and every code in the table has an implementation; the machine version is the `x-errors` catalogue of [`contracts/openapi.json`](./contracts/openapi.json), and the two correspond one to one.
 
-| 错误码 | HTTP | 出现条件 | 相关约束 |
+HTTP status distinguishes kinds of failure: credential problems use 401 / 403, a wrong request or state uses 400, a path not in the route table uses 404, exceeding an explicit upload limit uses 413, and a temporarily unavailable engine or device uses 503; a storage integrity failure or an unsupported journal format during timeline tool-card hydration uses 500, and returns only the closed error code and a fixed safe explanation. A session or agent not existing is a **problem with the request** (the product got the id wrong), not a server-side exception, so it uses 400 with `SESSION_NOT_FOUND` / `AGENT_NOT_FOUND`, not 404 — 404 means only "there is no such route".
+
+| Error code | HTTP | When it appears | Related constraints |
 |---|---|---|---|
-| `UNAUTHORIZED` | 401 | 请求缺失或没有有效产品principal：没带JWT、验签/部署aud/当前双版本/subject policy不成立、已过期、已禁用或产品未注册；probe不能用于普通业务API | SK-09、DI-03 |
-| `FORBIDDEN` | 403 | 产品认证已成立但操作主体与原来源不匹配，包括创建重试、消息发送或分叉的来源产品/用户不一致；不得借另一主体的会话或accepted来源继续操作。缺失principal仍为UNAUTHORIZED，不新增同义错误码 | SK-09、DI-03、DI-04 |
-| `ENGINE_UNAVAILABLE` | 503 | 引擎排空关闭或需要持有的部署 guard 未持有时，在产品认证后、正文解码和路由处理之前拒绝新请求，不写事实或设备副作用。不自动重发。已关闭的本地产品注册仍为 NOT_FOUND | N-12、N-15 |
-| `RESULT_UNKNOWN` | 503 | 已发送的设备副作用请求缺少可交付的可信回执，设备可能已经执行。调用方先核对设备，再决定是否显式发起新操作。图片物化遇此结果时消息不受理 | DO-07、DO-11、DV-30、SK-11 |
-| `CONTEXT_TOO_LARGE` | 400 | `/v1/sessions/context` 的投影输入或完整成功 JSON 响应超过该读面的资源上限。整次读取被拒绝 | SV-14、SK-10 |
-| `PAYLOAD_TOO_LARGE` | 413 | 文件上传内容或 multipart 封装超过 DO-07 专用上限，不写入文件；普通产品 JSON 不设传输字节上限，管理接口保留独立上限与错误契约 | SK-10、DO-07 |
-| `INVALID_ARGUMENT` | 400 | 请求参数不成样子：必填缺失、枚举外的值、历史接口的分页参数或事件流的版本号写得不对、`request_id` 含 U+0000、答复的结论不在所属种类的封闭集合或种类不对、`reviewer` 为 `ai` 的审批打到人工答复入口（说明 AI 审批不接受人工答复，SV-06） | SK-03、SK-08、SK-10、SV-02、SV-06 |
-| `INVALID_BACKGROUND` | 400 | `/sessions/create` 的背景消息结构或工具批次配对非法，`error.details` 给出位置与原因 | SK-01 |
-| `INVALID_CONFIG` | 400 | 请求配置校验不过；`field` 指明字段路径（CF-01、DC-02） | SK-01 |
-| `MODEL_CONFIG_REQUIRED` | 400 | 执行点发现这个代理从没读入过带配置的消息——没有兜底模型，产品没给配置就拒绝（CF-01 修订） | SK-01 |
-| `AGENT_NOT_FOUND` | 400 | 发消息、停止或观测（历史接口、事件流）的目标代理不在会话里 | SK-03、SK-05、SV-02、SV-03 |
-| `NOT_A_SUBAGENT` | 400 | 停子代理的编号是主代理：主代理走 `/sessions/stop`，单目标子代理入口只接受子代理 | SK-05、S-06 |
-| `RUN_NOT_FOUND` | 400 | 历史接口带 `run_id` 读一次执行，这个代理没有这次执行 | SV-02 |
-| `STORAGE_CORRUPTED` | 500 | 时间线工具卡补全时引用的结束行缺行、摘要不符，或行类型、调用归属不符；只返回固定安全说明，不泄漏原文、摘要、SQL或内部异常 | J-02、SV-01 |
-| `JOURNAL_FORMAT_UNSUPPORTED` | 500 | 时间线工具卡补全时引用的结束行格式高于当前支持版本，明确拒绝并返回固定安全说明 | J-02、SV-01 |
-| `SESSION_NOT_FOUND` | 400 | 分叉、归档或取消归档的会话不存在，或同代撤回的会话不存在于调用产品的范围内 | SK-02、SK-04、SK-07 |
-| `INPUT_NOT_FOUND` | 400 | 指定的输入已读入、已撤回、从未入箱或待处理输入的到达序号不符 | SK-04、IB-07 |
-| `BLOCK_NOT_FOUND` | 400 | 会话内的待答复事项不存在或已关闭 | SK-08、SV-06 |
-| `REQUEST_CONFLICT` | 409（`/sessions/create`、`/sessions/fork`、`/sessions/rewind`、`/sessions/archive`），其余为 400 | 同一已落库请求身份内容冲突（建会话、消息或分叉等有持久幂等契约的操作）；Direct 设备新调用不据此拒绝重复编号 | SK-01、SK-02、RQ-02、DO-11 |
-| `AGENT_BUSY` | 400 | 回退要求代理空闲（RW-02），当前不空闲 | RW-02 |
-| `ARCHIVE_BLOCKED` | 400 | 归档前提不满足，`error.details` 提供活动状态、待答复数和排队输入数 | SK-07、AR-01 |
-| `ARCHIVE_DELETE_DISABLED` | 403 | 部署未显式启用 `server.allow_archive_delete`，禁止产品提前删除归档内容 | SK-07、AR-04 |
-| `SESSION_NOT_ARCHIVED` | 400 | 提前删除的本产品会话仍是热会话，拒绝删除 | SK-07、AR-01 |
-| `SESSION_ARCHIVED` | 400 | 对已归档会话做受理期需要热会话的操作（停止、撤回、答复、发消息受理复验等） | SK-07、AR-01 |
-| `DEVICE_UNAVAILABLE` | 503 | 用户消息带图片但没有可用设备物化，或物化失败（SK-11）；设备操作时设备连不上（DO-05 的探活除外，它如实交回 `reachable: false`）；不落任何行 | SK-11、DO-14 |
-| `DEVICE_NOT_FOUND` | 400 | 设备操作请求体里的设备定义缺失或不合法（`id` 缺失、`type` 不认识） | DO-01 |
-| `DEVICE_UNSUPPORTED` | 400 | 设备没报告这次操作要用的能力（如 shell），请求没有发出 | DO-09、DV-02 |
-| `PATH_NOT_FOUND` | 400 | 读、列目录或移动的来源不存在 | DO-06、DO-08 |
-| `PATH_EXISTS` | 400 | 建目录时已有同名文件；移动的目标已存在且没给 `overwrite` | DO-08 |
-| `NOT_A_FILE` | 400 | 按文件读的路径是目录 | DO-06 |
-| `NOT_A_DIRECTORY` | 400 | 列目录的路径不是目录 | DO-06 |
-| `FILE_CONFLICT` | 400 | 写文件要求仅新建，目标已存在，原条目保留 | DO-07、DV-16 |
-| `PROCESS_NOT_FOUND` | 400 | 该会话、代理既无活动登记，也无自己的后台启动声明 | DO-13 |
-| `PROCESS_LOG_UNAVAILABLE` | 400 | 原受控日志不可用且无路径，或非零原流游标不能用于文件回退，或文件快照超过 2 MiB／打开时长度变化；已建立 SSE 时以同码错误帧关流，非零回退提示从 0 新开观察 | DO-13、BP-12 |
-| `DEVICE_UNREACHABLE` | 400 | 设备连接失败、超时或读取响应时断线；固定安全说明并携生产方的 dispatch_stage / result_certainty，不把连接错误等同未执行 | EX-04 |
-| `DEVICE_TLS_VERIFICATION_FAILED` | 400 | HTTPS 设备证书验证失败；握手未通过时设备请求未发出。探活以 HTTP 200 返回 `reachable: false` 和此错误码 | DV-39 |
-| `NOT_FOUND` | 404 | 路径不是任何一条路由 | — |
+| `UNAUTHORIZED` | 401 | The request lacks, or has no valid, product principal: no JWT carried, signature / deployment aud / current dual versions / subject policy not satisfied, expired, disabled or the product is not registered; a probe cannot be used for ordinary business APIs | SK-09, DI-03 |
+| `FORBIDDEN` | 403 | Product authentication holds, but the operating subject does not match the original source, including a source product / user mismatch in creation retries, message sending or forking; it MUST NOT borrow another subject's session or accepted source to continue operating. A missing principal is still UNAUTHORIZED; no synonymous error code is added | SK-09, DI-03, DI-04 |
+| `ENGINE_UNAVAILABLE` | 503 | When the engine is draining for shutdown, or a deployment guard that must be held is not held, new requests are rejected after product authentication and before body decoding and route handling, writing no facts or device side effects. No automatic resending. A local product registration that is already closed is still NOT_FOUND | N-12, N-15 |
+| `RESULT_UNKNOWN` | 503 | A device side-effect request that has been sent lacks a deliverable trusted receipt; the device may already have executed. The caller first checks the device, then decides whether to explicitly start a new operation. When image materialisation meets this result the message is not accepted | DO-07, DO-11, DV-30, SK-11 |
+| `CONTEXT_TOO_LARGE` | 400 | The projection input of `/v1/sessions/context`, or the complete successful JSON response, exceeds that read surface's resource limit. The whole read is rejected | SV-14, SK-10 |
+| `PAYLOAD_TOO_LARGE` | 413 | The file upload content or the multipart envelope exceeds the dedicated DO-07 limit; the file is not written; ordinary product JSON sets no transport byte limit, and the admin interface keeps its own independent limit and error contract | SK-10, DO-07 |
+| `INVALID_ARGUMENT` | 400 | Request parameters are malformed: a required field missing, a value outside the enum, a wrong paging parameter or event-stream revision, a `request_id` containing U+0000, a response whose outcome is not in the closed set of its kind or whose kind is wrong, an approval with `reviewer` of `ai` sent to the human response entry (meaning an AI approval does not accept a human response, SV-06) | SK-03, SK-08, SK-10, SV-02, SV-06 |
+| `INVALID_BACKGROUND` | 400 | The background message structure or tool batch pairing of `/sessions/create` is illegal; `error.details` gives the position and reason | SK-01 |
+| `INVALID_CONFIG` | 400 | Request configuration validation failed; `field` names the field path (CF-01, DC-02) | SK-01 |
+| `MODEL_CONFIG_REQUIRED` | 400 | The execution point finds that this agent has never taken in a message carrying configuration — there is no fallback model, so when the product gives none the request is rejected (CF-01 revision) | SK-01 |
+| `AGENT_NOT_FOUND` | 400 | The target agent of a send, a stop or an observation (history interface, event stream) is not in the session | SK-03, SK-05, SV-02, SV-03 |
+| `NOT_A_SUBAGENT` | 400 | The id given to stop a subagent is the main agent's: the main agent goes through `/sessions/stop`, and the single-target subagent entry accepts subagents only | SK-05, S-06 |
+| `RUN_NOT_FOUND` | 400 | The history interface reads one run with `run_id`, and this agent has no such run | SV-02 |
+| `STORAGE_CORRUPTED` | 500 | During timeline tool-card hydration the referenced end row is missing or its digest does not match, or the row type or call ownership does not match; only a fixed safe explanation is returned, leaking no original text, digest, SQL or internal exception | J-02, SV-01 |
+| `JOURNAL_FORMAT_UNSUPPORTED` | 500 | During timeline tool-card hydration the format of the referenced end row is higher than the currently supported version; explicitly rejected with a fixed safe explanation | J-02, SV-01 |
+| `SESSION_NOT_FOUND` | 400 | The session of a fork, an archive or an unarchive does not exist, or the session of a same-generation withdrawal does not exist within the calling product's scope | SK-02, SK-04, SK-07 |
+| `INPUT_NOT_FOUND` | 400 | The specified input has already been read in, already withdrawn, never entered the inbox, or the arrival number of the pending input does not match | SK-04, IB-07 |
+| `BLOCK_NOT_FOUND` | 400 | The pending-response item in the session does not exist or is already closed | SK-08, SV-06 |
+| `REQUEST_CONFLICT` | 409 (`/sessions/create`, `/sessions/fork`, `/sessions/rewind`, `/sessions/archive`), otherwise 400 | The same persisted request identity with different content (an operation with a persistent idempotency contract such as creating a session, a message or a fork); a new Direct device call is not rejected for a repeated id on this basis | SK-01, SK-02, RQ-02, DO-11 |
+| `AGENT_BUSY` | 400 | Rewind requires the agent to be idle (RW-02), and it is currently not idle | RW-02 |
+| `ARCHIVE_BLOCKED` | 400 | An archive precondition is not met; `error.details` provides the activity state, the pending-response count and the queued input count | SK-07, AR-01 |
+| `ARCHIVE_DELETE_DISABLED` | 403 | The deployment has not explicitly enabled `server.allow_archive_delete`; the product is forbidden to delete archived content early | SK-07, AR-04 |
+| `SESSION_NOT_ARCHIVED` | 400 | The session of this product to delete early is still a hot session; deletion is rejected | SK-07, AR-01 |
+| `SESSION_ARCHIVED` | 400 | An operation that requires a hot session during acceptance is performed on an archived session (stop, withdraw, respond, send-message acceptance re-verification and so on) | SK-07, AR-01 |
+| `DEVICE_UNAVAILABLE` | 503 | A user message carries images but no device is available to materialise them, or materialisation fails (SK-11); during a device operation the device cannot be connected (except the DO-05 liveness probe, which truthfully returns `reachable: false`); no row is written | SK-11, DO-14 |
+| `DEVICE_NOT_FOUND` | 400 | The device definition in a device operation request body is missing or illegal (`id` missing, `type` not recognised) | DO-01 |
+| `DEVICE_UNSUPPORTED` | 400 | The device did not report the capability this operation needs (such as shell); the request was not sent | DO-09, DV-02 |
+| `PATH_NOT_FOUND` | 400 | The source of a read, a directory listing or a move does not exist | DO-06, DO-08 |
+| `PATH_EXISTS` | 400 | A file of the same name already exists when creating a directory; the target of a move already exists and `overwrite` was not given | DO-08 |
+| `NOT_A_FILE` | 400 | The path read as a file is a directory | DO-06 |
+| `NOT_A_DIRECTORY` | 400 | The path of a directory listing is not a directory | DO-06 |
+| `FILE_CONFLICT` | 400 | A file write requires create-new only, the target already exists, and the original entry is kept | DO-07, DV-16 |
+| `PROCESS_NOT_FOUND` | 400 | This session and agent have neither an active registration nor their own background start declaration | DO-13 |
+| `PROCESS_LOG_UNAVAILABLE` | 400 | The original controlled log is unavailable and there is no path, or a non-zero original-stream cursor cannot be used for the file fallback, or the file snapshot exceeds 2 MiB / the length changes while opening; when SSE is already established the stream is closed with an error frame of the same code, and a non-zero fallback prompt starts a new observation from 0 | DO-13, BP-12 |
+| `DEVICE_UNREACHABLE` | 400 | The device connection failed, timed out or disconnected while reading the response; a fixed safe explanation carrying the producer's dispatch_stage / result_certainty, not equating a connection error with not executed | EX-04 |
+| `DEVICE_TLS_VERIFICATION_FAILED` | 400 | HTTPS device certificate verification failed; when the handshake does not pass, the device request was not sent. The liveness probe returns `reachable: false` and this error code with HTTP 200 | DV-39 |
+| `NOT_FOUND` | 404 | The path is not any route | — |
 
-答复已关闭或不存在的事项返回 `BLOCK_NOT_FOUND`（SK-08）。引擎等待者再次结算已结案的进程时按 BP-08 交回进程结案状态。
+Responding to an item that is already closed or does not exist returns `BLOCK_NOT_FOUND` (SK-08). When the engine's waiter settles an already-closed process again, it returns the process closure state per BP-08.
 
 ## 异常和边界场景
+
+> 本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。表上方的章节与下方各节的正文是英文权威。
 
 | 场景 | 结果 | 约束 |
 |---|---|---|
 | 实现抛出一个不在目录里的码 | 契约检查失败（openapi.mjs 比对目录与实现） | 本章 |
 | 目录里的码在实现里不存在 | 契约检查失败（同一个比对，多或少都失败） | 本章 |
 
-## 关键取舍
+## Key trade-offs
 
-- **错误码是目录不是约定**：选了封闭集合 + 机器契约（`x-errors`）。否掉：实现随手抛码、文档事后追认——产品没法按码写分支，新码悄悄出现就是破坏性变更。
+- **Error codes are a catalogue, not a convention**: chosen — a closed set + a machine contract (`x-errors`). Rejected: the implementation raises codes off the cuff and the documentation ratifies them afterwards — the product cannot branch on codes, and a new code quietly appearing is a breaking change.
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| 错误码目录 | 全部入口拒绝码的封闭清单，人与机器各一份且一一对应 | 产品按码处理失败；契约检查守护 |
+| error code catalogue | The closed list of all entry rejection codes, one copy each for humans and machines, corresponding one to one | The product handles failures by code; the contract check guards it |

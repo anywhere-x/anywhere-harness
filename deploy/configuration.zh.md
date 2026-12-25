@@ -167,7 +167,7 @@ Redis 容量按共享实例实测。分别用无订阅和每会话一个订阅�
 - `ANYWHERE_ENGINE_BIND_ADDRESS` 默认 `127.0.0.1`，`ANYWHERE_ENGINE_PORT` 默认 `8787`。两者配置宿主机的端口发布。同机起多个实例时为每个实例安排独立端口或由部署网络提供独立地址。
 - 模型、Device、MCP 和 Hook 按产品或会话请求配置。云端部署文件只配置服务与共享基础设施。
 
-配置字段和默认值以 [CF-13、CF-14、CF-27](../semantic/specs/01-foundation/config.md#部署配置) 和仓库中的 [数据库连接字段](../semantic/specs/01-foundation/contracts/store-connections.schema.json)、[节点并发字段](../semantic/specs/01-foundation/contracts/server-concurrency.schema.json) 机器契约为准。
+配置字段和默认值以 [CF-13、CF-14、CF-27](../semantic/specs/01-foundation/config.zh.md#deployment-configuration) 和仓库中的 [数据库连接字段](../semantic/specs/01-foundation/contracts/store-connections.schema.json)、[节点并发字段](../semantic/specs/01-foundation/contracts/server-concurrency.schema.json) 机器契约为准。
 
 <a id="glossary"></a>
 

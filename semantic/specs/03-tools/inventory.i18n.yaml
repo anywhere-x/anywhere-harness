@@ -1,0 +1,40 @@
+# Bilingual-pair consistency record for semantic/specs/03-tools/inventory.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/03-tools/inventory.md
+/tools-and-manifest:
+  en: f7b35e47e69590e6
+  zh: b72bdd80b7e6fcd7
+/tools-and-manifest/tools-and-manifest:
+  en: 827f18047fac419e
+  zh: f7b95eddafc4ba6c
+/tools-and-manifest/tools-and-manifest/existing-tool-sources:
+  en: adf0946876dd6af3
+  zh: 9f8ab0859538311f
+/tools-and-manifest/tools-and-manifest/product-tool-source-mcp-server:
+  en: 0c9a8c1041194752
+  zh: 6c70402fbc5931fa
+/tools-and-manifest/tools-and-manifest/resources-and-prompts:
+  en: 597fbc5e2828cb17
+  zh: 8c6615c4161217ab
+/tools-and-manifest/tools-and-manifest/mcp-result-extension:
+  en: 8601e55628194757
+  zh: 46739f58b2d0b200
+/tools-and-manifest/tools-and-manifest/argument-validation:
+  en: f97dad3fc9c76504
+  zh: 9f4795faff652ee7
+/tools-and-manifest/tools-and-manifest/argument-order:
+  en: e91d91bb444c4b55
+  zh: 2c16558121819084
+/tools-and-manifest/tools-and-manifest/file-changes:
+  en: ae1718b8c1437316
+  zh: 158911a38f5708ac
+/tools-and-manifest/异常和边界场景:
+  en: e818346dfa36de27
+  zh: e818346dfa36de27
+/tools-and-manifest/key-trade-offs:
+  en: 76d50fafca080d46
+  zh: 6304d5b4f9dad090
+/tools-and-manifest/glossary/terms-coined-here:
+  en: ccd9dfea7c837361
+  zh: 8c91fc1c2cd3f9f1

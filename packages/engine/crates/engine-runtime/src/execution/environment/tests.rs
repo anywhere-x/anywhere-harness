@@ -156,7 +156,7 @@ fn model_notices_track_only_the_public_main_agent_catalogue() {
     assert!(produce(&config, &sources, &previous(cleared)).is_none());
 }
 
-// @scenario config-change-hints@2c25860301479225
+// @scenario config-change-hints@cee0b3398160252b
 #[test]
 fn workspace_guidance_groups_by_device_and_keeps_current_directory_distinct() {
     let mut input = config();
@@ -202,8 +202,8 @@ fn workspace_guidance_groups_by_device_and_keeps_current_directory_distinct() {
     assert!(produce(&changed, &sources, &previous(update)).is_none());
 }
 
-// @scenario config-change-hints@2c25860301479225
-// @scenario environment-notice@e0747957ce839ecc
+// @scenario config-change-hints@cee0b3398160252b
+// @scenario environment-notice@d9a6a1f8e98c05af
 #[test]
 fn independent_catalogue_changes_are_each_visible_in_the_next_notice() {
     let config = config();
@@ -264,7 +264,7 @@ fn independent_catalogue_changes_are_each_visible_in_the_next_notice() {
     assert!(produce(&renamed, &sources, &previous(update)).is_none());
 }
 
-// @scenario config-change-hints@2c25860301479225
+// @scenario config-change-hints@cee0b3398160252b
 #[test]
 fn notice_compares_only_declared_fields_and_uses_explicit_fallback_once() {
     let config = config();
@@ -326,8 +326,8 @@ fn notice_compares_only_declared_fields_and_uses_explicit_fallback_once() {
     }
 }
 
-// @scenario environment-notice@e0747957ce839ecc
-// @scenario inventory-conflicts@d6492ec787f1f0c6
+// @scenario environment-notice@d9a6a1f8e98c05af
+// @scenario inventory-conflicts@88465aaefc5d1efd
 #[test]
 fn tool_source_notice_uses_current_declarations_and_public_reason_only() {
     let mut config = config();
@@ -383,9 +383,9 @@ fn tool_source_notice_uses_current_declarations_and_public_reason_only() {
     assert!(produce(&config, &sources, &old).is_none());
 }
 
-// @scenario boundary-injection@3f5a16342955df49
-// @scenario config-change-hints@2c25860301479225
-// @scenario environment-notice@e0747957ce839ecc
+// @scenario boundary-injection@af67b7f30b8e4674
+// @scenario config-change-hints@cee0b3398160252b
+// @scenario environment-notice@d9a6a1f8e98c05af
 #[tokio::test]
 async fn original_boundary_is_remembered_after_losing_the_receipt_and_claim() {
     const PRODUCT: ProductSource<'static> = ProductSource {

@@ -1,23 +1,25 @@
 ---
 id: mailbox-optional-label-no-source
-title: 收件箱等待不依赖展示说明，没有消息来源则直接跳过
+title: An inbox wait does not depend on the display description; with no message source it skips directly
 proves: [A-07, BL-12, BL-22, TL-15]
 edge: [地基：没有在途投递、没有执行中的子代理、也没有后台进程行, 工具与权限：没有在途投递、没有执行中的子代理、也没有后台进程行, 工具与权限：WaitMailbox 调用不带 wait_for]
 ---
 
-## 前提
+English | [中文](mailbox-optional-label-no-source.zh.md)
 
-一个代理没有在途投递、运行中的子代理或后台进程；另一个代理仍有可等待的子代理。
+## Given
 
-## 经过
+One agent has no in-flight delivery, running subagent or background process; another agent still has a subagent it can wait for.
 
-1. 两个代理都不填写 wait_for，只带合法截止时长调用收件箱等待。
+## When
 
-## 应该看到
+1. Both agents leave wait_for unfilled and call the inbox wait carrying only a legal deadline duration.
 
-- 没有来源的代理直接得到 skipped 和明确原因，不写等待开始、不挂起。
-- 有来源的代理正常开始等待；派发参数保持未填写展示说明的原样，说明不是执行条件。
+## Then
 
-## 术语表
+- The agent without a source directly gets skipped and an explicit reason; no inbox-wait start is written and it does not suspend.
+- The agent with a source starts waiting normally; the dispatch arguments keep the shape with the display description unfilled, and the description is not an execution condition.
 
-- **展示说明**：wait_for 中给人看的短文本，不参与等待判断。
+## Glossary
+
+- **Display description**: the short text for humans in wait_for; it takes no part in the wake judgement.

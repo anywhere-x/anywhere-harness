@@ -693,8 +693,8 @@ mod inherited_subagent_tests {
 
     const CHILD_TASK: &str = "Read the fixture";
 
-    // @scenario subagent-agent-name@785862e38a4ce486
-    // @scenario fork-session@88bd1676b9502045
+    // @scenario subagent-agent-name@a589833aba8352e3
+    // @scenario fork-session@e692c12877f4135b
     // @proves F-07 BL-01 BL-30
     #[test]
     fn a_fork_reference_keeps_the_template_name_from_either_journal_shape() {

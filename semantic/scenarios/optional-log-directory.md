@@ -1,27 +1,29 @@
 ---
 id: optional-log-directory
-title: 默认流日志不写盘，显式目录才启用独立文件日志
+title: By default the stream logs are not written to disk; only an explicit directory enables separate file logs
 proves: [CF-27]
 ---
 
-## 前提
+English | [中文](optional-log-directory.zh.md)
 
-引擎默认只使用 stdout/stderr。部署方可以明确指定一个固定日志目录；主进程与每个执行进程都有不同的节点编号。
+## Given
 
-## 经过
+By default the engine uses only stdout/stderr. The deployer may explicitly designate one fixed log directory; the main process and each execution process have different node ids.
 
-1. 不配置日志目录，在禁止文件写入的环境中加载配置并输出日志。
-2. 显式提供绝对日志目录，让两个进程分别输出 stdout/stderr 日志并退出。
-3. 提供相对路径、空字符串、非字符串或不可写目录；另模拟运行中文件日志失效。
+## When
 
-## 应该看到
+1. No log directory is configured; the configuration is loaded and logs are emitted in an environment where file writes are forbidden.
+2. An absolute log directory is explicitly provided, and two processes each emit stdout/stderr logs and exit.
+3. A relative path, an empty string, a non-string or an unwritable directory is provided; in another case file logging fails while running.
 
-- 默认行为不创建目录、不打开日志文件，原 stdout/stderr 保持可用。
-- 显式启用后各进程只写自己的独立日志文件，流输出继续可用；关闭仅释放自己拥有的文件，不关闭宿主流。
-- 非法配置或不可写目录在启动时明确失败，不回显原始路径、凭据或底层异常文本。
-- 运行中文件故障产生一次安全诊断并保留流输出；旧日志对象引用在关闭后仍能写原流，不访问已经关闭的日志文件。
+## Then
 
-## 术语表
+- The default behaviour creates no directory and opens no log file, and the original stdout/stderr stay usable.
+- After explicit enabling, each process writes only its own separate log file, and the stream output stays usable; closing releases only the files it owns and does not close the host streams.
+- An illegal configuration or an unwritable directory fails explicitly at startup, echoing neither the original path, credentials nor the underlying exception text.
+- A file failure while running produces one safe diagnostic and keeps the stream output; an old log object reference can still write the original stream after closing, and does not access an already closed log file.
 
-- **流输出**：进程交给宿主收集的 stdout/stderr，不由引擎创建日志文件。
-- **日志目录**：部署方显式选择、仅在启用文件日志时写入的固定绝对目录。
+## Glossary
+
+- **Stream output**: the stdout/stderr the process hands to the host for collection; the engine creates no log file for it.
+- **Log directory**: a fixed absolute directory explicitly chosen by the deployer and written only when file logging is enabled.

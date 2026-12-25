@@ -1,31 +1,34 @@
 ---
 id: sdk-block-answer-edges
-title: 阻塞答复的三个边界：重复答复、不存在的编号、结论越出封闭集合
+title: Three boundaries of block answers: a repeated answer, a nonexistent id, a conclusion outside the closed set
 proves: [SK-08, D-05, A-08]
 edge: [服务接口：同一个阻塞重复答复, 服务接口：答复一个不存在的阻塞编号, 服务接口：答复时给的结论不在封闭集合里]
 ---
 
-# 阻塞答复的三个边界：重复答复、不存在的编号、结论越出封闭集合
 
-## 前提
+# Three boundaries of block answers: a repeated answer, a nonexistent id, a conclusion outside the closed set
 
-用一个真实引擎进程加脚本化模型服务复现。产品通过服务接口答复一个等待中的
-阻塞。
+English | [中文](sdk-block-answer-edges.zh.md)
 
-## 经过
+## Given
 
-1. 同一个阻塞重复答复：返回 `BLOCK_NOT_FOUND`，不写第二行（SK-08、D-05）。
-2. 答复一个不存在的阻塞编号：返回 `BLOCK_NOT_FOUND`，不写行（SK-08）。
-3. 答复时给的结论不在封闭集合里：拒绝，错误码 `INVALID_ARGUMENT`，
-   不写行（SK-08、A-08）。
+Reproduce with a real engine process plus a scripted model service. The product answers a waiting
+block through the service interface.
 
-4. 主代理工具挂起后重启，答复附无效配置时事项仍开放。带有效配置答复后重复提交，只有首份配置在原工具结束后、下一步前读入（SK-08）。
+## When
 
-## 应该看到
+1. A repeated answer to the same block: it returns `BLOCK_NOT_FOUND` and writes no second row (SK-08, D-05).
+2. Answering a nonexistent block id: it returns `BLOCK_NOT_FOUND` and writes no row (SK-08).
+3. Answering with a conclusion outside the closed set: rejected with error code `INVALID_ARGUMENT`,
+   writing no row (SK-08, A-08).
 
-- 已关闭和不存在的事项返回同一错误，非法结论返回 `INVALID_ARGUMENT`（SK-08）。
-- 一个阻塞最多一行结束：先到的生效（D-05）。
+4. After the main agent's tool suspends and a restart, the item is still open when the answer carries an invalid configuration. After answering with a valid configuration and submitting repeatedly, only the first configuration is intaken after the original tool ends and before the next step (SK-08).
 
-## 术语表
+## Then
 
-- **封闭集合**：阻塞答复允许的结论取值集合；之外的一律参数不合法。
+- A closed item and a nonexistent one return the same error, and an illegal conclusion returns `INVALID_ARGUMENT` (SK-08).
+- A block has at most one end row: the first to arrive takes effect (D-05).
+
+## Glossary
+
+- **Closed set**: the set of conclusion values a block answer allows; anything outside it is an illegal argument.

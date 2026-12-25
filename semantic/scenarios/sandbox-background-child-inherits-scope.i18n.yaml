@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/sandbox-background-child-inherits-scope.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/sandbox-background-child-inherits-scope.md
+/:
+  en: a8ed9010b89dfc60
+  zh: 48873e3733a98c74
+/given:
+  en: de962ca06e39a88f
+  zh: 73cb7b6cad97245d
+/when:
+  en: e60a99b8fa90fd11
+  zh: 632640bb5eeeea35
+/then:
+  en: 7dca2aac628a661f
+  zh: d7b34e350a124f62
+/glossary:
+  en: a0649fac1abd49d0
+  zh: ad26d4cc882d8c93

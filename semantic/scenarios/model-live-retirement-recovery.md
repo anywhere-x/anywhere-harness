@@ -1,32 +1,34 @@
 ---
 id: model-live-retirement-recovery
-title: 模型调用结束后的构思清理失败不留下重复进展
+title: A failed draft cleanup after a model call ends leaves no duplicate progress
 proves: [SV-03, SV-13, MB-02, MB-06, N-13, V-26]
 edge: [服务接口：模型调用已提交但构思条目删除失败，执行继续下一步]
 ---
 
-## 前提
+English | [中文](model-live-retirement-recovery.zh.md)
 
-代理的一次执行包含连续的模型调用。第一次调用已提交成功、失败或被打断的事实，但删除其实时构思的通信失败，空构思条目仍在；这次执行尚未结束，还可以正在等待工具结果。
+## Given
 
-## 经过
+One of the agent's runs contains consecutive model calls. The first call has committed its fact — success, failure or interrupted — but the communication deleting its live draft failed, and the empty draft entry is still there; this run has not ended yet and may be waiting for a tool result.
 
-1. 下一次模型调用开始，新的空构思与旧构思短暂同时存在；同时保留正在运行的工具输出与其他代理或执行的实时进展。
-2. 正常文档发布或后台维护重新读取当前实时条目与对应的模型调用完成事实；分别让第一次读取、文档发布和删除失败，再恢复通信。
-3. 模型调用已提交失败但当前步仍开放时，先尝试清理。接手后提交该步的失败结局，再次清理。同时保留未提交模型结果的尝试产生的实时进展。
-4. 在文档发布与实时删除之间切换生产者，新的生产者使用相同条目键写入自己的进展。
-5. 丢弃原始观察提示并替换观察发布者，再次维护；同时加入超过一百个已结束的模型步骤与一个没有完成事实的新步骤。
+## When
 
-## 应该看到
+1. The next model call begins, and the new empty draft and the old draft briefly exist together; the running tool output and the live progress of other agents or runs are kept at the same time.
+2. An ordinary document publication or background maintenance re-reads the current live entries and the corresponding model-call completion fact; let the first read, the document publication and the deletion fail respectively, then restore communication.
+3. When the model call has committed a failure but the current step is still open, try cleaning up first. After takeover, commit that step's failure outcome, then clean up again. Keep the live progress produced by attempts whose model result is uncommitted.
+4. Switch producers between document publication and live deletion, and let the new producer write its own progress under the same entry key.
+5. Discard the original observation hint and replace the observation publisher, then maintain again; also add more than one hundred ended model steps and a new step with no completion fact.
 
-- 旧调用的正文、思考、工具入参、构思与重试提示最终全部清除；没有完成事实的新调用、仍在运行的工具输出与其他执行的进展保留，不必等待整个执行结束。
-- 成功的模型结果一经提交，即可清理同一步的模型预览，即使工具仍在执行。失败的开放步在提交步结局后才可清理。未提交模型结果的尝试继续保留。清理按产品、会话、代理、执行和步号匹配已提交事实，挂起期间同样适用。
-- 文档提示成功发布后才删除；读取、发布或删除失败不破坏模型执行，后续维护从仍有实时条目的目录重新发现并补偿，不依赖原进程的提示或重试清单。
-- 迟到清理保留新生产者的同键条目。补偿一次读取同一执行的已提交步骤范围，每批最多清理实时快照中一百个已确认步号，剩余条目留到下一轮。确认步骤范围时流水读取数为零。投影不可验证时保留对应条目。
-- 普通公开读取不获得流水查询能力；内存和 Redis 实时存储遵守相同顺序，客户端再次连接时不再携带旧构思。
+## Then
 
-## 术语表
+- The old call's body, thinking, tool arguments, draft and retry hints are all cleaned up eventually; the new call with no completion fact, the still-running tool output and other runs' progress are kept, without waiting for the whole run to end.
+- Once a successful model result commits, the model preview of the same step can be cleaned up, even while the tool is still executing. A failed open step can be cleaned up only after the step outcome commits. Attempts whose model result is uncommitted are kept. Cleanup matches committed facts by product, session, agent, run and step number, and applies during suspension as well.
+- Nothing is deleted until the document hint publishes successfully; a failed read, publication or deletion breaks no model execution, and later maintenance rediscovers and compensates from the directory that still has live entries, relying on neither the original process's hints nor its retry list.
+- A late cleanup keeps the new producer's entry under the same key. One compensation reads the committed step range of the same run and cleans up at most one hundred confirmed step numbers from the live snapshot per batch, leaving the remaining entries for the next round. The number of journal reads is zero when confirming the step range. When a projection cannot be verified, the corresponding entry is kept.
+- An ordinary public read gains no journal-query capability; the in-memory and Redis live stores follow the same order, and when the client reconnects it carries no old draft any more.
 
-- 模型调用完成事实：已提交的模型调用记录，无论结局为成功、失败还是被打断。
-- 补偿：重新读取持久事实，补做此前失败的实时条目清理。
-- 生产者：持有本次实时写入资格的执行者。
+## Glossary
+
+- Model-call completion fact: the committed model-call record, whatever the outcome — success, failure or interrupted.
+- Compensation: re-reading the persistent facts and redoing the live-entry cleanup that failed before.
+- Producer: the executor holding the live-write qualification of the moment.

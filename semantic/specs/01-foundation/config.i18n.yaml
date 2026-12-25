@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for semantic/specs/01-foundation/config.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/01-foundation/config.md
+/configuration:
+  en: c0361ab5d9f4e71f
+  zh: 1384c4a2685cda59
+/configuration/configuration:
+  en: bf5945839aef46a1
+  zh: b66270ae2c187a90
+/configuration/deployment-configuration:
+  en: a818277fa4d8ed45
+  zh: 4f201cdcc9dd1753
+/configuration/complete-shape-of-the-request-configuration:
+  en: 20c34a9c0b083305
+  zh: 8c176904bb58cd8e
+/configuration/sealing-secrets-in-the-request-configuration:
+  en: be0e6c44c2399f1a
+  zh: 165380faea4a5878
+/configuration/tool-whitelist-and-mcp-in-the-request-configuration:
+  en: 49e4db540bdc9378
+  zh: 4fa5d93292d8e34b
+/configuration/device-list-and-workspace-list-in-the-request-configuration:
+  en: 396c3d2c49030d08
+  zh: 643268cf4b269970
+/configuration/skill-list-in-the-request-configuration:
+  en: 97b7b1a16648a5d4
+  zh: 52b9b2adad518d24
+/configuration/budget-in-the-request-configuration:
+  en: fb1adf3c72af168b
+  zh: 567f32585264b944
+/configuration/异常和边界场景:
+  en: 66f5ebd6d13a8f9d
+  zh: 75ae803dea0a604f
+/configuration/key-trade-offs:
+  en: c4750627f5703a60
+  zh: afe023658823f734
+/configuration/glossary:
+  en: d39d2891e6af4d9b
+  zh: 8e9a015056ec174a
+/configuration/glossary/terms-coined-here:
+  en: 23923c2f8b0a1db5
+  zh: 76414e50a27f5078

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/execution-workers-local-runtime.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/execution-workers-local-runtime.md
+/:
+  en: 2e55a6af323bddf3
+  zh: e6ef764fb2466c66
+/given:
+  en: 9f6ac19f0e57b204
+  zh: ebf66adf99988743
+/when:
+  en: 34d86eb0ec116c90
+  zh: ad0d28d0d7c266e4
+/then:
+  en: b4495e70f439505d
+  zh: 423cb9fd6480e831
+/glossary:
+  en: a4550e6df46256da
+  zh: 088a80d887e73d83

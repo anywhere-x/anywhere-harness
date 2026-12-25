@@ -1,0 +1,40 @@
+# Bilingual-pair consistency record for semantic/specs/03-tools/file-paths.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/03-tools/file-paths.md
+/real-path-decision-and-approval-resumption-of-filetool:
+  en: 15d480a51ba1b245
+  zh: 5446beab53b512a2
+/real-path-decision-and-approval-resumption-of-filetool/problems-and-goals:
+  en: 32556d8259b15f07
+  zh: 6aa99d5c37a9738f
+/real-path-decision-and-approval-resumption-of-filetool/target-behaviour:
+  en: 58855e272a5e0ac3
+  zh: 2c543e71270ea139
+/real-path-decision-and-approval-resumption-of-filetool/scope-and-non-goals:
+  en: 95c6bda5345d0835
+  zh: b61c57fa8f6cb04e
+/real-path-decision-and-approval-resumption-of-filetool/system-boundary:
+  en: 5c25b11954010b10
+  zh: 963064f0f3344df0
+/real-path-decision-and-approval-resumption-of-filetool/core-structure-and-data-flow:
+  en: 83459ccd43326c91
+  zh: 85b06a5a691afa4f
+/real-path-decision-and-approval-resumption-of-filetool/persistent-approval-and-failure-boundary:
+  en: 242922bb494d249f
+  zh: 2b540f27cb1dc876
+/real-path-decision-and-approval-resumption-of-filetool/异常和边界场景:
+  en: bf7b35b45755a600
+  zh: 1126ceccb5cc9414
+/real-path-decision-and-approval-resumption-of-filetool/key-trade-offs:
+  en: 02df95cef77631eb
+  zh: 3e39eed5d3fad20a
+/real-path-decision-and-approval-resumption-of-filetool/reuse-and-implementation-constraints:
+  en: 7a35be61990362c5
+  zh: 9580a2116ac29bca
+/real-path-decision-and-approval-resumption-of-filetool/acceptance-criteria:
+  en: 82a87e4e1b6b27ab
+  zh: fd9431834f846c49
+/real-path-decision-and-approval-resumption-of-filetool/glossary:
+  en: 93b77c74bb288018
+  zh: 77773f9108ed5c05

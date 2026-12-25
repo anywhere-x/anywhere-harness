@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/process-registry-edges.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/process-registry-edges.md
+/five-boundaries-of-the-process-registry-archiving-blocks-on-running-processes-rewind-does-not-withdraw-a-registration-a-move-to-background-shares-the-registration-rows-without-a-workspace-an-id-that-also-exists-on-another-device:
+  en: 612a0a36939036ad
+  zh: c146fe90571015e8
+/five-boundaries-of-the-process-registry-archiving-blocks-on-running-processes-rewind-does-not-withdraw-a-registration-a-move-to-background-shares-the-registration-rows-without-a-workspace-an-id-that-also-exists-on-another-device/given:
+  en: 7ecbf0e0041e0769
+  zh: 2b72b2e84e6e8995
+/five-boundaries-of-the-process-registry-archiving-blocks-on-running-processes-rewind-does-not-withdraw-a-registration-a-move-to-background-shares-the-registration-rows-without-a-workspace-an-id-that-also-exists-on-another-device/when:
+  en: 9174618ed77181b9
+  zh: 215e4a30c0398a45
+/five-boundaries-of-the-process-registry-archiving-blocks-on-running-processes-rewind-does-not-withdraw-a-registration-a-move-to-background-shares-the-registration-rows-without-a-workspace-an-id-that-also-exists-on-another-device/then:
+  en: 8fa8fd65f2fd1242
+  zh: eba7c03ee5fdad87
+/five-boundaries-of-the-process-registry-archiving-blocks-on-running-processes-rewind-does-not-withdraw-a-registration-a-move-to-background-shares-the-registration-rows-without-a-workspace-an-id-that-also-exists-on-another-device/glossary:
+  en: 2efb06867f76a818
+  zh: 6d11f6214bc806c1

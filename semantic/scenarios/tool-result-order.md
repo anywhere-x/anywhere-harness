@@ -1,34 +1,31 @@
 ---
 id: tool-result-order
-title: 发给模型的工具结果按声明顺序排列，与完成顺序无关
+title: Tool results sent to the model are arranged in declared order, independent of completion order
 proves: [M-04, K-16]
 edge: []
 ---
 
-# 发给模型的工具结果按声明顺序排列，与完成顺序无关
+# Tool results sent to the model are arranged in declared order, independent of completion order
 
-## 前提
+English | [中文](tool-result-order.zh.md)
 
-会话 `s-92`，主代理 `m`。第 1 步模型交出三个工具调用，声明顺序为
-`[A（并发安全）, B（有副作用）, C（并发安全）]`。A、C 各耗时 1 秒，B 耗时 3 秒。
+## Given
 
-## 经过
+Session `s-92`, main agent `m`. In step 1 the model hands over three tool calls, in declared order `[A (concurrency-safe), B (has side effects), C (concurrency-safe)]`. A and C each take 1 second, and B takes 3 seconds.
 
-1. 内核按工具声明分组执行：B（有副作用）按声明顺序先单独执行；A、C 并发派发。
-2. 完成顺序是 A → C → B（B 最慢）。
-3. 这一步做完，下一次问模型：模型插口把上下文交给供应商适配器之前，把这条
-   助手消息后面那段工具消息按声明顺序重排为 A、B、C。
-4. 供应商适配器（任一协议）收到的工具结果顺序都是 A、B、C。
+## When
 
-## 应该看到
+1. The kernel executes in groups by the tool declaration: B (with side effects) executes first on its own in declared order; A and C are dispatched concurrently.
+2. The completion order is A → C → B (B is the slowest).
+3. This step is done, and the next time the model is asked: before the model socket hands the context to the provider adapter, it reorders the run of tool messages after this assistant message into the declared order A, B, C.
+4. The tool-result order received by the provider adapter (any protocol) is A, B, C.
 
-- 供应商请求体里工具结果与其在助手消息 `tool_calls` 里的顺序一致（A、B、C），
-  与完成顺序（A、C、B）无关；
-- 三个适配器（openai-chat、anthropic、responses）没有各自的重排逻辑——排序
-  只发生在模型插口公共层一处。
+## Then
 
-## 术语表
+- In the provider request body the tool results match their order in the assistant message's `tool_calls` (A, B, C), independent of the completion order (A, C, B).
+- The three adapters (openai-chat, anthropic, responses) have no reordering logic of their own — sorting happens in only one place, the model socket's common layer.
 
-- **声明顺序**：助手消息里 `tool_calls` 数组的顺序——模型表达这些调用的先后。
-- **公共层**：模型插口里供应商适配器之外的那一层（`runtime/model_port.py`），
-  M-04 指定的唯一重排点。
+## Glossary
+
+- **Declared order**: the order of the `tool_calls` array in the assistant message — the order in which the model expresses these calls.
+- **Common layer**: the layer in the model socket outside the provider adapters (`runtime/model_port.py`), the sole reordering point designated by M-04.

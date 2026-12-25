@@ -1,31 +1,33 @@
 ---
 id: source-principal-propagation
-title: 三项产品来源持久传递到步与设备派发
+title: Three product-provenance items persist through to steps and device dispatch
 proves: [DI-03, DI-04, CF-04, V-01, V-03, IB-03, SA-08, F-01]
 ---
 
-## 前提
+English | [中文](source-principal-propagation.zh.md)
 
-隔离 Store 已登记受信产品。请求通过当前签名、anywhere-engine audience、enabled 与 auth/key 版本校验，不带 deployment_id 或用户 sub。设备执行凭据与产品来源分别保存。
+## Given
 
-## 经过
+The isolated Store has registered a trusted product. Requests pass the checks of the current signature, the anywhere-engine audience, enabled and the auth/key versions, carrying no deployment_id or user sub. Device execution credentials and product provenance are stored separately.
 
-1. 已认证产品创建会话并发送完整配置消息，消息在开放步挂起期间排队。
-2. 主代理派遣和续发，子代理回消息/结果；重复投递并重建、归档恢复视图。
-3. 普通轮换签名 key 后恢复与派发，再停用/启用产品；对比已接受来源和新外部请求，最后安全恢复。
-4. 产品分叉自己的会话，检查复制历史与新创建者；回退跨过创建/分叉起点并重建。
-5. 旧 fixture 无可信来源时只使用明确非 v11 模式；v11派发核对缺项、额外字段与来源不匹配。
+## When
 
-## 应该看到
+1. The authenticated product creates a session and sends a message with the complete configuration; the message queues while the open step is suspended.
+2. The main agent dispatches and sends a follow-up, and the subagent returns a message/result; redeliver and rebuild, archive-restore the views.
+3. Rotate the signing key ordinarily and resume and dispatch, then disable/enable the product; compare accepted provenance and new external requests, and finally do a safe recovery.
+4. The product forks its own session, checking the copied history and the new creator; rewind across the creation/fork origin and rebuild.
+5. An old fixture with no trusted provenance uses only an explicitly non-v11 mode; a v11 dispatch checks missing items, extra fields and provenance mismatches.
 
-- 恰好 product_id/auth/key 三项来源单独持久保存，不进入config或origin，不含用户、JWT、私钥、revision或设备凭据；重复消息换来源拒绝。
-- 创建者固定到产品租户；新用户输入读入后才替换当前执行来源，开放步恢复使用原已读来源。
-- 子代理派遣/续发继承生产方来源；子消息与结果不反向覆盖主代理来源。
-- 设备上下文仅声明产品、会话与代理；普通轮换和停用不撤销已接受、排队及内部派生，安全恢复使旧auth来源拒绝，新外部请求仍检查enabled与当前双版本。
-- 分叉保留原历史并用已认证产品声明新归属；回退不撤销创建归属，复制前缀不覆盖新会话来源。
-- 无来源不伪装v11，不补用户或全局凭据；重建与恢复后的来源和提交时一致。
+## Then
 
-## 术语表
+- Exactly the three provenance items product_id/auth/key are persisted separately, entering neither config nor origin and containing no user, JWT, private key, revision or device credential; a repeated message with changed provenance is rejected.
+- The creator is fixed to the product tenant; the current run provenance is replaced only after new user input is intaken, and resuming the open step uses the original already-read provenance.
+- A subagent's dispatch/follow-up inherits the producer's provenance; a subagent message and result do not overwrite the main agent's provenance in reverse.
+- The device context declares only the product, session and agent; ordinary rotation and disabling do not revoke accepted, queued and internally derived work, safe recovery makes old-auth provenance rejected, and new external requests still check enabled and the current two versions.
+- A fork keeps the original history and declares the new ownership with the authenticated product; a rewind does not revoke the creation ownership, and the copied prefix does not overwrite the new session's provenance.
+- No provenance is not disguised as v11, and no user or global credential is filled in; provenance after rebuild and restore is the same as at commit time.
 
-- 调用来源：已验产品和原认证双版本的非秘密三项事实。
-- 已接受工作：通过入界校验并已持久保存来源的输入或执行，包括其内部派生。
+## Glossary
+
+- Call provenance: the non-secret three-item fact of the verified product and the original two auth versions.
+- Accepted work: input or a run that has passed the entry check and had its provenance persistently saved, including its internal derivations.

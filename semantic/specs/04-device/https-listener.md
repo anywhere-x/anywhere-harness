@@ -1,40 +1,44 @@
 ---
-title: 设备 HTTPS 监听
+title: Device HTTPS listener
 artifact: design
 carrier: markdown
 ---
 
-# 设备 HTTPS 监听
+# Device HTTPS listener
 
-本章属于[执行设备环境规范](./README.md)。约束写法与编号规则见规范总览。
+English | [中文](https-listener.zh.md)
 
-## 监听地址与传输
+This chapter belongs to the [execution device environment spec](./README.md). For how constraints are written and numbered, see the spec overview.
 
-设备执行端默认只在本机回环地址上提供明文 HTTP 监听，供同一台机器的引擎或 SDK 直连。没有这一章，想让另一台机器上的引擎直连这台设备，只有两条路：把明文监听开到外部地址（任何能连到这个端口的人都能读到设备令牌），或者在设备前面另架一个反向代理做 TLS（多一个要配置、要升级、要管证书的进程）。两条路都把"设备能不能被外部安全地调用"交给了设备之外的东西。
+## Listen address and transport
 
-本章规定设备执行端自己监听 TLS 的边界：什么时候可以监听外部地址、证书材料怎么读、握手怎么算资源、鉴权和回执与回环明文有什么不同。调用方校验设备证书的规则在另一侧，见 DV-39；匿名身份探测与稳定设备编号的核对见 DV-40。
+By default the device executor offers a plaintext HTTP listener on the local loopback address only, for the engine or an SDK on the same machine to connect directly. Without this chapter, an engine on another machine that wants to connect directly to this device has only two routes: open the plaintext listener on an external address (anyone who can reach that port can read the device token), or put another reverse proxy doing TLS in front of the device (one more process to configure, upgrade and manage certificates for). Both routes hand "whether the device can be called safely from outside" to something outside the device.
 
-### 监听地址与传输
+This chapter governs the boundary of the device executor's own TLS listener: when it may listen on an external address, how the certificate material is read, how the handshake counts as a resource, and how authentication and receipts differ from loopback plaintext. The rule for the caller verifying the device certificate is on the other side, see DV-39; checking the anonymous identity probe against the stable device id is in DV-40.
 
-- **DV-42** 设备执行端的监听地址分为两类。本机回环地址在没有 TLS 材料时必须按明文 HTTP 监听，行为与只有回环监听时相同。非回环地址必须同时给出证书文件与私钥文件、且两者在启动时配对有效，才可以监听；只给其中一个、两者都不给或配对无效时，必须拒绝启动，不得绑定该地址，也不得退回明文。回环地址带齐配对有效的证书与私钥时必须按 TLS 监听。
+### Listen address and transport
 
-- **DV-43** TLS 监听与回环明文监听必须走同一个设备认证、同一套路由和同一套回执：身份探测、能力查询与每个操作都按 DV-28 核当前凭证、授权身份和资源归属，操作结果按 DV-26 的唯一 v11 信封交回。TLS 层不得引入身份转发：不得从 `Forwarded`、`X-Forwarded-For` 之类的请求头或连接来源推导调用方身份，也不得因此跳过或放宽设备认证。
+- **DV-42** The listen addresses of the device executor fall into two classes. A local loopback address MUST listen as plaintext HTTP when there is no TLS material, behaving the same as when there is a loopback listener only. A non-loopback address MUST be given both the certificate file and the private-key file, pairing validly at start, and only then may it listen; when only one is given, neither is given, or the pairing is invalid, it MUST refuse to start, MUST NOT bind that address, and MUST NOT fall back to plaintext. A loopback address with a validly paired certificate and private key both present MUST listen as TLS.
 
-### 证书材料
+- **DV-43** The TLS listener and the loopback plaintext listener MUST go through the same device authentication, the same set of routes and the same set of receipts: identity probing, capability query and every operation check the current credential, the authorised identity and resource ownership per DV-28, and operation results are handed back in the one v11 envelope of DV-26. The TLS layer MUST NOT introduce identity forwarding: the caller's identity MUST NOT be derived from request headers such as `Forwarded` or `X-Forwarded-For` or from the connection origin, and device authentication MUST NOT be skipped or relaxed because of them.
 
-- **DV-44** 私钥文件必须按设备凭据摘要文件相同的方式读取：打开时不跟随符号链接，读取、所有者、权限与链接数检查针对同一个已打开的文件，文件必须属于设备进程的有效账户、是普通文件、仅该账户可读写且链接数为一，并按固定的大小上限读取。证书文件是公开材料：必须单次有界打开读取，不跟随符号链接，并拒绝其他账户或所属组可写的文件。任一文件不存在、不满足上述条件，或内容不是可解析的 PEM 时，必须按 DV-46 拒绝启动。启动失败的输出不得回显文件路径、文件内容、PEM 片段或 TLS 库的原始错误文本；私钥内容不得进入日志、普通响应或任何由设备创建的文件（DV-30）。
+### Certificate material
 
-- **DV-46** TLS 配置必须在启动时一次加载并校验完成，之后才绑定监听地址并输出就绪行。校验包括两份材料都可按 DV-44 读取、证书链可解析、私钥与证书里的公钥配对。任一步失败必须以固定的文案明确失败并退出，不得监听、不得输出就绪行、不得降级为明文或回环。参数本身不合法（地址无法解析、未知参数、重复参数）同样在绑定之前拒绝。
+- **DV-44** The private-key file MUST be read the same way as the device credential-digest file: it does not follow symbolic links when opened; the read, owner, permission and link-count checks are made against the same already-open file; the file MUST belong to the device process's effective account, be an ordinary file, be readable and writable by that account only and have a link count of one, and it is read up to a fixed size cap. The certificate file is public material: it MUST be opened and read in a single bounded pass, not follow symbolic links, and reject a file writable by other accounts or the owning group. When either file does not exist, does not meet the conditions above, or its content is not parsable PEM, it MUST refuse to start per DV-46. The output of a failed start MUST NOT echo the file path, the file content, a PEM fragment or the raw error text of the TLS library; the private-key content MUST NOT enter logs, ordinary responses or any file created by the device (DV-30).
 
-### 握手与资源
+- **DV-46** The TLS configuration MUST be loaded and validated completely once at start, and only afterwards are the listen addresses bound and the ready line emitted. Validation includes that both materials are readable per DV-44, the certificate chain is parsable, and the private key pairs with the public key in the certificate. A failure at any step MUST explicitly fail and exit with fixed wording, MUST NOT listen, MUST NOT emit the ready line, and MUST NOT degrade to plaintext or loopback. Arguments that are themselves illegal (an unparseable address, an unknown argument, a repeated argument) are likewise rejected before binding.
 
-- **DV-45** 从接受连接到读取完整 HTTP 请求头的阶段受连接防护和头部读取时限约束。TLS 握手计入该阶段，另有独立握手时限。期限内未完成就关闭连接并释放该阶段的资源。握手与请求头仍用原时限。请求头读完后，整段连接不超过该请求的 body 期限加回执期限；这道期限包到 JSON 回执或超时错误写进套接字为止，对方不把这些字节读走时，期限一到必须关闭连接并释放名额。请求解析出来之后，上界是该请求自己的 body 期限加回执期限；解析完成之前，上界是 body 期限加上这个监听能够给出的最长回执期限。已经打开的 follow 流不走这道期限，沿用该观察自己的关闭规则。请求头读取完成后，各请求按当前授权、单帧大小和各自期限独立处理。执行中的操作不占用等待握手或头部的名额。
+### Handshake and resources
 
-### 证书更换
+- **DV-45** The stage from accepting a connection to reading the complete HTTP request headers is governed by connection protection and the header-read time limit. The TLS handshake counts into that stage and additionally has an independent handshake time limit. If not completed within the limit, the connection is closed and that stage's resources are released. The handshake and the request headers still use the original time limits. Once the request headers have been read, the whole connection does not exceed that request's body deadline plus the receipt deadline; this deadline wraps until the JSON receipt or the timeout error is written into the socket, and when the peer does not read those bytes away, at the deadline the connection MUST be closed and the slot released. Once the request has been parsed, the upper bound is that request's own body deadline plus the receipt deadline; before parsing completes, the upper bound is the body deadline plus the longest receipt deadline this listener can give. A follow stream that is already open does not go through this deadline and follows that observation's own closing rule. After the request headers have been read, each request is handled independently per its current authorisation, single-frame size and its own deadlines. An operation in progress takes up no slot waiting for a handshake or headers.
 
-- **DV-47** 运行中的 Device 进程必须一直使用此次启动加载的证书与私钥，不得热重载，也不得为更换证书而重读文件。新证书与私钥在下次正常启动时按 DV-46 重新加载并校验后生效；磁盘上的文件在运行中被替换，不影响当前进程已加载的那一份。
+### Certificate replacement
+
+- **DV-47** A running Device process MUST keep using the certificate and private key loaded at this start, MUST NOT hot-reload, and MUST NOT re-read the files to replace the certificate. A new certificate and private key take effect after being reloaded and validated per DV-46 at the next normal start; files replaced on disk while running do not affect the copy the current process has loaded.
 
 ## 异常和边界场景
+
+> 本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。表上方的章节与下方各节的正文是英文权威。
 
 | 场景 | 结果 | 约束 |
 |---|---|---|
@@ -56,22 +60,22 @@ carrier: markdown
 | 运行中磁盘上的证书或私钥文件被替换 | 当前进程继续使用此次启动加载的那一份，不受影响；下次正常启动时按 DV-46 重新校验后生效 | DV-47 |
 | 磁盘上的证书被替换为配对无效的一对 | 当前进程不受影响；下次正常启动拒绝启动，不监听 | DV-46、DV-47 |
 
-## 关键取舍
+## Key trade-offs
 
-- **无 TLS 材料只许回环**：选了"非回环地址必须配对有效才可监听，缺一个就拒绝启动"。否掉"非回环地址也允许明文"——设备令牌会明文经过网络，任何能在这条路上抓包的人都能拿到它并以设备身份执行命令；也否掉"缺材料时自动退回回环"——运维以为设备在外部可达，实际只在本机可达，这种静默错位比启动失败难排查得多。代价是配置错误时设备起不来，所以失败必须明确（DV-46）。
-- **TLS 只换传输，不换认证**：选了 TLS 与明文共用同一套设备认证、路由和回执，TLS 层不产生身份。否掉"信任反向代理传来的转发头"和"按连接来源认身份"——设备的调用方身份由 v11 授权信封声明并逐请求核验（DV-28），再来一份从连接推导的身份就出现了第二个身份来源，两者不一致时谁也说不清以谁为准。代价是 TLS 只保护传输，不减少设备对每个请求的令牌校验。
-- **私钥按当前账户私有文件读取，证书按可信公开文件读取**：选了私钥沿用设备凭据摘要文件的安全读取方式（不跟随符号链接、同一描述符上查所有者、权限与链接数、固定大小上限），证书作为公开材料允许其他账户可读，但要求单次有界打开、不跟随符号链接、拒绝其他账户或所属组可写。否掉"私钥按普通文件读"——私钥一旦被其他账户读到就能冒充设备；也否掉"只检查路径的权限再打开"——检查和打开之间文件可能被替换，检查看到的和实际读到的不是同一个文件。也否掉"证书也要求仅当前账户可读"——证书本身是公开材料，强行收紧只会让按惯例以 `0644` 分发的证书无法加载；但证书被他人写入就等于能换掉设备身份，所以保留"不可被他人写"这一条。
-- **启动时一次加载，不热重载**：选了运行中的 Device 进程一直使用此次启动加载的证书与私钥，新证书在下次正常启动时生效。否掉"运行中监视文件并重载"——那需要在设备进程里再养一条文件监视与重载的状态机，重载中途的失败、回滚和并发握手都得单独规定，而设备自身运行不保存状态（DV-30）；也否掉"由设备提供重载接口"——那是设备上的一个新入口，谁能调用、怎么鉴权又要另立规则。代价是证书续期后必须重启 Device 进程才生效；证书的续期与更换沿用产品现有的轮换能力，本规范不为此新增入口。
-- **连接防护覆盖握手与头部读取**：空闲或停滞的连接只在有限时间内占用等待资源。握手与请求头仍用原时限。请求头读完后的期限包到回执写进套接字为止，对方不读也必须按时关闭并释放名额；已经打开的 follow 流除外，沿用该观察自己的关闭规则。解析之后按该请求自己的回执期限封顶，不把短请求抬到监听上最长的那一档。否掉「从接受连接起用一段预算包住正文和回执」——请求头的等待会吃掉正文和回执的时间。也否掉「期限只包到算出回执、写出套接字另算」——对方停在读之前，连接和名额就没有上界。头部读取完成后，Device 以每次请求的边界推进操作。
+- **Without TLS material, loopback only**: chosen — "a non-loopback address may listen only when the pairing is valid; missing one refuses to start". Rejected: "non-loopback addresses may also use plaintext" — the device token would pass over the network in plaintext, and anyone who can capture packets on that route could take it and execute commands as the device; also rejected: "automatically fall back to loopback when material is missing" — operations believes the device is reachable from outside while it is actually reachable only locally, and this silent misalignment is far harder to diagnose than a start failure. The cost is that the device cannot start on a configuration error, so the failure MUST be explicit (DV-46).
+- **TLS changes only the transport, not the authentication**: chosen — TLS and plaintext share the same device authentication, routes and receipts, and the TLS layer produces no identity. Rejected: "trusting forwarding headers from a reverse proxy" and "identifying by connection origin" — the device's caller identity is declared by the v11 authorisation envelope and verified per request (DV-28); one more identity derived from the connection creates a second identity source, and when the two disagree nobody can say which prevails. The cost is that TLS protects only the transport and does not reduce the device's token check on every request.
+- **The private key is read as the current account's private file; the certificate as a trusted public file**: chosen — the private key follows the secure read of the device credential-digest file (not following symbolic links, checking owner, permissions and link count on the same descriptor, a fixed size cap), and the certificate, as public material, may be readable by other accounts but must be opened in a single bounded pass, not follow symbolic links and reject being writable by other accounts or the owning group. Rejected: "reading the private key as an ordinary file" — once another account can read the private key it can impersonate the device; also rejected: "checking the path's permissions and then opening" — the file may be replaced between the check and the open, and what the check saw and what is actually read are not the same file. Also rejected: "requiring the certificate to be readable by the current account only" — the certificate is itself public material, and forcing this tighter only keeps certificates distributed by convention as `0644` from loading; but someone else writing the certificate equals being able to replace the device identity, so the "must not be writable by others" condition is kept.
+- **Loaded once at start, no hot reload**: chosen — the running Device process keeps using the certificate and private key loaded at this start, and a new certificate takes effect at the next normal start. Rejected: "watching the files and reloading while running" — that would require keeping one more file-watch and reload state machine in the device process, and a mid-reload failure, rollback and concurrent handshakes would each need separate rules, while the device's own running keeps no state (DV-30); also rejected: "the device offering a reload interface" — that is a new entry on the device, and who may call it and how it is authenticated would need separate rules again. The cost is that after a certificate is renewed the Device process MUST be restarted to take effect; certificate renewal and replacement follow the product's existing rotation capability, and this spec adds no entry for it.
+- **Connection protection covers the handshake and header reading**: an idle or stalled connection occupies waiting resources only for a limited time. The handshake and the request headers still use the original time limits. After the request headers are read, the deadline wraps until the receipt is written into the socket; even if the peer does not read, the connection MUST be closed on time and the slot released; already-open follow streams are the exception and follow that observation's own closing rule. After parsing, the cap is that request's own receipt deadline, not lifting a short request to the listener's longest tier. Rejected: "wrapping body and receipt in one budget from accepting the connection" — waiting for the request headers would eat into the body's and the receipt's time. Also rejected: "the deadline wrapping only until the receipt is computed, with writing the socket counted separately" — if the peer stops before reading, the connection and the slot have no upper bound. After the headers have been read, the Device advances operations at each request's boundary.
 
-## 术语表
+## Glossary
 
-| 术语 | 定义 |
+| Term | Definition |
 |---|---|
-| 监听地址 | 设备执行端接受连接的 IP 地址与端口；按地址是否为本机回环地址分为回环地址与非回环地址 |
-| 回环地址 | 只能从同一台机器连接的监听地址（如 `127.0.0.1`、`::1`） |
-| TLS 材料 | 设备执行端监听 TLS 所需的证书文件与私钥文件；证书文件含证书链，私钥文件含与证书公钥配对的私钥 |
-| 配对有效 | 证书链可解析，且私钥与证书中的公钥对应；由设备在启动时校验 |
-| 握手 | TLS 连接建立时双方交换信息、确认密钥的过程；在握手完成之前，请求内容对设备不可读 |
-| 连接名额 | 等待 TLS 握手或 HTTP 请求头的连接数上限。回环明文与 TLS 共用此上限 |
-| 就绪行 | 设备执行端启动完成时向 stdout 输出的那一行，带实际监听地址 |
+| listen address | The IP address and port at which the device executor accepts connections; divided by whether the address is the local loopback address into a loopback address and a non-loopback address |
+| loopback address | A listen address that can be connected to only from the same machine (such as `127.0.0.1`, `::1`) |
+| TLS material | The certificate file and private-key file the device executor needs to listen with TLS; the certificate file contains the certificate chain, the private-key file the private key pairing with the certificate's public key |
+| valid pairing | The certificate chain is parsable, and the private key corresponds to the public key in the certificate; validated by the device at start |
+| handshake | The process by which the two sides exchange information and confirm keys when a TLS connection is established; before the handshake completes, the request content is unreadable to the device |
+| connection slot | The cap on the number of connections waiting for a TLS handshake or HTTP request headers. Loopback plaintext and TLS share this cap |
+| ready line | The line the device executor writes to stdout when it has finished starting, carrying the actual listen address |

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/blocking-closure.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/blocking-closure.md
+/the-openings-of-approval-and-wait---begin-end-once-time-out-stop-wind-down-and-the-waitable-source-decision:
+  en: 634e1a34e98ddc77
+  zh: 5d5e4f7957a6e188
+/the-openings-of-approval-and-wait---begin-end-once-time-out-stop-wind-down-and-the-waitable-source-decision/given:
+  en: 1997f8ffd6272e0b
+  zh: a981621ab79d3a09
+/the-openings-of-approval-and-wait---begin-end-once-time-out-stop-wind-down-and-the-waitable-source-decision/when:
+  en: 3f8d73a7ca5e5ae2
+  zh: f6152583f819b6cf
+/the-openings-of-approval-and-wait---begin-end-once-time-out-stop-wind-down-and-the-waitable-source-decision/then:
+  en: 3d64477dbd29cc4a
+  zh: 9d646c2951a13142

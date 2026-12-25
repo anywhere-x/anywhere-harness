@@ -1,27 +1,29 @@
 ---
 id: admin-static-surface
-title: 管理页只交付白名单资产且秘密展示不进入缓存
+title: The static surface of the admin console
 proves: [AM-02, AM-03]
 edge: [服务接口：静态路径伪造或页面展示恶意名称]
 ---
 
-## 前提
+English | [中文](admin-static-surface.zh.md)
 
-独立管理页使用真实管理服务和合成临时部署。浏览器验收使用显式启用 HTTP 的非安全上下文。
+## Given
 
-## 经过
+The standalone admin page uses the real admin service and a synthetic temporary deployment. Browser acceptance uses a non-secure context with HTTP explicitly enabled.
 
-1. 请求管理页、两个实际静态资产及带目录穿越的非白名单路径，检查缓存与 CSP 响应头。
-2. 管理员登录，使用菜单打开产品管理并创建名称包含 HTML 字符的产品，确认首次私钥出现且不记录原私钥。
-3. 模拟创建请求提交后响应丢失，检查控制台自动核对回执；第一次核对也失败时重试同一次操作。
-4. 检查只有一页的产品管理和审计日志。然后在临时库补齐三页记录，分别用两张表的页码和箭头往返翻页，在 360px 窗口中用键盘选择已经访问的页。模拟一次翻页请求失败后重试。
-5. 刷新、退出或离开页面，再查询产品和原请求回执。
+## When
 
-## 应该看到
+1. Request the admin page, the two actual static assets and non-allowlisted paths with directory traversal, checking the cache and CSP response headers.
+2. Log in as admin, use the menu to open product management and create a product whose name contains HTML characters, confirming the first private key appears and the raw private key is not recorded.
+3. Simulate a lost response after a create request is submitted, and check the console automatically verifies the receipt; when the first verification also fails, retry the same operation.
+4. Check product management and the audit log with only one page. Then complete three pages of records in the temporary database, paging back and forth with the page numbers and arrows of the two tables respectively, and in a 360px window use the keyboard to select an already-visited page. Simulate a paging request failure and retry.
+5. Refresh, log out or leave the page, then query the product and the original request receipt.
 
-- 仅精确白名单资产可读，其他路径拒绝；响应 no-store、nosniff，CSP 禁止 inline/eval 与外部 frame。
-- 产品名称按纯文本展示，创建只需要填写产品名称。私钥只在首次交付展示，可由用户主动保存，不进入浏览器存储。
-- 页面自动使用同一请求编号核对和重试已提交的操作。不出现第二个产品，回执没有私钥。
-- 两张表的列标题和数据行位于同一张表内。360px 下，横向滚动发生在表格内部，页面没有横向溢出。
-- 单页收起分页条。多页显示可到达的页码和箭头，高亮当前页，首尾边界禁用相应箭头。点选页码或箭头使用接口返回的对应游标，各页记录互不重叠，回到已有页时恢复行顺序。翻页失败时页面保留当前页码和行。
-- 离页、刷新与退出清除私钥展示，不能通过刷新重新取得旧钥。
+## Then
+
+- Only the exact allowlisted assets are readable, other paths are rejected; the responses are no-store, nosniff, and CSP forbids inline/eval and external frames.
+- The product name is displayed as plain text, and creation requires filling in only the product name. The private key is shown only at first delivery, can be saved by the user on their own initiative, and does not enter browser storage.
+- The page automatically uses the same request id to verify and retry an already-submitted operation. No second product appears, and the receipt has no private key.
+- The column headers and data rows of both tables sit within the same table. At 360px, horizontal scrolling happens inside the table, and the page has no horizontal overflow.
+- A single page collapses the pagination bar. Multiple pages show reachable page numbers and arrows, highlight the current page, and disable the corresponding arrow at the first and last boundaries. Selecting a page number or arrow uses the corresponding cursor returned by the interface, records on the pages do not overlap, and returning to an already-visited page restores the row order. On a paging failure the page keeps the current page number and rows.
+- Leaving the page, refreshing and logging out clear the private-key display, and the old key cannot be obtained again by refreshing.

@@ -1,26 +1,28 @@
 ---
 id: adjudicate-crash-reread
-title: 判定提交前崩溃，接手的节点会再问一次钩子
+title: A crash before the decision commits, and the node taking over asks the hook once more
 proves: [HK-07]
 edge: [工具与权限：判定后、提交前节点崩溃]
 ---
 
-# 判定提交前崩溃，接手的节点会再问一次钩子
+# A crash before the decision commits, and the node taking over asks the hook once more
 
-## 前提
+English | [中文](adjudicate-crash-reread.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。主代理的一次工具调用已经问过同步钩子，结论还没提交进流水，节点就崩溃了。
+## Given
 
-## 经过
+Reproduce with a real engine process and a scripted model service. One tool call of the main agent has already asked the synchronous hook, and before the conclusion is committed into the journal the node crashes.
 
-1. 接手的节点看不到那笔没提交的结论，从头重新判定，钩子被再次调用。
-2. 第二次调用以接手时的规则和配置为准。两次结论不同时，以接手这次为准。
+## When
 
-## 应该看到
+1. The node taking over cannot see that uncommitted conclusion, re-decides from the start, and the hook is called again.
+2. The second call goes by the rules and configuration at takeover. When the two conclusions differ, the takeover one prevails.
 
-- 结论没进流水就当没发生。
-- 钩子必须承受同一次调用被问两次，不能假设每个调用只被问一次。
+## Then
 
-## 术语表
+- A conclusion that did not enter the journal counts as never happened.
+- The hook MUST withstand the same call being asked twice, and MUST NOT assume each call is asked only once.
 
-- **同步钩子**：调用前钩子和审批钩子。它们的调用本身不进流水，结论提交之前崩溃就要再问一次。
+## Glossary
+
+- **Synchronous hook** means the pre-call hook and the approval hook. Their calls themselves do not enter the journal, and a crash before the conclusion commits means asking once more.

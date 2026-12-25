@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/sdk-request-config-validation.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/sdk-request-config-validation.md
+/the-sdk-checks-the-configuration-before-sending-and-keeps-the-complete-declaration:
+  en: 7ba1add5354a6607
+  zh: aad99e62fea55e71
+/the-sdk-checks-the-configuration-before-sending-and-keeps-the-complete-declaration/given:
+  en: edf4829e51ea3b8c
+  zh: 37d4a20a761ad352
+/the-sdk-checks-the-configuration-before-sending-and-keeps-the-complete-declaration/when:
+  en: a04be98342b31474
+  zh: c616dfa325dfbbf7
+/the-sdk-checks-the-configuration-before-sending-and-keeps-the-complete-declaration/then:
+  en: 209362ca24e2a768
+  zh: 727d435732f0b6d8
+/the-sdk-checks-the-configuration-before-sending-and-keeps-the-complete-declaration/glossary:
+  en: 05b838524902f125
+  zh: 6fdc2b7a1825adfa

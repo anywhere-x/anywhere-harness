@@ -1,26 +1,38 @@
 ---
 id: bash-foreground-live-output
-title: Bash 在前台显示真实命令输出
+title: Bash shows real command output in the foreground
 proves: [EX-05, R-09, DV-18, DV-28, DV-32, SV-13]
 ---
 
-## 前提
+English | [中文](bash-foreground-live-output.zh.md)
 
-一位获准观察会话的用户展开 Bash 卡。命令仍在前台预算内。设备明确声明支持前台输出观察。
+## Given
 
-## 经过
+A user allowed to observe the session expands the Bash card. The command is still within the foreground budget.
+The device explicitly declares that it supports foreground output observation.
 
-1. 同一条命令先向标准输出写第一段。观察者看到第一段后才允许命令向标准错误写第二段和暂停标记。
-2. 命令停在第二道屏障。观察者断开再连，另一个会话尝试观察同一次设备执行。设备字节窗口已丢弃的头部另用过旧游标请求。
-3. 观察者放行第二道屏障，命令写结束标记并退出。另一次独立执行跨过前台预算，随后从同一后台进程日志继续观察。
+## When
 
-## 应该看到
+1. The same command first writes the first segment to standard output. Only after the observer has seen the first
+   segment is the command allowed to write the second segment and the pause marker to standard error.
+2. The command stops at the second barrier. The observer disconnects and reconnects, and another session tries to
+   observe the same device execution. The head the device's byte window has already dropped is requested with a
+   too-old cursor.
+3. The observer releases the second barrier, and the command writes the end marker and exits. Another independent
+   execution crosses the foreground budget, then observation continues from the same background process log.
 
-- 第一段、第二段和暂停标记依次进入同一次工具调用的实时输出。停在屏障时还没有终结结果。
-- 重连后实时输出按游标接续，已看到的文字不重复。未获准的会话收不到输出。过旧设备游标得到明确字节缺口，输出读取不改变原进程。
-- Bash 卡的已提交结果替换实时预览，结束标记只出现一次。预算转后台仍是原进程，同一次执行的输出按原累计字节位置进入后台日志。
+## Then
 
-## 术语表
+- The first segment, the second segment and the pause marker enter the live output of the same tool call in
+  order. While stopped at the barrier there is no final result yet.
+- After reconnecting, the live output continues from the cursor and text already seen is not repeated. A session
+  that is not allowed receives no output. A too-old device cursor gets an explicit byte gap, and reading the
+  output does not change the original process.
+- The Bash card's committed result replaces the live preview, and the end marker appears only once. A budget move
+  to the background is still the original process, and the output of the same execution enters the background log
+  by the original cumulative byte position.
 
-- **前台输出观察**：按调用身份读取进行中 Bash 的有界字节窗口。
-- **字节游标**：从原命令第一次写入起累计的字节位置。
+## Glossary
+
+- **Foreground output observation**: reading a bounded byte window of an in-progress Bash by call identity.
+- **Byte cursor**: the cumulative byte position counted from the original command's first write.

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/write-outside-scope-approval.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/write-outside-scope-approval.md
+/a-write-outside-the-scope-enters-approval-rather-than-a-direct-denial-under-the-three-dispositions:
+  en: 769d3bda7a87d478
+  zh: 6798174bb590ae5f
+/a-write-outside-the-scope-enters-approval-rather-than-a-direct-denial-under-the-three-dispositions/given:
+  en: ffb469623fb89c7f
+  zh: ac49030c853cafc2
+/a-write-outside-the-scope-enters-approval-rather-than-a-direct-denial-under-the-three-dispositions/when:
+  en: 71e941dc4ce7ee04
+  zh: 3cf57e6de9a5c5a0
+/a-write-outside-the-scope-enters-approval-rather-than-a-direct-denial-under-the-three-dispositions/then:
+  en: e6e5c264b76d750b
+  zh: 82e3eac0d7f8ebd7
+/a-write-outside-the-scope-enters-approval-rather-than-a-direct-denial-under-the-three-dispositions/glossary:
+  en: 1b3ba23b7cb0cba1
+  zh: 612b7363e43bb974

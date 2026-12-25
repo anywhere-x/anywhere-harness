@@ -1,47 +1,47 @@
 ---
 id: sse-reconnect
-title: 事件流断线续传：管道续读、截掉后按版本号补、推送丢失由心跳兜底、集群走 Redis
+title: Event-stream reconnect: continuing from the pipe, catching up by revision after truncation, heartbeat as the backstop for lost pushes, and Redis in the cluster
 proves: [SV-03, MB-06, MB-08, V-20]
 edge: [服务接口：客户端断线重连, 服务接口：SSE 客户端断开, 服务接口：模型逐字输出很多，断线期间管道已截掉旧事件, 服务接口：两个节点先后提交同一个代理，推送乱序到达, 服务接口：提交后、推送前提交方节点崩溃, 服务接口：集群里 Redis 断开, 服务接口：客户端读得太慢，连接积压超过上限, 服务接口：SSE 连接长时间没有事件]
 ---
 
-# 事件流断线续传：管道续读、截掉后按版本号补、推送丢失由心跳兜底、集群走 Redis
 
-## 前提
+# Event-stream reconnect: continuing from the pipe, catching up by revision after truncation, heartbeat as the backstop for lost pushes, and Redis in the cluster
 
-产品通过真实 HTTP 连接观察使用模拟模型的代理。集群场景中，两台引擎共用数据库和 Redis。
+English | [中文](sse-reconnect.zh.md)
 
-会话 `s-sse` 的主代理 `m`。产品读过一次历史接口拿到 `rev`，再打开事件流
-`POST /v1/stream`（body 带 `session_id`、`agent_id`、`rev`）。
+## Given
 
-## 经过
+The product observes an agent using a mock model through a real HTTP connection. In the cluster scenario, two engines share the database and Redis.
 
-1. 产品发一条用户消息：事件流先收到 `live` 片段（`kind: text`），随后收到 `docs`。每个
-   `docs` 与 `live` 都带 SSE `id:`，写成 `版本号-管道位置`。
-2. 客户端带 `Last-Event-ID` 重连。保留位置之后有按顺序到达的 live 和文档批次。其中一批覆盖连接的安全版本，另一批前有版本缺口。
-3. 管道容量很小，断线期间的片段把那个位置截掉了：带 `Last-Event-ID` 重连，服务端按其中的
-   版本号读库，写一个 `docs`：五份快照整份，另带版本号更大的时间线条目；之后从管道末尾
-   接着写。断线期间的片段补不回。
-4. 提交完成但管道追加丢失，后面没有新的文档批次。即使 live 持续到达，连接仍按独立时钟核对数据库版本，连续两次落后时补档。
-5. 两个引擎实例共用数据库和 Redis。一台推进，另一台连接收到 `docs` 与 `live`。两台先后提交同一个代理、文档批次乱序到达时，连接按连续覆盖交付或补档。
-6. Redis 分别在开屏、续读的第一次读取和连接内读取时断开。执行照常提交，连接写出 `reconnect_required/stream_unavailable` 后断开。Redis 恢复后客户端带 `Last-Event-ID` 重连补档。
-7. 客户端读得太慢，积压超限。收到 `reconnect_required/slow_consumer` 后，客户端放弃该游标，重连开屏。
-8. SSE 客户端断开（或服务器写失败）：服务器释放对管道的读取，不泄漏（SV-03）。
+The main agent `m` of session `s-sse`. The product has read the history interface once to obtain `rev`, then opens the event stream
+`POST /v1/stream` (the body carries `session_id`, `agent_id`, `rev`).
 
-## 应该看到
+## When
 
-- 事件格式一类一条：`id: <版本号-管道位置>` + `event: <事件名>` + `data: <一行 JSON>`
-  （SV-03）。
-- 管道续得上时顺序续读。当前授权成立且版本完整覆盖时直接交付共享的文档增量。遇到缺口时从原安全版本 SQL 补档。失去管道位置时开屏补回。快照与时间线条目均与数据库一致（SV-03、MB-06）。
-- 推送丢失后，独立定时的版本核对会发现落后并补档（SV-03、V-20）。
-- 集群里事件经 Redis 管道跨节点送到；单机用进程内存管道（MB-08）。
-- 连接结束后对管道的读取全部释放（SV-03）。
-- 开屏快照已包含的旧实时事件不重复推送，但其管道位置仍然被消费；下一次从新位置读，
-  空读能发心跳，版本号更新的实时事件照常推送，不在同一旧事件上忙循环（SV-03）。
+1. The product sends a user message: the event stream first receives `live` fragments (`kind: text`), then `docs`. Every
+   `docs` and `live` carries an SSE `id:`, written as `revision number-pipe position`.
+2. The client reconnects with `Last-Event-ID`. After the kept position there are live and document batches arriving in order. One of the batches covers the connection's safe revision, and another has a revision gap before it.
+3. The pipe capacity is very small, and the fragments during the disconnect have truncated that position away: reconnecting with `Last-Event-ID`, the server reads the database by the revision number in it and writes one `docs`: five snapshots in full, plus timeline entries with a greater revision number; afterwards it goes on writing from the pipe's tail. The fragments from during the disconnect cannot be made up.
+4. The commit completed but the pipe append was lost, and no new document batch follows. Even with `live` arriving continuously, the connection still checks the database revision on an independent clock, and catches up after falling behind twice in a row.
+5. Two engine instances share the database and Redis. One advances, and the other's connection receives `docs` and `live`. When the two commit the same agent one after the other and document batches arrive out of order, the connection delivers by continuous coverage or catches up.
+6. Redis disconnects at the opening screen, at the first read of a continuation and at a read inside the connection respectively. The run still commits, and the connection writes `reconnect_required/stream_unavailable` and then disconnects. After Redis recovers, the client reconnects with `Last-Event-ID` and catches up.
+7. The client reads too slowly and the backlog exceeds the limit. After receiving `reconnect_required/slow_consumer`, the client abandons that cursor and reconnects to the opening screen.
+8. The SSE client disconnects (or the server's write fails): the server releases its reads from the pipe and leaks nothing (SV-03).
 
-## 术语表
+## Then
 
-- **事件管道**：每个代理一条、有界、按位置续读的事件序列；单机在进程内存，集群在
-  Redis 流（MB-08）。
-- **版本号**：每个代理一个、在改动它对外文档的事务里加一；续不上时按它补读（V-20）。
-- **心跳兜底**：连接空闲时每 15 秒比较一次数据库版本号，发现推送丢了就读库补（SV-03）。
+- One event format per kind: `id: <revision number-pipe position>` + `event: <event name>` + `data: <one line of JSON>`
+  (SV-03).
+- When the pipe can be continued, reading continues in order. When the current authorisation holds and the revisions are completely covered, the shared document increment is delivered directly. On a gap, SQL catch-up starts from the original safe revision. When the pipe position is lost, the opening screen makes it up. Snapshots and timeline entries both agree with the database (SV-03, MB-06).
+- After a lost push, the independently timed revision check finds the lag and catches up (SV-03, V-20).
+- In the cluster, events travel across nodes through the Redis pipe; a single machine uses the in-process memory pipe (MB-08).
+- After the connection ends, all reads from the pipe are released (SV-03).
+- Old live events already included in the opening-screen snapshot are not pushed again, but their pipe positions are still consumed; the next read starts from the new position,
+  an empty read can send a heartbeat, live events with a newer revision number are pushed as usual, and there is no busy loop on the same old event (SV-03).
+
+## Glossary
+
+- **Event pipe**: one per agent, bounded, an event sequence read onwards by position; in-process memory on a single machine, a Redis stream in a cluster (MB-08).
+- **Revision number**: one per agent, incremented in the transaction that changes its outward document; when a continuation fails it is made up by this (V-20).
+- **Heartbeat backstop**: when the connection is idle, the database revision number is compared every 15 seconds, and a lost push is found by reading the database and catching up (SV-03).

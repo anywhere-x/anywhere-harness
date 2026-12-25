@@ -1,33 +1,35 @@
 ---
 id: execution-outcome-edges
-title: 结局边界：未知副作用不重试、重复结局挡住、流式可丢结果必达、大文件带路径
+title: Outcome boundaries: an unknown side effect is not retried, a duplicate outcome is blocked, streams may be lost but the result must arrive, large files go by path
 proves: [EX-02, EX-03, EX-05, EX-07, EX-06]
 edge: [执行设备环境：同一调用编号的请求重发, 执行设备环境：一个调用出现了第二条结局, 执行设备环境：执行中设备流式输出, 执行设备环境：工具输出一个 2GB 的文件, 执行设备环境：设备受理了请求、结果要过一阵才送回, 执行设备环境：后台进程的启动请求被重发（同一调用编号）]
 ---
 
-# 结局边界：未知副作用不重试、重复结局挡住、流式可丢结果必达、大文件带路径
+# Outcome boundaries: an unknown side effect is not retried, a duplicate outcome is blocked, streams may be lost but the result must arrive, large files go by path
 
-## 前提
+English | [中文](execution-outcome-edges.zh.md)
 
-测试通过本机设备适配器、工具执行口及流水提交口分别验证设备行为和引擎事实。
-设备明确声明 `request_dedupe=false`，不保存请求结果。
+## Given
 
-## 经过
+The test verifies device behaviour and engine facts separately through the local device adapter, the tool execution port and the journal commit port.
+The device explicitly declares `request_dedupe=false` and keeps no request result.
 
-1. 显式再次送达同一请求可能再次执行。客户端遇到断线或缺响应时，不自动重试结果不明的副作用操作；稳定身份只用于请求与响应配对（EX-02）。
-2. 一个调用出现第二条结局：来源键唯一拒绝重复落库；停止或接手之后，原执行者的提交被执行权挡住。
-3. 执行中产生流式输出：实时输出转推总线，丢了不补；最终结果照常交回。
-4. 工具产生大文件：结果只带设备路径引用，读取文件是下一次设备操作，不把大数据塞进工具结果。
-5. 本次请求的结果交回后才写结局，不建立独立的晚到结果通道。
-6. 后台启动缺响应时也不自动重发，不把缺响应解释为设备没有启动进程。结局通知依据已登记的启动身份幂等结案。
+## When
 
-## 应该看到
+1. An explicit second delivery of the same request may execute again. On a disconnect or a missing response, the client does not automatically retry a side-effecting operation whose result is unclear; the stable identity is used only to pair request and response (EX-02).
+2. A second outcome appears for one call: source-key uniqueness refuses the duplicate landing; after a stop or takeover, the original executor's commits are blocked by the execution right.
+3. Streamed output is produced during execution: live output is relayed to the bus and not replaced if lost; the final result is handed back as usual.
+4. The tool produces a large file: the result carries only a device-path reference, reading the file is the next device operation, and the large data is not stuffed into the tool result.
+5. The outcome is written only after this request's result has been handed back, establishing no independent late-result channel.
+6. When a background start gets no response, there is likewise no automatic resend, and a missing response is not interpreted as the device not having started the process. The outcome notification closes idempotently on the basis of the registered start identity.
 
-- 设备不提供请求去重或重启恢复证明，未知副作用不自动重试。
-- 同一工具调用只有一条结局，设备是否再次执行不改变引擎提交约束。
-- 实时输出可丢，结果必须按本次请求收尾；大数据使用路径引用。
+## Then
 
-## 术语表
+- The device provides no request deduplication or restart-recovery proof, and an unknown side effect is not automatically retried.
+- The same tool call has only one outcome; whether the device executes again changes no engine commit constraint.
+- Live output may be lost, and the result MUST close out by this request; large data uses a path reference.
 
-- **未知副作用**：请求可能已执行，但调用方未取得完整结果的状态。
-- **重复结局**：同一工具调用再次尝试提交的终态，由引擎来源键和执行权控制。
+## Glossary
+
+- **Unknown side effect**: the state where the request may have executed but the caller has not obtained the complete result.
+- **Duplicate outcome**: the terminal state a second commit attempt for the same tool call, controlled by the engine's source key and execution right.

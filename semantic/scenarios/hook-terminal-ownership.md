@@ -1,31 +1,33 @@
 ---
 id: hook-terminal-ownership
-title: 执行终局与未读钩子一起作废，迟到回复不能污染新执行
+title: A run's final outcome voids its unread hooks with it, and a late reply cannot pollute the new run
 proves: [HK-10, HK-14, C-05, S-05]
 edge: [工具与权限：不可否决的结束发生]
 ---
 
-## 前提
+English | [中文](hook-terminal-ownership.zh.md)
 
-同一个代理有一次执行，结束钩子已经写入尚未读到的续做要求。每条钩子注入由生产方明确声明所属执行；来源键只用于识别重复。
+## Given
 
-## 经过
+The same agent has one run, and the ending hook has already written a request to continue that has not yet been read. Each hook injection has its owning run explicitly declared by the producer; the source key is used only to recognise duplicates.
 
-1. 分别让执行正常完成、失败、达到硬上限、由推进者异常收尾、被用户停止或被父代理停止。
-2. 终局提交时令未读钩子的删除失败，再重试；执行还有已受理而未落库的步开始。
-3. 旧钩子请求还在路上时停止旧执行，启动新执行，再允许旧请求返回；分别使用已换的执行权和仍相同的凭证。
-4. 执行开始钩子先返回注入草稿，随后模拟执行开始提交失败、失去执行权或调用被取消；另让唤起消息在提交前被撤回。
-5. 读入一条声明所属执行的注入，重送相同内容与改换所属执行的内容。
+## When
 
-## 应该看到
+1. Let the run complete normally, fail, reach a hard limit, be wound down by an advancer exception, be stopped by the user or be stopped by the parent agent, respectively.
+2. Make the deletion of unread hooks fail when the final outcome commits, then retry; the run also has an accepted step start that has not landed.
+3. While the old hook request is still in flight, stop the old run, start a new run, then let the old request return; use respectively an already-changed execution right and a credential that is still the same.
+4. The run-start hook returns an injection draft first, and then a failed run-start commit, a lost execution right or a cancelled call is simulated; separately let the initiating message be withdrawn before the commit.
+5. Intake an injection that declares its owning run; deliver the same content again, and content whose owning run has been changed.
 
-- 所有终局都与本执行未读钩子的删除在同一事务提交；保留用户消息和新执行的注入，用户消息即使来源键看起来像钩子也不受影响。
-- 删除失败时终局和步开始一起回滚，未读行仍在；重试产生恰好一对步开始与结束，以及一条终局，原执行的注入被清除。
-- 旧钩子返回后因执行权或执行身份过期被拒绝，不得在清理之后重新写回，下一次用户问题读不到旧续做要求。
-- 执行开始的注入与执行开始及读入同一事务：失败、撤回、失权、取消均不遗留孤儿注入；模型未被调用。
-- 钩子所属执行随读入事实原样保留；同一身份相同内容幂等，改换所属执行属于内容冲突。
+## Then
 
-## 术语表
+- Every final outcome commits in the same transaction as the deletion of this run's unread hooks; user messages and the new run's injections are kept, and a user message is unaffected even when its source key looks like a hook's.
+- When the deletion fails, the final outcome and the step start roll back together and the unread rows remain; the retry yields exactly one pair of step start and step end and one final outcome, and the original run's injections are cleared.
+- After the old hook returns it is refused because the execution right or the run identity has lapsed, and MUST NOT be written back after the cleanup; the next user question does not read the old request to continue.
+- The run-start injection is in the same transaction as the run start and the intake: failure, withdrawal, loss of the execution right and cancellation all leave no orphan injection; the model is not called.
+- The hook's owning run is kept as is with the intake fact; the same identity with the same content is idempotent, and a changed owning run is a content conflict.
 
-- **注入草稿**：钩子返回的写入声明，尚未产生持久事实。
-- **终局**：执行完成、失败或被停止后写下的结束事实。
+## Glossary
+
+- **Injection draft**: the write declaration a hook returns, which has not yet produced a persistent fact.
+- **Final outcome**: the ending fact written after a run completes, fails or is stopped.

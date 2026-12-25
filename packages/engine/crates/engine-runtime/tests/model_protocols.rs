@@ -229,9 +229,9 @@ fn tool_anthropic() -> String {
     ].concat()
 }
 
-// @scenario model-all-failures-bounded-retry@e26c093beae93f0a
-// @scenario journal-order-and-fields@fbd0423875f6eb99
-// @scenario context-distribution@de9910b072cdf7c7
+// @scenario model-all-failures-bounded-retry@43581975ea845828
+// @scenario journal-order-and-fields@2728028b20bbd983
+// @scenario context-distribution@b1d6ad87ead99b7c
 // @proves PV-02 PV-03 PV-04 PV-05 PV-06 PV-07 PV-10 CF-25 R-02 CF-20
 #[tokio::test]
 async fn both_real_http_protocols_retry_limits_and_send_tool_results_on_the_next_turn() {
@@ -424,8 +424,8 @@ async fn both_real_http_protocols_retry_limits_and_send_tool_results_on_the_next
 
 // @proves S-05 M-07 M-09 M-10
 #[tokio::test]
-// @scenario context-source-boundaries@0892a2515cf193ee
-// @scenario context-time-awareness@4cddca6551a3ca41
+// @scenario context-source-boundaries@b463d2f73e388cf8
+// @scenario context-time-awareness@e85cda67aa5a4248
 async fn interrupted_assistant_reminder_reaches_all_three_model_endpoints() {
     use anywhere_engine_runtime::message_codec::decode_message;
     use anywhere_engine_store::{
@@ -632,7 +632,7 @@ async fn interrupted_assistant_reminder_reaches_all_three_model_endpoints() {
 }
 
 // @proves PV-03 PV-05 CF-25 R-02
-// @scenario provider-stream-malformed@6837dc680f74990d
+// @scenario provider-stream-malformed@b8923cef7f195a69
 #[tokio::test]
 async fn partial_streams_require_the_protocol_terminal_and_do_not_cross_protocol_scope() {
     const SSE: &str = "Content-Type: text/event-stream\r\n";
@@ -728,8 +728,8 @@ async fn chat_accepts_a_complete_json_response_from_a_compatible_endpoint() {
     assert_eq!(requests[0].body["max_completion_tokens"], 2);
 }
 
-// @scenario model-all-failures-bounded-retry@e26c093beae93f0a
-// @scenario model-overflow-retry@ce13075920bffa5f
+// @scenario model-all-failures-bounded-retry@43581975ea845828
+// @scenario model-overflow-retry@68bd636237ef5db0
 // @proves PV-05 R-02
 #[tokio::test]
 async fn protocol_error_fields_classify_overflow_and_in_stream_limits() {

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/mcp-http-fixed-lifecycle-cancel.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mcp-http-fixed-lifecycle-cancel.md
+/:
+  en: f056c60abd1811e7
+  zh: 8447f7d7cef89738
+/given:
+  en: 9b7d9cefc6fd3978
+  zh: 50b41119dbbdc260
+/when:
+  en: 85ae9a069254b662
+  zh: 8918b740af79f198
+/then:
+  en: 5ea8f414193ad96a
+  zh: b2fff2a49cd47258
+/glossary:
+  en: ff40ff26ea6979b7
+  zh: 8f0608f4b96f5711

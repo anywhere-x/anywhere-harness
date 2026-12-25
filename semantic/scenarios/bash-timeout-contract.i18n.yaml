@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/bash-timeout-contract.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/bash-timeout-contract.md
+/bashs-foreground-wait-budget-follows-the-device-contract:
+  en: eaa78b274dc09710
+  zh: 534c7f87340465ba
+/bashs-foreground-wait-budget-follows-the-device-contract/given:
+  en: 4bb7fc9bb02d626d
+  zh: 19456ddbfbc89e75
+/bashs-foreground-wait-budget-follows-the-device-contract/when:
+  en: 64f3db1a973167f7
+  zh: b53dcb48aa17d0a7
+/bashs-foreground-wait-budget-follows-the-device-contract/then:
+  en: 34a0c7415f0dfe9a
+  zh: 5674e9a8d6c819f2
+/bashs-foreground-wait-budget-follows-the-device-contract/glossary:
+  en: 212dd743ba241d3e
+  zh: 205ce7a5f42cc6c6

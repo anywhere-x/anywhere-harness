@@ -1,29 +1,31 @@
 ---
 id: execution-workers-realtime
-title: 多执行进程共享可续读的实时状态且拒绝旧生产者
+title: Multiple execution processes share a resumable live state and refuse old producers
 proves: [EW-04, MB-08, SV-03, SV-13]
 edge: [运行设施：本地多执行进程经同一连接观察实时状态]
 ---
 
-## 前提
+English | [中文](execution-workers-realtime.zh.md)
 
-本地部署没有 Redis，至少两个执行进程经主进程内存实时设施推进不同代理；云端以 PostgreSQL 与 Redis 执行相同故事。产品从同一个 HTTP 入口读取文档、live 快照及事件流。
+## Given
 
-## 经过
+The local deployment has no Redis; at least two execution processes advance different agents through the main process's in-memory live facilities; in the cloud the same story is executed with PostgreSQL and Redis. The product reads documents, the live snapshot and the event stream from the same HTTP entry.
 
-1. 同时让两个执行进程产生模型逐字输出、工具实时输出和已提交文档变化，产品分别观察两个代理。
-2. 在实时写入和快照读取相遇时反复读取；断开产品事件连接后用旧游标重连，再分别覆盖游标仍保留与已被截去的情况。
-3. 让一个代理换执行进程接手并产生新进展，然后放行旧生产者迟到的写入、替换条目清理和执行清理。
-4. 在独立路径让实时代理或 Redis 不可用，再让主进程重启，观察客户端错误与快照恢复。
+## When
 
-## 应该看到
+1. Have two execution processes at the same time produce model verbatim output, tool live output and committed document changes; the product observes the two agents separately.
+2. Read repeatedly while a live write and a snapshot read meet; after disconnecting the product's event connection, reconnect with an old cursor, then cover separately the case where the cursor is still retained and the case where it has been trimmed away.
+3. Have one agent change execution process by takeover and produce new progress, then let through an old producer's late write, replaced-entry cleanup and execution cleanup.
+4. On an independent path make the live agent or Redis unavailable, then have the main process restart, and observe the client error and snapshot recovery.
 
-- 任意执行进程的提交和实时进展都能从该部署同一 HTTP 入口观察，不因内存各自隔离而缺失；本地全程不需要 Redis，云端仍使用统一 Redis 实时组件。
-- live 版本、内容与对应事件的更新保持端口约定的原子边界，快照不会出现半次更新；重复或重连事件按原版本幂等处理。有效游标续读，失效游标明确走文档与 live 快照恢复，不能伪称连续。
-- 接手后旧生产者的写入与清理被接收端当前绑定拒绝，不能覆盖新进展、删掉新执行的 live 或使版本倒退。
-- 实时故障按相同端口契约明确报告：live 写失败计数隔离，可靠快照或事件流读取失败不能伪造为空或成功；执行事实仍由数据库决定。主进程重启丢失易失状态后，客户端从持久文档及当前 live 恢复，不把旧游标当成新流位置。
+## Then
 
-## 术语表
+- Any execution process's commits and live progress can be observed from the same HTTP entry of that deployment, missing nothing because memory is isolated per process; locally no Redis is needed throughout, and the cloud still uses the unified Redis live component.
+- Updates of the live version, content and corresponding events keep the atomic boundary the port agrees on, and the snapshot never shows half an update; duplicate or reconnected events are handled idempotently by the original version. A valid cursor continues reading; an invalid cursor explicitly goes through document and live snapshot recovery, and cannot pass itself off as continuous.
+- After a takeover the old producer's writes and cleanup are refused by the receiving end's current binding, and cannot overwrite new progress, delete the new execution's live or set the version back.
+- A live fault is reported explicitly by the same port contract: live write failures are counted in isolation, and a failed reliable snapshot or event stream read cannot be forged as empty or as success; execution facts are still decided by the database. After the main process restarts and loses volatile state, the client recovers from the persistent documents and the current live, not treating an old cursor as a new stream position.
 
-- live、事件管道：沿用地基 MB-06、MB-08 与服务接口规范 SV-03、SV-13。
-- 生产者绑定：接收实时写入的一方识别当前有权生产者的凭据，换主后旧绑定失效。
+## Glossary
+
+- live, event pipe: as in foundation MB-06, MB-08 and service interface spec SV-03, SV-13.
+- Producer binding: the credential by which the receiver of live writes recognises the currently entitled producer; after a change of owner the old binding lapses.

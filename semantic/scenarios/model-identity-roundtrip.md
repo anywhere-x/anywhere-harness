@@ -1,26 +1,28 @@
 ---
 id: model-identity-roundtrip
-title: 产品模型身份保存重载与准确回显
+title: The product model identity survives save, reload and exact echo
 proves: [CF-23, SV-09, CF-11]
 edge: [地基：模型身份保存重载或子代理与分叉回显]
 ---
 
-## 前提
+English | [中文](model-identity-roundtrip.zh.md)
 
-产品目录有两条同名同协议的模型记录，分别有自己的产品模型身份。
+## Given
 
-## 经过
+The product catalogue has two model records with the same name and protocol, each with its own product model identity.
 
-1. 产品选择其中一条并发送完整配置，保存后重新打开会话。
-2. 派遣继承模型和显式选择另一模型的子代理，再分叉主会话并读取状态。
-3. 只修改产品模型身份，比较模型请求与环境提醒；另读取缺失身份和目录已删除的模型。
+## When
 
-## 应该看到
+1. The product selects one of them and sends the complete configuration; after saving, it reopens the session.
+2. Dispatch a subagent that inherits the model and one that explicitly selects the other model, then fork the main session and read the state.
+3. Modify only the product model identity, comparing the model request and the environment reminder; also read a model whose identity is missing and one deleted from the catalogue.
 
-- 完整配置和状态快照原样保留产品模型身份；继承和显式模型各保自己的身份，分叉与重载不丢失。
-- 输入框准确恢复该身份；缺失或空身份保持未选择，目录已删除保留原身份提示重选，不按型号或协议推断。
-- 只改身份不改变实际模型请求、环境提醒或 AI 审批输入。
+## Then
 
-## 术语表
+- The complete configuration and the state snapshot keep the product model identity as-is; the inherited and the explicit model each keep their own identity, and neither fork nor reload loses it.
+- The input box restores that identity exactly; a missing or empty identity stays unselected, and a model deleted from the catalogue keeps the original identity with a prompt to reselect, inferring from neither the model name nor the protocol.
+- Changing only the identity changes neither the actual model request, the environment reminder nor the AI approval input.
 
-- 产品模型身份：产品提供、引擎原样保存回显的 model.id。
+## Glossary
+
+- Product model identity: the model.id the product provides and the engine keeps and echoes as-is.

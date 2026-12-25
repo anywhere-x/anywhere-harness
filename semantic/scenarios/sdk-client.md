@@ -1,38 +1,40 @@
 ---
 id: sdk-client
-title: TypeScript SDK：产品前后端经 SDK 走完整链路
+title: TypeScript SDK: a product's front end and back end go the full chain through the SDK
 proves: [SK-01, SK-03, SK-04, SK-05, SK-08, SK-09, SK-10, SV-01, SV-02, SV-03, DO-06, DO-07, DO-09]
 edge: [服务接口：产品面请求没带 JWT 或验签失败, 服务接口：同一个阻塞重复答复, 服务接口：读一个 100 MiB 的文件不给 `length`]
 ---
 
-# TypeScript SDK：产品前后端经 SDK 走完整链路
+# TypeScript SDK: a product's front end and back end go the full chain through the SDK
 
-## 前提
+English | [中文](sdk-client.zh.md)
 
-产品后端持有产品服务密钥（SK-09），用 `@anywhere-x/sdk` 的 `AnywhereClient` 接引擎；
-产品前端不碰密钥，用 `@anywhere-x/sdk/browser` 的数据层经产品后端的转发端点连引擎。
-模型是 mock 服务（真实 HTTP），设备是本地设备（真实子进程）。
+## Given
 
-## 经过
+The product backend holds the product service key (SK-09) and connects to the engine with `AnywhereClient` of `@anywhere-x/sdk`;
+the product front end touches no key and connects to the engine through the data layer of `@anywhere-x/sdk/browser` via the product backend's forwarding endpoint.
+The model is a mock service (real HTTP), and the device is a local device (a real child process).
 
-1. 后端用 SDK 建会话：只给请求编号与主代理编号（不带消息与配置），产品提供稳定请求编号。同号同内容重试返回原 `created` 回执。
-2. 后端用 SDK 发第一条消息（正文、图片与完整配置），收到 `accepted` 后订阅该代理的事件流。
-3. 前端读取目标代理首屏，取最近的 Run 和观察游标。带游标订阅后，应用完整实时预览及随后收到的预览变化和已提交条目。
-4. 前端断线后在请求体中传回该代理最后确认的观察游标。服务端补齐该位置之后的已提交变化。收到 `reset` 时重新读取该代理首屏，再从新游标订阅。
-5. 后端用 SDK 按原编号撤回排队输入，并按观察到的 Run 编号停止主代理。
-6. 后端用 SDK 批量 `files/stat`，再用 `files/read` 省略 `length` 读取前 16 MiB 与 `X-File-Size`。用 `files/write` 显式仅新建并核对同名冲突，再用 `exec` 运行命令并读取合并输出。
-7. 后端故意不带密钥调一次：SDK 把 401 翻译成 `EngineError`，`code` 是错误码目录里的 `UNAUTHORIZED`；答复同一个阻塞两次，第一次拿到 `recorded`，第二次收到 `BLOCK_NOT_FOUND`。
+## When
 
-## 应该看到
+1. The backend creates a session with the SDK: giving only the request id and the main agent id (no message and no configuration), with the product providing a stable request id. A retry with the same id and content returns the original `created` receipt.
+2. The backend sends the first message with the SDK (body, images and complete configuration), and after receiving `accepted` subscribes to that agent's event stream.
+3. The front end reads the target agent's first screen, taking the most recent Run and the observation cursor. After subscribing with the cursor, it applies the complete live preview and the preview changes and committed entries received afterwards.
+4. After a disconnect the front end passes back that agent's last confirmed observation cursor in the request body. The server catches up the committed changes after that position. On receiving `reset` it rereads that agent's first screen, then subscribes from the new cursor.
+5. The backend withdraws the queued input by the original id with the SDK, and stops the main agent by the observed Run id.
+6. The backend does a batch `files/stat` with the SDK, then uses `files/read` omitting `length` to read the first 16 MiB and `X-File-Size`. It uses `files/write` with explicit create-new and checks the same-name conflict, then uses `exec` to run a command and reads the merged output.
+7. The backend deliberately makes one call without the key: the SDK translates the 401 into an `EngineError` whose `code` is `UNAUTHORIZED` from the error code catalogue; it responds to the same block twice, the first time getting `recorded` and the second time receiving `BLOCK_NOT_FOUND`.
 
-- 创建请求由产品指定 `request_id`，同号同内容重试保留原会话。输入回执回显受理编号（SK-01、SK-03）。
-- 连接交付 `live_snapshot`、实时变化和 `update`。预览按条目身份更新，正式条目按其声明的 `replaces` 隐藏对应预览。只有已应用的提交帧推进观察游标（SV-03）。
-- 历史按 Run 分页。分页和独立 Run 详情使用同一条目结构，实时提交按条目身份及版本合并（SV-02、SV-01）。
-- 撤回回显原输入编号，停止回显目标 Run 编号，晚到的答复保留 `BLOCK_NOT_FOUND` 错误码（SK-04、SK-05、SK-08）。
-- 设备批量操作逐项交回错误、分片读带总长、乐观锁冲突返回 `FILE_CONFLICT`（DO-06、DO-07、DO-09）。
-- 错误一律是 `EngineError`，`code` 取自封闭目录；没带密钥是 `UNAUTHORIZED`（SK-09、SK-10）。
+## Then
 
-## 术语表
+- The creation request has `request_id` designated by the product, and a retry with the same id and content keeps the original session. The input receipt echoes the accepted id (SK-01, SK-03).
+- The connection delivers `live_snapshot`, live changes and `update`. Previews update by entry identity, and formal entries hide the corresponding previews by their declared `replaces`. Only an applied commit frame advances the observation cursor (SV-03).
+- History pages by Run. Paging and standalone Run details use the same entry structure, and live commits merge by entry identity and version (SV-02, SV-01).
+- The withdrawal echoes the original input id, the stop echoes the target Run id, and a late response keeps the `BLOCK_NOT_FOUND` error code (SK-04, SK-05, SK-08).
+- Device batch operations return errors item by item, a chunked read carries the total length, and an optimistic-lock conflict returns `FILE_CONFLICT` (DO-06, DO-07, DO-09).
+- Errors are all `EngineError`, with `code` taken from the closed catalogue; no key carried is `UNAUTHORIZED` (SK-09, SK-10).
 
-- 观察游标：客户端已确认的目标代理观察位置。
-- 预览：在正式条目提交前用于显示当前进展的临时数据。
+## Glossary
+
+- observation cursor: the target agent's observation position confirmed by the client.
+- preview: temporary data used to display current progress before a formal entry commits.

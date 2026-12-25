@@ -1,32 +1,36 @@
 ---
-title: 子代理观测：总览、摘要、工作记录与单条展开
+title: Subagent observation: overview, summary, work record and single-item expansion
 artifact: design
 carrier: markdown
 ---
 
-# 子代理观测
+# Subagent observation
 
-## 问题与目标
+English | [中文](subagent-observation.zh.md)
 
-主代理需要先知道有哪些执行者，再判断具体工作到了哪里，最后核查证据。列表携带完整进展会重复占用上下文，只有摘要又不能检查长任务里的过程。本章明确两个查看工具的分工：`ListSubagents` 给短总览，`SubagentStatus` 按 `summary`、`history`、`item` 逐层读取。派遣、结果回传与 `WaitMailbox` 的行为仍由编排工具章定义。
+## Problems and goals
 
-## 总览与摘要
+The main agent needs first to know which executors there are, then to judge where exactly the work has got to, and finally to check the evidence. A list carrying the complete progress would take up context again and again, while a summary alone cannot check the process in a long task. This chapter fixes the division of labour between the two viewing tools: `ListSubagents` gives a short overview, and `SubagentStatus` reads layer by layer as `summary`, `history` and `item`. The behaviour of dispatch, result return and `WaitMailbox` is still defined by the orchestration tools chapter.
 
-- **BL-23** `ListSubagents` 必须只给身份、定义名、代理名称、模板显示名、派遣调用编号、当前状态、挂起及等待类别、当前生效模型（产品模型身份 `id`、型号名 `name`、思考档位，缺省为 `null`；不含协议、地址、密钥与请求参数）、最近执行编号与标题、最近结局与停止原因、最新一条工作预览与记录编号。已派遣尚未登记的身份还没有生效模型，该字段为 `null`。续发改选或继承后，该字段随子代理最新已提交的生效配置更新，让主代理据它决定复用哪个子代理。最新工作必须按已声明的最后更新序号选择，不能把工具卡的初始创建顺序当成最后活动顺序；发生时间必须读取对应生产行的时间，不能用查询时间代替。不得附最近三轮、完整待办或工具结果。列表按稳定子代理编号排序，游标固定调用方、会话、编号上界及上一页末编号，状态变化不得使已存在的身份重复或遗漏。页内状态来自同一次只读快照；新派遣身份可在重新读取第一页时发现，不承诺跨页成员快照。数量、文本和整体响应预算唯一取机器契约。
-- **BL-24** `SubagentStatus` 必须默认返回 `summary`：当前状态、实际选中的 `run_id`、该次执行信息、最近三个工作步、最新报告、明确省略声明（当前 Todo 计数与优先条目已随待办工具移除）。省略 `run_id` 必须选择最近执行并回显，显式编号不存在必须拒绝，不能退取另一轮。最近工作只读该轮已提交的公开说明和工具名、声明结局、显式 intent，不含任意参数、结果正文或思考；每条带可展开的 `item_id`。当前状态与历史执行信息分开，空闲不得解释为成功、长时间无输出不得解释为卡死。
+## Overview and summary
 
-## 工作记录与单条展开
+- **BL-23** `ListSubagents` MUST give only identity, definition name, agent name, template display name, dispatch call id, current status, suspension and wait category, currently effective model (product model identity `id`, model name `name`, thinking level, default `null`; excluding protocol, address, key and request parameters), most recent run id and title, most recent outcome and stop reason, and the latest work preview with its record id. A dispatched identity not yet registered has no effective model yet, and the field is `null`. After a follow-up re-selects or inherits, this field is updated with the subagent's latest committed effective configuration, so that the main agent can decide by it which subagent to reuse. The latest work MUST be selected by the declared last-update sequence number, and the initial creation order of the tool card MUST NOT be taken as the last activity order; the time of occurrence MUST read the time of the corresponding producing row, and MUST NOT be replaced by the query time. The last three rounds, the complete to-do or tool results MUST NOT be attached. The list is sorted by stable subagent id; the cursor fixes the caller, the session, the id upper bound and the last id of the previous page, and a status change MUST NOT make an existing identity repeat or be missed. The in-page status comes from the same read-only snapshot; a newly dispatched identity can be discovered when the first page is read again, and a cross-page membership snapshot is not promised. Quantities, text and the overall response budget are taken solely from the machine contract.
+- **BL-24** `SubagentStatus` MUST return `summary` by default: current status, the actually selected `run_id`, that run's information, the most recent three work steps, the latest report, and an explicit omission declaration (the current Todo count and priority items have been removed with the to-do tool). Omitting `run_id` MUST select the most recent run and echo it; an explicit id that does not exist MUST be rejected, and another round MUST NOT be fetched instead. The recent work reads only the committed public notes and tool names of that round, the declared outcome and the explicit intent, excluding arbitrary arguments, result bodies or thinking; each carries an expandable `item_id`. The current status and the historical run information are separated; idle MUST NOT be interpreted as success, and a long time without output MUST NOT be interpreted as stuck.
 
-- **BL-25** `view=history` 必须按选中执行的时间线坐标从旧到新分页，返回任务输入、公开工作说明、工具调用及声明结局、机器消息与执行卡；继承背景不得伪装成本轮工作。响应必须给 `run_id`、执行信息、前一次执行编号、`next_cursor`、`has_more` 与记录预览，每条保留 `item_id`、种类、步号和坐标。游标必须固定会话、调用方、子代理、执行及坐标上界，不能因续发改读另一轮；范围内卡片被更新、回退或重建时必须报 `cursor_expired`，不得拼接不同版本。新追加在上界之外的条目留给新一轮读取。
-- **BL-26** `view=item` 必须要求 `item_id`，按唯一记录身份点查，不要求主代理猜正文或重扫整轮。返回安全结构化内容的 JSON 文本分段、记录版本、总字符数、当前字符位置、`next_cursor` 与 `has_more`；长消息、参数和结果记录必须能继续读完。`has_more` 仅声明安全记录还有没有下一段，不能冒充原工具数据源完整；`source_content` 必须保留生产方明确声明的全文卸载文件引用、保存失败或 Read 字节范围，普通留存文本只声明 recorded。全文文件沿普通设备授权读取，查看工具不得自动打开文件或替主代理增加设备权限。游标固定身份、执行、记录版本及安全内容摘要；变化必须明确失效，不能用新正文的同一位置继续。文本位置按 Unicode 码点计数；单段可以是不完整 JSON，全部分段连接后是一个 JSON 对象。
+## Work record and single-item expansion
 
-## 权限、内容与读取边界
+- **BL-25** `view=history` MUST page from old to new by the timeline coordinates of the selected run, returning task input, public work notes, tool calls and declared outcomes, machine messages and run cards; inherited background MUST NOT pass itself off as this round's work. The response MUST give `run_id`, run information, the previous run id, `next_cursor`, `has_more` and record previews, each keeping `item_id`, kind, step number and coordinates. The cursor MUST fix the session, caller, subagent, run and coordinate upper bound, and MUST NOT switch to reading another run because of a follow-up; when a card within the range is updated, rewound or rebuilt it MUST report `cursor_expired`, and MUST NOT stitch together different versions. Entries newly appended outside the upper bound are left for a new round of reading.
+- **BL-26** `view=item` MUST require `item_id` and do a point query by the unique record identity, without requiring the main agent to guess the body or rescan the whole round. It returns JSON text segments of the safe structured content, the record version, the total character count, the current character position, `next_cursor` and `has_more`; long messages, parameter and result records MUST be readable to the end. `has_more` only declares whether the safe record has a next segment, and MUST NOT pass itself off as the completeness of the original tool data source; `source_content` MUST keep the full-text offload file reference, the save failure or the Read byte range explicitly declared by the producer, and ordinary retained text only declares recorded. A full-text file is read through ordinary device authorisation; the viewing tool MUST NOT automatically open the file or add device permissions for the main agent. The cursor fixes the identity, run, record version and safe content digest; a change MUST be explicitly invalidated, and MUST NOT continue at the same position with a new body. The text position is counted in Unicode code points; a single segment may be incomplete JSON, and all segments joined together are one JSON object.
 
-- **BL-27** 两个工具必须只允许主代理读取本会话里父身份确为自己的子代理，检查发生在审批和派发之前，执行读取时再次核对。已派遣尚未创建的身份必须可读，摘要返回已派遣和空记录，明确指定不存在的执行或记录仍拒绝。跨会话、同级、主代理自身及分叉继承引用不得据编号获得权限。所有读取不得唤醒目标、消费收件箱、写目标状态或启动模型；来源正文只作数据，不作权限或状态声明。
-- **BL-28** 详细读取必须从时间线明确允许的字段投影；列表、进度、历史与单条详情从同一授权快照取得 V-13 的已提交工具卡投影及已提交详情来源（`view_subagent_detail_source`），再走白名单、脱敏、排序 JSON、摘要与游标分段。提交与历史重建写入 `view_subagent_detail_source` 时，其中的模型输出字段（模型正文、工具提议参数、钩子改写参数、审批冻结动作三元组等）按产出该行那一步的生效配置执行地基 CF-30 脱敏口径（与 `view_timeline` 同源且满足 V-03 重建等价）。内部来源坐标和设备全文留在相应的授权边界内。投影缺失、摘要或归属损坏时返回 `storage_corrupted`。列表和详情工具遇到无法识别的历史格式时返回 `history_format_unsupported`，只说明哪些记录无法读取，不描述内部存储。工具详情只包含公开名称、调用编号、参数、声明结局、公开结果文本、审批与等待的安全说明，以及 BL-26 明确允许的全文与读取范围声明；不得透传其他提醒、配置、工具状态更新、设备解析事实、身份凭据、消息元数据、供应商续接数据、附件字节或私有思考。参数与结果中的凭证字段和文本凭证必须先脱敏再预览或分段；未知种类不得自动透传。摘要继续采用更窄的内容白名单。数据库查询必须按身份点查或在 SQL 内按执行、坐标及条数限制；列表和详情按 V-26 读取已提交视图。分页范围由数据库查询限定。输入字段、封闭错误码与预算唯一取 `contracts/subagent-progress.json`。
-- **BL-29** 主代理内置提示词、工具说明及参数描述必须明确区分首次读取、续读和单条展开，并给出可执行的最小参数示例：摘要只需 `agent_id`，历史首次读取只需 `agent_id` 和 `view=history`，单条展开另需已有 `item_id`。不适用的字段必须省略；`cursor` 只使用同一工具、同一视图返回的非空 `next_cursor`，`run_id` 只使用真实返回的执行编号，不得以点号、dummy、latest、空串、null 等充当未填。错误必须保留拒绝结论并给出该视图可执行的纠正步骤，说明应省略哪些字段；不得把非法占位值转换为默认查询、消费目标状态或绕过游标校验。错误纠正指引唯一来源为机器契约 `usage_hints`。
+## Permission, content and read boundary
+
+- **BL-27** The two tools MUST only allow the main agent to read subagents in this session whose parent identity is confirmed to be itself; the check happens before approval and dispatch, and is checked again when the read executes. A dispatched identity not yet created MUST be readable, the summary returns dispatched and an empty record, and an explicitly named run or record that does not exist is still rejected. Cross-session, peer, the main agent itself and fork-inherited references MUST NOT obtain permission by id. Reads MUST NOT wake the target, consume the inbox, write the target's state or start a model; a source body is only data, not a permission or state declaration.
+- **BL-28** Detailed reads MUST project from the fields the timeline explicitly allows; the list, progress, history and single-item detail obtain from the same authorised snapshot the committed tool card projection of V-13 and the committed detail source (`view_subagent_detail_source`), then go through the whitelist, redaction, sorted JSON, summary and cursor paging. When a commit and a history rebuild write `view_subagent_detail_source`, the model output fields in it (model body, tool proposed arguments, hook rewritten arguments, the approval frozen action triple and so on) execute the foundation CF-30 redaction rule of the effective configuration of the step that produced that row (same source as `view_timeline` and satisfying V-03 rebuild equivalence). Internal source coordinates and device full text stay within the corresponding authorisation boundary. When the projection is missing, or the summary or ownership is damaged, `storage_corrupted` is returned. When the list and detail tools meet an unrecognisable historical format, they return `history_format_unsupported`, stating only which records cannot be read, without describing the internal storage. Tool details include only public names, call ids, arguments, declared outcomes, public result text, safe notes of approvals and waits, and the full text and read range declarations explicitly allowed by BL-26; other reminders, configuration, tool state updates, device resolution facts, identity credentials, message metadata, vendor continuation data, attachment bytes or private thinking MUST NOT be passed through. Credential fields in arguments and results and text credentials MUST be redacted first, then previewed or segmented; an unknown kind MUST NOT be passed through automatically. The summary continues to use a narrower content whitelist. Database queries MUST be identity point queries or be limited within SQL by run, coordinates and row count; the list and detail read committed views per V-26. The paging range is limited by the database query. Input fields, closed error codes and the budget are taken solely from `contracts/subagent-progress.json`.
+- **BL-29** The main agent's built-in prompt, tool descriptions and argument descriptions MUST clearly distinguish first read, continued read and single-item expansion, and give executable minimal argument examples: the summary needs only `agent_id`, a first history read needs only `agent_id` and `view=history`, and a single-item expansion additionally needs an existing `item_id`. Inapplicable fields MUST be omitted; `cursor` uses only a non-empty `next_cursor` returned by the same tool and the same view, and `run_id` uses only a really returned run id; a dot, dummy, latest, an empty string, null and the like MUST NOT serve as unfilled. Errors MUST keep the denial conclusion and give corrective steps executable for that view, stating which fields should be omitted; an illegal placeholder value MUST NOT be converted into a default query, consume the target state or bypass cursor validation. The sole source of error-correction guidance is the machine contract `usage_hints`.
 
 ## 异常和边界场景
+
+> 本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。表上方的章节与下方各节的正文是英文权威。
 
 | 场景 | 结果 | 约束 |
 |---|---|---|
@@ -39,26 +43,26 @@ carrier: markdown
 | 输入非法、跨身份游标、凭证和私有思考混入记录 | 非法输入拒绝，越权拒绝，内容仅返回白名单和脱敏文本 | BL-27、BL-28 |
 | 模型为首次读取填满占位参数并在报错后重试 | 拒绝并说明最小合法参数与应省略字段，改正后可读取；提示词示例与实际契约一致 | BL-29 |
 
-## 系统边界与复用
+## System boundary and reuse
 
-状态归属 `view_agent`，工作记录归属 `view_timeline`，Todo 归属现有工具状态。两个工具只投影这些事实，不建立第二套进度表、不新增流水类型、不接入实时半成品。SQL 限制读取由 SQLite 与 PostgreSQL 存储端口共同提供，正文安全处理和游标使用标准库，不新增依赖。现有产品时间线接口仍按其服务接口契约使用，本章不改变产品对话观测协议。
+Status belongs to `view_agent`, the work record belongs to `view_timeline`, and Todo belongs to the existing tool state. The two tools only project these facts, build no second progress table, add no journal type, and touch no live half-finished work. The SQL read limits are provided jointly by the SQLite and PostgreSQL store ports, body safety handling and cursors use the standard library, and no dependency is added. The existing product timeline interface still follows its service interface contract; this chapter does not change the product conversation observation protocol.
 
-## 关键取舍
+## Key trade-offs
 
-- 总览不复用完整摘要：每个子代理只带一条最新工作预览，按需再读详情，避免重复上下文。
-- 两个工具、三个详情层次：不增加独立历史工具；参数中的 view 明确声明所需读取，不从参数缺失组合猜意图。
-- 有界范围而非保存跨调用数据库快照：固定执行及坐标上界，更新时明确失效；不新增快照表和后台清理任务。
-- 详情复用公开时间线的白名单字段：不直接暴露原始流水，不把私有思考当作工作证据；未知字段不自动获得可读权限。
+- The overview does not reuse the complete summary: each subagent carries only one latest work preview, and details are read on demand, avoiding duplicate context.
+- Two tools, three detail levels: no separate history tool is added; the view in the arguments explicitly declares the read wanted, and intent is not guessed from combinations of missing arguments.
+- A bounded range rather than a saved cross-call database snapshot: the run and coordinate upper bound are fixed, and a change is explicitly invalidated; no snapshot table and no background cleanup task are added.
+- Details reuse the whitelisted fields of the public timeline: the raw journal is not exposed directly, and private thinking is not treated as work evidence; unknown fields do not automatically gain read permission.
 
-## 验收标准
+## Acceptance criteria
 
-列表短且可翻完；摘要能定位工作记录；执行记录及单条长内容可完整读取；续发不串轮；并发修改明确失效；授权、脱敏、派遣窗口和查询只读均有自动场景；SQLite、PostgreSQL 端口语义一致。最终验证按仓库 `test:env`、`check`、`test` 顺序完成，并核对本次影响区域无阻塞。
+The list is short and can be paged through; the summary can locate the work record; run records and single long items can be read completely; a follow-up does not mix rounds; a concurrent modification is explicitly invalidated; authorisation, redaction, the dispatch window and read-only queries all have automatic scenarios; the SQLite and PostgreSQL port semantics are consistent. The final verification is completed in the repository's `test:env`, `check`, `test` order, and it is checked that the affected area of this change has no blockers.
 
-## 术语表
+## Glossary
 
-| 术语 | 含义 |
+| Term | Meaning |
 |---|---|
-| 工作记录 | 子代理某次执行在公开时间线留下的任务、说明、调用及结局 |
-| 记录编号 | `item_id`，直接引用时间线生产方声明的 entry_key |
-| 读取范围 | 游标固定的执行、坐标上界及版本前提 |
-| 正文分段 | 安全 JSON 文本按 Unicode 码点分段，依次连接恢复完整内容 |
+| work record | The tasks, notes, calls and outcomes a subagent's run leaves on the public timeline |
+| record id | `item_id`, directly referencing the entry_key declared by the timeline producer |
+| read range | The run, coordinate upper bound and version premise fixed by the cursor |
+| body segmentation | Safe JSON text segmented by Unicode code points, joined in order to restore the complete content |

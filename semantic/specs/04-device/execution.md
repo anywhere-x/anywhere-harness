@@ -1,24 +1,28 @@
-# 工具执行
+# Tool execution
 
-本章属于[执行设备环境规范](./README.md)。约束写法与编号规则见规范总览。
+English | [中文](execution.zh.md)
 
-## 工具执行
+This chapter belongs to the [execution device environment spec](./README.md). For how constraints are written and numbered, see the spec overview.
 
-裁决放行、`tool.dispatched` 提交之后，执行请求发给设备；设备执行完把结果送回来。这一段路的语义是请求与结果按稳定身份配对；设备声明不去重，未知副作用不自动重试（EX-02）。
+## Tool execution
 
-- **EX-01** 执行请求带：调用编号、工具全名、参数、设备编号、超时时长。设备按请求执行，超时时长由工具源声明；引擎不替工具定超时。
-- **EX-02** 设备只执行受控操作，明确声明request_dedupe=false，不保存请求执行历史。request_id只配对请求与响应，不承诺重发安全；同请求再次送达可能再次执行。调用方不得自动重试结果不明的有副作用操作，不把设备重启、断线或缺响应解释为未执行。引擎自己的重复提交仍由执行权L-06与来源键唯一C-04控制。
+After adjudication lets a call through and `tool.dispatched` is committed, the execution request is sent to the device; when the device has executed it sends the result back. The semantics of this stretch of road are that request and result are paired by a stable identity; the device declares that it does not deduplicate, and an unknown side effect is not automatically retried (EX-02).
 
-  STDIO实例取得仍按DV-24的存活归属与Key幂等，不从通用结果缓存重放已回收句柄。引擎内部重复提交继续由执行权L-06与来源键唯一C-04约束；设备不保存请求账本。完整请求/结果、标准指纹与受理时钟见[统一Device v11](unified-device.md)。
-- **EX-03** 执行结果带：调用编号、结局（completed / failed）、输出、可选的附件引用（设备上的文件路径，不传原始字节）、可选的后台进程声明（BP-02）。结果按调用编号配对，一个调用只有一条结局（地基 M-03、S-03）。
-  请求与结果是一次往返：工具源把请求发给设备之后等这一次的结果，结果回来（或这次调用被判失败、被停止收尾）才写 `tool.ended`。所以不存在“`tool.ended` 之后才到的结果”这条通道，引擎也不单独处理晚到结果——重复的结局写不进来：同一次调用的结局带同一个来源键，第二条被来源键唯一挡住（地基 C-04）；停止或接手时原执行者之后的一切提交被它已失去的执行权挡住（L-06、S-05）；调用方不自动重发结果不明的设备操作（EX-02）。晚到通道的恢复条件见问题登记 Q-0002。
-- **EX-04** 设备不可达保留 `DEVICE_UNREACHABLE` 连接错误身份，HTTP 发现、能力查询、发送与响应读取边界不暴露 URL、凭据或原始异常。错误生产方必须另外声明 `dispatch_stage`（`not_sent` / `sent`）与 `result_certainty`（`not_executed` / `unknown` / `known`），不得由消费方按正文推断。明确未发送的失败以 failed 结束；已经进入发送而没有可信响应时以 `interrupted`、`interruption=unknown` 结束，模型工具消息为 unknown，说明操作可能已发生、须先核查状态，不建议盲目重试。`tool.ended.error` 同时保留安全的 `{code,detail,dispatch_stage,result_certainty}`，时间线与产品错误透传声明，不把连接失败等同未执行。调用方不得自动重发未知副作用；设备不提供执行去重。
-  `exec` 和 `terminal.open` 的设备回执按统一 Device v11 规则声明结果确定性。已配对但缺少失败确定性声明的远端回执保留为未知。状态与确定性矛盾的回执视为不可信，按已发送、结果未知处理。
-- **EX-05** 执行期间可以交实时输出（地基 R-09）：设备流式送出的输出经工具源转推给总线，带执行编号和调用编号；实时输出可以丢，结果不可以。
-- **EX-06** 工具源把执行请求发给设备这一步不得阻塞内核：设备慢是常态，执行以异步方式挂在这一步上；等待外部结果属于“等待”（地基 A-03），不是这里的同步调用。
-- **EX-07** 附件：工具结果里的大内容（文件、图片）以设备上的路径引用，带设备编号；引擎和流水里不出现原始字节。读附件内容是再一次执行请求。
+- **EX-01** An execution request carries: the call id, the tool's full name, the arguments, the device id and the timeout duration. The device executes per the request; the timeout duration is declared by the tool source, and the engine sets no timeout on a tool's behalf.
+- **EX-02** A device executes only controlled operations, explicitly declares request_dedupe=false, and keeps no history of request execution. request_id only pairs request and response and promises no resend safety; the same request delivered again may execute again. The caller MUST NOT automatically retry a side-effecting operation whose result is unclear, and MUST NOT interpret a device restart, a disconnect or a missing response as not executed. The engine's own duplicate submissions are still controlled by the execution right L-06 and source-key uniqueness C-04.
+
+  Obtaining a STDIO instance still follows the liveness ownership and Key idempotence of DV-24, and a reclaimed handle is not replayed from a general result cache. Duplicate submissions inside the engine continue to be constrained by the execution right L-06 and source-key uniqueness C-04; the device keeps no request ledger. For complete request/result, the standard fingerprint and the acceptance clock see [unified Device v11](unified-device.md).
+- **EX-03** An execution result carries: the call id, the outcome (completed / failed), the output, an optional attachment reference (a file path on the device; the raw bytes are not transmitted) and an optional background-process declaration (BP-02). Results are paired by call id, and one call has exactly one outcome (foundation M-03, S-03).
+  Request and result are one round trip: after the tool source sends the request to the device it waits for this one result, and only when the result comes back (or this call is judged failed, or stopped and wound down) is `tool.ended` written. So the channel "a result that arrives only after `tool.ended`" does not exist, and the engine handles no late result separately — a duplicate outcome cannot be written in: the outcomes of the same call carry the same source key, and the second is blocked by source-key uniqueness (foundation C-04); on a stop or takeover every later commit of the original executor is blocked by the execution right it has lost (L-06, S-05); the caller does not automatically resend a device operation whose result is unclear (EX-02). For the recovery conditions of a late channel see issue register Q-0002.
+- **EX-04** An unreachable device keeps the `DEVICE_UNREACHABLE` connection-error identity; the HTTP discovery, capability-query, send and response-read boundaries expose no URL, credential or raw exception. The error producer MUST additionally declare `dispatch_stage` (`not_sent` / `sent`) and `result_certainty` (`not_executed` / `unknown` / `known`), and the consumer MUST NOT infer them from the body. A failure explicitly not sent ends as failed; one that has entered sending without a trusted response ends as `interrupted`, `interruption=unknown`, the model's tool message being unknown, stating that the operation may have happened and that the state MUST be checked first, and not advising a blind retry. `tool.ended.error` at the same time keeps the safe `{code,detail,dispatch_stage,result_certainty}`, declared as passed through to the timeline and the product, and does not equate a connection failure with not executed. The caller MUST NOT automatically resend an unknown side effect; the device provides no execution deduplication.
+  Device receipts of `exec` and `terminal.open` declare result certainty per the unified Device v11 rules. A remote receipt that is paired but lacks a failure-certainty declaration is kept as unknown. A receipt whose state contradicts its certainty is treated as untrusted and handled as sent, result unknown.
+- **EX-05** During execution live output may be handed over (foundation R-09): output the device streams out is relayed by the tool source to the bus, carrying the run id and the call id; live output may be lost, the result may not.
+- **EX-06** The step in which the tool source sends the execution request to the device MUST NOT block the kernel: a slow device is the norm, and execution hangs on this step asynchronously; waiting for an external result belongs to "wait" (foundation A-03), not to a synchronous call here.
+- **EX-07** Attachments: large content in a tool result (files, images) is referenced by a path on the device, carrying the device id; raw bytes appear nowhere in the engine or the journal. Reading an attachment's content is one more execution request.
 
 ## 异常和边界场景
+
+> 本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。表上方的章节与下方各节的正文是英文权威。
 
 | 场景 | 结果 | 约束 |
 |---|---|---|
@@ -31,19 +35,19 @@
 | 执行中设备流式输出 | 实时输出转推总线，可丢；结果必达 | EX-05 |
 | 设备受理了请求、结果要过一阵才送回 | 当前形态没有这条路：结果随请求回来之后才写 `tool.ended` | EX-03、EX-06 |
 
-## 关键取舍
+## Key trade-offs
 
-- **设备只执行，不保存请求历史**：设备声明不去重，调用方不自动重试结果不明的副作用。引擎自己的重复提交由执行权（L-06）与来源键唯一（C-04）控制；设备不为此引入数据库或请求缓存。
-- **不可达不自动重试**：选了失败直接交回模型。否掉：引擎自动重试——工具可能有副作用，自动重试可能在设备上跑两遍；要不要重试让模型看着失败原因决定。
-- **大内容只传引用**：选了附件 = 设备路径。否掉：结果里内联字节——流水和上下文会被大内容撑爆，回退、分叉、压缩全都要处理它。
-- **不为晚到结果另建通道**：选了“请求与结果一次往返，一个调用一条结局”，晚到的重复结局由来源键与执行权挡住。否掉：在引擎里另开一张“已派出、等结果”的表并按调用编号配对——现有设备都是同步往返（本地进程内直接调、HTTP 等响应），没有人会产生晚到的结果，先建通道等于为一个不存在的生产方维护一套并发与清理逻辑；异步执行的形态定下来之后再按 EX-03 的恢复条件补。
+- **The device only executes and keeps no request history**: the device declares that it does not deduplicate, and the caller does not automatically retry a side effect whose result is unclear. The engine's own duplicate submissions are controlled by the execution right (L-06) and source-key uniqueness (C-04); the device introduces no database or request cache for this.
+- **Unreachable is not automatically retried**: chosen — the failure is handed straight back to the model. Rejected: the engine retrying automatically — the tool may have side effects, and an automatic retry may run twice on the device; whether to retry is left to the model looking at the failure reason.
+- **Large content passes references only**: chosen — attachment = device path. Rejected: inlining bytes in the result — the journal and the context would be burst by large content, and rewind, fork and compaction would all have to handle it.
+- **No separate channel for late results**: chosen — "request and result are one round trip, one call has one outcome", and a late duplicate outcome is blocked by the source key and the execution right. Rejected: opening another "dispatched, awaiting result" table in the engine and pairing by call id — existing devices are all synchronous round trips (a direct in-process call locally, HTTP waiting for the response), nobody produces a late result, and building the channel first equals maintaining a set of concurrency and cleanup logic for a producer that does not exist; once the shape of asynchronous execution is settled, add it per the recovery conditions of EX-03.
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| 执行请求 | 引擎发给设备的执行指令，带调用编号 | 配对请求与响应，不提供重发保证 |
-| 调用编号 | 一次工具调用的稳定标识：会话、代理、执行、调用编号四段拼成的不透明字符串 | 定位一次调用的响应与运行中控制（EX-02） |
-| 附件 | 工具结果里对设备上文件的引用（设备编号 + 路径） | 大内容不进流水 |
+| execution request | The engine's execution instruction to a device, carrying the call id | Pairing request and response; provides no resend guarantee |
+| call id | The stable identifier of one tool call: an opaque string assembled from four parts — session, agent, run and call id | Locating a call's response and in-flight control (EX-02) |
+| attachment | A reference in a tool result to a file on the device (device id + path) | Large content stays out of the journal |

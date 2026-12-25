@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/subagent-followup-title.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/subagent-followup-title.md
+/a-follow-up-task-must-declare-a-non-blank-title-explicitly-and-it-is-delivered-as-is:
+  en: 830a15e6716bb9d2
+  zh: dc2773d1be53f45b
+/a-follow-up-task-must-declare-a-non-blank-title-explicitly-and-it-is-delivered-as-is/given:
+  en: 41070fc6ea9d3fc1
+  zh: ec6d8ddb65be60eb
+/a-follow-up-task-must-declare-a-non-blank-title-explicitly-and-it-is-delivered-as-is/when:
+  en: fda11fe0451eb1b0
+  zh: c7dd5b9f85ce1f77
+/a-follow-up-task-must-declare-a-non-blank-title-explicitly-and-it-is-delivered-as-is/then:
+  en: 46a87ce63821bde5
+  zh: 4d0422588069f530
+/a-follow-up-task-must-declare-a-non-blank-title-explicitly-and-it-is-delivered-as-is/glossary:
+  en: 4ef712b28c206095
+  zh: aebb239a392d1b70

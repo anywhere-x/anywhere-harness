@@ -1,28 +1,30 @@
 ---
 id: device-search-hardening
-title: 搜索原语的防护与结果质量：忽略目录、双层超时、行级命中与部分性声明
+title: Hardening and result quality of the search primitives: ignored directories, two-layer timeouts, line-level hits and the partiality declaration
 proves: [DV-22, DV-16, DV-02]
 edge: [执行设备环境：搜索原语在巨型树与灾难 pattern 下的有界返回]
 ---
 
-# 搜索原语的防护与结果质量
+# Hardening and result quality of the search primitives
 
-## 前提
+English | [中文](device-search-hardening.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。设备层搜索（search / glob）面对三类真实风险：误扫巨型树（用户主目录、node_modules 深海）、灾难性回溯 pattern 占死线程、超大文件与超长行拖垮扫描与模型上下文。
+## Given
 
-## 经过
+Reproduce with one real engine process plus a scripted model service. Device-layer search (search / glob) faces three real risks: mistakenly scanning a giant tree (the user's home directory, the node_modules deep), a catastrophically backtracking pattern hogging a thread, and oversized files and over-long lines dragging down the scan and the model context.
 
-1. 遍历用 `os.walk` 驱动，目录层与条目粒度检查总预算与取消标志；`rglob`/`iglob` 只在产出匹配时交还控制权，无匹配 pattern 在巨型树上检查点永不触发，故弃用。
-2. 噪声目录（node_modules/.git/dist 等）与搜索根内 `.gitignore` 的目录模式在遍历时 prune；显式把起点设在被忽略目录内时仍搜该根——忽略是性能优化不是访问边界（DV-16）。
-3. 双层防护正交：单文件无进展超时（10 秒，按文件进展重置，行粒度检查，灾难性回溯抛 `SearchTimeoutError` 报错）与总扫描预算（30 秒 wall-clock，超限**不报错**、返回部分结果并置 `budget_exceeded`）。行级检查点先查总预算再查单文件窗口。
-4. 超长行（>2048 字符）先截断再匹配：单行 C 级回溯持 GIL，行间检查点在 `re.search` 返回前没机会跑（28 个 a 的回溯就要 9 秒+），截断把回溯输入压到有界。
-5. 超过 10 MB 的文件跳过并记入 `skipped_oversized`；命中行超长截断加标记；命中条数达 `max_matches` 截断置 `truncated`。
-6. 扫描跑在专用线程池（与通用 `to_thread` 池隔离）；调用方取消时置位共享事件，扫描线程在下一个检查点自行退出。
+## When
 
-## 应该看到
+1. Traversal is driven by `os.walk`, checking the total budget and the cancellation flag at directory level and at entry granularity; `rglob`/`iglob` hand back control only when producing a match, so with a pattern that matches nothing the checkpoint never fires on a giant tree, hence they are dropped.
+2. Noise directories (node_modules/.git/dist and the like) and the directory patterns of a `.gitignore` inside the search root are pruned during traversal; when the starting point is explicitly set inside an ignored directory that root is still searched — ignoring is a performance optimisation, not an access boundary (DV-16).
+3. The two protective layers are orthogonal: a no-progress timeout per file (10 seconds, reset per file progress, checked at line granularity, catastrophic backtracking raising `SearchTimeoutError` as an error) and a total scan budget (30 seconds wall-clock; on exceeding it **no error is raised**, a partial result is returned and `budget_exceeded` is set). The line-level checkpoint checks the total budget first, then the single-file window.
+4. Over-long lines (>2048 characters) are truncated before matching: single-line C-level backtracking holds the GIL, and the inter-line checkpoint has no chance to run before `re.search` returns (backtracking over 28 a's alone takes 9 seconds plus); truncation presses the backtracking input down to a bounded size.
+5. Files over 10 MB are skipped and recorded in `skipped_oversized`; an over-long hit line is truncated and flagged; when the hit count reaches `max_matches` it is truncated and `truncated` is set.
+6. The scan runs in a dedicated thread pool (isolated from the general `to_thread` pool); when the caller cancels, a shared event is set, and the scan thread exits by itself at the next checkpoint.
 
-- 命中带行号与行内容（`{path, line_number, line}`），路径相对搜索起点。
-- 预算耗尽时结果带 `budget_exceeded: true` 且不抛错——调用方（工具层）把部分性转告模型，提示缩小范围重试，模型不会把"部分无命中"误读成"确实无命中"。
-- 灾难 pattern 在单文件窗口内抛 `SearchTimeoutError`（pattern 有问题，报错语义）；合法慢搜索由总预算收口（部分返回语义）。
-- 协议 v9：响应是带部分性声明的对象，缺字段按 `DEVICE_PROTOCOL_VIOLATION` 拒绝，不静默当全量。
+## Then
+
+- Hits carry a line number and the line content (`{path, line_number, line}`), the path relative to the search starting point.
+- When the budget is exhausted the result carries `budget_exceeded: true` and raises no error — the caller (the tool layer) tells the model about the partiality, suggesting a retry with a narrower scope, so the model does not misread "partially no hits" as "indeed no hits".
+- A catastrophic pattern raises `SearchTimeoutError` within the single-file window (the pattern is at fault; error semantics); a lawful slow search is closed out by the total budget (partial-return semantics).
+- Protocol v9: the response is an object carrying the partiality declaration; a missing field is rejected as `DEVICE_PROTOCOL_VIOLATION`, not silently treated as complete.

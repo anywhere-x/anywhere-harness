@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/model-identity-roundtrip.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/model-identity-roundtrip.md
+/:
+  en: 1c1dd8f0e820aec2
+  zh: c4515ad3088a3441
+/given:
+  en: 8c3660570c900fc6
+  zh: 9bc02c3bd7a11b7b
+/when:
+  en: b145e7bfb967e523
+  zh: 92a1ca58a30c62e2
+/then:
+  en: aa3fbeb18860eac6
+  zh: c11b4c39a508948d
+/glossary:
+  en: 292eb65e3df8073d
+  zh: 49e22d0b23b1ea86

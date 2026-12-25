@@ -1,36 +1,39 @@
 ---
 id: p0-first-message-observation
-title: 从空库发送首条消息，断线后仍能观察到正式结案
+title: Sending the first message from an empty store, and still observing the formal closing after a disconnect
 proves: [IB-05, C-01, C-03, T-10, L-05, MB-02]
 ---
 
-# 从空库发送首条消息，断线后仍能观察到正式结案
 
-## 前提
+# Sending the first message from an empty store, and still observing the formal closing after a disconnect
 
-产品库和引擎库都按本代结构初始化。首轮使用独立的 SQLite 文件与内存 MessageBus。已认证产品有一份最小合法的完整配置，`models[]` 只有一个模型，`agent.model_policy` 选中它。本地 HTTP Mock 可按信号输出预览和完成纯文本答复。工具、停止 Hook 和主动压缩均未参与这次执行。
+English | [中文](p0-first-message-observation.zh.md)
 
-## 经过
+## Given
 
-1. 产品调用 `/sessions/create`，读取时间线首屏，用首屏的 `observation_cursor` 建立 SSE 连接，并在提交首条消息前断开。
-2. 产品向 `/sessions/inputs/submit` 提交带 `request_id`、正文和完整 `config` 的首条消息。暂缓读入，原样重试该提交，再用断线前最后确认的游标重连。看到队列后允许引擎读入，通过观察取得活跃 `run_id`。
-3. Mock 交付一段预览。产品在看到预览后保存最后一次完整应用的 `update` 游标并断开。Mock 完成回答，待结案提交后，产品用该游标重连并再次读取首屏。
-4. 用独立会话重跑相同路径，在离线期间使旧游标之后的增量无法连续补齐。按 `reset` 指示重新读取首屏并以新游标订阅。
-5. 在独立复跑中，首条输入已读入且 Run 已结案后，再次用原 `request_id` 提交同样的消息和完整配置。先确认新入箱，再允许读入。
+The product store and the engine store are both initialised on this generation's schema. The first round uses a separate SQLite file and an in-memory MessageBus. The authenticated product has one minimal legitimate complete configuration, `models[]` has only one model, and `agent.model_policy` selects it. A local HTTP Mock can output a preview and a plain-text completed answer on signal. Tools, the stop Hook and manual compaction all take no part in this run.
 
-## 应该看到
+## When
 
-- 创建回执和首屏指向同一个会话。首屏为 `active`、`idle`，队列和 `items` 均为空，`before` 为 `null`，无 Run。首屏的快照、条目和观察游标来自同一提交位置。
-- `accepted` 发出时输入已持久入箱。待处理期间同号重试仍只显示一条原输入，队列变化可从原游标补齐，此时会话仍为 `idle`。读入后队列不再有该输入，会话变为 `running`，输入条目关联原 `request_id` 和该 Run。配置随读入生效，Mock 收到首条正文和选定模型的请求，快照回显生效的 `model_id` 与 `config_request_id`。
-- 预览不推进已确认的游标。连续补档的结案 `update` 整帧交付正式回复、同一 `item_id` 的 Run 结案及新的 `idle` 快照，空闲智能体不再带活跃 `run_id`。回读首屏得到相同的正式条目和会话状态。旧帧和迟到预览不会让正式结果倒退或重复显示。
-- 正常链路的持久事实只有原 Run 的一次开始和一次 `completed` 结案。正式回复、步结案、Run 终态、快照更新与执行权释放在同一个提交位置生效。
-- 第 4 步无法连续补齐时，SSE 发送 `reset` 后结束连接。重读首屏恢复相同的已提交结果，客户端以该首屏重建观察状态并使用它的游标继续订阅。
-- 第 5 步原输入出队后，同号提交产生新的排队输入，读入后启动不同的 `run_id`。
+1. The product calls `/sessions/create`, reads the timeline opening screen, establishes an SSE connection with the opening screen's `observation_cursor`, and disconnects before submitting the first message.
+2. The product submits the first message with `request_id`, a body and the complete `config` to `/sessions/inputs/submit`. Hold back the intake, retry that submission as-is, then reconnect with the last cursor confirmed before the disconnect. Once the queue is seen, let the engine intake, and obtain the active `run_id` through observation.
+3. The Mock delivers a preview. After seeing the preview the product saves the last fully applied `update` cursor and disconnects. The Mock completes the answer; after the closing commits, the product reconnects with that cursor and reads the opening screen again.
+4. Rerun the same path with an independent session, making the increments after the old cursor impossible to catch up continuously during the offline period. Read the opening screen again per the `reset` indication and subscribe with the new cursor.
+5. In an independent rerun, after the first input has been intaken and the Run has closed, submit the same message and complete configuration again with the original `request_id`. Confirm the new arrival first, then let it be intaken.
 
-## 术语表
+## Then
 
-| 术语 | 含义 |
+- The creation receipt and the opening screen point to the same session. The opening screen is `active`, `idle`, the queue and `items` are both empty, `before` is `null`, and there is no Run. The opening screen's snapshot, entries and observation cursor come from the same commit position.
+- When `accepted` is issued the input is already persistently in the inbox. During the pending period a retry under the same number still shows only one original input, the queue change can be caught up from the original cursor, and the session is still `idle`. After the intake the queue no longer has that input, the session becomes `running`, and the input entry is linked to the original `request_id` and that Run. The configuration takes effect with the intake, the Mock receives a request with the first body and the selected model, and the snapshot echoes the effective `model_id` and `config_request_id`.
+- A preview does not advance the confirmed cursor. The closing `update` of a continuous catch-up delivers in one frame the formal reply, the closing of the same `item_id`'s Run and the new `idle` snapshot, and the idle agent no longer carries an active `run_id`. Reading the opening screen back yields the same formal entries and session state. Old frames and late previews do not make the formal result go backwards or display twice.
+- The persistent facts of the normal path are only one start and one `completed` closing of the original Run. The formal reply, the step closing, the Run's final state, the snapshot update and the release of the execution right take effect at the same commit position.
+- In step 4, when continuous catch-up is impossible, the SSE sends `reset` and then ends the connection. Re-reading the opening screen restores the same committed result, and the client rebuilds its observation state from that opening screen and continues subscribing with its cursor.
+- In step 5, after the original input leaves the queue, the submission under the same number produces a new queued input, and after the intake it starts a different `run_id`.
+
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| 入箱 | 输入已持久接收，等待读入 |
-| 观察游标 | 引擎发出、客户端原样回传的会话更新位置 |
-| 正式条目 | 已提交并可在时间线重新读到的条目 |
+| inbox arrival | The input has been persistently received and awaits intake |
+| observation cursor | The session update position the engine issues and the client returns as-is |
+| formal entry | An entry that is committed and can be read again on the timeline |

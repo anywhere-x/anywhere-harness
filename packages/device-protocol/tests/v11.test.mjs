@@ -57,7 +57,7 @@ test('DV-34: file publication receipts exclude contradictory success or uncertai
     assert.throws(() => assertDeviceResponseV11(response), { code: 'DEVICE_PROTOCOL_VIOLATION' });
   }
 });
-// @scenario command-receipt-certainty@83998fd232684a7a
+// @scenario command-receipt-certainty@d87656115e0ecd4d
 test('EX-04: command receipts state whether execution reached a known result', () => {
   const results = {
     exec: { outcome: 'failed', output: '', exit_code: 1, truncated: false, timed_out: false, backgrounded: false },

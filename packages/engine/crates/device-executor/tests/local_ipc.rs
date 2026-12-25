@@ -232,9 +232,9 @@ fn rejects_removed_startup_policy_arguments() {
     }
 }
 
-// @scenario execution-outcome-edges@07a51664c29b33f8
+// @scenario execution-outcome-edges@e2b51916ca5de7d8
 #[test]
-// @scenario device-capability-gates@13a3ddb28728e2d5
+// @scenario device-capability-gates@abe5ffed9399ebab
 fn announces_the_v11_identity_and_local_environment_facts() {
     let proc = Process::start();
     let manifest: Value = serde_json::from_str(include_str!(
@@ -581,8 +581,8 @@ fn file_batches_are_bounded_and_produce_a_real_range_receipt() {
     proc.finish(true);
 }
 
-// @scenario device-protected-edit@86405fd7335361f1
-// @scenario execution-outcome-edges@07a51664c29b33f8
+// @scenario device-protected-edit@1b41637b709ecc4e
+// @scenario execution-outcome-edges@e2b51916ca5de7d8
 #[test]
 fn a_lost_write_reply_is_unknown_and_stops_the_channel() {
     let temp = tempfile::tempdir().unwrap();
@@ -1053,7 +1053,7 @@ fn strict_decoding_covers_the_envelope_but_not_yet_params() {
     proc.finish(true);
 }
 
-// @scenario local-runtime-only-identity@39425319d5abe98c
+// @scenario local-runtime-only-identity@ccfd2683b4b73bf0
 #[test]
 fn local_channel_needs_only_the_runtime_and_rejects_stale_or_named_writes() {
     let dir = tempfile::tempdir().unwrap();

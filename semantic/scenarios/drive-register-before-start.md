@@ -1,27 +1,29 @@
 ---
 id: drive-register-before-start
-title: 后台推进的登记、排空与接手保持一致
+title: Background advancing keeps registration, draining and takeover consistent
 proves: [W-09]
 ---
 
-# 后台推进的登记、排空与接手保持一致
+# Background advancing keeps registration, draining and takeover consistent
 
-## 前提
+English | [中文](drive-register-before-start.zh.md)
 
-投递和巡检继续处理其他代理的工作。当前节点已有一个推进任务，数据库事务已经发出，回执仍在等待。
+## Given
 
-## 经过
+Delivery and patrol keep handling other agents' work. The current node already has an advance task, the database transaction has been issued, and the receipt is still being awaited.
 
-1. 让一次提交触发投递，同时保持观察读取等待。检查投递和唤醒能否继续交付。
-2. 在开始执行的数据库事务已提交、回执尚未交付时通知推进任务排空，然后交付回执。另一次在终局提交被数据库阻塞时排空，再解除阻塞。
-3. 在排空节点上触发待处理投递。由后继推进者读取保留的事实并接手原执行。
+## When
 
-## 应该看到
+1. A commit is made to trigger a delivery while the observation read is kept waiting. It is checked whether delivery and wake can keep being delivered.
+2. The advance task is told to drain when the database transaction starting execution has committed but the receipt has not yet been delivered, and the receipt is then delivered. In another case it drains while the terminal commit is blocked by the database, and the block is then released.
+3. A pending delivery is triggered on the draining node. A successor advancer reads the retained facts and takes over the original run.
 
-- 已提交投递照常生效，唤醒提示能够交给调度器，观察读取仍可独立等待。
-- 排空等待已发出的数据库操作给出结果。开始执行已获确认时按原凭证交还执行权，尚未发出的模型或工具调用不再派发。已经提交的终局保留原结果。
-- 排空节点保留待处理投递，后继节点可以认领。未结束的执行沿用原编号，数据库中只有一次执行开始。
+## Then
 
-## 术语表
+- A committed delivery takes effect as usual, the wake hint can be handed to the scheduler, and the observation read can still wait independently.
+- Draining waits for the already-issued database operations to give a result. When the start of execution has been confirmed, the execution right is handed back by the original credential, and model or tool calls not yet issued are no longer dispatched. A committed terminal keeps its original result.
+- The draining node retains pending deliveries, and a successor node can claim them. An unfinished run keeps the original id, and there is only one run start in the database.
 
-- **排空**：停止新派发，等待已受理的工作实际退出。
+## Glossary
+
+- **Drain**: stop new dispatch and wait for accepted work to actually exit.

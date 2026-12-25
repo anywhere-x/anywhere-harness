@@ -1,4 +1,4 @@
-// @scenario private-ipc-capacity-recovery@caf78b1c3d5735da
+// @scenario private-ipc-capacity-recovery@25651b9e55fe8d4b
 use tokio::io::{duplex, split};
 
 use super::*;

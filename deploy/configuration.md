@@ -149,7 +149,7 @@ Measure Redis capacity on the shared instance. Record the command count, bytes i
 - `ANYWHERE_ENGINE_BIND_ADDRESS` defaults to `127.0.0.1`, and `ANYWHERE_ENGINE_PORT` defaults to `8787`. Both configure the host's port publication. When running several instances on one machine, arrange a separate port for each instance, or let the deployment network provide separate addresses.
 - Models, Device, MCP and hooks follow the product or session request configuration. The cloud deployment file only configures the service and the shared infrastructure.
 
-The configuration fields and defaults are governed by [CF-13, CF-14, CF-27](../semantic/specs/01-foundation/config.md#部署配置) and, in the repository, by the machine contracts for the [database connection fields](../semantic/specs/01-foundation/contracts/store-connections.schema.json) and the [node concurrency fields](../semantic/specs/01-foundation/contracts/server-concurrency.schema.json).
+The configuration fields and defaults are governed by [CF-13, CF-14, CF-27](../semantic/specs/01-foundation/config.md#deployment-configuration) and, in the repository, by the machine contracts for the [database connection fields](../semantic/specs/01-foundation/contracts/store-connections.schema.json) and the [node concurrency fields](../semantic/specs/01-foundation/contracts/server-concurrency.schema.json).
 
 ## Glossary
 

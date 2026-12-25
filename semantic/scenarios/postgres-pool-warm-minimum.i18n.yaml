@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/postgres-pool-warm-minimum.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/postgres-pool-warm-minimum.md
+/connection-pool-warm-up-ends-in-bounded-time-once-the-minimum-is-reached:
+  en: 9aa0ce63c69e6687
+  zh: 2adf4e9784cd5c03
+/connection-pool-warm-up-ends-in-bounded-time-once-the-minimum-is-reached/given:
+  en: ee709007a5e5123b
+  zh: 83ab7037ec0a3c95
+/connection-pool-warm-up-ends-in-bounded-time-once-the-minimum-is-reached/when:
+  en: 1c1e027ef7afe485
+  zh: 7c6f0bbfafccadca
+/connection-pool-warm-up-ends-in-bounded-time-once-the-minimum-is-reached/then:
+  en: d743385fc56a65b0
+  zh: 0d64655c3fb2edbe
+/connection-pool-warm-up-ends-in-bounded-time-once-the-minimum-is-reached/glossary:
+  en: 5e64a1473c33f1ae
+  zh: 06763fc50bc77afa

@@ -57,7 +57,7 @@ impl ProcessLog {
 mod tests {
     use super::*;
 
-    // @scenario optional-log-directory@3c287c2f537ff8e0
+    // @scenario optional-log-directory@bbcdd0e071809617
     #[test]
     fn open_is_opt_in_and_each_node_owns_one_private_file() {
         let directory = tempfile::tempdir().unwrap();

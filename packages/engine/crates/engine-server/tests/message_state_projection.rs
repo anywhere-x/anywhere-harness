@@ -1,7 +1,7 @@
 // @proves SK-03
-// @scenario message-state-projection@c10dfcf3702a2c40
-// @scenario sdk-entry@d48d930e8056716e
-// @scenario http-session-mutations-require-principal@d119a2d2c5e64515
+// @scenario message-state-projection@b1f1b8f014b2c6ff
+// @scenario sdk-entry@04efaec07c7e23c7
+// @scenario http-session-mutations-require-principal@3bc0d88ab7065d23
 //! Product inputs resolve the session's main agent and deduplicate while queued.
 //! Rejected requests leave the inbox untouched. A consumed input is observable
 //! by its original request ID and a new submission may reuse that ID.

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/hook-compaction-and-stop.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/hook-compaction-and-stop.md
+/the-pre-compaction-and-ending-gate-hooks--can-add-content-can-say-no-where-ending-is-possible-cannot-stop-hard-limits:
+  en: 31c5a01c93539e9c
+  zh: 03d5d16c43d77cac
+/the-pre-compaction-and-ending-gate-hooks--can-add-content-can-say-no-where-ending-is-possible-cannot-stop-hard-limits/given:
+  en: df86e446c36ebcf1
+  zh: 638c67b6f78edc57
+/the-pre-compaction-and-ending-gate-hooks--can-add-content-can-say-no-where-ending-is-possible-cannot-stop-hard-limits/when:
+  en: e9d2e557c939872b
+  zh: 01620b5cc65fc098
+/the-pre-compaction-and-ending-gate-hooks--can-add-content-can-say-no-where-ending-is-possible-cannot-stop-hard-limits/then:
+  en: 1765542bf19fb530
+  zh: 4b61d3b4f85142ff

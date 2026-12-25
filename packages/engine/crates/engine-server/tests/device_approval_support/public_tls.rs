@@ -3,7 +3,7 @@ use super::*;
 const TLS_ERROR: &str = "DEVICE_TLS_VERIFICATION_FAILED";
 
 // @proves DV-39 DO-05 DO-08
-// @scenario http-device-custom-ca@d7cc14d19182bc04
+// @scenario http-device-custom-ca@c85c13cf53b38901
 #[tokio::test]
 async fn public_device_tls_verification_reports_no_dispatch() {
     let directory = tempfile::tempdir().unwrap();

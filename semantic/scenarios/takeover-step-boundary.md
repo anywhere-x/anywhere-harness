@@ -1,30 +1,32 @@
 ---
 id: takeover-step-boundary
-title: 接手完成旧步后从正常边界决定下一步
+title: After finishing the old step, takeover decides the next step from a normal boundary
 proves: [K-10, K-11, K-12, K-14, CF-03, S-07, M-03, T-10]
 edge: [地基：接手已有模型回答但尚未结束的步]
 ---
 
-# 接手完成旧步后从正常边界决定下一步
+# After finishing the old step, takeover decides the next step from a normal boundary
 
-## 前提
+English | [中文](takeover-step-boundary.zh.md)
 
-一次执行在模型已给出回答后崩溃，可能仍缺部分工具结果，也可能工具结果全已提交而步尚未结束。另有当前步已给出最终回答，或模型尝试尚未完成的崩溃现场。
+## Given
 
-## 经过
+A run crashes after the model has already answered, possibly still missing some tool results, or possibly with all tool results committed and the step not yet ended. There are also crash sites where the current step has given a final answer, or where the model attempt is not yet complete.
 
-1. 关闭原推进者，使用新存储连接和真实运行时接手磁盘流水。
-2. 分别设置步数预算已满、墙钟预算已满；另一路排队一条携带新配置的用户消息。
-3. 对工具结果全已提交、当前无工具调用的最终回答、模型尝试未完成以及恢复工具中用户停止的现场分别接手。
+## When
 
-## 应该看到
+1. The original advancer is shut down, and the on-disk journal is taken over using a new storage connection and a real runtime.
+2. The step budget is set to already full, and the wall-clock budget is set to already full; in another path a user message carrying a new configuration is queued.
+3. Takeover is done separately on the sites where all tool results are committed, where the current step has a final answer with no tool call, where the model attempt is not yet complete, and where the user stops while a tool is resuming.
 
-- 旧步只补缺少结果的调用，已完成或已记结果未知的调用不重执行；工具都完成后原步恰好结束一次，后续模型调用使用下一步的编号（M-03、T-10、K-10、S-07）。
-- 补完第三步后步数上限已满或墙钟上限已满，不再问模型，结束原因明确为相应预算上限；没有额外开始第四步（K-11、K-14）。
-- 允许继续时，先结束旧步，再调新步检查、读入和开始；旧工具仍用旧配置，新配置只在读入后的新步生效，钩子不穿透到旧工具阶段（K-11、K-12、CF-03）。
-- 当前步的无工具最终回答按结束关完成，不把更早的工具回答当成本步；未完成模型尝试在原逻辑步内重问，已有开始行不重复，之前工具不重执行（K-10、S-07、T-10）。
-- 用户在恢复工具时停止，当前执行只留下一个停止结局，不开启新步或新模型调用（K-10、S-07）。
+## Then
 
-## 术语表
+- The old step fills in only the calls lacking results, and calls already completed or already recorded with an unknown result are not re-executed; once all tools are complete the original step ends exactly once, and subsequent model calls use the next step's number (M-03, T-10, K-10, S-07).
+- After finishing step 3, when the step cap or the wall-clock cap is already full, the model is not asked again, and the end reason is explicitly the corresponding budget cap; no extra fourth step is started (K-11, K-14).
+- When continuing is allowed, the old step is ended first, then the new step's checks, intake and start are called; the old tools still use the old configuration, the new configuration takes effect only in the new step after intake, and hooks do not pierce through into the old tool phase (K-11, K-12, CF-03).
+- The current step's final answer with no tool call completes through the ending gate, not taking an earlier tool answer as this step; an unfinished model attempt is asked again within the original logical step, the existing start row is not duplicated, and earlier tools are not re-executed (K-10, S-07, T-10).
+- When the user stops while a tool is resuming, the current run leaves only one stop outcome and opens no new step or new model call (K-10, S-07).
 
-- **旧步**：崩溃前已写入开始事实、尚未写入结束事实的逻辑步。
+## Glossary
+
+- **Old step**: the logical step whose start fact has been written before the crash and whose end fact has not yet been written.

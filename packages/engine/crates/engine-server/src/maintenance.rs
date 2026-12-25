@@ -246,8 +246,8 @@ mod archive_expiry_tests {
 
     use super::*;
 
-    // @scenario sqlite-storage-reclamation@54c595f6d2c66d0a
-    // @scenario storage-reclamation@d5c8436217a35044
+    // @scenario sqlite-storage-reclamation@ab980afd221065ed
+    // @scenario storage-reclamation@d3e0572aa3fbe5ab
     #[tokio::test(start_paused = true)]
     async fn archive_patrol_reclaims_one_bounded_sqlite_batch() {
         let directory = tempfile::tempdir().unwrap();
@@ -306,8 +306,8 @@ mod archive_expiry_tests {
         }
     }
 
-    // @scenario sqlite-storage-reclamation@54c595f6d2c66d0a
-    // @scenario storage-reclamation@d5c8436217a35044
+    // @scenario sqlite-storage-reclamation@ab980afd221065ed
+    // @scenario storage-reclamation@d3e0572aa3fbe5ab
     #[tokio::test(start_paused = true)]
     async fn archive_patrol_retries_maintenance_and_joins_an_entered_batch_on_stop() {
         let (entered, mut batches) = mpsc::unbounded_channel();

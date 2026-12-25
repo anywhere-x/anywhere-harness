@@ -349,7 +349,7 @@ mod tests {
         assert_eq!(device_path(&windows, None).as_deref(), Some("C:/work"));
     }
 
-    // @scenario versioned-zip-resource-root@06d3b6195ec1fea0
+    // @scenario versioned-zip-resource-root@30067c594186c1de
     #[test]
     fn package_root_is_flattened_exactly_once() {
         let deadline = Instant::now() + Duration::from_secs(5);

@@ -1,31 +1,29 @@
 ---
 id: subagent-budget-step-override
-title: 子代理定义写了自己的步数上限：只覆盖写出的键，其余继承主代理
+title: A subagent definition writes its own step cap - only the written key is overridden, the rest inherits from the main agent
 proves: [CF-11, K-14]
 edge: [地基：子代理定义的 `budget.max_steps = 20`、主代理是 500]
 ---
 
-## 前提
+English | [中文](subagent-budget-step-override.zh.md)
 
-主代理的预算是 `max_steps = 500`、`max_wall_s = 777`。主代理的子代理定义里，
-一个定义只写了 `budget.max_steps = 20`，没有写 `max_wall_s`。脚本化模型让每个
-代理每一轮都只发一个会被拒绝的工具调用，永不主动结束。
+## Given
 
-## 经过
+The main agent's budget is `max_steps = 500`, `max_wall_s = 777`. Among the main agent's subagent definitions, one definition writes only `budget.max_steps = 20` and does not write `max_wall_s`. The scripted model makes every agent emit, each turn, only one tool call that will be rejected, never ending on its own.
 
-1. 经实际派遣创建这个定义的子代理，读取它持久化下来的完整配置。
-2. 让子代理一直执行，直到预算把它停下；主代理保持不动。
-3. 对照派出的子代理与主代理的执行事实。
+## When
 
-## 应该看到
+1. A subagent of this definition is created by an actual dispatch, and its persisted complete configuration is read.
+2. The subagent is made to run until the budget stops it; the main agent stays still.
+3. The run facts of the dispatched subagent and of the main agent are compared.
 
-- 子代理持久配置里的预算是 `max_steps = 20`、`max_wall_s = 777`：写出的键被覆盖，
-  没写的键继承主代理当时的取值，主代理自己的配置不被修改。
-- 子代理的 20 步每一步都完整走完并留下记录，之后不再开始第 21 步；它的执行以「完成」收尾，
-  结束原因写明是步数上限到了，不是模型出错。
-- 主代理的步数上限仍然是 500：子代理用掉的步数不计入主代理，主代理的预算不受影响。
+## Then
 
-## 术语表
+- The budget in the subagent's persisted configuration is `max_steps = 20`, `max_wall_s = 777`: the written key is overridden, the unwritten keys inherit the main agent's values at the time, and the main agent's own configuration is not modified.
+- Each of the subagent's 20 steps runs to completion and leaves a record, after which the 21st step does not begin; its run winds down as "completed", the end reason stating that the step cap was reached, not a model error.
+- The main agent's step cap is still 500: the steps the subagent used are not counted against the main agent, and the main agent's budget is unaffected.
 
-- **步数上限**：一次执行里允许走的最多逻辑步数；到顶即停，不可被否决。
-- **持久配置**：子代理被派出时按主代理配置和定义生成、并随流水保存下来的完整配置。
+## Glossary
+
+- **Step cap**: the maximum number of logical steps allowed in one run; on reaching it, it stops and cannot be vetoed.
+- **Persisted configuration**: the complete configuration generated from the main agent's configuration and the definition when the subagent is dispatched, and saved with the journal.

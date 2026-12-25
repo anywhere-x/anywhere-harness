@@ -1,5 +1,5 @@
 // @proves DV-24 DV-28 DV-30 DV-32 TL-23 TL-24 TL-25 TL-26
-// @scenario mcp-pool-invalid-close@51a3add4df5aba7d
+// @scenario mcp-pool-invalid-close@4cb281cbcaba20cc
 use std::{
     cell::Cell,
     env, fs,
@@ -158,9 +158,9 @@ fn reaped(pid: &Value) {
     );
 }
 
-// @scenario mcp-pool-stdio-session@3408dbc23f471f66
-// @scenario mcp-pool-concurrent-lifecycle@92f704afa51e1dfa
-// @scenario mcp-protocol-edges@6848d9df9edf5be8
+// @scenario mcp-pool-stdio-session@d69ce05b3d0192a3
+// @scenario mcp-pool-concurrent-lifecycle@22308b92be16933b
+// @scenario mcp-protocol-edges@5bdcc982d6b2f2c0
 #[test]
 fn stdio_mcp_concurrent_opens_and_same_id_replies_follow_the_original_child() {
     let fixture = Fixture::new();
@@ -376,7 +376,7 @@ fn stdio_mcp_rechecks_namespace_runtime_and_admission_before_dispatch() {
     assert!(pool.finish());
 }
 
-// @scenario mcp-protocol-edges@6848d9df9edf5be8
+// @scenario mcp-protocol-edges@5bdcc982d6b2f2c0
 #[test]
 fn stdio_mcp_initialization_and_pipe_failures_leave_only_new_explicit_calls_possible() {
     let fixture = Fixture::new();

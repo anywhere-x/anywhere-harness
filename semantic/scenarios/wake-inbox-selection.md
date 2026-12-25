@@ -1,24 +1,27 @@
 ---
 id: wake-inbox-selection
-title: 收件箱积压时仍按规则选择消息
+title: Messages are still selected by rule when the inbox is backlogged
 proves: [W-02, W-04, W-06, D-07, IB-11, A-06, BL-22, BP-08, CP-10, DV-18]
 edge: [地基：收件箱积压大量不符合唤醒或解除等待条件的消息]
 ---
 
-# 收件箱积压时仍按规则选择消息
 
-## 前提
+# Messages are still selected by rule when the inbox is backlogged
 
-收件箱里有超过 32 条执行环境结束通知，后台进程结算明确声明 `runtime_ended` 和 `wake=false`。
+English | [中文](wake-inbox-selection.zh.md)
 
-## 经过
+## Given
 
-1. 空闲代理先收到带唤醒标记的子代理结果，之后收到用户的主动压缩消息和普通消息。分别观察尚无执行结局、正常完成、失败和打断后的判断。
-2. 另一次执行调用 `WaitMailbox`。可等的跨代理投递已经在途。子代理的普通进度消息带 `wake=false`，分别在开始等待前和挂起后写入，排在所有执行环境结束通知之后。
-3. 挂起后的到达提示丢失时，由巡检重新观察。该步还有另一项未决阻塞，之后才解除。前台命令查看同一收件箱时也遇到这个顺序。
+The inbox has more than 32 execution-environment end notices, and the background-process settlement explicitly declares `runtime_ended` and `wake=false`.
 
-## 应该看到
+## When
 
-- 空闲判断只取首条符合条件的消息的身份与标题，正文、配置等到执行读入时再取。尚无执行结局或正常完成时，最早的子代理结果可以唤醒。失败或打断后，最早的用户消息是主动压缩，它的身份与标题用于执行起点。
-- 只有执行环境结束通知时，收件箱等待保持未决。即使普通进度消息排在最后，已经存在的消息仍能当场结束等待，挂起后到达的消息也能被观察方或巡检发现。前台命令的让位使用同一条件。
-- 等待结果只报告收件箱有内容。剩余阻塞全部解除后才恢复原步，各条未读消息保持身份和到达顺序，留给正常执行读入。
+1. An idle agent first receives a subagent result carrying the wake flag, then receives the user's manual-compaction message and an ordinary message. Observe the judgement when there is no run outcome yet, after normal completion, after failure and after interruption respectively.
+2. In another run `WaitMailbox` is called. A waitable cross-agent delivery is already in flight. The subagent's ordinary progress message carries `wake=false`, written before the wait starts and after suspension respectively, queued after all the execution-environment end notices.
+3. When the arrival hint after suspension is lost, patrol observes again. This step has another pending block, released only afterwards. A foreground command looking at the same inbox meets this order too.
+
+## Then
+
+- The idle judgement takes only the identity and title of the first message that meets the conditions; the body, configuration and the rest are fetched when the run intakes. When there is no run outcome yet or the run completed normally, the earliest subagent result can wake. After a failure or interruption, the earliest user message is the manual compaction, and its identity and title serve as the run's origin.
+- With only execution-environment end notices, the inbox wait stays pending. Even when the ordinary progress message is queued last, a message that already exists can still end the wait on the spot, and a message arriving after suspension can still be discovered by the observer or patrol. The foreground command's yielding uses the same condition.
+- The wait result only reports that the inbox has content. Only after all remaining blocks are released does the original step resume; each unread message keeps its identity and arrival order, left for the ordinary run to intake.

@@ -1,27 +1,29 @@
 ---
 id: config-withdrawn-delta-chain
-title: 配置消息撤回后按实际幸存消息重算差异链
+title: After a configuration message is withdrawn, the delta chain is recomputed by the messages that actually survive
 proves: [CF-02, CF-03, CF-21, IB-04, IB-08]
 ---
 
-## 前提
+English | [中文](config-withdrawn-delta-chain.zh.md)
 
-代理已有有效配置。收件箱攒着两条完整配置消息，后者沿用前者的系统提示、权限或设备设置，只改模型；读入方已取得候选快照。
+## Given
 
-## 经过
+The agent already has an effective configuration. Two complete configuration messages are queued in the inbox, the latter inheriting the former's system prompt, permissions or device settings and changing only the model; the intaking party has already obtained a candidate snapshot.
 
-1. 用另一个连接撤回前一条消息，再提交实际读入。
-2. 对照让读入先取得会话锁，再由另一连接撤回。
-3. 另一次在候选快照之后提交第三条配置，推进当前权威基线，再读入原候选中的幸存消息。
-4. 清空派生视图，从流水重建。
+## When
 
-## 应该看到
+1. The earlier message is withdrawn using another connection, then the actual intake is committed.
+2. As a control, the intake is made to take the session lock first, and then another connection withdraws.
+3. In another case a third configuration is committed after the candidate snapshot, advancing the current authoritative baseline, then the surviving message in the original candidate is intaken.
+4. The derived views are cleared and rebuilt from the journal.
 
-- 撤回成功的消息不进流水，也不为幸存消息贡献配置；幸存消息的完整系统提示、模型、权限、设备与删除字段正确生效。
-- 差异以事务内当前权威配置和实际读入顺序计算；同明文密钥继续复用正确基线中的封存信封。
-- 配置来源和请求编号推进到真正消费的最后一条配置；重建得到相同配置和上下文。
-- 读入先完成时，撤回明确报告已消费，原完整批次正确生效。
+## Then
 
-## 术语表
+- A successfully withdrawn message enters neither the journal nor the configuration contribution for surviving messages; the surviving message's complete system prompt, model, permissions, devices and deletion fields take effect correctly.
+- Deltas are computed against the authoritative configuration within the transaction and the actual intake order; a same-plaintext key keeps reusing the sealed envelope in the correct baseline.
+- The configuration source and request id advance to the last configuration actually consumed; the rebuild yields the same configuration and context.
+- When the intake completes first, the withdrawal explicitly reports consumed, and the original complete batch takes effect correctly.
 
-- **差异链**：每条配置相对实际上一份有效完整配置记录的变化。
+## Glossary
+
+- **Delta chain**: the changes each configuration records relative to the actually previous effective complete configuration.

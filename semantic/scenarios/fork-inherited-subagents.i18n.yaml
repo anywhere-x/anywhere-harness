@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/fork-inherited-subagents.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/fork-inherited-subagents.md
+/:
+  en: 60e9da8c86d974d8
+  zh: ad6d953829d3e02b
+/given:
+  en: fed05428c5ac3426
+  zh: 5031dfc86e64b45e
+/when:
+  en: 2c333dbdc04cd559
+  zh: db5baac689f99465
+/then:
+  en: c38246dd6cee0f56
+  zh: 2117ca326c3f6db6
+/glossary:
+  en: 753b6a9a408c53c8
+  zh: 1338333fac894b83

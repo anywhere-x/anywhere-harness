@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/fixed-mcp-invalid-tool-receipt.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/fixed-mcp-invalid-tool-receipt.md
+/:
+  en: 0f6ebf34fc8c4a6a
+  zh: e9e049387d65076f
+/given:
+  en: 2ad2ef9326f5fbd3
+  zh: 1760323a9e6253f5
+/when:
+  en: 7cfe67f3ab951606
+  zh: e5840ebc04fbc373
+/then:
+  en: 129b346fefc2bc4c
+  zh: 3cb948ffc30aecae
+/glossary:
+  en: 6a89a435d171d1d4
+  zh: cb5970b3762253bc

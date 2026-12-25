@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for semantic/specs/03-tools/permissions.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/03-tools/permissions.md
+/permissions:
+  en: bab2ef0931a42511
+  zh: 4cfa2a33c67cc5fb
+/permissions/permissions-split-into-two-stages-decision-first-then-disposition:
+  en: 7b62649c506f07c4
+  zh: c4e4b11c1f3ad89e
+/permissions/permissions-split-into-two-stages-decision-first-then-disposition/command-tools-can-only-be-backstopped-by-the-sandbox:
+  en: 1769ecfc3423218d
+  zh: 79f06695a7304690
+/permissions/permissions-split-into-two-stages-decision-first-then-disposition/disposition-is-the-person-present-and-what-is-the-persons-attitude:
+  en: 2448523fb0028a1b
+  zh: 0ec2355d88f43dfe
+/permissions/permissions-split-into-two-stages-decision-first-then-disposition/subagents-only-tightening-disposition-follows-the-main-agent:
+  en: e15b6b0bbd9f00de
+  zh: bda5d9e16ea8e0e0
+/permissions/permissions-split-into-two-stages-decision-first-then-disposition/permission-presets-and-the-permission-description:
+  en: 04d221a280bcae84
+  zh: 2f6873317e26bcd4
+/permissions/permissions-split-into-two-stages-decision-first-then-disposition/configuration-and-echo-examples:
+  en: d36d99c5a60b0a7f
+  zh: 46f25fa69628d735
+/permissions/rules:
+  en: db3fe851445c74a3
+  zh: 8885b495d543af38
+/permissions/rules/a-write-to-a-sensitive-path-is-a-red-line:
+  en: 4ecb0b8692163d88
+  zh: d65b1694cc8cdb63
+/permissions/异常和边界场景:
+  en: bfae1967246ac617
+  zh: 2b444dabf5554612
+/permissions/key-trade-offs:
+  en: aac73440169ceeb8
+  zh: e5f5b1863503ede7
+/permissions/glossary/terms-coined-here:
+  en: 2ce1d19a766fa2b4
+  zh: dc18cc7af6343d55
+/permissions/glossary/industry-terms:
+  en: cbf224863261a9d2
+  zh: 1fc2a707477fb619

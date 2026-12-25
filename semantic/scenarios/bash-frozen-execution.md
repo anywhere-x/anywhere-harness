@@ -1,32 +1,34 @@
 ---
 id: bash-frozen-execution
-title: Bash 派发记录设备执行事实，审批恢复沿用原工作目录与沙箱
+title: Bash dispatch records the device execution facts, and approval resumption reuses the original working directory and sandbox
 proves: [T-23, D-06, V-13]
 ---
 
-# Bash 派发记录设备执行事实，审批恢复沿用原工作目录与沙箱
+# Bash dispatch records the device execution facts, and approval resumption reuses the original working directory and sandbox
 
-## 前提
+English | [中文](bash-frozen-execution.zh.md)
 
-会话可在多台设备执行工具。模型用 `cwd` 指定 `Bash` 的设备和工作目录。设备返回已认证的身份和真实工作目录。
+## Given
 
-## 经过
+The session can execute tools on several devices. The model uses `cwd` to specify the device and working directory for `Bash`. The device returns its authenticated identity and the real working directory.
 
-1. 直接放行一条有沙箱约束的命令，再直接放行一条无需沙箱约束的命令。
-2. 发起审批。批准前修改原位置参数的符号链接，让它指向另一处目录。原批准的真实目录保留。
-3. 恢复已批准的调用。另用一个审批尝试在原设备身份改变后恢复。
-4. 读取两个分支的流水、工具结果和公开工具卡。
+## When
 
-## 应该看到
+1. A command with sandbox constraints is directly allowed, then a command needing no sandbox constraints is directly allowed.
+2. An approval is initiated. Before approval, the symbolic link of the original location argument is modified to point at another directory. The real directory of the original approval is kept.
+3. The approved call is resumed. Another approval attempt resumes after the original device identity has changed.
+4. The journal, tool results and public tool cards of both branches are read.
 
-- 直接派发的内部流水保存实际配置设备编号、稳定设备身份和真实工作目录，有沙箱时保存下发的三组路径，无沙箱时 `sandbox_paths` 为 `null`。
-- 审批开始即记录上述事实。原设备可用时在原批准的真实目录按批准的沙箱路径执行一次，改指后的目录没有新结果。
-- 设备身份改变时拒绝原调用，没有派发到替换设备。
-- 公开工具卡保留生效参数和结果。`bash_execution` 只出现在内部流水。
+## Then
 
-## 术语表
+- The internal journal of a direct dispatch saves the actually configured device id, the stable device identity and the real working directory; with a sandbox it saves the three groups of paths delivered, and without a sandbox `sandbox_paths` is `null`.
+- Approval start records the above facts at once. When the original device is available, it executes once in the originally approved real directory along the approved sandbox paths, and the redirected directory has no new result.
+- When the device identity has changed, the original call is rejected and nothing is dispatched to a replacement device.
+- The public tool card keeps the effective arguments and the result. `bash_execution` appears only in the internal journal.
 
-| 术语 | 含义 |
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| 真实工作目录 | 设备解析并确认存在的绝对目录 |
-| 稳定设备身份 | 设备认证后确认的设备标识，与配置里的引用编号分别保存 |
+| Real working directory | The absolute directory the device resolved and confirmed to exist |
+| Stable device identity | The device identifier confirmed after device authentication, saved separately from the reference id in the configuration |

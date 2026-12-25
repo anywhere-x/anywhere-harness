@@ -1,25 +1,27 @@
 ---
 id: device-entry-data-roots
-title: 同一设备执行进程按设备条目发布运行数据
+title: One device execution process publishes run data per device entry
 proves: [DV-20]
 edge: [执行设备环境：要不同的数据根, 执行设备环境：多个设备条目声明不同的数据根]
 ---
 
-## 前提
+English | [中文](device-entry-data-roots.zh.md)
 
-产品在同一会话配置两个不同编号的 Local 设备条目。两条目由同一设备运行实例执行，各自声明不同的数据根。两个工作空间分别引用两个条目，工作根均与数据根分离。
+## Given
 
-## 经过
+The product configures two Local device entries with different ids in the same session. The two entries are executed by the same device run instance and each declares a different data root. Two workspaces reference the two entries respectively, both working roots separated from the data roots.
 
-1. 在第一个工作空间运行一条会转后台的命令，输出可辨认的日志内容。
-2. 切换到第二个工作空间，运行另一条会转后台的命令，输出不同的日志内容。
+## When
 
-## 应该看到
+1. In the first workspace run a command that will move to the background, printing recognisable log content.
+2. Switch to the second workspace and run another command that will move to the background, printing different log content.
 
-- 两次后台进程声明分别指明对应的设备条目和工作空间，并报告同一个设备运行实例。
-- 两份声明的绝对日志路径分别位于对应条目数据根的 `process-logs/` 下。按路径读取能得到各自命令的实际输出。每个目录只有自己那份日志，两个工作根均未生成进程日志目录。
+## Then
 
-## 术语表
+- The two background-process declarations name the corresponding device entry and workspace respectively, and report the same device run instance.
+- The absolute log paths of the two declarations lie under the `process-logs/` of the corresponding entry's data root respectively. Reading by path yields each command's actual output. Each directory holds only its own log, and neither working root has produced a process-log directory.
 
-- **设备条目**：产品在会话配置的 `devices.list` 中声明的设备引用及其连接信息、数据根。
-- **数据根**：本次设备调用存放运行数据的目录。
+## Glossary
+
+- **Device entry**: the device reference the product declares in the session configuration's `devices.list`, together with its connection information and data root.
+- **Data root**: the directory where this device call stores run data.

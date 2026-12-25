@@ -1,27 +1,29 @@
 ---
 id: device-host-environment
-title: Rust 设备重启后保留工作文件，旧句柄失效
+title: The Rust device keeps working files after a restart, and old handles become invalid
 proves: [DV-06, DV-30, DV-33]
 ---
 
-## 前提
+English | [中文](device-host-environment.zh.md)
 
-宿主启动对应平台的 Rust 设备，提供设备身份、访问凭据和运行权限。数据根为空，宿主允许命令和交互终端。
+## Given
 
-## 经过
+The host starts the Rust device for the platform, providing the device identity, access credentials and run permissions. The data root is empty, and the host allows commands and interactive terminals.
 
-1. 通过 HTTP 连接设备，写入并读取一个文件。
-2. 在同一实例上显式提交两次同一条追加文件的命令请求。
-3. 启动交互终端，收到输出后取消观察，查询原终端状态。
-4. 关闭设备并以同一设备身份重启。向新实例发送旧命令请求与旧终端查询，再检查数据根。
+## When
 
-## 应该看到
+1. Connect to the device through HTTP and write and read a file.
+2. On the same instance explicitly submit the same append-to-file command request twice.
+3. Start an interactive terminal; after receiving output cancel the observation and query the original terminal's status.
+4. Shut the device down and restart it with the same device identity. Send the old command request and the old terminal query to the new instance, then check the data root.
 
-- 文件读写成功。设备声明不去重，命令每次送达都实际追加一次。
-- 取消观察后停止接收输出，原终端仍在运行。
-- 重启产生新的运行实例。新实例拒绝绑定旧实例的命令和终端查询，旧请求不产生额外副作用。
-- 数据根只含请求写入的两个文件。在启动、运行和退出期间均未创建身份文件、锁文件、请求日志或数据库。
+## Then
 
-## 术语表
+- The file write and read succeed. The device declares no deduplication, so the command actually appends once on each delivery.
+- After the observation is cancelled, output stops arriving, and the original terminal is still running.
+- The restart produces a new run instance. The new instance refuses to bind the old instance's command and terminal query, and the old request produces no extra side effect.
+- The data root contains only the two files written by requests. No identity file, lock file, request log or database is created during start, running or exit.
 
-- 运行实例：设备进程每次启动产生的身份，用于判断请求和句柄是否属于当前进程。
+## Glossary
+
+- Run instance: the identity produced each time the device process starts, used to judge whether requests and handles belong to the current process.

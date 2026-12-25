@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/approved-rewrite-recovery.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/approved-rewrite-recovery.md
+/approval-recovery-uses-the-persisted-approved-action-and-lets-one-dispatch-through-within-the-receipts-freshness-period:
+  en: 59b3f40c3f2d4d97
+  zh: dc72c3e48bbe2517
+/approval-recovery-uses-the-persisted-approved-action-and-lets-one-dispatch-through-within-the-receipts-freshness-period/given:
+  en: 6dc2e63ed742b49a
+  zh: 554cc70161e62ec1
+/approval-recovery-uses-the-persisted-approved-action-and-lets-one-dispatch-through-within-the-receipts-freshness-period/when:
+  en: 8cee6708d738f71f
+  zh: eb3524f9c05f56b9
+/approval-recovery-uses-the-persisted-approved-action-and-lets-one-dispatch-through-within-the-receipts-freshness-period/then:
+  en: 66d546114654e7f1
+  zh: b90ba76881a36dcb
+/approval-recovery-uses-the-persisted-approved-action-and-lets-one-dispatch-through-within-the-receipts-freshness-period/glossary:
+  en: 3468066af5d42fbd
+  zh: 044362d1e94dd162

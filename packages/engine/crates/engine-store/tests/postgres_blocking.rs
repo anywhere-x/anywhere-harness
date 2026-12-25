@@ -1199,7 +1199,7 @@ async fn inbox_wait_status_is_ready_exactly_for_yieldable_input_while_a_tool_run
 }
 
 // @proves C-02 R-01 S-02
-// @scenario takeover-resume@9150ba0ea99af196
+// @scenario takeover-resume@3ac75c8e808a12c5
 #[tokio::test]
 async fn subject_span_matches_the_snapshot_position_and_never_skips_the_subjects_own_rows() {
     isolated(|f| async move {

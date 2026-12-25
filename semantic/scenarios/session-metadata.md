@@ -1,29 +1,31 @@
 ---
 id: session-metadata
-title: 会话创建元数据在 View Agent 中回显且不进入模型
+title: Session creation metadata is echoed in View Agent and does not enter the model
 proves: [V-25, SK-01, SV-09, V-03]
 edge: [地基：创建会话元数据在恢复与回退后保持且不受消息元数据覆盖]
 ---
 
-## 前提
+English | [中文](session-metadata.zh.md)
 
-产品创建一个主代理，可同时声明背景消息数组与自由定义的会话元数据。会话元数据包含嵌套对象、数组、中文、布尔值和空值，与每条消息的元数据独立。
+## Given
 
-## 经过
+The product creates a main agent and may at the same time declare the background message array and freely defined session metadata. The session metadata contains nested objects, arrays, Chinese, booleans and nulls, independent of each message's metadata.
 
-1. 产品创建会话，读取代理快照、代理列表与批量状态；用相同请求编号及键序不同的等价元数据重试，再改变值、布尔与数字类型、数组顺序或背景重试。
-2. 产品发送带独立消息元数据的任务，再读取代理状态、消息卡片和模型上下文；创建没有声明会话元数据的子代理，检查它的读面。
-3. 对主代理重建视图、重新打开持久存储、归档恢复、按执行边界回退并回退到第 0 行，再读取会话元数据；分叉已完成历史，以及仅用背景消息初始化另一个新会话。
-4. 分别以省略、显式空值、空对象及非法元数据创建；两个并发请求用相同创建身份提交不同元数据。
+## When
 
-## 应该看到
+1. The product creates the session and reads the agent snapshot, the agent list and the batch status; retries with the same request id and equivalent metadata in a different key order, then changes the value, the boolean and number types, the array order or the background and retries.
+2. The product sends a task carrying independent message metadata, then reads the agent status, message cards and model context; creates a subagent that declares no session metadata, and checks its read surface.
+3. Rebuild the views for the main agent, reopen the persistent storage, archive-restore, rewind by run boundary and rewind to row 0, then read the session metadata; fork the finished history, and also initialise another new session with the background messages only.
+4. Create with omitted, explicit null, empty object and illegal metadata respectively; two concurrent requests submit different metadata with the same creation identity.
 
-- 会话元数据仅随正常创建行保存，View Agent 与公开代理读面原样返回对象或空值；空对象保留，无配置也可以读取，不产生额外输入或执行。
-- 同一创建请求的规范化元数据、目标代理和背景都一致时返回已存在；改变元数据或背景拒绝，不重复创建。对象键顺序不影响相等性，数组有序，布尔值和数字不同；并发不同内容只接受一个。
-- 消息元数据只在该条消息上，不能覆盖会话元数据；会话元数据不进入模型上下文、背景数组或历史卡片，不改变权限、调度、唤醒或来源认证。子代理不隐式继承主代理会话元数据。
-- 重建、重新打开、归档恢复和回退（包括第 0 行）后仍保留创建元数据；分叉随完整前缀保留创建元数据，仅复制背景的新会话不隐式取得源会话元数据。
-- 省略与显式空值等价，公开返回空值；空对象与未声明不同。非对象、非字符串对象键、非标准 JSON 或非有限嵌套值在任何创建前拒绝，不产生部分会话或流水。
+## Then
 
-## 术语表
+- Session metadata is saved only with the ordinary creation row, and View Agent and the public agent read surface return the object or null as it is; an empty object is kept, it can be read with no configuration, and it produces no extra input or run.
+- When the normalised metadata, target agent and background of the same creation request all agree, existing is returned; changed metadata or background is rejected, creating nothing twice. Object key order does not affect equality, arrays are ordered, booleans and numbers differ; of concurrent different contents only one is accepted.
+- Message metadata is on that message only and cannot override session metadata; session metadata does not enter the model context, the background array or history cards, and changes no permission, scheduling, wake or source authentication. A subagent does not implicitly inherit the main agent's session metadata.
+- The creation metadata is still kept after rebuild, reopen, archive restore and rewind (including row 0); a fork keeps the creation metadata along with the complete prefix, and a new session copying only the background does not implicitly acquire the source session's metadata.
+- Omitted and explicit null are equivalent, and the public return is null; an empty object differs from not declared. Non-objects, non-string object keys, non-standard JSON or non-finite nested values are rejected before any creation, producing no partial session or journal.
 
-- **会话元数据**：产品创建主代理时声明的自由 JSON 对象 `metadata`，只随创建事实保存并投影到 View Agent，与消息元数据独立。
+## Glossary
+
+- **Session metadata**: the free JSON object `metadata` declared by the product when creating the main agent, saved only with the creation fact and projected to View Agent, independent of message metadata.

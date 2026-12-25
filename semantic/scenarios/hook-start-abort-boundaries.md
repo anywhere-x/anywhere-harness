@@ -1,29 +1,31 @@
 ---
 id: hook-start-abort-boundaries
-title: 执行开始的唤起信撤回与归档后注入拒绝
+title: A waking message withdrawn at run start, and injection rejected after archiving
 proves: [HK-10, IB-06, IB-08, AR-03]
 edge: [工具与权限：唤起消息在提交前被撤回, 工具与权限：代理已归档时注入写入被拒]
 ---
 
-# 执行开始的唤起信撤回与归档后注入拒绝
 
-## 前提
+# A waking message withdrawn at run start, and injection rejected after archiving
 
-用户消息等待唤起代理；执行开始的步边界钩子会追加一条系统通知。
-另一个会话的待读清单已经取得，但会话在注入写入之前归档。
+English | [中文](hook-start-abort-boundaries.zh.md)
 
-## 经过
+## Given
 
-1. 在钩子往返期间，或读入提交之前，撤回唤起消息。
-2. 检查执行流水、模型调用和未读注入，再发送一条新用户消息正常执行。
-3. 对已归档代理执行注入，分别使用处理者的放过失败与拒绝继续两种策略。
+A user message waits to wake the agent; the step-boundary hook at run start appends a system notice. Another session's pending list has already been obtained, but the session is archived before the injection is written.
 
-## 应该看到
+## When
 
-- 撤回先成立时，不写执行开始或输入流水，不问模型；注入不能代替真正的唤起信开启执行，孤儿注入被清除（HK-10、IB-06、IB-08）。
-- 后续新用户消息正常触发执行，其正文与本轮注入都能被模型看到（HK-10）。
-- 已归档代理拒绝注入且不产生热流水或收件箱行；按策略放过或报告钩子失败，两者都留下写入拒绝的诊断（HK-10、AR-03）。
+1. Withdraw the waking message during the hook round trip, or before the intake commit.
+2. Check the run journal, the model call and the unread injection, then send a new user message and run normally.
+3. Run the injection against an archived agent, using the handler's fail-open and reject-and-continue policies respectively.
 
-## 术语表
+## Then
 
-- **唤起信**：按明确消息种类与唤醒标记选出的、使本轮执行开始的那条收件箱消息。
+- When the withdrawal takes effect first, no run start or input journal is written and the model is not asked; an injection cannot start a run in place of a real waking message, and the orphan injection is cleaned up (HK-10, IB-06, IB-08).
+- The later new user message triggers a run normally, and both its body and this round's injection are visible to the model (HK-10).
+- The archived agent rejects the injection and produces no hot journal or inbox row; it either fails open or reports a hook failure per policy, and both leave a write-rejected diagnostic (HK-10, AR-03).
+
+## Glossary
+
+- **Waking message**: the inbox message, selected by explicit message kind and wake flag, that makes this round's run start.

@@ -1,33 +1,35 @@
 ---
 id: cluster-readonly-startup
-title: 只读 root 与工作目录、无可写卷的 cluster 多副本启动
+title: Starting several cluster replicas with a read-only root and working directory and no writable volume
 proves: [CF-13, N-11, N-12, N-15]
 edge: [运行设施：只读 root 和 cwd、无可写卷启动多个 cluster 副本, 运行设施：真实进程以 SQLite 声明 cluster]
 ---
 
-## 前提
+English | [中文](cluster-readonly-startup.zh.md)
 
-程序资源、外部部署 YAML、root filesystem 和工作目录均只读，所有本地文件系统写入被禁止，包括 `/tmp`；没有 `emptyDir` 或共享可写卷。部署方仅通过只读 YAML 与 env/Secret 注入 PostgreSQL、Redis 和必要密钥，各副本指向同一数据库和规范 schema，明确声明 cluster 并禁用本地设备。不配置文件日志目录，也不要求本地 Runtime。外部模型与设备端点从每个副本均可访问；stdout/stderr 由宿主收集。
+## Given
 
-每个副本由一个 HTTP 主进程监督明确配置数量的执行进程。这里的只读环境是可验证的权限前提，不以目录内容暂时没有变化代替禁止写入。
+The program resources, the external deployment YAML, the root filesystem and the working directory are all read-only, and every local filesystem write is forbidden, including under `/tmp`; there is no `emptyDir` or shared writable volume. The deployer injects PostgreSQL, Redis and the necessary secrets only through the read-only YAML and env/Secret; the replicas all point at the same database and canonical schema, explicitly declare cluster and disable local devices. No file log directory is configured, and no local Runtime is required. The external model and device endpoints are reachable from every replica; stdout/stderr is collected by the host.
 
-## 经过
+Each replica is one HTTP main process supervising an explicitly configured number of execution processes. The read-only environment here is a verifiable permission precondition; a directory happening not to change yet is not accepted in place of the write ban.
 
-1. 在上述环境中启动两个 cluster 副本，分别观察主进程与全部执行进程启动、就绪状态和进程日志。
-2. 从不同副本重复发送同一业务请求，等待代理完成一次可观察的执行，并经任一副本读取执行状态与实时进展。
-3. 关闭一个副本并替换启动，观察其执行进程退出与新副本就绪；另一个副本继续提供服务。
-4. 在相同禁止写入的环境中，分别尝试以 SQLite 声明真实 cluster，或缺少必要的 PostgreSQL/Redis 声明后启动。
+## When
 
-## 应该看到
+1. Start two cluster replicas in the environment above, observing for each the startup, readiness and process logs of the main process and of every execution process.
+2. Send the same business request repeatedly from different replicas, wait for an agent to complete one observable run, and read the run state and live progress through either replica.
+3. Shut one replica down and start a replacement, observing its execution processes exiting and the new replica becoming ready; the other replica keeps serving.
+4. In the same write-forbidden environment, try separately to declare a real cluster with SQLite, or to start with the necessary PostgreSQL/Redis declarations missing.
 
-- 两个合法副本及其全部执行进程均正常启动并达到 readiness；同一配置不会因本地目录、启动锁或重复副本而误拒。
-- 从装载配置、规范化、进程启动到就绪和替换，全程没有本地文件系统写入尝试；不创建节点锁、部署锁、日志、字节码缓存或临时目录，也不把写入迁到 `/tmp`、`emptyDir` 或共享卷。日志持续交给 stdout/stderr。
-- 重复请求只产生一次对应执行，执行权和提交仍由数据库租约与幂等规则保护；多个副本可读取一致的持久结果，实时提示不成为执行许可。
-- 关闭和替换遵守执行进程的真实退出与租约交接规则；存活副本继续服务，替换副本不需要本地数据卷或启动锁目录。
-- 非法 cluster 配置在启动边界明确拒绝，早于任何 SQLite 临时目录、锁或执行进程准备；错误不回显连接串、密钥或其他秘密。可信嵌入的 SQLite 多节点测试不因此被禁止。
+## Then
 
-## 术语表
+- Both legitimate replicas and all their execution processes start normally and reach readiness; an identical configuration is not wrongly refused because of a local directory, a startup lock or a duplicate replica.
+- From loading the configuration, canonicalisation and process startup through readiness and replacement, there is no local filesystem write attempt anywhere; no node lock, deployment lock, log, bytecode cache or temporary directory is created, and writes are not moved to `/tmp`, `emptyDir` or a shared volume either. Logging keeps going to stdout/stderr.
+- A repeated request produces the corresponding run only once; the execution right and commits are still protected by the database lease and the idempotency rules; several replicas can read a consistent persistent result, and a live hint does not become a permission to execute.
+- Shutdown and replacement obey the rules for the actual exit of execution processes and for lease hand-over; the surviving replica keeps serving, and the replacement replica needs no local data volume or startup-lock directory.
+- An illegal cluster configuration is explicitly refused at the startup boundary, before any SQLite temporary directory, lock or execution process is prepared; the error echoes no connection string, key or other secret. Trusted embedded multi-node SQLite tests are not forbidden by this.
 
-- **只读启动**：沿用运行设施 N-15；程序与配置允许读取，本地文件系统写入被禁止，外部数据库仍可写。
-- **副本**：一个 HTTP 主进程及其监督的全部执行进程组成的部署实例。
-- **流日志**：交由宿主收集的 stdout/stderr；显式文件日志仍按地基 CF-27 单独验收。
+## Glossary
+
+- **Read-only startup**: as in runtime facilities N-15; the program and the configuration are allowed to be read, local filesystem writes are forbidden, and the external database remains writable.
+- **Replica**: one deployment instance made up of one HTTP main process and all the execution processes it supervises.
+- **Stream logging**: the stdout/stderr handed to the host for collection; explicit file logging is still accepted separately per foundation CF-27.

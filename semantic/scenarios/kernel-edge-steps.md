@@ -1,34 +1,36 @@
 ---
 id: kernel-edge-steps
-title: 内核步边界：未读不否决结束、显式否决与出错去向、并发工具按声明顺序入模
+title: Kernel step boundaries - unread messages do not veto an end, explicit veto and error outcome, concurrent tools enter the model in declared order
 proves: [K-13, K-16, M-04, W-02, W-03, D-07]
 edge: [地基：执行快结束时收件箱有新请求, 地基：结束时收件箱只有不唤醒的消息, 地基：结束关的 `stop_before` 出错, 地基：并发工具按完成顺序结束]
 ---
 
-# 内核步边界：未读不否决结束、显式否决与出错去向、并发工具按声明顺序入模
+# Kernel step boundaries - unread messages do not veto an end, explicit veto and error outcome, concurrent tools enter the model in declared order
 
-## 前提
+English | [中文](kernel-edge-steps.zh.md)
 
-主代理一次执行并发派出三个工具调用，声明顺序 A、B、C。产品可配置结束钩子；以下各分支独立观察。
+## Given
 
-## 经过
+The main agent's run dispatches three tool calls concurrently, in declared order A, B, C. The product can configure an ending hook; each branch below is observed independently.
 
-1. 本步开始前完成普通读入，模型正在回答时收件箱收到一条可唤醒的新请求。模型给出没有工具调用的最终回答，产品没有明确否决结束：当前执行直接收尾，不为这条未读请求增加模型调用。
-2. 上层推进者在收尾后检查唤醒条件，或由巡检补查，按既有规则开始下一次执行；新请求在新执行开始时读入。
-3. 另一次执行结束时收件箱只有不唤醒的系统通知：当前执行照常结束，通知留在收件箱，上层不凭这条通知自行开始执行。
-4. 另一次最终回答后产品结束钩子明确答复 veto：当前执行继续下一步，在普通步边界读入续做理由及可读的未读消息，再调用模型。
-5. 结束检查自身出错：按停处理并留出错信号，模型给出最终回答后这次执行就结束，不会每步白问一次模型直到硬上限。产品钩子声明的失败策略仍分别决定放行结束或按失败收尾。
-6. 并发工具按完成顺序结束（C 最快）：视图按完成顺序存每条 `tool.ended`；发给模型前，模型插口公共层统一按声明顺序重排成 A、B、C。
+## When
 
-## 应该看到
+1. The ordinary intake completes before this step begins, and while the model is answering the inbox receives a new wakeable request. The model gives a final answer with no tool call, and the product does not explicitly veto the end: the current run winds down directly, adding no model call for this unread request.
+2. The upper-layer advancer checks the wake condition after the wind-down, or patrol checks in its place, and starts the next run by the existing rules; the new request is intaken at the start of the new run.
+3. In another run, at the end the inbox holds only a non-waking system notice: the current run ends as usual, the notice stays in the inbox, and the upper layer does not start a run on its own because of this notice.
+4. In another case, after the final answer the product's ending hook explicitly answers veto: the current run continues to the next step, intaking at an ordinary step boundary the reason to continue and the readable unread messages, and then calls the model.
+5. The ending check itself errors: it is handled as stop and leaves an error signal; after the model gives the final answer this run ends, and it does not waste one model ask per step all the way to the hard limit. The failure policy the product hook declares still separately decides to let the end through or wind down as failed.
+6. The concurrent tools end in completion order (C fastest): the views store each `tool.ended` in completion order; before being sent to the model, the model socket's common layer uniformly reorders them into A, B, C.
 
-- 最终回答结束当前执行；收尾期间不检查或读入收件箱，不因未读消息多开当前执行的一步。新请求的 `input.received` 属于下一次执行，且与下一次 `run.started` 同次提交。
-- 未读消息不丢失；是否开始下一次执行由上层推进者或巡检按 W-02、W-03、D-07 判断。不唤醒的消息仍留在收件箱，不能仅凭未读自行开启执行。
-- 只有产品明确 veto 才在可否决结束处继续当前执行，下一步按普通读入规则带进消息；结束检查自身出错则停，并留下信号，不空转到硬上限。
-- 流水保持工具完成顺序（事实不被改写），重排只发生在入模前的公共层这一个点。
+## Then
 
-## 术语表
+- The final answer ends the current run; during the wind-down the inbox is neither checked nor intaken, and no extra step of the current run is opened because of unread messages. The new request's `input.received` belongs to the next run and is committed together with the next `run.started`.
+- Unread messages are not lost; whether to start the next run is decided by the upper-layer advancer or patrol per W-02, W-03 and D-07. A non-waking message stays in the inbox and cannot start a run on its own merely by being unread.
+- Only an explicit product veto continues the current run at a vetoable end, and the next step brings messages in by the ordinary intake rule; an error in the ending check itself stops, leaving a signal, and does not spin to the hard limit.
+- The journal keeps the tools' completion order (facts are not rewritten), and reordering happens only at this one point, the common layer before entering the model.
 
-- **结束关**：每次执行收尾前判断产品是否明确要求续做的检查口，不读收件箱。
-- **同步钩子**：执行要等它返回才往下走的产品钩子。
-- **声明顺序**：模型在同一条消息里列出工具调用的顺序；入模以它为准。
+## Glossary
+
+- **Ending gate**: the check port that, before every run winds down, judges whether the product explicitly asks to continue; it does not read the inbox.
+- **Synchronous hook**: a product hook the run must wait for its return before going on.
+- **Declared order**: the order in which the model lists the tool calls within the same message; entering the model follows it.

@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for semantic/specs/02-facilities/lease.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/02-facilities/lease.md
+/lease:
+  en: a7468bca2e07e4d0
+  zh: e6922bbc1bd78bbe
+/lease/lease:
+  en: 615e17c53fca260d
+  zh: 09f602737f3758a9
+/lease/lease/one-row-of-the-lease:
+  en: 8497e91e800f3be5
+  zh: c257ead5cc645f0a
+/lease/lease/rules:
+  en: 5169b03137028482
+  zh: 5da1958eaaf5967f
+/lease/异常和边界场景:
+  en: ff606e0aed2ebd14
+  zh: 48007d166b17f52a
+/lease/key-trade-offs:
+  en: 4141f026dcd5d102
+  zh: 04b2d07c8f7c6145
+/lease/glossary/terms-coined-here:
+  en: 9991e549bba6dbd8
+  zh: 14004e7756f23059
+/lease/glossary/industry-terms:
+  en: 228d76ffada5386f
+  zh: 3e5d70ef2ab20472

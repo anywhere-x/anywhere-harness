@@ -297,12 +297,12 @@ async fn current_archive_requires_a_committed_witness_to_confirm_a_replay() {
     ));
 }
 
-// @scenario archive-admission-races@577708da0cc56295
-// @scenario archive-active-and-unread@727ca2af1e0d612a
-// @scenario archive-session@880bb48e3700afda
-// @scenario archive-pending@1c67c1d614a03d21
-// @scenario archive-block-compression@f8e0be7b9e404d6e
-// @scenario archive-close-active@beff04ed59e48c9c
+// @scenario archive-admission-races@47e3300a8c23bb20
+// @scenario archive-active-and-unread@187a4909b5f21304
+// @scenario archive-session@c0f323e541828b1a
+// @scenario archive-pending@164cd7e12adc6bd9
+// @scenario archive-block-compression@369fc0f196eefc50
+// @scenario archive-close-active@331eb0ca38137d13
 #[tokio::test]
 async fn archive_closes_work_only_when_authorized_and_restores_original_history() {
     // AR-01, AR-02, AR-03, AR-08, AR-13, AR-14, AR-15.
@@ -708,7 +708,7 @@ async fn archive_restore_advances_the_timeline_reset_once_per_rebuild() {
     }
 }
 
-// @scenario archive-delete-policy@3b23938293a827fa
+// @scenario archive-delete-policy@d26790392da9547e
 #[tokio::test]
 async fn delete_requires_policy_and_the_owner_and_preserves_the_marker() {
     // AR-04, AR-05, AR-10, AR-13.
@@ -792,9 +792,9 @@ async fn delete_requires_policy_and_the_owner_and_preserves_the_marker() {
     assert!(cleared);
 }
 
-// @scenario archive-purge-current-identity@ca7e3cf606162e15
-// @scenario purged-session-rejects-reuse@8e7a04c20454805b
-// @scenario startup-history-bounded@d0c0dcb94e54ffcb
+// @scenario archive-purge-current-identity@f5a07613fcdb6d34
+// @scenario purged-session-rejects-reuse@a56e125d6bc3b518
+// @scenario startup-history-bounded@d2cdd0e8e56181ad
 #[tokio::test]
 async fn expiry_checks_every_block_and_rolls_back_a_refused_clear() {
     let fixture = Fixture::new().await;
@@ -867,7 +867,7 @@ async fn expiry_checks_every_block_and_rolls_back_a_refused_clear() {
     ));
 }
 
-// @scenario archive-restore-failure-and-legacy@67e680bf805d0902
+// @scenario archive-restore-failure-and-legacy@f1ef7c34841eabfb
 #[tokio::test]
 async fn failed_pack_rolls_back_run_stop_and_retention_purge_hides_deleted_payload() {
     let mut fixture = Fixture::new().await;
@@ -997,10 +997,10 @@ fn child_dispatch() -> ([RunCommitRow; 1], ToolDeliveryAction) {
     (rows, action)
 }
 
-// @scenario delivery-pump-stop-recovery@988a34b893a6881c
-// @scenario archive-intake-lock-order@6954a2fda586e089
+// @scenario delivery-pump-stop-recovery@556779d0f9006ede
+// @scenario archive-intake-lock-order@029a486fad293ea1
 // @proves AR-02 AR-08 IB-03 SA-02
-// @scenario archive-pending-child-result@bfad485c52f02dcb
+// @scenario archive-pending-child-result@d0302ffc2bee24bf
 #[tokio::test]
 async fn archive_preserves_delivery_identity_and_quiets_only_the_effective_wake() {
     let mut fixture = Fixture::new().await;
@@ -1155,7 +1155,7 @@ async fn archive_preserves_delivery_identity_and_quiets_only_the_effective_wake(
     assert_eq!((digest, historical_child, imported, live_children), (original_digest.4.clone(), child, true, 0));
 }
 
-// @scenario subagent-agent-name@785862e38a4ce486
+// @scenario subagent-agent-name@a589833aba8352e3
 // @proves BL-30 SA-02 AR-02
 #[tokio::test]
 async fn a_child_keeps_its_agent_name_through_the_parent_run_and_an_archive_restore_cycle() {
@@ -1322,11 +1322,11 @@ async fn child_compaction_invalidates_idle_parent_meter_and_survives_fork_restor
     assert_eq!(restored.wire_source().unwrap().compaction_archives.entries, window);
 }
 
-// @scenario archive-admission-races@577708da0cc56295
-// @scenario delivery-crash-points@b8edb817707375fa
-// @scenario process-registry-edges@3ed5d2f78cdff28b
+// @scenario archive-admission-races@47e3300a8c23bb20
+// @scenario delivery-crash-points@c65cf428a73925a5
+// @scenario process-registry-edges@532e2dcdfa75c28b
 // @proves AR-01 AR-12 AR-15 BP-05 O-03 O-04
-// @scenario archive-close-active@beff04ed59e48c9c
+// @scenario archive-close-active@331eb0ca38137d13
 #[tokio::test]
 async fn archive_settles_deliveries_and_abandons_processes_under_one_write_lock() {
     let mut fixture = Fixture::new().await;
@@ -1453,7 +1453,7 @@ fn apply_only_delivery(store: &mut SqliteStore) -> DeliveryEffect {
     store.apply_delivery(&claim, "worker").unwrap()
 }
 
-// @scenario archive-restore-failure-and-legacy@67e680bf805d0902
+// @scenario archive-restore-failure-and-legacy@f1ef7c34841eabfb
 #[tokio::test]
 async fn current_restore_reads_legacy_plain_text_and_refuses_a_bundle_without_receipt_times() {
     let fixture = Fixture::new().await;
@@ -1628,7 +1628,7 @@ async fn current_restore_reads_legacy_plain_text_and_refuses_a_bundle_without_re
     assert_eq!(cold().0, 0);
 }
 
-// @scenario archive-restore-failure-and-legacy@67e680bf805d0902
+// @scenario archive-restore-failure-and-legacy@f1ef7c34841eabfb
 #[tokio::test]
 async fn corrupt_second_block_rolls_back_restoration_of_the_entire_session() {
     let fixture = Fixture::new().await;
@@ -1841,7 +1841,7 @@ async fn fork_boundary_survives_archive_and_respects_rewind() {
     assert_eq!(context.wire_entries().len(), 0);
 }
 
-// @scenario session-metadata@b86ed77a2086bf04
+// @scenario session-metadata@429f1bb77eec946e
 #[tokio::test]
 async fn rewind_to_creation_and_restore_preserve_background_and_session_identity() {
     let fixture = Fixture::new().await;
@@ -1919,7 +1919,7 @@ async fn rewind_to_creation_and_restore_preserve_background_and_session_identity
     );
 }
 
-// @scenario journal-row-integrity@9558b2b983836f95
+// @scenario journal-row-integrity@dc9e4295df2a1895
 #[tokio::test]
 async fn committed_rows_carry_one_digest_shape_across_archive_and_back() {
     let mut fixture = Fixture::new().await;
@@ -2297,8 +2297,8 @@ async fn archive_restores_closed_approval_and_wait_without_reviving_the_parked_r
 }
 
 // @proves CP-04 CP-06 CP-07 CP-08 CP-18 AR-03 RW-06 F-01
-// @scenario compaction-summary-handoff@2ca0a2c1f95e4675
-// @scenario folded-context-body-release@fde53abd4584f63c
+// @scenario compaction-summary-handoff@1181979e82fbeae9
+// @scenario folded-context-body-release@10aeae6eca2cd4fe
 #[tokio::test]
 async fn committed_compaction_rebuilds_the_same_context_after_archive_fork_and_rewind() {
     let mut fixture = Fixture::new().await;

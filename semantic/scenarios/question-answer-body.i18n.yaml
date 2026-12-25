@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/question-answer-body.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/question-answer-body.md
+/two-questions-and-two-answers-of-a-product-tool-a-question-hangs-with-no-deadline-and-an-answer-with-a-body-is-the-tool-result-directly:
+  en: b4189da6e37b836b
+  zh: 2a74159e72afaf7b
+/two-questions-and-two-answers-of-a-product-tool-a-question-hangs-with-no-deadline-and-an-answer-with-a-body-is-the-tool-result-directly/given:
+  en: 3fe6f83c01d0ff92
+  zh: dfd8dd5f47be3f47
+/two-questions-and-two-answers-of-a-product-tool-a-question-hangs-with-no-deadline-and-an-answer-with-a-body-is-the-tool-result-directly/when:
+  en: 063f7853e1bddf46
+  zh: 8c4efadcc9b27e99
+/two-questions-and-two-answers-of-a-product-tool-a-question-hangs-with-no-deadline-and-an-answer-with-a-body-is-the-tool-result-directly/then:
+  en: 6763ac170069d2b1
+  zh: f6873a517fa2bb55
+/two-questions-and-two-answers-of-a-product-tool-a-question-hangs-with-no-deadline-and-an-answer-with-a-body-is-the-tool-result-directly/glossary:
+  en: ef987a4e4830b385
+  zh: 61c075757afac0fc

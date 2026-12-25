@@ -374,7 +374,7 @@ mod tests {
     use anywhere_engine_store::store::observe::ObservationWatermark;
 
     // @proves SV-13
-    // @scenario live-incremental-frames@0b5e63499ef4339a
+    // @scenario live-incremental-frames@c624f00c6a003ba9
     #[test]
     fn shares_snapshot_and_cumulative_preview_encoding_with_eight_subscribers() {
         let agent = "encoding-agent";

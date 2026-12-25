@@ -252,7 +252,7 @@ async fn maintains_live_without_observers_then_delivers_docs_before_terminal_cle
 }
 
 #[tokio::test]
-// @scenario takeover-live-reask@7814e6c043ddb028
+// @scenario takeover-live-reask@e126d89157fbc8fc
 async fn scans_only_nonempty_runs_and_cas_retires_in_stream_order() {
     let bus = LocalObservation::new();
     let challenge = bus.prepare_live(MAIN).await.unwrap();
@@ -515,7 +515,7 @@ async fn model_retirement_preserves_the_binding_and_checks_snapshot_generation()
 
 // @proves SV-13 N-13
 #[tokio::test]
-// @scenario live-execution-lifecycle@b7ac7357c88edd1b
+// @scenario live-execution-lifecycle@e6df67d2d4bf7d71
 async fn sqlite_replacement_binding_preserves_same_key_after_delayed_cleanup() {
     use crate::message_bus::live::{LiveIdentity, LiveStats};
     use anywhere_engine_store::{
@@ -741,7 +741,7 @@ async fn local_observations_isolate_products_with_same_local_ids() {
 }
 
 // @proves SV-03
-// @scenario event-pipe-cursor-recovery@1c1e7fb70dfc2dfa
+// @scenario event-pipe-cursor-recovery@fc2436095399003f
 /// S3 (A-round): a subscriber whose position was trimmed used to recover by opening a fresh
 /// subscription. At the observer cap that subscription is refused with `AtCapacity`, so the
 /// connection was closed as unavailable even though it already held a slot of its own.

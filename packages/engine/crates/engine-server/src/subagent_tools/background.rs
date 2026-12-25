@@ -88,7 +88,7 @@ mod tests {
 
     use super::*;
 
-    // @scenario fork-session@88bd1676b9502045
+    // @scenario fork-session@e692c12877f4135b
     #[test]
     fn captures_complete_visible_batches_and_drops_private_or_unpaired_items() {
         let call = |id: &str| ToolCall {

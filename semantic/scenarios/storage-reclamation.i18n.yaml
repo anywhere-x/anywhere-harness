@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/storage-reclamation.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/storage-reclamation.md
+/:
+  en: 3f197fbf86ee2bd4
+  zh: 9390ec74cf202f3b
+/given:
+  en: c06ca577bb517da6
+  zh: 07515e00ed5faa98
+/when:
+  en: 7acdb45ed6345e9f
+  zh: d9128e5468bb6a02
+/then:
+  en: c0b77b580f020288
+  zh: 23bd200ab7091bbe
+/glossary:
+  en: 9e49915824e55da7
+  zh: 2190f7b7a4ec2896

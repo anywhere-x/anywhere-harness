@@ -1,0 +1,10 @@
+# Bilingual-pair consistency record for semantic/specs/01-foundation/telemetry.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/01-foundation/telemetry.md
+/telemetry-and-diagnostics-boundary:
+  en: 16774df0250bc338
+  zh: 728cd19882433245
+/telemetry-and-diagnostics-boundary/glossary:
+  en: cee156cf134eab67
+  zh: d3672f17d688ef48

@@ -1,33 +1,29 @@
 ---
 id: blocking-watch-resume
-title: 阻塞观察者的兜底与晚到的 resolve：巡检补 resolve、释放后再判断
+title: The block observer's fallback and the late resolve - patrol fills in the resolve, and a second decision after release
 proves: [W-06, W-04, A-06]
 edge: [地基：观察收件箱的节点崩溃，或“有消息”提示丢失, 地基：阻塞开始后、释放租约前 `resolve` 已到]
 ---
 
-# 阻塞观察者的兜底与晚到的 resolve：巡检补 resolve、释放后再判断
+# The block observer's fallback and the late resolve - patrol fills in the resolve, and a second decision after release
 
-## 前提
+English | [中文](blocking-watch-resume.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。主代理 `m` 挂在收件箱等待上，
-观察者节点负责在收件箱有内容时解除阻塞。
+## Given
 
-## 经过
+Reproduced with a real engine process and a scripted model service. The main agent `m` hangs on an inbox wait, and an observer node is responsible for releasing the block when the inbox has content.
 
-1. 观察收件箱的节点崩溃，或"有消息"提示丢失：没有谁发 resolve。巡检
-   扫到"收件箱有内容、等待未结束"，补一次 resolve，等待完成、执行恢复
-   （W-06、A-06）。
-2. 阻塞开始后、推进者释放租约前 resolve 已经到达：释放方释放后不直接
-   睡觉，再判断一次唤醒条件，接着推进（W-04）——晚到的 resolve 不丢，
-   也不靠下一次用户消息才救回来。
+## When
 
-## 应该看到
+1. The node observing the inbox crashes, or the "message arrived" hint is lost: nobody sends a resolve. Patrol scans and finds "the inbox has content, the wait has not ended", fills in a resolve, the wait completes and the run resumes (W-06, A-06).
+2. A resolve has already arrived after the block began but before the advancer released the lease: after releasing, the releaser does not simply go to sleep but decides the wake condition once more and goes on to advance (W-04) — the late resolve is not lost, and it does not take the next user message to rescue it.
 
-- 等待不会因观察者消失而悬死：巡检是兜底解除方（W-06）。
-- "释放后再判断一次"让 resolve 与释放的竞态不产生多等一轮（W-04）。
-- 补 resolve 与正常 resolve 走同一结束路径（A-06）。
+## Then
 
-## 术语表
+- A wait does not hang forever because the observer disappeared: patrol is the fallback releaser (W-06).
+- "Deciding once more after release" keeps the race between resolve and release from costing an extra round of waiting (W-04).
+- A filled-in resolve and a normal resolve take the same ending path (A-06).
 
-- **观察者**：代理挂起期间盯收件箱、代为解除阻塞的一方；崩溃后由巡检
-  接管这份职责。
+## Glossary
+
+- **Observer**: the party that watches the inbox while the agent is suspended and releases the block on its behalf; after a crash, patrol takes over this duty.

@@ -1,30 +1,32 @@
 ---
 id: runtime-data-dir-paths
-title: 调用方数据根的路径写法与是否已创建不影响引擎启动
+title: Data-root paths in the runtime
 proves: [RT-07, RT-08]
 edge: [服务接口：调用方给出相对或尚不存在的数据根]
 ---
 
-## 前提
+English | [中文](runtime-data-dir-paths.zh.md)
 
-产品已安装运行时包并由宿主指定 Rust 引擎可执行文件，使用隔离的宿主工作目录。调用方为引擎选择自己的数据根，已有目录内保存着调用方文件，新目录的父目录也可能尚未创建。
+## Given
 
-## 经过
+The product has installed the runtime package and the host has designated a Rust engine executable, using an isolated host working directory. The caller chooses its own data root for the engine; the existing directory holds caller files, and the new directory's parent may also not yet be created.
 
-1. 产品分别用相对路径和绝对路径指定已有数据根，带部署配置启动引擎，再正常停止。
-2. 产品分别用相对路径和绝对路径指定尚不存在的数据根，带部署配置启动引擎，再正常停止。
-3. 对以上四种数据根，不提供部署配置，分别启动并正常停止引擎。
-4. 每次启动后通过 HTTP 检查引擎健康，停止后检查数据和部署配置的落点。
+## When
 
-## 应该看到
+1. The product designates an existing data root by a relative path and by an absolute path respectively, starts the engine with a deployment configuration, then stops normally.
+2. The product designates a not-yet-existing data root by a relative path and by an absolute path respectively, starts the engine with a deployment configuration, then stops normally.
+3. For the four data roots above, start and normally stop the engine without providing a deployment configuration.
+4. After each start check the engine health over HTTP, and after stopping check where the data and the deployment configuration landed.
 
-- 所有启动均正常就绪并能通过 HTTP 返回健康状态。
-- 相对路径以调用时宿主工作目录为起点；不存在的数据根及其父目录在启动前创建。
-- 带部署配置时，引擎读取本次写入的配置，配置文件与配置中相对路径指定的 SQLite 库都位于同一数据根，不重复拼接数据根路径。
-- 不带部署配置时，默认 SQLite 库也落在指定数据根。
-- 停止后调用方的数据根、数据库、部署配置和已有调用方文件仍然保留。
+## Then
 
-## 术语表
+- All starts become ready normally and can return a healthy status over HTTP.
+- A relative path starts from the host working directory at call time; a non-existent data root and its parent directories are created before startup.
+- With a deployment configuration, the engine reads the configuration written this time; the configuration file and the SQLite database designated by a relative path in the configuration are both in the same data root, without concatenating the data-root path twice.
+- Without a deployment configuration, the default SQLite database also lands in the designated data root.
+- After stopping, the caller's data root, database, deployment configuration and existing caller files are all still kept.
 
-- **数据根**：调用方指定的引擎实例数据目录。
-- **宿主工作目录**：产品调用运行时入口时所在的工作目录。
+## Glossary
+
+- **data root**: the engine instance's data directory designated by the caller.
+- **host working directory**: the working directory the product is in when calling the runtime entry.

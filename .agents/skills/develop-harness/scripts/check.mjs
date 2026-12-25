@@ -6,13 +6,15 @@
  *
  * Values compared against the semantic data (section headings, status values, constraint markers) stay in the
  * language the data is written in: those are contract values, not output text. */
-import { ID, loadConfig, loadExtensions, loadIssues, loadMarks, loadScenarios, loadSchema, loadSpecs, read, scenarioBindingDigest, validate } from "./lib.mjs";
-import { buildMap, FORMAT } from "./model.mjs";
-import { messages, resolveLang, withoutLangFlag } from "./i18n.mjs";
+import { loadConfig, loadExtensions, loadIssues, loadMarks, loadScenarios, loadSchema, loadSpecs, read, scenarioBindingDigest, validate, constraintIdRegex } from "./lib.mjs";
+import { buildMap, displayNames, FORMAT } from "./model.mjs";
+import { messages, resolveLang, summaryText, withoutLangFlag } from "./i18n.mjs";
 
 const { root, sem, config } = loadConfig();
 const argv = process.argv.slice(2);
-const t = messages(resolveLang(argv));
+const lang = resolveLang(argv);
+const t = messages(lang);
+const names = displayNames(config, lang);
 const args = withoutLangFlag(argv);
 const deferWindows = args.includes("--defer-windows");
 if (deferWindows && (process.platform === "win32" || !config.windows_native_evidence)) {
@@ -25,9 +27,19 @@ const summaries = [];
 const extensionResults = new Map();
 const fail = (where, msg) => errors.push(`[${where}] ${msg}`);
 const dup = (arr) => arr.filter((x, i) => arr.indexOf(x) !== i);
+/* Section headings of a spec file that count as its glossary, in the spelling each language's files use. */
+const GLOSSARY_HEADINGS = ["术语表", "Glossary"];
 const schemaErrors = (where, name, data) => validate(loadSchema(name), data).forEach((e) => fail(where, e));
 
 schemaErrors("semantic/config.json", "config", config);
+/* English display names are optional, so an existing project keeps checking unchanged; a view falls back to
+ * the contract name when one is missing. When module_names_en is given it must name exactly the owners: a
+ * missing entry would show a module in Chinese among English ones, an extra one names a module that does not
+ * exist. The schema cannot relate two fields. */
+if (config.module_names_en !== undefined) {
+  Object.keys(config.owners || {}).forEach((owner) => config.module_names_en[owner] || fail("semantic/config.json", `module_names_en has no entry for owner "${owner}"`));
+  Object.keys(config.module_names_en).forEach((owner) => (config.owners || {})[owner] || fail("semantic/config.json", `module_names_en names "${owner}", which is not an owner`));
+}
 if (errors.length) {
   await report();
   process.exit(1);
@@ -42,7 +54,8 @@ specs.forEach(({ name, files, constraints, invariants, invPath }) => {
   const invWhere = invPath.slice(root.length + 1);
   schemaErrors(invWhere, "invariants", invariants);
   if (!files.some((f) => f.name === "README.md")) fail(name, "missing the overview README.md");
-  files.forEach((f) => f.sections.includes("术语表") || fail(f.file, 'missing the "术语表" (glossary) section'));
+  /* Each spec file carries a glossary. The heading is a contract value: a Chinese file writes "术语表", an English one "Glossary". */
+  files.forEach((f) => GLOSSARY_HEADINGS.some((h) => f.sections.includes(h)) || fail(f.file, `missing the ${GLOSSARY_HEADINGS.map((h) => `"${h}"`).join(" / ")} (glossary) section`));
   const ids = constraints.map((c) => c.id);
   const listed = (invariants.items || []).map((x) => x.id);
   dup(ids).forEach((id) => fail(name, `constraint ${id} is defined twice`));
@@ -66,6 +79,7 @@ specs.forEach(({ name, files, constraints, invariants, invPath }) => {
     if (x.reviewed && !x.checks?.includes("review")) fail(invWhere, `${x.id} is not a manual-review constraint yet has a review record`);
   });
 });
+const ID = constraintIdRegex(root, sem, config);   // only prefixes the registries declare
 const refs = (where, s) => new Set([...s.matchAll(ID)].map((m) => m[0])).forEach((id) => defined.has(id) || fail(where, `references undefined constraint ${id}`));
 specs.forEach((s) => s.files.forEach((f) => refs(f.file, f.text)));
 const liveRef = (where, id) => {
@@ -76,8 +90,13 @@ const edgeKeys = new Set(specs.flatMap((s) => s.edges.map((e) => `${s.name}：${
 specs.forEach((s) => dup(s.edges.map((e) => e.name)).forEach((n) => fail(s.name, `duplicate edge scenario name: ${n}`)));
 
 /* ---------- scenario stories ---------- */
-/* The section headings below are the story format's contract; stories are written with them as-is. */
+/* The section headings below are the story format's contract; stories are written with them as-is.
+ * A Chinese story writes 前提 / 经过 / 应该看到, an English one Given / When / Then. STORY_SECTIONS keeps the
+ * canonical order (one spelling per position, used for messages); STORY_HEADING_SPELLINGS lists, per position,
+ * every heading a story may use for it. */
 const STORY_SECTIONS = ["前提", "经过", "应该看到"];
+const STORY_HEADING_SPELLINGS = { "前提": "Given", "经过": "When", "应该看到": "Then" };
+const storyPosition = (heading) => STORY_SECTIONS.findIndex((h) => h === heading || STORY_HEADING_SPELLINGS[h] === heading);
 const scenarios = loadScenarios(root);
 const scenarioIds = [];
 scenarios.forEach(({ file, meta, body, hasFrontMatter }) => {
@@ -87,8 +106,8 @@ scenarios.forEach(({ file, meta, body, hasFrontMatter }) => {
   scenarioIds.push(meta.id);
   (meta.proves || []).forEach((id) => liveRef(file, id));
   (meta.edge || []).forEach((e) => edgeKeys.has(e) || fail(file, `the edge this file points at does not exist: ${e}`));
-  const heads = [...body.matchAll(/^## (.+)$/gm)].map((m) => m[1].trim()).filter((h) => STORY_SECTIONS.includes(h));
-  if (heads.join() !== STORY_SECTIONS.join()) fail(file, `the body must contain ${STORY_SECTIONS.map((h) => `## ${h}`).join(", ")} in that order`);
+  const positions = [...body.matchAll(/^## (.+)$/gm)].map((m) => storyPosition(m[1].trim())).filter((p) => p !== -1);
+  if (positions.join() !== STORY_SECTIONS.map((_, i) => i).join()) fail(file, `the body must contain ${STORY_SECTIONS.map((h) => `## ${h} / ${STORY_HEADING_SPELLINGS[h]}`).join(", ")} in that order`);
 });
 dup(scenarioIds).forEach((id) => fail("scenario", `duplicate id: ${id}`));
 
@@ -177,7 +196,7 @@ async function report() {
     `${t.consistency}: ${[
       `${specs.length} specs, ${fileCount} files, ${defined.size} constraints, ${edgeKeys.size} edge scenarios`,
       `${scenarioIds.length} scenarios`,
-      ...summaries,
+      ...summaries.map((summary) => summaryText(summary, lang, names)),
       `map matches ${FORMAT}`,
     ].join(" · ")}`,
   );

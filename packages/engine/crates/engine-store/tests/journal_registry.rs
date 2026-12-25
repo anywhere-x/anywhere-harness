@@ -4,7 +4,7 @@
 //! disagrees with the commit gate's types is refused with a reason. There is no
 //! fallback to a development-tree copy or an empty registry.
 //!
-//! @scenario journal-registry-shipped@c8f9a5a75971c429
+//! @scenario journal-registry-shipped@a9d1f87a6d472037
 //! @proves J-07 RT-09 C-10
 
 use std::fs;

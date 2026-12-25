@@ -1,34 +1,36 @@
 ---
 id: sandbox-permission-layers
-title: 命令的判定：这次有没有要执行的沙箱策略
+title: The decision for a command — whether this call has a sandbox policy to execute
 proves: [PM-23]
 edge: [工具与权限：有边界、有沙箱的设备上跑普通命令, 工具与权限：有边界、没有沙箱的设备上跑命令, 工具与权限：完全访问且没写 `deny`，设备没有沙箱, 工具与权限：有边界的设备上 `Bash` 申请脱箱，设备有沙箱, 工具与权限：有边界的设备上 `Bash` 申请脱箱，设备没有沙箱, 工具与权限：脱箱申请获批后的执行]
 ---
 
-# 命令的判定：这次有没有要执行的沙箱策略
+# The decision for a command — whether this call has a sandbox policy to execute
 
-## 前提
+English | [中文](sandbox-permission-layers.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。一台设备有沙箱，另一台报告没有。同一条普通命令，判定不从命令文字推断它会碰哪些路径。
+## Given
 
-## 经过
+Reproduce with a real engine process and a scripted model service. One device has a sandbox, and the other reports none. The same ordinary command; the decision does not infer which paths it will touch from the command text.
 
-1. 权限有边界，设备有沙箱：判定可信，命令严格按原策略在沙箱里跑。沙箱按这份权限的路径生成边界，越界由系统拒绝。
-2. 同一份有边界的权限，设备没有沙箱：设备明确拒绝，引擎转述设备的拒绝结果。不改成问人，也不重新派发。
-3. 完全访问，而且没写任何拒绝名单，设备没有沙箱：判定可信，不带沙箱策略，命令照常执行。
-4. 有边界，设备有沙箱，命令申请脱箱（脱箱理由非空）：判定拿不准，脱箱理由随审批展示。
-5. 同一份有边界的权限，设备没有沙箱，申请脱箱：判定同样拿不准，进同一道审批。设备有没有沙箱不参与审批前提。
-6. 第 4 步和第 5 步的脱箱都获批：两次执行都不带沙箱策略，也不带任何沙箱路径，两台设备收到同一种策略。
-7. 没有边界时申请脱箱：脱箱没有意义，按普通命令处理，不进审批。
+## When
 
-## 应该看到
+1. The permissions are bounded and the device has a sandbox: the decision is trusted, and the command runs strictly under the original policy in the sandbox. The sandbox generates its boundary from this permission's paths, and going out of bounds is refused by the system.
+2. The same bounded permissions, and the device has no sandbox: the device explicitly refuses, and the engine relays the device's refusal result. Not changed into asking a person, and not re-dispatched.
+3. Full access with no denial list written at all, and the device has no sandbox: the decision is trusted, no sandbox policy is carried, and the command executes as usual.
+4. Bounded, the device has a sandbox, and the command requests an escape (the escape reason non-empty): the decision is unsure, and the escape reason is shown with the approval.
+5. The same bounded permissions, the device has no sandbox, and an escape is requested: the decision is likewise unsure, entering the same approval. Whether the device has a sandbox takes no part in the approval precondition.
+6. The escapes of step 4 and step 5 are both approved: both executions carry no sandbox policy and no sandbox path, and the two devices receive the same kind of policy.
+7. An escape is requested when there is no boundary: the escape is meaningless, handled as an ordinary command, and does not enter approval.
 
-- 命令类工具只看这次有没有要执行的沙箱策略；设备有没有沙箱只在要执行沙箱策略时才参与。
-- 无沙箱策略照常执行，结果按 Shell、既有授权和实际命令结果交回；带沙箱策略而设备没有沙箱，是确定性的设备拒绝；带沙箱策略且设备有沙箱，严格按原策略执行。
-- 脱箱申请的判定是拿不准，和设备有没有沙箱无关。获批即本次不带沙箱限制。
+## Then
 
-## 术语表
+- A command tool looks only at whether this call has a sandbox policy to execute; whether the device has a sandbox takes part only when a sandbox policy is to be executed.
+- No sandbox policy executes as usual, and the result is returned per the Shell, the existing authorisations and the actual command result; a sandbox policy with a device that has no sandbox is a deterministic device refusal; a sandbox policy with a device that has a sandbox executes strictly under the original policy.
+- The decision for a sandbox escape request is unsure, unrelated to whether the device has a sandbox. Once approved, this call carries no sandbox restriction.
 
-- **有边界**：写范围不是全盘，或任何一条拒绝名单不是空的。读没有放行清单。
-- **脱箱**：命令参数里写了非空的脱箱理由，申请本次不带沙箱限制。
-- **无沙箱策略**：这次调用没有要执行的沙箱策略：没有边界，或这次脱箱已获准。
+## Glossary
+
+- **Bounded** means the write scope is not the whole disk, or any denial list is not empty. There is no allow list for reads.
+- **Sandbox escape** means the command arguments carry a non-empty escape reason, requesting this call without sandbox restriction.
+- **No sandbox policy** means this call has no sandbox policy to execute: no boundary, or the escape for this call has been approved.

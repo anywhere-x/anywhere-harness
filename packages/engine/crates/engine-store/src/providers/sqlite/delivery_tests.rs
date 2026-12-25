@@ -488,7 +488,7 @@ async fn completed_tool_call_ids_survive_fork_rewind_and_archive_restore() {
     assert_occupied(&mut fixture.db, &fixture.session, "after-restore");
 }
 
-// @scenario subagent-status-committed-details@4d27b4b09f773864
+// @scenario subagent-status-committed-details@2665d913c2b47c56
 #[tokio::test]
 async fn subagent_status_reads_complete_work_without_journal_access() {
     use std::num::{NonZeroU16, NonZeroU64};
@@ -565,7 +565,7 @@ async fn subagent_status_reads_complete_work_without_journal_access() {
 }
 
 #[tokio::test]
-// @scenario subagent-run-result-boundaries@8dacdc269f46082d
+// @scenario subagent-run-result-boundaries@6fb2092b229162c6
 async fn child_result_uses_the_latest_answer_without_reading_journal_content() {
     use std::num::NonZeroU16;
 
@@ -1014,9 +1014,9 @@ fn ordinary_dispatch_replays_with_two_selects_and_no_writes() {
     assert!(f.due().is_empty());
 }
 
-// @scenario delivery-crash-points@b8edb817707375fa
-// @scenario dispatch-subagent@796feeaec7b4001f
-// @scenario delivery-effect-deletion-atomic@b0f8ad406c134236
+// @scenario delivery-crash-points@c65cf428a73925a5
+// @scenario dispatch-subagent@c989245163f8fe31
+// @scenario delivery-effect-deletion-atomic@b421ac1a237cf86f
 #[test] // O-01, O-02, O-03, O-06, A-07, SA-08
 fn trigger_and_effect_survive_each_rollback_and_read_confirmation() {
     let mut f = Fixture::new();
@@ -1179,7 +1179,7 @@ fn trigger_and_effect_survive_each_rollback_and_read_confirmation() {
     );
 }
 
-// @scenario delivery-backoff@8a084e7d00b03f29
+// @scenario delivery-backoff@c201ee2f3cf29f49
 #[test] // O-05, O-07, O-09, O-10, SA-04, SA-13
 fn progress_precedes_result_after_terminal_rollback_and_backoff() {
     let mut f = Fixture::new();
@@ -1340,7 +1340,7 @@ fn progress_precedes_result_after_terminal_rollback_and_backoff() {
     );
 }
 
-// @scenario inbox-delivery-origin@5e6b4fd7c5e16b74
+// @scenario inbox-delivery-origin@0cb9bf2cfe6234c6
 #[test] // BP-03/08, IB-03/04, D-07, W-06
 fn process_receipt_keeps_the_full_fact_across_consumption_and_quiet_is_local() {
     let mut f = Fixture::new();
@@ -1519,7 +1519,7 @@ fn ordinary_stop_commits_the_child_result_with_its_terminal_and_lease_release() 
                          FROM inbox WHERE request_id=?1 AND agent_id=?3 AND kind='subagent_result'", params![result, child, MAIN]));
 }
 
-// @scenario stop-idempotent@36facd15f7babdb4
+// @scenario stop-idempotent@696060d540b814ce
 #[tokio::test] // O-04, O-09, SA-04, A-07
 async fn product_stop_and_parent_stop_are_ordered_and_revoke_the_original_lease() {
     use crate::store::{CrossAgentDeliveryStore, LeaseStore, PendingStop, QueueSubagentStop};
@@ -1707,7 +1707,7 @@ async fn delivered_stop_reports_the_committed_transition_to_idle() {
     assert_eq!(f.db.apply_delivery(&claim, "pump-node").unwrap(), DeliveryEffect::NotClaimed);
 }
 
-// @scenario delivery-effect-deletion-atomic@b0f8ad406c134236
+// @scenario delivery-effect-deletion-atomic@b421ac1a237cf86f
 // @proves V-26
 #[tokio::test] // O-03, O-04
 async fn residual_stop_delivery_requires_the_terminal_run_to_match() {
@@ -2000,7 +2000,7 @@ async fn protected_mailbox_preflight_prefers_ready_and_uses_the_declared_origin(
     assert_eq!(inbox[1]["origin"]["call_id"], "original/start/call");
 }
 
-// @scenario workspace-device-removal-fallback@32281cf2685bc1ab
+// @scenario workspace-device-removal-fallback@914b67cf862bb3ff
 #[test] // SA-05, DV-08
 fn followup_resolves_only_a_removed_device_with_frozen_fallback() {
     let declaration = fields(

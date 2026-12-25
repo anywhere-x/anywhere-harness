@@ -1,0 +1,58 @@
+# Bilingual-pair consistency record for semantic/specs/05-sdk/design.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/05-sdk/design.md
+/transforming-the-current-model-context-card-ownership-and-content-isolation:
+  en: b1a47cfe437bc55f
+  zh: 1557a5c0eb1672f1
+/transforming-the-current-model-context-card-ownership-and-content-isolation/problems-and-goals:
+  en: f3c5afdb5dfd2e98
+  zh: 27b36fdf8d707b3c
+/transforming-the-current-model-context-card-ownership-and-content-isolation/target-behaviour/one-tool-result-carrying-images:
+  en: 8bd12789d684c384
+  zh: dfc0b592ad927893
+/transforming-the-current-model-context-card-ownership-and-content-isolation/target-behaviour/the-relation-between-cards-and-model-entries:
+  en: faa63217fec62b62
+  zh: 097404f1bcbabb48
+/transforming-the-current-model-context-card-ownership-and-content-isolation/target-behaviour/display-and-interaction:
+  en: 22be063af2b55964
+  zh: 54499cec1858c422
+/transforming-the-current-model-context-card-ownership-and-content-isolation/target-behaviour/context-usage-distribution:
+  en: 885dca9442b487cb
+  zh: 608953f1829054a9
+/transforming-the-current-model-context-card-ownership-and-content-isolation/target-behaviour/current-context:
+  en: 914ac64f758ab3f8
+  zh: 0dc8daddab02a992
+/transforming-the-current-model-context-card-ownership-and-content-isolation/scope-and-non-goals:
+  en: 632423426d29fd47
+  zh: eedd0f71634a04f4
+/transforming-the-current-model-context-card-ownership-and-content-isolation/system-boundary:
+  en: 6d32b5fc5a4f9702
+  zh: 9412542a51c2ee4e
+/transforming-the-current-model-context-card-ownership-and-content-isolation/core-structure-and-data-flow/the-same-request-assembly-chain:
+  en: df549007fd4202cb
+  zh: cd8e115dd242aa91
+/transforming-the-current-model-context-card-ownership-and-content-isolation/core-structure-and-data-flow/one-request-two-ways-of-viewing:
+  en: 550209e66f6f935d
+  zh: 0669bf307fcdfda9
+/transforming-the-current-model-context-card-ownership-and-content-isolation/core-structure-and-data-flow/image-status:
+  en: 4d66454d708b9d8a
+  zh: 19e7e1dfa4821aa8
+/transforming-the-current-model-context-card-ownership-and-content-isolation/core-structure-and-data-flow/xml-isolation:
+  en: 2e9c272d630459d1
+  zh: 1063ca3edb3f645d
+/transforming-the-current-model-context-card-ownership-and-content-isolation/异常和边界场景:
+  en: 00f34b903ea37098
+  zh: 00051144082bae96
+/transforming-the-current-model-context-card-ownership-and-content-isolation/key-trade-offs:
+  en: 65fdbd04236d0823
+  zh: 75d833fbcbcda890
+/transforming-the-current-model-context-card-ownership-and-content-isolation/reuse-and-implementation-constraints:
+  en: bca08d51ee29e417
+  zh: 4f954f49e63af91f
+/transforming-the-current-model-context-card-ownership-and-content-isolation/acceptance-criteria:
+  en: d54da9e6926efc6a
+  zh: be6d7105f282bd98
+/transforming-the-current-model-context-card-ownership-and-content-isolation/glossary:
+  en: bd778ae93c75ddf3
+  zh: 7b20f43045304a8e

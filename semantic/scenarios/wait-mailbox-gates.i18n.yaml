@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/wait-mailbox-gates.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/wait-mailbox-gates.md
+/the-two-gates-of-an-inbox-wait---with-a-message-it-completes-at-once-with-no-waitable-source-it-skips-directly:
+  en: 527159ad65a18957
+  zh: 6c0831f784f44c08
+/the-two-gates-of-an-inbox-wait---with-a-message-it-completes-at-once-with-no-waitable-source-it-skips-directly/given:
+  en: 979885f187c7f6b7
+  zh: 40ad667dafcb19c1
+/the-two-gates-of-an-inbox-wait---with-a-message-it-completes-at-once-with-no-waitable-source-it-skips-directly/when:
+  en: 09106e6da79b6a33
+  zh: b729cdb1ae695f40
+/the-two-gates-of-an-inbox-wait---with-a-message-it-completes-at-once-with-no-waitable-source-it-skips-directly/then:
+  en: 303a90b95888a6c9
+  zh: 55d17d6bd3ddc9b2
+/the-two-gates-of-an-inbox-wait---with-a-message-it-completes-at-once-with-no-waitable-source-it-skips-directly/glossary:
+  en: 5b8bb50f76dc5d91
+  zh: 592b821d079d69ba

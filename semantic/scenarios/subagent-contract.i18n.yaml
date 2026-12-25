@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/subagent-contract.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/subagent-contract.md
+/the-subagent-contract---parent-child-records-handing-back-results-role-boundaries:
+  en: 4f6b3137d4e7c8ce
+  zh: d9ae3c01d9ed6771
+/the-subagent-contract---parent-child-records-handing-back-results-role-boundaries/given:
+  en: 3f267979a3b30e4f
+  zh: c4fcb6b6f1c72419
+/the-subagent-contract---parent-child-records-handing-back-results-role-boundaries/when:
+  en: e30317648177633d
+  zh: a13270a3210584a1
+/the-subagent-contract---parent-child-records-handing-back-results-role-boundaries/then:
+  en: 997c035c6972762d
+  zh: 6c81e717eb76b37f

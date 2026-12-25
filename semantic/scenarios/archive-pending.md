@@ -1,31 +1,30 @@
 ---
 id: archive-pending
-title: 归档前的未决事务：没读入的消息、在跑的子代理、路上的结果
+title: Pending business before archiving - unread messages, running subagents, results in transit
 proves: [IB-10, AR-12, AR-11]
 edge: [地基：归档时收件箱里还有没读入的消息, 地基：归档时还有子代理结果在路上, 地基：单独归档某个子代理]
 ---
 
-# 归档前的未决事务：没读入的消息、在跑的子代理、路上的结果
+# Pending business before archiving - unread messages, running subagents, results in transit
 
-## 前提
+English | [中文](archive-pending.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。主会话 `s-ar`，带一个子代理 `sub-1`。
+## Given
 
-## 经过
+Reproduced with a real engine process and a scripted model service. Main session `s-ar`, with one subagent `sub-1`.
 
-1. 会话请求归档时收件箱里还有没读入的消息：这些消息随归档块一起保存
-   （IB-10），取消归档时原样放回收件箱。
-2. 会话请求归档时还有子代理在跑或子代理结果在路上：拒绝归档
-   （AR-12）——归档的前提是"没有在路上的投递"，不停止任何代理来凑条件。
-3. 单独归档某个子代理：拒绝（AR-11）——归档以会话为单位，子代理不是
-   归档对象。
+## When
 
-## 应该看到
+1. Archiving is requested for the session while the inbox still holds unintaken messages: these messages are saved with the archive block (IB-10), and put back into the inbox as-is on unarchiving.
+2. Archiving is requested for the session while a subagent is still running or a subagent result is in transit: archiving is rejected (AR-12) — the precondition of archiving is "no delivery in transit", and no agent is stopped to make the condition hold.
+3. Archiving a single subagent on its own: rejected (AR-11) — archiving takes the session as its unit, and a subagent is not an archive target.
 
-- 没读入的消息不因归档丢失（IB-10）；放回后照常参与读入与唤醒。
-- 有未决投递时归档被拒、状态不变（AR-12）；没有代理被顺手停掉。
-- 归档单位只有会话（AR-11）。
+## Then
 
-## 术语表
+- Unintaken messages are not lost to archiving (IB-10); once put back, they take part in intake and wake as usual.
+- With a pending delivery, archiving is rejected and the state is unchanged (AR-12); no agent is stopped in passing.
+- The only unit of archiving is the session (AR-11).
 
-- **归档块**：会话归档时整体搬走的流水与收件箱内容；取消归档时放回。
+## Glossary
+
+- **Archive block**: the journal and inbox content moved out as a whole when a session is archived; put back on unarchiving.

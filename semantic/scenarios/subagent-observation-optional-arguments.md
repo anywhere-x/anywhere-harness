@@ -1,27 +1,29 @@
 ---
 id: subagent-observation-optional-arguments
-title: 子代理查询保留可选参数语义，错误调用能按提示纠正
+title: Subagent queries keep optional-argument semantics, and an erroneous call can be corrected by the hint
 proves: [PV-10, BL-29]
 edge: [地基：Responses 工具有可选字段或嵌套对象, 工具与权限：模型为首次读取填满占位参数并在报错后重试]
 ---
 
-## 前提
+English | [中文](subagent-observation-optional-arguments.zh.md)
 
-主代理已有可读取的子代理。工具把执行编号、记录编号和续读游标声明为按需提供，模型通过 Responses 或其他支持的协议调用工具。
+## Given
 
-## 经过
+The main agent already has a subagent it can read. The tool declares the run id, the record id and the continuation cursor as provided on demand, and the model calls the tool through Responses or another supported protocol.
 
-1. 将含可选字段和嵌套对象的工具交给模型端点，检查实际请求中的必填集合。
-2. 主代理按内置提示词示例读取摘要、历史第一页和单条记录，再按返回的真实编号与游标继续读取。
-3. 主代理错误地把不适用的字段填成点号、dummy、latest 和大括号，收到拒绝后按错误中的纠正步骤重试。
+## When
 
-## 应该看到
+1. Hand a tool with optional fields and nested objects to the model endpoint, and check the required set in the actual request.
+2. The main agent reads the summary, the first page of history and a single record by the built-in prompt examples, then keeps reading by the real ids and cursor returned.
+3. The main agent wrongly fills inapplicable fields with dots, dummy, latest and braces, and after receiving a rejection retries by the correction steps in the error.
 
-- Responses 函数工具明确声明 strict 为 false，原 schema 和嵌套字段保持不变；其他协议沿用各自工具形状，可选字段不用补齐为 null 或占位字符串。
-- 主代理收到的提示词含三个最小合法调用示例，所有示例符合工具参数契约并能执行；摘要和历史不要求记录编号，首次读取不要求游标。
-- 非法调用在派发前拒绝，错误明确说明应省略 cursor、item_id 或 run_id 及合法续读方式，不只重复无效游标；占位值不会被当成默认查询。
-- 改为最小合法参数后能读取同一子代理的工作，目标状态、流水和收件箱不因错误或纠正而改变；原有真实游标续读行为保持有效。
+## Then
 
-## 术语表
+- A Responses function tool explicitly declares strict as false, and the original schema and nested fields stay unchanged; other protocols keep their own tool shapes, and optional fields are not to be filled up as null or placeholder strings.
+- The prompt the main agent receives contains three minimal legal call examples; all examples conform to the tool argument contract and can be executed; the summary and history do not require a record id, and the first read does not require a cursor.
+- An illegal call is rejected before dispatch, and the error states explicitly that cursor, item_id or run_id should be omitted and the legal way to continue reading, not just repeating the invalid cursor; a placeholder value is not treated as the default query.
+- After switching to the minimal legal arguments, the same subagent's work can be read; the target's state, journal and inbox do not change because of the error or the correction; the existing real-cursor continuation behaviour stays effective.
 
-- **可选字段**：没有使用场景时省略整个键，不表示填入空字符串或自造值。
+## Glossary
+
+- **Optional field**: the whole key is omitted when there is no use for it; it does not mean filling in an empty string or a made-up value.

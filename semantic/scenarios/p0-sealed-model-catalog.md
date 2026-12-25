@@ -1,31 +1,33 @@
 ---
 id: p0-sealed-model-catalog
-title: 首条输入使用加密的目录模型凭证
+title: The first input uses encrypted catalogue-model credentials
 proves: [CF-07, CF-17]
 ---
 
-# 首条输入使用加密的目录模型凭证
+# The first input uses encrypted catalogue-model credentials
 
-## 前提
+English | [中文](p0-sealed-model-catalog.zh.md)
 
-两个隔离引擎各自从空库启动，均有传输密钥，只有一个配置了主密钥环。产品使用传输信封提交模型目录，模型服务可核对调用中的合成凭证。
+## Given
 
-## 经过
+Two isolated engines each start from an empty database, both have a transport key, and only one is configured with a master key ring. The product submits the model catalogue using transport envelopes, and the model service can verify the synthetic credentials in the call.
 
-1. 产品在带主密钥环的引擎创建会话，提交一条使用目录模型的消息。模型凭证随配置以 `$enc` 下发。
-2. 模型服务确认收到凭证后交付纯文本回答。等 Run 正式结案后，独立核对持久事实、状态与时间线。
-3. 在没有主密钥环的引擎用同样形状的配置提交首条输入，核对写边界回执和持久事实。
+## When
 
-## 应该看到
+1. The product creates a session on the engine with the master key ring and submits a message using the catalogue model. The model credential is delivered with the configuration as `$enc`.
+2. After the model service confirms receipt of the credential, it delivers a plain-text answer. Once the Run is formally closed, the persistent facts, state and timeline are verified independently.
+3. On the engine without a master key ring, the first input is submitted with the same-shaped configuration, and the write-boundary receipt and persistent facts are checked.
 
-- 配置了主密钥环时，输入被受理，模型服务收到正确凭证，Run 正常结案。
-- 持久流水保存重封存后的 `$secret`。流水没有原传输信封和凭证明文。公开状态、时间线、主体列表和流水读面均不交付原传输信封或凭证明文。
-- 没有主密钥环时，入口返回 `400 INVALID_CONFIG`，错误响应不含凭证或信封，该提交不写入持久事实。
+## Then
 
-## 术语表
+- With a master key ring configured, the input is accepted, the model service receives the correct credential, and the Run closes normally.
+- The persistent journal saves the re-sealed `$secret`. The journal has neither the original transport envelope nor the credential plaintext. The public state, timeline, principal list and journal read surface deliver neither the original transport envelope nor the credential plaintext.
+- Without a master key ring, the entry returns `400 INVALID_CONFIG`, the error response contains no credential or envelope, and this submission writes no persistent fact.
 
-| 术语 | 含义 |
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| 传输信封 | 产品用引擎的传输公钥封装的 `$enc` 值 |
-| 主密钥环 | 引擎用于持久封存凭证的部署密钥配置 |
-| 封存信封 | 引擎入界校验后用于持久保存凭证的 `$secret` 值 |
+| Transport envelope | An `$enc` value the product wraps with the engine's transport public key |
+| Master key ring | The deployment key configuration the engine uses to seal credentials persistently |
+| Sealed envelope | The `$secret` value the engine uses to persist credentials after verifying them at the boundary |

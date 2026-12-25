@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/archive-intake-lock-order.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/archive-intake-lock-order.md
+/:
+  en: fe10837a8583c820
+  zh: e7dae973a18086ec
+/given:
+  en: d74d0d48eaf2ba34
+  zh: 17f44ca4580db863
+/when:
+  en: cd23beb20a0740fe
+  zh: ff11eeff2fdc2cac
+/then:
+  en: 91ddac51bfc288e3
+  zh: e3f5f07f2e2ada10
+/glossary:
+  en: 097c20e241b02abf
+  zh: 28f234d1c365b9ef

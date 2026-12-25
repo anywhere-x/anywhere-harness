@@ -4,8 +4,8 @@ use super::*;
 use tokio::{sync::mpsc, time::{Instant, sleep}};
 
 // The full identity scenario also covers reusing an abandoned registration.
-// @scenario process-outcome-abandon-identity@8f038031f5b69467
-// @scenario process-outcome-idempotent@1e357f7a8cb3c388
+// @scenario process-outcome-abandon-identity@0344c28955f5bcd7
+// @scenario process-outcome-idempotent@7c9fdf78c755f4da
 #[tokio::test]
 async fn local_observer_settles_a_real_background_exit() {
     const DIRECTORY: &str = "/v1/sessions/processes/directory";
@@ -341,8 +341,8 @@ async fn new_background_start_uses_request_definition_after_old_registration_is_
     engine.stop().await;
 }
 
-// @scenario process-log-reread-after-end@a0d615e7affb2648
-// @scenario process-log-archive@2de0fbd22a10729b
+// @scenario process-log-reread-after-end@7bd7a7e88c19e060
+// @scenario process-log-archive@f5e88d2a7b5e12d1
 #[tokio::test]
 async fn settled_process_log_is_reread_by_the_notified_path_after_the_handle_retires() {
     let directory = tempfile::tempdir().unwrap();

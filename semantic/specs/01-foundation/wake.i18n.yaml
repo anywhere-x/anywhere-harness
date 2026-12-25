@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for semantic/specs/01-foundation/wake.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/01-foundation/wake.md
+/wake-and-advance:
+  en: ff070765f1e1b3aa
+  zh: 278f5c8556c2b35c
+/wake-and-advance/wake-and-advance:
+  en: 83d9da2718dacae5
+  zh: 7ab4a02d13e927be
+/wake-and-advance/异常和边界场景:
+  en: 127d2cb459beed1d
+  zh: d80817c8ee592d8c
+/wake-and-advance/key-trade-offs:
+  en: 3d0397d48f71d01b
+  zh: 68e7e6974154a054
+/wake-and-advance/glossary/terms-coined-here:
+  en: 2e91cd3392d558c0
+  zh: 33e5464cdc4a04e3
+/wake-and-advance/glossary/industry-terms:
+  en: 2547d120c3e0687c
+  zh: 0ce4eb020687a250

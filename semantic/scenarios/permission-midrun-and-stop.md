@@ -1,28 +1,30 @@
 ---
 id: permission-midrun-and-stop
-title: 权限在下一步才换，停止子代理也要先判定
+title: Permissions change only at the next step, and stopping a subagent still needs a decision first
 proves: [PM-05, PM-06, PM-21]
 edge: [工具与权限：执行中途收紧了某个工具的规则或换了开关, 工具与权限：对 `StopSubagent` 声明 `ask`]
 ---
 
-# 权限在下一步才换，停止子代理也要先判定
+# Permissions change only at the next step, and stopping a subagent still needs a decision first
 
-## 前提
+English | [中文](permission-midrun-and-stop.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。
-主代理的执行跑到第 3 步；产品中途改了请求配置。
+## Given
 
-## 经过
+Reproduce with a real engine process and a scripted model service.
+The main agent's run has got to step 3; the product has changed the request configuration midway.
 
-1. 执行中途收紧了某个工具的规则，或换了在不在、态度：下一步起生效。这一步已经发起的审批不作废。
-2. 对停止子代理这个编排工具声明 `ask`：停止也要点名要问，人确认之后才真的停。没有任何来源表态时，这次调用判为拿不准，再按开关处置。
+## When
 
-## 应该看到
+1. Mid-run, a tool's rule is tightened, or presence or attitude is switched: it takes effect from the next step. An approval already initiated in this step is not voided.
+2. Declare `ask` for the orchestration tool that stops a subagent: the stop also asks by name, and only stops for real after the person confirms. When no source speaks, this call is decided as unsure, and then disposed per the switches.
 
-- 一步之内用这一步开始时的权限。
-- 编排工具没有内置豁免，和别的工具走同一套判定与处置。
+## Then
 
-## 术语表
+- Within one step the permissions at the start of this step apply.
+- Orchestration tools have no built-in exemption, and go through the same decision and disposition as other tools.
 
-- **步边界**：一次执行里两个步之间的安全点。配置在这里换成新的一份。
-- **点名要问**：规则写了 `ask`，处置上在场就问人，不在场就拒绝。
+## Glossary
+
+- **Step boundary** means the safe point between two steps of a run. The configuration switches to a new copy here.
+- **Ask by name** means a rule wrote `ask`; in the disposition a person is asked when present, and it is denied when absent.

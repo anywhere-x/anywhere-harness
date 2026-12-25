@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/input-receipt-read.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/input-receipt-read.md
+/confirming-a-session-input-by-the-original-id-after-a-lost-receipt:
+  en: 353e2fedd4bd05ce
+  zh: b75cbaaf66ca93a8
+/confirming-a-session-input-by-the-original-id-after-a-lost-receipt/given:
+  en: c19efeb14f687fbe
+  zh: b046be7d993a17f8
+/confirming-a-session-input-by-the-original-id-after-a-lost-receipt/when:
+  en: 64bb759545f0658f
+  zh: af020fe215085ff3
+/confirming-a-session-input-by-the-original-id-after-a-lost-receipt/then:
+  en: 70b5d890558c648d
+  zh: fd2c0306e6bbba0e
+/confirming-a-session-input-by-the-original-id-after-a-lost-receipt/glossary:
+  en: ee9742e233f953db
+  zh: 50ba7cc4e8bce3fa

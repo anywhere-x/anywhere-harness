@@ -2,7 +2,7 @@
 
 #[path = "support/pg_statement_counts.rs"]
 mod pg_statement_counts;
-// @scenario postgres-storage-column-compression@2d86ab3943be48ab
+// @scenario postgres-storage-column-compression@388616851d098330
 
 use std::{env, io::Write, num::NonZeroU32, time::Duration};
 
@@ -46,7 +46,7 @@ where
     run.unwrap();
 }
 
-// @scenario storage-reclamation@d5c8436217a35044
+// @scenario storage-reclamation@d3e0572aa3fbe5ab
 #[tokio::test]
 async fn new_tables_declare_lz4_and_round_trip_exact_bytes() {
     isolated(|provider, mut observer| async move {
@@ -175,7 +175,7 @@ async fn new_tables_declare_lz4_and_round_trip_exact_bytes() {
     .await;
 }
 
-// @scenario storage-reclamation@d5c8436217a35044
+// @scenario storage-reclamation@d3e0572aa3fbe5ab
 #[tokio::test]
 async fn repeated_initialization_preserves_existing_tables_and_rows() {
     isolated(|provider, mut observer| async move {

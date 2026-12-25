@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/waiter-stop-discovery.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/waiter-stop-discovery.md
+/:
+  en: 72bbe969aaf7af6a
+  zh: 5c5a1eed3d111dfb
+/given:
+  en: 92aa57b3a6c84a78
+  zh: bbf02f4984fd76b8
+/when:
+  en: 013c99815071e8dd
+  zh: 2248d2762c58456c
+/then:
+  en: 9a98843061ac1930
+  zh: fa8cbf8d31d49a67
+/glossary:
+  en: 93edbb4f0261d4f0
+  zh: a70f351138faf6f8

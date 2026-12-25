@@ -1,26 +1,39 @@
 ---
 id: windows-device-shell
-title: Windows 实际可用 Shell 的选择与模型语法声明
+title: Selecting the actually usable Shell on Windows and declaring the syntax to the model
 proves: [DV-21, CF-19]
 ---
 
-## 前提
+English | [中文](windows-device-shell.zh.md)
 
-Windows 运行设备使用 PowerShell。选壳夹具提供 PowerShell 7 的标准安装位置、PATH 候选和系统 PowerShell 5.1。实机启动 Rust Device 并通过内嵌 Engine 向模型发送工作空间提醒。
+## Given
 
-## 经过
+The Windows runtime device uses PowerShell. The shell-selection fixture provides PowerShell 7's standard install
+location, PATH candidates and the system PowerShell 5.1. On a real Windows machine start the Rust Device and send
+the workspace reminder to the model through the embedded Engine.
 
-1. 分别提供可用、失败及不可运行的 PowerShell 候选，检查探测顺序与失败结果。用 Windows 实机验证系统 PowerShell 5.1。
-2. 通过独立 cwd 传递包含特殊字符的工作目录。用选定的 PowerShell 执行命令并在交互终端收发输入。受限和普通命令都把中文文本传给外部进程，再读取其输出。调用方在命令环境传入 `MSYSTEM`。
-3. 对照设备能力和系统信息。通过产品探活取得解释器路径和语法，再核对模型首轮收到的工作空间提醒。
+## When
 
-## 应该看到
+1. Provide usable, failing and non-runnable PowerShell candidates respectively, and check the probe order and the
+   failure result. Verify the system PowerShell 5.1 on a real Windows machine.
+2. Pass a working directory containing special characters through an independent cwd. Execute a command with the
+   selected PowerShell and send and receive input in an interactive terminal. Both restricted and ordinary
+   commands pass Chinese text to the external process, then read its output. The caller passes `MSYSTEM` in the
+   command environment.
+3. Check the device capabilities against the system information. Obtain the interpreter path and syntax through
+   the product liveness probe, then check the workspace reminder the model receives on its first round.
 
-- 选壳按探测结果选择绝对路径。候选均失败时返回不可用结果。系统 PowerShell 5.1 可用。
-- 命令在独立 cwd 下执行，解释程序在运行设备生命周期内固定。直接传入的 `MSYSTEM` 不改变解释器。包含中文的管道往返保留原文。
-- 能力、系统信息和探活报告解释器的实际路径与语法。模型收到当前工作空间对应 Device 的系统、Shell 路径和语法。
+## Then
 
-## 术语表
+- Shell selection chooses an absolute path by the probe result. When all candidates fail, an unavailable result is
+  returned. The system PowerShell 5.1 is usable.
+- The command executes under the independent cwd, and the interpreter is fixed for the running device's lifecycle.
+  A directly passed `MSYSTEM` does not change the interpreter. A pipe round trip containing Chinese keeps the
+  original text.
+- The capabilities, the system information and the liveness report give the interpreter's actual path and syntax.
+  The model receives the system, Shell path and syntax of the Device corresponding to the current workspace.
 
-- 可用 Shell 经过设备实际启动探测。
-- `shell_syntax` 是设备生产方声明的命令语法说明。
+## Glossary
+
+- A usable Shell is probed by the device through an actual launch.
+- `shell_syntax` is the command-syntax description declared by the device producer.

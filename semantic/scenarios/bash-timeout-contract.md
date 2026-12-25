@@ -1,29 +1,41 @@
 ---
 id: bash-timeout-contract
-title: Bash 的前台等待预算遵循设备契约
+title: Bash's foreground wait budget follows the device contract
 proves: [TL-04, DV-18, DV-26]
 edge: [执行设备环境：`Bash` 的前台等待预算达到或超出范围]
 ---
 
-# Bash 的前台等待预算遵循设备契约
+# Bash's foreground wait budget follows the device contract
 
-## 前提
+English | [中文](bash-timeout-contract.zh.md)
 
-代理在运行设备的工作空间里使用 `Bash`。工具清单已提供给模型。
+## Given
 
-## 经过
+The agent uses `Bash` in the running device's workspace. The tool manifest has been provided to the model.
 
-1. 模型省略 `timeout_ms` 执行一条能立即完成的命令。
-2. 模型分别用工具范围的下限和上限执行这条命令。
-3. 模型分别用比下限少一毫秒、比上限多一毫秒的值请求执行。
+## When
 
-## 应该看到
+1. The model omits `timeout_ms` and executes a command that completes immediately.
+2. The model executes this command with the tool range's lower bound and upper bound respectively.
+3. The model requests execution with a value one millisecond below the lower bound and one millisecond above the
+   upper bound respectively.
 
-- 工具清单公布 `Bash` 的实际范围。下限为 1000 毫秒，上限来自 Device v11 的 `exec.timeout_ms` 参数契约。缺省值来自同一契约的客户端缺省值。
-- 缺省请求把缺省值交给设备。上下限请求把显式指定的值原样交给设备。三次请求都明确允许到预算转后台。
-- 两个超出范围的调用均在工具派发前以 `invalid_params` 结束，设备没有收到相应请求。
-- 模型收到的错误正文写出 `timeout_ms` 的实参和毫秒单位，明确实参低于下限或高于上限并给出对应边界。正文给出含两端的合法整数范围、说明省略字段时的缺省值，并明确命令尚未启动。
+## Then
 
-## 术语表
+- The tool manifest publishes `Bash`'s actual range. The lower bound is 1000 milliseconds, and the upper bound
+  comes from Device v11's `exec.timeout_ms` parameter contract. The default value comes from the same contract's
+  client default.
+- The default request hands the default value to the device. The lower-bound and upper-bound requests hand the
+  explicitly given values to the device unchanged. All three requests explicitly allow a budget move to the
+  background.
+- Both out-of-range calls end with `invalid_params` before tool dispatch, and the device receives no corresponding
+  request.
+- The error body the model receives writes out the `timeout_ms` argument and the millisecond unit, states
+  explicitly that the argument is below the lower bound or above the upper bound and gives the corresponding
+  bound. The body gives the valid integer range inclusive of both ends, explains the default value when the field
+  is omitted, and states explicitly that the command has not been launched.
 
-- **前台等待预算**：`Bash` 在前台等待命令退出的时长，以毫秒为单位。到预算时仍在运行的进程转到后台。
+## Glossary
+
+- **Foreground wait budget**: the duration `Bash` waits in the foreground for the command to exit, in
+  milliseconds. A process still running when the budget is reached moves to the background.

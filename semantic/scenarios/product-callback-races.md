@@ -1,28 +1,29 @@
 ---
 id: product-callback-races
-title: 产品回调的两个收口：答复正文即工具结果、答复与停止撞车
+title: Two closures of product callbacks: the answer body is the tool result, and an answer collides with a stop
 proves: [TL-10, A-08, SV-06, D-05]
 edge: [工具与权限：产品答复时给的正文, 服务接口：审批答复和停止同时到]
 ---
 
-# 产品回调的两个收口：答复正文即工具结果、答复与停止撞车
 
-## 前提
+# Two closures of product callbacks: the answer body is the tool result, and an answer collides with a stop
 
-用一个真实引擎进程加脚本化模型服务复现。主代理 `m`
-挂在一个产品提问的工具等待上。
+English | [中文](product-callback-races.zh.md)
 
-## 经过
+## Given
 
-1. 产品答复时给的正文：就是这一步的工具结果，模型直接看到它——答复
-   不另生成一条用户消息（TL-10、A-08）。
-2. 审批答复和停止同时到达：先提交的结束行生效，后到的收到"已经结束"，
-   不出现第二行结束（SV-06、D-05）。
+Reproduce with a real engine process plus a scripted model service. The main agent `m`
+hangs on the tool wait of a product question.
 
-## 应该看到
+## When
 
-- 答复与停止都是幂等收口：重放与撞车不产生第二份效果（D-05、SV-06）。
+1. The body given when the product answers: it is this step's tool result, and the model sees it directly — the answer generates no separate user message (TL-10, A-08).
+2. An approval answer and a stop arrive at the same time: the end row committed first takes effect, the later one receives "already ended", and no second end row appears (SV-06, D-05).
 
-## 术语表
+## Then
 
-- **回调**：产品侧入口反过来通知引擎的单向调用，例如审批答复。
+- Answer and stop are both idempotent closures: replay and collision produce no second effect (D-05, SV-06).
+
+## Glossary
+
+- **Callback**: a one-way call by which a product-side entry notifies the engine in return, for example an approval answer.

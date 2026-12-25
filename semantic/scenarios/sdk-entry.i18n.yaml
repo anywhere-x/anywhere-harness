@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/sdk-entry.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/sdk-entry.md
+/product-entry-creating-a-session-sending-a-message-withdrawing-stopping-archiving:
+  en: 8f238a192cbbf91c
+  zh: 11938edbb23b0459
+/product-entry-creating-a-session-sending-a-message-withdrawing-stopping-archiving/given:
+  en: f17bb32440b3795e
+  zh: b470e0b1f3f0da3c
+/product-entry-creating-a-session-sending-a-message-withdrawing-stopping-archiving/when:
+  en: be97b736ffcdf1ba
+  zh: ca9255fc5c36be3e
+/product-entry-creating-a-session-sending-a-message-withdrawing-stopping-archiving/then:
+  en: f7ddb44389de31b9
+  zh: 1243039ac48e275b

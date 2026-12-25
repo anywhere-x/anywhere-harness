@@ -1,27 +1,29 @@
 ---
 id: rewind-run
-title: 回退：追加一行，划出死区，视图从头重算一致
+title: Rewind - append one row, draw the dead zone, views recomputed from scratch match
 proves: [RW-01, RW-03, RW-04, RW-05, RW-06, RW-10]
 edge: [地基：回退时有子代理在跑]
 ---
 
-# 回退：追加一行，划出死区，视图从头重算一致
+# Rewind - append one row, draw the dead zone, views recomputed from scratch match
 
-## 前提
+English | [中文](rewind-run.zh.md)
 
-主代理 `m` 的流水到第 32 行：两次执行都已 `run.ended`，第 20 行是第一次执行的 `run.ended`。当前空闲。
+## Given
 
-## 经过
+The main agent `m`'s journal reaches row 32: both runs have `run.ended`, and row 20 is the first run's `run.ended`. Currently idle.
 
-1. 用户请求回退到 N = 20。回退目标落在执行边界（RW-01），主代理空闲，允许（RW-02）。
-2. 追加一行 `session.rewound(to_seq=20)`，序号 33。第 21…33 行成为死区（RW-03）。
-3. 视图重算：删掉行号大于 20 的有序条目；行号不超过 20、但最后更新行号在死区里的条目，用活的行重新折叠校准（RW-06）。
-4. 用户再次请求回退到第 25 行：第 25 行在死区里，拒绝（RW-04）。
+## When
 
-## 应该看到
+1. The user requests a rewind to N = 20. The rewind target lands on a run boundary (RW-01), the main agent is idle, and it is allowed (RW-02).
+2. One row `session.rewound(to_seq=20)` is appended, sequence number 33. Rows 21…33 become the dead zone (RW-03).
+3. The views are recomputed: ordered entries with row number greater than 20 are deleted; entries with row number not exceeding 20 but whose last-updated row number is in the dead zone are re-folded and calibrated with live rows (RW-06).
+4. The user requests a rewind to row 25 again: row 25 is in the dead zone, rejected (RW-04).
 
-- 回退只追加一行，没有删除或修改任何已有行；序号继续上涨。
-- 死区可以叠加，第二次回退留下的死区与第一次合并。
-- 回退之后的三张视图与「只拿第 1…20 行从头重算」逐条一致（RW-06）。
-- 死区里的行仍占用来源键：重发同一请求编号被拒，必须用新编号（RW-05）。
-- 期间子代理正在跑：回退照常进行，子代理不回退、不停止（RW-10）；之后它交回的结果照常进主代理收件箱。
+## Then
+
+- The rewind appends only one row, deleting or modifying no existing row; sequence numbers keep rising.
+- Dead zones can stack, and the dead zone left by the second rewind merges with the first.
+- The three views after the rewind match "recomputing from scratch with rows 1…20 only" entry by entry (RW-06).
+- Rows in the dead zone still occupy source keys: resending the same request id is rejected, and a new id must be used (RW-05).
+- With a subagent running in the meantime: the rewind proceeds as usual, and the subagent is neither rewound nor stopped (RW-10); the result it hands back later enters the main agent's inbox as usual.

@@ -136,10 +136,10 @@ fn result(receipt: &Value) -> &Value {
     &receipt["result"]
 }
 
-// @scenario rust-windows-sandbox-http@b56ad77c8e32e32f
+// @scenario rust-windows-sandbox-http@19e02d4657a1cab0
 #[tokio::test]
-// @scenario windows-private-temporary@9543daf7431469b1
-// @scenario windows-device-shell@92941aa3e5b5da9e
+// @scenario windows-private-temporary@1991b7c07e98c4ff
+// @scenario windows-device-shell@9eccc62aac11e19f
 async fn http_run_enforces_windows_sandbox_under_the_hosts_launch_authority() {
     let fixture = tempfile::tempdir().unwrap();
     // The listener and child processes use an actual owner-only fixture ACL.

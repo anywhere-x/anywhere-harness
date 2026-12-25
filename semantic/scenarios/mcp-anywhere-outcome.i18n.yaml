@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/mcp-anywhere-outcome.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mcp-anywhere-outcome.md
+/a-single-anywhere-mcp-call-declares-its-outcome:
+  en: 8883f40241f7ee16
+  zh: 066dd71b6515442c
+/a-single-anywhere-mcp-call-declares-its-outcome/given:
+  en: e01869b1b6b3dc7a
+  zh: dba51068798110e6
+/a-single-anywhere-mcp-call-declares-its-outcome/when:
+  en: 26232025bb4c9077
+  zh: c45e2595e27f6c11
+/a-single-anywhere-mcp-call-declares-its-outcome/then:
+  en: fde842ff49b5b12e
+  zh: dc56fa906fce747f
+/a-single-anywhere-mcp-call-declares-its-outcome/glossary:
+  en: 5913547a73801748
+  zh: 64dcd9b10f4d7da7

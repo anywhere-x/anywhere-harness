@@ -1,22 +1,24 @@
 ---
 id: debug-input-config
-title: 从公开流水核对用户输入的历史配置
+title: Checking the historical configuration of a user input from the public journal
 proves: [CF-21, SV-15]
 ---
 
-# 从公开流水核对用户输入的历史配置
+# Checking the historical configuration of a user input from the public journal
 
-## 前提
+English | [中文](debug-input-config.zh.md)
 
-产品创建会话，第一条用户输入带有模型、权限和工具配置。配置携带模型凭据和请求头。
+## Given
 
-## 经过
+The product creates a session, and the first user input carries model, permission and tool configuration. The configuration carries model credentials and request headers.
 
-1. 执行读入首条用户输入，并在后来一次执行中读入修改权限的用户输入。
-2. 用会话所属产品读取普通 Debug 流水。用另一产品尝试读取同一流水。
+## When
 
-## 应该看到
+1. Intake the first user input, and in a later run intake a user input that changes the permission.
+2. Read the ordinary Debug journal as the product owning the session. Attempt to read the same journal as another product.
 
-- 首条用户输入保留当时的公开配置。后续输入保留相对读入时生效配置的差分，包含历史声明的权限名称。
-- 公开流水保留配置结构和非敏感参数，其中的密钥信封、凭据和透传请求头不会交付给客户端。
-- 另一产品得到 `AGENT_NOT_FOUND`。
+## Then
+
+- The first user input keeps the public configuration at that time. Later inputs keep the diff against the configuration in effect at intake, including the historically declared permission name.
+- The public journal keeps the configuration structure and the non-sensitive parameters; the key envelopes, credentials and pass-through request headers within it are not delivered to the client.
+- The other product gets `AGENT_NOT_FOUND`.

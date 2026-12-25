@@ -1,57 +1,47 @@
 ---
-title: 技能：清单、索引与 Skill 工具
+title: Skills: manifest, index and the Skill tool
 artifact: design
 carrier: markdown
 ---
 
-# 技能：清单、索引与 Skill 工具
+# Skills: manifest, index and the Skill tool
 
-本章属于[工具与权限规范](./README.md)。约束写法与编号规则见规范总览。
+English | [中文](skills.zh.md)
 
-## 技能
+This chapter belongs to the [tools and permissions spec](./README.md). For how constraints are written and numbered, see the spec overview.
 
-技能是设备上的一个目录：`SKILL.md` 带名字与描述，可附脚本与资料。模型按需
-读入正文以完成特定类型的任务（如“发布 PPT”的步骤与模板）。引擎不存技能、
-不扫描目录——清单由产品算好随配置下发，每项说清名字、所在设备、路径、可选
-版本号；引擎不处理重名优先级（同名不同项就是产品配置写错，装载时拒绝）。
+## Skills
 
-- **SW-01** 技能清单是请求配置的一项（CF-01）：`skills` 是数组，每项
-  `{name, description, source_uri, version?}`——name 是技能目录里 `SKILL.md` 声明的名字，description 是给模型看的用途说明（产品装配技能目录时从 `SKILL.md` front matter 预读、随配置下发——与子代理定义的 label 同一地位：配置声明、系统提示直译），
-  `source_uri` 按 DV-49 指定技能目录或 HTTP(S) ZIP（DV-50）。version 是可选的版本标识：单个路径段（1–255 字节，不含 `/`、`\`、`:`、控制字符，不是 `.` 或 `..`），省略或为 null 时按 `v-default` 处理；空串或非法路径段在装载时拒绝。**同版本必须同内容由产品保证**：产品更新技能内容时负责变更版本号并随配置下发；引擎不读取源目录比对内容，也不保证交付的一定是最新版本。缺 name、来源无效或引用设备不在有效设备清单，以及技能重名时，装载拒绝并指出字段位置。来源内容在加载时检查。
-- **SW-02** 系统提示只放技能索引：每个技能一项"名字 + 描述"，正文不进系统
-  提示（太长，且模型用到再读才是最新版）。索引用 XML 组装
-  （`<available-skills>` 包住，每个技能一个 `<skill name="…">` 元素、描述
-  转义后放元素内——与子代理定义列表的 `<available-subagents>`
-  （`<subagent name="…" label="…">`）同一组装风格：短标识作属性、正文
-  作元素，名字与描述里的尖括号、引号才不会破坏结构），引导语放在标签
-  外面。描述来自配置的技能清单（SW-01：
-  产品装配时预读 front matter），系统提示直译配置——没有"用过后回填"的
-  运行时机制，也没有引擎运行时读技能文件。技能文件在设备上不存在时，
-  由模型调 Skill 工具的结果如实报（工具结果就是那条"没找到所以无法使用"
-  的提醒），不在系统提示里预判。
-- **SW-03** 正文由只读的 `Skill` 工具读入。参数 `skill`（技能名）和 `device_id`（加载目标设备）均为必填项。`device_id` 精确匹配当前生效配置的 `devices.list[].id`。工具只声明目标设备 ID 是必填字符串，不列出设备编号、连接地址、凭据或传输身份（TL-04）。缺少参数或指定未知设备时，在设备操作前拒绝。工具根据技能清单声明的 `source_uri` 读取来源（SW-01、DV-25）。来源与目标按 DV-35 解析后指向相同连接且生效授权一致时直接读取原目录，设备引用、数据根不同不要求复制绝对路径的来源。连接目标或授权不同时分别核验两端，把技能同步到目标设备的数据目录，网络源按 DV-50 加载。交回 `SKILL.md` 正文和实际目录的资源定位符。加载可以选择未出现在工作区列表的设备，不改变代理当前工作区。来源读取、打包、资产落地和正文读取（包括缓存命中后的读取）独立于代理的 `permission.paths`、`permission.device_paths` 和命令沙箱。
+A skill is a directory on the device: a `SKILL.md` carrying a name and a description, optionally with scripts and material. The model reads the body on demand
+to complete a specific kind of task (such as the steps and templates for "publishing a PPT"). The engine stores no skills and scans no directories — the manifest is computed by the product and sent down with the configuration, each item stating clearly the name, the device, the path and an optional version number; the engine does not handle name priority (two different items with the same name is a product configuration error, rejected at load).
 
-  Skill 的 `read_only` 声明表态可信（DC-04、PM-22）。命中此调用的显式 `allow`、`deny`、`ask` 按 PM-21 取最严，再按 PM-24 处置。判定拒绝或审批未放行时不得读取、打包或落地。实际设备操作仍须通过产品设备授权、设备操作系统权限和资源归属检查（DV-05、DV-16、SW-05）。模型后续通过普通工具读取、修改或执行技能文件时，各次调用照常使用代理的文件路径权限或命令沙箱（PM-22、PM-23）。
-- **SW-04** 副本按技能名与版本号定位：执行设备数据根下 `assets/skills/<名字>/<版本>/` 就是该版本的唯一副本路径，不保存同步记录。加载时直接读取该路径的 `SKILL.md`；读取明确返回 `PATH_NOT_FOUND` 时，按当前声明同步整目录一次再读。同步落地沿用已存在的同版本副本（DV-14），不覆盖、不新建重复目录。任何代理、会话与节点按同一路径复用同一份副本。原目录缺失、其他设备错误或重同步后仍缺失时返回设备错误。
-- **SW-05** 同步副本由执行设备的资产落地原语发布到产品声明的数据根下
-  `assets/skills/<名字>/<版本>/`（DV-14、DV-20）。数据根与工作根可以重叠。技能加载、审批与恢复均不检查副本与工作区的位置关系。版本取配置声明的 version，缺省为 `v-default`（SW-01）。设备在私有临时目录写完整副本后一次重命名发布；目标已存在时沿用已有副本。数据根由产品管理，副本路径由名字与版本确定，设备交回的绝对路径随工具结果进入流水供回查。
+- **SW-01** The skill manifest is an item of the request configuration (CF-01): `skills` is an array, each item `{name, description, source_uri, version?}` — name is the name declared by the `SKILL.md` in the skill directory, description is the usage note for the model (pre-read by the product from the `SKILL.md` front matter when assembling the skill directory and sent down with the configuration — the same standing as a subagent definition's label: declared by configuration, translated literally into the system prompt),
+  `source_uri` designates a skill directory or an HTTP(S) ZIP per DV-49 (DV-50). version is an optional version identifier: a single path segment (1–255 bytes, not containing `/`, `\`, `:`, control characters, and not `.` or `..`), treated as `v-default` when omitted or null; an empty string or an illegal path segment is rejected at load. **The same version MUST mean the same content; this is guaranteed by the product**: the product is responsible for changing the version number and sending it down with the configuration when it updates skill content; the engine does not read the source directory to compare content, and does not guarantee that what is delivered is the latest version. A missing name, an invalid source or a referenced device not in the effective device manifest, and duplicate skill names, are rejected at load with the field location pointed out. The source content is checked at load.
+- **SW-02** The system prompt holds only the skill index: one "name + description" per skill; the body does not enter the system prompt (too long, and reading it when the model uses it is the latest version anyway). The index is assembled in XML
+  (wrapped by `<available-skills>`, one `<skill name="…">` element per skill, with the description escaped inside the element — the same assembly style as the subagent definition list's `<available-subagents>`
+  (`<subagent name="…" label="…">`): short identifiers as attributes, body as the element, so that angle brackets and quotes in names and descriptions do not break the structure), with the lead-in placed outside the tags. The description comes from the configuration's skill manifest (SW-01:
+  pre-read from the front matter by the product at assembly), and the system prompt translates the configuration literally — there is no "fill back after use" runtime mechanism, and the engine does not read skill files at run time. When a skill file does not exist on the device,
+  it is reported truthfully by the result of the model calling the Skill tool (the tool result is that very reminder of "not found, so cannot be used"), and it is not prejudged in the system prompt.
+- **SW-03** The body is read in by the read-only `Skill` tool. The arguments `skill` (skill name) and `device_id` (loading target device) are both required. `device_id` matches exactly the `devices.list[].id` of the currently effective configuration. The tool only declares that the target device id is a required string, and lists no device ids, connection addresses, credentials or transport identities (TL-04). A missing argument or a designated unknown device is rejected before any device operation. The tool reads the source according to the `source_uri` declared in the skill manifest (SW-01, DV-25). When the source and the target, after being resolved per DV-35, point to the same connection and the effective authorisation is the same, the original directory is read directly; a different device reference or data root does not require copying the source's absolute path. When the connection target or the authorisation differs, both ends are verified separately, the skill is synced to the target device's data directory, and a network source is loaded per DV-50. It returns the `SKILL.md` body and the resource locator of the actual directory. Loading may select a device not present in the workspace list, and does not change the agent's current workspace. Source read, packing, asset landing and body read (including reads after a cache hit) are independent of the agent's `permission.paths`, `permission.device_paths` and command sandbox.
 
-  普通文件工具的相对路径仍以当前工作目录为基准。模型调用普通工具访问副本时，与访问同设备上的其他路径使用相同的文件权限、设备系统权限或命令沙箱（PM-22、PM-23、DV-16）。副本重传按版本路径是否存在判断（SW-04）。
-- **SW-06** 引擎以子代理请求定义里的技能清单生成生效配置。定义里的 `skills`
-  是数组或字面量 `"all"`，元素形态与 SW-01 相同。`"all"` 与省略都表示继承
-  父代理发送时已生效的技能清单：引擎按本次生效设备清单筛选其中来源可达的
-  项（引用设备不在设备清单里的项被剔除），再冻结进子代理配置。空数组表示
-  没有技能。其他字符串值在装载时拒绝。产品 Markdown 省略 `skills` 或写
-  `$inherit` 时按继承下发（即省略），不再由产品预填清单。派遣及续发按 CF-11
-  的配置时机生效。
-- **SW-07** 技能的来源或目标设备不可达时，这次 `Skill` 调用以 `DEVICE_UNREACHABLE` 失败，不改用其他设备。其他技能与工具继续可用。
-- **SW-08** 打包与落地是设备原语（DV-14）：资产打包（源设备把目录按约定格式
-  交回字节流，引擎在包内附版本清单 `MANIFEST.json`：名字、版本、条目列表）
-  与资产落地（执行设备把字节流解包到声明路径，完整后原子发布，同名已存在时沿用）。
-  Skill 工具是技能清单的打包方；原语是通用目录搬运，不认识技能、不认识版本号、
-  不认识清单——版本路径与清单由 Skill 工具按声明生成（SW-04），设备只做搬运与同名裁定。
+  `Skill`'s `read_only` declaration states trusted (DC-04, PM-22). The explicit `allow`, `deny` and `ask` that hit this call take the strictest per PM-21, and are then disposed per PM-24. When the decision denies or the approval does not release, it MUST NOT read, pack or land. The actual device operation must still pass the product device authorisation, the device operating system's permissions and the resource ownership check (DV-05, DV-16, SW-05). When the model later reads, modifies or executes skill files through ordinary tools, each call uses the agent's file path permission or command sandbox as usual (PM-22, PM-23).
+- **SW-04** A copy is located by skill name and version number: `assets/skills/<name>/<version>/` under the executing device data root is the only copy path of that version, and no sync record is kept. At load the `SKILL.md` of that path is read directly; when the read explicitly returns `PATH_NOT_FOUND`, the whole directory is synced once by the current declaration and then read. Sync landing reuses the existing copy of the same version (DV-14), without overwriting or creating a duplicate directory. Any agent, session and node reuses the same copy by the same path. When the original directory is missing, on another device error, or when it is still missing after a re-sync, a device error is returned.
+- **SW-05** A synced copy is published by the executing device's asset landing primitive to `assets/skills/<name>/<version>/` under the data root the product declares
+  (DV-14, DV-20). The data root and the working root may overlap. Skill loading, approval and resumption do not check the position of the copy relative to the workspace. The version is the version declared by the configuration, default `v-default` (SW-01). The device writes the complete copy in a private temporary directory and then publishes with one rename; when the target already exists, the existing copy is used. The data root is managed by the product, the copy path is determined by name and version, and the absolute path the device returns enters the journal with the tool result for looking back.
+
+  Relative paths of ordinary file tools are still based on the current working directory. When the model calls an ordinary tool to access the copy, it uses the same file permission, device system permission or command sandbox as accessing other paths on the same device (PM-22, PM-23, DV-16). A re-transfer is judged by whether the version path exists (SW-04).
+- **SW-06** The engine generates the effective configuration from the skill manifest in the subagent request definition. The `skills` in the definition
+  is an array or the literal `"all"`, with elements of the same shape as SW-01. `"all"` and omitting both mean inheriting the skill manifest effective for the parent agent when sent: the engine filters out the items whose source is reachable by this run's effective device manifest (items referencing a device not in the device manifest are removed), then freezes it into the subagent configuration. An empty array means
+  no skills. Other string values are rejected at load. When the product Markdown omits
+  `skills` or writes `$inherit`, it is sent down as inherited (that is, omitted), and the product no longer pre-fills the manifest. Dispatch and follow-up take effect at the configuration timing of CF-11.
+- **SW-07** When the source or target device of a skill is unreachable, this `Skill` call fails with `DEVICE_UNREACHABLE` and does not switch to another device. Other skills and tools remain available.
+- **SW-08** Packing and landing are device primitives (DV-14): asset packing (the source device returns the directory as a byte stream in an agreed format, and the engine attaches the version manifest `MANIFEST.json` inside the package: name, version, entry list)
+  and asset landing (the executing device unpacks the byte stream to the declared path, publishes atomically once complete, and reuses when a same-name one exists).
+  The Skill tool is the packer of the skill manifest; the primitives are generic directory transport and know neither skills, nor version numbers, nor manifests — the version path and the manifest are generated by the Skill tool per the declaration (SW-04), and the device only does the transport and the same-name ruling.
 
 ## 异常和边界场景
+
+> 本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。表上方的章节与下方各节的正文是英文权威。
 
 | 场景 | 结果 | 约束 |
 |---|---|---|
@@ -78,44 +68,30 @@ carrier: markdown
 | 副本读取返回 PATH_NOT_FOUND | 只重同步一次；仍缺失或其他错误按设备错误结束 | SW-04 |
 | 另一代理或会话已发布同版本副本 | 直接读取同一版本路径，不再搬运 | SW-04、DV-14 |
 
-## 关键取舍
+## Key trade-offs
 
-- **引擎不扫目录、不存技能**：选了产品算好清单随配置下发。否掉：引擎启动时
-  扫描各设备的技能目录——设备可能离线、目录可能变化，“启动时的快照”到执行时
-  已经是旧闻；也否掉引擎自己维护技能库——技能的取舍是产品对“这个代理该会
-  什么”的回答，不是引擎的事实。
-- **索引进系统提示、正文按需读**：选了系统提示只放名字 + 描述。否掉：正文
-  全部注入系统提示——几十个技能的正文明晃晃占住上下文，模型用不上也要付
-  这份钱；Skill 工具让模型按需读，用的才付。
-- **技能加载和工作文件操作各有授权**：Skill 的只读声明表态可信，同步只发布到产品设备的数据根，产品仍可对 Skill 设置显式权限规则（SW-03、PM-22）。模型随后操作技能文件时，普通工具照常判定文件或命令权限。
-- **版本路径即事实，不存同步记录**：选了 `assets/skills/<名字>/<版本>/` 确定性路径，
-  读不到就同步、同名已存在就沿用（SW-04、DV-14）。否掉：按代理保存同步记录再核对
-  版本与身份——记录归代理导致每个新会话、每个子代理都重新搬运一份相同内容，副本随
-  会话数线性积累；也否掉引擎读源目录比对内容——每次加载都跨设备读源，正是按需加载
-  要省掉的开销。代价是**同版本必须同内容成为产品的契约义务**（SW-01）：产品改内容
-  不换版本号时，所有设备沿用旧副本，引擎不兜底；`v-default` 下改内容只能靠换版本号
-  或换技能名生效。
-- **版本号判断在工具里、不在设备里**：选了设备只提供通用目录搬运原语
-  （DV-14）。否掉：设备记住“上次同步的版本”或认识资产类型——设备不保存
-  引擎状态（DV-06）、不推理业务语义；版本清单由引擎打包时写入包内，
-  谁都能读、重启不丢，也不给设备添状态。
+- **The engine scans no directories and stores no skills**: chosen — the product computes the manifest and sends it down with the configuration. Rejected: the engine scanning the skill directories of each device at startup — a device may be offline and a directory may change, and "the snapshot at startup" is old news by execution time; also rejected the engine maintaining a skill library itself — which skills to use is the product's answer to "what should this agent know", not a fact of the engine.
+- **The index goes into the system prompt, the body is read on demand**: chosen — the system prompt holds only name + description. Rejected: injecting every body into the system prompt — the bodies of dozens of skills blatantly occupy the context, and the model pays for them even when it does not use them; the Skill tool lets the model read on demand, and only what is used is paid for.
+- **Skill loading and working-file operations each have their own authorisation**: `Skill`'s read-only declaration states trusted, syncing publishes only to the product device's data root, and the product may still set explicit permission rules for `Skill` (SW-03, PM-22). When the model later operates on skill files, ordinary tools decide file or command permissions as usual.
+- **The version path is the fact; no sync record is kept**: chosen — the deterministic path `assets/skills/<name>/<version>/`, synced when it cannot be read, reused when a same-name one exists (SW-04, DV-14). Rejected: keeping a sync record per agent and checking version and identity — records belonging to agents make every new session and every subagent carry another copy of the same content, and copies accumulate linearly with the number of sessions; also rejected the engine reading the source directory to compare content — reading the source across devices on every load is exactly the overhead on-demand loading is meant to save. The cost is that **the same version meaning the same content becomes the product's contractual duty** (SW-01): when the product changes content without changing the version number, all devices keep using the old copy and the engine does not backstop; under `v-default` a content change takes effect only by changing the version number or the skill name.
+- **Version-number judgement is in the tool, not in the device**: chosen — the device only provides the generic directory transport primitive (DV-14). Rejected: the device remembering "the last synced version" or knowing asset types — the device keeps no engine state (DV-06) and does no business reasoning; the version manifest is written into the package by the engine at packing, readable by anyone, not lost on restart, and adds no state to the device.
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| 技能 | 设备上的一个目录：`SKILL.md` 带名字与描述，可附脚本与资料 | 模型按需读入的操作手册（CF-01 清单项） |
-| 技能索引 | 系统提示里"名字 + 描述"的 XML 清单（`<available-skills>`，每技能一个 `<skill>` 元素） | 模型据此决定要不要读正文（SW-02） |
-| Skill 工具 | 核心族的只读工具：同步技能目录并交回正文与落地路径 | 正文进入上下文的唯一入口（SW-03） |
-| 同步副本 | 跨设备同步落在执行设备数据目录里的那份技能目录 | 由数据根定位（SW-05），按版本路径沿用（SW-04） |
-| 版本路径 | `assets/skills/<名字>/<版本>/`：同名同版本副本在执行设备上的唯一位置 | 读不到就同步、已存在就沿用的判断依据（SW-04） |
-| 数据目录 | 执行设备数据根的 `assets/`（DV-20）：存放同步副本 | 与工作区的位置关系不影响加载（SW-05） |
+| skill | A directory on the device: a `SKILL.md` carrying a name and a description, optionally with scripts and material | The manual the model reads on demand (a manifest item of CF-01) |
+| skill index | The XML list of "name + description" in the system prompt (`<available-skills>`, one `<skill>` element per skill) | How the model decides whether to read the body (SW-02) |
+| Skill tool | The read-only tool of the core family: syncs the skill directory and returns the body and the landing path | The only entry by which the body enters the context (SW-03) |
+| synced copy | The copy of the skill directory that lands in the executing device's data directory after cross-device sync | Located by the data root (SW-05), reused by version path (SW-04) |
+| version path | `assets/skills/<name>/<version>/`: the only location of a same-name same-version copy on the executing device | The basis of sync-when-unreadable, reuse-when-exists (SW-04) |
+| data directory | The `assets/` of the executing device's data root (DV-20): holds synced copies | Its position relative to the workspace does not affect loading (SW-05) |
 
-### 行业用语
+### Industry terms
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| front matter | Markdown 文件头部 `---` 包住的元数据块 | `SKILL.md` 声明名字与描述的位置（SW-02） |
-| 打包 | 把一个目录按约定格式变成一个字节流（含相对路径与内容） | 跨设备搬运的形态（DV-14） |
+| front matter | The metadata block wrapped by `---` at the head of a Markdown file | Where the `SKILL.md` declares the name and description (SW-02) |
+| packing | Turning a directory into a byte stream in an agreed format (with relative paths and content) | The form of cross-device transport (DV-14) |

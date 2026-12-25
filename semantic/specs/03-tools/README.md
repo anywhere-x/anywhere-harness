@@ -1,98 +1,100 @@
 ---
-title: 工具与权限：清单、编排工具、权限、钩子与 AI 审查员
+title: Tools and permissions: manifest, orchestration tools, permissions, hooks and the AI reviewer
 artifact: design
 carrier: markdown
 ---
 
-# 工具与权限：清单、编排工具、权限、钩子与 AI 审查员
+# Tools and permissions: manifest, orchestration tools, permissions, hooks and the AI reviewer
 
-本篇是“工具与权限”的权威规范（属编排层），规定代理有哪些工具、谁能用哪个、派发前怎么裁决。[引擎地基规范](../01-foundation/README.md)（下称“地基”）规定了工具调用从裁决到结束怎么记流水（R-03）、工具源怎么准备和执行（TS-01）；本篇规定清单里到底有哪些工具、权限怎么判定和处置、产品钩子与 AI 审查员怎么介入。
+English | [中文](README.zh.md)
 
-约束编号与写法沿用地基：统一写“必须 / 不得”，编号不复用，废除时保留编号并标“已废除”。引用地基的约束直接写编号（如 A-01）。
+This spec is the authoritative specification of "tools and permissions" (part of the orchestration layer): which tools agents have, who may use which, and how a call is adjudicated before dispatch. The [engine foundation spec](../01-foundation/README.md) (below, "the foundation") fixes how a tool call is recorded in the journal from adjudication to the end (R-03) and how a tool source is prepared and executed (TS-01); this spec fixes what tools are actually in the manifest, how permissions are decided and disposed, and how product hooks and the AI reviewer intervene.
 
-## 章节
+Constraint ids and wording follow the foundation: uniformly "MUST / MUST NOT", ids are never reused, and an abolished constraint keeps its id and is marked "Abolished". A reference to a foundation constraint writes the id directly (such as A-01).
 
-| 文件 | 内容 |
+## Chapters
+
+| File | Content |
 |---|---|
-| [`inventory.md`](./inventory.md) | 工具与清单 |
-| [`mcp-pool.md`](./mcp-pool.md) | MCP 有状态配置、连接池匹配与共享资源生命周期 |
-| [`fixed-device-http-mcp.md`](./fixed-device-http-mcp.md) | 固定设备 HTTP MCP 的执行点、授权隔离与审批恢复 |
-| [`tool-results.md`](./tool-results.md) | 产品配置的文本限额、全文留存与按需回查 |
-| [`orchestration.md`](./orchestration.md) | 编排工具 |
-| [`subagent-observation.md`](./subagent-observation.md) | 子代理总览、摘要、工作记录分页与单条展开 |
-| [`skills.md`](./skills.md) | 技能 |
-| [`permissions.md`](./permissions.md) | 权限：判定、处置、规则、子代理、权限预设引用与权限显示名 |
-| [`file-paths.md`](./file-paths.md) | FileTool 的真实路径判定与审批恢复 |
-| [`hooks.md`](./hooks.md) | 钩子：五个同步时机（步边界注入、调用前钩子、审批钩子、压缩前注入、结束关否决）与异步通知的分组 |
-| [`reviewer.md`](./reviewer.md) | AI 审查员 |
+| [`inventory.md`](./inventory.md) | Tools and manifest |
+| [`mcp-pool.md`](./mcp-pool.md) | MCP stateful configuration, connection pool matching and shared resource lifecycle |
+| [`fixed-device-http-mcp.md`](./fixed-device-http-mcp.md) | Execution point, authorisation isolation and approval resumption of fixed-device HTTP MCP |
+| [`tool-results.md`](./tool-results.md) | Text limits configured by the product, keeping the full text and reading back on demand |
+| [`orchestration.md`](./orchestration.md) | Orchestration tools |
+| [`subagent-observation.md`](./subagent-observation.md) | Subagent overview, summary, work record paging and single-item expansion |
+| [`skills.md`](./skills.md) | Skills |
+| [`permissions.md`](./permissions.md) | Permissions: decision, disposition, rules, subagents, permission preset reference and permission display name |
+| [`file-paths.md`](./file-paths.md) | Real path decision and approval resumption of FileTool |
+| [`hooks.md`](./hooks.md) | Hooks: the five synchronous timings (step boundary injection, pre-call hook, approval hook, pre-compaction injection, ending gate veto) and the grouping of asynchronous notifications |
+| [`reviewer.md`](./reviewer.md) | The AI reviewer |
 
-每章自带本章的异常和边界场景、关键取舍和术语表。约束编号全篇唯一，跨章引用直接写编号。
+Each chapter carries its own edge and boundary scenarios, key trade-offs and glossary. Constraint ids are unique across the whole spec; cross-chapter references write the id directly.
 
-## 层级
+## Layer
 
-本篇属**编排层**（仓库 `README.md` 的“规范分层”）。
+This spec belongs to the **orchestration layer** (the "spec layering" of the repository `README.md`).
 
-## 问题与目标
+## Problems and goals
 
-地基把工具源做成了通用扩展点，但只规定了外层格式（TS-04）：清单里到底有哪些工具、每个工具的参数和结果长什么样，没有权威定义。没有本篇会遇到三个问题：
+The foundation made the tool source a generic extension point but fixed only the outer format (TS-04): which tools are actually in the manifest, and what each tool's arguments and result look like, have no authoritative definition. Without this spec three problems arise:
 
-- 派遣、续发、停止子代理、收件箱等待、发消息这些引擎自己提供的工具，散落在各章的叙述里，接口没有一处完整的定义；实现时每个字段都要回头翻五章规范拼出来。
-- 权限只在地基 A-01 里提了一句“派发前裁决”，操作本身危不危险、人在不在、人愿意放多少手，这几件事怎么组合成一个结论，没有定义。
-- 子代理“不得有派遣工具”（SA-11）靠什么机制保证，没有落地。
+- The tools the engine itself provides — dispatch, follow-up, stopping a subagent, the inbox wait, sending messages — are scattered through the narrative of several chapters, with no one complete definition of the interface; at implementation time every field has to be pieced together by going back through five chapters of spec.
+- Permissions get only one sentence in foundation A-01, "adjudicate before dispatch"; how dangerous the operation itself is, whether a person is present, and how much the person is willing to let go — how these combine into one conclusion is not defined.
+- By what mechanism a subagent "MUST NOT have dispatch tools" (SA-11) is guaranteed has not been grounded.
 
-目标：
+Goals:
 
-1. **每个编排工具一处定义**：参数、结果、错误、流水行为、权限，全部在一章里写全；地基各章只保留机制约束，不再复述接口。
-2. **权限可执行**：判定的来源与取最严、处置的开关、子代理的收紧都有明确定义，两个实现读同一份配置得出同一个结论。
-3. **清单按代理角色裁剪**：主代理和子代理各自看到正确的工具集合，裁剪发生在清单构建时，不靠运行时拦截兜底。
+1. **One definition per orchestration tool**: arguments, result, errors, journal behaviour and permissions, all written completely in one chapter; the foundation's chapters keep only the mechanism constraints and no longer restate the interface.
+2. **Executable permissions**: the sources of the decision and taking the strictest, the switches of the disposition and the tightening for subagents are all clearly defined, and two implementations reach the same conclusion from the same configuration.
+3. **The manifest is trimmed by agent role**: the main agent and subagents each see the correct tool set; the trimming happens at manifest construction and does not rely on runtime interception as a backstop.
 
-## 范围与非目标
+## Scope and non-goals
 
-覆盖：工具与工具清单的构成、编排工具源和七个编排工具的对外接口、权限的判定与处置、同步钩子的调用契约、AI 审查员。
+Covers: the composition of tools and the tool manifest, the external interface of the orchestration tool source and the seven orchestration tools, the decision and disposition of permissions, the calling contract of synchronous hooks, and the AI reviewer.
 
-不覆盖：
+Not covered:
 
-- 工具调用的流水行为、裁决到结束的记录（地基 R-03、T-11）。
-- 工具源的准备、执行、工具状态（地基 TS-01..11）。
-- 审批与等待的挂起、恢复机制（地基 A-02..06）。
-- 工具在设备上怎么运行、后台进程怎么登记（[执行设备环境规范](../04-device/README.md)，同属编排层）。
-- 产品怎么把配置送进来（接口层的服务接口一篇；配置的格式校验在地基 CF-01..11）。
+- The journal behaviour of a tool call, the recording from adjudication to the end (foundation R-03, T-11).
+- The preparation, execution and tool state of a tool source (foundation TS-01..11).
+- The suspension and resumption mechanism of approval and wait (foundation A-02..06).
+- How tools run on the device and how background processes are registered ([execution device environment spec](../04-device/README.md), also part of the orchestration layer).
+- How the product sends the configuration in (the service interface chapter of the interface layer; the format validation of the configuration is in foundation CF-01..11).
 
-## 分层归属
+## Layer assignment
 
-按仓库 `README.md` 的规范分层（问题登记 Q-0001）：审批的挂起与恢复机制属编排层（地基“审批与等待”），审批策略与权限规则在本篇；配置的格式校验属事实层（地基“配置”），权限规则、子代理定义列表这些配置项的含义在本篇。
+Per the spec layering of the repository `README.md` (issue registration Q-0001): the suspension and resumption mechanism of approval belongs to the orchestration layer (foundation "approval and wait"), and the approval policy and permission rules are in this spec; the format validation of the configuration belongs to the facts layer (foundation "configuration"), and the meaning of configuration items such as permission rules and the subagent definition list is in this spec.
 
-## 复用与实现约束
+## Reuse and implementation constraints
 
-1. 编排工具源是一个工具源模块，实现地基 TS-01 的两个方法；不新增流水类型，不新增表。
-2. 权限判定、处置、同步钩子与 AI 审查员的调用发生在 Runtime 的各处插口里（地基 R-03），不进内核：`pre_tool` 与 `approval` 在工具插口（判定与处置之前 / 之内的对应位置），`step_boundary` 在读入点之前（地基 R-10 的注入链最前一段），`pre_compact` 在压缩（Runtime 决定压缩之后、摘要调用之前），`stop` 在结束关（地基 K-13）。
-3. 各编排工具的跨代理动作一律经跨代理投递模块（运行设施规范），不直接写别的代理。
+1. The orchestration tool source is one tool source module implementing the two methods of foundation TS-01; it adds no journal type and no table.
+2. The permission decision, disposition, synchronous hooks and the AI reviewer call happen in the various sockets of the Runtime (foundation R-03) and do not enter the kernel: `pre_tool` and `approval` are in the tool socket (the corresponding positions before / within the decision and disposition), `step_boundary` is before the intake point (the first segment of the injection chain of foundation R-10), `pre_compact` is at compaction (after the Runtime decides to compact and before the summary call), and `stop` is at the ending gate (foundation K-13).
+3. The cross-agent actions of each orchestration tool all go through the cross-agent delivery module (facilities spec) and do not write another agent directly.
 
-## 验收标准
+## Acceptance criteria
 
-1. 每条约束编号都能对应到一个测试、门禁或人工核对项（见不变量清单 [`contracts/invariants.json`](./contracts/invariants.json)）；编号与清单一一对应，由 `.agents/skills/develop-harness/scripts/check.mjs` 检查。
-2. 清单测试：同一份配置下，主代理和子代理各自得到的工具集合与本章定义一致。
-3. 权限测试：同一份权限与同一批调用，规则任意排列结论一致；子代理的判定用合并后的权限、处置用主代理的开关。
-4. 编排工具测试：每个编排工具按本章的参数 / 结果 / 错误表驱动测试，非法参数在派发之前拒绝。
+1. Every constraint id corresponds to a test, gate or manual check item (see the invariant list [`contracts/invariants.json`](./contracts/invariants.json)); ids and list correspond one to one, checked by `.agents/skills/develop-harness/scripts/check.mjs`.
+2. Manifest test: under the same configuration, the tool sets the main agent and subagents each obtain are consistent with this chapter's definition.
+3. Permission test: for the same permissions and the same batch of calls, the conclusion is identical however the rules are arranged; a subagent's decision uses the merged permissions and its disposition uses the main agent's switches.
+4. Orchestration tool test: each orchestration tool is driven by this chapter's argument / result / error tables, and an illegal argument is rejected before dispatch.
 
-## 候选交付结果
+## Candidate deliverables
 
-| 结果 | 依赖 |
+| Result | Depends on |
 |---|---|
-| 编排工具源（清单构建、七个工具的执行） | 地基工具源接口、跨代理投递、阻塞模块 |
-| 权限判定与处置（来源、取最严、开关、子代理合并、预设） | 地基配置、设备能力报告 |
-| 同步钩子客户端（调用前、审批、步边界注入、压缩前注入、结束关否决；幂等） | 地基 Runtime |
-| AI 审查员（单次模型调用、复用审批） | 地基阻塞模块、模型适配器 |
+| Orchestration tool source (manifest construction, execution of the seven tools) | Foundation tool source interface, cross-agent delivery, blocking module |
+| Permission decision and disposition (sources, strictest, switches, subagent merging, presets) | Foundation configuration, device capability report |
+| Synchronous hook client (pre-call, approval, step boundary injection, pre-compaction injection, ending gate veto; idempotent) | Foundation Runtime |
+| AI reviewer (single model call, reusing approval) | Foundation blocking module, model adapter |
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| 编排工具 | 引擎自己提供、不来自外部工具源的工具，共七个 | 派遣、续发、停止子代理、查看子代理列表、查看子代理进展、收件箱等待、发消息给主代理 |
-| 编排工具源 | 提供全部编排工具的工具源，实现地基 TS-01 接口 | 让编排工具走与外部工具相同的清单和裁决路径 |
-| 工具清单 | 一次执行里模型可用的全部工具，由各工具源清单合并而成 | 内核只拿合并后的清单（地基 K-04） |
-| 权限 | 配置 `permission`：判定用的路径与规则，处置用的在不在与态度 | 派发前裁决的依据 |
-| 钩子 | 配置 `hooks` 里按时机分组的产品端点 | 产品介入推进或接收通知 |
-| AI 审查员 | 态度为 `ai_review` 时替人处置拿不准与点名要问调用的模型调用 | 人不想盯、又不愿全放开时 |
+| orchestration tools | Tools the engine itself provides that come from no external tool source, seven in all | Dispatch, follow-up, stop subagent, view subagent list, view subagent progress, inbox wait, send message to the main agent |
+| orchestration tool source | The tool source providing all orchestration tools, implementing the foundation TS-01 interface | Lets orchestration tools take the same manifest and adjudication path as external tools |
+| tool manifest | All the tools the model can use in one run, merged from each tool source's manifest | The kernel takes only the merged manifest (foundation K-04) |
+| permission | The configuration `permission`: the paths and rules for the decision, the presence and attitude for the disposition | The basis of adjudication before dispatch |
+| hook | The product endpoint grouped by timing in the configuration `hooks` | The product intervening in advancing or receiving notifications |
+| AI reviewer | The model call that disposes unsure and ask-by-name calls on a person's behalf when the attitude is `ai_review` | When the person does not want to keep watching but is not willing to let everything go |

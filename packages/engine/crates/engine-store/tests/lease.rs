@@ -82,7 +82,7 @@ fn guarded_write(
     Ok(())
 }
 
-// @scenario wake-decision@2a4965780c91cf3f
+// @scenario wake-decision@43beb1696f54a838
 // @proves L-01 L-07 L-08
 #[test]
 fn simultaneous_acquisition_has_one_winner_for_the_target() {
@@ -151,8 +151,8 @@ fn lease_status_reports_native_read_contention_as_retryable() {
 }
 
 // @proves L-02 L-08 N-04
-// @scenario lease-renew-stop@d7ce3d7347b714ed
-// @scenario lease-recovery-clock@253273641f5a5187
+// @scenario lease-renew-stop@ed71eadf041b1dab
+// @scenario lease-recovery-clock@f0488277854984c9
 #[test]
 fn renewal_restarts_the_database_deadline_for_a_current_credential() {
     let directory = tempfile::tempdir().unwrap();
@@ -182,11 +182,11 @@ fn renewal_restarts_the_database_deadline_for_a_current_credential() {
 }
 
 // @proves L-01 L-03 L-04 L-07 L-09
-// @scenario lease-renew-stop@d7ce3d7347b714ed
-// @scenario execution-outcome-edges@07a51664c29b33f8
-// @scenario takeover-resume@9150ba0ea99af196
-// @scenario lease-recovery-clock@253273641f5a5187
-// @scenario startup-history-bounded@d0c0dcb94e54ffcb
+// @scenario lease-renew-stop@ed71eadf041b1dab
+// @scenario execution-outcome-edges@e2b51916ca5de7d8
+// @scenario takeover-resume@3ac75c8e808a12c5
+// @scenario lease-recovery-clock@f0488277854984c9
+// @scenario startup-history-bounded@d2cdd0e8e56181ad
 #[test]
 fn expiration_and_takeover_fence_writes_and_preserve_the_new_lease() {
     let directory = tempfile::tempdir().unwrap();

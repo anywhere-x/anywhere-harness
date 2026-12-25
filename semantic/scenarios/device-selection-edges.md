@@ -1,33 +1,35 @@
 ---
 id: device-selection-edges
-title: 设备选择的边界：无可用空间、后台进程设备与重启读回
+title: Device-selection boundaries: no usable workspace, a background process's device, and read-back after restart
 proves: [DV-01, DV-08, BP-01]
 edge: [执行设备环境：代理还没有当前空间（生效配置的 `workspaces` 段没给激活空间），文件或命令类工具被调用, 执行设备环境：当前空间已经不在生效配置的空间清单里（配置换过）, 执行设备环境：读输出 / 停止后台进程没声明设备, 执行设备环境：引擎重启]
 ---
 
-# 设备选择的边界：无可用空间、后台进程设备与重启读回
+# Device-selection boundaries: no usable workspace, a background process's device, and read-back after restart
 
-## 前提
+English | [中文](device-selection-edges.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。会话 `s-dv` 的请求配置里声明设备
-`dev-a`，工作目录就在它上面——设备的连接信息与起点都只在这份请求配置里，
-部署配置里没有设备清单（CF-13、DV-01）。
+## Given
 
-## 经过
+Reproduce with one real engine process plus a scripted model service. The request configuration of session `s-dv` declares device
+`dev-a`, and the working directory is on it — the device's connection information and starting point exist only in this request configuration,
+and the deployment configuration has no device list (CF-13, DV-01).
 
-1. 移除激活字段后，调用文件或命令类工具。重建视图后再次调用。
-2. 提交一份激活空间编号不在新空间清单中的配置。
-3. 读取输出或停止后台进程时，检查登记行缺少设备编号、与原启动声明不一致的情况。
-4. 重启引擎，检查当前工作空间和工作目录，再执行使用相对路径的命令。
+## When
 
-## 应该看到
+1. After removing the active field, call a file or command tool. Call again after rebuilding the views.
+2. Submit a configuration whose active workspace id is not in the new workspace list.
+3. When reading output or stopping a background process, check the cases where the registration row lacks a device id, or disagrees with the original start declaration.
+4. Restart the engine, check the current workspace and working directory, then execute a command using a relative path.
 
-- 缺少激活字段时，文件和命令在派发前拒绝，重建前后结果一致。
-- 激活编号不在清单内时，配置被拒绝，收件箱和流水保持原样。
-- 缺少设备编号的登记不能用于读日志或停止进程，原进程仍在运行。
-- 重启后，已提交的活跃空间、工作目录及相对路径解析继续生效。
+## Then
 
-## 术语表
+- When the active field is missing, files and commands are refused before dispatch, and the result is the same before and after rebuilding.
+- When the active id is not in the list, the configuration is refused, and the inbox and the journal stay as they were.
+- A registration lacking a device id cannot be used to read the log or stop the process, and the original process is still running.
+- After the restart, the committed active workspace, working directory and relative-path resolution continue in effect.
 
-- **设备状态**：一个代理的当前设备，加上它在每台设备上的工作目录；引擎重启后
-  从这里读回。
+## Glossary
+
+- **Device state**: an agent's current device plus its working directory on each device; after an engine restart it is
+  read back from here.

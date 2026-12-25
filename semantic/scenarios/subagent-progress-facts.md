@@ -1,26 +1,28 @@
 ---
 id: subagent-progress-facts
-title: 子代理最近工作与待办来自事实，并经过脱敏和预算裁剪
+title: A subagent's latest work and to-dos come from facts and go through redaction and budget trimming
 proves: [BL-18, BL-20, SA-06]
 ---
 
-## 前提
+English | [中文](subagent-progress-facts.zh.md)
 
-子代理已有多个模型轮次、工具调用和 Todo 记录；其中说明可能包含凭证格式和超长文本。
+## Given
 
-## 经过
+The subagent already has several model turns, tool calls and Todo records; the descriptions among them may contain credential-shaped text and very long text.
 
-1. 子代理完成多轮检查与工具调用，更新 Todo。
-2. 主代理调用查看进展与列表工具。
-3. 子代理数量超过单次列表预算时，按返回的位置继续读取。
+## When
 
-## 应该看到
+1. The subagent completes several rounds of checking and tool calls, and updates the Todo.
+2. The main agent calls the tools for viewing progress and listing.
+3. When the number of subagents exceeds the single list budget, keep reading from the returned position.
 
-- 最近工作按执行与步分组，保留最新三轮的实际说明和工具名/声明结局，不用生命周期记账类型充数。
-- Todo 来自最新已提交状态，完整状态计数不因条目裁剪而变化。
-- 不返回命令、路径、任意参数、思考或工具结果正文；标题、说明和 Todo 先脱敏再截断，并显式声明省略。
-- 查询窗口与单次列表有界；分页可取到全部子代理身份；查询不改目标流水或状态。
+## Then
 
-## 术语表
+- The latest work is grouped by run and step, keeping the actual descriptions and tool names / declared outcomes of the latest three rounds, and is not padded with lifecycle-bookkeeping kinds.
+- The Todo comes from the latest committed state, and the complete state count does not change because entries are trimmed.
+- No command, path, arbitrary argument, thinking or tool-result body is returned; titles, descriptions and the Todo are redacted first and then truncated, and the omission is declared explicitly.
+- The query window and the single list are bounded; paging can reach every subagent identity; the query changes neither the target's journal nor its state.
 
-- **最近工作轮次**：同一执行、同一步内已提交的说明和工具活动。
+## Glossary
+
+- **Latest work round**: the committed descriptions and tool activity within the same run and the same step.

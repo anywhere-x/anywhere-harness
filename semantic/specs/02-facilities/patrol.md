@@ -1,41 +1,45 @@
-# 巡检
+# Patrol
 
-本章属于[运行设施规范](./README.md)。约束写法与编号规则见规范总览。
+English | [中文](patrol.zh.md)
 
-## 巡检
+This chapter belongs to the [runtime facilities spec](./README.md). For how constraints are written and numbered, see the spec overview.
 
-巡检是兜底：正常情况下，提交之后的判断（W-02）已经把该推进的代理推起来了；巡检只捡漏。
+## Patrol
 
-- **P-01** 每个部署实例的主进程启动时必须立即触发一次后台巡检；随后按每 5 秒一轮运行，周期相位随机错开。执行进程不得另启全局巡检；主进程扫描到代理后只派发编号提示，由执行进程重读并经 L-01/S-07 领取和推进，派发返回不代表已经执行。可信单进程嵌入仍可使用原本地推进回调。不同部署实例各有巡检，不选举全局主节点。巡检没有特权，阻塞与投递仍调用相同的 `resolve`（D-04）和投递（O-05）入口，并发安全全部来自数据库入口。
-- **P-02** 每轮扫三类对象，每类按最早到期优先、至多取 100 个。查询先在存储内限制候选，不能先读出全部历史再在调用方截断。阻塞候选只从权威折叠在同事务维护的 `view_agent.blocks` 读取；非空阻塞代理有局部索引，只展开当前未决阻塞，不周期重扫已结束流水。公开历史配对读取口保留原有历史语义，不承担生产巡检。当前候选集合的筛选工作随尚未完成的工作量增长，不随已完成流水数量增长。归档维护每轮按期限与会话、代理排序最多读取 100 个到期块候选，游标按实际读取项推进；同会话仍整体复核并在一个事务内清理，其代理数不截断。候选由存储按持久事实筛选：有效租约不入选，空闲代理只认明确可唤醒的收件箱消息；过期租约按到期时间优先。各类扫描独立保留本节点的稳定排序位置，按批继续，到尾回绕；失败对象不占住下一批，重启从头扫描，不新增巡检进度表。代理以会话与代理的二元身份扫描，不截断某个会话里的代理数量。存储同时给出排序键，巡检只续用该键，不自己补到期时间：
+Patrol is the fallback: normally, the decision after a commit (W-02) has already started the agents that need advancing; patrol only picks up what was missed.
 
-  | 扫什么 | 依据 | 动作 |
+- **P-01** The main process of each deployment instance MUST trigger one background patrol at once on startup; afterwards it runs one round every 5 seconds, with the phase of the period staggered at random. An execution process MUST NOT start another global patrol; after the main process scans to an agent it only dispatches an id hint, and the execution process rereads and claims and advances through L-01/S-07; a dispatch returning does not mean it has been executed. A trusted single-process embedding may still use the original local advancing callback. Each deployment instance has its own patrol, and no global master node is elected. Patrol has no privileges: blocking and delivery still call the same `resolve` (D-04) and delivery (O-05) entries, and concurrency safety comes entirely from the database entries.
+- **P-02** Each round scans three kinds of objects, at most 100 of each, earliest-expiry-first. The query first limits the candidates inside the storage; it cannot read out all the history first and then truncate in the caller. Blocking candidates are read only from the `view_agent.blocks` whose authoritative fold is maintained in the same transaction; agents with non-empty blocks have a local index, only current pending blocks are expanded, and ended journals are not periodically rescanned. The public history paired read keeps its original history semantics and bears no production patrol. The filtering work of the current candidate set grows with the amount of unfinished work, not with the amount of completed journal. Archive maintenance reads at most 100 due-block candidates per round by deadline and by session and agent order, and the cursor advances by the items actually read; a same session is still reviewed as a whole and cleaned up in one transaction, and its number of agents is not truncated. Candidates are filtered by the storage on persistent facts: a valid lease is not selected, and an idle agent counts only an explicitly wakeable inbox message; expired leases go by expiry time first. Each kind of scan independently keeps this node's stable sort position, continues by batch and wraps around at the end; a failed object does not hold up the next batch, a restart scans from the beginning, and no patrol progress table is added. Agents are scanned by the two-part identity of session and agent, and the number of agents within some session is not truncated. The storage gives the sort key at the same time; patrol only continues with that key and fills in no expiry time itself:
+
+  | What is scanned | Basis | Action |
   |---|---|---|
-  | 需要推进、或空闲且收件箱有可唤醒消息，没有有效租约的代理 | `view_agent` 的“需要推进”列、收件箱表 + 租约表 | 主进程派发编号提示，执行进程回库抢租约并推进；可信单进程嵌入可直接调用同一推进入口 |
-  | 截止时间已过的未决阻塞 | 权威折叠的 `view_agent.blocks`，仅展开非空当前阻塞 | 以 timed_out 调 `resolve` |
-  | 到了重试时间、没被认领的跨代理投递 | 跨代理投递表的“下次尝试时间” | 投递 |
+  | Agents that need advancing, or are idle and have a wakeable message in the inbox, and have no valid lease | The "needs advancing" column of `view_agent`, inbox table + lease table | The main process dispatches an id hint, the execution process goes back to the database to contend for the lease and advance; a trusted single-process embedding may call the same advancing entry directly |
+  | Pending blocks whose deadline has passed | `view_agent.blocks` of the authoritative fold, expanding only non-empty current blocks | Call `resolve` with timed_out |
+  | Cross-agent deliveries whose retry time has come and that are unclaimed | The "next attempt time" of the cross-agent delivery table | Deliver |
 
-- **P-03** “需要推进”由折叠函数维护（W-07），取值为真当且仅当：有执行未结束且没有挂起；或挂起且这一步的阻塞全部解除。空闲代理有没有可唤醒的消息不在这一列里，直接查收件箱表（D-07）。
-- **P-04** 一轮里某个对象处理失败，记诊断后跳过，不影响同一轮的其他对象。
-- **P-05** 巡检不得直接写流水或视图；推进相关动作经由提交口，跨代理投递经由 O-05。对外通知不经巡检（H-05）。
+- **P-03** "Needs advancing" is maintained by the fold function (W-07), and is true if and only if: a run is unfinished and nothing is suspended; or it is suspended and all the blocks of this step are resolved. Whether an idle agent has a wakeable message is not in this column; query the inbox table directly (D-07).
+- **P-04** When some object fails to be handled within a round, record a diagnostic and skip it, without affecting the other objects of the same round.
+- **P-05** Patrol MUST NOT write the journal or the views directly; advancing-related actions go through the commit port, and cross-agent delivery goes through O-05. Out-of-band notification does not go through patrol (H-05).
 
-崩溃到被接手的最长时间 ≈ 租约有效期（30 秒）+ 一轮巡检间隔（5 秒）。
+The longest time from a crash to being taken over ≈ lease validity period (30 seconds) + one patrol interval (5 seconds).
 
 ## 异常和边界场景
+
+本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。
 
 | 场景 | 结果 | 约束 |
 |---|---|---|
 | 两个节点同时巡检到同一个代理 | 只有一个抢到租约，另一个退出 | L-01、P-01 |
 
-## 关键取舍
+## Key trade-offs
 
-- **巡检没有特权**：每个部署实例由自己的主进程运行一份全局巡检，执行进程经编号提示走原推进入口，并发安全由数据库租约、`resolve`、来源键保证。否掉在全部部署中选举一个主节点专门巡检，以及给巡检开直接写流水、视图的通道；前者增加选举和故障转移，后者绕过提交口。单服务内集中扫描只减少重复工作，不增加执行许可或全局领导权。
+- **Patrol has no privileges**: each deployment instance runs one global patrol by its own main process, an execution process goes through the original advancing entry by id hint, and concurrency safety is guaranteed by the database lease, `resolve` and the source key. Rejected: electing one master node across all deployments to patrol exclusively, and opening a channel for patrol to write the journal and views directly; the former adds election and failover, the latter bypasses the commit port. Centralised scanning within one service only reduces duplicated work, and adds no execution permission or global leadership.
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| 巡检 | 每个部署实例的主进程定时扫描需要推进、已超时、待投递的对象 | 兜底丢失的唤醒和崩溃 |
-| 需要推进 | `view_agent` 中表示代理该有人推进的列 | 巡检的扫描依据 |
+| patrol | The main process of each deployment instance periodically scanning the objects that need advancing, have timed out or await delivery | The fallback for lost wakes and crashes |
+| needs advancing | The column in `view_agent` indicating that someone should advance the agent | The scan basis of patrol |

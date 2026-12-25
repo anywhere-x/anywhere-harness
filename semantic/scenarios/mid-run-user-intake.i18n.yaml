@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/mid-run-user-intake.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mid-run-user-intake.md
+/a-user-message-intaken-mid-run-carries-an-explicit-intake-moment-declaration:
+  en: 7e398d8e88094353
+  zh: 9662d25524a935d9
+/a-user-message-intaken-mid-run-carries-an-explicit-intake-moment-declaration/given:
+  en: 08c835f04fd67598
+  zh: 0a54e69b577a46c7
+/a-user-message-intaken-mid-run-carries-an-explicit-intake-moment-declaration/when:
+  en: 2393143e1f6234d9
+  zh: 268a65c0acc75157
+/a-user-message-intaken-mid-run-carries-an-explicit-intake-moment-declaration/then:
+  en: c2626c8f8cebb7c1
+  zh: 16bbf28a2ca06a70
+/a-user-message-intaken-mid-run-carries-an-explicit-intake-moment-declaration/glossary:
+  en: 7b731f835d74a114
+  zh: 0faf12e8c97b6d86

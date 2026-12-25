@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/config-invalid.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/config-invalid.md
+/a-configuration-that-cannot-be-loaded-errors-explicitly---field-position-variable-name-implementation-to-do-plaintext-key:
+  en: bb2552cdad7debd2
+  zh: 7cfe635fd0ff1c3c
+/a-configuration-that-cannot-be-loaded-errors-explicitly---field-position-variable-name-implementation-to-do-plaintext-key/given:
+  en: 11a044cbadf9e678
+  zh: 5eb7674ad5ae84ae
+/a-configuration-that-cannot-be-loaded-errors-explicitly---field-position-variable-name-implementation-to-do-plaintext-key/when:
+  en: fc825d8a92fc2b0a
+  zh: 87e63d04521eeb3c
+/a-configuration-that-cannot-be-loaded-errors-explicitly---field-position-variable-name-implementation-to-do-plaintext-key/then:
+  en: 4131f16ad9a3e608
+  zh: 1f433ea0fbc0209a
+/a-configuration-that-cannot-be-loaded-errors-explicitly---field-position-variable-name-implementation-to-do-plaintext-key/glossary:
+  en: 65f7fd85c6902399
+  zh: bbb58aaceb4565a8

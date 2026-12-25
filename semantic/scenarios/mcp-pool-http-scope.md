@@ -1,22 +1,24 @@
 ---
 id: mcp-pool-http-scope
-title: HTTP 全局复用与有状态会话隔离
+title: Global HTTP reuse and stateful session isolation
 proves: [TL-22, TL-24]
 edge: [工具与权限：HTTP 无状态跨会话与有状态会话隔离]
 ---
 
-## 前提
+English | [中文](mcp-pool-http-scope.zh.md)
 
-两个引擎会话声明相同生效连接参数的 HTTP MCP，第一个会话有主代理、子代理与多次执行。服务端可观察每条协议连接的初始化与请求。
+## Given
 
-## 经过
+Two engine sessions declare HTTP MCP with the same effective connection parameters; the first session has a main agent, subagents and several runs. The server can observe the initialisation and requests of each protocol connection.
 
-1. 两个会话先用缺省无状态声明分别调用，相同会话的主代理、子代理与后续 run 也调用。
-2. 改用 stateful true，重复同样的调用。
-3. 在两种声明间切换，并让一个工具源及一个 run 先结束，再由其他使用方调用。
+## When
 
-## 应该看到
+1. The two sessions first call separately with the default stateless declaration; the main agent, subagents and later runs of the same session also call.
+2. Switch to stateful true and repeat the same calls.
+3. Switch between the two declarations, and let one tool source and one run end first, then have the other users call.
 
-- 无状态同参数在引擎进程全局共用一条存活连接，不受会话、代理或 run 影响。
-- 有状态同 session 的主代理、子代理与后续 run 共用一条存活连接；两个 session 使用不同连接。
-- 有状态与无状态不混用连接；结束一个使用方不关闭其他使用方共用的连接。
+## Then
+
+- Stateless with the same parameters shares one live connection globally across the engine process, unaffected by session, agent or run.
+- Stateful with the same session shares one live connection among the main agent, subagents and later runs; the two sessions use different connections.
+- Stateful and stateless do not share connections; ending one user does not close the connection other users share.

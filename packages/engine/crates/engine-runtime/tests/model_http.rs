@@ -165,7 +165,7 @@ fn chunk(socket: &mut TcpStream, data: &[u8]) -> io::Result<()> {
     socket.write_all(b"\r\n")
 }
 
-// @scenario responses-continuation@5258b3b4779c4cee
+// @scenario responses-continuation@62e077b875bac4d2
 // @proves PV-02 PV-03 PV-06 PV-10
 #[tokio::test]
 async fn cross_chunk_sse_builds_a_complete_message_and_preserves_tool_schema() {
@@ -286,7 +286,7 @@ async fn cross_chunk_sse_builds_a_complete_message_and_preserves_tool_schema() {
 }
 
 // @proves PV-03
-// @scenario provider-stream-malformed@6837dc680f74990d
+// @scenario provider-stream-malformed@b8923cef7f195a69
 #[tokio::test]
 async fn unrepresentable_numbers_reject_the_whole_tool_argument_object() {
     let endpoint = Endpoint::sse(terminal(json!({
@@ -325,7 +325,7 @@ async fn unrepresentable_numbers_reject_the_whole_tool_argument_object() {
 }
 
 // @proves PV-03 PV-05
-// @scenario provider-stream-malformed@6837dc680f74990d
+// @scenario provider-stream-malformed@b8923cef7f195a69
 #[tokio::test]
 async fn a_clean_eof_completes_explicitly_closed_responses_output_items() {
     let reasoning = frame("response.reasoning_summary_text.delta", json!({
@@ -421,7 +421,7 @@ async fn a_clean_eof_completes_explicitly_closed_responses_output_items() {
 }
 
 // @proves PV-03 PV-05
-// @scenario provider-stream-malformed@6837dc680f74990d
+// @scenario provider-stream-malformed@b8923cef7f195a69
 #[tokio::test]
 async fn a_length_terminal_is_authoritative_but_eof_cannot_complete_partial_output() {
     let delta = frame("response.output_text.delta", json!({"delta":"partial"}));
@@ -464,7 +464,7 @@ async fn a_length_terminal_is_authoritative_but_eof_cannot_complete_partial_outp
     finished.request();
 }
 
-// @scenario model-fixed-headers@ab97ac4d20789dff
+// @scenario model-fixed-headers@0e7ade8d4f5306bb
 // @proves CF-24 CF-25 PV-06 PV-07
 #[tokio::test]
 async fn invalid_config_is_rejected_before_dialing_and_redirects_stay_at_the_original_target() {
@@ -594,7 +594,7 @@ async fn invalid_config_is_rejected_before_dialing_and_redirects_stay_at_the_ori
     );
 }
 
-// @scenario model-response-forwarding@a95bc17c688bb698
+// @scenario model-response-forwarding@28a32f56d7cb23ae
 // @proves PV-05 PV-07
 #[tokio::test]
 async fn failure_returns_only_declared_single_headers_and_classifies_without_error_body_text() {
@@ -857,7 +857,7 @@ async fn mock_turn(
     )
 }
 
-// @scenario model-fixed-headers@ab97ac4d20789dff
+// @scenario model-fixed-headers@0e7ade8d4f5306bb
 // @proves CF-25 PV-02 PV-03 PV-06 PV-07
 #[tokio::test]
 async fn repository_node_mock_selects_the_fixed_header_scenario_and_requires_each_turn_marker() {
@@ -926,7 +926,7 @@ async fn repository_node_mock_selects_the_fixed_header_scenario_and_requires_eac
     assert!(headers.is_empty());
 }
 
-// @scenario write-custom-patch@ef3452a72ad61852
+// @scenario write-custom-patch@b3695c1100df2e0d
 #[tokio::test]
 async fn patch_custom_name_is_stable_in_stream_and_replayed_history() {
     let input = "*** Begin Patch\n*** Delete File: fixture\n*** End Patch";

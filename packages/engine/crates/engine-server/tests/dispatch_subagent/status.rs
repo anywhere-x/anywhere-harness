@@ -28,11 +28,11 @@ async fn inspect(model: &mut Responses, parent: Turn, id: &str, args: Value) -> 
     (parent, value)
 }
 
-// @scenario subagent-progress-facts@3c06402eccbd0141
-// @scenario subagent-observation-optional-arguments@e8e0106027228e9e
-// @scenario subagent-status-fixed-run@836f9600198da2f1
-// @scenario stop-status-views@9f061fec96fc4d46
-// @scenario timeline-tool-card-hydration@76a3e6a0c7261343
+// @scenario subagent-progress-facts@d35933cec90b2b26
+// @scenario subagent-observation-optional-arguments@2f7f8516ef98477b
+// @scenario subagent-status-fixed-run@31a479217263ad57
+// @scenario stop-status-views@79f190028629a6e0
+// @scenario timeline-tool-card-hydration@556753609e9bea18
 // @proves BL-20 BL-24 BL-25 BL-26
 #[tokio::test]
 async fn status_reads_authoritative_work_and_old_records_over_model_http() {
@@ -293,12 +293,12 @@ async fn status_rejects_foreign_sessions_and_products_before_approval() {
     engine.stop().await;
 }
 
-// @scenario subagent-progress-facts@3c06402eccbd0141
-// @scenario subagent-status-source-budget@cf1885638ec0e430
-// @scenario tool-result-batch-budget@23e71daf5fd9450d
+// @scenario subagent-progress-facts@d35933cec90b2b26
+// @scenario subagent-status-source-budget@5248b10e3ee7fcc3
+// @scenario tool-result-batch-budget@5455124552e5b905
 // @proves TL-19 TL-20 BL-26
-// @scenario subagent-observation-boundaries@9c038a97c6673171
-// @scenario subagent-observation-history@fbf3630186187393
+// @scenario subagent-observation-boundaries@5ec92d735777397e
+// @scenario subagent-observation-history@94df37e52ffd51f5
 #[tokio::test]
 async fn status_budget_preserves_failed_outcome_and_the_original_cursor() {
     let engine = Engine::start().await;

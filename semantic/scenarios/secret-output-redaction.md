@@ -1,34 +1,36 @@
 ---
 id: secret-output-redaction
-title: 声明加密的值经工具返回时统一脱敏
+title: Values declared encrypted are uniformly redacted when returned through tools
 proves: [CF-29, CF-28, CF-07]
 edge: [地基：命令把声明加密的环境变量原样打印（`echo $TOKEN`）, 地基：加密值横跨实时输出或日志流的两个分段, 地基：一个加密值是另一个的前缀, 地基：配置只声明字面值（未封存）或没有加密值, 地基：后台进程打印加密值后结束]
 ---
 
-# 声明加密的值经工具返回时统一脱敏
+# Values declared encrypted are uniformly redacted when returned through tools
 
-## 前提
+English | [中文](secret-output-redaction.zh.md)
 
-产品为某台设备声明了脚本环境 `exec.env`，其中一个变量用 `$enc` 声明为加密值，引擎部署带主密钥环，入界后封存为 `$secret`。同一份配置里另有普通字面值变量。会话权限允许命令执行。
+## Given
 
-## 经过
+The product declares a script environment `exec.env` for a device, in which one variable is declared encrypted with `$enc`; the engine is deployed with a master key ring, and the value is sealed as `$secret` after the boundary. The same configuration also has an ordinary literal-value variable. Session permissions allow command execution.
 
-1. 智能体在该设备启动命令，命令把加密变量原样打印（`echo`），同时打印字面值变量。
-2. 命令在运行中逐段产出实时输出，加密值恰好横跨两个输出分段。
-3. 另一条命令转入后台，打印加密值后退出，引擎判出结局并投递通知；产品经进程日志入口流式读取该日志。
-4. 分别构造：一个加密值是另一个的前缀；配置只含字面值、不含任何加密值。
+## When
 
-## 应该看到
+1. The agent starts a command on that device; the command prints the encrypted variable verbatim (`echo`) and prints the literal-value variable at the same time.
+2. The command produces live output segment by segment while running, and the encrypted value happens to straddle two output segments.
+3. Another command moves to the background, prints the encrypted value and exits; the engine determines the outcome and delivers a notice; the product reads that log in streaming through the process-log entry.
+4. Constructed separately: one encrypted value is a prefix of another; the configuration contains only literal values and no encrypted value at all.
 
-- 命令的设备进程拿到加密变量的真实值；但工具结果正文、实时输出、流水、模型上下文与公开读面里，该值一律是 `[redacted]`，字面值变量原样保留。
-- 实时输出与日志流绝不显示半个密钥：横跨分段的值在完整到达后整体替换。
-- 后台结局通知的日志摘要、产品进程日志流里该值是 `[redacted]`。
-- 前缀关系的两个加密值按最长匹配整体替换，长值不被短值撕碎。
-- 没有声明加密值时脱敏零开销直通，普通文本逐字保留。
-- 密钥明文只在脱敏器生命周期内临时解封，不落日志、不进流水；同一生效配置版本在一个 Run 内只解封一次。
+## Then
 
-## 术语表
+- The command's device process gets the real value of the encrypted variable; but in the tool-result body, the live output, the journal, the model context and the public read surface, that value is uniformly `[redacted]`, while the literal-value variable is kept as-is.
+- The live output and the log stream never display half a key: a value straddling segments is replaced as a whole once it has fully arrived.
+- In the log summary of the background-outcome notice and in the product's process-log stream, that value is `[redacted]`.
+- Two encrypted values in a prefix relation are replaced as a whole by longest match, and the long value is not torn apart by the short one.
+- With no encrypted value declared, redaction is a zero-cost pass-through and ordinary text is kept verbatim.
+- A key's plaintext is unsealed temporarily only within the redactor's lifetime, landing in no log and entering no journal; the same effective configuration version is unsealed only once within a Run.
 
-- **脚本环境**：`devices.list[].exec.env` 声明的对话设备环境（CF-28）。
-- **封存信封**：主密钥加密的 `$secret` 内联值（CF-07）。
-- **工具返回边界**：工具交回文本进入流水、视图与模型上下文之前的统一出口（CF-29）。
+## Glossary
+
+- **Script environment**: the in-session device environment declared by `devices.list[].exec.env` (CF-28).
+- **Sealed envelope**: a master-key-encrypted inline `$secret` value (CF-07).
+- **Tool-return boundary**: the unified exit through which text handed back by a tool passes before entering the journal, the views and the model context (CF-29).

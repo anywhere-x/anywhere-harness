@@ -1,29 +1,31 @@
 ---
 id: execution-workers-shutdown
-title: 关闭先撤就绪并在全部执行进程实际退出后释放部署锁
+title: Shutdown first withdraws readiness and releases the deployment lock only after every execution process has actually exited
 proves: [EW-06, L-05, N-12, S-07]
 edge: [运行设施：关闭超时且执行进程未退出]
 ---
 
-## 前提
+English | [中文](execution-workers-shutdown.zh.md)
 
-single 主进程监督多个执行进程，有模型调用、工具执行和等待派发的任务；没有用户停止请求。一个执行进程可以正常交接，另一个暂时无法在关闭期限内退出。
+## Given
 
-## 经过
+A single main process supervises several execution processes, with tasks for model calls, tool execution and dispatches awaiting execution; there is no user stop request. One execution process can hand over normally, while another temporarily cannot exit within the shutdown deadline.
 
-1. 请求关闭部署，在执行进程尚未退出时读取就绪状态，并观察排队任务、新任务与执行进程意外退出后的补起行为。
-2. 让正常执行进程取消推进并完成交接；在另一个执行进程仍存活时，用同数据目录尝试启动第二个 single 部署。
-3. 关闭期限耗尽后观察强制终止及实际退出确认，再启动后继部署恢复尚未结束的任务。
-4. 另一路径在旧执行进程清理之前让执行权已经换主，随后放行旧清理。
+## When
 
-## 应该看到
+1. Request the deployment's shutdown, read the readiness state while the execution processes have not yet exited, and observe the queued tasks, new tasks and the respawn behaviour after an execution process exits unexpectedly.
+2. Let the healthy execution process cancel advancing and complete its hand-over; while the other execution process is still alive, try to start a second single deployment on the same data directory.
+3. After the shutdown deadline is exhausted, observe the forced termination and the confirmation of the actual exit, then start a successor deployment to recover the tasks that have not ended.
+4. On another path, let the execution right change hands before the old execution process's cleanup, then let the old cleanup through.
 
-- 关闭先撤销就绪，停止新派发和执行进程补起；正在问的模型被取消，不再派发新工具。关闭作为基础设施交接，不写业务失败或用户停止终局，不发对应失败或停止提醒。
-- 只有确认推进已停手且草稿不能再提交后，才按原凭证释放未结束执行权。存活执行进程仍受部署锁保护，第二个 single 部署被拒绝；关闭超时或已经发出终止信号都不能当作进程已退出。
-- 超时执行进程被终止并回收，全部执行进程实际退出后才释放主部署锁并结束自有基础设施；后继部署能取得锁，继续原执行，不要求用户重发。
-- 迟到清理不会删除新持有者的执行权，也不为换主或已经结束的执行补写终局。每次执行最后只有一次真实业务结局。
+## Then
 
-## 术语表
+- Shutdown first withdraws readiness and stops new dispatches and the respawn of execution processes; the model being asked is cancelled, and no new tool is dispatched. Shutdown is an infrastructure hand-over: it writes no business-failure or user-stop ending, and sends no corresponding failure or stop notice.
+- Only after confirming that advancing has stopped and the drafts can no longer be committed is the execution right of an unfinished run released by the original credential. The living execution process is still protected by the deployment lock, and the second single deployment is refused; a shutdown timeout or a termination signal having been sent MUST NOT be treated as the process having exited.
+- The execution process that timed out is terminated and reaped; only after every execution process has actually exited is the main deployment lock released and the owned infrastructure ended; the successor deployment can obtain the lock and continue the original run without requiring the user to resend.
+- A late cleanup deletes no new holder's execution right, and fills in no ending for a run that has changed hands or already ended. Each run ends with only one real business ending.
 
-- 关闭交接：沿用租约规范 L-05，停止本节点推进并把未结束执行留给后继者。
-- 实际退出：操作系统已确认执行进程结束并完成回收；关闭方法返回或终止信号已发送均不足以证明。
+## Glossary
+
+- Shutdown hand-over: as in lease spec L-05, this node stops advancing and leaves the unfinished runs to the successor.
+- Actual exit: the operating system has confirmed that the execution process has ended and been reaped; the shutdown method returning or a termination signal having been sent is not sufficient proof of either.

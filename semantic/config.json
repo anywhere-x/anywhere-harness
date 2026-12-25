@@ -3,26 +3,32 @@
   "specs": [
     {
       "name": "地基",
+      "name_en": "Foundation",
       "dir": "01-foundation"
     },
     {
       "name": "运行设施",
+      "name_en": "Runtime facilities",
       "dir": "02-facilities"
     },
     {
       "name": "工具与权限",
+      "name_en": "Tools and permissions",
       "dir": "03-tools"
     },
     {
       "name": "执行设备环境",
+      "name_en": "Execution device environment",
       "dir": "04-device"
     },
     {
       "name": "服务接口",
+      "name_en": "Service interface",
       "dir": "05-sdk"
     },
     {
       "name": "对话展示",
+      "name_en": "Conversation presentation",
       "dir": "06-conversation"
     }
   ],
@@ -625,6 +631,74 @@
       "packages/engine/crates/engine-server/src/device_tools/publication.rs",
       "packages/engine/crates/engine-server/tests/product_mcp_http/tool_result_offload.rs"
     ]
+  },
+  "module_names_en": {
+    "对话数据层": "Conversation data layer",
+    "对话骨架": "Conversation skeleton",
+    "Runtime": "Runtime",
+    "会话与代理": "Sessions and agents",
+    "停止与接手": "Stop and takeover",
+    "停止子代理": "Stop subagent",
+    "全局原则": "Global principles",
+    "内核主循环": "Kernel main loop",
+    "内核接口": "Kernel interface",
+    "内核消息": "Kernel messages",
+    "分叉与注入背景": "Fork and injected background",
+    "压缩": "Compaction",
+    "发消息给主代理": "Send message to parent",
+    "后台进程": "Background processes",
+    "回退": "Rewind",
+    "回退边界": "Rewind boundaries",
+    "子代理": "Subagents",
+    "子代理编号": "Subagent id",
+    "对外异步通知": "Out-of-band notification",
+    "巡检": "Patrol",
+    "工具与清单": "Tools and inventory",
+    "工具源": "Tool sources",
+    "工具状态": "Tool state",
+    "归档": "Archive",
+    "投递": "Delivery",
+    "投递运维": "Delivery operations",
+    "推进与唤醒": "Wake",
+    "提交口": "Commit",
+    "收件箱": "Inbox",
+    "收件箱等待": "Inbox wait",
+    "权限规则": "Permission rules",
+    "条目坐标": "Entry coordinates",
+    "查看子代理": "Inspect subagents",
+    "派遣子代理": "Dispatch subagent",
+    "流水": "Journal",
+    "流水嵌套": "Journal nesting",
+    "流水成对": "Journal pairing",
+    "租约": "Lease",
+    "续发": "Follow-up task",
+    "节点与时钟": "Nodes and clock",
+    "裁决 hook": "Adjudication hook",
+    "视图": "Views",
+    "请求去重": "Request deduplication",
+    "跨代理投递": "Cross-agent delivery",
+    "设备操作入口": "Device operation entry",
+    "会话与消息入口": "Session and message entry",
+    "读视图与收通知": "Read views and notifications",
+    "设备与能力": "Devices and capabilities",
+    "沙箱": "Sandbox",
+    "工具执行": "Tool execution",
+    "存储端口": "Store ports",
+    "基础设施端口": "Infrastructure ports",
+    "配置": "Configuration",
+    "部署身份与产品认证": "Deployment identity and product auth",
+    "引擎管理后台": "Admin console",
+    "执行进程": "Agent Run Workers",
+    "部署配置": "Deployment configuration",
+    "门禁脚本": "Gate scripts",
+    "阻塞模块": "Blocking",
+    "会话位置": "Session location",
+    "模型供应商协议": "Model provider protocols",
+    "技能": "Skills",
+    "运行时分发": "Runtime distribution",
+    "钩子": "Hooks",
+    "AI 审查员": "AI reviewer",
+    "工具结果卸载": "Tool result offload"
   },
   "tests": [
     "packages/engine/crates/*/tests",

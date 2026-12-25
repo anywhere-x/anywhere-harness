@@ -1,26 +1,30 @@
-# 固定设备 HTTP MCP
+# Fixed-device HTTP MCP
 
-HTTP MCP 的 URL 在哪里访问，决定 `127.0.0.1` 指向哪台机器。产品可以把连接固定在自己声明的设备上；代理切换工作空间后，MCP 仍连接原设备本机的服务。设备接入、设备操作授权和 MCP headers 中的上游认证各自成立，不能互相替代。
+English | [中文](fixed-device-http-mcp.zh.md)
 
-请求配置以服务接口的 `contracts/request-config.schema.json` 为唯一形状，设备 MCP 操作以执行设备环境的 `contracts/device-operations.schema.json` 为唯一 wire 契约。连接池的通用生命周期仍按 TL-21..TL-26，清单发现仍按 TS-05、TS-06。
+Where the URL of an HTTP MCP is accessed decides which machine `127.0.0.1` points to. A product may fix the connection on a device it declares itself; after the agent switches workspace, the MCP still connects to the service on the original device's own machine. Device access, device operation authorisation and the upstream authentication in the MCP headers each hold on their own, and none can substitute for another.
 
-## 执行位置与协议生命周期
+The request configuration takes the service interface's `contracts/request-config.schema.json` as its only shape, and device MCP operations take the execution device environment's `contracts/device-operations.schema.json` as their only wire contract. The generic lifecycle of the connection pool still follows TL-21..TL-26, and manifest discovery still follows TS-05 and TS-06.
 
-- **TL-28** HTTP MCP 声明可选 `device`，必须引用同份生效配置的 `devices.list[].id`；指定后必须固定由该设备连接 URL，不随调用代理的工作空间或当前目录改变，也不要求该设备列入 workspaces。省略 device 必须保持引擎直连，不能暗中选当前设备。Local/HTTP/WS 使用同一授权设备端口，不按设备类型限制 MCP。设备侧必须承接完整 MCP 生命周期：initialize、initialized、按能力发现 tools/resources/prompts、调用、协议会话头与版本、取消通知及关闭/DELETE 都在同一执行点完成，不得让引擎另行直连部分协议。设备 `mcp.open` 必须使用正式封闭 HTTP 分支，保留旧 STDIO command/env/cwd 参数形状，不提供任意 HTTP/TCP 代理。`_meta.workspace` 仍按 TL-09 声明调用代理当前所在位置，不得改成 MCP 执行设备；图片落点仍按 TL-27。
+## Execution location and protocol lifecycle
 
-## MCP 工具的模型声明
+- **TL-28** HTTP MCP declares an optional `device`, which MUST reference the `devices.list[].id` of the same effective configuration; once given, the connection to the URL MUST be fixed to that device, does not change with the calling agent's workspace or current directory, and does not require that device to be listed in workspaces. Omitting device MUST keep the engine connecting directly; it MUST NOT silently select the current device. Local/HTTP/WS use the same authorised device port, and MCP is not restricted by device type. The device side MUST carry the complete MCP lifecycle: initialize, initialized, discovering tools/resources/prompts by capability, calls, protocol session header and version, cancellation notification and close/DELETE all complete at the same execution point, and the engine MUST NOT be made to connect directly for part of the protocol. The device `mcp.open` MUST use the formal closed HTTP branch, keeps the old STDIO command/env/cwd argument shape, and provides no arbitrary HTTP/TCP proxy. `_meta.workspace` still declares the calling agent's current location per TL-09, and MUST NOT be changed to the MCP executing device; where images land still follows TL-27.
 
-- **TL-32** 当前模型清单与 Context 在 MCP 工具原说明末尾标明工具类型。HTTP MCP 一律附加 `[HTTP MCP]`，参数模式沿用上游声明。STDIO MCP 附加 `[STDIO MCP]`。STDIO 设备选择及其对文件和运行环境的影响由引擎提示词说明。STDIO MCP 的模型参数保持上游业务字段的层级，在顶层增加必填的引擎保留字段 `$device_id`，类型为字符串，模型清单与 Context 均不枚举设备（TL-04）。调用时引擎校验其值匹配生效配置的设备编号。引擎按此字段结合 DV-24 选择设备，移除该字段后按原模式校验并传递业务参数。缺失、未知或能力不符时明确拒绝。审批冻结原参数、目标设备的真实身份及已验证目录，批准后复核原执行点再派发。模型声明保留上游模式的方言、约束及本地引用含义。任一 STDIO 工具声明同名顶层参数时，整个工具源拒绝装载，错误码 `mcp_parameter_conflict`，且说明 `$device_id` 是引擎保留字段。嵌套对象中的同名字段是业务数据。已提交的清单发现记录保留上游声明。
+## Model declaration of MCP tools
 
-## 设备侧连接池
+- **TL-32** The current model manifest and Context mark the tool type at the end of an MCP tool's original description. HTTP MCP always appends `[HTTP MCP]`, and the argument schema follows the upstream declaration. STDIO MCP appends `[STDIO MCP]`. STDIO device selection and its effect on files and the runtime environment are stated by the engine prompt. The model arguments of STDIO MCP keep the hierarchy of the upstream business fields and add the required engine-reserved field `$device_id` of type string at the top level; neither the model manifest nor the Context enumerates devices (TL-04). At call time the engine validates that its value matches a device id of the effective configuration. The engine uses this field together with DV-24 to select the device, removes the field and then validates against the original schema and passes the business arguments. When it is missing, unknown or does not match a capability, it is explicitly rejected. An approval freezes the original arguments, the real identity of the target device and the verified directory; after approval the original execution point is re-checked before dispatch. The model declaration keeps the dialect, constraints and local reference meaning of the upstream schema. When any STDIO tool declares a top-level argument with the same name, the whole tool source is refused at load with error code `mcp_parameter_conflict`, stating that `$device_id` is an engine-reserved field. A field with the same name inside a nested object is business data. A committed manifest discovery record keeps the upstream declaration.
 
-- **TL-29** 固定设备 HTTP MCP 必须由该设备 Runtime 的池唯一管理，匹配范围必须包含真实设备 binding、Runtime 实例、已认证设备授权域，以及解封后实际生效的 URL、headers、timeout_s 和 stateful；stateful=true 另加已鉴权会话范围，false 不加 session_id，但不得跨授权域共享。设备显示引用相同、URL 相同、endpoint 相同或密文信封相同均不能替代真实 binding 与当前授权核对。headers 名大小写与对象键顺序归一、等效缺省和密钥仅重封存的匹配沿用 TL-22；name、meta、agent_id、run_id、单次调用参数和清单结果不得加入 HTTP Key。相同范围内主子代理跨 run 可复用，真实 binding、Runtime、授权域或生效参数变化必须隔离；不透明池 Key、headers 与凭证明文不得进入日志或普通响应。同 Key 并发创建、120 秒完整空闲期、active 计数、单请求取消、失效与关闭仍必须遵守 TL-24..TL-26；设备重启不得恢复旧 MCP 句柄。池复用不得改变每 run/source 一次完整清单发现及成功、失败均复用的规则，重连只恢复协议握手，不重探已保存清单。
+## Device-side connection pool
 
-## 失败与审批恢复
+- **TL-29** Fixed-device HTTP MCP MUST be managed solely by that device Runtime's pool; the matching scope MUST include the real device binding, the Runtime instance, the authenticated device authorisation domain, and the actually effective URL, headers, timeout_s and stateful after unsealing; stateful=true additionally adds the authenticated session scope, false adds no session_id, but it MUST NOT be shared across authorisation domains. The same device display reference, the same URL, the same endpoint or the same ciphertext envelope can none of them substitute for the real binding and the current authorisation check. The matching rules of TL-22 for header-name case and object-key order normalisation, equivalent defaults and key re-sealing only, carry over; name, meta, agent_id, run_id, single-call arguments and manifest results MUST NOT be added to the HTTP Key. Within the same scope a main agent and subagents may reuse across runs; a change of real binding, Runtime, authorisation domain or effective parameter MUST isolate; opaque pool Keys, headers and credential plaintext MUST NOT enter logs or ordinary responses. Concurrent creation with the same Key, the 120-second complete idle period, active counting, single-request cancellation, invalidation and closure MUST still follow TL-24..TL-26; a device restart MUST NOT restore old MCP handles. Pool reuse MUST NOT change the rule of one complete manifest discovery per run/source, with both success and failure reused; a reconnect only restores the protocol handshake and does not re-probe the saved manifest.
 
-- **TL-30** 显式固定设备的未知引用、离线、能力不足、当前设备授权拒绝、Runtime 变更和 MCP 协议失败必须按生产方声明保留真实阶段与错误码，不得从正文猜测，不得回退引擎、当前工作空间或另一设备。准备失败必须进入本 run 该源的 failed 发现记录，实际调用失败进入本次 tool.ended；已发送且缺可信结果必须保留 sent/unknown，不自动重放。设备授权与 MCP 上游认证必须分别核验；连接在线或 MCP headers 合法不能绕过设备授权。审批针对本次已准备的调用。批准或跨节点恢复后，仍使用审批时的执行绑定和生效参数，并复查当前授权。授权失效或原执行实例不可用时，本次调用失败。设备跨次连接的稳定身份由产品负责（DV-35）。停止、失权和取消只按既有收尾及 best-effort MCP 取消处理，不能宣称外部副作用已回滚，也不能恢复原推进者的写行权。
+## Failure and approval resumption
+
+- **TL-30** For an explicitly fixed device, an unknown reference, offline, insufficient capability, refusal of current device authorisation, Runtime change and MCP protocol failure MUST keep the real stage and error code as the producer declares them, MUST NOT guess from the body, and MUST NOT fall back to the engine, the current workspace or another device. A preparation failure MUST enter this run's failed discovery record for that source, and an actual call failure enters this call's tool.ended; what has been sent and lacks a trusted result MUST be kept as sent/unknown, and MUST NOT be replayed automatically. Device authorisation and MCP upstream authentication MUST be verified separately; a connection being online or MCP headers being legal cannot bypass device authorisation. The approval targets this prepared call. After approval or cross-node resumption, the execution binding and effective parameters at approval time are still used, and the current authorisation is re-checked. When the authorisation has lapsed or the original execution instance is unavailable, this call fails. The stable identity of a device across connections is the product's responsibility (DV-35). Stop, loss of the execution right and cancellation are handled only by the existing wind-down and best-effort MCP cancellation; they MUST NOT claim the external side effect has been rolled back, nor restore the original advancer's write right.
 
 ## 异常和边界场景
+
+> 本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。表上方的章节与下方各节的正文是英文权威。
 
 | 场景 | 结果 | 依据的约束编号 |
 |---|---|---|
@@ -30,24 +34,24 @@ HTTP MCP 的 URL 在哪里访问，决定 `127.0.0.1` 指向哪台机器。产�
 | 固定 HTTP MCP 长请求、取消、失效与跨 run 发现 | active 保护资源，取消只影响本请求；失效不重放，每 run/source 发现规则不变 | TL-29、TL-30 |
 | 固定 HTTP MCP 等待审批时原执行实例退出 | 原实例可用且授权有效时执行本次调用。原实例退出后，本次调用明确失败 | TL-30 |
 
-## 关键取舍
+## Key trade-offs
 
-选择可选 device 固定连接执行点，省略保持引擎直连；否掉跟随工作空间、要求把连接设备公开成工作空间，以及失败后换执行点。STDIO 调用按 TL-32 和 DV-24 选择设备与启动目录。
+Chosen: an optional device fixes the execution point of the connection, and omitting it keeps the engine connecting directly; rejected: following the workspace, requiring the connecting device to be exposed as a workspace, and changing the execution point after a failure. STDIO calls select the device and the startup directory per TL-32 and DV-24.
 
-选择设备 Runtime 拥有完整 HTTP MCP 客户端与池，否掉仅让设备代发 tools/call、其他握手或会话仍留在引擎。真实 binding、Runtime 和授权域先隔离，再应用现有 stateful 会话规则；否掉仅按 URL 或显示设备引用复用。
+Chosen: the device Runtime owns the complete HTTP MCP client and pool; rejected: letting the device only forward tools/call while the rest of the handshake or the session stays in the engine. The real binding, Runtime and authorisation domain isolate first, then the existing stateful session rule applies; rejected: reusing merely by URL or by the displayed device reference.
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 |
+| Term | Definition |
 |---|---|
-| 固定设备 HTTP MCP | 明确声明 device、由该设备运行完整 HTTP MCP 协议客户端的工具源 |
-| 执行点 | 实际创建并持有 HTTP MCP 连接的一方；省略 device 为引擎，否则为指定设备 Runtime |
-| 设备授权域 | 当前已鉴权设备操作主体及其授权范围；不同范围不能借同 URL 共用协议资源 |
+| fixed-device HTTP MCP | A tool source that explicitly declares device and has that device run the complete HTTP MCP protocol client |
+| execution point | The party that actually creates and holds the HTTP MCP connection; omitting device means the engine, otherwise the designated device Runtime |
+| device authorisation domain | The currently authenticated device operation subject and its authorisation scope; different scopes cannot share protocol resources by the same URL |
 
-### 行业术语
+### Industry terms
 
-| 术语 | 在本章的含义 |
+| Term | Meaning in this chapter |
 |---|---|
-| loopback | URL 中的本机网络地址，指向实际执行连接的一台机器 |
+| loopback | The machine's own network address in a URL, pointing to the one machine that actually executes the connection |

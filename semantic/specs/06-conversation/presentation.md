@@ -1,20 +1,24 @@
-# 对话数据层和骨架
+# Conversation data layer and skeleton
 
-## 数据归属
+English | [中文](presentation.zh.md)
 
-展开一次执行和接收新消息可能同时发生。旧详情不能改变已经看到的新版本，产品也不需要自己裁决哪一份更新。
+## Data ownership
 
-- **CVD-01** 观察入口必须复用浏览器 SDK 的整帧结果。历史页和执行详情只在同一观察目标和开屏代次有效；详情还须匹配执行身份及版本。同一在途补读共享结果，过期结果不得标记完整或推进订阅游标。
-- **CVD-02** 对话数据层必须保留正式条目的原始顺序、条目的稳定身份和取代关系；按到达序号交接待处理输入，不得按可复用的请求编号去重。实时预览的条目集合不声明同一步内的顺序；对话数据层按声明的类别展示，同一步内先思考（含构思占位）、再正文、再工具调用，与正式条目一致（[消息时间线](../01-foundation/views.md)）。不得因风格隐藏已结束等待、提升输入或添加折叠声明。
+Expanding a run and receiving a new message can happen at the same time. A stale detail MUST NOT change a newer version that is already on screen, and the product does not need to adjudicate on its own which copy is newer.
 
-## 风格与核心
+- **CVD-01** The observation entry MUST reuse the browser SDK's whole-frame result. A history page and a run detail are valid only for the same observation target and the same opening generation; a detail MUST also match the run identity and the run version. The same in-flight catch-up read shares its result, and a stale result MUST NOT mark complete or advance the subscription cursor.
+- **CVD-02** The conversation data layer MUST preserve the original order of formal entries, the stable identity of each entry and the supersession relation; pending input is handed over by arrival number, and MUST NOT be deduplicated by the reusable request id. The entry set of the live preview does not declare an order within the same step; the data layer displays by the declared category, with thinking (including the thinking placeholder) first, then the body, then tool calls, consistent with the formal entries ([message timeline](../01-foundation/views.md)). It MUST NOT hide a finished wait, promote an input or add a fold declaration because of a style.
 
-两次工具调用可以合成一组，也可以逐条显示。改变这个决定不需要再次请求服务端。
+## Styles and the core
 
-- **CVS-01** `classic` 必须在不改写输入的前提下声明分组、折叠、触发输入提升、已结束等待隐藏和末尾回答保留。规则见[当前风格](../../conversation-presentation/design.md#当前风格的可见行为)。
-- **CVS-02** 核心必须只按结构声明派生行；完整快照重复交付不得重复挂载或推进展示版本，消失的节点和字段不得残留。展示版本不得回写服务端版本。
+Two tool calls may be merged into one group or shown one by one. Changing that decision does not require requesting the server again.
+
+- **CVS-01** `classic` MUST declare grouping, folding, triggering-input promotion, finished-wait hiding and trailing-answer retention without rewriting the input. The rules are in the [current style](../../conversation-presentation/design.md#当前风格的可见行为).
+- **CVS-02** The core MUST derive rows only from structural declarations; a complete snapshot delivered twice MUST NOT mount anything twice or advance the presentation version, and vanished nodes and fields MUST NOT linger. The presentation version MUST NOT be written back to the server version.
 
 ## 异常和边界场景
+
+本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。
 
 | 场景 | 结果 | 依据 |
 |---|---|---|
@@ -23,10 +27,10 @@
 | 回答输出中重连 | 同一步的思考和回答在重连前后及正式条目接管时位置不互换 | CVD-02 |
 | 同一组条目重复展示和改用平铺 | 分组和隐藏只影响当前风格，重复展示不重画 | CVS-01、CVS-02 |
 
-## 关键取舍
+## Key trade-offs
 
-不把风格放进数据包，否则平铺无法还原已隐藏的条目。不让骨架重放协议事件，否则会出现两份版本判断。
+Styles are not put into the data package, otherwise a flat layout could not restore the entries that were hidden. The skeleton is not made to replay protocol events, otherwise there would be two places judging versions.
 
-## 术语表
+## Glossary
 
-项目术语见[设计术语表](../../conversation-presentation/design.md#术语表)。开屏代次是 SDK 每次重建观察快照时更新的标记，用于拒绝旧请求。
+Project terms are in the [design glossary](../../conversation-presentation/design.md#术语表). The opening generation is the mark the SDK updates each time it rebuilds the observation snapshot; it is used to reject stale requests.

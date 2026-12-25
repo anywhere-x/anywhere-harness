@@ -1,31 +1,33 @@
 ---
 id: device-directory-permissions
-title: 设备目录授权独立生效且子代理不能重新扩权
+title: Device directory authorisation takes effect on its own, and a subagent cannot widen it again
 proves: [PM-21, PM-23, PM-25, PM-26, DV-02]
 edge: []
 ---
 
-# 设备目录授权独立生效且子代理不能重新扩权
+# Device directory authorisation takes effect on its own, and a subagent cannot widen it again
 
-## 前提
+English | [中文](device-directory-permissions.zh.md)
 
-会话绑定两台设备，均有下载目录；产品只为第一台设备增加下载目录写入许可，第二台维持工作区范围。
+## Given
 
-## 经过
+The session is bound to two devices, both with a download directory; the product adds a download-directory write permission for the first device only, and the second keeps the workspace scope.
 
-1. 设备从自身原生目录设置声明下载目录，路径可能被重定向，与引擎宿主目录不同。
-2. 两台设备分别写下载目录，判定读取各自的设备范围权限。命令的沙箱边界使用同一次调用的目录事实。
-3. 主代理派遣只允许工作区源码目录的子代理，子代理再写下载目录；不能通过设备增量授权恢复父代理的下载目录许可。
-4. 跨设备复制分别检查来源读取和目标写入。目录缺失不产生额外许可，显式拒绝规则所需的目录无法解析时则拒绝。
-5. 调用等待审批时更改设备目录声明，恢复后仍使用原派发的目录和权限事实。
+## When
 
-## 应该看到
+1. The devices declare the download directory from their own native directory settings, and the path may be redirected and differ from the engine host's directory.
+2. The two devices write to the download directory respectively, and the decision reads each device's own device-scoped permission. The command's sandbox boundary uses the directory facts of the same call.
+3. The main agent dispatches a subagent allowed only the workspace source directory, and the subagent writes to the download directory; the parent agent's download-directory permission MUST NOT be restored through a device increment.
+4. A cross-device copy checks the source read and the target write respectively. A missing directory produces no extra permission, and when a directory an explicit deny rule needs cannot be resolved, the call is denied.
+5. The device directory declaration is changed while a call waits for approval, and after resumption the directory and permission facts of the original dispatch are still used.
 
-- 设备选择不会串用，第二台不能借用第一台的目录许可。
-- 子代理显式收窄后保留其边界，目录配置不能重新扩权；父拒绝名单不会丢失。
-- 文件工具、复制、命令沙箱和审批恢复使用一致的设备目录事实；无沙箱受限命令仍拒绝。
+## Then
 
-## 术语表
+- Device selection is never mixed up, and the second device MUST NOT borrow the first device's directory permission.
+- After a subagent is explicitly narrowed it keeps its boundary, and the directory configuration MUST NOT widen it again; the parent's deny list is not lost.
+- The file tools, copy, command sandbox and approval resumption use consistent device directory facts; a sandbox policy with a device that has no sandbox is still refused.
 
-- **目录事实**：执行设备声明的目录用途、状态与真实位置。
-- **设备范围权限**：仅针对一个稳定设备编号的完整路径权限。
+## Glossary
+
+- **Directory facts**: the directory purpose, status and real location declared by the executing device.
+- **Device-scoped permission**: a full-path permission that targets only one stable device id.

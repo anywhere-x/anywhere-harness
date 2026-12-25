@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/postgres-business-resource-deadlines.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/postgres-business-resource-deadlines.md
+/:
+  en: 0498faa9800dcad2
+  zh: 1e98dde85c25b32a
+/given:
+  en: 2e1de72f03bf63b6
+  zh: 9fe308e77f1be263
+/when:
+  en: a11ac3acb8cc5f3d
+  zh: cdc563b40dd10d0f
+/then:
+  en: d12eb8d13a2be17e
+  zh: a9834b28c522d4f4
+/glossary:
+  en: f071518bb701ba5a
+  zh: 1c7598f08f7898ac

@@ -1,5 +1,5 @@
 /* @proves RT-02 RT-07 RT-08
- * @scenario runtime-package-source-only@0dd68385fb098a7f
+ * @scenario runtime-package-source-only@7a4bdd15f83dff88
  */
 import test from "node:test";
 import assert from "node:assert/strict";

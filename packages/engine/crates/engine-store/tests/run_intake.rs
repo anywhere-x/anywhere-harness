@@ -203,13 +203,13 @@ fn facts(connection: &Connection) -> Vec<(String, Option<String>, Option<i64>, V
         .unwrap()
 }
 
-// @scenario wake-inbox-selection@163866c55e0052b9
-// @scenario inbox-received-time@1f6214f495677151
-// @scenario message-metadata@695c72e1dee9164b
+// @scenario wake-inbox-selection@7bd0070d4904a208
+// @scenario inbox-received-time@234e2c4634fb6c1c
+// @scenario message-metadata@2bcd7a2ebb0ad66a
 // @proves IB-04 IB-05 IB-11 CF-21 C-10 V-15 V-20
 #[tokio::test]
-// @scenario config-withdrawn-delta-chain@94672137ae64163d
-// @scenario inbox-handover-to-timeline@e5774055f1cbd5e1
+// @scenario config-withdrawn-delta-chain@aa944ea890c2b126
+// @scenario inbox-handover-to-timeline@e75ba943e9beeb7a
 async fn startup_and_warm_intake_preserve_arrival_time_and_advance_the_config_chain() {
     // IB-04, IB-05, IB-11, CF-21, V-15, V-20: the producer operates on a
     // separate connection and observes only fully committed facts and projections.
@@ -389,9 +389,9 @@ async fn startup_and_warm_intake_preserve_arrival_time_and_advance_the_config_ch
     assert_eq!(empty.version, boundary.version);
 }
 
-// @scenario archive-intake-lock-order@6954a2fda586e089
+// @scenario archive-intake-lock-order@029a486fad293ea1
 #[tokio::test]
-// @scenario execution-workers-idempotent-config@2d3c8e3f1c3e725b
+// @scenario execution-workers-idempotent-config@18e79fe5ae9e288c
 async fn reopening_resumes_the_same_run_and_fences_the_old_credential() {
     // R-06, L-04: an expired writer cannot commit even before a new claim.
     let (fixture, _producer) = Fixture::new().await;
@@ -476,8 +476,8 @@ async fn reopening_resumes_the_same_run_and_fences_the_old_credential() {
     assert_eq!(intake.version, version(5, 4));
 }
 
-// @scenario wake-inbox-selection@163866c55e0052b9
-// @scenario wake-decision@2a4965780c91cf3f
+// @scenario wake-inbox-selection@7bd0070d4904a208
+// @scenario wake-decision@43beb1696f54a838
 // @proves IB-06
 #[test]
 fn no_eligible_wakeup_releases_the_lease_without_opening_a_run() {
@@ -531,7 +531,7 @@ fn no_eligible_wakeup_releases_the_lease_without_opening_a_run() {
     });
 }
 
-// @scenario archive-intake-lock-order@6954a2fda586e089
+// @scenario archive-intake-lock-order@029a486fad293ea1
 #[test]
 fn projection_sql_failure_rolls_back_start_and_warm_intake() {
     current(|| async {

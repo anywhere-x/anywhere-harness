@@ -622,7 +622,7 @@ fn config(model: &Model, tls: &tls::LoopbackTls, root: &Path, sealed: &Value) ->
     })
 }
 
-// @scenario config-load-rejects@d1dcd360a2fff7f9
+// @scenario config-load-rejects@cee486e51d7cdfcc
 #[tokio::test]
 #[cfg(not(windows))]
 async fn unknown_builtin_tool_names_are_rejected_before_message_admission() {
@@ -729,11 +729,11 @@ fn observed(ledger: &[Observation]) -> Vec<&str> {
 
 // @proves PM-24 SV-06 D-06 T-23 L-04
 #[tokio::test]
-// @scenario approval-deny-timeout@39e2ef20c4462573
-// @scenario approval-before-dispatch@47b99b24f9a6bbc0
-// @scenario write-custom-patch@ef3452a72ad61852
-// @scenario approved-rewrite-recovery@6916df9305bdbb9c
-// @scenario file-tool-real-paths@5beb7497596320e8
+// @scenario approval-deny-timeout@cdb92f17990f8cfe
+// @scenario approval-before-dispatch@2464a66b9deab261
+// @scenario write-custom-patch@b3695c1100df2e0d
+// @scenario approved-rewrite-recovery@6e947a3d3737fb70
+// @scenario file-tool-real-paths@190b7388373742ed
 #[cfg(not(windows))]
 async fn product_approval_uses_the_original_real_device_and_fails_closed_on_replacement_or_revocation() {
     let directory = tempfile::tempdir().unwrap();
@@ -1095,7 +1095,7 @@ async fn product_approval_uses_the_original_real_device_and_fails_closed_on_repl
     other.stop().await;
 }
 
-// @scenario engine-no-resource-catalog@413de939f162234c
+// @scenario engine-no-resource-catalog@c13c2b66c1a1deae
 #[tokio::test]
 #[cfg(not(windows))]
 async fn request_device_definition_and_capability_control_the_build_alias() {
@@ -1178,7 +1178,7 @@ async fn request_device_definition_and_capability_control_the_build_alias() {
     second_device.stop().await;
 }
 
-// @scenario bash-frozen-execution@726b79dbdc86ec0e
+// @scenario bash-frozen-execution@08271edeff0f99ea
 #[tokio::test]
 #[cfg(not(windows))]
 async fn bash_locator_approval_uses_the_frozen_device_identity() {
@@ -1295,7 +1295,7 @@ async fn bash_locator_approval_uses_the_frozen_device_identity() {
     replacement.stop().await;
 }
 
-// @scenario copy-file-resolved-paths@14332868a6da7c54
+// @scenario copy-file-resolved-paths@0a40997eb6713065
 #[tokio::test]
 #[cfg(not(windows))]
 async fn copy_file_approval_keeps_both_endpoints_and_rejects_replaced_runtime() {
@@ -1454,11 +1454,11 @@ fn assert_no_skill_record(result: &Value, call: &str) {
     assert!(result.get("tool_state_update").is_none(), "{call}: Skill must not write a sync record: {result}");
 }
 
-// @scenario asset-atomic-publication@6931a13754117011
-// @scenario skill-sync@0864d142e3eaeac1
-// @scenario skill-explicit-target-device@4039cc4c164f4c54
-// @scenario skill-loading-boundaries@e3c41ac1ef814b56
-// @scenario command-tool-outcome-boundaries@7da483998d9764f2
+// @scenario asset-atomic-publication@35ea79901752d0e7
+// @scenario skill-sync@49b8bb337291c381
+// @scenario skill-explicit-target-device@1f53e4dbd838cbd0
+// @scenario skill-loading-boundaries@9145dd8c2013c730
+// @scenario command-tool-outcome-boundaries@72cb0121f0d3e9c7
 // @proves SW-01 SW-02 SW-03 SW-04 SW-05 SW-07 SW-08 DV-14 PM-21 PM-22
 #[tokio::test]
 #[cfg(not(windows))]

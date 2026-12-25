@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/specs/05-sdk/errors.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/05-sdk/errors.md
+/error-code-catalogue:
+  en: 94ffa83ea7d6372a
+  zh: 3eb5018cb61604a2
+/error-code-catalogue/error-code-catalogue:
+  en: 18144e24f6bcc2ad
+  zh: 4b1e9a8a0d472c2d
+/error-code-catalogue/异常和边界场景:
+  en: 11043221e6d7aa95
+  zh: 7eeb3c52a3c12c60
+/error-code-catalogue/key-trade-offs:
+  en: 4f6519f247bf043b
+  zh: 5bde981ddc12d4b3
+/error-code-catalogue/glossary/terms-coined-here:
+  en: 05c03f095bcc3f41
+  zh: 011a36a5f5363065

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/tool-result-offload-write-failures.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/tool-result-offload-write-failures.md
+/:
+  en: 57b1e6ca5b2961bf
+  zh: 736e098fe09c9154
+/given:
+  en: 5b5620459f32bdbc
+  zh: e92d0f9ec5798dff
+/when:
+  en: 19457415e9800838
+  zh: e9f8203861571230
+/then:
+  en: 00bf74ab583200b8
+  zh: c5b75a9455af9290
+/glossary:
+  en: ad9692043974a7d3
+  zh: 8d4a4a705df74a5d

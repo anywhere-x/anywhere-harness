@@ -1,8 +1,8 @@
 //! Capability-driven MCP catalogue and shared-connection Run discovery contexts
 //! through a fresh Engine process and a scripted Streamable HTTP MCP peer.
 //! @proves TL-07 TL-11 TL-12 TL-22 TL-23 TS-05 TS-06
-// @scenario mcp-capability-declarations@b38c4e833eeee4a1
-// @scenario mcp-pool-discovery-context@bc2d20d5ef4b9383
+// @scenario mcp-capability-declarations@cc24b8085ceb19e9
+// @scenario mcp-pool-discovery-context@a8cd385e30ff0870
 
 #[path = "engine_fixture_support/environment.rs"]
 mod fixture_environment;
@@ -657,7 +657,7 @@ async fn direct_tool_call_deadline_covers_progress_through_final_response() {
     engine.stop().await;
 }
 
-// @scenario engine-no-resource-catalog@413de939f162234c
+// @scenario engine-no-resource-catalog@c13c2b66c1a1deae
 #[tokio::test]
 async fn resource_catalog_is_absent_and_mcp_discovery_waits_for_execution() {
     let fixture = McpFixture::start(0).await;
@@ -744,7 +744,7 @@ async fn deployment_rejects_resource_sections_before_opening_the_store() {
     }
 }
 
-// @scenario mcp-capability-declarations@b38c4e833eeee4a1
+// @scenario mcp-capability-declarations@cc24b8085ceb19e9
 #[tokio::test]
 async fn declared_capabilities_shape_the_catalogue_and_invalid_shapes_fail_before_listing() {
     let fixture = McpFixture::start(0).await;
@@ -886,7 +886,7 @@ async fn declared_capabilities_shape_the_catalogue_and_invalid_shapes_fail_befor
 
 // A Run parked on a suspended MCP tool restores its recorded catalogue after a
 // process restart and never lists the server again (TS-05).
-// @scenario mcp-capability-declarations@b38c4e833eeee4a1
+// @scenario mcp-capability-declarations@cc24b8085ceb19e9
 #[tokio::test]
 async fn a_restarted_run_declares_tools_from_the_record_without_relisting_the_server() {
     let fixture = McpFixture::start(0).await;
@@ -984,7 +984,7 @@ async fn a_restarted_run_declares_tools_from_the_record_without_relisting_the_se
 // Runs sharing one pooled connection still record their own catalogue per
 // source name, re-probe failed names only across Runs, and stamp every call
 // with the calling Run's identity (TL-22, TL-23, TS-06).
-// @scenario mcp-pool-discovery-context@bc2d20d5ef4b9383
+// @scenario mcp-pool-discovery-context@a8cd385e30ff0870
 #[tokio::test]
 async fn shared_connection_discovers_per_run_and_stamps_each_call_with_its_own_identity() {
     let fixture = McpFixture::start(0).await;
@@ -1200,7 +1200,7 @@ fn gamma_dead_again() -> &'static str {
 
 // A reconnected server re-handshakes and the new capabilities replace the old
 // catalogue; the previous connection's declaration cache never survives.
-// @scenario mcp-capability-declarations@b38c4e833eeee4a1
+// @scenario mcp-capability-declarations@cc24b8085ceb19e9
 #[tokio::test]
 async fn a_reconnected_server_declares_its_new_capabilities_without_the_old_cache() {
     let fixture = McpFixture::start(1).await;

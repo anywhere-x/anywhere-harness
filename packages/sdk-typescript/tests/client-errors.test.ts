@@ -21,7 +21,7 @@ test("session fork sends the chosen checkpoint and validates its receipt", async
   await assert.rejects(client.forkSessionFromCheckpoint(request), ProtocolError);
 });
 
-// @scenario rewind-completion-receipt@f53a19a423399c87
+// @scenario rewind-completion-receipt@4948e4c1fd02f7fa
 test("session rewind uses the original request and validates the completion receipt", async () => {
   const request = { session_id: "source", checkpoint_id: "checkpoint:17", request_id: "rewind-1" };
   const receipt = { session_id: "source", request_id: "rewind-1", status: "rewound" };
@@ -161,8 +161,8 @@ test("session archive rejects invalid structured blockers", async () => {
   }
 });
 
-// @scenario context-response-budget@f892eba8d3c32e94
-// @scenario sdk-client@e18b1fd8aadd7c70
+// @scenario context-response-budget@d501143a7f771982
+// @scenario sdk-client@b267230c703a849d
 test("context response budget rejection keeps its HTTP status and state error", async () => {
   const detail = "Current context exceeds the read limit";
   const client = new AnywhereClient({

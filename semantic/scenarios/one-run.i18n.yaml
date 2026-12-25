@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/one-run.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/one-run.md
+/one-run---from-the-user-message-to-the-end-of-the-run:
+  en: c5feb84e3e9cbb72
+  zh: fa8c31df30ebd0df
+/one-run---from-the-user-message-to-the-end-of-the-run/given:
+  en: 90ff5bc7e5a8b368
+  zh: 985a6a601198debc
+/one-run---from-the-user-message-to-the-end-of-the-run/when:
+  en: cbc93697e8869de7
+  zh: c2a37bd9b1da1644
+/one-run---from-the-user-message-to-the-end-of-the-run/then:
+  en: 7d8fc0bf483f12fc
+  zh: f81c4380bffa42fd

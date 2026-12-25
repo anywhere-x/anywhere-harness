@@ -1250,7 +1250,7 @@ mod tests {
         assert_eq!(full.digest, "6b40b6595efd724b");
     }
 
-    // @scenario subagent-agent-name@785862e38a4ce486
+    // @scenario subagent-agent-name@a589833aba8352e3
     // @proves BL-30 SA-02
     #[test]
     fn child_creation_fact_carries_the_declared_agent_name_verbatim() {
@@ -1492,7 +1492,7 @@ mod tests {
         }
     }
 
-    // @scenario subagent-agent-name@785862e38a4ce486
+    // @scenario subagent-agent-name@a589833aba8352e3
     // @proves BL-30 SA-02
     #[test]
     fn a_planned_child_reservation_carries_the_declared_agent_name() {
@@ -1524,7 +1524,7 @@ mod tests {
         assert_eq!(named.outbox.delivery_id, unnamed.outbox.delivery_id);
     }
 
-    // @scenario subagent-agent-name@785862e38a4ce486
+    // @scenario subagent-agent-name@a589833aba8352e3
     // @proves BL-30
     #[test]
     fn the_agent_name_rule_governs_only_a_declared_name() {

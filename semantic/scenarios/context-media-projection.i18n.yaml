@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/context-media-projection.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/context-media-projection.md
+/:
+  en: 176a13f1280707ba
+  zh: b891f514d924d8b2
+/given:
+  en: ce53aee8d19c9bf2
+  zh: 72f3f83fd2147c8a
+/when:
+  en: 3ecf6af32d319b5d
+  zh: 5c2430752212b43a
+/then:
+  en: f1b34f2b62fc67a3
+  zh: 6664c98c467e0a40
+/glossary:
+  en: 46ef0624a7587913
+  zh: 46c56135c15bfded

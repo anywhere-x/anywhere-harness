@@ -1,28 +1,30 @@
 ---
 id: session-journal-shared-sequence
-title: 主代理和子代理交错提交时共享会话流水序号
+title: The main agent and a subagent share the session journal sequence when they interleave commits
 proves: [AG-03, J-03, C-02]
 edge: [地基：同一会话里主代理和子代理交错提交]
 ---
 
-# 主代理和子代理交错提交时共享会话流水序号
+# The main agent and a subagent share the session journal sequence when they interleave commits
 
-## 前提
+English | [中文](session-journal-shared-sequence.zh.md)
 
-一个新会话收到消息，主代理启动执行并派遣一个子代理。
+## Given
 
-## 经过
+A new session receives a message, the main agent starts a run and dispatches a subagent.
 
-1. 子代理接收派遣并开始执行，主代理随后完成自己的执行。
-2. 子代理提交自己的下一步。收到提交回执前连接中断，调用方用原批次内容和原主体位置重交。
+## When
 
-## 应该看到
+1. The subagent receives the dispatch and starts running, and the main agent afterwards completes its own run.
+2. The subagent commits its own next step. Before the commit receipt arrives the connection breaks, and the caller re-commits with the original batch content and the original principal position.
 
-- 子代理开工序号晚于父代理派遣，父代理结束序号又晚于子代理开工。整段会话流水从 1 开始按提交顺序连续排列，每个序号只出现一次。
-- 父代理结束时的前置位置仍是它的派遣位置。子代理下一次提交的前置位置仍是它开工批次的末尾。精确重交返回原子代理批次的前置位置、首尾序号和版本，流水行数保持不变。
+## Then
 
-## 术语表
+- The subagent's start sequence is later than the parent's dispatch, and the parent's end sequence is later than the subagent's start. The whole session journal is contiguous from 1 in commit order, and each sequence number appears only once.
+- The parent's predecessor position at the end is still its dispatch position. The predecessor position of the subagent's next commit is still the end of its start batch. An exact re-commit returns the predecessor position, the first and last sequence numbers and the version of the original subagent batch, and the journal row count stays unchanged.
 
-| 术语 | 含义 |
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| 前置位置 | 当前主体在这批事实之前最后提交的流水序号 |
+| Predecessor position | The journal sequence number this principal last committed before this batch of facts |

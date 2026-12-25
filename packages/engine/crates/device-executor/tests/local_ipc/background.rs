@@ -1,12 +1,12 @@
 //! DV-07, DV-17, DV-18, DV-19, BP-09 and BP-12 through the real private stdio binding.
-// @scenario process-log-archive@2de0fbd22a10729b
-// @scenario bash-foreground-budget-device@4fbc4f71fe170f6e
-// @scenario process-log-digest-v11@0424a81b37698bf1
-// @scenario device-exec-cwd-and-limits@4b3c5b122aed97fc
-// @scenario device-restart-state@87310e5022752a19
-// @scenario process-disconnect-budget@7949ef896850a9d0
-// @scenario process-waiter-inmemory@c712f98a3e537724
-// @scenario private-ipc-capacity-recovery@caf78b1c3d5735da
+// @scenario process-log-archive@f5e88d2a7b5e12d1
+// @scenario bash-foreground-budget-device@c6061b5c56445c0b
+// @scenario process-log-digest-v11@b401c830bd0fb107
+// @scenario device-exec-cwd-and-limits@557245a22f0bf0ee
+// @scenario device-restart-state@d41bbdbc8863c431
+// @scenario process-disconnect-budget@70ebf36d2f5d3f4d
+// @scenario process-waiter-inmemory@09ecc44b77505a1d
+// @scenario private-ipc-capacity-recovery@25651b9e55fe8d4b
 
 use std::{
     fs::{self, File, FileTimes},
@@ -133,7 +133,7 @@ fn foreground_execs_and_file_operations_share_the_private_pipe() {
 }
 
 #[test]
-// @scenario engine-local-runtime@c2143f38976671a6
+// @scenario engine-local-runtime@5ae6734b98cc57ce
 fn budget_handoff_preserves_the_pid_prefix_sandbox_and_output_positions() {
     let (_fixture, root) = root();
     let work = root.join("work");
@@ -235,7 +235,7 @@ fn budget_handoff_preserves_the_pid_prefix_sandbox_and_output_positions() {
     device.finish(true);
 }
 
-// @scenario process-log-truncated-stream-coordinates@c21e8c50e9121781
+// @scenario process-log-truncated-stream-coordinates@6722a87127e8fa97
 #[test]
 fn exact_log_cap_preserves_file_bytes_and_original_stream_coordinates() {
     const CAP: usize = 2 * 1024 * 1024;
@@ -499,7 +499,7 @@ fn promotion_publishes_a_compacted_prefix_before_the_process_can_exit() {
 
 // @proves DV-07 DV-28 DV-32
 #[test]
-// @scenario execution-workers-local-runtime@3557ec24cfc5b7d0
+// @scenario execution-workers-local-runtime@843b3764f73ad4ec
 fn process_log_follow_reads_one_native_cursor_and_cancel_preserves_the_job() {
     let (_fixture, root) = root();
     let mut device = Process::start();
@@ -736,7 +736,7 @@ fn open_empty_log(device: &mut Process, root: &Path) {
     fs::remove_file(gate).unwrap();
 }
 
-// @scenario process-log-retention-on-open@993134fbe1947a0c
+// @scenario process-log-retention-on-open@039a1be270d78084
 #[test]
 fn log_retention_checks_both_sides_of_seven_days_before_counting_volume() {
     let (_fixture, root) = root();
@@ -792,7 +792,7 @@ fn log_retention_checks_both_sides_of_seven_days_before_counting_volume() {
     device.finish(true);
 }
 
-// @scenario process-log-volume-oldest-first@dfb7d6f9b768ef2a
+// @scenario process-log-volume-oldest-first@175a130125d3d6e9
 #[test]
 fn log_retention_evicts_oldest_inactive_log_only_when_volume_exceeds_200_mib() {
     let (_fixture, root) = root();
@@ -847,7 +847,7 @@ fn log_retention_evicts_oldest_inactive_log_only_when_volume_exceeds_200_mib() {
     device.finish(true);
 }
 
-// @scenario process-log-retention-on-open@993134fbe1947a0c
+// @scenario process-log-retention-on-open@039a1be270d78084
 #[test]
 fn log_retention_and_publication_follow_each_request_root_independently() {
     let (_fixture, base) = root();
@@ -967,7 +967,7 @@ fn a_reaped_leader_cannot_authorize_a_cleanup_signal_by_historical_group_id() {
     spin(|| (fs::read(root.join("survived")).ok().as_deref() == Some(b"self-exit")).then_some(()));
 }
 
-// @scenario process-device-crash-restart@901fe66b01f1b8da
+// @scenario process-device-crash-restart@e7f5f3f91f1e8e63
 #[test]
 fn device_crash_keeps_the_streamed_log_and_forgets_the_process_id() {
     let (_fixture, root) = root();

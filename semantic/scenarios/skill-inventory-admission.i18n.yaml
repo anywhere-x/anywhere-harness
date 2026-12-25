@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/skill-inventory-admission.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/skill-inventory-admission.md
+/:
+  en: 0e3e192dd8bd388b
+  zh: 1d1916db3a9c4bfe
+/given:
+  en: 347397583d640426
+  zh: 3e8fef94527b8fc4
+/when:
+  en: 2aaa7f80ec9f0c9b
+  zh: 637eda4e0fd7440f
+/then:
+  en: 13e25c86c021e56b
+  zh: ed4e89c75dd77ee2
+/glossary:
+  en: c29aa13bfee74162
+  zh: 1452c1308733761f

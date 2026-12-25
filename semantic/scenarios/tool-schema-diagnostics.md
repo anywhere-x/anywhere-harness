@@ -1,30 +1,32 @@
 ---
 id: tool-schema-diagnostics
-title: 模型一次看到工具参数违反的多条约束
+title: The model sees at once the several constraints the tool arguments violate
 proves: [TL-31, HK-04]
 edge: [工具与权限：工具参数同时违反多条模式约束]
 ---
 
-# 模型一次看到工具参数违反的多条约束
+# The model sees at once the several constraints the tool arguments violate
 
-## 前提
+English | [中文](tool-schema-diagnostics.zh.md)
 
-代理的工具清单包含内置工具，以及服务器公布的 MCP 工具。两者的参数模式都可以含对象和数组。
+## Given
 
-## 经过
+The agent's tool manifest contains built-in tools and MCP tools published by a server. The argument schema of both may contain objects and arrays.
 
-1. 模型传入的文件搜索参数同时违反类型、枚举和数值下界。模式校验拒绝该调用，同一批次的合法文件工具仍完成。
-2. 模型给 MCP 工具的引用参数提供错误类型和不符合模式分支的值，同时带上未声明字段。随后模型修正参数，再调用一次。
-3. 一个原本合法的调用被产品钩子改写，改写结果同时违反两条约束。
-4. 模型交出的工具参数不是可解析的 JSON 对象。
+## When
 
-## 应该看到
+1. The file search arguments the model passes in violate the type, the enumeration and the numeric lower bound at once. Schema validation rejects the call, and the legal file tool of the same batch still completes.
+2. The model gives an MCP tool's reference argument a wrong type and a value not conforming to a schema branch, and at the same time carries an undeclared field. The model then corrects the arguments and calls once more.
+3. An originally legal call is rewritten by a product hook, and the rewritten result violates two constraints at once.
+4. The tool arguments the model hands over are not a parseable JSON object.
 
-- 原始调用的模式错误在派发前以 `invalid_params` 结束，模型一次收到每处错误的参数路径、模式关键字和修正条件。正文指出未派发，且不回显整份参数或输入正文。
-- MCP 服务只收到修正后的调用，合法参数保持原样。产品钩子的错误注明来自改写并按拒绝结束，附上同样的校验诊断。
-- 参数解码失败时，模型收到需要提供合法 JSON 对象的提示，该调用不得派发。
+## Then
 
-## 术语表
+- The schema error of the original call ends as `invalid_params` before dispatch, and the model receives at once the argument path, the schema keyword and the correction condition of every error. The body points out that it was not dispatched, and does not echo the whole argument set or the input body.
+- The MCP service receives only the corrected call, and the legal arguments stay as is. The error of the product hook notes that it comes from a rewrite and ends as a rejection, with the same validation diagnostics attached.
+- When argument decoding fails, the model receives a prompt that a legal JSON object needs to be provided, and that call MUST NOT be dispatched.
 
-- **参数模式**：工具声明的 JSON Schema，由其中的规则描述参数允许的结构和值。
-- **参数路径**：错误所在的字段及其在对象和数组中的位置，例如 `todos[0].status`。
+## Glossary
+
+- **Argument schema** means the JSON Schema a tool declares, whose rules describe the structure and values the arguments allow.
+- **Argument path** means the field where the error is and its position in the object and array, for example `todos[0].status`.

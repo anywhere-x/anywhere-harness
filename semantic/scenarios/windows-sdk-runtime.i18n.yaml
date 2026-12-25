@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/windows-sdk-runtime.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/windows-sdk-runtime.md
+/:
+  en: b16a9bfd49d7aebb
+  zh: 16c96240912f5e6c
+/given:
+  en: 25409caa2a490789
+  zh: 8912c3523ea49801
+/when:
+  en: 1acef774e2bc6ad6
+  zh: fe702155e6c4012e
+/then:
+  en: d946046eb04fef54
+  zh: e668951552a4651f
+/glossary:
+  en: e5c8066ea5e1be9b
+  zh: 4c466f8120e74c55

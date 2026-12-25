@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for semantic/specs/02-facilities/cross-agent.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/02-facilities/cross-agent.md
+/cross-agent-delivery:
+  en: d5c3ba6d6cf5d3a4
+  zh: d505667ae1a2a833
+/cross-agent-delivery/cross-agent-delivery:
+  en: d5b9052ca02951b5
+  zh: 827d5f8738cb231f
+/cross-agent-delivery/cross-agent-delivery/the-five-kinds-of-delivery:
+  en: c4e6d7082c8f3cc2
+  zh: b9da193809c43399
+/cross-agent-delivery/cross-agent-delivery/one-row-of-a-delivery:
+  en: ddd6a0291179bba2
+  zh: 84ca137284409d42
+/cross-agent-delivery/cross-agent-delivery/rules:
+  en: 3b1d7606dcf5d197
+  zh: de8e9e38f2489ebb
+/cross-agent-delivery/异常和边界场景:
+  en: 16a15c978df1780c
+  zh: 9b5e18681c19e03f
+/cross-agent-delivery/key-trade-offs:
+  en: 9f97d135e0a0a211
+  zh: eab95062a5e04752
+/cross-agent-delivery/glossary/terms-coined-here:
+  en: 3b0572cfc15448e9
+  zh: f4ff10bb6ac5bd5f
+/cross-agent-delivery/glossary/industry-terms:
+  en: 73ef46937af98447
+  zh: 81c7eac985c32715

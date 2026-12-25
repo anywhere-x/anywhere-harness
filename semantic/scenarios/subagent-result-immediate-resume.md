@@ -1,28 +1,30 @@
 ---
 id: subagent-result-immediate-resume
-title: 子代理结果、中途汇报和后台进程结果无需巡检即可解除等待
+title: A subagent result, a midway report and a background-process result release the wait without patrol
 proves: [O-05, A-06, W-04, SA-04, BP-03, D-07]
 edge: [地基：等待中子代理结果或用户消息送到]
 ---
 
-## 前提
+English | [中文](subagent-result-immediate-resume.zh.md)
 
-主代理派遣子代理后正在等待收件箱，子代理尚未交回结果。正常投递与收件箱观察都在运行，巡检不参与本次推进。
+## Given
 
-## 经过
+The main agent is waiting on the inbox after dispatching a subagent, and the subagent has not yet handed back a result. Ordinary delivery and inbox observation are both running, and patrol takes no part in this advance.
 
-1. 子代理在收尾事务内写结束行及结果投递，成功提交最外层事务；另一次收尾事务在提交前回滚。
-2. 子代理结果、中途汇报（不唤醒标记）、用户消息或后台进程结局送到收件箱，工具一方观察到内容，结束收件箱等待。
-3. 在解除等待早于旧推进释放执行权的情况下，旧推进释放后重新判断是否应恢复。
-4. 主代理空闲时收到不唤醒的中途汇报，或被停止后收到迟到的子代理结果。
+## When
 
-## 应该看到
+1. The subagent writes the end row and the result delivery inside the wind-down transaction and commits the outermost transaction successfully; another time the wind-down transaction rolls back before the commit.
+2. A subagent result, a midway report (no-wake flag), a user message or a background-process outcome arrives in the inbox, the tool side observes content, and the inbox wait ends.
+3. When the wait is released before the old advancer releases the execution right, the old advancer, after releasing, re-judges whether to resume.
+4. The main agent receives a no-wake midway report while idle, or receives a late subagent result after being stopped.
 
-- 成功提交后立即点亮投递，保存点释放与回滚都不提前通知，回滚的投递不送出。
-- 主代理在不运行巡检的情况下恢复并读入结果，结束原来这次执行；结果、等待结束与工具结果各只有一次。
-- 后台进程的通知与删除登记仍同事务、恰好一次；中途消息可解除现有等待，但不唤醒空闲代理，迟到结果不重启已停止代理。
-- 提示可能丢失，巡检仍可兜底；正常路径不等待一轮或多轮巡检。
+## Then
 
-## 术语表
+- After the successful commit the delivery is lit immediately; neither a savepoint release nor a rollback notifies early, and a rolled-back delivery is not sent.
+- The main agent resumes and intakes the result without running patrol, ending the original run; the result, the wait end and the tool result each happen only once.
+- A background process's notification and registration deletion are still in the same transaction and exactly once; a midway message can release an existing wait but does not wake an idle agent, and a late result does not restart a stopped agent.
+- A hint may be lost and patrol still backstops; the normal path does not wait for one or more patrol rounds.
 
-- 收件箱观察：收到已提交状态变化的提示后重读收件箱事实，由阻塞模块结束等待。
+## Glossary
+
+- Inbox observation: after receiving the hint of a committed state change, re-reading the inbox facts; the blocking module ends the wait on it.

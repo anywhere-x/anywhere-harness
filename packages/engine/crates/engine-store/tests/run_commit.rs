@@ -1,4 +1,4 @@
-// @scenario run-terminal-boundary@94d467a632bbc237
+// @scenario run-terminal-boundary@7cfd7a5aae8fdc69
 use std::{future::Future, num::NonZeroU16, num::NonZeroU64, path::PathBuf};
 
 use anywhere_engine_store::{
@@ -279,7 +279,7 @@ async fn a_terminal_commit_declares_no_execution_sample() {
 }
 
 // @proves TS-05 SV-15
-// @scenario toolsource-prepare-resume@d55b2f27da28d72c
+// @scenario toolsource-prepare-resume@498cac44752af72c
 #[test]
 fn takeover_recovers_committed_tool_discovery_from_the_view() {
     for source in [
@@ -497,7 +497,7 @@ fn resumed_wall_budget_uses_the_persisted_start_on_the_database_clock() {
     assert_eq!(future.snapshot.elapsed_wall_seconds, 0.0);
 }
 
-// @scenario step-close-batch@810e5b7adcd994bc
+// @scenario step-close-batch@8d444be358451b7e
 // @proves C-03 C-05 C-07
 #[tokio::test]
 async fn a_step_close_batch_carries_its_buffered_tool_results_in_one_transaction() {
@@ -594,8 +594,8 @@ async fn a_step_close_batch_carries_its_buffered_tool_results_in_one_transaction
     ));
 }
 
-// @scenario store-commit-failure-recovery@ef93150f43fb9877
-// @scenario terminal-takeover@8f1edcc33f8037f3
+// @scenario store-commit-failure-recovery@0be2bb60100376f1
+// @scenario terminal-takeover@15bc5f21cd337292
 // @proves T-10 T-13 C-01 C-02 L-05
 #[tokio::test]
 async fn terminal_batch_releases_its_lease_and_replays_without_touching_a_new_run() {
@@ -735,7 +735,7 @@ fn terminal_batch_declares_idle_only_within_its_own_product_and_session() {
     }
 }
 
-// @scenario execution-outcome-edges@07a51664c29b33f8
+// @scenario execution-outcome-edges@e2b51916ca5de7d8
 // @proves EX-03 C-04
 #[test]
 fn every_terminal_outcome_rejects_all_late_row_kinds_without_partial_state() {
@@ -789,8 +789,8 @@ fn every_terminal_outcome_rejects_all_late_row_kinds_without_partial_state() {
     }
 }
 
-// @scenario journal-lease-expired@707f895d78324eec
-// @scenario persistent-tool-call-identity@d75039b27c67debf
+// @scenario journal-lease-expired@0e8e02cee55c95d1
+// @scenario persistent-tool-call-identity@94d0c365cbe37d43
 // @proves T-11 T-12 T-14 S-07
 #[test]
 fn open_step_reopens_with_original_reply_and_distinct_tool_states() {
@@ -1318,7 +1318,7 @@ fn text_closing(prefix: &str, text: &str) -> Vec<RunCommitRow> {
 // having taken over and once after another node replaced the credential. Both
 // must refuse without touching the journal, the agent document, the timeline
 // projection or the successor's credential; the lawful holder then closes.
-// @scenario p0-terminal-before-commit-takeover@9f5e6f20ab43564f
+// @scenario p0-terminal-before-commit-takeover@dab59c1eae2b66e0
 #[tokio::test]
 async fn stale_terminal_requests_are_refused_without_touching_durable_state() {
     for replaced in [false, true] {
@@ -1508,7 +1508,7 @@ async fn stale_terminal_requests_are_refused_without_touching_durable_state() {
 // Both answer with the committed terminal; the journal, the agent document,
 // the timeline projection (the observation version a subscriber resumes from)
 // and the released credential stay exactly as the commit left them.
-// @scenario p0-terminal-after-commit-notification-loss@f0f46e7bd96a4ff0
+// @scenario p0-terminal-after-commit-notification-loss@d6d6b1de6de9a4ad
 #[tokio::test]
 async fn a_resubmitted_terminal_batch_returns_the_committed_end_without_writing() {
     let (fixture, _worker, lease, initial) = Fixture::start().await;

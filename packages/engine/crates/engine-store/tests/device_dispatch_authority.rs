@@ -378,7 +378,7 @@ where
 
 // @proves L-06 L-09 DV-40
 #[tokio::test]
-// @scenario device-execution@e603d3fdeab05c8a
+// @scenario device-execution@9c74c8f22154aa8d
 async fn sqlite_dispatch_uses_both_current_authorities() {
     let root = tempfile::tempdir().unwrap();
     let database = root.path().join("authority.db");

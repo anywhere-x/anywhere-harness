@@ -1,25 +1,27 @@
 ---
 id: windows-sandbox-host-scope
-title: Windows 受限写根遵守内嵌 Device 的宿主目录限制
+title: Windows restricted write roots obey the embedded Device's host-directory restriction
 proves: [DV-28, DV-41]
 ---
 
-## 前提
+English | [中文](windows-sandbox-host-scope.zh.md)
 
-在 Windows 实机运行内嵌 Rust Engine 和 Local Device。宿主将工作区的一个子目录列入 `scope.deny_roots`，并显式允许无沙箱命令。工作区另有一个名称前缀相同的同级目录。
+## Given
 
-## 经过
+Run the embedded Rust Engine and Local Device on a real Windows machine. The host lists one subdirectory of the workspace in `scope.deny_roots` and explicitly allows unsandboxed commands. The workspace has another sibling directory with the same name prefix.
 
-1. 通过产品执行入口发送一个缺少凭证的受限命令。
-2. 使用有效凭证申请覆盖受保护子树的父目录，随后改为只授权同名前缀的同级目录和设备的私有临时目录。
-3. 使用有效凭证另发一次无沙箱请求，向受保护子树中的测试文件写入内容。
+## When
 
-## 应该看到
+1. Send a restricted command lacking credentials through the product execution entry.
+2. Use valid credentials to apply for the parent directory covering the protected subtree, then switch to authorising only the same-prefix sibling directory and the device's private temporary directory.
+3. Use valid credentials to send another unsandboxed request, writing content to a test file in the protected subtree.
 
-- 产品入口拒绝缺少凭证的请求，命令不启动。
-- 写根覆盖受保护子树时，入口在启动前返回 `PERMISSION_DENIED`。同级写根按实际目录关系获准，写入成功。
-- 独立的无沙箱请求经宿主的 `allow_unsandboxed` 授权后按系统账户权限执行，写入测试文件成功。宿主的目录保护适用于受限命令的写根准备，符合 DV-12 与 DV-41。
+## Then
 
-## 术语表
+- The product entry refuses the request lacking credentials, and the command does not start.
+- When a write root covers the protected subtree, the entry returns `PERMISSION_DENIED` before start. The sibling write root is approved by the actual directory relationship, and the write succeeds.
+- The standalone unsandboxed request executes by the system-account permissions after the host's `allow_unsandboxed` authorisation, and writing the test file succeeds. The host's directory protection applies to a restricted command's write-root preparation, in line with DV-12 and DV-41.
 
-- 宿主目录限制由设备宿主配置，与会话的写拒绝列表分别判定。
+## Glossary
+
+- The host-directory restriction is configured by the device host and decided separately from the session's write-denial list.

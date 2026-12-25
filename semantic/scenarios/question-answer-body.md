@@ -1,39 +1,37 @@
 ---
 id: question-answer-body
-title: 产品工具的两问两答：提问挂着不设期限、答复带正文直接当工具结果
+title: Two questions and two answers of a product tool: a question hangs with no deadline, and an answer with a body is the tool result directly
 proves: [A-08, TL-10, D-05]
 edge: [地基：工具等待（产品工具的提问等）挂起, 地基：产品答复时给了正文, 工具与权限：`anywhere-v2` 的服务器返回 `suspended` 却没给合法 block, 工具与权限：纯 MCP 服务器在结果里带了 `_meta`, 工具与权限：服务器声明了引擎不认识的协议版本（如 `anywhere-v3`）]
 ---
 
-# 产品工具的两问两答：提问挂着不设期限、答复带正文直接当工具结果
 
-## 前提
+# Two questions and two answers of a product tool: a question hangs with no deadline, and an answer with a body is the tool result directly
 
-用一个真实引擎进程加脚本化模型服务复现。主代理 `m` 调产品工具 `ask_user_question` 向用户提问。
+English | [中文](question-answer-body.zh.md)
 
-## 经过
+## Given
 
-1. 产品工具的提问把代理挂起：这是"工具等待"，未决阻塞视图里截止时间
-   为空，只由答复入口或停止结束（A-05、A-08）——不参加超时巡检。
-2. 产品答复时给了正文：恢复这一步，`tool.ended` 的内容就是那段正文
-   （答复即工具结果，不另生成一条用户消息）（A-08、TL-10）。
-3. 同一阻塞第二次答复：幂等收下、不产生第二个结果（D-05）。
-4. 产品侧按 `anywhere-v2` 返回挂起和合法 kind/payload：引擎生成编号并登记等待。缺少合法 block 结构按错误处理（TL-10）。
-5. 不参与约定的纯 MCP 服务器在结果里带了 `_meta`：引擎当没
-   看见，按纯 MCP 处理，不据此改判（TL-10）。
-6. 服务器声明引擎不认识的协议版本（如 `anywhere-v3`）：按不认识处理，
-   不猜新语义（TL-10）。
+Reproduce with a real engine process plus a scripted model service. The main agent `m` calls the product tool `ask_user_question` to ask the user a question.
 
-## 应该看到
+## When
 
-- 提问的等待无期限、可被停止收尾（A-08）。
-- 答复正文原样成为工具结果，答复不是第二条用户消息（A-08、TL-10）。
-- 时间线上这次调用只有一张工具卡：答复之后，卡上同时留着提问时产品声明的表单、这次回答和工具结果。
-- 重复答复不产生第二个结果（D-05）。
-- 约定外的形状（缺阻塞编号、私带 `_meta`、陌生版本）都按明确规则
-  拒或不理，不进入"半懂不懂"状态（TL-10）。
+1. The product tool's question suspends the agent: this is a "tool wait", the deadline in the pending-block view is empty, and it is ended only by the answer entry or a stop (A-05, A-08) — it takes no part in the timeout patrol.
+2. The product gives a body when answering: this step resumes, and the content of `tool.ended` is that body (the answer is the tool result, and no separate user message is generated) (A-08, TL-10).
+3. A second answer to the same block: it is accepted idempotently and produces no second result (D-05).
+4. The product side returns suspended with a legitimate kind/payload per `anywhere-v2`: the engine generates an id and registers the wait. A missing legitimate block structure is handled as an error (TL-10).
+5. A pure MCP server that does not take part in the convention carries `_meta` in its result: the engine acts as if it saw nothing, handling it as pure MCP and not re-judging on that basis (TL-10).
+6. The server declares a protocol version the engine does not know (such as `anywhere-v3`): it is handled as unknown, guessing no new semantics (TL-10).
 
-## 术语表
+## Then
 
-- **产品工具**：产品后端提供的工具，经 MCP 服务器暴露给引擎。
-- **工具等待**：由外部答复结束的阻塞；区别于有截止时间的等待。
+- The question's wait has no deadline and can be wound down by a stop (A-08).
+- The answer body becomes the tool result as-is, and the answer is not a second user message (A-08, TL-10).
+- On the timeline this call has only one tool card: after the answer, the card keeps at once the form the product declared at question time, this answer and the tool result.
+- A repeated answer produces no second result (D-05).
+- Shapes outside the convention (a missing block id, a smuggled `_meta`, an unfamiliar version) are all rejected or ignored by explicit rules, never entering a "half-understood" state (TL-10).
+
+## Glossary
+
+- **Product tool**: a tool provided by the product backend and exposed to the engine through an MCP server.
+- **Tool wait**: a block ended by an external answer; distinct from a wait that has a deadline.

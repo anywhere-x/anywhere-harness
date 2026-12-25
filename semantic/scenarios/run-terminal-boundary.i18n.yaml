@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/run-terminal-boundary.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/run-terminal-boundary.md
+/:
+  en: da1a4f397446cbe5
+  zh: 80a3b57e5e596700
+/given:
+  en: 878f783459ef9ca7
+  zh: 9f5d1e89860ff607
+/when:
+  en: 9e1c90f5f6e42a2e
+  zh: dd5a3972e90cbb2b
+/then:
+  en: 0063927f65f6082d
+  zh: e23f1c2d407fc6ee
+/glossary:
+  en: 56d96bc6de221df7
+  zh: f3439b6640fe3233

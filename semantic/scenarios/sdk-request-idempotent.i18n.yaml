@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/sdk-request-idempotent.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/sdk-request-idempotent.md
+/two-boundaries-of-request-idempotency---same-id-same-result-same-id-different-content-refused:
+  en: fcc6f1b25fe4e393
+  zh: 146a1a992c05809b
+/two-boundaries-of-request-idempotency---same-id-same-result-same-id-different-content-refused/given:
+  en: b33dc579206abfe5
+  zh: ae8d2a530dde5e67
+/two-boundaries-of-request-idempotency---same-id-same-result-same-id-different-content-refused/when:
+  en: 20894d7a5566da4d
+  zh: 744a4566fb03535c
+/two-boundaries-of-request-idempotency---same-id-same-result-same-id-different-content-refused/then:
+  en: 2da7614050be5217
+  zh: aa124ac58cf4874a
+/two-boundaries-of-request-idempotency---same-id-same-result-same-id-different-content-refused/glossary:
+  en: 9686420abaaf6559
+  zh: ab327e75b19ada96

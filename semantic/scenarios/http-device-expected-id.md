@@ -1,20 +1,22 @@
 ---
 id: http-device-expected-id
-title: HTTPS 证书正确时仍核对用户确认的设备编号
+title: Even with a correct HTTPS certificate, the user-confirmed device id is still checked
 proves: [DV-40]
 edge: [执行设备环境：HTTP 设备 TLS 有效但稳定设备编号不符]
 ---
 
-## 前提
+English | [中文](http-device-expected-id.zh.md)
 
-产品已由用户确认远端设备的稳定编号。HTTPS 服务器持有引擎信任的有效证书。
+## Given
 
-## 经过
+The user has confirmed the remote device's stable id for the product. The HTTPS server holds a valid certificate the engine trusts.
 
-1. 在直接设备调用和 Agent 会话中提交这个稳定编号。HTTPS 服务器的匿名发现返回另一个设备编号。
-2. 保持同一设备地址、证书和凭据，改用与匿名发现匹配的声明。
+## When
 
-## 应该看到
+1. Submit this stable id in a direct device call and in an Agent session. The HTTPS server's anonymous discovery returns another device id.
+2. Keeping the same device address, certificate and credential, switch to a declaration that matches the anonymous discovery.
 
-- 编号不一致时只收到匿名身份探测。设备令牌、能力查询和实际操作均未发送，实际操作保持 `not_sent/not_executed`。
-- 编号一致时通过认证能力查询取得运行事实，再发送实际操作。稳定设备编号的变更生效时不复用旧身份事实。
+## Then
+
+- When the ids disagree, only anonymous identity probing is received. The device token, the capability query and the actual operation are none of them sent, and the actual operation stays `not_sent/not_executed`.
+- When the ids agree, run facts are obtained through the authenticated capability query, and the actual operation is then sent. When a change of the stable device id takes effect, the old identity facts are not reused.

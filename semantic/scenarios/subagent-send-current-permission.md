@@ -1,32 +1,34 @@
 ---
 id: subagent-send-current-permission
-title: 子代理首次携带完整配置而续发刷新权限来源
+title: A subagent's first dispatch carries the complete configuration, and a follow-up refreshes the permission sources
 proves: [CF-11, SA-05, SA-08, PM-25, PM-26, PM-28]
 ---
 
-## 前提
+English | [中文](subagent-send-current-permission.zh.md)
 
-主代理通过真实派遣工具创建子代理，子代理已读入首次配置。
+## Given
 
-## 经过
+The main agent creates a subagent through the real dispatch tool, and the subagent has intaken its first configuration.
 
-1. 父权限从 AI 审改为完全访问，再改回 AI 审和只读，每次向同一子代理续发。
-2. 子定义从继承改为显式只读，再改回继承；另一次移除定义后继续发送。
-3. 发送后、投递和读入前再次修改父配置，重复投递同一消息；关闭隔离库后重开并重建视图。
-4. 显式片段超出当前父范围时续发；旧事实缺原片段且定义已删除时续发。
-5. 普通公共 HTTP 请求尝试给子代理发送伪造权限来源；另一次在续发读取模板与片段之间受控触发子代理并发读入。
+## When
 
-## 应该看到
+1. The parent permissions change from AI review to full access, then back to AI review and read-only, sending a follow-up to the same subagent each time.
+2. The child definition changes from inherit to explicit read-only, then back to inherit; another time the definition is removed and sending continues.
+3. Modify the parent configuration again after sending but before delivery and intake, and deliver the same message repeatedly; close the isolated database, reopen it and rebuild the views.
+4. Send a follow-up when the explicit fragment exceeds the current parent scope; send a follow-up when an old fact lacks the original fragment and the definition has been deleted.
+5. An ordinary public HTTP request tries to send a forged permission source to the subagent; another time a concurrent subagent intake is triggered in a controlled way between a follow-up reading the template and the fragment.
 
-- 首次派遣的完整配置由发送时的父配置和当前定义派生。该组续发的定义省略模型，子代理保留已读模型和工作空间。权限开关跟随发送时父配置，显式只读范围不得放大，preset/name 保留，规则不重复累加。
-- 发送与送达不改写子代理已读配置，读入才切换；延迟与重投沿用原快照，重建后有效权限和来源相同。
-- permission_policy 随最新已读片段在 inherit/custom 间切换；首次 parent_call_id 和 dispatch_run 不随续发改变。
-- 定义删除保留子代理模型、人设、工具、上下文、预算和技能，权限用最后已读原始片段与当前父权限合并；明确 inherit 的旧事实可继承，custom 或未知来源缺片段必须清楚拒绝并要求恢复定义。
-- 超出父范围在写投递前拒绝；不从旧合并权限反推原片段，不读取最新定义改写在途快照。
-- 公共入口拒绝给子代理直接发送用户消息，普通或错误来源的 metadata 不更新权限片段；内部投递原样声明父身份才可更新。
-- 并发读入期间，续发从同一读事务取得原片段和允许更新的模板，不能把旧继承片段与新显式受限模板混合。SDK docs 订阅看到权限与来源随已读配置更新，rev 推进，空 delta 的来源切换同样可见。
+## Then
 
-## 术语表
+- The complete configuration of the first dispatch is derived from the parent configuration and the current definition at send time. The definitions of this group of follow-ups omit the model, and the subagent keeps the model and workspace it has read. The permission switches follow the parent configuration at send time, the explicit read-only scope MUST NOT be widened, preset/name are kept, and rules are not accumulated repeatedly.
+- Sending and delivery do not rewrite the configuration the subagent has read; only intake switches it; a delay and a redelivery reuse the original snapshot, and after a rebuild the effective permissions and sources are the same.
+- permission_policy switches between inherit/custom with the latest read fragment; the first parent_call_id and dispatch_run do not change with follow-ups.
+- Removing the definition keeps the subagent's model, persona, tools, context, budget and skills, and the permissions are merged from the last read original fragment with the current parent permissions; an old fact that explicitly says inherit may inherit, and custom or an unknown source lacking the fragment MUST be clearly rejected and require restoring the definition.
+- Exceeding the parent scope is rejected before the delivery is written; the original fragment is not inferred backwards from the old merged permissions, and the in-flight snapshot is not rewritten by reading the latest definition.
+- The public entry refuses to send a user message to a subagent directly, and metadata of an ordinary or an erroneous source does not update the permission fragment; only an internal delivery that declares the parent identity as is may update it.
+- During the concurrent intake, the follow-up obtains the original fragment and the template that may be updated from the same read transaction, and cannot mix an old inherited fragment with a new explicit restricted template. The SDK docs subscription sees the permissions and sources update with the read configuration, rev advances, and a source switch with an empty delta is likewise visible.
 
-- **原始片段**：子定义声明的 permission，null 明确表示继承，缺键表示未知。
-- **发送时快照**：已提交投递所携带的配置声明和权限来源。首次派遣携带完整配置，续发携带显式更新。
+## Glossary
+
+- **Original fragment**: the permission a child definition declares; null explicitly means inherit, and a missing key means unknown.
+- **Send-time snapshot**: the configuration declaration and permission sources a committed delivery carries. The first dispatch carries the complete configuration, and a follow-up carries explicit updates.

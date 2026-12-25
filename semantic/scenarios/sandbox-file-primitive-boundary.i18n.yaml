@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/sandbox-file-primitive-boundary.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/sandbox-file-primitive-boundary.md
+/:
+  en: 0d09f2ad62598e3d
+  zh: 4c07450eea361c41
+/given:
+  en: 7802a8024bec239e
+  zh: 25a83d7cef8b00a7
+/when:
+  en: c73e8d3a6ff6c8cb
+  zh: a7522841dac6ee95
+/then:
+  en: fb99ff494841737e
+  zh: de30d52668c135bd
+/glossary:
+  en: f2839f896c0a195a
+  zh: abf9a2d59b57c47d

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/mcp-capability-declarations.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mcp-capability-declarations.md
+/mcp-prepares-the-manifest-by-the-explicit-capabilities-object-and-a-reconnect-handshakes-again:
+  en: df69885c0f2b82ad
+  zh: b5bd647b7f28a940
+/mcp-prepares-the-manifest-by-the-explicit-capabilities-object-and-a-reconnect-handshakes-again/given:
+  en: 170c2903f153858d
+  zh: c3051f56a8d92f8f
+/mcp-prepares-the-manifest-by-the-explicit-capabilities-object-and-a-reconnect-handshakes-again/when:
+  en: 584af07027317818
+  zh: 1d728c77a6a0a097
+/mcp-prepares-the-manifest-by-the-explicit-capabilities-object-and-a-reconnect-handshakes-again/then:
+  en: cdd2f4551656770e
+  zh: f4ef1e6b6914e9ac
+/mcp-prepares-the-manifest-by-the-explicit-capabilities-object-and-a-reconnect-handshakes-again/glossary:
+  en: 5464b8584aced15c
+  zh: 86f345afc6b9dce8

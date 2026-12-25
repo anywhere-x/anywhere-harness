@@ -1,5 +1,5 @@
 /* @proves SV-03 SV-13 MB-06
- * @scenario sdk-live-snapshot-lifecycle@cd53c41e79f257ae
+ * @scenario sdk-live-snapshot-lifecycle@f60de485ee20e416
  */
 import test from "node:test";
 import assert from "node:assert/strict";

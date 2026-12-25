@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/journal-lease-expired.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/journal-lease-expired.md
+/a-commit-after-the-lease-expires---rejected-this-advance-abandoned-no-re-commit:
+  en: e215a4cfb8c7a70a
+  zh: 2ea94a9524a80156
+/a-commit-after-the-lease-expires---rejected-this-advance-abandoned-no-re-commit/given:
+  en: d8bb8ed9a45baade
+  zh: 272e6b5a0b9efd76
+/a-commit-after-the-lease-expires---rejected-this-advance-abandoned-no-re-commit/when:
+  en: 806392d60b1c152c
+  zh: 5684d281603a26ad
+/a-commit-after-the-lease-expires---rejected-this-advance-abandoned-no-re-commit/then:
+  en: 3a96444f7644c781
+  zh: 5322f23a84ae782a
+/a-commit-after-the-lease-expires---rejected-this-advance-abandoned-no-re-commit/glossary:
+  en: c75a16e1a5d820c6
+  zh: 0af3f80da44a0eb2

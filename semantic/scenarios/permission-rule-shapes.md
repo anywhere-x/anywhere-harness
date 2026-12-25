@@ -1,33 +1,35 @@
 ---
 id: permission-rule-shapes
-title: 规则怎么写、多条一起命中时取最严
+title: How rules are written, and when several hit at once the strictest is taken
 proves: [PM-02, PM-21, PM-22, PM-24]
 edge: [工具与权限：规则数组为空、写操作在 `write.allow` 之外, 工具与权限：两条规则都命中同一次调用，一条 `allow` 一条 `ask`, 工具与权限：规则里写了拼在名字中间的通配符, 工具与权限：规则带了工具不认识的匹配式（如给 `Bash` 写 `path_matches`）, 工具与权限：`match` 里的路径是相对路径、模式写成绝对路径]
 ---
 
-# 规则怎么写、多条一起命中时取最严
+# How rules are written, and when several hit at once the strictest is taken
 
-## 前提
+English | [中文](permission-rule-shapes.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。产品在请求配置里写下权限规则。
-人在场，态度是谨慎。
+## Given
 
-## 经过
+Reproduce with a real engine process and a scripted model service. The product writes permission rules in the request configuration.
+The person is present, and the attitude is cautious.
 
-1. 规则数组是空的，模型要写一个不在写范围里的路径。路径这一来源表态拿不准，没有别的来源说话，判定就是拿不准；人在场且谨慎，于是问人。
-2. 同一次调用同时命中两条规则，一条 `allow`、一条 `ask`。把两条对调再判一次：两次都是点名要问。`allow` 只能把拿不准抬成可信，压不过点名要问。
-3. 规则的工具名写成拼在名字中间的通配符：整份配置在格式校验阶段被拒绝。
-4. 给命令工具写了它不认识的路径匹配式：这条规则对这次调用不命中，不会被当成全命中。
-5. 参数里的路径是相对路径，模式写成绝对路径：不命中。匹配按参数原样比较，不做相对路径和绝对路径的换算。
+## When
 
-## 应该看到
+1. The rule array is empty, and the model wants to write a path outside the write scope. The path source speaks unsure, no other source speaks, and the decision is unsure; the person is present and cautious, so the person is asked.
+2. The same call hits two rules at once, one `allow` and one `ask`. Swap the two and decide again: both times it is ask by name. `allow` can only lift unsure to trusted, and does not override ask by name.
+3. A rule's tool name is written as a wildcard in the middle of a name: the whole configuration is rejected at the format validation stage.
+4. A path matcher the command tool does not know is written for it: this rule does not hit this call, and is not treated as hitting everything.
+5. The path in the arguments is relative and the pattern is written as absolute: no hit. Matching compares the arguments as is, with no conversion between relative and absolute paths.
 
-- 没有任何来源表态时结论是拿不准，再按人在不在和态度处置。
-- 多条规则同时命中时取最严，与数组顺序无关。
-- 工具名只允许整段通配和精确全名；参数匹配式写错了就安静地不命中，不会把权限放大。
+## Then
 
-## 术语表
+- When no source speaks the conclusion is unsure, and it is then disposed by presence and attitude.
+- When several rules hit at once the strictest is taken, independently of array order.
+- A tool name allows only a whole-segment wildcard and an exact full name; an argument matcher written wrongly quietly does not hit, and does not widen the permission.
 
-- **拿不准**：没有来源替这次操作担保时的判定结论。
-- **点名要问**：规则写了 `ask`，或红线明确要人确认。
-- **取最严**：拒绝严于点名要问，点名要问严于拿不准，拿不准严于可信。
+## Glossary
+
+- **Unsure** means the decision when no source vouches for this operation.
+- **Ask by name** means a rule wrote `ask`, or a red line explicitly requires a person's confirmation.
+- **Strictest** means deny is stricter than ask by name, ask by name is stricter than unsure, and unsure is stricter than trusted.

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/resume-send-prefix.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/resume-send-prefix.md
+/the-fork-boundary-of-a-follow-up---a-subagent-dispatched-in-the-prefix-is-rejected-as-nonexistent:
+  en: 5618743f7b22f535
+  zh: 53fcfc223150bf13
+/the-fork-boundary-of-a-follow-up---a-subagent-dispatched-in-the-prefix-is-rejected-as-nonexistent/given:
+  en: a94131dfd17e99d7
+  zh: a06a7749f0390fa7
+/the-fork-boundary-of-a-follow-up---a-subagent-dispatched-in-the-prefix-is-rejected-as-nonexistent/when:
+  en: d25765d154978c7b
+  zh: 8a0ec831eba0a711
+/the-fork-boundary-of-a-follow-up---a-subagent-dispatched-in-the-prefix-is-rejected-as-nonexistent/then:
+  en: 12aaeb06afe1f0fa
+  zh: 107a8de091837623
+/the-fork-boundary-of-a-follow-up---a-subagent-dispatched-in-the-prefix-is-rejected-as-nonexistent/glossary:
+  en: 4172430685f5a7d1
+  zh: aeea143ba249abdd

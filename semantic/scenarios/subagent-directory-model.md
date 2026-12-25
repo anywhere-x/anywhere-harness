@@ -1,23 +1,25 @@
 ---
 id: subagent-directory-model
-title: 子代理列表显示每个子代理当前生效的模型
+title: The subagent list shows each subagent's currently effective model
 proves: [BL-23, CF-23]
 edge: [工具与权限：续发改选后读取子代理列表]
 ---
 
-## 前提
+English | [中文](subagent-directory-model.zh.md)
 
-主代理用不同选模规则派出三个子代理：一个固定模型，一个继承主代理并固定，一个自动选择。另有一个刚派出但尚未创建的身份。
+## Given
 
-## 经过
+The main agent has dispatched three subagents by different model-selection rules: one with a fixed model, one inheriting the main agent and fixed, and one with automatic selection. There is also an identity just dispatched but not yet created.
 
-1. 三个子代理各自完成首次任务后，主代理读取子代理列表。
-2. 主代理给自动选模的子代理续发并改选另一个模型与思考档位，等它读入新任务后再读一次列表。
-3. 主代理续发时不传模型，再读一次列表。
+## When
 
-## 应该看到
+1. After each of the three subagents has completed its first task, the main agent reads the subagent list.
+2. The main agent sends a follow-up to the automatically selected subagent and changes the selection to another model and reasoning level, and reads the list again after it intakes the new task.
+3. The main agent sends a follow-up without passing a model, and reads the list again.
 
-- 每个已创建的子代理带自己当前生效的模型：产品模型身份、型号名与思考档位。固定与继承的子代理显示首次派遣锁定的选择，自动的子代理显示主代理派遣时选的选择。
-- 尚未创建的身份还没有生效模型，该项为空。
-- 续发改选读入后，只有这个子代理的模型换成新选择；不传模型的续发不改变它。
-- 列表只给模型身份，不给协议、地址、密钥或请求参数。
+## Then
+
+- Every created subagent carries its own currently effective model: the product model identity, the model name and the reasoning level. The fixed and inheriting subagents show the selection locked at the first dispatch, and the automatic subagent shows the selection the main agent made at dispatch.
+- An identity not yet created has no effective model yet, and that field is empty.
+- After a follow-up's changed selection is intaken, only this subagent's model changes to the new selection; a follow-up without a model does not change it.
+- The list gives only the model identity, not the protocol, address, key or request parameters.

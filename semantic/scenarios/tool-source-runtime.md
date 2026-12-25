@@ -1,25 +1,27 @@
 ---
 id: tool-source-runtime
-title: 工具源交付清单、失败原因和调用结果
+title: Tool sources deliver manifests, failure reasons and call results
 proves: [TS-01]
 ---
 
-## 前提
+English | [中文](tool-source-runtime.zh.md)
 
-一条执行配置了两个需要准备的 HTTP MCP 工具源。其中一个声明了工具和工具状态协议，另一个无法交出清单。另开一条执行，用真实 Bash 命令验证实时输出。
+## Given
 
-## 经过
+One run is configured with two HTTP MCP tool sources that need preparing. One declares the tool and tool-state protocols, and the other cannot deliver a manifest. Another run is opened to verify live output with a real Bash command.
 
-1. Runtime 准备两个 HTTP MCP 工具源。模型连续两步调用准备成功的工具。第一次调用返回结果和工具状态，第二次调用读取该状态并仅返回结果。
-2. Bash 命令先输出一段文字并等待放行。观察者收到实时输出后放行，命令再输出剩余文字并退出。
+## When
 
-## 应该看到
+1. The Runtime prepares the two HTTP MCP tool sources. The model calls the successfully prepared tool in two consecutive steps. The first call returns a result and tool state, and the second call reads that state and returns only a result.
+2. The Bash command first outputs a stretch of text and waits for release. The observer, having received the live output, releases it, and the command outputs the remaining text and exits.
 
-- 成功源的工具声明进入模型清单。失败源交出明确原因，工具不进入模型清单，执行仍可完成。
-- 第一次调用的工具状态与结果一同进入流水，第二次调用收到该状态并据此返回结果。两次结果均进入模型上下文。第二次没有声明状态更新，已保存的工具状态保持不变。
-- 观察者在 Bash 完成前收到该次调用的实时输出，此时还没有终结结果。放行后，流水只有一个该调用的结束结果，正文包含完整输出。
+## Then
 
-## 术语表
+- The successful source's tool declarations enter the model manifest. The failed source delivers an explicit reason, its tools do not enter the model manifest, and the run can still complete.
+- The first call's tool state enters the journal together with the result, and the second call receives that state and returns a result accordingly. Both results enter the model context. The second declares no state update, and the saved tool state stays unchanged.
+- The observer receives this call's live output before Bash completes, at which point there is no terminal result yet. After release, the journal has only one end result for this call, whose body contains the complete output.
 
-- **工具源**：向 Runtime 提供工具声明并执行工具调用的扩展点。
-- **工具状态**：由工具随调用结果声明、供后续调用使用的最新值。
+## Glossary
+
+- **Tool source**: an extension point that provides tool declarations to the Runtime and executes tool calls.
+- **Tool state**: the latest value a tool declares along with a call result, for use by subsequent calls.

@@ -1,28 +1,30 @@
 ---
 id: device-endpoint-first-write
-title: 反向通道首写阻塞后重新核对派发权
+title: Requests waiting on the first write of a device stream
 proves: [DE-05, DE-06]
 edge: []
 ---
 
-## 前提
+English | [中文](device-endpoint-first-write.zh.md)
 
-请求已通过持连接节点的初次核验。控制测试中的传输流，可以令第一次写入等待，也可以先接收一个字节再等待。
+## Given
 
-## 经过
+The request has passed the connection-holding node's initial verification. In the control test, the transport stream can be made to wait at the first write, or to first receive one byte and then wait.
 
-1. 第一条请求等待第一次写入时到达派发截止。
-2. 另两条请求等待第一次写入时分别遇到产品撤权、同一 Runtime 的连接被替换，随后传输流恢复可写。
-3. 最后一条请求已经写出一个字节，余下数据在截止前一直无法写入。
+## When
 
-## 应该看到
+1. The first request reaches the dispatch deadline while waiting for the first write.
+2. The other two requests, while waiting for the first write, respectively encounter product revocation and replacement of the same Runtime's connection; the transport stream then becomes writable again.
+3. The last request has already written one byte, and the remaining data cannot be written before the deadline.
 
-- 到期和失权的请求都以 `not_sent/not_executed` 拒发，设备流收到零字节。
-- 部分写入以 `sent/unknown` 结案，关闭未写完的通道，不续传或重放。
+## Then
 
-## 术语表
+- The expired and the revoked requests are both refused as `not_sent/not_executed`, and the device stream receives zero bytes.
+- The partially written request is closed out as `sent/unknown`, the unfinished channel is closed, and nothing is continued or replayed.
 
-| 术语 | 含义 |
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| 首写 | 传输流第一次接收这次请求帧的字节。 |
-| 连接代次 | 当前连接的随机编号。同一个 Runtime 重连时也生成新编号。 |
+| first write | The transport stream's first acceptance of this request frame's bytes. |
+| connection generation | The random id of the current connection. A new id is generated when the same Runtime reconnects. |

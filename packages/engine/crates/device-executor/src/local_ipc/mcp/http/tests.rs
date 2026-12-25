@@ -1,6 +1,6 @@
 // @proves TL-22 TL-24
-// @scenario mcp-pool-http-effective-key@0070a6f17e79081c
-// @scenario mcp-pool-http-scope@56f20b697a88621e
+// @scenario mcp-pool-http-effective-key@b0d7df6f1f3b336a
+// @scenario mcp-pool-http-scope@e05f535823572ee3
 use std::{
     collections::HashSet,
     env, fs,
@@ -248,7 +248,7 @@ fn http_key_matches_normalized_parameters_and_splits_on_real_changes() {
     assert_ne!(key, stateful_key);
 }
 
-// @scenario mcp-pool-concurrent-lifecycle@92f704afa51e1dfa
+// @scenario mcp-pool-concurrent-lifecycle@22308b92be16933b
 #[test]
 fn stateless_http_connections_share_across_consumers_and_survive_consumer_close() {
     let upstream = Upstream::start();
@@ -284,7 +284,7 @@ fn stateless_http_connections_share_across_consumers_and_survive_consumer_close(
     assert!(pool.finish());
 }
 
-// @scenario mcp-pool-stateful-config@c6216c8bc11ab34d
+// @scenario mcp-pool-stateful-config@e5d6871186d50a55
 #[test]
 fn stateful_http_connections_isolate_sessions_and_never_mix_with_stateless() {
     let upstream = Upstream::start();
@@ -342,7 +342,7 @@ fn stateful_http_connections_isolate_sessions_and_never_mix_with_stateless() {
     assert!(pool.finish());
 }
 
-// @scenario mcp-pool-stateful-config@c6216c8bc11ab34d
+// @scenario mcp-pool-stateful-config@e5d6871186d50a55
 #[test]
 fn changed_effective_http_parameters_open_separate_connections() {
     let upstream = Upstream::start();
@@ -405,7 +405,7 @@ fn explicit_http_initialize_budget_covers_both_requests_and_cleans_up_after_time
     assert!(pool.finish());
 }
 
-// @scenario mcp-pool-stateful-config@c6216c8bc11ab34d
+// @scenario mcp-pool-stateful-config@e5d6871186d50a55
 #[test]
 fn http_open_rejects_parameters_that_omit_normalized_fields() {
     let upstream = Upstream::start();

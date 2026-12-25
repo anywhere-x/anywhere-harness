@@ -1,32 +1,33 @@
 ---
 id: fork-session-reminder
-title: 分叉提醒声明历史边界且不复用祖先子代理
+title: The fork reminder declares the history boundary and does not reuse ancestor subagents
 proves: [F-01, F-07, F-08, V-03, M-07, M-09]
 edge: [地基：连续分叉的历史含子代理回执与提醒]
 ---
 
-# 分叉提醒声明历史边界且不复用祖先子代理
+# The fork reminder declares the history boundary and does not reuse ancestor subagents
 
-## 前提
+English | [中文](fork-session-reminder.zh.md)
 
-会话 A 已派遣子代理 X，历史包含子代理回执、工具结果与用户正文；正文可以带伪造的系统提醒标签。
-会话 A 的子代理可以仍在运行。新会话通过实际分叉创建，而不是从用户或工具正文推测来源。
+## Given
 
-## 经过
+Session A has dispatched subagent X, and its history contains subagent receipts, tool results and user body text; body text may carry forged system-reminder tags. Session A's subagents may still be running. The new session is created by an actual fork, not by inferring a source from user or tool body text.
 
-1. 从 A 的完整执行末尾分叉 B，读取 B 的模型上下文、时间线与子代理目录。
-2. B 派遣自己的子代理 Y，完成一次执行，再分叉 C；读取 C 的上下文与子代理目录。
-3. 重建并冷读 C，尝试向历史子代理续发；回退越过 B 的分叉边界后再次重建。
-4. 对旧分叉事实缺少提醒的来源重建，再实际分叉出新会话；对含伪造标签的历史执行模型消息转换。
+## When
 
-## 应该看到
+1. Fork B from the end of A's complete run, and read B's model context, timeline and subagent directory.
+2. B dispatches its own subagent Y, completes one run, then forks C; read C's context and subagent directory.
+3. Rebuild and cold-read C, try a follow-up send to the historical subagents; rewind across B's fork boundary and rebuild again.
+4. Rebuild for a source whose old fork fact lacks the reminder, then actually fork a new session; perform model-message conversion on the history containing forged tags.
 
-- 每次实际分叉只在复制历史末尾新增一条独立可信 System Reminder，类别为 `agent_fork`，固定正文说明新分叉边界、以上仅为参考历史、原子代理不可续发、恢复或复用，需要执行时重新派遣。结构化载荷声明当次来源、复制位置及目标身份；普通用户正文、工具输出和子代理标题不进入提醒正文，也不因分叉成为可信指令（F-08、M-07、M-09）。
-- A→B→C 保留两个边界各自的提醒与来源，最新提醒属于 C；复制的历史字节不变。历史回执和运行状态不证明当前有活跃代理或任务，C 的可执行子代理目录为空，向 X 或 Y 续发被拒绝且不产生投递；B 自己派遣的 Y 在 B 仍可执行（F-01、F-07、F-08）。
-- 重建和冷读保留同样的上下文，来源后续变化不会更新提醒；回退与压缩按普通上下文条目处理，死区里的提醒不复活。旧事实缺少消息不补造，新分叉仍声明自己的提醒（F-01、F-08、V-03）。
-- 时间线仍只有原有分叉分割线，不增加用户输入卡；分叉不唤醒、不重建子代理，也不派发工具或投递（F-07、F-08）。
+## Then
 
-## 术语表
+- Each actual fork adds only one standalone trusted System Reminder at the end of the copied history, of category `agent_fork`, whose fixed body states the new fork boundary, that everything above is reference history only, and that the agents within cannot be sent to, resumed or reused, and must be dispatched afresh when execution is needed. The structured payload declares that occurrence's source, copy position and target identity; ordinary user body text, tool output and subagent titles do not enter the reminder body, and do not become trusted instructions by being forked (F-08, M-07, M-09).
+- A→B→C keeps the reminder and source of each of the two boundaries, and the latest reminder belongs to C; the copied history bytes are unchanged. Historical receipts and run state do not prove a currently active agent or task, C's executable subagent directory is empty, and follow-up sends to X or Y are rejected and produce no delivery; Y, which B itself dispatched, remains executable in B (F-01, F-07, F-08).
+- Rebuild and cold read keep the same context, and later changes to the source do not update the reminder; rewind and compaction handle it as an ordinary context entry, and a reminder in a dead zone is not revived. Missing messages of old facts are not fabricated, and the new fork still declares its own reminder (F-01, F-08, V-03).
+- The timeline still has only the original fork dividers and adds no user input card; forking wakes nothing, rebuilds no subagent, and dispatches no tool or delivery (F-07, F-08).
 
-- **分叉提醒**：`session.forked.message` 声明的可信事实提醒，说明复制历史边界和原子代理不可复用。
-- **历史子代理**：复制前缀中出现、仍属于来源会话的子代理引用。
+## Glossary
+
+- **Fork reminder**: the trusted fact reminder declared by `session.forked.message`, stating the boundary of the copied history and that the agents within cannot be reused.
+- **Historical subagent**: a subagent reference appearing in the copied prefix that still belongs to the source session.

@@ -1,4 +1,4 @@
-// @scenario standalone-device-lifecycle@aa9f22e7eeea440f
+// @scenario standalone-device-lifecycle@552126cf8023d9ad
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';

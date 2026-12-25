@@ -15,7 +15,7 @@ fn holds(value: &Value, needle: &str) -> bool {
     }
 }
 
-// @scenario secret-output-redaction@868cb0840c23d4b8
+// @scenario secret-output-redaction@52dd109124426db5
 #[tokio::test]
 async fn an_echoed_encrypted_variable_is_redacted_everywhere_but_reaches_the_process() {
     // 经过 1 / 应该看到 1: the command echoes the sealed variable and a literal one. The
@@ -62,7 +62,7 @@ async fn an_echoed_encrypted_variable_is_redacted_everywhere_but_reaches_the_pro
     engine.stop().await;
 }
 
-// @scenario secret-output-redaction@868cb0840c23d4b8
+// @scenario secret-output-redaction@52dd109124426db5
 #[tokio::test]
 async fn a_background_command_secret_is_masked_in_the_notification_and_log_stream() {
     // 经过 4 / 应该看到 4: a command that goes to the background prints the sealed value;

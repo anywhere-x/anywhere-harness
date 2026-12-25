@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for semantic/specs/01-foundation/compaction.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/01-foundation/compaction.md
+/compaction:
+  en: 4fee72da34dc1acb
+  zh: e31fd0731c825f47
+/compaction/compaction:
+  en: 0fc7bf6729068397
+  zh: 63039cd472681633
+/compaction/compaction/manual-compaction:
+  en: 55e5e887e4af0a58
+  zh: 7614cce6b1d24103
+/compaction/异常和边界场景:
+  en: 8ab2463895cbe039
+  zh: 75d6eb967ff43e2f
+/compaction/key-trade-offs:
+  en: 1cf37098b1eb8561
+  zh: a11802843129eae5
+/compaction/glossary/terms-coined-here:
+  en: cc06d2c001443c01
+  zh: 8542829131904b7b

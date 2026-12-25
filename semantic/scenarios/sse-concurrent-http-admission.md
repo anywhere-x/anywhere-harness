@@ -1,18 +1,20 @@
 ---
 id: sse-concurrent-http-admission
-title: 两百条活动事件流与两百条普通 HTTP 连接同时工作
+title: Two hundred live event streams and two hundred ordinary HTTP connections working at the same time
 proves: [EW-01]
 ---
 
-## 前提
+English | [中文](sse-concurrent-http-admission.zh.md)
 
-单个引擎节点对外提供 HTTP 服务。产品已打开两百条事件流并收到首屏。
+## Given
 
-## 经过
+A single engine node provides HTTP service to the outside. The product has opened two hundred event streams and received the opening screen.
 
-产品通过两百条独立的 HTTP 连接发起普通请求。每条连接在请求应答期间维持，所有事件流也保持打开。
+## When
 
-## 应该看到
+The product sends ordinary requests over two hundred independent HTTP connections. Each connection is held for the duration of the request's answer, and every event stream stays open.
 
-- 两百条普通连接上的请求均收到成功应答，连接无需等待其他普通连接或事件流关闭。
-- 请求应答后，原有事件流仍然连接。
+## Then
+
+- The requests on the two hundred ordinary connections all receive a successful answer, and the connections need not wait for other ordinary connections or event streams to close.
+- After the requests are answered, the original event streams remain connected.

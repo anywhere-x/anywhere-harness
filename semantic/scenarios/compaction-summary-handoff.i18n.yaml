@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/compaction-summary-handoff.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/compaction-summary-handoff.md
+/:
+  en: 812164f5a0ae10db
+  zh: dfda96c34a4f0ff1
+/given:
+  en: 78e8fcdd2d78ec18
+  zh: 06cb981c59cad15b
+/when:
+  en: 928055cef9b9df19
+  zh: 2073e5b68fd7feaa
+/then:
+  en: d7c47a51e4b23968
+  zh: 8630fa3e0da525f4
+/glossary:
+  en: f7515654fc4d34ae
+  zh: 5568082d08de8615

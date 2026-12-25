@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/process-callback-loss.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/process-callback-loss.md
+/a-temporary-disconnect-keeps-the-registration-and-the-execution-environment-ending-delivers-one-quiet-notification-only:
+  en: 554735e97ab000a7
+  zh: 7886270d0813c29a
+/a-temporary-disconnect-keeps-the-registration-and-the-execution-environment-ending-delivers-one-quiet-notification-only/given:
+  en: 66bdddcaf2de5425
+  zh: b4770228958d2af3
+/a-temporary-disconnect-keeps-the-registration-and-the-execution-environment-ending-delivers-one-quiet-notification-only/when:
+  en: 86897e128f103fb2
+  zh: 83ace808708cc5cf
+/a-temporary-disconnect-keeps-the-registration-and-the-execution-environment-ending-delivers-one-quiet-notification-only/then:
+  en: 88b367c6ffe5007a
+  zh: 9148347b2e9a8887
+/a-temporary-disconnect-keeps-the-registration-and-the-execution-environment-ending-delivers-one-quiet-notification-only/glossary:
+  en: 95c81e30a6330394
+  zh: 2a826aa0676587f6

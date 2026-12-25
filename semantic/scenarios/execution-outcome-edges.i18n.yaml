@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/execution-outcome-edges.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/execution-outcome-edges.md
+/outcome-boundaries-an-unknown-side-effect-is-not-retried-a-duplicate-outcome-is-blocked-streams-may-be-lost-but-the-result-must-arrive-large-files-go-by-path:
+  en: 50df64d2669fe318
+  zh: 25df68318c84598e
+/outcome-boundaries-an-unknown-side-effect-is-not-retried-a-duplicate-outcome-is-blocked-streams-may-be-lost-but-the-result-must-arrive-large-files-go-by-path/given:
+  en: fb21e34defb76ca9
+  zh: 8ec79ba7936e42d9
+/outcome-boundaries-an-unknown-side-effect-is-not-retried-a-duplicate-outcome-is-blocked-streams-may-be-lost-but-the-result-must-arrive-large-files-go-by-path/when:
+  en: b4ac3123c0041b95
+  zh: 77b1b2661a2a843b
+/outcome-boundaries-an-unknown-side-effect-is-not-retried-a-duplicate-outcome-is-blocked-streams-may-be-lost-but-the-result-must-arrive-large-files-go-by-path/then:
+  en: 9c8af8a5b4b9559f
+  zh: 94b1f4d68691d5a2
+/outcome-boundaries-an-unknown-side-effect-is-not-retried-a-duplicate-outcome-is-blocked-streams-may-be-lost-but-the-result-must-arrive-large-files-go-by-path/glossary:
+  en: a8d575f3e4a6da2c
+  zh: b64722f3b3bf4639

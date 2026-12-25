@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/archive-delete-policy.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/archive-delete-policy.md
+/:
+  en: ccaf2976d09e157d
+  zh: 3abd658cf200f861
+/given:
+  en: a4a8163283aac874
+  zh: 2ac1b192c380f574
+/when:
+  en: 69a6979e8eb3639b
+  zh: adc106b9cfb113ef
+/then:
+  en: 631873ccf6db28d6
+  zh: 9854bf9138a4d4ee

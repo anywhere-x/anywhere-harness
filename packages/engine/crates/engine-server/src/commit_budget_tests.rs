@@ -6,7 +6,7 @@
 //! design's budget table. SQLite pools map to the design's categories as:
 //! admissions ⇒ write transaction, observations ⇒ read-only transaction,
 //! leases ⇒ single read outside a transaction.
-// @scenario commit-round-trips@eeae8345df045a26
+// @scenario commit-round-trips@3355fa25bc9ca069
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -2619,7 +2619,7 @@ impl WorkflowFixture {
 #[path = "../tests/pre_compact_support/mod.rs"]
 mod support;
 
-// @scenario commit-round-trips@eeae8345df045a26
+// @scenario commit-round-trips@3355fa25bc9ca069
 #[tokio::test]
 async fn workflow_session_stays_within_the_interface_call_budget() -> Result<(), String> {
     let mut fixture = WorkflowFixture::new().await;

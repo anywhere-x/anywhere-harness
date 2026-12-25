@@ -383,7 +383,7 @@ async fn pre_compact_is_not_called_when_the_active_context_fits_the_reserve() {
 }
 
 #[tokio::test]
-// @scenario hook-node-reachability@d9a6c54ad810d445
+// @scenario hook-node-reachability@56de02800201f124
 async fn pre_compact_cancels_the_callback_and_reuses_its_key_after_handoff() {
     timeout(BUDGET, async {
         let fixture = Fixture::new(&[("note", "/note", 10.0, "pass")]).await;
@@ -458,7 +458,7 @@ async fn step_boundary_skips_diagnostics_for_existing_sources() {
 }
 
 #[tokio::test]
-// @scenario hook-stop-pending-timeout@e8e6865932487f99
+// @scenario hook-stop-pending-timeout@e088ffbce62fc002
 async fn pre_compact_stop_cancels_either_http_wait_and_keeps_registered_notes() {
     for summary_started in [false, true] {
         timeout(BUDGET, async {

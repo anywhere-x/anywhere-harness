@@ -1,0 +1,58 @@
+# Bilingual-pair consistency record for docs/engine-design.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write docs/engine-design.md
+/what-belongs-in-the-engine:
+  en: 56c49dc6487efe08
+  zh: 1c24c28a4a514bcb
+/what-belongs-in-the-engine/enterprise-agents-often-run-without-anyone-watching:
+  en: 1da2792262a93d99
+  zh: 8e4d36a3256fd5cd
+/what-belongs-in-the-engine/two-loops-with-different-stopping-conditions:
+  en: 2a594c9989ca5fa4
+  zh: 675e02015221e5fc
+/what-belongs-in-the-engine/the-same-run-locally-and-in-the-cloud:
+  en: 8a4153d9eeebb9c2
+  zh: 30c3ffbd9f69fd65
+/what-belongs-in-the-engine/scaling-out-with-stateless-engine-nodes:
+  en: 7ae08c3d3497eead
+  zh: 020e2bbdcd065fe1
+/what-belongs-in-the-engine/the-engine-coordinates-the-device-acts:
+  en: 0caa1084e8454bac
+  zh: 5079a5a3a76cf014
+/what-belongs-in-the-engine/the-engine-coordinates-the-device-acts/two-cloud-designs-differ-in-where-the-agent-loop-runs:
+  en: 41cf647d78835231
+  zh: 6e7feca9ba01e54e
+/what-belongs-in-the-engine/the-engine-coordinates-the-device-acts/a-session-can-outlive-its-workspace:
+  en: 8becfc22f2f6916b
+  zh: 33ad63b51d7f961b
+/what-belongs-in-the-engine/one-session-multiple-devices:
+  en: d864c0ff10217d54
+  zh: bdaa7e6667429ebd
+/what-belongs-in-the-engine/why-share-an-engine-and-at-what-cost:
+  en: 6847b099367de7c8
+  zh: a55444407b89d385
+/what-belongs-in-the-engine/why-share-an-engine-and-at-what-cost/shared-services-can-fail-together:
+  en: 7df0d73be53ca88b
+  zh: a75d593e927b09cd
+/what-belongs-in-the-engine/why-share-an-engine-and-at-what-cost/what-happens-to-yesterdays-tasks-when-you-upgrade-today:
+  en: 6ee7ca9d5cc9119a
+  zh: 83771eb2fea2e9f7
+/what-belongs-in-the-engine/where-plugins-help:
+  en: 4c6192c4e19ac245
+  zh: 8c60c71cf18068d6
+/what-belongs-in-the-engine/the-engine-neither-manages-nor-scans-for-resources:
+  en: b5210fce5a30a86e
+  zh: b801826b60c0346d
+/what-belongs-in-the-engine/products-adapt-plugins-the-engine-assembles-capabilities:
+  en: fafcf04ae0e8ca16
+  zh: d147ba0e3e8436de
+/what-belongs-in-the-engine/six-examples-that-are-easy-to-mix-up:
+  en: 2ccfa0a01fad8c65
+  zh: 326590d86cabf037
+/what-belongs-in-the-engine/how-to-place-a-change:
+  en: 23e59c193b1b2f8b
+  zh: f5b83fe4119a5470
+/what-belongs-in-the-engine/glossary:
+  en: ff186e3ca03b3d9c
+  zh: 99d1d01c11a184c4

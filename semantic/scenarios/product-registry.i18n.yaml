@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/product-registry.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/product-registry.md
+/the-product-registration-system---rsa-issuance-jwt-verification-rotation-old-key-invalidation:
+  en: 2f6f2aa9011b02bb
+  zh: b01eeba9c04a9e47
+/the-product-registration-system---rsa-issuance-jwt-verification-rotation-old-key-invalidation/given:
+  en: 7bf58b9af5e32d9d
+  zh: 56648297b3e5adc5
+/the-product-registration-system---rsa-issuance-jwt-verification-rotation-old-key-invalidation/when:
+  en: d881c57ac5ecc54e
+  zh: b947a7d39cb17319
+/the-product-registration-system---rsa-issuance-jwt-verification-rotation-old-key-invalidation/then:
+  en: 92648a71f46d035d
+  zh: 0dfa5a4af33e2e85
+/the-product-registration-system---rsa-issuance-jwt-verification-rotation-old-key-invalidation/glossary:
+  en: 46a499efe84a384b
+  zh: 590a87396ee6c2d6

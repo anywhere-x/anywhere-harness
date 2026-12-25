@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/delivery-backoff.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/delivery-backoff.md
+/delivery-backoff-and-races---transient-failures-double-the-delay-taking-effect-in-order-a-preempted-stop-winds-down-only-once:
+  en: 636c8a8270d89097
+  zh: b0c528b546a96fa1
+/delivery-backoff-and-races---transient-failures-double-the-delay-taking-effect-in-order-a-preempted-stop-winds-down-only-once/given:
+  en: 6f07dcffaf43e597
+  zh: c709ff2a74aaf580
+/delivery-backoff-and-races---transient-failures-double-the-delay-taking-effect-in-order-a-preempted-stop-winds-down-only-once/when:
+  en: b32b4effc9163a76
+  zh: 1a915c876aa73dec
+/delivery-backoff-and-races---transient-failures-double-the-delay-taking-effect-in-order-a-preempted-stop-winds-down-only-once/then:
+  en: 4650b743dd519206
+  zh: 76913db7067fd5a5
+/delivery-backoff-and-races---transient-failures-double-the-delay-taking-effect-in-order-a-preempted-stop-winds-down-only-once/glossary:
+  en: 51b77be51d155552
+  zh: 92c14098caab32c7

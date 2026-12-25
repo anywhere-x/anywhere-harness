@@ -1,25 +1,27 @@
 ---
 id: macos-local-terminal-login-shell
-title: macOS 工作空间终端用账户登录 shell 启动
+title: The macOS workspace terminal starts with the account's login shell
 proves: [DV-21]
 edge: [执行设备环境：macOS 从会话工作空间打开交互终端]
 ---
 
-## 前提
+English | [中文](macos-local-terminal-login-shell.zh.md)
 
-macOS Rust Device 的系统账户登记为 `/bin/zsh`，选定一个隔离的工作目录并申请受限终端。
+## Given
 
-## 经过
+The macOS Rust Device's system account is registered as `/bin/zsh`; an isolated working directory is selected and a restricted terminal is requested.
 
-1. 省略命令打开交互终端，在终端内读取进程和环境，尝试在授权内外写入。
-2. 用显式命令再开终端，并执行一次普通前台命令。
+## When
 
-## 应该看到
+1. Open an interactive terminal with the command omitted; inside the terminal read the process and environment and try writing inside and outside the authorisation.
+2. Open another terminal with an explicit command, and execute one ordinary foreground command.
 
-- 默认终端的实际进程是账户的 zsh，加载登录与交互启动文件，默认 `SHELL` 与进程一致，当前目录来自请求。
-- 登录启动和终端内命令受相同写入边界约束。
-- 显式终端和前台命令都由设备声明的 `/bin/sh` 解释。
+## Then
 
-## 术语表
+- The default terminal's actual process is the account's zsh, loading the login and interactive startup files, the default `SHELL` agreeing with the process, and the current directory coming from the request.
+- The login start and commands inside the terminal are constrained by the same write boundary.
+- The explicit terminal and the foreground command are both interpreted by the device-declared `/bin/sh`.
 
-- 登录 shell：系统账户登记的命令解释器，以登录模式读取相应启动文件。
+## Glossary
+
+- Login shell: the command interpreter registered for the system account, reading the corresponding startup files in login mode.

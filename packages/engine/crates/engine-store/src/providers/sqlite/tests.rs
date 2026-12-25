@@ -10,8 +10,8 @@ use crate::store::{
     MessageAdmission, NewSession, PreparedUserMessage, ProductSource, SessionAdmission,
 };
 
-// @scenario storage-reclamation@d5c8436217a35044
-// @scenario sqlite-storage-reclamation@54c595f6d2c66d0a
+// @scenario storage-reclamation@d3e0572aa3fbe5ab
+// @scenario sqlite-storage-reclamation@ab980afd221065ed
 #[test]
 fn reclamation_respects_native_transactions_and_recovers_after_a_database_error() {
     let directory = tempfile::tempdir().unwrap();
@@ -69,8 +69,8 @@ fn reclamation_respects_native_transactions_and_recovers_after_a_database_error(
     assert_eq!(retained, ["committed message", "concurrent message"]);
 }
 
-// @scenario storage-reclamation@d5c8436217a35044
-// @scenario sqlite-storage-reclamation@54c595f6d2c66d0a
+// @scenario storage-reclamation@d3e0572aa3fbe5ab
+// @scenario sqlite-storage-reclamation@ab980afd221065ed
 #[test]
 fn reclamation_keeps_existing_none_mode_and_enables_incremental_for_full_mode() {
     for original in [0, 1] {

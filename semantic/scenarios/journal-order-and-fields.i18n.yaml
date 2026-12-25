@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/journal-order-and-fields.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/journal-order-and-fields.md
+/journal-order-and-fields-nested-background-intake-timing-usage-paging-cursors:
+  en: e3059810cb087aaf
+  zh: b27a3d0e96b012ad
+/journal-order-and-fields-nested-background-intake-timing-usage-paging-cursors/given:
+  en: 875b584569994f9b
+  zh: bf91e09290daa1e2
+/journal-order-and-fields-nested-background-intake-timing-usage-paging-cursors/when:
+  en: 34a3eb032ceeedec
+  zh: 399efa5fb12bcde0
+/journal-order-and-fields-nested-background-intake-timing-usage-paging-cursors/then:
+  en: aec13eb9abf4ef4d
+  zh: 665d96ab38a54ee0

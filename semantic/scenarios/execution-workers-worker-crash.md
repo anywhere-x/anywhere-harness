@@ -1,28 +1,30 @@
 ---
 id: execution-workers-worker-crash
-title: 执行进程崩溃补起不收回其他租约且旧进程不能复写结果
+title: Respawning a crashed execution process reclaims no other leases, and an old process cannot rewrite the result
 proves: [EW-02, EW-03, EW-04, EW-06, L-04, L-09, S-01, S-03, S-07]
 edge: [运行设施：执行进程崩溃后补起, 运行设施：旧执行进程恢复响应或迟到结果]
 ---
 
-## 前提
+English | [中文](execution-workers-worker-crash.zh.md)
 
-主进程监督至少两个执行进程，分别推进不同代理。一个代理正在问模型，另一个正在执行有外部副作用的工具，且工具已经派发但没有结局。另一路径可以暂停一个执行进程直到其租约过期；本地内存实时设施和云端 Redis 分别执行相同故事。
+## Given
 
-## 经过
+The main process supervises at least two execution processes, each advancing a different agent. One agent is asking the model, another is executing a tool with an external side effect, and that tool has been dispatched but has no ending. On another path an execution process may be paused until its lease expires; the local in-memory live facilities and the cloud Redis run the same story separately.
 
-1. 强杀正在问模型的执行进程，观察 HTTP、其他代理和主进程补起的执行进程。
-2. 在旧租约仍有效时观察新执行进程，再让旧租约自然过期，等待普通巡检派发接手；另对已派发工具所在的执行进程执行相同故障。
-3. 在独立路径暂停旧执行进程至租约过期，让另一执行进程接手续做并产生新实时进展，再恢复旧进程，使旧模型、工具结果和清理操作迟到。
+## When
 
-## 应该看到
+1. Kill the execution process that is asking the model, and observe HTTP, the other agents and the execution process the main process respawns.
+2. Observe the new execution process while the old lease is still valid, then let the old lease expire naturally and wait for ordinary patrol to dispatch the takeover; apply the same fault to the execution process holding the dispatched tool.
+3. On an independent path, pause the old execution process until the lease expires, let another execution process take over and produce new live progress, then resume the old process so that its old model and tool results and its cleanup arrive late.
 
-- HTTP 保持可用，主进程补足配置数量，新执行进程取得全新节点编号；其他代理有效租约和正在进行的工作不被补起动作收回，不执行全库启动恢复。
-- 旧租约仍有效时没有第二个有效推进者；自然过期后由普通租约竞争接手，继续原执行。未完成模型从最后提交点重新请求；已派发且无未决阻塞的工具只补一次结果未知，不自动重放外部副作用，也不要求用户重发任务。
-- 暂停后恢复的旧执行进程在续约或提交时发现执行权已失效，停止模型与后续派发；旧提交、旧实时写入与旧清理均不能覆盖或删除新持有者的结果和进展。
-- 同一次执行只有一次开始和最终终局；已记未知结果的调用不会因迟到成功再出现第二个结果，基础设施故障不被记成用户停止。
+## Then
 
-## 术语表
+- HTTP stays available, the main process restores the configured count, and the new execution process obtains a brand-new node id; the other agents' valid leases and the work in progress are not reclaimed by the respawn, and no whole-database startup recovery is executed.
+- While the old lease is still valid there is no second valid advancer; after the natural expiry the ordinary lease contention takes over and continues the original run. The unfinished model is asked again from the last commit point; a dispatched tool with no pending block gets result unknown filled in only once, its external side effect is not replayed automatically, and the user is not asked to resend the task.
+- The old execution process, resumed after the pause, finds at renewal or at commit that the execution right has been lost, and stops the model and the subsequent dispatches; the old commit, the old live writes and the old cleanup MUST NOT overwrite or delete the new holder's results and progress.
+- One run has only one start and one final ending; a call already recorded with an unknown result does not get a second result because of a late success, and an infrastructure fault is not recorded as a user stop.
 
-- 旧执行进程：曾经持有执行权、但当前凭证已经失效的执行进程，不因仍存活就有提交资格。
-- 补起：主进程在非关闭状态启动新的执行进程，以恢复配置声明的进程数量。
+## Glossary
+
+- Old execution process: an execution process that once held the execution right but whose current credential is no longer valid; being still alive gives it no right to commit.
+- Respawn: the main process starting a new execution process while not shutting down, to restore the process count declared by the configuration.

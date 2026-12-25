@@ -1,35 +1,37 @@
 ---
 id: node-lock-identity
-title: 节点编号与部署锁：单机独占恢复、集群普通巡检、同号进程拒启
+title: Node id and deployment lock - local exclusive recovery, ordinary cluster patrol, a same-id process refused startup
 proves: [N-11, N-12, L-11, N-10, P-01, P-02]
 edge: [运行设施：同一节点编号起第二个进程, 运行设施：拿锁前旧进程还活着, 运行设施：同一数据目录、不同 node_id 的两个进程, 运行设施：集群节点重启且复用相同 node_id, 运行设施：本地重开时有别的节点正在推进, 运行设施：收回时租约已过期, 运行设施：推进者崩溃后同一节点编号重启, 运行设施：推进者崩溃后**别的**节点编号重启/接手]
 ---
 
-# 节点编号与部署锁：单机独占恢复、集群普通巡检、同号进程拒启
+# Node id and deployment lock - local exclusive recovery, ordinary cluster patrol, a same-id process refused startup
 
-## 前提
+English | [中文](node-lock-identity.zh.md)
 
-本地 SQLite `single` 的节点 `n-1` 推进主代理 `m` 时被杀，数据目录还在。新主进程取得固定独占部署 guard 和节点锁后显式授权 `local_exclusive_reclaim`。另准备 PostgreSQL + Redis `cluster`，声明 `expired_only`，用于检验有效租约和到期竞争。相同节点编号仅由可信测试显式注入，真实进程每次启动都生成新编号。
+## Given
 
-## 经过
+Node `n-1` of local SQLite `single` is killed while advancing the main agent `m`, and the data directory is still there. The new main process obtains the fixed exclusive deployment guard and the node lock, then explicitly authorises `local_exclusive_reclaim`. A PostgreSQL + Redis `cluster` is also prepared, declaring `expired_only`, to verify valid leases and expiry competition. The same node id is injected explicitly by trusted tests only; a real process generates a new id at every startup.
 
-1. 本地 SQLite `single` 崩溃后重启，取得本地独占部署 guard 及节点锁并授权本地独占恢复。在后台完整收回旧租约后按 S-07 续做。
-2. 恢复中的模型或工具尚未结束时检查就绪和健康。检查恢复后新产生的租约，以及未解除的审批或输入等待。
-3. PostgreSQL `cluster` 节点重启后立即后台巡检。可信测试还模拟复用旧持有者编号，检查未过期租约。
-4. 两个 PostgreSQL `cluster` 节点通过同一数据库的规范 schema 同时竞争已过期租约。工作目录和节点编号可不同。
-5. 同库已有 SQLite `single` 时，尝试再开一个不同编号的 `single`。以可信测试显式复用本地节点编号，尝试取得同号节点锁。另以 SQLite 声明真实 `cluster` 启动。
-6. 后台接手不能派发或未能推进时，观察按凭证释放和普通巡检兜底。
+## When
 
-## 应该看到
+1. Restart local SQLite `single` after the crash, obtain the local exclusive deployment guard and the node lock, and authorise local exclusive recovery. After the old leases are completely reclaimed in the background, continue per S-07.
+2. Check readiness and health while a model or tool of the recovery is not yet finished. Check the leases newly produced after recovery, and the unreleased approval or input waits.
+3. After a PostgreSQL `cluster` node restarts, it patrols in the background at once. The trusted test also simulates reusing the old holder id and checks the unexpired leases.
+4. Two PostgreSQL `cluster` nodes contend for an expired lease at the same time through the canonical schema of the same database. The working directory and node id may differ.
+5. With SQLite `single` already on the same database, try to open another `single` with a different id. Explicitly reuse the local node id by trusted test and try to obtain the same-id node lock. Also declare a real `cluster` startup with SQLite.
+6. When the background takeover cannot dispatch or fails to advance, observe the release by credential and the fallback by ordinary patrol.
 
-- 只有明确的本地独占授权才立即撤销完整旧集合，不受旧持有者编号或单页 100 条上限影响。恢复期间新建的租约与未解除的等待保持原状。
-- 启动恢复屏障和首轮巡检完成后可报告就绪。模型、工具与推进任务可以继续执行。
-- `cluster` 只通过数据库竞争无租约或已到期的工作，不持有部署 guard 或节点文件锁。即便可信测试复用旧持有者的编号，有效租约仍保持原状。竞争到期租约时，只有一个持有者成功，接手不产生第二条 `run.started`。
-- SQLite 同库第二个 `single` 被固定部署 guard 拒绝。同号节点被节点锁拒绝，SQLite `cluster` 在真实启动配置校验时拒绝。部署 guard 持有至已入场 HTTP 处理线程和全部执行进程实际退出。
-- 接手失败只释放自己的凭证，由普通巡检兜底，继续原执行。
+## Then
 
-## 术语表
+- Only explicit local-exclusive authorisation immediately revokes the complete old set, unaffected by the old holder id or by the single-page cap of 100. Leases newly created during recovery and unreleased waits keep their state.
+- Readiness can be reported once the startup recovery barrier and the first patrol round complete. Models, tools and advancing tasks can keep executing.
+- `cluster` competes for unleased or expired work only through the database, and holds no deployment guard or node file lock. Even when a trusted test reuses the old holder's id, valid leases stay as they are. When contending for an expired lease, only one holder succeeds, and the takeover produces no second `run.started`.
+- A second SQLite `single` on the same database is refused by the fixed deployment guard. A same-id node is refused by the node lock, and a SQLite `cluster` is refused at real startup configuration validation. The deployment guard is held until admitted HTTP handler threads and every execution process have actually exited.
+- A failed takeover releases only its own credential, falls back on ordinary patrol, and continues the original run.
 
-- **启动收回**：明确授权本地独占恢复后，完整撤销启动时的旧租约集合。
-- **文件锁**：本地 SQLite 的固定部署锁和各节点锁。
-- **恢复策略、部署 guard**：沿用运行设施规范。
+## Glossary
+
+- **Startup reclaim**: after local exclusive recovery is explicitly authorised, the complete revocation of the old lease set at startup.
+- **File lock**: the fixed deployment lock of local SQLite and each node lock.
+- **Recovery policy, deployment guard**: as in the runtime facilities spec.

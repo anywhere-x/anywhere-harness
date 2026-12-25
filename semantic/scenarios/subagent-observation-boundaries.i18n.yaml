@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/subagent-observation-boundaries.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/subagent-observation-boundaries.md
+/:
+  en: 4ba64ec2d94d8064
+  zh: 6de4302094950290
+/given:
+  en: 406f471f4c20fca4
+  zh: 0760aaf0f57d3ab7
+/when:
+  en: 0941676580ce44a6
+  zh: 7119e0f55bfd8f3a
+/then:
+  en: d4143c5952ef9f80
+  zh: 216d72ba00c0d053
+/glossary:
+  en: 9644aeccbe8d2134
+  zh: e0f21e7758925bef

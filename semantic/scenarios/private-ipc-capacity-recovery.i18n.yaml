@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/private-ipc-capacity-recovery.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/private-ipc-capacity-recovery.md
+/:
+  en: 85985fd4c9484b6d
+  zh: 7221d5af6f8a6378
+/given:
+  en: 0ae36bdc9faca22f
+  zh: fc8e98b8bf28116c
+/when:
+  en: d7edb2911fb03309
+  zh: 909d2c74cc2f2a55
+/then:
+  en: d4832cccbf6d2478
+  zh: 3d0d84b124b5b819
+/glossary:
+  en: da77edcce7b060e7
+  zh: 182e27566fe199b0

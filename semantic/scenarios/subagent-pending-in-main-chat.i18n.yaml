@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/subagent-pending-in-main-chat.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/subagent-pending-in-main-chat.md
+/:
+  en: e471a05db9bd9388
+  zh: a535974a3693255e
+/given:
+  en: ffd461a69f828c61
+  zh: 0c1fc878a6071253
+/when:
+  en: 77598912c0ab13ee
+  zh: 6e4ed05b1f8510f0
+/then:
+  en: 3983592bb8251803
+  zh: 1d47758ba59bc5f9
+/glossary:
+  en: e6bbc981e46c57fa
+  zh: 9edd8985c557dbf9

@@ -1,5 +1,5 @@
 // @proves N-09
-// @scenario store-error-classification-parity@c6c5f969b3868a14
+// @scenario store-error-classification-parity@faeba4885be84a2e
 //
 // The MySQL provider declares error classification by the numeric error and
 // SQLSTATE only; the server's own message never reaches the caller. Each test

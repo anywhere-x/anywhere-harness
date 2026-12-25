@@ -1,33 +1,35 @@
 ---
 id: orchestration-role-isolation
-title: 编排工具按角色隔离，中途汇报和本轮结果保留类别
+title: Orchestration tools are isolated by role, and the interim report and this turn's result keep their kinds
 proves: [TL-03, BL-09, BL-15, BL-16, BL-21, M-07, V-23, SV-08]
 edge: [工具与权限：子代理的清单里混入查看列表或查看进展工具, 工具与权限：中途汇报和本轮结果的标题、正文相同]
 ---
 
-# 编排工具按角色隔离，中途汇报和本轮结果保留类别
+# Orchestration tools are isolated by role, and the interim report and this turn's result keep their kinds
 
-## 前提
+English | [中文](orchestration-role-isolation.zh.md)
 
-同一会话有主代理和两个子代理。权限规则既覆盖直接允许，也覆盖需要用户审批。
+## Given
 
-## 经过
+The same session has a main agent and two subagents. The permission rules cover both direct allow and needing user approval.
 
-1. 分别为主代理和子代理生成工具清单。
-2. 把主代理专用工具混入子代理清单，尝试派遣、续发、停止、查看列表及查看主代理或兄弟代理的进展。
-3. 把发消息给主代理的工具混入主代理清单并调用。
-4. 子代理先发一条中途汇报，结束本轮时再回传结果；两条消息使用相同标题和正文。
-5. 主代理读入这两条消息，随后重建视图。
+## When
 
-## 应该看到
+1. Generate tool manifests for the main agent and the subagents respectively.
+2. Mix main-agent-only tools into a subagent's manifest, and try to dispatch, send a follow-up, stop, list, and view the progress of the main agent or a sibling agent.
+3. Mix the tool for messaging the main agent into the main agent's manifest and call it.
+4. A subagent first sends an interim report and, when the turn ends, sends back the result; the two messages use the same title and body.
+5. The main agent intakes the two messages, then rebuilds the views.
 
-- 主代理只有六个编排工具，不含 `SendParentMessage`；子代理只有 `WaitMailbox` 和 `SendParentMessage`。
-- 角色不符的工具调用均按 `invalid_params` 拒绝；允许规则或审批规则不能越过角色边界，不出现派发行、审批或跨代理投递。
-- 查看不存在的子代理时，在派发前按 `agent_not_found` 拒绝。
-- 中途汇报类别为 `subagent_message`，本轮结果类别为 `subagent_result`；标题和正文相同也不会混淆类别。
-- 父模型上下文的提醒保留原类别、原消息标题与原文；父时间线的收件箱消息卡保留原类别与信封元数据：`subagent_message` 原样显示这条消息的标题与正文，`subagent_result` 同样原样显示投递的正文，其 `title` 是本轮任务标题；子代理目录的 `result_preview` 仍是子代理时间线上已脱敏的终答；视图重建后的结果相同。产品可以采用相同渲染，也可以按类别自行区分。
+## Then
 
-## 术语表
+- The main agent has only the six orchestration tools, without `SendParentMessage`; a subagent has only `WaitMailbox` and `SendParentMessage`.
+- Tool calls whose role does not match are all rejected with `invalid_params`; an allow rule or an approval rule MUST NOT cross the role boundary, and no dispatch row, approval or cross-agent delivery appears.
+- Viewing a subagent that does not exist is rejected with `agent_not_found` before dispatch.
+- The interim report's kind is `subagent_message`, and this turn's result's kind is `subagent_result`; the same title and body still do not mix up the kinds.
+- The reminder in the parent model's context keeps the original kind, the original message title and the original text; the inbox message card on the parent timeline keeps the original kind and envelope metadata: `subagent_message` shows this message's title and body as is, `subagent_result` likewise shows the delivered body as is and its `title` is this turn's task title; the subagent directory's `result_preview` is still the redacted final answer on the subagent's timeline; the result is the same after the views are rebuilt. The product may use the same rendering, or distinguish by kind on its own.
 
-- **中途汇报**：子代理主动发送的消息，不代表本轮结束，也不声明读入时子代理仍在运行。
-- **本轮结果**：子代理一轮执行结束后自动回传的消息。
+## Glossary
+
+- **Interim report**: a message a subagent sends on its own initiative; it does not mean the turn has ended, nor does it declare that the subagent is still running at intake.
+- **This turn's result**: the message sent back automatically after a subagent's turn of execution ends.

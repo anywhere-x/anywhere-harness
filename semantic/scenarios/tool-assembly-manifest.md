@@ -1,26 +1,28 @@
 ---
 id: tool-assembly-manifest
-title: 挂起续跑复用工具清单，旧装配行仍可展开
+title: A resumed run reuses the tool manifest, and the old assembly row can still be expanded
 proves: [SV-15]
 edge: [服务接口：同一执行跨挂起续跑，随后展开旧工具装配]
 ---
 
-# 挂起续跑复用工具清单，旧装配行仍可展开
+# A resumed run reuses the tool manifest, and the old assembly row can still be expanded
 
-## 前提
+English | [中文](tool-assembly-manifest.zh.md)
 
-产品有一个自己的会话和另一个产品的会话。自己的主代理有按角色装配的内置工具，以及一个需要发现清单、调用须人工审批的 MCP 工具源。该源的工具可在派发后等待外部答复。测试工具源的持久清单含展示声明，也含不公开的扩展数据。
+## Given
 
-## 经过
+The product has a session of its own and a session of another product. Its own main agent has built-in tools assembled by role, and an MCP tool source that needs manifest discovery and whose calls require human approval. That source's tools may wait for an external response after dispatch. The test tool source's persistent manifest contains display declarations and also non-public extension data.
 
-1. 启动执行，让模型请求该 MCP 工具。记录公开流水上「工具装配」的序号。审批挂起时读取 Context。
-2. 重启引擎，批准原阻塞。等原调用挂起等待外部答复，再答复原阻塞。记录模型收到的工具声明并再次读 Context。
-3. 在下一次合法步边界读入配置，移除原 MCP 工具源并启用新名字的工具源。读取 Context 和公开流水，用通用 JSON 查看器打开原装配行。
-4. 分页读到超过正文限额的装配行，并尝试读取另一个产品的流水。另在正常执行状态下模拟需要补全的私有清单不可读取，再读 Context。
+## When
 
-## 应该看到
+1. Start a run and have the model request that MCP tool. Record the sequence number of "tool assembly" on the public journal. Read the Context while the approval is suspended.
+2. Restart the engine and approve the original block. Wait for the original call to suspend waiting for the external response, then respond to the original block. Record the tool declarations the model receives and read the Context again.
+3. At the next legitimate step boundary read in a configuration removing the original MCP tool source and enabling a tool source with a new name. Read the Context and the public journal, opening the original assembly row with a general JSON viewer.
+4. Page until reaching an assembly row whose body exceeds the limit, and attempt to read another product's journal. Separately, in a normal executing state simulate a private manifest needing completion being unreadable, then read the Context.
 
-- 第一次 Context 与原模型请求都声明该 MCP 工具和符合主代理角色的内置工具。审批后原动作只派发一次，答复后仍在原执行中，模型和 Context 都复用已提交的动态声明。原源的 `tools/list` 总共只调用一次。
-- 新配置生效后的模型请求和 Context 排除旧源，加入新源。旧装配行的流水 JSON 带原 `run_id`、当时的来源和工具声明及完整输入 JSON Schema。内置工具、之后才启用的来源，以及来源私有细节和适配器扩展不在旧装配行中。
-- 跨产品读取流水返回 `AGENT_NOT_FOUND`。正文超限的行保留流水坐标，载荷明确为 `status=too_large`。
-- 私有清单不可读取时，Context 明确给出 `projection_status=projection_unavailable`，仍交付同一读取快照的背景与消息，不出具 `wire`。
+## Then
+
+- The first Context and the original model request both declare that MCP tool and the built-in tools fitting the main agent's role. After approval the original action is dispatched only once, after the response it is still in the original run, and the model and the Context both reuse the committed dynamic declarations. The original source's `tools/list` is called only once in total.
+- The model request and Context after the new configuration takes effect exclude the old source and add the new one. The old assembly row's journal JSON carries the original `run_id`, the sources and tool declarations of the time and the complete input JSON Schema. Built-in tools, sources enabled only later, and source-private details and adapter extensions are not in the old assembly row.
+- A cross-product journal read returns `AGENT_NOT_FOUND`. A row whose body exceeds the limit keeps the journal coordinates, and the payload is explicitly `status=too_large`.
+- When the private manifest is unreadable, the Context explicitly gives `projection_status=projection_unavailable`, still delivers the background and messages of the same read snapshot, and issues no `wire`.

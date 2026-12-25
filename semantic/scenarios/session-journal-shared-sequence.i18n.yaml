@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/session-journal-shared-sequence.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/session-journal-shared-sequence.md
+/the-main-agent-and-a-subagent-share-the-session-journal-sequence-when-they-interleave-commits:
+  en: 82997df1540d5edc
+  zh: 8b7a7504ef8003cd
+/the-main-agent-and-a-subagent-share-the-session-journal-sequence-when-they-interleave-commits/given:
+  en: ce6635e56e8ef5e2
+  zh: cfdac377c232c025
+/the-main-agent-and-a-subagent-share-the-session-journal-sequence-when-they-interleave-commits/when:
+  en: 5d6f5a2e5aeaacf2
+  zh: 4e39bbbab40aba3d
+/the-main-agent-and-a-subagent-share-the-session-journal-sequence-when-they-interleave-commits/then:
+  en: 3501832a3f317d4c
+  zh: 806b04b24517599d
+/the-main-agent-and-a-subagent-share-the-session-journal-sequence-when-they-interleave-commits/glossary:
+  en: 5052084a6d4da4b3
+  zh: dfb1364f407be374

@@ -1,18 +1,20 @@
 ---
 id: timeline-long-model-text
-title: 历史完整保留长模型正文与思考
+title: History keeps a long model body and thinking in full
 proves: [V-13, SV-02]
 ---
 
-## 前提
+English | [中文](timeline-long-model-text.zh.md)
 
-一次执行会提交超过工具预览上限的模型正文、思考和工具结果。
+## Given
 
-## 经过
+A run commits a model body, thinking and a tool result exceeding the tool preview cap.
 
-1. 执行结束后，产品打开这次执行的历史详情。
+## When
 
-## 应该看到
+1. After the run ends, the product opens this run's history details.
 
-- 模型正文和思考逐字节与原始文本一致。
-- 工具结果的消息正文仍为有界预览，截断处带省略号。
+## Then
+
+- The model body and thinking are byte for byte identical to the original text.
+- The tool result's message body is still a bounded preview, with an ellipsis at the truncation point.

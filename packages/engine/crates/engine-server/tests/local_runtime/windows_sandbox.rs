@@ -1,9 +1,9 @@
 use super::*;
 
 #[tokio::test]
-// @scenario rust-windows-sandbox-embedded@0a37ab9aca2aaa22
-// @scenario windows-sandbox-host-scope@4633de1e46ccf710
-// @scenario windows-sandbox-launch@08b52f5c23f39fb6
+// @scenario rust-windows-sandbox-embedded@15ccb7fc0f599a50
+// @scenario windows-sandbox-host-scope@a7bcdbcc1b1be065
+// @scenario windows-sandbox-launch@209621cbf9727117
 async fn embedded_windows_device_probes_and_enforces_the_sandbox() {
     let directory = tempfile::tempdir().unwrap();
     let root = fs::canonicalize(directory.path()).unwrap();
@@ -86,8 +86,8 @@ async fn embedded_windows_device_probes_and_enforces_the_sandbox() {
 }
 
 #[tokio::test]
-// @scenario rust-windows-sandbox-approval@e3afb7aac538489b
-// @scenario windows-device-shell@92941aa3e5b5da9e
+// @scenario rust-windows-sandbox-approval@14d869812a6b2526
+// @scenario windows-device-shell@9eccc62aac11e19f
 async fn approved_windows_bash_retains_its_frozen_scope_and_capabilities() {
     use http_body_util::{BodyExt, Full};
     use hyper::{Response, body::Bytes, server::conn::http1, service::service_fn};

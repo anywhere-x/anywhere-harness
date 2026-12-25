@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/model-answered-uncommitted-crash.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/model-answered-uncommitted-crash.md
+/the-model-has-answered-and-the-process-disappears-before-the-next-commit-point:
+  en: 0633c6aa6439e3d1
+  zh: e85bde39d1e8d57a
+/the-model-has-answered-and-the-process-disappears-before-the-next-commit-point/given:
+  en: 42cf7f1db71372fe
+  zh: 71d1ee34de0dd5e8
+/the-model-has-answered-and-the-process-disappears-before-the-next-commit-point/when:
+  en: 62cbf8ff154b5eb3
+  zh: d602270827336432
+/the-model-has-answered-and-the-process-disappears-before-the-next-commit-point/then:
+  en: d6aa3b2d427d360c
+  zh: 29ecf30d4a9ff37c
+/the-model-has-answered-and-the-process-disappears-before-the-next-commit-point/glossary:
+  en: 851b1e5ea89dfe1e
+  zh: 1eb71e87b6c29759

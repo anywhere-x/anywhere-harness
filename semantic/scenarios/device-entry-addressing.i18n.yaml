@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-entry-addressing.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-entry-addressing.md
+/addressing-and-boundaries-of-the-device-operation-entry-the-device-definition-comes-with-the-request-paths-follow-the-device-root-agent-state-is-untouched:
+  en: 453fba6a88a0b936
+  zh: b672b6cb75147652
+/addressing-and-boundaries-of-the-device-operation-entry-the-device-definition-comes-with-the-request-paths-follow-the-device-root-agent-state-is-untouched/given:
+  en: 99ff31b0a69ac254
+  zh: 1f05a0f0a7f227e6
+/addressing-and-boundaries-of-the-device-operation-entry-the-device-definition-comes-with-the-request-paths-follow-the-device-root-agent-state-is-untouched/when:
+  en: 79d014b57876c152
+  zh: ec78dff82d0fd646
+/addressing-and-boundaries-of-the-device-operation-entry-the-device-definition-comes-with-the-request-paths-follow-the-device-root-agent-state-is-untouched/then:
+  en: 0a05cb648835c104
+  zh: a43791ac1bad6e04

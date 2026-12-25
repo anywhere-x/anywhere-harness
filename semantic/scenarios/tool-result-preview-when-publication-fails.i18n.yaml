@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/tool-result-preview-when-publication-fails.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/tool-result-preview-when-publication-fails.md
+/:
+  en: 3ec29a79d7acede1
+  zh: e737115cd1f0cddb
+/given:
+  en: e7afafcbbb491bc4
+  zh: 37163afeca2ec638
+/when:
+  en: c59053fddfef5834
+  zh: 3112c41e5eb94b95
+/then:
+  en: d90c3bea0c795be0
+  zh: 2d57f4313bb5fe29
+/glossary:
+  en: 8e0064b2424a20a6
+  zh: 69ce096c453eea66

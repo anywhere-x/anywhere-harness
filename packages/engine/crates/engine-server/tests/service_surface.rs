@@ -1,9 +1,9 @@
 // @proves SK-10
-// @scenario sdk-error-catalog@b1ac1aba5b1be590
-// @scenario device-entry-addressing@d6f1ded894e75cb9
-// @scenario sdk-entry@d48d930e8056716e
-// @scenario sdk-request-idempotent@fcd4b59592257efb
-// @scenario auth-failures@4fd9a1ac0d82aa10
+// @scenario sdk-error-catalog@1d63f0ffc9e6d911
+// @scenario device-entry-addressing@fedec4b15af31add
+// @scenario sdk-entry@04efaec07c7e23c7
+// @scenario sdk-request-idempotent@cfe6e3c54b2034f7
+// @scenario auth-failures@74d4c20ff458e1b3
 //! The error-code catalog is closed in both directions against the real engine
 //! surface: every code the implementation emits on the probed product surface
 //! must be in the catalog (no unregistered code may appear), and every code in
@@ -905,10 +905,10 @@ fn multipart(boundary: &str, meta: &Value, content: &[u8]) -> Vec<u8> {
     payload
 }
 
-// @scenario rewind-admission-race@ed4b721e2b10b2a7
+// @scenario rewind-admission-race@075c452eed3d5dee
 #[tokio::test]
-// @scenario device-capability-gates@13a3ddb28728e2d5
-// @scenario device-entry-exec@06a1b0f7345e79f8
+// @scenario device-capability-gates@abe5ffed9399ebab
+// @scenario device-entry-exec@7ff12d29bae8b99a
 async fn error_catalog_is_closed_in_both_directions() {
     let mut seen: HashSet<&'static str> = HashSet::new();
     let mut engine = Engine::start(false).await;

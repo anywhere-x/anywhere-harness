@@ -1,24 +1,26 @@
 ---
 id: rust-windows-sandbox-http
-title: Windows 直连 HTTP 按宿主授权启动受限命令
+title: Direct HTTP on Windows starts a restricted command per the host authorisation
 proves: [DV-09, DV-10, DV-11, DV-16, DV-28, DV-32, DV-34, DV-41]
 ---
 
-## 前提
+English | [中文](rust-windows-sandbox-http.zh.md)
 
-在 Windows NTFS 临时目录中启动真实 Rust Device 的回环 HTTP 监听器。宿主启用运行设备，禁止裸执行。独立的目录用于本次写授权和对照。
+## Given
 
-## 经过
+In a Windows NTFS temporary directory, start the loopback HTTP listener of a real Rust Device. The host enables the run device and forbids bare execution. Separate directories are used for this write authorisation and for the control.
 
-1. 使用有效设备凭证被动读取能力。分别用仅新建请求与普通 `file.write` 写入同名文件，核对内容和 ACL。读取能力后发送无沙箱策略的命令。
-2. 用显式探测读取 Windows 沙箱声明。只授权本次写根和设备的私有临时目录，发送一条命令依次写入获准目录和对照目录。
-3. 使用同一写范围打开受限 PowerShell 交互终端，发送输入。终端尝试越界写入，在获准目录留下自身和子进程的 PID，然后等待下一次输入。确认两个进程都存活后，从 HTTP 关闭终端。
-4. 打开另一个受限终端，输出超过保留窗口的数据，写入结束标记并正常退出。分别从偏移 0 和已淘汰的偏移请求快照。
+## When
 
-## 应该看到
+1. Passively read capabilities using valid device credentials. Write the same-named file with a create-new request and with an ordinary `file.write` respectively, checking the content and ACL. After reading capabilities, send a command with no sandbox policy.
+2. Read the Windows sandbox declaration with an explicit probe. Authorise only this write root and the device's private temporary directory, and send a command writing in turn to the approved directory and the control directory.
+3. Using the same write scope, open a restricted PowerShell interactive terminal and send input. The terminal tries an out-of-bounds write, leaves the PIDs of itself and its child process in the approved directory, then waits for the next input. After confirming both processes are alive, close the terminal over HTTP.
+4. Open another restricted terminal, output more data than the retained window, write an end marker and exit normally. Request snapshots from offset 0 and from an evicted offset respectively.
 
-- 被动能力查询返回 Windows 和 PowerShell 语法，未验证的沙箱仍为 `none`。仅新建请求返回 `FILE_CONFLICT`，保留原文件。普通 `file.write` 更新内容并保留目标 ACL。文件操作后的被动查询仍显示沙箱为 `none`。
-- 无沙箱命令返回 `PERMISSION_DENIED` 和 `not_executed`，标记文件未创建。
-- 显式探测返回 `windows-acl-write` 和部分写限制能力。命令能写入获准根，在对照目录的写入失败并返回非零退出码。
-- 交互终端收到输入后仍遵守写范围。关闭回执确认终端已关闭，Windows 进程表中 PowerShell 和它的子进程均已退出。
-- 快照返回 `gap`、连续的 1 MiB 尾部字节和正常退出状态。两次快照保留相同的尾部数据，字节偏移对应实际长度，尾部包含结束标记。
+## Then
+
+- The passive capability query returns Windows and PowerShell syntax, and the unverified sandbox is still `none`. The create-new request returns `FILE_CONFLICT`, keeping the original file. The ordinary `file.write` updates the content and keeps the target ACL. The passive query after the file operations still shows the sandbox as `none`.
+- The unsandboxed command returns `PERMISSION_DENIED` and `not_executed`, and the marker file is not created.
+- The explicit probe returns `windows-acl-write` and the partial-write-restriction capability. The command can write to the approved root, and the write to the control directory fails with a non-zero exit code.
+- The interactive terminal still obeys the write scope after receiving input. The close receipt confirms the terminal has closed, and in the Windows process table both PowerShell and its child process have exited.
+- The snapshot returns `gap`, a continuous 1 MiB of tail bytes and a normal exit status. The two snapshots keep the same tail data, the byte offsets correspond to the actual length, and the tail contains the end marker.

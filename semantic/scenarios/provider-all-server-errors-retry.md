@@ -1,28 +1,30 @@
 ---
 id: provider-all-server-errors-retry
-title: 所有供应商5xx在三种协议下按相同预算重试
+title: All provider 5xx responses are retried under the same budget across the three protocols
 proves: [PV-05, R-02]
 edge: [地基：供应商返回扩展 5xx 状态后恢复]
 ---
 
-# 所有供应商5xx在三种协议下按相同预算重试
+# All provider 5xx responses are retried under the same budget across the three protocols
 
-## 前提
+English | [中文](provider-all-server-errors-retry.zh.md)
 
-模型服务会先返回一次服务器错误，再恢复正常；错误正文中包含不应持久化的外部文本。
+## Given
 
-## 经过
+The model service first returns a server error once and then returns to normal; the error body contains external text that must not be persisted.
 
-1. 分别通过 Chat Completions、Messages 和 Responses 协议请求模型，服务先返回 500、507、508、520、521、522、524、529 或 599，再正常回答。
-2. 另测一直返回 520 直到预算耗尽，以及在一次真实 520 后的退避中取消。
-3. 同时核对已有瞬时状态与致命状态的分类。
+## When
 
-## 应该看到
+1. The model is requested through the Chat Completions, Messages and Responses protocols separately; the service first returns 500, 507, 508, 520, 521, 522, 524, 529 or 599, then answers normally.
+2. Also tested: always returning 520 until the budget is exhausted, and cancelling during the backoff after a real 520.
+3. The existing transient-state and fatal-state classifications are verified at the same time.
 
-- 所有 500 至 599 的错误都按可重试分类处理；一次失败后恢复的调用只留下一个成功结局，尝试次数为 2，重试事实准确记录失败类别和等待时长（PV-05、R-02）。
-- 408、409、429 仍归暂时失败，400、401、403、499、600 保留其他失败类别；两类都按同一预算重试，恢复后成功、预算耗尽留下明确失败，退避取消不再发送下一次请求（PV-05、R-02）。
-- 流水、上下文和时间线里的原因只用封闭安全分类与状态，不包含外部正文、服务地址或请求凭证（PV-05）。
+## Then
 
-## 术语表
+- All errors from 500 to 599 are handled as retryable; a call that recovers after one failure leaves only one successful outcome, the attempt count is 2, and the retry facts accurately record the failure category and the wait duration (PV-05, R-02).
+- 408, 409 and 429 remain transient failures, and 400, 401, 403, 499 and 600 keep the other-failure category; both are retried under the same budget, recovering succeeds, exhausting the budget leaves an explicit failure, and cancelling a backoff sends no next request (PV-05, R-02).
+- The reasons in the journal, context and timeline use only the closed safe classification and status, containing no external body, service address or request credential (PV-05).
 
-- **5xx**：从 500 到 599 的全部 HTTP 状态码。
+## Glossary
+
+- **5xx**: all HTTP status codes from 500 to 599.

@@ -1,42 +1,44 @@
 ---
 id: bash-inbox-yield
-title: Bash 执行中收件箱来消息：让位转后台并交代原因
+title: A message arrives in the inbox during a Bash run: it yields by moving to the background and gives the reason
 proves: [DV-18, BP-02]
 edge: [执行设备环境：`Bash` 执行中收件箱来了新消息（任何类别）, 执行设备环境：`exec_shell` 声明了 `background_on_budget` 且到预算仍在跑, 执行设备环境：前台运行的命令中途转到后台]
 ---
 
-# Bash 执行中收件箱来消息：让位转后台并交代原因
+# A message arrives in the inbox during a Bash run: it yields by moving to the background and gives the reason
 
-## 前提
+English | [中文](bash-inbox-yield.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。当前设备 `dev-1`，
-工具清单里有 `Bash`。代理 `m` 的收件箱起初为空。
+## Given
 
-## 经过
+Reproduce with one real engine process plus a scripted model service. The current device is `dev-1`,
+and the tool manifest has `Bash`. Agent `m`'s inbox is empty at first.
 
-1. `Bash` 跑一条长命令（预算 30 秒），执行到第 2 秒时一条消息（任何类别：
-   用户消息、子代理结果、后台进程通知）进了这个代理的收件箱。
-2. 引擎在执行中持续探测收件箱（每 0.5 秒一次，不是执行前判断一次），发现内容
-   后置位让位事件；设备侧从观察到这个事件起最多再等 5 秒宽限——宽限内命令自己
-   跑完就照常交回（不转后台），否则按转后台收口。
-3. 模型看到命令已经产生的输出、转后台的原因、进程编号与日志落盘路径（如果有）。
-   正文不提供查看或停止进程的操作指引。
-4. `tool.ended` 的 `background_process` 声明带 `reason: "inbox"`；登记行
-   照常写入（BP-02）。
-5. 对照：收件箱一直没来消息、预算到期转后台的，`reason` 为 `"budget"`，
-   正文说"前台预算到期转后台，进程编号 …"。
-6. 命令在收件箱来消息之前就跑完的：照常交回输出，不转后台、不登记。
+## When
 
-## 应该看到
+1. `Bash` runs a long command (budget 30 seconds); at the second second a message (of any kind:
+   user message, subagent result, background-process notification) enters this agent's inbox.
+2. The engine keeps probing the inbox during execution (every 0.5 seconds, not a single check before execution), and on finding content
+   sets the yield event; the device side then waits at most a further 5 seconds of grace from observing this event — if the command finishes by itself within
+   the grace period it hands back as usual (no move to the background), otherwise it closes out as a move to the background.
+3. The model sees the output the command has already produced, the reason for moving to the background, the process id and the on-disk log path (if any).
+   The body provides no operating instructions for viewing or stopping the process.
+4. The `background_process` declaration of `tool.ended` carries `reason: "inbox"`; the registration row
+   is written as usual (BP-02).
+5. For contrast: when no message ever arrives and the budget expires into a move to the background, `reason` is `"budget"`,
+   and the body says "moved to the background because the foreground budget expired, process id …".
+6. When the command finished before the message arrived: the output is handed back as usual, with no move to the background and no registration.
 
-- 用户消息、子代理消息和结果、普通后台进程通知及归属当前执行的系统通知均可触发让位。
-  来源为 `runtime_ended` 且标记 `wake=false` 的后台进程通知保留至正常步边界读入。
-  其他执行的钩子通知不能使本次 Bash 让位（DV-18、BP-08、HK-14）。
-- 探测贯穿执行全程：执行 10 秒后来消息同样触发，不是只在开头看一次。
-- 正文交代原因，不交代操作：怎么做由工具说明与系统提示词负责（DV-18）。
-- 声明与登记照旧：`reason` 只是声明里多出的一个字段，登记路径不变（BP-02）。
+## Then
 
-## 术语表
+- User messages, subagent messages and results, ordinary background-process notifications and system notifications belonging to the current execution can all trigger a yield.
+  A background-process notification whose origin is `runtime_ended` and that is marked `wake=false` is kept until intake at a normal step boundary.
+  Hook notifications of other executions cannot make this Bash yield (DV-18, BP-08, HK-14).
+- Probing runs through the whole execution: a message arriving 10 seconds into execution triggers just the same, not only a look at the start.
+- The body gives the reason and gives no operations: how to do it is the job of the tool description and the system prompt (DV-18).
+- The declaration and registration are as before: `reason` is only one more field in the declaration, and the registration path is unchanged (BP-02).
 
-- **收件箱让位**：Bash 执行中收件箱来了新消息，引擎把剩余前台等待缩短
-  到 5 秒后转后台，命令让位给新消息。
+## Glossary
+
+- **Inbox yield**: a new message arrives in the inbox while Bash is executing; the engine shortens the remaining foreground wait
+  to 5 seconds and then moves to the background, the command yielding to the new message.

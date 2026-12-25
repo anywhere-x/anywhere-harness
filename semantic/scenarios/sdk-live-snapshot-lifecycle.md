@@ -1,27 +1,29 @@
 ---
 id: sdk-live-snapshot-lifecycle
-title: 重连替换实时预览，已关闭订阅的迟到响应独立回收
+title: Reconnecting replaces the live preview; a late response of a closed subscription is reclaimed independently
 proves: [SV-03, SV-13, MB-06]
 edge: [服务接口：重连后收到完整实时预览快照, 服务接口：已关闭订阅的响应或回调迟到]
 ---
 
-## 前提
+English | [中文](sdk-live-snapshot-lifecycle.zh.md)
 
-产品已打开会话时间线，随后通过 SDK 观察实时预览。时间线条目和预览分别依据引擎声明的字段应用。
+## Given
 
-## 经过
+The product has opened the session timeline and then observes the live preview through the SDK. Timeline entries and the preview are applied according to the fields the engine declares, separately.
 
-1. 第一条连接接收完整预览和删除操作，随后断开。
-2. 重连后收到空的 `live_snapshot`，接着收到新预览和提交更新。
-3. 另一组连接中，产品取消尚未返回的订阅并立即打开新订阅。新订阅先收到快照，旧响应随后返回。
-4. 在收到首个有效预览快照的就绪回调中取消订阅。
+## When
 
-## 应该看到
+1. The first connection receives a complete preview and a delete operation, then disconnects.
+2. After reconnecting an empty `live_snapshot` is received, followed by new previews and commit updates.
+3. In another group of connections, the product cancels a subscription that has not yet returned and immediately opens a new subscription. The new subscription receives the snapshot first, and the old response returns afterwards.
+4. The subscription is cancelled inside the ready callback that receives the first valid preview snapshot.
 
-- 预览快照整体替换旧预览，后续单条更新正常应用。提交更新保留未被取代的预览，预览更新保持原提交游标。
-- 新订阅在旧请求返回前即可发布状态。随后到达的旧响应释放读取资源且不发布旧状态，新订阅仍可继续接收事件。
-- 在就绪回调内取消时，当前快照及同一响应内后续帧均不再发布。
+## Then
 
-## 术语表
+- The preview snapshot replaces the old preview as a whole, and later single updates apply normally. A commit update keeps the preview that was not superseded, and a preview update keeps the original commit cursor.
+- The new subscription can publish state before the old request returns. The old response arriving afterwards releases read resources and publishes no old state, and the new subscription can still go on receiving events.
+- When cancelled inside the ready callback, neither the current snapshot nor the later frames within the same response are published any more.
 
-- **完整预览快照**：当前连接交付的全部实时预览，通过 `live_snapshot` 声明。
+## Glossary
+
+- **Complete preview snapshot**: all the live preview delivered by the current connection, declared through `live_snapshot`.

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/timeline-terminal-actual-tail.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/timeline-terminal-actual-tail.md
+/:
+  en: b1e498c6a823d609
+  zh: f0dadded8f80e1fe
+/given:
+  en: 0324b248e1419d4c
+  zh: 974cd51eff6bff6d
+/when:
+  en: ba1599388e6b2491
+  zh: ca5f2278ca93f167
+/then:
+  en: eec1eb4e3a505138
+  zh: eaf7461f9becf9c9
+/glossary:
+  en: 7fd7578d9f4d36f0
+  zh: 49ab975afe2cca0a

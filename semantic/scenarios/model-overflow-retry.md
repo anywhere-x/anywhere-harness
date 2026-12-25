@@ -1,32 +1,30 @@
 ---
 id: model-overflow-retry
-title: 上下文超长：压缩后重调，窗口变小也走同一条路
+title: Context overflow - re-call after compaction, and a smaller window takes the same path
 proves: [CF-05, R-05, PV-05]
 edge: [地基：中途换成窗口更小的模型, 地基：协议错误正文里指明上下文超长]
 ---
 
-# 上下文超长：压缩后重调，窗口变小也走同一条路
+# Context overflow - re-call after compaction, and a smaller window takes the same path
 
-## 前提
+English | [中文](model-overflow-retry.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。
-会话 `s-cx` 的上下文已经很长。
+## Given
 
-## 经过
+Reproduced with a real engine process and a scripted model service. Session `s-cx`'s context is already very long.
 
-1. 协议错误正文里指明上下文超长：模型供应商协议把它归为 `context_overflow`
-   类失败（PV-05），不是普通失败。
-2. Runtime 收到这类失败：先压缩上下文再重调模型（R-05），不是直接收尾。
-3. 中途换成窗口更小的模型：上下文对新产品超长，调用失败仍归类
-   `context_overflow`，走同一条"压缩后重调"的路（CF-05、R-05）——换模型
-   不改变超长的处理方式。
+## When
 
-## 应该看到
+1. The protocol error body indicates a context overflow: the model provider protocol classifies it as a `context_overflow` failure (PV-05), not an ordinary failure.
+2. The Runtime receives this kind of failure: it compacts the context first and then re-calls the model (R-05), not winding down directly.
+3. Mid-run the model is switched to one with a smaller window: the context is over the limit for the new model, the call failure is still classified `context_overflow`, and it takes the same "re-call after compaction" path (CF-05, R-05) — switching the model does not change how overflow is handled.
 
-- 三种供应商协议都把"正文里指明超长"翻成同一个失败类别（PV-05）。
-- 超长之后的下一次模型调用发生在压缩之后（R-05）。
-- 其他失败（非超长）不走压缩重调（R-05）。
+## Then
 
-## 术语表
+- All three provider protocols translate "the body indicates overflow" into the same failure category (PV-05).
+- The next model call after an overflow happens after compaction (R-05).
+- Other failures (non-overflow) do not take the compact-and-re-call path (R-05).
 
-- **压缩后重调**：遇到上下文超长时先折叠历史再重新调用模型的恢复路径。
+## Glossary
+
+- **Re-call after compaction**: the recovery path that, on a context overflow, folds the history first and then calls the model again.

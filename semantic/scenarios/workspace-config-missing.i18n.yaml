@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/workspace-config-missing.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/workspace-config-missing.md
+/a-configuration-that-deletes-the-workspace-section-or-the-active-field-does-not-reuse-the-old-workspace:
+  en: 6116c97a99bb8180
+  zh: 547c3575d2d7ccc5
+/a-configuration-that-deletes-the-workspace-section-or-the-active-field-does-not-reuse-the-old-workspace/given:
+  en: ccad0a58462c555a
+  zh: beb34302288ba176
+/a-configuration-that-deletes-the-workspace-section-or-the-active-field-does-not-reuse-the-old-workspace/when:
+  en: 3aef9e76ef3d3159
+  zh: 038c14d4c4d385d5
+/a-configuration-that-deletes-the-workspace-section-or-the-active-field-does-not-reuse-the-old-workspace/then:
+  en: 029129694d62d883
+  zh: d69241fb59d9c21f
+/a-configuration-that-deletes-the-workspace-section-or-the-active-field-does-not-reuse-the-old-workspace/glossary:
+  en: 0badb0ee20f4f90f
+  zh: f7a08b55db8573a2

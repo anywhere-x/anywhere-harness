@@ -1,30 +1,32 @@
 ---
 id: sdk-error-catalog
-title: 错误码目录的封闭性：多一个少一个都让契约检查失败
+title: The error code catalogue is closed: one more or one less both fail the contract check
 proves: [SK-10]
 edge: [服务接口：实现抛出一个不在目录里的码, 服务接口：目录里的码在实现里不存在]
 ---
 
-# 错误码目录的封闭性：多一个少一个都让契约检查失败
+# The error code catalogue is closed: one more or one less both fail the contract check
 
-## 前提
+English | [中文](sdk-error-catalog.zh.md)
 
-部署的对外接口带着一份错误码目录；一致性检查里的 openapi 比对把路由与
-错误码目录同实现一一对表（请求体超限走 `INVALID_ARGUMENT`，SK-10）。
+## Given
 
-## 经过
+The deployed external interface carries an error code catalogue; the openapi comparison in the consistency check matches the routes and the
+error code catalogue one to one against the implementation (an over-limit request body goes through `INVALID_ARGUMENT`, SK-10).
 
-1. 实现抛出一个不在目录里的码：契约检查失败——新码没登记目录就用，
-   门禁红灯。
-2. 目录里的码在实现里不存在：同一个比对失败——目录里躺着没人用的码，
-   同样过不了。
+## When
 
-## 应该看到
+1. The implementation raises a code not in the catalogue: the contract check fails — a new code is used without being registered in the catalogue,
+   and the gate goes red.
+2. A code in the catalogue does not exist in the implementation: the same comparison fails — a code lying in the catalogue that nobody uses
+   likewise does not pass.
 
-- 目录与实现互相钉死：多、少都失败。
-- 错误码是产品面契约的一部分，改动必须两侧同改（SK-10 的上限拒绝也
-   用目录里的同一个码，不另造）。
+## Then
 
-## 术语表
+- The catalogue and the implementation are pinned to each other: one more or one less both fail.
+- Error codes are part of the product-surface contract, and a change must be made on both sides together (the cap rejection of SK-10 also
+   uses the same code from the catalogue, creating no other).
 
-- **错误码目录**：对外接口全部错误码的封闭清单；实现与目录一对一。
+## Glossary
+
+- **error code catalogue**: the closed list of all error codes of the external interface; implementation and catalogue correspond one to one.

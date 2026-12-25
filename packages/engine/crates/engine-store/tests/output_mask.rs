@@ -553,7 +553,7 @@ async fn tool_card(f: &Fixture, run: &str, session: Option<&str>) -> Value {
 // number token. CF-30 matches "structured JSON by decoded token", the same as
 // CF-29: a number argument equal to a declared term is replaced like a string,
 // at the step's own projection.
-// @scenario model-output-redaction@b5e95f5f9e985727
+// @scenario model-output-redaction@0d0b5c85e096d4f5
 // @proves CF-30
 #[tokio::test]
 async fn sqlite_a_number_argument_equal_to_a_declared_term_is_replaced_like_a_string() {

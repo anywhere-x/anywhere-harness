@@ -1,31 +1,33 @@
 ---
 id: withdraw-pending-session-input
-title: 撤回指定的待处理会话输入
+title: Withdrawing a designated pending session input
 proves: [IB-07, IB-08, SK-04, SK-09]
 edge: [服务接口：延迟撤回期间出现同号新输入]
 ---
 
-## 前提
+English | [中文](withdraw-pending-session-input.zh.md)
 
-产品以自定义主智能体编号创建会话，提交一条暂未读入的输入。另一个产品持有自己的有效授权。
+## Given
 
-## 经过
+The product creates a session with a custom main agent id and submits an input not yet read in. Another product holds its own valid authorisation.
 
-1. 另一个产品尝试撤回该输入。所属产品另发一份多带 `agent_id` 的撤回请求。
-2. 所属产品读取时间线并订阅更新，按会话和原输入编号撤回，再读时间线。随后重复同一撤回请求。
-3. 所属产品提交一条使用同一编号的新输入，以首条输入的到达序号重试撤回。随后携带新到达序号撤回新输入。
-4. 所属产品再次提交该编号，等引擎读入后按该编号撤回。
+## When
 
-## 应该看到
+1. The other product attempts to withdraw that input. The owning product sends another withdrawal request carrying an extra `agent_id`.
+2. The owning product reads the timeline and subscribes to updates, withdraws by session and original input id, then reads the timeline again. It then repeats the same withdrawal request.
+3. The owning product submits a new input using the same id, retrying the withdrawal with the first input's arrival number. It then withdraws the new input carrying the new arrival number.
+4. The owning product submits that id again, and after the engine reads it in, withdraws by that id.
 
-- 其他产品得到 `SESSION_NOT_FOUND`。多带字段得到 `INVALID_ARGUMENT`。两次拒绝都保留输入、观察版本和流水。
-- 所属产品收到带原输入编号的 `withdrawn`。订阅更新和重新读取都显示输入已离开收件箱，并携带同一个已推进的游标。撤回只推进一次观察版本，历史条目和流水不变。
-- 重复撤回、序号不符和读入后的撤回都得到 `INPUT_NOT_FOUND`。每次拒绝都保留当时的收件箱、观察版本和流水。
-- 新序号匹配时撤回成功，并且只移除新输入。
+## Then
 
-## 术语表
+- The other product gets `SESSION_NOT_FOUND`. The one with the extra field gets `INVALID_ARGUMENT`. Both rejections keep the input, the observation version and the journal.
+- The owning product receives `withdrawn` carrying the original input id. The subscription update and the re-read both show the input having left the inbox, carrying the same advanced cursor. The withdrawal advances the observation version only once, and the history entries and the journal are unchanged.
+- A repeated withdrawal, a mismatched arrival number and a withdrawal after read-in all get `INPUT_NOT_FOUND`. Every rejection keeps the inbox, observation version and journal of that moment.
+- When the new arrival number matches, the withdrawal succeeds and removes only the new input.
 
-| 术语 | 含义 |
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| 待处理输入 | 已持久入箱、尚未读入的产品输入 |
-| 观察版本 | 读取者用来区分会话快照新旧的持久版本 |
+| Pending input | Product input durably placed in the inbox and not yet read in |
+| Observation version | The persistent version by which a reader tells old session snapshots from new |

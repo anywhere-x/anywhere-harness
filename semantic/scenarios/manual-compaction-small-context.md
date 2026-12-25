@@ -1,24 +1,26 @@
 ---
 id: manual-compaction-small-context
-title: 主动压缩时原文能放进保留预算，直接结案
+title: When the originals fit in the reserve budget at manual compaction, it closes directly
 proves: [CP-03, CP-12, CP-16]
 edge: [地基：主动压缩时全部活条目可放进保留预算]
 ---
 
-## 前提
+English | [中文](manual-compaction-small-context.zh.md)
 
-代理空闲，当前上下文已有问答。用户提交一条主动压缩请求。
+## Given
 
-## 经过
+The agent is idle and the current context already has a question and an answer. The user submits a manual compaction request.
 
-1. 先令保留预算恰好等于活条目的 token 估算总量，读入主动压缩请求并推进执行。
-2. 再用比总量少一个 token 的预算提交新压缩请求。
+## When
 
-## 应该看到
+1. The reserve budget is first made exactly equal to the total estimated tokens of the live entries, and the manual compaction request is intaken and the run advanced.
+2. A new compaction request is then submitted with a budget one token less than the total.
 
-- 第一次请求保留全部原文，无摘要调用和设备留档。流水和时间线按原请求编号交付 `skipped`，`reason` 为 `Context fits within the reserve budget. Compaction was skipped.`。纯压缩执行正常收尾。
-- 第二次请求使用正常压缩流程，模型收到切点前的原文并生成摘要。
+## Then
 
-## 术语表
+- The first request keeps all the originals, with no summary call and no device retained file. The journal and timeline deliver `skipped` under the original request id, with `reason` being `Context fits within the reserve budget. Compaction was skipped.`. The compaction-only run winds down normally.
+- The second request uses the normal compaction flow; the model receives the originals before the cut point and generates a summary.
 
-- **保留预算**：一次压缩后预留给原文的 token 数量。
+## Glossary
+
+- **Reserve budget**: the number of tokens reserved for originals after one compaction.

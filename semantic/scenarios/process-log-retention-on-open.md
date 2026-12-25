@@ -1,27 +1,29 @@
 ---
 id: process-log-retention-on-open
-title: 打开新进程日志时按请求数据根清理过期文件
+title: On opening a new process log, expired files are cleaned up under the request's data root
 proves: [BP-12, DV-20]
 edge: [执行设备环境：落盘文件超过 7 天]
 ---
 
-## 前提
+English | [中文](process-log-retention-on-open.zh.md)
 
-真实本机 Rust 设备在每次启动后台进程的请求中接收数据根。已有一个后台进程写入第一段日志，等待继续输出。另一轮使用同一个设备进程、两个独立数据根和一个共同的工作根。
+## Given
 
-## 经过
+A real local Rust device receives the data root in every request that starts a background process. A background process has already written the first segment of a log and is waiting to continue output. Another round uses the same device process, two independent data roots and one shared working root.
 
-1. 将活动日志改名，将其修改时间调为 7 天零 1 小时前。放入两份超过 7 天的普通日志、一份距 7 天还差 1 小时的普通日志、一个非日志文件及指向它的符号链接。普通日志合计超过 200 MiB，删除逾期项后低于阈值。
-2. 在同一数据根打开新日志。经设备按路径读取普通日志，再让原进程继续输出并退出。
-3. 在另一轮给两个数据根各放一份逾期日志。两次启动使用同一个独立工作根，分别指定数据根 A 和 B。在每次启动后检查日志与清理结果。
+## When
 
-## 应该看到
+1. Rename the active log and set its modification time to 7 days and 1 hour ago. Put in two ordinary logs over 7 days old, one ordinary log 1 hour short of 7 days, a non-log file and a symbolic link pointing at it. The ordinary logs total over 200 MiB in all, falling below the threshold once the overdue items are deleted.
+2. Open a new log in the same data root. Read an ordinary log by path through the device, then let the original process continue output and exit.
+3. In another round put one overdue log in each of the two data roots. The two starts use the same independent working root, specifying data root A and B respectively. After each start check the logs and the cleanup result.
 
-- 同一数据根的逾期普通日志在打开新日志时清理，设备按原路径读取返回 `PATH_NOT_FOUND`。较新的日志仍可读，非日志文件及符号链接保留。只有逾期的普通日志被清理，剩余普通日志体积低于阈值，较新的日志保留原大小。
-- 改名的活动日志保留之前的字节，原进程仍可追加并正常退出。
-- 在 A 启动时只清理 A 的逾期日志，B 的目录仍只包含原逾期日志。随后指定 B 时清理 B 的逾期日志。两份启动回执的路径分别在 A、B 的 `process-logs/` 内，退出后各自的路径与内容仍正确，工作根内没有生成日志目录。
+## Then
 
-## 术语表
+- Overdue ordinary logs in the same data root are cleaned up when the new log is opened, and the device's read by the original path returns `PATH_NOT_FOUND`. The newer log is still readable, and the non-log file and the symbolic link are kept. Only overdue ordinary logs are cleaned up, the remaining ordinary logs' size is below the threshold, and the newer log keeps its original size.
+- The renamed active log keeps its earlier bytes, and the original process can still append and exit normally.
+- When starting on A only A's overdue log is cleaned up, and B's directory still contains only the original overdue log. When B is then specified, B's overdue log is cleaned up. The two start receipts' paths lie within A's and B's `process-logs/` respectively, and after exit each path and content is still correct, with no log directory produced in the working root.
 
-- **活动写句柄**：设备仍持有的日志写入句柄，可在日志改名后继续写入同一个文件。
-- **数据根**：本次请求指定的运行数据落点。工作根在本场景用作命令的工作目录。
+## Glossary
+
+- **Active write handle**: a log write handle the device still holds, able to keep writing to the same file after the log is renamed.
+- **Data root**: the run-data landing spot this request specifies. In this scenario the working root serves as the command's working directory.

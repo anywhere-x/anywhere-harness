@@ -209,10 +209,10 @@ fn version(outcome: RunCommitOutcome) -> RunVersion {
     version
 }
 
-// @scenario wake-decision@2a4965780c91cf3f
+// @scenario wake-decision@43beb1696f54a838
 #[tokio::test]
-// @scenario approval-before-dispatch@47b99b24f9a6bbc0
-// @scenario approved-rewrite-recovery@6916df9305bdbb9c
+// @scenario approval-before-dispatch@2464a66b9deab261
+// @scenario approved-rewrite-recovery@6e947a3d3737fb70
 async fn parked_approval_and_wait_resume_the_same_open_step_from_committed_facts() {
     let fixture = Fixture::new().await;
     let first = fixture.provider().await;
@@ -276,7 +276,7 @@ async fn parked_approval_and_wait_resume_the_same_open_step_from_committed_facts
 
 // @proves D-06 T-23
 #[tokio::test]
-// @scenario approval-before-dispatch@47b99b24f9a6bbc0
+// @scenario approval-before-dispatch@2464a66b9deab261
 async fn a_missing_approved_action_cannot_fall_back_to_the_model_proposal() {
     let fixture = Fixture::new().await;
     let first = fixture.provider().await;
@@ -360,11 +360,11 @@ async fn stop_cancels_blocks_before_tool_step_and_run_end_then_fences_the_previo
     assert!(fixture.journal_after(version.journal_seq).is_empty());
 }
 
-// @scenario product-callback-races@b2c9e001ac0a50ad
+// @scenario product-callback-races@e202266f73a798f3
 // @proves D-05 S-05
 #[tokio::test]
-// @scenario approval-deny-timeout@39e2ef20c4462573
-// @scenario inbox-races@5ccb20926e283116
+// @scenario approval-deny-timeout@cdb92f17990f8cfe
+// @scenario inbox-races@343c43aef07d87e4
 async fn simultaneous_approval_and_stop_commit_one_end_across_connections() {
     let fixture = Fixture::new().await;
     let worker = fixture.provider().await;
@@ -395,13 +395,13 @@ async fn simultaneous_approval_and_stop_commit_one_end_across_connections() {
     }
 }
 
-// @scenario wake-inbox-selection@163866c55e0052b9
-// @scenario wake-decision@2a4965780c91cf3f
-// @scenario blocking-closure@9fc1b74deec60bb8
-// @scenario question-answer-body@30818cedf6f1e22e
+// @scenario wake-inbox-selection@7bd0070d4904a208
+// @scenario wake-decision@43beb1696f54a838
+// @scenario blocking-closure@a7186339026caecf
+// @scenario question-answer-body@799e587a09119ef0
 // @proves A-03 A-06 D-05 W-06
 #[tokio::test]
-// @scenario inbox-read-wake@6dc0685d219beeca
+// @scenario inbox-read-wake@74efb011ea85bbd1
 async fn point_inbox_wait_uses_separate_commits_and_leaves_due_wait_to_deadline_patrol() {
     let fixture = Fixture::new().await;
     let worker = fixture.provider().await;
@@ -438,9 +438,9 @@ async fn point_inbox_wait_uses_separate_commits_and_leaves_due_wait_to_deadline_
     assert_eq!(pending, "not a tool result");
 }
 
-// @scenario wake-inbox-selection@163866c55e0052b9
-// @scenario wake-decision@2a4965780c91cf3f
-// @scenario startup-history-bounded@d0c0dcb94e54ffcb
+// @scenario wake-inbox-selection@7bd0070d4904a208
+// @scenario wake-decision@43beb1696f54a838
+// @scenario startup-history-bounded@d2cdd0e8e56181ad
 // @proves P-02 P-04 W-06 D-05
 #[tokio::test]
 async fn inbox_patrol_keeps_committed_changes_and_advances_past_a_failed_candidate() {
@@ -498,8 +498,8 @@ async fn inbox_patrol_keeps_committed_changes_and_advances_past_a_failed_candida
     assert!(wrapped.changes[0].wake);
 }
 
-// @scenario question-answer-body@30818cedf6f1e22e
-// @scenario blocking-closure@9fc1b74deec60bb8
+// @scenario question-answer-body@799e587a09119ef0
+// @scenario blocking-closure@a7186339026caecf
 #[tokio::test]
 async fn answer_edges_and_patrol_preserve_typed_conclusions_and_recheck_authorization() {
     let fixture = Fixture::new().await;
@@ -550,7 +550,7 @@ async fn answer_edges_and_patrol_preserve_typed_conclusions_and_recheck_authoriz
 // DV-18. The Bash probe checks the current Run's inbox after model dispatch.
 // Received inputs may make it yield. Live producers only make WaitMailbox waitable.
 // @proves DV-18
-// @scenario bash-inbox-yield@f15ce22422724ea0
+// @scenario bash-inbox-yield@ac8a906ce9aac679
 #[tokio::test]
 async fn inbox_wait_status_is_ready_exactly_for_yieldable_input_while_a_tool_runs() {
     use anywhere_engine_store::store::InboxWaitStatus;

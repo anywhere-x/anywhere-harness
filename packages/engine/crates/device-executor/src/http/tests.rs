@@ -481,7 +481,7 @@ async fn http_frame_carries_twenty_mib_and_the_write_limit_checks_decoded_bytes(
     network.finish().await;
 }
 
-// @scenario device-body-budget-receipt@09622e13a96fbad7
+// @scenario device-body-budget-receipt@b221720328121062
 #[tokio::test]
 async fn a_body_near_its_budget_still_publishes_and_a_slower_body_does_not() {
     use base64::{Engine, engine::general_purpose::STANDARD};
@@ -546,7 +546,7 @@ async fn a_body_near_its_budget_still_publishes_and_a_slower_body_does_not() {
     network.finish().await;
 }
 
-// @scenario device-body-budget-receipt@09622e13a96fbad7
+// @scenario device-body-budget-receipt@b221720328121062
 #[tokio::test]
 async fn an_unread_receipt_is_closed_and_its_slot_returns() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};

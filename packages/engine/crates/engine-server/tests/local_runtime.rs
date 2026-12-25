@@ -229,10 +229,10 @@ impl Engine {
 mod windows_sandbox;
 
 #[tokio::test]
-// @scenario config-no-keyring@cd254760b9f13a47
-// @scenario product-registration-auth-boundaries@36c12e4aa84ea36d
-// @scenario engine-identity-startup@3f4fbb5931082ab2
-// @scenario engine-local-runtime@c2143f38976671a6
+// @scenario config-no-keyring@0b0d74215458eb1d
+// @scenario product-registration-auth-boundaries@a055e9b80a8186ef
+// @scenario engine-identity-startup@3b2fc0af91e37e10
+// @scenario engine-local-runtime@5ae6734b98cc57ce
 async fn identity_distinguishes_denied_and_allowed_unbound_local_devices() {
     for allowed in [false, true] {
         let directory = tempfile::tempdir().unwrap();

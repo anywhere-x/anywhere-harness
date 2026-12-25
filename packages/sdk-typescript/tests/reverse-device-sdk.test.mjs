@@ -1,5 +1,5 @@
 // @proves DE-01
-// @scenario device-endpoint-connect-url-policy@97d8405799bd3715
+// @scenario device-endpoint-connect-url-policy@c3fe61edec0ed41f
 // SDK reverse transport, private IPC frames, and WS admission and pairing.
 // The Rust cases talk to the real Device binary; the synthetic cases pin the exact wire bytes.
 import test from 'node:test';

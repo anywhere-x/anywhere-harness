@@ -62,7 +62,7 @@ const AGENT: &str = "runtime-agent";
 const POOL_SIZE: NonZeroU32 = NonZeroU32::new(2).unwrap();
 
 #[tokio::test]
-// @scenario device-endpoint-unknown-copy@ac36ae87e096b530
+// @scenario device-endpoint-unknown-copy@6d4d64b0e29e93e4
 async fn sqlite_two_brokers_route_real_node_device() {
     let temp = tempfile::tempdir().unwrap();
     let database = temp.path().join("fixture.db");

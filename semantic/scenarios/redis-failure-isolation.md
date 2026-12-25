@@ -1,33 +1,36 @@
 ---
 id: redis-failure-isolation
-title: Redis 缓存丢失与网络无响应保持隔离，进展按执行生命周期清理
+title: Redis cache loss and network unresponsiveness stay isolated, and progress is cleaned up by run lifecycle
 proves: [MB-02, MB-08, SV-13, DC-01]
 edge: [服务接口：Redis 脚本缓存丢失但 live 文档仍在, 服务接口：Redis 接受连接后不再响应, 服务接口：活动执行长时间没有新输出, 服务接口：执行结束或被接手后旧事件仍能续读]
 ---
 
-# Redis 缓存丢失与网络无响应保持隔离，进展按执行生命周期清理
 
-## 前提
+# Redis cache loss and network unresponsiveness stay isolated, and progress is cleaned up by run lifecycle
 
-集群使用 Redis 保存 live 文档并传输事件；模型或工具正在执行，可能持续输出，也可能长时间没有新输出。
+English | [中文](redis-failure-isolation.zh.md)
 
-## 经过
+## Given
 
-1. Redis 丢失脚本缓存，live 文档数据仍在；引擎收到明确的脚本不存在错误后再次写入进展。
-2. Redis 接受连接但不再回应普通命令或阻塞读取；模型开始、逐字输出、重试、结束刷新，以及压缩、工具源准备期间都可能写 live。等待期间执行循环仍要续约，取消时尚未发出的 live 操作不得继续发送。
-3. Redis 正常时，没有新事件的阻塞读取等待调用方要求的时长。
-4. 同一份 live 文档部分条目或全部条目没有新增输出；之后新连接读取完整快照，再继续追加原条目。
-5. 执行结束或接手时显式清理剩余进展，客户端仍持有可续读的事件编号；引擎再产生一份新进展。
+The cluster uses Redis to hold live documents and transport events; a model or tool is executing, possibly outputting continuously or possibly going a long time with no new output.
 
-## 应该看到
+## When
 
-- 脚本不存在按 Redis 声明的错误类型识别，重载脚本并更新本地缓存；下一次写入成功，文档与事件保持一致。
-- 普通 Redis 命令有有限读超时，失败没有隐式多次重试；live 写入失败只计数，不阻断模型或工具继续执行。异步调用把 live 操作移到后台线程并逐次等待，同一 writer 的正常调用保持串行；网络无响应时事件循环与数据库续约仍推进。取消后仅已进入网络的单次命令可结束，余下批次不再写入。管道读写失败按不可用错误返回。
-- 阻塞读取保留调用方要求的等待时长，并只增加有限网络余量；无响应也会结束等待。
-- 条目元数据、正文与入参不设置按时间到期；静默不依赖读写维持续存，新连接仍读取完整文档，继续追加不丢失旧内容。
-- 明确清理不重置与保留事件管道共同存续的版本号；新进展的版本号大于旧版本，按旧事件编号续读的客户端仍能显示它。
+1. Redis loses the script cache while the live document data is still there; after the engine receives an explicit script-not-exist error it writes progress again.
+2. Redis accepts connections but no longer answers ordinary commands or blocking reads; live may be written while the model starts, outputs token by token, retries and finishes flushing, and during compaction and tool-source preparation. During the wait the run loop still has to renew, and a live operation not yet sent MUST NOT go on being sent after cancellation.
+3. With Redis healthy, a blocking read with no new events waits for the duration the caller asked for.
+4. The same live document has some entries, or all entries, with no new output; later a new connection reads the complete snapshot, then appending to the original entries continues.
+5. When the run ends or is taken over, the remaining progress is explicitly cleaned up while the client still holds the event number it can continue from; the engine then produces a new set of progress.
 
-## 术语表
+## Then
 
-- 静默：执行仍未结束，但暂时没有新的进展输出。
-- 明确清理：按执行结束或接手入口主动移除剩余进展，不以无输出时长判断结束。
+- Script-not-exist is recognised by the error type Redis declares, the script is reloaded and the local cache updated; the next write succeeds, and document and events stay consistent.
+- Ordinary Redis commands have a bounded read timeout, and a failure has no implicit multiple retries; a failed live write is only counted and does not block the model or tool from continuing. An async call moves the live operation to a background thread and waits once at a time, and ordinary calls of the same writer stay serial; when the network is unresponsive the event loop and the database renewal still advance. After cancellation only the single command already on the network may finish, and the rest of the batch is written no more. A pipeline read/write failure is returned as an unavailable error.
+- A blocking read keeps the wait duration the caller asked for, adding only a bounded network margin; with no response the wait still ends.
+- Entry metadata, bodies and arguments set no expiry by time; silence does not rely on reads and writes to keep surviving, a new connection still reads the complete document, and continuing to append loses no old content.
+- An explicit cleanup does not reset the revision number that lives on together with the retained event pipe; the new progress's revision number is greater than the old one, and a client continuing from the old event number can still display it.
+
+## Glossary
+
+- Silence: the run has not ended yet, but there is temporarily no new progress output.
+- Explicit cleanup: removing the remaining progress proactively at the run-end or takeover entry, not judging the end by how long there has been no output.

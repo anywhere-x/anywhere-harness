@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/lease-recovery-clock.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/lease-recovery-clock.md
+/:
+  en: 721cd8da1f33c596
+  zh: c97a36beb0457f66
+/given:
+  en: aa63e10b1f72b067
+  zh: 4d1cf9804aa4d96c
+/when:
+  en: f694cb13775db589
+  zh: cafcbff38442444c
+/then:
+  en: 4b71dce9fc73dd47
+  zh: ec01353a75ccb6cc
+/glossary:
+  en: 6acdba73c636f337
+  zh: 1874b0a3a397be1b

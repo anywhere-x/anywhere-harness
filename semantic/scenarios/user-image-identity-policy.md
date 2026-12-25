@@ -1,28 +1,30 @@
 ---
 id: user-image-identity-policy
-title: 用户图片重试保持引用稳定且遵守部署设备策略
+title: User-image retries keep a stable reference and follow the deployment's device policy
 proves: [CF-13, DV-01, IB-03, SK-11, M-06]
 ---
 
-## 前提
+English | [中文](user-image-identity-policy.zh.md)
 
-产品向新建会话发送带图片的消息，请求明确声明本机设备、数据根和激活工作空间。图片只使用测试字节和临时目录，不启动模型。
+## Given
 
-## 经过
+The product sends a message with an image to a newly created session; the request explicitly declares the local device, the data root and the active workspace. The image uses test bytes and a temporary directory only, and no model is started.
 
-1. 通过正常引擎装配与消息入口，在禁止本机设备的部署中发送图片。
-2. 换成允许本机设备的部署，发送图片后以相同请求编号、正文、配置和图片重试。
-3. 在同一时刻发送不同请求的不同图片，再用原请求编号重试另一张图片。
-4. 将第一张图片读入流水，再重试原请求。
+## When
 
-## 应该看到
+1. Through the ordinary engine assembly and message entry, send the image in a deployment that forbids the local device.
+2. Switch to a deployment that allows the local device, send the image and retry with the same request id, body, configuration and image.
+3. At the same moment send a different image from a different request, then retry another image under the original request id.
+4. Intake the first image into the journal, then retry the original request.
 
-- 禁止本机设备时，由设备工厂的既有策略明确拒绝，媒体目录不产生文件，收件箱与流水不产生消息。
-- 同内容重试使用相同附件引用，无论原消息仍在收件箱还是已读入，均返回已送达而不重复产生消息。
-- 不同图片的媒体路径不同；异内容重试按请求冲突拒绝，已经受理的历史附件字节保持不变。
-- 同步与异步物化遵守同一图片身份；流水和消息正文只保存附件引用，不保存 base64。
+## Then
 
-## 术语表
+- When the local device is forbidden, it is explicitly rejected by the device factory's existing policy, the media directory produces no file, and the inbox and journal produce no message.
+- A retry with the same content uses the same attachment reference; whether the original message is still in the inbox or has been intaken, it returns already delivered and produces no duplicate message.
+- Different images have different media paths; a retry with different content is rejected as a request conflict, and the already-accepted historical attachment bytes stay unchanged.
+- Synchronous and asynchronous materialisation follow the same image identity; the journal and the message body save only the attachment reference, no base64.
 
-- 图片身份：由图片内容决定、用于生成稳定媒体路径的身份。
-- 物化：把请求中的图片字节写到设备媒体目录并生成附件引用。
+## Glossary
+
+- Image identity: the identity determined by the image content, used to generate the stable media path.
+- Materialisation: writing the image bytes of the request to the device media directory and generating the attachment reference.

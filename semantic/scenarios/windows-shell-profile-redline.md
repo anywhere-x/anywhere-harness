@@ -1,24 +1,26 @@
 ---
 id: windows-shell-profile-redline
-title: Windows 的 PowerShell 启动文件写入始终需要人工批准
+title: Writing the PowerShell profile on Windows always needs human approval
 proves: [PM-13, PM-21, PM-24, DV-08]
 ---
 
-## 前提
+English | [中文](windows-shell-profile-redline.zh.md)
 
-代理准备把测试文件复制到模拟 Windows 设备上的 PowerShell 启动文件。权限规则允许复制，写入范围为全盘；所有路径只参与判定，不访问真实文件。
+## Given
 
-## 经过
+The agent is about to copy a test file to the PowerShell profile on a simulated Windows device. The permission rules allow copying, and the write scope is the whole disk; all paths only take part in the decision, and no real file is accessed.
 
-1. 分别使用启动文件路径的原始大小写、全小写、全大写，以及两种目录分隔符判定写入。
-2. 分别采用人工在场、无人值守和 AI 审查处置同一次判定。
+## When
 
-## 应该看到
+1. Decide the write using respectively the profile path's original letter case, all lower case, all upper case, and the two kinds of directory separator.
+2. Dispose of the same decision by a person being present, unattended, and AI review respectively.
 
-- 所有大小写与分隔符变体都命中同一敏感路径红线，允许规则不能消除红线。
-- 人工在场时等待人工批准；无人值守或 AI 审查时直接拒绝，不执行复制。
+## Then
 
-## 术语表
+- Every case and separator variant hits the same sensitive-path red line, and an allow rule cannot remove the red line.
+- With a person present it waits for human approval; unattended or under AI review it is denied directly, and the copy is not executed.
 
-- PowerShell 启动文件：PowerShell 启动时读取的用户脚本文件。
-- 红线：敏感路径的写入必须由人批准。
+## Glossary
+
+- PowerShell profile: the user script file PowerShell reads on startup.
+- Red line: a write to a sensitive path MUST be approved by a person.

@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for semantic/specs/05-sdk/sdk.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/05-sdk/sdk.md
+/sessions-and-the-message-entry:
+  en: d836abc7cfb969c8
+  zh: a40b51180bfc0b90
+/sessions-and-the-message-entry/sessions-and-the-message-entry:
+  en: 307729de08fc36df
+  zh: 10f1e37925291a9c
+/sessions-and-the-message-entry/interface-coverage-list:
+  en: 86f9cb2e95920504
+  zh: e16944a9247372fa
+/sessions-and-the-message-entry/异常和边界场景:
+  en: 0f68e8b9df641d40
+  zh: 92565b1f0863dd39
+/sessions-and-the-message-entry/key-trade-offs:
+  en: 55a7602737496e93
+  zh: 517f2ca6960a00b1
+/sessions-and-the-message-entry/glossary/terms-coined-here:
+  en: 8c7422c3f5f9b304
+  zh: 342239260ff057a2

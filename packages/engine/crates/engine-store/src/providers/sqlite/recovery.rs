@@ -143,7 +143,7 @@ mod tests {
 
     use super::{super::SqliteProvider, *};
 
-    // @scenario node-lock-identity@3d646a8769d91945
+    // @scenario node-lock-identity@90b5121d1edffddf
     #[tokio::test]
     async fn revocation_is_paged_and_fences_only_the_exact_old_credentials() {
         let cwd = tempfile::tempdir().unwrap();

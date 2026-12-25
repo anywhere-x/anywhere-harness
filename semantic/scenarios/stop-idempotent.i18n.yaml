@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/stop-idempotent.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/stop-idempotent.md
+/:
+  en: 0f61e12561f4868a
+  zh: d6d9867c9ca331b1
+/given:
+  en: e964bd96f5784311
+  zh: f5c93d99a8ba9308
+/when:
+  en: a8ecc10ae8fadc61
+  zh: 02c42d2ac0a37028
+/then:
+  en: f9e440bfc38107b4
+  zh: d4daea9e997b19fe
+/glossary:
+  en: 9de03c40e7dec086
+  zh: 5c6d7e3566155b94

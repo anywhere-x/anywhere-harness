@@ -3,8 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write README.md
 /anywhere-harness:
-  en: cfc8b3e8c028b7ee
-  zh: 59764824ae8b846c
+  en: 38aedcd61a4d6367
+  zh: 75c6c33054f70fd5
+/anywhere-harness/deployment-shapes:
+  en: 53076162dde0c270
+  zh: 7a177750785aa8a1
 /anywhere-harness/what-it-does:
   en: c33bcb1b7b0beb16
   zh: 59562ba844773815
@@ -29,15 +32,12 @@
 /anywhere-harness/trade-offs-at-a-glance:
   en: bbe812ebcdbef073
   zh: 071458f0d61d08ce
-/anywhere-harness/deployment-shapes:
-  en: 40efb103fe493511
-  zh: 63147564d0126bd2
 /anywhere-harness/going-deeper:
   en: 19e12da574c19468
-  zh: c8a6a5ba612d50a8
+  zh: 5c7cc5da8a3ef6ac
 /anywhere-harness/taking-part:
   en: 0830a7059e3a7665
-  zh: ed5270eda65bedd3
+  zh: f9c901ef9b3d617b
 /anywhere-harness/specification-layers:
   en: c5147afbcb39655f
   zh: 8596dbff4b9d73c4

@@ -1,36 +1,68 @@
 ---
 id: historical-process-logs-and-device-errors
-title: 设备不可达有明确错误，结案与重启后日志仍可回查
+title: An unreachable device has an explicit error, and logs stay readable after close-out and restart
 proves: [EX-04, BP-01, BP-02, BP-12, DO-13]
 edge: [服务接口：旧日志游标遇到 Runtime 变更或原句柄消失, 服务接口：日志输出被截断后原流出现缺口, 服务接口：文件回退观察期间日志再次改写或读取权限撤回]
 ---
 
-## 前提
+English | [中文](historical-process-logs-and-device-errors.zh.md)
 
-命令转到后台，设备已给出日志绝对路径，启动流水保存设备与日志位置。另有旧任务没有保存日志路径。
+## Given
 
-## 经过
+A command has moved to the background, the device has given the absolute log path, and the launch journal saves
+the device and the log position. Another old task has no saved log path.
 
-1. 设备连接拒绝、超时或读取响应时断线。
-2. 已结束任务的活动登记删除，重新打开引擎存储，再读任务日志。
-3. 设备重启失去旧进程句柄，在同一稳定设备读取原日志；当前数据根可以变化。
-4. 读取没有持久路径的旧任务，分别验证原认证执行环境仍能提供受控进程日志，以及原执行环境或原句柄已不可用。
-5. 活跃任务先写入半个 UTF-8 字符，观察者等待，再写入其余字节；等待期间原流发生缺口时，显式声明实际后续字节的起点。
-6. 输出达到 2 MiB 发生头尾截断；在原流同一非零游标读到中段字节后，分别让 Runtime 变化、原句柄消失或被后续启动替代，再继续读。
-7. 从 0 新开文件回退观察，重复读取并续读；打开后改写原文件、恢复原句柄或撤回文件读取权限。另尝试打开超过 2 MiB 的日志文件快照。
-8. 原流与文件快照的字节、缺口和模式经过日志入口、HTTP SSE 与 SDK 解析；缺口后没有正文时也传递明确缺口帧。
+## When
 
-## 应该看到
+1. The device connection is refused, times out, or drops while reading the response.
+2. The finished task's active registration is deleted, the engine store is reopened, and the task log is read
+   again.
+3. The device restarts and loses the old process handle; read the original log on the same stable device; the
+   current data root may change.
+4. Read an old task with no persistent path, verifying separately the case where the original authenticated
+   execution environment can still provide the controlled process log, and the case where the original execution
+   environment or original handle is no longer available.
+5. An active task first writes half a UTF-8 character, the observer waits, then the remaining bytes are written;
+   when a gap occurs in the original stream during the wait, explicitly declare the start of the actual
+   subsequent bytes.
+6. The output reaches 2 MiB and head-and-tail truncation happens; after reading middle bytes at the same non-zero
+   cursor of the original stream, make the Runtime change, the original handle disappear or it be replaced by a
+   later launch respectively, then keep reading.
+7. Start a new file-fallback observation from 0, reading repeatedly and continuing; after opening, rewrite the
+   original file, restore the original handle or withdraw file read permission. Also try to open a log file
+   snapshot larger than 2 MiB.
+8. The bytes, gaps and mode of the original stream and the file snapshot pass through the log entry, HTTP SSE
+   and the SDK parser; when there is no body after a gap, the explicit gap frame is passed on too.
 
-- 连接失败有结构化 DEVICE_UNREACHABLE 和安全说明，不泄露 URL 或凭据，产品按错误码展示当前设备无法连接。
-- 活动登记仍只保存未结案任务；历史日志按启动声明中的设备与绝对路径读取，不跨会话或代理，不解析工具正文。
-- 已存档日志在引擎或设备重启后，调用方具有原路径的普通文件读权限时可从 0 新开固定文件快照，明确 `mode=file_snapshot`；同次观察重复读取与续读使用同一份物理字节，不因文件再次改写或原句柄恢复而切换坐标。超出 2 MiB 或打开时长度变化明确 PROCESS_LOG_UNAVAILABLE，不静默截短。窄读范围的活动及同 Runtime 历史任务仍用原 process.log 权限，不额外读取文件；快照逐段复核原文件读取权限，原路径不在读取范围或中途撤权保持 PERMISSION_DENIED。
-- 无持久路径的旧任务在原设备与 Runtime 身份一致时直接使用原受控 process.log，不额外要求 process.status；原句柄明确不存在或身份已变化时明确 PROCESS_LOG_UNAVAILABLE，不猜位置。
-- 非零原流游标遇到文件回退时，明确 PROCESS_LOG_UNAVAILABLE 并提示从 0 新开；已建立的 SSE 发错误帧关流，不把原流位置当物理文件偏移，不解析截断说明推算坐标。
-- 新日志响应始终声明 `base_offset`；原流缺口经过日志入口、SSE 与 SDK 原样保留，即使正文为空也不丢缺口信号，仍可继续读取保留尾部。
-- 半个字符不推进显示游标，观察者等待后续字节，不产生零等待忙轮询；等待中若前缀已丢失，后续文字使用新的实际起点，不混合两段字节。
+## Then
 
-## 术语表
+- A connection failure has a structured DEVICE_UNREACHABLE and a safe explanation, leaks no URL or credentials,
+  and the product shows by the error code that the current device cannot be connected to.
+- The active registration still saves only unfinished tasks; the historical log is read by the device and
+  absolute path in the launch declaration, crosses no session or agent, and does not parse tool bodies.
+- An archived log, after an engine or device restart, can be opened from 0 as a fixed file snapshot by a caller
+  with ordinary file read permission on the original path, explicitly `mode=file_snapshot`; repeated reads and
+  continued reads within the same observation use the same physical bytes, and do not switch coordinates because
+  the file is rewritten again or the original handle is restored. Exceeding 2 MiB or a length change at open
+  reports PROCESS_LOG_UNAVAILABLE explicitly and is not silently truncated. An active task within a narrow read
+  range and a historical task on the same Runtime still use the original process.log permission and read no extra
+  file; the snapshot re-checks the original file's read permission segment by segment, and an original path
+  outside the read range or a permission revoked midway keeps PERMISSION_DENIED.
+- An old task with no persistent path uses the original controlled process.log directly when the original device
+  and Runtime identity are consistent, requiring no extra process.status; when the original handle explicitly
+  does not exist or the identity has changed, it reports PROCESS_LOG_UNAVAILABLE explicitly and does not guess
+  the position.
+- A non-zero original-stream cursor that meets the file fallback reports PROCESS_LOG_UNAVAILABLE explicitly and
+  suggests a fresh open from 0; an established SSE sends an error frame and closes the stream, does not treat the
+  original-stream position as a physical file offset, and does not derive coordinates by parsing the truncation
+  note.
+- A new log response always declares `base_offset`; an original-stream gap is kept as is through the log entry,
+  SSE and SDK, the gap signal is not dropped even when the body is empty, and the kept tail can still be read.
+- Half a character does not advance the display cursor; the observer waits for subsequent bytes and produces no
+  zero-wait busy polling; if the prefix has been lost while waiting, subsequent text uses the new actual start
+  and does not mix two segments of bytes.
 
-- 活动登记：仍没有结局的后台任务记录。
-- 日志位置：启动设备明确声明的绝对路径。
+## Glossary
+
+- Active registration: a background task record that still has no outcome.
+- Log position: the absolute path the launching device declares explicitly.

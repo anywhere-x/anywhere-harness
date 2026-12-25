@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/p0-first-message-observation.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/p0-first-message-observation.md
+/sending-the-first-message-from-an-empty-store-and-still-observing-the-formal-closing-after-a-disconnect:
+  en: 4e2022d99fe8ebf6
+  zh: 320050c29cc498dd
+/sending-the-first-message-from-an-empty-store-and-still-observing-the-formal-closing-after-a-disconnect/given:
+  en: 427257088398bd72
+  zh: 2147331bc2f6083f
+/sending-the-first-message-from-an-empty-store-and-still-observing-the-formal-closing-after-a-disconnect/when:
+  en: ed21152cd96a4442
+  zh: f626775fef6528ea
+/sending-the-first-message-from-an-empty-store-and-still-observing-the-formal-closing-after-a-disconnect/then:
+  en: 5cc407390f6f805a
+  zh: d5786a412f208a91
+/sending-the-first-message-from-an-empty-store-and-still-observing-the-formal-closing-after-a-disconnect/glossary:
+  en: c3708501f471c071
+  zh: e112bb25a48428f8

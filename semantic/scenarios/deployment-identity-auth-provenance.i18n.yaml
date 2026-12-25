@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/deployment-identity-auth-provenance.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/deployment-identity-auth-provenance.md
+/:
+  en: 86a3d9994bc39abc
+  zh: 8bfd0e9c2633159c
+/given:
+  en: 1023c42e988b7c3c
+  zh: b876eaa379214709
+/when:
+  en: 81abce9f554f0987
+  zh: 182e18f5f3d9c236
+/then:
+  en: 37096d80aab831d7
+  zh: 0cef54000b2327b7
+/glossary:
+  en: 8af464b63cc9e59d
+  zh: 1587b0afe317cbd1

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/archive-pending-child-result.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/archive-pending-child-result.md
+/:
+  en: b033f5ca49591ab2
+  zh: 8f6961e83118b3df
+/given:
+  en: 7dc6c604cbc875bf
+  zh: 97ebbb5aafcbd2d1
+/when:
+  en: e9278e3f787c4572
+  zh: bd5a83583e10bc9a
+/then:
+  en: f929b1e7973609e4
+  zh: 8890b85ca24d6475
+/glossary:
+  en: c0382ba593b388fb
+  zh: 50c214bfd2456b7d

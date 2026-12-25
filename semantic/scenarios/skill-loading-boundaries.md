@@ -1,31 +1,33 @@
 ---
 id: skill-loading-boundaries
-title: 技能描述、目录与缓存始终对应实际执行设备
+title: Skill descriptions, directories and caches always correspond to the actual executing device
 proves: [SW-01, SW-02, SW-03, SW-04, SW-05, SW-06, EX-04]
 edge: [工具与权限：已同步技能后切换执行设备, 工具与权限：副本读取返回 PATH_NOT_FOUND]
 ---
 
-## 前提
+English | [中文](skill-loading-boundaries.zh.md)
 
-产品声明技能的名字、用途说明、源设备、目录和版本。主代理与子代理各有自己的技能清单；技能正文带有需要相对目录才能使用的脚本路径。执行设备与源设备相互独立。
+## Given
 
-## 经过
+The product declares each skill's name, purpose description, source device, directory and version. The main agent and the subagent each have their own skill list; the skill body carries script paths that need a relative directory to be usable. The executing device and the source device are independent of each other.
 
-1. 装载配置，分别读取主代理和子代理收到的系统提示。
-2. 在源设备读取技能，再在另一执行设备读取同一技能。
-3. 切换到第三台执行设备，再次读取同一版本技能。
-4. 删除当前执行设备上的版本副本目录，设备明确返回 `PATH_NOT_FOUND`，再次读取。
-5. 分别让原目录缺失、缓存读取返回其他设备错误、重同步后的副本仍缺失，再读取技能。
+## When
 
-## 应该看到
+1. Load the configuration, and read the system prompts the main agent and the subagent receive respectively.
+2. Read the skill on the source device, then read the same skill on another executing device.
+3. Switch to a third executing device, and read the same version of the skill again.
+4. Delete the version-copy directory on the current executing device, with the device explicitly returning `PATH_NOT_FOUND`, and read again.
+5. Make the original directory missing, a cache read return another device error, and the copy still missing after a re-sync respectively, then read the skill.
 
-- 系统提示保留产品声明的技能用途说明，子代理只收到自己清单的说明；没有技能正文或运行时回填。
-- 每次成功的模型结果都同时包含完整技能正文、实际目录与设备，能据此定位相对脚本。
-- 切换设备后在新设备按版本路径读取或同步，不读取旧设备目录；同设备同版本路径已存在时不重复搬运。
-- 只有版本副本明确缺失才重同步一次，成功后交回落地目录及正文。
-- 原目录缺失、其他设备错误以及重同步后仍缺失保留设备错误身份，不继续重试。
+## Then
 
-## 术语表
+- The system prompt keeps the skill purpose descriptions the product declared, and the subagent receives only the descriptions of its own list; there is no skill body or runtime backfill.
+- Every successful model result contains at the same time the complete skill body, the actual directory and the device, from which relative scripts can be located.
+- After switching devices, read or sync on the new device by version path, without reading the old device's directory; when the same version path already exists on the same device, it is not transferred again.
+- Only when the version copy is explicitly missing is it re-synced once; on success the landing directory and the body are returned.
+- A missing original directory, another device error and still missing after a re-sync keep the device error identity and do not keep retrying.
 
-- 技能用途说明：产品随技能清单声明、供模型选择技能的 description。
-- 同步副本：从源设备搬到执行设备数据目录里的技能目录。
+## Glossary
+
+- Skill purpose description: the description the product declares with the skill list for the model to choose a skill by.
+- Synced copy: the skill directory moved from the source device into the executing device's data directory.

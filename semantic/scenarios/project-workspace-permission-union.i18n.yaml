@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/project-workspace-permission-union.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/project-workspace-permission-union.md
+/:
+  en: f60a61a53d0d3719
+  zh: ebc9239f0695e750
+/given:
+  en: 51544cbfccf37f23
+  zh: 9ca8fb710b29052e
+/when:
+  en: ed5430ae2ed95dac
+  zh: a99f0cca648284a8
+/then:
+  en: 995bee71002059e2
+  zh: 23fad5614f9aa198
+/glossary:
+  en: 17d7adbd86dde737
+  zh: e4c5ca50d6540340

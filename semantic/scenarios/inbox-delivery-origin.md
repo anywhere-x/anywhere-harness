@@ -1,26 +1,28 @@
 ---
 id: inbox-delivery-origin
-title: 子代理与后台进程通知保留来源身份
+title: Subagent and background-process notices keep their source identity
 proves: [D-02, IB-02, IB-03, IB-04, M-07, SA-04, SA-13, BP-03, V-03, SV-07, SV-08]
 edge: [地基：子代理与后台进程通知的来源相同正文不同身份]
 ---
 
-## 前提
+English | [中文](inbox-delivery-origin.zh.md)
 
-主代理派出了两个任务标题相同的子代理，代理也在不同设备上启动了后台进程。消息正文不能用来判断来源。
+## Given
 
-## 经过
+The main agent has dispatched two subagents with the same task title, and the agent has also started background processes on different devices. The message body cannot be used to judge the source.
 
-1. 子代理分别发中途消息并交回结果，后台进程判出结局。
-2. 读取未读收件箱，再读入消息并查看时间线和三个模型协议的输入。
-3. 对同一消息重复投递，修改来源身份后再次投递；归档恢复未读消息，重建已读消息的视图。
-4. 尝试投递非对象或与消息类别不匹配的来源信封。
+## When
 
-## 应该看到
+1. The subagents send a midway message and hand back a result respectively, and the background processes have their outcome judged.
+2. Read the unread inbox, then intake the messages and look at the timeline and the input of the three model protocols.
+3. Deliver the same message repeatedly, modify the source identity and deliver again; archive-restore the unread messages, and rebuild the views of the read messages.
+4. Try to deliver a source envelope that is not an object or does not match the message kind.
 
-- 子代理消息和结果明确带发送子代理的精确 agent_id；流水与父模型上下文提醒保留原任务标题或原消息标题及原文；父公开面（未读收件箱快照与父时间线收件箱消息卡）保留信封元数据，`subagent_message` 与 `subagent_result` 都原样发布投递的标题与正文（它们是子代理交给主代理的消息，不施加任何一方的 `model_output_redaction`），`subagent_result` 的 `title` 为本轮任务标题；子代理自己时间线上那次调用的工具卡仍按子代理的配置脱敏。
-- 后台进程通知明确带登记时的 process_id、device_id、完整启动调用 call_id 与 outcome；相同进程编号的不同设备可以区分。
-- 来源信封 origin 在未读收件箱、流水、提醒载荷和时间线中一致；恢复及重建后不变。它与用户消息自身的 origin 字段语义独立。
-- 三个模型协议的提醒 XML 都显式携带同一来源字段，属性与正文正确转义，任意其他载荷不会变成 XML 属性。
-- 同一来源的重投递不新增消息；来源不同即使标题正文相同，也在未读和已读时拒绝。
-- 非对象或跨消息类别错配的来源明确拒绝，不猜测缺失来源，不解析消息编号或来源键。
+## Then
+
+- Subagent messages and results explicitly carry the precise agent_id of the sending subagent; the journal and the parent's model-context reminder keep the original task title or the original message title and the original text; the parent's public surface (the unread inbox snapshot and the parent timeline's inbox message card) keeps the envelope metadata, `subagent_message` and `subagent_result` both publish the delivered title and body as-is (they are messages a subagent hands to the main agent, and no side's `model_output_redaction` is applied), and the `title` of `subagent_result` is this round's task title; the tool card of that call on the subagent's own timeline is still redacted per the subagent's configuration.
+- Background-process notices explicitly carry the process_id, device_id, the full starting call's call_id and the outcome recorded at registration; different devices with the same process id can be told apart.
+- The source envelope origin is consistent across the unread inbox, the journal, the reminder payload and the timeline, and unchanged after restore and rebuild. It is independent of the semantics of the user message's own origin field.
+- The reminder XML of all three model protocols explicitly carries the same source fields, with attributes and bodies correctly escaped, and no other payload ever becomes an XML attribute.
+- Redelivering the same source adds no message; a different source is rejected when unread and when read, even with the same title and body.
+- A source that is not an object or is mismatched across message kinds is explicitly rejected, without guessing the missing source or parsing the message id or source key.

@@ -1,5 +1,5 @@
 // @proves DE-01
-// @scenario device-endpoint-config-auth@a2c50b16118ec7de
+// @scenario device-endpoint-config-auth@159c036a7920daa8
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

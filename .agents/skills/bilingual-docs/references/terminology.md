@@ -48,6 +48,10 @@
 | agent | 代理 | 会话里的一个执行者。 |
 | main agent | 主代理 | 会话里由产品创建的那个代理。 |
 | subagent | 子代理 | 主代理派遣出的代理。 |
+| reasoning level | 档位 | 模型的思考档位，`models[]` 里的可选字段。译 level，不译 tier、grade：代码字段是 `thinking_level`，`model.id` 的格式串写作 `model-id:level-id`。 |
+| selection tier | 档（选模规则） | 派遣子代理时选模规则的档：自动选择档、固定模型档、继承主代理并固定两档。这是“选模方式”的档，不是思考档位，译 tier、不译 level。原文写作“档”而非“档位”。 |
+| automatic-selection tier / fixed-model tier / inheriting tier | 自动选择档 / 固定模型档 / 继承主代理并固定两档 | `selection tier` 的三个具体档。首个有规范英文先例（SA-17）；后两个按同一构词，不自创别的说法。 |
+| tier | 档（量词） | 其他按档划分的事物：工作区两档 workspace tiers、判定层 decision tier、中间缺一档 a tier is missing。按事物本身定译。 |
 | dispatch | 派遣 | 主代理创建子代理的动作。 |
 | inbox | 收件箱 | 尚未读入的消息。概念不叫 mailbox；`WaitMailbox` 只是产品可见的工具名。 |
 | intake | 收件箱读入 | 把收件箱里的消息读入上下文。 |
@@ -82,6 +86,7 @@
 | endpoint | endpoint | 不翻译。引擎分配、宿主保存复用的反向 WS 稳定地址。 |
 | sandbox | 沙箱 | 设备为命令进程施加的操作系统限制。 |
 | sandbox escape | 脱箱 | 命令类工具显式申请不带路径沙箱执行。不要译作 escape、越权。 |
+| bare run | 裸跑 | 不带路径沙箱策略执行的那一种形态（见 wording.md「无沙箱策略」）。动词 run bare，名词 a bare run；不译 unsandboxed、no-sandbox execution。 |
 | tool | 工具 | — |
 | core tool | 核心工具 | 引擎内置的八个常规工具。 |
 | orchestration tool | 编排工具 | 引擎自己提供的七个子代理相关工具。 |

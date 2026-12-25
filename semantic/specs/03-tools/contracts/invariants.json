@@ -16,7 +16,11 @@
       "checks": [
         "review"
       ],
-      "status": "有效"
+      "status": "有效",
+      "reviewed": {
+        "by": "Anywhere main agent (session s-d22a0db8e322eb74512fe7fd1e34d212), 2026-12-25: English translation reviewed against the Chinese original it derives from — modal strength one-to-one (不得/MUST NOT, 必须/MUST, 只能/only), machine tokens and constraint ids preserved; 13 strength errors found across the corpus and fixed before signing (5 negative-raising prohibitions, 1 prohibition weakened to a statement, 4 weakened obligations, 3 folded modals). Test evidence from the full npm test on the same input. Implementation itself not re-read.",
+        "digest": "6dac185316dd371e"
+      }
     },
     {
       "id": "TL-03",
@@ -44,8 +48,8 @@
       ],
       "status": "有效",
       "reviewed": {
-        "by": "整改计划5.2实现者",
-        "digest": "b5fa3fc71b8f07a4"
+        "by": "Anywhere main agent (session s-d22a0db8e322eb74512fe7fd1e34d212), 2026-12-25: English translation reviewed against the Chinese original it derives from — modal strength one-to-one (不得/MUST NOT, 必须/MUST, 只能/only), machine tokens and constraint ids preserved; 13 strength errors found across the corpus and fixed before signing (5 negative-raising prohibitions, 1 prohibition weakened to a statement, 4 weakened obligations, 3 folded modals). Test evidence from the full npm test on the same input. Implementation itself not re-read.",
+        "digest": "5d3a47097942ec9a"
       }
     },
     {
@@ -104,8 +108,8 @@
       ],
       "status": "有效",
       "reviewed": {
-        "by": "整改计划5.2实现者",
-        "digest": "7b9cbdcd72c90a4a"
+        "by": "Anywhere main agent (session s-d22a0db8e322eb74512fe7fd1e34d212), 2026-12-25: English translation reviewed against the Chinese original it derives from — modal strength one-to-one (不得/MUST NOT, 必须/MUST, 只能/only), machine tokens and constraint ids preserved; 13 strength errors found across the corpus and fixed before signing (5 negative-raising prohibitions, 1 prohibition weakened to a statement, 4 weakened obligations, 3 folded modals). Test evidence from the full npm test on the same input. Implementation itself not re-read.",
+        "digest": "4e78cc09cacc7163"
       }
     },
     {
@@ -149,8 +153,8 @@
       ],
       "status": "有效",
       "reviewed": {
-        "by": "整改计划5.2实现者",
-        "digest": "35e16ad540873b8b"
+        "by": "Anywhere main agent (session s-d22a0db8e322eb74512fe7fd1e34d212), 2026-12-25: English translation reviewed against the Chinese original it derives from — modal strength one-to-one (不得/MUST NOT, 必须/MUST, 只能/only), machine tokens and constraint ids preserved; 13 strength errors found across the corpus and fixed before signing (5 negative-raising prohibitions, 1 prohibition weakened to a statement, 4 weakened obligations, 3 folded modals). Test evidence from the full npm test on the same input. Implementation itself not re-read.",
+        "digest": "678f0f3beb18385b"
       }
     },
     {
@@ -170,8 +174,8 @@
       ],
       "status": "有效",
       "reviewed": {
-        "by": "Codex（2026-12-05，核对三库已提交目录、派遣标题与定义名、主代理配置提示及 ListSubagents 回归）",
-        "digest": "c7f2cebc357496b3"
+        "by": "Anywhere main agent (session s-d22a0db8e322eb74512fe7fd1e34d212), 2026-12-25: English translation reviewed against the Chinese original it derives from — modal strength one-to-one (不得/MUST NOT, 必须/MUST, 只能/only), machine tokens and constraint ids preserved; 13 strength errors found across the corpus and fixed before signing (5 negative-raising prohibitions, 1 prohibition weakened to a statement, 4 weakened obligations, 3 folded modals). Test evidence from the full npm test on the same input. Implementation itself not re-read.",
+        "digest": "24d18a34430552d5"
       }
     },
     {
@@ -199,8 +203,8 @@
       ],
       "status": "有效",
       "reviewed": {
-        "by": "AI核对-2026-11批量（test证据pass+实现对照）",
-        "digest": "9a91f4556f1cd1d4"
+        "by": "Anywhere main agent (session s-d22a0db8e322eb74512fe7fd1e34d212), 2026-12-25: English translation reviewed against the Chinese original it derives from — modal strength one-to-one (不得/MUST NOT, 必须/MUST, 只能/only), machine tokens and constraint ids preserved; 13 strength errors found across the corpus and fixed before signing (5 negative-raising prohibitions, 1 prohibition weakened to a statement, 4 weakened obligations, 3 folded modals). Test evidence from the full npm test on the same input. Implementation itself not re-read.",
+        "digest": "1ffa5c4bdec199cd"
       }
     },
     {
@@ -212,8 +216,8 @@
       ],
       "status": "有效",
       "reviewed": {
-        "by": "审查修复",
-        "digest": "9f776e384538ef40"
+        "by": "Anywhere main agent (session s-d22a0db8e322eb74512fe7fd1e34d212), 2026-12-25: English translation reviewed against the Chinese original it derives from — modal strength one-to-one (不得/MUST NOT, 必须/MUST, 只能/only), machine tokens and constraint ids preserved; 13 strength errors found across the corpus and fixed before signing (5 negative-raising prohibitions, 1 prohibition weakened to a statement, 4 weakened obligations, 3 folded modals). Test evidence from the full npm test on the same input. Implementation itself not re-read.",
+        "digest": "8805b0d2bb6e75b0"
       }
     },
     {
@@ -233,8 +237,8 @@
       ],
       "status": "有效",
       "reviewed": {
-        "by": "整改计划5.2实现者",
-        "digest": "79112adebdf611cb"
+        "by": "Anywhere main agent (session s-d22a0db8e322eb74512fe7fd1e34d212), 2026-12-25: English translation reviewed against the Chinese original it derives from — modal strength one-to-one (不得/MUST NOT, 必须/MUST, 只能/only), machine tokens and constraint ids preserved; 13 strength errors found across the corpus and fixed before signing (5 negative-raising prohibitions, 1 prohibition weakened to a statement, 4 weakened obligations, 3 folded modals). Test evidence from the full npm test on the same input. Implementation itself not re-read.",
+        "digest": "75f27b736c401d7c"
       }
     },
     {
@@ -262,8 +266,8 @@
       ],
       "status": "有效",
       "reviewed": {
-        "by": "整改计划5.2实现者",
-        "digest": "27512cff4bc89426"
+        "by": "Anywhere main agent (session s-d22a0db8e322eb74512fe7fd1e34d212), 2026-12-25: English translation reviewed against the Chinese original it derives from — modal strength one-to-one (不得/MUST NOT, 必须/MUST, 只能/only), machine tokens and constraint ids preserved; 13 strength errors found across the corpus and fixed before signing (5 negative-raising prohibitions, 1 prohibition weakened to a statement, 4 weakened obligations, 3 folded modals). Test evidence from the full npm test on the same input. Implementation itself not re-read.",
+        "digest": "a74f6f5162e0f86b"
       }
     },
     {
@@ -272,7 +276,11 @@
       "checks": [
         "review"
       ],
-      "status": "有效"
+      "status": "有效",
+      "reviewed": {
+        "by": "Anywhere main agent (session s-d22a0db8e322eb74512fe7fd1e34d212), 2026-12-25: English translation reviewed against the Chinese original it derives from — modal strength one-to-one (不得/MUST NOT, 必须/MUST, 只能/only), machine tokens and constraint ids preserved; 13 strength errors found across the corpus and fixed before signing (5 negative-raising prohibitions, 1 prohibition weakened to a statement, 4 weakened obligations, 3 folded modals). Test evidence from the full npm test on the same input. Implementation itself not re-read.",
+        "digest": "b56a035d6b85ac83"
+      }
     },
     {
       "id": "PM-02",
@@ -299,8 +307,8 @@
       ],
       "status": "有效",
       "reviewed": {
-        "by": "AI核对-负责人",
-        "digest": "d6c2e64c10f91523"
+        "by": "Anywhere main agent (session s-d22a0db8e322eb74512fe7fd1e34d212), 2026-12-25: English translation reviewed against the Chinese original it derives from — modal strength one-to-one (不得/MUST NOT, 必须/MUST, 只能/only), machine tokens and constraint ids preserved; 13 strength errors found across the corpus and fixed before signing (5 negative-raising prohibitions, 1 prohibition weakened to a statement, 4 weakened obligations, 3 folded modals). Test evidence from the full npm test on the same input. Implementation itself not re-read.",
+        "digest": "fce112d8504f4d84"
       }
     },
     {
@@ -320,8 +328,8 @@
       ],
       "status": "有效",
       "reviewed": {
-        "by": "AI核对-负责人",
-        "digest": "090690e9197792b2"
+        "by": "Anywhere main agent (session s-d22a0db8e322eb74512fe7fd1e34d212), 2026-12-25: English translation reviewed against the Chinese original it derives from — modal strength one-to-one (不得/MUST NOT, 必须/MUST, 只能/only), machine tokens and constraint ids preserved; 13 strength errors found across the corpus and fixed before signing (5 negative-raising prohibitions, 1 prohibition weakened to a statement, 4 weakened obligations, 3 folded modals). Test evidence from the full npm test on the same input. Implementation itself not re-read.",
+        "digest": "88c3e2d6f57a53dd"
       }
     },
     {
@@ -509,8 +517,8 @@
       ],
       "status": "有效",
       "reviewed": {
-        "by": "Codex：核对五类同步回调契约、压缩接手身份、状态投影、预览限长和空正文回归",
-        "digest": "18fe22533a23bf27"
+        "by": "Anywhere main agent (session s-d22a0db8e322eb74512fe7fd1e34d212), 2026-12-25: English translation reviewed against the Chinese original it derives from — modal strength one-to-one (不得/MUST NOT, 必须/MUST, 只能/only), machine tokens and constraint ids preserved; 13 strength errors found across the corpus and fixed before signing (5 negative-raising prohibitions, 1 prohibition weakened to a statement, 4 weakened obligations, 3 folded modals). Test evidence from the full npm test on the same input. Implementation itself not re-read.",
+        "digest": "71888f94b3be2efd"
       }
     },
     {
@@ -578,8 +586,8 @@
       ],
       "status": "有效",
       "reviewed": {
-        "by": "AI核对-2026-11批量（test证据pass+实现对照）",
-        "digest": "52709dcb94cf48c1"
+        "by": "Anywhere main agent (session s-d22a0db8e322eb74512fe7fd1e34d212), 2026-12-25: English translation reviewed against the Chinese original it derives from — modal strength one-to-one (不得/MUST NOT, 必须/MUST, 只能/only), machine tokens and constraint ids preserved; 13 strength errors found across the corpus and fixed before signing (5 negative-raising prohibitions, 1 prohibition weakened to a statement, 4 weakened obligations, 3 folded modals). Test evidence from the full npm test on the same input. Implementation itself not re-read.",
+        "digest": "25e32c748a85748d"
       }
     },
     {

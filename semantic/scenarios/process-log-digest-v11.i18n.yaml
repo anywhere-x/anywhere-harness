@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/process-log-digest-v11.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/process-log-digest-v11.md
+/:
+  en: edffaf852f5b11e0
+  zh: 2c5b3c9e5b0e978a
+/given:
+  en: 1cd52af0e1443da7
+  zh: 8773218eb7562bda
+/when:
+  en: bdc25f71ddc220a6
+  zh: 4f3877cec1cd6858
+/then:
+  en: 5623974e29e7c251
+  zh: 65acdc2e71f8aac1
+/glossary:
+  en: 674feadafc6afa21
+  zh: eb92af651c049981

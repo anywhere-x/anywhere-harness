@@ -1,5 +1,5 @@
 // @proves W-02 W-06 IB-07 IB-08 SK-04
-// @scenario startup-history-bounded@d0c0dcb94e54ffcb
+// @scenario startup-history-bounded@d2cdd0e8e56181ad
 use std::{num::NonZeroU16, path::PathBuf};
 
 use anywhere_engine_store::{
@@ -135,10 +135,10 @@ fn target(session_id: &str, agent_id: &str, product_id: &str) -> WakeTarget {
     }
 }
 
-// @scenario wake-inbox-selection@163866c55e0052b9
-// @scenario wake-decision@2a4965780c91cf3f
+// @scenario wake-inbox-selection@7bd0070d4904a208
+// @scenario wake-decision@43beb1696f54a838
 #[tokio::test]
-// @scenario inbox-read-wake@6dc0685d219beeca
+// @scenario inbox-read-wake@74efb011ea85bbd1
 async fn wake_point_and_patrol_agree_on_the_current_lease_and_view() {
     // W-02, W-06. The expired lease times come from the database clock.
     let fixture = Fixture::new().await;
@@ -213,7 +213,7 @@ async fn wake_point_and_patrol_agree_on_the_current_lease_and_view() {
     assert_eq!(count(&observer, "SELECT count(*) FROM lease"), 4);
 }
 
-// @scenario wake-decision@2a4965780c91cf3f
+// @scenario wake-decision@43beb1696f54a838
 #[tokio::test]
 async fn patrol_caps_combined_results_and_orders_them_by_both_ids() {
     let fixture = Fixture::new().await;
@@ -248,8 +248,8 @@ async fn patrol_caps_combined_results_and_orders_them_by_both_ids() {
 }
 
 #[tokio::test]
-// @scenario config-withdrawn-delta-chain@94672137ae64163d
-// @scenario inbox-races@5ccb20926e283116
+// @scenario config-withdrawn-delta-chain@aa944ea890c2b126
+// @scenario inbox-races@343c43aef07d87e4
 async fn successful_withdrawal_removes_only_its_receipt_and_advances_both_revisions() {
     // IB-07, SK-04. There is no persistent tombstone for the withdrawn request.
     let fixture = Fixture::new().await;
@@ -495,7 +495,7 @@ async fn pending_withdrawal_and_initial_read_in_have_one_winner() {
     assert_eq!(fixture.revisions(&observer), final_revisions);
 }
 
-// @scenario archive-intake-lock-order@6954a2fda586e089
+// @scenario archive-intake-lock-order@029a486fad293ea1
 #[tokio::test]
 async fn real_intake_and_withdrawal_on_independent_connections_agree_on_a_single_winner() {
     // IB-07 and IB-08. Start the two write transactions from separate connections.

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/process-summary-unreachable.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/process-summary-unreachable.md
+/the-device-is-unreachable-just-as-the-waiter-fetches-the-summary-the-outcome-is-notified-as-usual-and-the-body-states-that-the-summary-is-unavailable:
+  en: 7104269a9d9ee8b7
+  zh: fae2a84ae8bb30c7
+/the-device-is-unreachable-just-as-the-waiter-fetches-the-summary-the-outcome-is-notified-as-usual-and-the-body-states-that-the-summary-is-unavailable/given:
+  en: 87402c57d1d91e88
+  zh: 92b1c348eed13fa8
+/the-device-is-unreachable-just-as-the-waiter-fetches-the-summary-the-outcome-is-notified-as-usual-and-the-body-states-that-the-summary-is-unavailable/when:
+  en: ac32c52767bb2e38
+  zh: 77922ff2aeb7c783
+/the-device-is-unreachable-just-as-the-waiter-fetches-the-summary-the-outcome-is-notified-as-usual-and-the-body-states-that-the-summary-is-unavailable/then:
+  en: 84a95cd323c88c4b
+  zh: aa68a884f6bc240a
+/the-device-is-unreachable-just-as-the-waiter-fetches-the-summary-the-outcome-is-notified-as-usual-and-the-body-states-that-the-summary-is-unavailable/glossary:
+  en: 633c71e152c4f78b
+  zh: 61d91540f656b5d1

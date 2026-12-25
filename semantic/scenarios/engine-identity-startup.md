@@ -1,26 +1,28 @@
 ---
 id: engine-identity-startup
-title: 无部署身份启动并使用产品认证
+title: Starting without a deployment identity and using product authentication
 proves: [DI-02, CF-13]
 edge: [服务接口：旧部署配置或旧部署路由]
 ---
 
-## 前提
+English | [中文](engine-identity-startup.zh.md)
 
-引擎按封闭启动配置装配隔离 Store。产品公钥与版本属于该 Store；不配置或初始化部署身份。
+## Given
 
-## 经过
+The engine assembles an isolated Store by the closed startup configuration. The product public key and version belong to that Store; no deployment identity is configured or initialised.
 
-1. 直接启动空库引擎，登记隔离产品并以有效产品 JWT 请求 GET /v1/product-identity。
-2. 重开相同库，再次核对产品编号、公钥、状态和版本；检查数据库没有 deployment_identity 表及对应 Store API。
-3. 提交旧 server.deployment_id 配置或访问旧身份路由。
+## When
 
-## 应该看到
+1. Start the engine directly on an empty database, register an isolated product, and request GET /v1/product-identity with a valid product JWT.
+2. Reopen the same database and check the product id, public key, status and version again; check that the database has no deployment_identity table and no corresponding Store API.
+3. Submit the old server.deployment_id configuration or access the old identity route.
 
-- 新库无需 seed 或部署身份即可构造引擎并认证产品，响应没有部署字段。
-- 重开保留产品编号、公钥、状态与版本，不随机生成替代部署身份、不改历史。
-- 旧部署配置明确拒绝，旧 GET /v1/deployment-identity 返回 404；传输公钥 revision 和主密钥逻辑独立保留。
+## Then
 
-## 术语表
+- A new database needs no seed or deployment identity to construct the engine and authenticate the product, and the response has no deployment field.
+- Reopening keeps the product id, public key, status and version, generating no replacement deployment identity at random and changing no history.
+- The old deployment configuration is explicitly rejected, and the old GET /v1/deployment-identity returns 404; the transport public key revision and the master key logic are kept independently.
 
-- 受信启动：进程对外受理前按明确配置完成装配，不创建业务租户凭据。
+## Glossary
+
+- Trusted startup: the process completes assembly by the explicit configuration before accepting externally, creating no business tenant credentials.

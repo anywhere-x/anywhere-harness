@@ -1,47 +1,95 @@
 ---
 id: sandbox-execution
-title: 带沙箱策略按原策略执行，无沙箱策略照常跑；设备没有沙箱时明确拒绝；脱箱获批即不带沙箱，宿主拒绝仍拒绝
+title: A sandbox policy executes as the original policy, and no sandbox policy runs as usual; a device without a sandbox refuses explicitly; an approved sandbox escape carries no sandbox, and a host refusal still refuses
 proves: [DV-09, DV-10, DV-11, DV-12, DV-13, PM-23]
 edge: [执行设备环境：沙箱内 `cd /` 后写文件, 执行设备环境：沙箱内 `echo hi >/dev/null`, 执行设备环境：`sandbox-exec` / `bwrap` 不存在, 执行设备环境：请求不带沙箱策略（没有边界，或脱箱已获批）, 执行设备环境：请求带沙箱策略，设备没有沙箱, 执行设备环境：模型申请脱箱（`sandbox_escape_reason` 非空），设备有沙箱, 执行设备环境：模型申请脱箱（`sandbox_escape_reason` 非空），设备没有沙箱, 执行设备环境：脱箱获批后的命令写凭据目录, 执行设备环境：脱箱获批，但宿主 `allow_unsandboxed=false`, 执行设备环境：`paths.read.deny` 写了一个目录，沙箱里的命令去读它]
 ---
 
-# 带沙箱策略按原策略执行，无沙箱策略照常跑；设备没有沙箱时明确拒绝；脱箱获批即不带沙箱，宿主拒绝仍拒绝
+# A sandbox policy executes as the original policy, and no sandbox policy runs as usual; a device without a sandbox refuses explicitly; an approved sandbox escape carries no sandbox, and a host refusal still refuses
 
-## 前提
+English | [中文](sandbox-execution.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。Linux x64 发布验证必须设 `ANYWHERE_TEST_REQUIRE_BUBBLEWRAP=1`，防止缺包装器或命名空间不可用时只验证了失败回传。
+## Given
 
-甲机有支持读写拒绝的沙箱。乙机找不到沙箱执行器，或平台本身没有沙箱机制。代理的当前设备可以切换。权限有边界，`paths.write.allow` 设定可写范围，产品在 `paths.write.deny` 和 `paths.read.deny` 里各显式点名一个测试目录。另有一台设备丙，其宿主启动时明确拒绝无沙箱执行。
+Reproduce with a real engine process plus a scripted model service. The Linux x64 release verification MUST set
+`ANYWHERE_TEST_REQUIRE_BUBBLEWRAP=1`, to prevent verifying only the failure report when the wrapper is missing or
+namespaces are unavailable.
 
-## 经过
+Machine A has a sandbox that supports read and write denials. Machine B cannot find the sandbox executor, or the
+platform itself has no sandbox mechanism. The agent's current device can be switched. The permissions are bounded;
+`paths.write.allow` sets the writable scope, and the product explicitly names one test directory each in
+`paths.write.deny` and `paths.read.deny`. There is also a device C whose host explicitly refuses execution without
+a sandbox at launch.
 
-1. 引擎查甲机的能力：自报告沙箱机制和一句原因。
-2. 模型跑一条普通命令：权限有边界，没有脱箱申请，这是带沙箱策略。判定可信，命令经包装入口进沙箱，严格按原策略执行。先切到根目录再写文件，被系统拒绝。可写范围是 `paths.write.allow` 展开后的目录，以及安全设备节点 `/dev/null`、`/dev/tty`。`echo hi >/dev/null` 能跑完；可写范围以外的普通文件写不了。
-3. 写允许范围内的一个目录同时被 `paths.write.deny` 点名。命令往里写时被系统拒绝，因为显式写拒绝优先于写允许。
-4. 读拒绝名单里写了一个目录，命令去读它：读不到，由系统拒绝。旁边另一个没被点名的目录读得到。`echo` 能跑完。
-5. 命令读写可写范围内的目录：正常。
-6. 模型启动后台进程，进程试图写可写范围外：同样被拒。后台进程和前台命令走同一个包装入口；命令里再起的子进程也逃不出去。
-7. 权限改成完全访问且没写拒绝名单：没有边界，引擎下发不带沙箱策略的请求，不带任何沙箱路径。判定可信，命令照常执行，不套沙箱。在乙机上同一份权限跑同一条命令：引擎下发的请求一模一样，乙机照常执行，不看自己有没有沙箱。
-8. 恢复有边界的权限后，模型以非空理由申请脱箱。判定为拿不准，理由随审批展示。换到乙机，用同一份权限提出新的脱箱申请，同样进入审批。
-9. 人分别批准甲机和乙机上的脱箱申请。两台设备收到同一种无沙箱策略，请求均不带任何沙箱路径，原会话的 `paths.read.deny` 和 `paths.write.deny` 不再作为这次的沙箱输入。操作系统权限允许时，命令可以写原可写范围外的测试文件。写敏感路径仍须遵守 PM-13 红线审批、显式规则 `deny` 和宿主授权。
-10. 在丙机上对同一命令另行申请脱箱并获批。丙机返回权限拒绝，命令未执行。
-11. 换到乙机，不申请脱箱：能力报告是没有沙箱并带原因。带沙箱策略的命令由设备明确拒绝，这是一次可信的设备结果，确定性为未执行；引擎原样转述，不改成问人，也不重新派发。
+## When
 
-## 应该看到
+1. The engine queries machine A's capabilities: it self-reports the sandbox mechanism and a one-sentence reason.
+2. The model runs an ordinary command: the permissions are bounded, there is no sandbox escape request, so this
+   carries a sandbox policy. The decision is trusted, and the command enters the sandbox through the wrapper entry
+   and executes strictly under the original policy. First switch to the root directory and then write a file; it
+   is refused by the system. The writable scope is the directories after `paths.write.allow` is expanded, plus the
+   safe device nodes `/dev/null` and `/dev/tty`. `echo hi >/dev/null` runs to completion; an ordinary file outside
+   the writable scope cannot be written.
+3. A directory within the write-allowed scope is also named by `paths.write.deny`. When the command writes into it
+   it is refused by the system, because the explicit write denial takes precedence over the write allowance.
+4. A directory is written into the read-deny list, and the command reads it: it cannot be read, refused by the
+   system. Another unnamed directory next to it can be read. `echo` runs to completion.
+5. The command reads and writes a directory within the writable scope: normal.
+6. The model starts a background process, and the process tries to write outside the writable scope: refused the
+   same way. The background process and the foreground command go through the same wrapper entry; a child process
+   started within the command cannot escape either.
+7. Change the permissions to full access with no write-deny list: there are no boundaries, and the engine hands
+   down a request carrying no sandbox policy and no sandbox paths. The decision is trusted, and the command
+   executes as usual without a sandbox. Run the same command on machine B with the same permissions: the request
+   the engine hands down is identical, and machine B executes as usual without looking at whether it has a
+   sandbox.
+8. After restoring the bounded permissions, the model requests a sandbox escape with a non-empty reason. The
+   decision is unsure, and the reason is shown with the approval. Switch to machine B and make a new sandbox
+   escape request with the same permissions; it likewise enters approval.
+9. A person approves the sandbox escape requests on machine A and machine B separately. Both devices receive the
+   same no-sandbox policy, the requests carry no sandbox paths, and the original session's `paths.read.deny` and
+   `paths.write.deny` are no longer the sandbox input for this call. When the operating-system permissions allow
+   it, the command can write the test file outside the original writable scope. Writing a sensitive path still
+   MUST obey the PM-13 red-line approval, the explicit rule `deny` and the host authorisation.
+10. On machine C request a sandbox escape for the same command separately and get it approved. Machine C returns a
+    permission refusal, and the command is not executed.
+11. Switch to machine B without requesting a sandbox escape: the capability report says there is no sandbox, with
+    the reason. A command carrying a sandbox policy is explicitly refused by the device; this is a trustworthy
+    device result with the certainty not executed; the engine relays it as is, does not turn it into asking a
+    person, and does not re-dispatch.
 
-- 能力报告如实：有机制就报机制和原因，探测失败或平台没有机制就报没有沙箱并带原因。
-- 命令按最终下发的策略恰好三种。不带沙箱策略：设备有没有沙箱都照常执行，结果按 Shell 和实际命令结果交回。带沙箱策略且设备有沙箱：严格按原策略在沙箱里跑。带沙箱策略而设备没有沙箱：设备明确拒绝，不转审批、不回退重派。
-- 甲机的沙箱允许写入 `paths.write.allow` 展开后的目录和安全设备节点 `/dev/null`、`/dev/tty`。范围外的普通文件写不了。`paths.write.deny` 点名的路径即使落在写允许范围内也写不了。
-- 沙箱的禁读路径只来自 `paths.read.deny`。未被点名的路径照常按操作系统权限读取，没有读放行清单。
-- 后台进程和子进程受同一约束。
-- 脱箱审批不看设备有没有沙箱；获批即本次不带沙箱策略，不把沙箱装回这次调用。
-- 获批不绕过宿主授权：宿主明确拒绝无沙箱执行时，获批的命令仍被拒绝。
-- 路径进沙箱配置前转义，带引号或反斜杠的设备根不产生新语法。
+## Then
 
-## 术语表
+- The capability report is truthful: where there is a mechanism it reports the mechanism and the reason; where
+  probing fails or the platform has no mechanism it reports no sandbox with the reason.
+- A command ends up in exactly three kinds by the policy finally handed down. No sandbox policy: the device
+  executes as usual whether or not it has a sandbox, and the result is handed back by the Shell and the actual
+  command result. A sandbox policy and the device has a sandbox: it runs strictly under the original policy in the
+  sandbox. A sandbox policy and the device has no sandbox: the device refuses explicitly, does not turn it into an
+  approval, and does not fall back and re-dispatch.
+- Machine A's sandbox allows writing the directories after `paths.write.allow` is expanded and the safe device
+  nodes `/dev/null` and `/dev/tty`. Ordinary files outside the scope cannot be written. A path named by
+  `paths.write.deny` cannot be written even when it falls within the write-allowed scope.
+- The sandbox's read-denied paths come only from `paths.read.deny`. Unnamed paths are read as usual by
+  operating-system permissions, and there is no read-allow list.
+- Background processes and child processes are under the same constraints.
+- A sandbox escape approval does not look at whether the device has a sandbox; once approved, this call carries
+  no sandbox policy, and the sandbox is not put back onto this call.
+- An approval does not bypass the host authorisation: when the host explicitly refuses execution without a
+  sandbox, the approved command is still refused.
+- Paths are escaped before entering the sandbox configuration, and a device root with quotes or backslashes
+  produces no new syntax.
 
-- **包装入口**：设备上把命令包进沙箱的唯一入口，前台命令和后台进程共用。
-- **无沙箱策略**：不带路径沙箱的请求：没有边界，或这次脱箱已获准。设备有没有沙箱不参与。
-- **有沙箱策略**：带路径沙箱的请求：有边界且没有获准的脱箱。设备有沙箱就按原策略执行，没有就明确拒绝。
-- **宿主授权**：设备启动时由宿主声明的授权，例如是否允许无沙箱执行。它独立于引擎审批，脱箱获批不绕过它。
-- **脱箱**：非空的脱箱理由表示申请本次不带沙箱限制。有边界时判定是拿不准，设备有没有沙箱不参与。
+## Glossary
+
+- **Wrapper entry**: the only entry on the device that wraps a command into the sandbox, shared by foreground
+  commands and background processes.
+- **No sandbox policy**: a request carrying no path sandbox: there are no boundaries, or the sandbox escape for
+  this call has been approved. Whether the device has a sandbox takes no part.
+- **Sandbox policy**: a request carrying a path sandbox: there are boundaries and no approved sandbox escape.
+  A device that has a sandbox executes under the original policy; one that has not refuses explicitly.
+- **Host authorisation**: the authorisation the host declares at device launch, for example whether execution
+  without a sandbox is allowed. It is independent of engine approval, and an approved sandbox escape does not
+  bypass it.
+- **Sandbox escape**: a non-empty escape reason requests executing this call without the sandbox restriction.
+  When there are boundaries the decision is unsure, and whether the device has a sandbox takes no part.

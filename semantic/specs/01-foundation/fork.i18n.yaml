@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for semantic/specs/01-foundation/fork.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/01-foundation/fork.md
+/fork-and-background-injection:
+  en: f98831377dc0f0f9
+  zh: d8b1d8d3daf202e2
+/fork-and-background-injection/fork-and-background-injection:
+  en: 9ef742867b9dee8c
+  zh: 34a51c924c42117c
+/fork-and-background-injection/fork-and-background-injection/session-fork:
+  en: e46dc4b59a75d065
+  zh: 4b1bc3c12c723be2
+/fork-and-background-injection/异常和边界场景:
+  en: 0761bcee393fd599
+  zh: b4517ca9c819f4c6
+/fork-and-background-injection/key-trade-offs:
+  en: 336a9fd73e2b8bfe
+  zh: 6b900ec7c8809e05
+/fork-and-background-injection/glossary/terms-coined-here:
+  en: 85adaa4f2e0fb92a
+  zh: 1ed2141d5516a6c1

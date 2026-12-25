@@ -1,6 +1,6 @@
 use super::*;
 
-// @scenario device-directory-permissions@d3001ddea074c760
+// @scenario device-directory-permissions@5fdd7c11e812614b
 #[test]
 fn directory_snapshot_resolves_redirects_and_never_creates_missing_locations() {
     let fixture = tempfile::tempdir().unwrap();

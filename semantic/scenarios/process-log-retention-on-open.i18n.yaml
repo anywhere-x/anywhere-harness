@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/process-log-retention-on-open.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/process-log-retention-on-open.md
+/:
+  en: 85c156d8e5ccde56
+  zh: 1bfbe9026c8d61ed
+/given:
+  en: 6012886a7854cdd6
+  zh: bb163d34aa7fcdd6
+/when:
+  en: 5b0ddcd18f993b57
+  zh: 862f004fb1f64cee
+/then:
+  en: d69100813c96c182
+  zh: 881abb8ad722ea59
+/glossary:
+  en: fbf5c9aecf60f884
+  zh: 2c338dc47bc16393

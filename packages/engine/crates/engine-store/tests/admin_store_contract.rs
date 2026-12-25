@@ -1,5 +1,5 @@
 // @proves AM-01 AM-02 AM-03 AM-05
-// @scenario admin-management-auth-receipts@bb0a2b11b0f0f3d6
+// @scenario admin-management-auth-receipts@a959f4e78859ee03
 
 use anywhere_engine_store::{
     providers::sqlite::SqliteProvider,

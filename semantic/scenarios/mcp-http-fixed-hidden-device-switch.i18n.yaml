@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/mcp-http-fixed-hidden-device-switch.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mcp-http-fixed-hidden-device-switch.md
+/:
+  en: db5871d7fef8b928
+  zh: fd98e6e64d11860d
+/given:
+  en: 07c48829ff4a1e61
+  zh: 335663f2127afdb9
+/when:
+  en: 847afd641e9fc9b4
+  zh: 44d7dbf6f16f0844
+/then:
+  en: 27c3edc105d51af8
+  zh: 82a32d9395147565
+/glossary:
+  en: b33ac374520be30f
+  zh: 238791028f2095a7

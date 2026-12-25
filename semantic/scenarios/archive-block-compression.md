@@ -1,41 +1,32 @@
 ---
 id: archive-block-compression
-title: 归档块压缩存储，取消归档无损放回
+title: Archive blocks are stored compressed, and unarchiving puts them back losslessly
 proves: [AR-02, AR-08, AR-14]
 edge: [地基：明文 JSON 的存量归档块被取消归档, 地基：压缩或解压中途失败（内容损坏）]
 ---
 
-# 归档块压缩存储，取消归档无损放回
+# Archive blocks are stored compressed, and unarchiving puts them back losslessly
 
-## 前提
+English | [中文](archive-block-compression.zh.md)
 
-会话 `s-1`：主代理 `m` 已空闲，一次正常结束后流水与收件箱里积累了
-一批行（消息正文、工具参数、路径引用，全是文本 JSON——图片按 SK-11
-物化在设备上，流水里只有 Attachment 路径引用，没有 base64）。
+## Given
 
-同一个引擎库里还有一块很久以前归档的存量块：明文 JSON，没有魔数头。
+Session `s-1`: the main agent `m` is idle, and after one normal ending a batch of rows has accumulated in the journal and the inbox (message bodies, tool arguments, path references, all plain-text JSON — images are materialised on the device per SK-11, the journal holds only Attachment path references, no base64).
 
-## 经过
+The same engine database also holds a legacy block archived long ago: plain JSON, no magic header.
 
-1. 产品请求归档 `s-1`，采用部署的 7 天清理期限。
-2. 引擎在归档事务里把流水与收件箱行序列化成 JSON 字节流，用 gzip
-   级别 6 压缩，加上魔数头（格式标识 + 原始长度）写入归档块，删掉
-   热表里的流水、收件箱与视图行。
-3. 产品请求取消归档：引擎按魔数头识别压缩格式，解压还原出 JSON，
-   行原样放回热表（序号、到达顺序不变）→ 追加 `session.restored` →
-   从第 1 行重算四张视图 → 删除归档块。
-4. 对那块存量明文块请求取消归档：读侧发现没有魔数头，按明文 JSON
-   读回，同样原样放回。
-5. 另一会话归档时压缩中途抛错（模拟内容损坏）：整个归档事务回滚。
+## When
 
-## 应该看到
+1. The product requests archiving `s-1`, using the deployment's 7-day cleanup retention.
+2. In the archive transaction the engine serialises the journal and inbox rows into a JSON byte stream, compresses with gzip level 6, prepends the magic header (format identifier + original length) and writes the archive block, deleting the journal, inbox and view rows from the hot tables.
+3. The product requests unarchiving: the engine recognises the compression format by the magic header, decompresses back to JSON, puts the rows back into the hot tables as-is (sequence numbers and arrival order unchanged) → appends `session.restored` → recomputes the four views from row 1 → deletes the archive block.
+4. Unarchiving is requested for that legacy plain-text block: the read side finds no magic header, reads it back as plain JSON, and likewise puts it back as-is.
+5. Another session's archiving throws mid-compression (simulated content corruption): the whole archive transaction rolls back.
 
-- 新归档块的内容以魔数头开头，不是明文 JSON；占用显著小于明文打包
-  （文本流水实测约 28%）（AR-14）。
-- 取消归档后行序号、到达顺序、内容与归档前逐行一致，视图重算结果
-  与归档前一致；收件箱行也原样放回（AR-08）。
-- 存量明文块不经迁移就能取消归档，结果与压缩块一致（AR-14）。
-- 压缩或解压失败时事务整体回滚：热表未被清空或块未被拆开，会话
-  保持归档前/归档后的完整状态，不产生半压缩的块（AR-14）。
-- 清除记号（内容为空的块）行为不变：到期清空、拒绝复用会话编号
-  （AR-02、AR-04 不受压缩影响）。
+## Then
+
+- The new archive block's content starts with the magic header and is not plain JSON; it occupies markedly less than plain packing (about 28% as measured for a text journal) (AR-14).
+- After unarchiving, row sequence numbers, arrival order and content match the pre-archive state row by row, the recomputed views match the pre-archive state, and the inbox rows are put back as-is too (AR-08).
+- The legacy plain-text block can be unarchived without migration, with the same result as a compressed block (AR-14).
+- When compression or decompression fails, the whole transaction rolls back: the hot tables are not emptied and the block is not taken apart, the session keeps its complete pre-/post-archive state, and no half-compressed block is produced (AR-14).
+- The behaviour of purge markers (blocks with empty content) is unchanged: emptied when due, and reuse of the session id is rejected (AR-02 and AR-04 are unaffected by compression).

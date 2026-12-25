@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/cluster-process-acceptance.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/cluster-process-acceptance.md
+/two-engine-processes-carry-on-conversations-catch-up-reading-and-failure-takeover-through-a-non-sticky-load-balancer:
+  en: 3a2722b1589dbcad
+  zh: 70197f0efa845464
+/two-engine-processes-carry-on-conversations-catch-up-reading-and-failure-takeover-through-a-non-sticky-load-balancer/given:
+  en: 06af4c367ddf4b8f
+  zh: b61ad898ace61333
+/two-engine-processes-carry-on-conversations-catch-up-reading-and-failure-takeover-through-a-non-sticky-load-balancer/when:
+  en: 5f4a372329ca5e8c
+  zh: 0b05f786d9fd7383
+/two-engine-processes-carry-on-conversations-catch-up-reading-and-failure-takeover-through-a-non-sticky-load-balancer/then:
+  en: 91e46207e2238721
+  zh: d3537bf903192401
+/two-engine-processes-carry-on-conversations-catch-up-reading-and-failure-takeover-through-a-non-sticky-load-balancer/glossary:
+  en: 8b78c5ced5e7c394
+  zh: 05ff3cc5014807ad

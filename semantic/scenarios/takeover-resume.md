@@ -1,57 +1,60 @@
 ---
 id: takeover-resume
-title: 节点崩溃后接手：续做这次执行
+title: Takeover after a node crash: continuing this run
 proves: [S-01, S-02, S-07, L-01, L-02, L-09, P-02, T-10, T-13, M-03, C-10, V-19]
 edge: [地基：接手节点也崩溃]
 ---
 
-# 节点崩溃后接手：续做这次执行
 
-## 前提
+# Takeover after a node crash: continuing this run
 
-会话 `s-52` 已建好，主代理编号 `m`，两个节点（两个存储连接）指向同一个库。
-模型按脚本推进：第一步问出工具调用，执行到第 3 步时节点 A 崩溃（不再续约、
-不释放租约、进程消失）。
+English | [中文](takeover-resume.zh.md)
 
-## 经过
+## Given
 
-1. 节点 A 推进执行：第 1、2 步各有一次工具调用并已完成；第 3 步的模型回答
-   带两个工具调用，其中一个已派发未结束，另一个还没派发。节点 A 在这里崩溃。
-2. 租约过期后，节点 B 的巡检扫到"视图写着 running、没有有效租约"，抢到
-   过期租约——成为这次执行的新持有者，续约照常起。
-3. 接手补行：正在问模型的尝试不补行（进行中的尝试不在流水里）；已派发无结局的调用补 `tool.ended(interrupted ·
-   unknown)`，消息正文如实说明"结果不明"；还没派发的调用不补；开着的步
-   不补 `step.ended`。
-4. 从视图重建上下文（压缩后就是"摘要 + 切点之后"），从开着的这一步继续：
-   没派发的调用照常派发执行，模型拿到的上下文里前两步的工具结果都在、
-   已派发那个的结果是"结果未知"。
-5. 这一步做完、后续步骤照常推进，最终 `run.ended(completed)`。
+Session `s-52` is already created, the main agent's id is `m`, and two nodes (two store connections) point at the same database.
+The model advances by script: the first step asks for a tool call, and at step 3 of execution node A crashes (no more renewing,
+no lease release, the process gone).
 
-## 应该看到
+## When
 
-- **没有第二条 `run.started`**：这是同一次执行在继续，不是新执行。
-- 接手补行的来源键按编号（调用编号 / 尝试序号 / 步序号）确定性推出：重复
-  接手（接手节点也崩了）时重写落空，恰好一条（T-14）。
-- 到 `run.ended` 时 `run` / `step` / `model` 的对全部闭合（T-10、T-13）。
-- "结果未知"的 ToolMessage 交给了模型：既不是成功也不是失败，模型可以自己
-  去检查外部状态（S-01）。
-- 两个节点同时接手：恰好一个抢到租约，输的一个什么都不做（L-01）。
-- 对照组——用户停止（SK-05）仍然收掉：`run.ended(interrupted)`、代理回空闲、
-  下一条消息开新执行（S-05）。
-- 挂起中的代理（等审批 / 等收件箱 / 等工具答复）不在 running，接手不动它：
-  恢复走 resolve / A-06（S-04、S-07）。
+1. Node A advances the run: steps 1 and 2 each have one tool call, completed; step 3's model answer
+   carries two tool calls, one dispatched and not finished, the other not yet dispatched. Node A crashes here.
+2. After the lease expires, node B's patrol scans to "the view says running, with no valid lease", grabs the
+   expired lease — becoming this run's new holder, and renewing starts as usual.
+3. Takeover fills in rows: an attempt that is asking the model gets no row filled in (an in-progress attempt is not in the journal); a dispatched call with no outcome gets `tool.ended(interrupted ·
+   unknown)` filled in, the message body truthfully stating "result unknown"; a call not yet dispatched gets none; an open step
+   gets no `step.ended` filled in.
+4. Rebuild the context from the views (after compaction that is "summary + after the cut point"), and continue from this open step:
+   the undispatched call is dispatched and executed as usual, and in the context the model receives, the tool results of the first two steps are both there,
+   and the result of the dispatched one is "result unknown".
+5. This step finishes, later steps advance as usual, and in the end `run.ended(completed)`.
 
-## 接手与审批恢复后的步数判停（C-10、V-19、K-14）
+## Then
 
-同一会话再跑一次，`max_steps=3`：
+- **No second `run.started`**: this is the same run continuing, not a new run.
+- The source key of a takeover fill-in row is derived deterministically from the numbers (call id / attempt ordinal / step ordinal): on a repeated
+  takeover (the taking-over node crashed too) the rewrite lands on nothing, exactly one row (T-14).
+- By `run.ended` the `run` / `step` / `model` pairs are all closed (T-10, T-13).
+- The ToolMessage of "result unknown" was handed to the model: it is neither success nor failure, and the model can go and
+  check the external state itself (S-01).
+- Two nodes take over at the same time: exactly one grabs the lease, and the loser does nothing (L-01).
+- Control group — a user stop (SK-05) still winds it down: `run.ended(interrupted)`, the agent returns to idle,
+  and the next message starts a new run (S-05).
+- A suspended agent (waiting for approval / the inbox / a tool answer) is not in running, and takeover does not touch it:
+  resuming goes through resolve / A-06 (S-04, S-07).
 
-1. 执行跑到第 2 步结束时节点 A 崩溃（这一步的 `step.ended` 已落库）。
-2. 节点 B 接手续做：第 3 步的 `step.started` 步号是 3——步号由提交口从
-   `view_agent.step` 推出（C-10），接手方不自己数、也不在接手时加一。
-3. 第 3 步结束，`view_agent.step=3` 达到 `max_steps`，执行以 COMPLETED 收尾
-   （K-14）：不会因为接手方"从 0 重新数"而多跑，也不会少跑。
-4. 对照组——审批挂起后恢复：第 2 步中途挂起等审批，批准后这一步续做完，
-   `step.started` 还是 2；下一个边界照常判停。恢复的那一步不重开、不重计。
+## Step-count cap check after takeover and approval recovery (C-10, V-19, K-14)
 
-应该看到：接手与恢复路径上每条步级行的 `step` 与它所属的 `step.started`
-一致；`view_agent.step` 重算后不变（V-03）。
+Run the same session once more, with `max_steps=3`:
+
+1. The run reaches the end of step 2 and node A crashes (this step's `step.ended` is already in the database).
+2. Node B takes over and continues: the step number of step 3's `step.started` is 3 — the step number is derived by the commit port from
+   `view_agent.step` (C-10); the taking-over side neither counts on its own nor adds one when taking over.
+3. Step 3 ends, `view_agent.step=3` reaches `max_steps`, and the run ends as COMPLETED
+   (K-14): it neither runs extra because the taking-over side "counts again from 0" nor runs short.
+4. Control group — resuming after an approval suspension: step 2 suspends midway waiting for approval, and after approval this step finishes,
+   `step.started` is still 2; the next boundary does the cap check as usual. The resumed step is not reopened or recounted.
+
+What should be seen: on the takeover and recovery paths the `step` of every step-level row agrees with the `step.started`
+it belongs to; `view_agent.step` is unchanged after recomputation (V-03).

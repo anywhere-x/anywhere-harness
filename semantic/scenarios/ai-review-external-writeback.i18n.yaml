@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/ai-review-external-writeback.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/ai-review-external-writeback.md
+/:
+  en: 868e16cfa3435ab4
+  zh: ae3011dffcaffde5
+/given:
+  en: 52eb3433c293ada1
+  zh: 8e95c0e09741d0c5
+/when:
+  en: 0ec32ea0daed76aa
+  zh: 435c566ce3641cba
+/then:
+  en: e9c7d76cd89379b2
+  zh: f915a6b3c4a8dde1
+/glossary:
+  en: 4d15ed7fe6ba4cbf
+  zh: b127e3f4f012cb10

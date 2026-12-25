@@ -1,24 +1,26 @@
 ---
 id: device-protected-edit
-title: 设备按系统权限读写并原子发布文件
+title: The device reads and writes by system permissions and publishes files atomically
 proves: [DV-34]
 edge: [执行设备环境：普通覆盖、仅新建和回执丢失]
 ---
 
-## 前提
+English | [中文](device-protected-edit.zh.md)
 
-在同一宿主和系统账户下启动两个真实设备实例。临时目录包含一个操作根、相邻目录和受系统权限限制的文件。调用方持有有效设备凭证，文件样本含任意原始字节。
+## Given
 
-## 经过
+Two real device instances are started under the same host and system account. The temporary directory contains an operation root, an adjacent directory and files restricted by system permissions. The caller holds valid device credentials, and the file samples contain arbitrary raw bytes.
 
-1. 经私有 IPC 与 HTTP 读取相邻目录的文件，分别使用绝对路径、相对上行路径和符号链接。读取系统账户不可访问的文件。
-2. 两个实例顺序普通覆盖同一文件，读取全部已发布字节。另在目标名称空闲时并发发出两次显式仅新建，再对已存在的目标重复仅新建。
-3. 写入已经送达时丢弃一次回执。检查调用方的设备、请求和 Runtime 身份，以及真实文件和写入次数。
-4. 请求提供已经退役的条件写字段，另用未发布排他能力的测试实例请求仅新建。
+## When
 
-## 应该看到
+1. Through private IPC and through HTTP, read a file in the adjacent directory, using the absolute path, a relative upward path and a symbolic link respectively. Read a file the system account cannot access.
+2. The two instance overwrite the same file ordinarily in sequence, then read all published bytes. Also, while the target name is idle, issue two explicit create-news concurrently, then repeat create-new on the already existing target.
+3. Discard one receipt once the write has been delivered. Check the caller's device, request and Runtime identities, and the real file and the number of writes.
+4. Request with a field for conditional writes that has already been retired; also request create-new with a test instance that has not published the exclusive capability.
 
-- 工作目录只为相对路径提供基准。可访问性遵循实际系统账户权限，系统拒绝时以真实错误返回。
-- 普通覆盖成功后可读到最后一次发布的完整原始字节。并发仅新建恰有一个成功，碰撞返回 `FILE_CONFLICT` 并保留原内容。
-- 回执丢失按 `RESULT_UNKNOWN` 结案，调用自动送达次数为一次。
-- 非法字段明确拒绝。仅新建未获能力声明时拒绝提交，现存条目保持不变。
+## Then
+
+- The working directory provides a baseline for relative paths only. Accessibility follows the actual system-account permissions, and a system refusal is returned as the real error.
+- After an ordinary overwrite succeeds, the complete raw bytes of the last publish are readable. Of concurrent create-news exactly one succeeds; a collision returns `FILE_CONFLICT` and keeps the original content.
+- A lost receipt is closed as `RESULT_UNKNOWN`, and the number of automatic deliveries of the call is one.
+- An illegal field is explicitly refused. Create-new without a capability declaration is refused at commit, and the existing entry stays unchanged.

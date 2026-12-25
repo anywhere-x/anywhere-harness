@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/model-fixed-headers.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/model-fixed-headers.md
+/:
+  en: ea91e4ed772742fb
+  zh: eca3c1cbd374f0e2
+/given:
+  en: 552634b2cdb8a1cb
+  zh: 4acea9de28e221c8
+/when:
+  en: df1b0260a6140d40
+  zh: 2a0464e58ba17261
+/then:
+  en: f4fc779bf91914ee
+  zh: fcdb3774c10f6695
+/glossary:
+  en: ad03d11f88ab89bc
+  zh: 1f89edc5aeaffe4e

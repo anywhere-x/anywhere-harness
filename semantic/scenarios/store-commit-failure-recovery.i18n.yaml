@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/store-commit-failure-recovery.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/store-commit-failure-recovery.md
+/after-a-commit-hits-a-read-lock-failure-the-storage-connection-can-still-be-recovered-and-used:
+  en: 4582e1e1ca9bf9a6
+  zh: 13ae95a0a8bf551b
+/after-a-commit-hits-a-read-lock-failure-the-storage-connection-can-still-be-recovered-and-used/given:
+  en: 32124fa200d82909
+  zh: 01f98fc81d221580
+/after-a-commit-hits-a-read-lock-failure-the-storage-connection-can-still-be-recovered-and-used/when:
+  en: a74d218f632cc7a0
+  zh: bca0d3aa36f8bfab
+/after-a-commit-hits-a-read-lock-failure-the-storage-connection-can-still-be-recovered-and-used/then:
+  en: f6f58546e4abbcce
+  zh: 72b558a6bbe578fb
+/after-a-commit-hits-a-read-lock-failure-the-storage-connection-can-still-be-recovered-and-used/glossary:
+  en: 27a23235655c6655
+  zh: 94d21461988183ac

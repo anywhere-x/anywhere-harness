@@ -276,11 +276,11 @@ fn assert_initial_environment(context: &[Message]) {
     assert_eq!(workspace.kind, "workspace_init");
 }
 
-// @scenario model-response-forwarding@a95bc17c688bb698
-// @scenario boundary-injection@3f5a16342955df49
+// @scenario model-response-forwarding@28a32f56d7cb23ae
+// @scenario boundary-injection@af67b7f30b8e4674
 // @proves R-01 R-02 R-03 R-06 C-01 C-05 T-24
 #[tokio::test]
-// @scenario environment-notice@e0747957ce839ecc
+// @scenario environment-notice@d9a6a1f8e98c05af
 async fn mock_tool_loop_commits_a_terminal_and_recovers_messages_from_sqlite() {
     let mock = Mock::start().await;
     let config = json!({"model": {"id":"test-id", "name":"one-model", "provider":"openai-responses",
@@ -452,7 +452,7 @@ async fn lease_status_reads_declare_their_purpose_for_the_bench_trace() {
 }
 
 // @proves C-03 C-05
-// @scenario step-close-batch@810e5b7adcd994bc
+// @scenario step-close-batch@8d444be358451b7e
 #[tokio::test]
 async fn a_step_close_commits_its_tool_results_and_step_end_in_one_batch() {
     let fixture = Fixture::start(&json!({"model":{"name":"fixture"}})).await;
@@ -526,7 +526,7 @@ async fn a_step_close_commits_its_tool_results_and_step_end_in_one_batch() {
 }
 
 // @proves C-05 C-07 S-02
-// @scenario step-close-batch@810e5b7adcd994bc
+// @scenario step-close-batch@8d444be358451b7e
 #[tokio::test]
 async fn sqlite_crash_before_the_step_close_leaves_the_buffered_result_unknown() {
     const CRASH_DB: &str = "ANYWHERE_TEST_EXECUTION_CLOSE_CRASH_DB";
@@ -684,7 +684,7 @@ impl RunModel for RecoveryModel {
     }
 }
 
-// @scenario run-ended-notice@ff197c9f919c54b0
+// @scenario run-ended-notice@f72d2cd8973bf9c3
 #[tokio::test]
 async fn a_failed_run_reminds_the_next_model_request_and_a_clean_run_does_not() {
     // The first run dials a closed port with no retries: it must fail fast and
@@ -855,9 +855,9 @@ async fn a_failed_run_reminds_the_next_model_request_and_a_clean_run_does_not() 
     );
 }
 
-// @scenario http-device-loop-progress@3cccb6e70dfef775
+// @scenario http-device-loop-progress@627aef6a18f9ca9f
 // @proves S-02 S-07 L-05 L-09 R-06
-// @scenario execution-outcome-edges@07a51664c29b33f8
+// @scenario execution-outcome-edges@e2b51916ca5de7d8
 #[tokio::test]
 async fn shutdown_hands_off_a_dispatched_tool_and_never_repeats_the_side_effect() {
     let fixture = Fixture::start(&json!({"model":{"name":"fixture"}})).await;
@@ -2054,7 +2054,7 @@ impl RunTools for ReceiptTool {
     }
 }
 
-// @scenario hook-cross-round-state@c8f8b2ff78850be9
+// @scenario hook-cross-round-state@732162ebab24977f
 #[tokio::test]
 async fn accepted_pre_tool_rewrite_is_committed_before_dispatch() {
     use anywhere_engine_runtime::execution::{HookApplied, PreToolConsult, PreToolFuture, PreToolOutcome, PreToolRequest};
@@ -2210,7 +2210,7 @@ async fn waiting_to_claim_does_not_consume_the_run_wall_budget() {
 }
 
 // @proves L-05 L-09 R-01 S-07
-// @scenario drive-register-before-start@9b4c62e55a11b971
+// @scenario drive-register-before-start@87a44bf6d0a11348
 #[tokio::test]
 async fn opening_receipt_owns_shutdown_and_recovery() {
     for lose_receipt in [false, true] {
@@ -2852,12 +2852,12 @@ async fn sqlite_write_lock_rejects_the_dispatch_after_shutdown_is_requested() {
     assert_eq!(tool.0.load(Ordering::SeqCst), 0);
 }
 
-// @scenario takeover-gap-table@cdc7dec2e32fce10
+// @scenario takeover-gap-table@958e2f479d8a9c3d
 // @proves S-02 S-07 L-04 L-09
 #[tokio::test]
-// @scenario device-execution@e603d3fdeab05c8a
-// @scenario device-endpoint-unknown-copy@ac36ae87e096b530
-// @scenario execution-workers-worker-crash@4d26f4cbe8153de0
+// @scenario device-execution@9c74c8f22154aa8d
+// @scenario device-endpoint-unknown-copy@6d4d64b0e29e93e4
+// @scenario execution-workers-worker-crash@7e0147cec90b8689
 async fn sqlite_crash_after_durable_dispatch_leaves_unknown_without_sending_the_tool() {
     const CRASH_DB: &str = "ANYWHERE_TEST_EXECUTION_CRASH_DB";
     const CRASH_SESSION: &str = "ANYWHERE_TEST_EXECUTION_CRASH_SESSION";
@@ -2941,7 +2941,7 @@ async fn sqlite_crash_after_durable_dispatch_leaves_unknown_without_sending_the_
 }
 
 // @proves L-04 L-09 S-03 S-07 C-02
-// @scenario journal-lease-expired@707f895d78324eec
+// @scenario journal-lease-expired@0e8e02cee55c95d1
 #[tokio::test]
 async fn sqlite_replacement_fences_a_late_device_receipt() {
     let fixture = Fixture::start(&json!({"model":{"name":"fixture"}})).await;
@@ -3125,7 +3125,7 @@ async fn confirmed_batches_reload_after_real_sqlite_read_contention() {
 
 // @proves C-02 L-04 L-09 S-02
 #[tokio::test(start_paused = true)]
-// @scenario approved-rewrite-recovery@6916df9305bdbb9c
+// @scenario approved-rewrite-recovery@6e947a3d3737fb70
 async fn sqlite_dispatch_rechecks_its_token_after_real_lease_queue_contention() {
     sqlite_dispatch_rechecks_after_contention(DispatchStatusFault::QueueFull).await;
 }
@@ -3278,7 +3278,7 @@ async fn a_replayed_batch_whose_preceding_row_is_not_the_views_is_refused() {
 
 // @proves C-02 L-04 L-09 S-02
 #[tokio::test(start_paused = true)]
-// @scenario execution-workers-idempotent-config@2d3c8e3f1c3e725b
+// @scenario execution-workers-idempotent-config@18e79fe5ae9e288c
 async fn sqlite_dispatch_rechecks_its_token_after_real_sqlite_busy() {
     sqlite_dispatch_rechecks_after_contention(DispatchStatusFault::DatabaseBusy).await;
 }
@@ -3388,7 +3388,7 @@ async fn sqlite_dispatch_rechecks_after_contention(fault: DispatchStatusFault) {
 
 // @proves C-02 L-04 L-05 S-02
 #[tokio::test(start_paused = true)]
-// @scenario execution-workers-shutdown@5bd0191b24eeb7c5
+// @scenario execution-workers-shutdown@3bfb546dbac2d32b
 async fn sqlite_dispatch_authority_stops_on_shutdown_and_the_original_deadline() {
     for shutdown_run in [true, false] {
         let fixture = Fixture::start(&json!({"model":{"name":"fixture"}})).await;
@@ -3520,7 +3520,7 @@ async fn sqlite_revocation_between_reload_attempts_prevents_the_device_send() {
 
 // @proves C-02 L-05 S-02
 #[tokio::test]
-// @scenario execution-workers-parent-loss@15b76dc9ca9c3bf3
+// @scenario execution-workers-parent-loss@939f19a53c46182f
 async fn shutdown_cancels_a_pending_confirmed_dispatch_reload() {
     let fixture = Fixture::start(&json!({"model":{"name":"fixture"}})).await;
     let gate = CommitGate::new(RunRowKind::ToolDispatched, GateAt::BeforeReloadReceipt);
@@ -3729,7 +3729,7 @@ async fn sustained_capacity_exhausts_the_commit_window_with_no_extra_port_calls(
 // The lock is taken only after the Run is opened, so the claim's own lease
 // writes are not what is being exercised here.
 // @proves N-09
-// @scenario store-error-classification-parity@c6c5f969b3868a14
+// @scenario store-error-classification-parity@faeba4885be84a2e
 #[tokio::test]
 async fn an_exhausted_real_sqlite_write_lock_returns_the_last_database_failure() {
     let fixture = Fixture::start(&json!({"model":{"name":"fixture"}})).await;
@@ -3797,7 +3797,7 @@ async fn an_exhausted_real_sqlite_write_lock_returns_the_last_database_failure()
 // then fails with a differently named one. What `advance` returns is the
 // commit's failure. The release was still attempted exactly once.
 // @proves N-09
-// @scenario store-error-classification-parity@c6c5f969b3868a14
+// @scenario store-error-classification-parity@faeba4885be84a2e
 #[tokio::test]
 async fn a_failed_commit_outranks_a_failed_closing_release() {
     let fixture = Fixture::start(&json!({"model":{"name":"fixture"}})).await;
@@ -3841,7 +3841,7 @@ async fn a_failed_commit_outranks_a_failed_closing_release() {
 // never reported as released. (A Run that reaches its terminal commit deletes
 // its lease inside that commit and never reaches the release.)
 // @proves N-09
-// @scenario store-error-classification-parity@c6c5f969b3868a14
+// @scenario store-error-classification-parity@faeba4885be84a2e
 #[tokio::test]
 async fn a_handed_off_run_reports_a_failed_closing_release() {
     let fixture = Fixture::start(&json!({"model":{"name":"fixture"}})).await;
@@ -3937,7 +3937,7 @@ async fn a_queued_retry_cannot_enter_sqlite_after_its_commit_window() {
 }
 
 // @proves C-01 L-05 N-08
-// @scenario drive-register-before-start@9b4c62e55a11b971
+// @scenario drive-register-before-start@87a44bf6d0a11348
 #[tokio::test]
 async fn shutdown_joins_a_terminal_commit_blocked_by_a_sqlite_reader() {
     let fixture = Fixture::start(&json!({"model":{"name":"fixture"}})).await;
@@ -4110,7 +4110,7 @@ async fn lost_terminal_receipt_is_confirmed_without_a_write_after_renewal_loses(
 
 // @proves L-04 L-09 C-02 S-02 S-07
 #[tokio::test]
-// @scenario approved-rewrite-recovery@6916df9305bdbb9c
+// @scenario approved-rewrite-recovery@6e947a3d3737fb70
 // The replacement takes the lease after `tool.dispatched` is durable and
 // before the device send. The receipt of that commit declared the credential
 // held (L-04), and inside the 1-second freshness (L-03) that sample is the
@@ -4302,7 +4302,7 @@ async fn commit_user_stop(fixture: &Fixture, sql: &SqliteProvider) -> RunIdentit
     }
 }
 
-// @scenario stop-ownership-races@36cc9e2ed085c181
+// @scenario stop-ownership-races@75e70e09f20a0f52
 // @proves L-06 L-09 MB-07
 #[tokio::test]
 async fn stale_and_unconfirmed_stop_hints_preserve_a_live_model() {
@@ -4361,7 +4361,7 @@ async fn stale_and_unconfirmed_stop_hints_preserve_a_live_model() {
     );
 }
 
-// @scenario stop-ownership-races@36cc9e2ed085c181
+// @scenario stop-ownership-races@75e70e09f20a0f52
 // @proves L-03 L-06 L-09 MB-07 S-05
 #[tokio::test]
 async fn committed_stop_hint_cancels_the_actual_resumed_run_before_renewal() {
@@ -4417,7 +4417,7 @@ async fn committed_stop_hint_cancels_the_actual_resumed_run_before_renewal() {
     assert_eq!(fixture.column("SELECT count(*) FROM journal WHERE type = 'run.ended' AND json_extract(content, '$.stop_reason.kind') = 'user_stopped'"), 1);
 }
 
-// @scenario lease-recovery-clock@253273641f5a5187
+// @scenario lease-recovery-clock@f0488277854984c9
 // @proves L-10
 #[tokio::test]
 async fn reconnect_rechecks_lease_before_renewal_in_each_opening_state() {
@@ -4667,7 +4667,7 @@ impl RunTools for StartupHookFailure {
     }
 }
 
-// @scenario hook-step-injection@e485fa823a21343f
+// @scenario hook-step-injection@aca9fc6d48f6c6f1
 // @proves R-1
 // A step-boundary hook that declares `fail` at an ordinary step boundary runs
 // after the previous step already closed, so the Store writes `run.ended`
@@ -4752,9 +4752,9 @@ async fn ordinary_step_boundary_failure_ends_the_run_once_with_the_hook_reason()
     assert_eq!(fixture.facts(), facts, "an ended Run is never advanced or re-terminated");
 }
 
-// @scenario hook-step-injection@e485fa823a21343f
+// @scenario hook-step-injection@aca9fc6d48f6c6f1
 #[tokio::test]
-// @scenario hook-start-abort-boundaries@6a6dff7390bfbf5e
+// @scenario hook-start-abort-boundaries@6bd4d1fe2fc94ad0
 async fn startup_hook_failure_rolls_back_start_if_terminal_write_fails() {
     let fixture = Fixture::start(&json!({
         "model": {"name": "fixture"},
@@ -4807,7 +4807,7 @@ async fn startup_hook_failure_rolls_back_start_if_terminal_write_fails() {
     assert_eq!(fixture.facts(), facts);
 }
 
-// @scenario hook-compaction-and-stop@b275d5e1b814a005
+// @scenario hook-compaction-and-stop@bfb48b75d4691ca3
 // @proves HK-14 K-14
 #[derive(Default)]
 struct VetoStopTools {
@@ -4901,8 +4901,8 @@ impl RunModel for FinalAnswerModel {
 }
 
 #[tokio::test]
-// @scenario core-recovery-config@0a83c60bcf8a3021
-// @scenario hook-stop-pending-timeout@e8e6865932487f99
+// @scenario core-recovery-config@03a7a0c54a0a2c11
+// @scenario hook-stop-pending-timeout@e088ffbce62fc002
 async fn stop_hook_veto_continues_the_run_and_the_hard_limit_ends_without_consulting() {
     let fixture = Fixture::start(&json!({
         "model": {"name": "fixture"},
@@ -4941,7 +4941,7 @@ async fn stop_hook_veto_continues_the_run_and_the_hard_limit_ends_without_consul
     assert_eq!(fixture.column("SELECT count(*) FROM inbox"), 0, "every notice was read before the terminal");
 }
 
-// @scenario hook-terminal-ownership@9dbda2ab7f869f31
+// @scenario hook-terminal-ownership@80c8a15f9b6460cf
 #[tokio::test]
 async fn the_stop_gate_notice_write_is_idempotent_and_the_terminal_commit_retires_its_unread_rows() {
     let config = json!({"model": {"name": "fixture"}});
@@ -4989,7 +4989,7 @@ async fn the_stop_gate_notice_write_is_idempotent_and_the_terminal_commit_retire
     assert!(fixture.store.write_hook_notice(&fixture.session, "m", &notice, &grant.token).await.is_err());
 }
 
-// @scenario adjudicate-crash-reread@dcd76cfeca6f4f7f
+// @scenario adjudicate-crash-reread@a58a04f8c2aa54b0
 // @proves HK-07 HK-10
 #[derive(Default)]
 struct FaultyStartConsult {
@@ -5095,7 +5095,7 @@ impl RunTools for StatefulBoundary {
     }
 }
 
-// @scenario hook-cross-round-state@c8f8b2ff78850be9
+// @scenario hook-cross-round-state@732162ebab24977f
 #[tokio::test]
 async fn step_boundary_state_commits_with_input_and_survives_takeover() {
     let fixture = Fixture::start(&json!({
@@ -5209,7 +5209,7 @@ impl RunTools for StatefulStop {
     }
 }
 
-// @scenario hook-cross-round-state@c8f8b2ff78850be9
+// @scenario hook-cross-round-state@732162ebab24977f
 #[tokio::test]
 async fn stop_veto_and_pass_commit_their_state_with_their_effects() {
     let fixture = Fixture::start(&json!({
@@ -5276,7 +5276,7 @@ impl RunTools for StatefulCompaction {
     }
 }
 
-// @scenario hook-cross-round-state@c8f8b2ff78850be9
+// @scenario hook-cross-round-state@732162ebab24977f
 #[tokio::test]
 async fn pre_compact_pass_state_is_part_of_the_compaction_batch_and_resident() {
     let seed = json!({"model": {"name": "fixture"}});
@@ -5380,7 +5380,7 @@ async fn sqlite_stop_and_text_completion_cannot_close_the_same_run_twice() {
 }
 
 #[tokio::test]
-// @scenario hook-step-injection@e485fa823a21343f
+// @scenario hook-step-injection@aca9fc6d48f6c6f1
 async fn a_conclusion_that_never_committed_is_consulted_again_by_the_taking_over_node() {
     let fixture = Fixture::start(&json!({
         "model": {"name": "fixture"},
@@ -5433,8 +5433,8 @@ async fn a_conclusion_that_never_committed_is_consulted_again_by_the_taking_over
     assert!(!notices[0].contains("fixture node death"));
 }
 
-// @scenario hook-step-injection@e485fa823a21343f
-// @scenario folded-context-body-release@fde53abd4584f63c
+// @scenario hook-step-injection@aca9fc6d48f6c6f1
+// @scenario folded-context-body-release@10aeae6eca2cd4fe
 #[tokio::test]
 async fn a_boundary_reports_compaction_until_the_next_committed_input() {
     let config = json!({"model": {"name": "fixture"}});
@@ -5764,7 +5764,7 @@ impl RunTools for ExternalRead {
     }
 }
 
-// @scenario one-run@023861b647dd3d0e
+// @scenario one-run@2d73abece65a1a46
 #[tokio::test]
 async fn one_run_groups_the_model_answer_with_the_next_commit() {
     let fixture = Fixture::start_request(
@@ -5879,7 +5879,7 @@ impl RunTools for HoldingPreTool {
     }
 }
 
-// @scenario slow-pre-tool-before-commit@dde71897a9087fb1
+// @scenario slow-pre-tool-before-commit@905d424927c9b161
 #[tokio::test]
 async fn pre_tool_hook_sees_no_persisted_model_answer() {
     let fixture = Fixture::start(&json!({"model": {"name": "fixture"}})).await;
@@ -5914,7 +5914,7 @@ async fn pre_tool_hook_sees_no_persisted_model_answer() {
     assert_eq!(tool.executions.load(Ordering::SeqCst), 1);
 }
 
-// @scenario slow-pre-tool-before-commit@dde71897a9087fb1
+// @scenario slow-pre-tool-before-commit@905d424927c9b161
 #[tokio::test]
 async fn denied_pre_tool_commits_the_model_answer_with_the_denial() {
     let fixture = Fixture::start(&json!({"model": {"name": "fixture"}})).await;
@@ -5950,7 +5950,7 @@ async fn denied_pre_tool_commits_the_model_answer_with_the_denial() {
     );
 }
 
-// @scenario model-answered-uncommitted-crash@9ad4af61cd653cf4
+// @scenario model-answered-uncommitted-crash@900e52e50cd9ece3
 #[tokio::test]
 async fn model_answered_uncommitted_crash_is_reasked() {
     let fixture = Fixture::start(&json!({"model": {"name": "fixture"}})).await;
@@ -6023,7 +6023,7 @@ async fn a_lost_lease_discards_the_buffered_model_answer() {
     assert_eq!(fixture.column("SELECT count(*) FROM journal WHERE type = 'run.ended'"), 0);
 }
 
-// @scenario stop-before-model-persisted@b35099c0f842d985
+// @scenario stop-before-model-persisted@f2500edbc242a58c
 #[tokio::test]
 async fn stop_on_another_node_writes_an_empty_interrupted_model_call() {
     let fixture = Fixture::start(&json!({"model": {"name": "fixture"}})).await;
@@ -6116,7 +6116,7 @@ impl RunTools for DispatchDeliveryTool {
     }
 }
 
-// @scenario dispatch-subagent-with-step-end@4fdcb6e688e49874
+// @scenario dispatch-subagent-with-step-end@74be28e7e5fbf14f
 #[tokio::test]
 async fn unique_subagent_dispatch_shares_the_step_close_commit() {
     let fixture = Fixture::start(&json!({
@@ -6158,7 +6158,7 @@ async fn unique_subagent_dispatch_shares_the_step_close_commit() {
     );
 }
 
-// @scenario responses-continuation@5258b3b4779c4cee
+// @scenario responses-continuation@62e077b875bac4d2
 #[tokio::test]
 async fn committed_subagent_dispatch_with_a_lost_receipt_replays_native_reply() {
     use model_native_http::{PROTOCOLS, assert_native, assert_no_native, serve};

@@ -1,32 +1,34 @@
 ---
 id: asset-atomic-publication
-title: 多节点同步资产：允许重复搬运，同名同版本恰一份完整副本
+title: Multi-node asset sync allows repeated transfers; a same-named same-version asset has exactly one complete copy
 proves: [DV-04, DV-14, SW-04, SW-05, SW-08]
 edge: [执行设备环境：多节点或多进程并发落地同名资产, 执行设备环境：资产落地时写文件失败或进程中断, 执行设备环境：资产包截断或条目路径冲突]
 ---
 
-## 前提
+English | [中文](asset-atomic-publication.zh.md)
 
-多个独立适配器进程共用一份临时数据根，直接调用本机设备原语。
-已有代理正在使用一次成功同步返回的完整技能副本。
+## Given
 
-## 经过
+Several independent adapter processes share one temporary data root and call the local device primitives directly.
+An agent is using the complete skill copy returned by a successful sync.
 
-1. 多个独立进程同时向同一版本路径同步同名技能，字节完全相同。
-2. 成功后继续读取每次返回的目录，并再次读取原先的副本。
-3. 新一次同步写到中途时制造磁盘写入失败，再重试；另一次同步在写到中途时终止设备进程，再重启并重新同步。
-4. 分别提交截断的资产包、越界路径、重复条目与文件/目录冲突，最后提交合法包。
-5. 用只支持旧版协议的设备尝试同步。
+## When
 
-## 应该看到
+1. Several independent processes sync a same-named skill to the same version path at the same time, with byte-identical content.
+2. After success, keep reading the directory each sync returned, and read the original copy again.
+3. A new sync is made to hit a disk write failure midway, then retried; another sync has the device process killed midway, then the process is restarted and the sync is redone.
+4. Submit a truncated asset package, an out-of-bounds path, duplicate entries and a file/directory conflict respectively, and finally submit a legal package.
+5. Try to sync with a device that supports only the old protocol version.
 
-- 所有成功响应只指向完整目录，正文、附属文件与清单属于同一份输入，不存在混合副本。
-- 并发落地同一版本路径时恰一份完整副本发布成功，其余请求沿用该副本并交回同一路径；正在使用的副本不因其他同步改变；允许重复传输与重复落地。
-- 写入失败清理本次临时目录，不修改已有副本；进程死亡遗留的临时目录不作为成功副本复用，重试后得到完整副本。
-- 非法包按 INVALID_ARGUMENT 失败，不发布副本、不影响已有副本，合法包仍可正常同步。
-- 旧协议设备按 DEVICE_PROTOCOL_TOO_OLD 拒绝；原子发布保证由设备原语直接验证，不因传输方式重复实现。
+## Then
 
-## 术语表
+- Every successful response points only to a complete directory; the body, the attached files and the manifest belong to the same input, and there is no mixed copy.
+- When the same version path is landed concurrently, exactly one complete copy is published successfully, the other requests reuse that copy and return the same path; a copy in use does not change because of other syncs; repeated transfer and repeated landing are allowed.
+- A write failure cleans up this temporary directory and does not modify an existing copy; a temporary directory left behind by a dead process is not reused as a successful copy, and the retry yields a complete copy.
+- An illegal package fails with INVALID_ARGUMENT, publishes no copy and affects no existing copy; a legal package still syncs normally.
+- An old-protocol device is refused with DEVICE_PROTOCOL_TOO_OLD; the atomic-publication guarantee is verified directly by the device primitive and is not implemented again per transport.
 
-- **原子发布**：私有目录中的文件与清单全部完成后，一次重命名成为可用副本；目标已存在时沿用已有目录。
-- **版本路径**：调用方声明的资产末段目录，同名同版本必须同内容由生产方保证。
+## Glossary
+
+- **Atomic publication**: once the files and the manifest in the private directory are all complete, one rename makes the copy usable; when the target already exists, the existing directory is reused.
+- **Version path**: the asset's last-segment directory declared by the caller; the same name and version MUST mean the same content, guaranteed by the producer.

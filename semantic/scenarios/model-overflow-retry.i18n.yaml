@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/model-overflow-retry.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/model-overflow-retry.md
+/context-overflow---re-call-after-compaction-and-a-smaller-window-takes-the-same-path:
+  en: 2f44711e8ae94f3c
+  zh: 9e7f7629851ca4f7
+/context-overflow---re-call-after-compaction-and-a-smaller-window-takes-the-same-path/given:
+  en: fc1814d03ce096fa
+  zh: 69763dcc23c83093
+/context-overflow---re-call-after-compaction-and-a-smaller-window-takes-the-same-path/when:
+  en: 6a3496907ace0d71
+  zh: 691b6de1c8352310
+/context-overflow---re-call-after-compaction-and-a-smaller-window-takes-the-same-path/then:
+  en: 8751532b111c895d
+  zh: 1924081cf705c789
+/context-overflow---re-call-after-compaction-and-a-smaller-window-takes-the-same-path/glossary:
+  en: bcb084a400832f32
+  zh: 0bbfa1c70abd8531

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/engine-internal-wait-same-commit.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/engine-internal-wait-same-commit.md
+/a-bl-12-suspension-commits-with-the-dispatch-and-the-lease-deletion:
+  en: a214da0610bfa4a5
+  zh: 6cafef827c343e72
+/a-bl-12-suspension-commits-with-the-dispatch-and-the-lease-deletion/given:
+  en: 4165a8595ea15cef
+  zh: ada3a6f3f0884265
+/a-bl-12-suspension-commits-with-the-dispatch-and-the-lease-deletion/when:
+  en: 5fe7bc2a27aff642
+  zh: 1f016c074cf8e445
+/a-bl-12-suspension-commits-with-the-dispatch-and-the-lease-deletion/then:
+  en: 7f3a6951fa61a7b5
+  zh: 2185c4ce3402da0f
+/a-bl-12-suspension-commits-with-the-dispatch-and-the-lease-deletion/glossary:
+  en: 3e72ba74444c7a83
+  zh: 0ce140a9ec9f14e1

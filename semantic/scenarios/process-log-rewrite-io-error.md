@@ -1,25 +1,27 @@
 ---
 id: process-log-rewrite-io-error
-title: 日志改写写入错误后继续采集输出并记录进程结局
+title: After a write error in a log rewrite, output keeps being collected and the process outcome is recorded
 proves: [BP-09, BP-12]
 edge: [执行设备环境：改写日志时写入失败]
 ---
 
-## 前提
+English | [中文](process-log-rewrite-io-error.zh.md)
 
-设备的日志采集器持有带绝对路径的日志，落盘文件距离上限还差一个字节。夹具在改写前令写入描述符只读，原文件和输出管道继续可读。另有一个独立的引擎夹具，使用真实设备运行后台命令。
+## Given
 
-## 经过
+The device's log collector holds a log with an absolute path, and the on-disk file is one byte short of the cap. The fixture makes the write descriptor read-only before the rewrite, and the original file and output pipe remain readable. There is also a separate engine fixture, running a background command with a real device.
 
-1. 从进程输出管道接收一个字节，触发改写并收到文件写入错误。再接收一段输出，然后处理进程退出。
-2. 在引擎夹具中，从设备外改写已经发布的日志文件，使设备停止落盘。让后台命令继续输出并退出，由引擎读取输出和退出事实。
+## When
 
-## 应该看到
+1. Receive one byte from the process output pipe, triggering a rewrite and receiving a file write error. Then receive another segment of output, and handle the process exit.
+2. In the engine fixture, rewrite the already published log file from outside the device so that the device stops writing to disk. Let the background command continue output and exit, and let the engine read the output and the exit fact.
 
-- 改写错误使采集器放弃日志写入描述符并声明落盘不完整。已公布的日志路径和原文件内容保持不变。
-- 管道后续输出留在内存窗口，字节位置按原输出累计。结局记录退出事实及退出码。设备不会将无法确认的落盘字节作为可以按原坐标读取的退休归档。
-- 设备停止落盘后，引擎依然按原格式通知进程结局与日志路径，摘要来自实际进程输出。观察流按原输出坐标回交字节并报告退出。
+## Then
 
-## 术语表
+- The rewrite error makes the collector abandon the log write descriptor and declare the on-disk copy incomplete. The published log path and the original file content stay unchanged.
+- The pipe's later output stays in the memory window, byte positions cumulative by the original output. The outcome records the exit fact and exit code. The device does not pass on-disk bytes it cannot confirm off as a retired archive readable by the original coordinates.
+- After the device stops writing to disk, the engine still notifies the process outcome and log path in the original format, the summary coming from the actual process output. The observation stream hands bytes back by the original output coordinates and reports the exit.
 
-- **改写**：日志文件达到上限时，设备用保留的头尾和说明替换原文件正文。
+## Glossary
+
+- **Rewrite**: when the log file reaches the cap, the device replaces the original file's body with the kept head and tail and a note.

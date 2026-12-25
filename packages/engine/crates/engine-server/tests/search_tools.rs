@@ -5,7 +5,7 @@
 //! omitted `path` starts the scan at the active workspace without feeding the
 //! matcher. Results carry line-level hits and partiality markers.
 //!
-//! @scenario search-path-permission@dc5b37510d103b40
+//! @scenario search-path-permission@2ca18c5cc4dc9457
 //! @proves TL-15 PM-02
 
 #[path = "engine_fixture_support/transport_key.rs"]
@@ -366,8 +366,8 @@ fn assert_diagnostic<'a>(text: &'a str, parameter: &str, keyword: &str) -> &'a s
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[tokio::test]
-// @scenario file-tool-real-paths@5beb7497596320e8
-// @scenario device-search-hardening@8472f7bc67a07a9b
+// @scenario file-tool-real-paths@190b7388373742ed
+// @scenario device-search-hardening@31e27a906b30f540
 async fn search_path_rules_match_only_the_declared_start() {
     let directory = tempfile::tempdir().unwrap();
     let root = fs::canonicalize(directory.path()).unwrap();
@@ -525,7 +525,7 @@ async fn search_path_rules_match_only_the_declared_start() {
 /// This guards against returning a permission denial with a generic message
 /// for arguments that violate the published schema.
 // @proves TL-31
-// @scenario tool-schema-diagnostics@08248fa1fc1ab2df
+// @scenario tool-schema-diagnostics@8ab49bc93b4862d5
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[tokio::test]
 async fn a_grep_call_breaking_several_schema_rules_is_refused_with_every_diagnostic() {

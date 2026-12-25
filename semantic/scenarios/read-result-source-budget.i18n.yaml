@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/read-result-source-budget.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/read-result-source-budget.md
+/:
+  en: 3e326122b3dcfb8d
+  zh: ae9b4b8eaaf4fadf
+/given:
+  en: 5a3f78dd9cf51899
+  zh: f85ac67ba47ff738
+/when:
+  en: 3ed64a796e406a24
+  zh: 0ef84dc3913c2a93
+/then:
+  en: 1acc7ce0e7c3e6ed
+  zh: 6a6d8dcfd42c924f
+/glossary:
+  en: 2c5fc65f80a069fb
+  zh: 2fd19b14075ad613

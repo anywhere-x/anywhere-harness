@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/adjudicate-crash-reread.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/adjudicate-crash-reread.md
+/a-crash-before-the-decision-commits-and-the-node-taking-over-asks-the-hook-once-more:
+  en: 845f7b305e6dd831
+  zh: 92a3e1aa377ce111
+/a-crash-before-the-decision-commits-and-the-node-taking-over-asks-the-hook-once-more/given:
+  en: 755ab5cbeba080e2
+  zh: c0c6e25076431ce4
+/a-crash-before-the-decision-commits-and-the-node-taking-over-asks-the-hook-once-more/when:
+  en: eb45ab0e2e70fc34
+  zh: 9f87b20fcf342da9
+/a-crash-before-the-decision-commits-and-the-node-taking-over-asks-the-hook-once-more/then:
+  en: a306b759e4941e1f
+  zh: 9d8d1ecc8d0cd68e
+/a-crash-before-the-decision-commits-and-the-node-taking-over-asks-the-hook-once-more/glossary:
+  en: 34308602d14d6a03
+  zh: 47efabab4c41c3bc

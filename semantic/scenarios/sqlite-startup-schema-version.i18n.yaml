@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/sqlite-startup-schema-version.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/sqlite-startup-schema-version.md
+/:
+  en: ba24cae7367d1156
+  zh: 204cde7570a2e3c5
+/given:
+  en: 43ef38c825e11fde
+  zh: 9e48ee54f3a67bf7
+/when:
+  en: 87d7c6ceb661ac58
+  zh: 000841f6ebb867a6
+/then:
+  en: 79993e54eec280bb
+  zh: 7ad95b54c72c91bb

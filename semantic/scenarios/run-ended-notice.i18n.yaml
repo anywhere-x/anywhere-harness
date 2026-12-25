@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/run-ended-notice.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/run-ended-notice.md
+/after-a-run-fails-or-is-stopped-the-next-runs-model-reads-the-run-ended-reminder-first:
+  en: 21cb987f5c2f5366
+  zh: 09e3f20632120752
+/after-a-run-fails-or-is-stopped-the-next-runs-model-reads-the-run-ended-reminder-first/given:
+  en: 615fc03bfd30d70f
+  zh: 78d0d8ff254b413f
+/after-a-run-fails-or-is-stopped-the-next-runs-model-reads-the-run-ended-reminder-first/when:
+  en: fa5d92a5765771e8
+  zh: 2df2aed912c711cd
+/after-a-run-fails-or-is-stopped-the-next-runs-model-reads-the-run-ended-reminder-first/then:
+  en: c7cf59929ffd7381
+  zh: a7cccf756130d2fc
+/after-a-run-fails-or-is-stopped-the-next-runs-model-reads-the-run-ended-reminder-first/glossary:
+  en: 5e22cf3d994889f9
+  zh: 24732195c707dbe7

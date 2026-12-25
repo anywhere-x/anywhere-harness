@@ -1,26 +1,28 @@
 ---
 id: local-device-channel-recovery
-title: 本机设备通道失效后引擎恢复设备
+title: The engine recovers the device after the local device channel fails
 proves: [EW-04, EW-05]
 edge: [运行设施：本机设备子进程意外退出]
 ---
 
-## 前提
+English | [中文](local-device-channel-recovery.zh.md)
 
-本机引擎已就绪，产品可以通过本机 Runtime 读取文件。
+## Given
 
-## 经过
+The local engine is ready, and the product can read files through the local Runtime.
 
-1. 使引擎拥有的设备子进程意外退出。
-2. 等待引擎完成本机 Runtime 配对，然后读取同一文件。
-3. 正常关闭引擎。
+## When
 
-## 应该看到
+1. Make the engine-owned device subprocess exit unexpectedly.
+2. Wait for the engine to finish pairing the local Runtime, then read the same file.
+3. Shut down the engine normally.
 
-- 诊断日志记录通道首次关闭阶段和设备退出状态。
-- 同一引擎继续工作。旧设备退出后引擎启动并核验新实例，同一设备下的新读取成功。
-- 引擎关闭时回收新设备子进程。
+## Then
 
-## 术语表
+- The diagnostic log records the stage of the channel's first closure and the device's exit status.
+- The same engine keeps working. After the old device exits, the engine starts and verifies a new instance, and a new read under the same device succeeds.
+- When the engine shuts down, it reclaims the new device subprocess.
 
-- **配对**：引擎核验设备身份、能力和私有通道协议的启动步骤。
+## Glossary
+
+- **Pairing**: the startup step in which the engine verifies the device identity, capabilities and private channel protocol.

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/process-log-volume-oldest-first.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/process-log-volume-oldest-first.md
+/:
+  en: 3d62b1c3a6c907dc
+  zh: fe94e36659586893
+/given:
+  en: fabe44a34f98d631
+  zh: 8edf17e130bb9b72
+/when:
+  en: 06430f1cd280073b
+  zh: ab827f3900892f18
+/then:
+  en: 167917a2481f7d94
+  zh: 1605430c1ff9ca1b
+/glossary:
+  en: 25f138589fd53bb1
+  zh: 99e73d9d91036041

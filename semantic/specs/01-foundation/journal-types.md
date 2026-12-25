@@ -1,90 +1,94 @@
-# 流水类型
+# Journal types
 
-本章属于[地基规范](./README.md)。约束写法与编号规则见规范总览。
+English | [中文](journal-types.zh.md)
 
-## 流水类型
+This chapter belongs to the [foundation spec](./README.md). For how constraints are written and numbered, see the spec overview.
 
-### 类型目录（按可能出现的先后）
+## Journal types
 
-层级：0 = 代理级，1 = 执行级，2 = 步级，3 = 步内（模型与工具）。
+### Type catalogue (in the order they can appear)
 
-| # | 类型 | 组 | 层级 | 何时提交 | 必含内容 |
+Level: 0 = agent-level, 1 = run-level, 2 = step-level, 3 = within a step (model and tools).
+
+The "Group" and "When committed" columns are the human-readable rendering of the registry's `group` and `commit` contract values and keep the registry's spelling; they are not translated.
+
+| # | Type | Group | Level | When committed | Required content |
 |---|---|---|---|---|---|
-| 1 | `session.created` | 代理 | 0 | 单独 | 子代理记主代理编号、派遣它的调用编号、代理定义名和照抄来的设备状态；继承背景派遣或产品创建主代理显式声明背景时另带 `messages`（F-03、F-09）；不复制来源流水 |
-| 2 | `run.started` | 执行 | 1 | 执行开始 | 执行标题（IB-11），触发消息类别与请求编号 `trigger`，以及同批唤醒输入的 `input.received` 行号 `trigger_input_seq`（V-21、SK-03，旧行可缺省） |
-| 3 | `input.received` | 输入 | 1 | 步边界 | 来源键沿用收件箱行；消息类别，来源（source），标题，消息列表（messages），是否唤醒（source=inbox 时），规范化后的完整配置（仅用户消息，必带） |
-| 4 | `input.rejected` | 输入 | 1 | 单独（与移除收件箱行同一事务） | 请求编号（request_id），首次入箱时刻（received_at），被拒的输入类别（kind：message / compact / config_update），校验结论 `error: {code, message}`——code 固定 `INVALID_CONFIG`，message 是可公开的安全说明；来源键沿用收件箱行，与 `input.received` 同键只提交一种；不进模型上下文、不改变代理状态（IB-04、IB-05） |
-| 5 | `tools.resolved` | 执行 | 1 | 动态工具就绪 | 每个工具源一条记录 |
-| 6 | `step.started` | 步 | 2 | 跟随下一个提交点 | 第几步 |
-| 7 | `model.call` | 模型 | 3 | 跟随下一个提交点（派发之前、阻塞开始、每步结束、压缩开始或执行结束） | 一共尝试了几次，结局（completed / failed）；完成时带助手消息、用量与耗时，失败时带最后一次的失败类别与原因；排过的每次重试按顺序列出失败类别、原因与等了多久 |
-| 8 | `hook.applied` | 钩子 | 3 | 派发之前 | 已采纳的同步钩子效果：处理者编号、事件编号、事件环节与采纳动作（改写带完整替换参数，注入与续做带文本，状态更新带自身命名空间的替换或清除）（HK-04、HK-08-S） |
-| 9 | `approval.started` | 审批 | 3 | 阻塞开始 | 调用编号，完整待批准动作 `action`（工具名称、标题、生效参数与必要路径/设备事实），为什么要审批，谁来审（人 / AI 审查员），截止时间 |
-| 10 | `approval.ended` | 审批 | 3 | 到达时单独提交 | 调用编号，approved / rejected / timed_out / cancelled / unavailable，理由，AI 审查结果；来源键 = 阻塞编号 |
-| 11 | `tool.dispatched` | 工具 | 3 | 派发之前 | 调用编号、派发时间。审批派发带已获批事项编号，直接派发带生效参数引用和放行依据 |
-| 12 | `wait.started` | 等待 | 3 | 阻塞开始 | 调用编号，等什么（外部结果 / 收件箱），截止时间；产品工具挂起时带它声明的 `block` |
-| 13 | `wait.ended` | 等待 | 3 | 到达时单独提交 | 调用编号，resolved / timed_out / cancelled，结果；来源键 = 阻塞编号 |
-| 14 | `tool.ended` | 工具 | 3 | 跟随下一个提交点 | 调用编号，结果（completed / failed / denied / interrupted），工具结果，拒绝依据；停止收尾补的中断与审批取消另带停止发起者 `stopped_by`（`user` / `parent`）——时间线工具卡按它区分两种停止；改了本代理的设备状态时带改完后的设备状态 |
-| 15 | `step.ended` | 步 | 2 | 每步结束 | completed / failed / interrupted；失败且拿得到原因时带 `reason` |
-| 16 | `context.compaction` | 上下文 | 2 | 压缩结束 | 结局（completed / failed / interrupted / skipped），触发方式（预判 / 被动 / 主动）；完成时带切点、摘要和设备留档位置（`archive.device_id/path`），失败或跳过时带通知正文；摘要所用模型与用量 |
-| 17 | `run.ended` | 执行 | 1 | 执行结束 | completed / failed / interrupted；必带终止原因 `stop_reason: {kind, text}`（R-05）——kind 七值枚举（completed 四值、`failed`、`user_stopped` / `parent_stopped`），text 是人话，时间线执行卡直接展示；失败与被停止带执行结束提醒 `message`（R-12） |
-| 18 | `session.forked` | 代理 | 0 | 与复制的前缀同事务 | 来源会话、检查点、复制截止序号和分叉请求编号（F-11） |
-| 19 | `session.rewound` | 代理 | 0 | 单独 | 回退序号、检查点和原请求编号（RW-09） |
-| 20 | `session.archived` | 代理 | 0 | 单独 | 收尾模式与清理时刻，主代理另带归档请求编号 |
-| 21 | `session.restored` | 代理 | 0 | 与放回的流水同事务 | 该代理的归档标记原序号，主代理另带恢复请求编号 |
+| 1 | `session.created` | 代理 | 0 | 单独 | A subagent records the main agent's id, the call id that dispatched it, the agent definition name and the copied device state; when background is inherited from the dispatch or the product explicitly declares it when creating the main agent, `messages` is also carried (F-03, F-09); the source journal is not copied |
+| 2 | `run.started` | 执行 | 1 | 执行开始 | Run title (IB-11), the trigger message kind and request id `trigger`, and the `input.received` row number `trigger_input_seq` of the same-batch waking input (V-21, SK-03; old rows may omit it) |
+| 3 | `input.received` | 输入 | 1 | 步边界 | Source key carried over from the inbox row; message kind, source, title, message list (messages), wake flag (when source=inbox), normalised complete configuration (user messages only, always present) |
+| 4 | `input.rejected` | 输入 | 1 | 单独（与移除收件箱行同一事务） | Request id (request_id), first-insertion time (received_at), rejected input kind (kind: message / compact / config_update), validation conclusion `error: {code, message}` — code is fixed `INVALID_CONFIG` and message is a publishable safety explanation; source key carried over from the inbox row, and only one of this and `input.received` is committed under the same key; enters neither the model context nor agent state (IB-04, IB-05) |
+| 5 | `tools.resolved` | 执行 | 1 | 动态工具就绪 | One record per tool source |
+| 6 | `step.started` | 步 | 2 | 跟随下一个提交点 | Which step |
+| 7 | `model.call` | 模型 | 3 | 跟随下一个提交点（派发之前、阻塞开始、每步结束、压缩开始或执行结束） | How many attempts in total, the outcome (completed / failed); on completion the assistant message, usage and elapsed time, on failure the last attempt's failure category and reason; every retry made lists, in order, failure category, reason and how long it waited |
+| 8 | `hook.applied` | 钩子 | 3 | 派发之前 | The adopted synchronous-hook effect: handler id, event id, event stage and the adopted action (a rewrite carries the complete replacement arguments, an injection or continuation carries text, a state update carries the replacement or clearing of its own namespace) (HK-04, HK-08-S) |
+| 9 | `approval.started` | 审批 | 3 | 阻塞开始 | Call id, the complete action awaiting approval `action` (tool name, title, effective arguments and the necessary path/device facts), why approval is needed, who reviews (human / AI reviewer), deadline |
+| 10 | `approval.ended` | 审批 | 3 | 到达时单独提交 | Call id, approved / rejected / timed_out / cancelled / unavailable, reason, AI review result; source key = block id |
+| 11 | `tool.dispatched` | 工具 | 3 | 派发之前 | Call id, dispatch time. An approval dispatch carries the approved item id; a direct dispatch carries the effective-argument reference and the allow basis |
+| 12 | `wait.started` | 等待 | 3 | 阻塞开始 | Call id, what is waited for (external result / inbox), deadline; when a product tool suspends, carries the `block` it declares |
+| 13 | `wait.ended` | 等待 | 3 | 到达时单独提交 | Call id, resolved / timed_out / cancelled, result; source key = block id |
+| 14 | `tool.ended` | 工具 | 3 | 跟随下一个提交点 | Call id, result (completed / failed / denied / interrupted), tool result, rejection basis; an interruption or approval cancellation filled in by the stop wind-down additionally carries the stop initiator `stopped_by` (`user` / `parent`) — the timeline tool card distinguishes the two kinds of stop by it; when this agent's device state changed, carries the device state after the change |
+| 15 | `step.ended` | 步 | 2 | 每步结束 | completed / failed / interrupted; carries `reason` when failed and the reason is obtainable |
+| 16 | `context.compaction` | 上下文 | 2 | 压缩结束 | Outcome (completed / failed / interrupted / skipped), trigger (predictive / passive / manual); on completion the cut point, summary and device archive location (`archive.device_id/path`), on failure or skip the notice body; the model used for the summary and its usage |
+| 17 | `run.ended` | 执行 | 1 | 执行结束 | completed / failed / interrupted; always carries the termination reason `stop_reason: {kind, text}` (R-05) — kind is a seven-value enum (the four completed values, `failed`, `user_stopped` / `parent_stopped`) and text is human-readable words that the timeline run card displays directly; failure and stop carry the run-ended reminder `message` (R-12) |
+| 18 | `session.forked` | 代理 | 0 | 与复制的前缀同事务 | Source session, checkpoint, copy-through sequence number and fork request id (F-11) |
+| 19 | `session.rewound` | 代理 | 0 | 单独 | Rewind sequence number, checkpoint and original request id (RW-09) |
+| 20 | `session.archived` | 代理 | 0 | 单独 | Wind-down mode and cleanup time; the main agent additionally carries the archive request id |
+| 21 | `session.restored` | 代理 | 0 | 与放回的流水同事务 | The original sequence number of that agent's archive marker; the main agent additionally carries the restore request id |
 
-`tool.ended(interrupted)` 必须再细分为 `not_started`（从没交出去）或 `unknown`（已交出去，结果不明）。每个类型的字段级格式由类型注册表（[`contracts/journal-types.json`](./contracts/journal-types.json)）定义，本表只规定必含内容。`tool.ended` 记入待随行缓冲（C-05），正常随本步收尾与 `step.ended` 同一次提交；阻塞开始或终局先到时，随那个提交同事务落地。`model.call` 与同一步的 `step.started` 一起进入待随行缓冲，不单独提交（C-05）。`tool.ended` 在写入文件成功时可以另带文件变更 `file_change`（工具与权限 TL-16）；没有这个字段时界面只能拿参数猜，而 `Write` 的参数里没有原文。
+`tool.ended(interrupted)` MUST be further divided into `not_started` (never handed over) or `unknown` (handed over, result unknown). The field-level format of each type is defined by the type registry ([`contracts/journal-types.json`](./contracts/journal-types.json)); this table fixes only the required content. `tool.ended` enters the pending-follow buffer (C-05), normally committed together with this step's wind-down and `step.ended`; when block start or the terminal comes first, it lands in the same transaction with that commit. `model.call` enters the pending-follow buffer together with the same step's `step.started` and is not committed on its own (C-05). `tool.ended` may additionally carry the file change `file_change` when writing a file succeeded (tools and permissions TL-16); without this field the UI can only guess from the arguments, and `Write`'s arguments do not contain the original text.
 
-### 嵌套与先后
+### Nesting and order
 
-- **T-01** 套娃关系：代理包含执行，执行包含步，步内先模型、后工具。压缩只在两步之间。
-- **T-02** 每个代理流水的首条事实必须是 `session.created`。会话主代理的创建行序号为 1，子代理与主代理共用产品和会话编号，子代理的创建行按 J-03 分配会话序号并以自己的代理编号写入。分叉保留来源前缀中的创建行和原序号，在边界 `N + 1` 写入 `session.forked`（F-11）。
-- **T-03** 继承背景方式派遣的子代理，以及产品显式声明背景的新主代理（F-09）：背景必须作为 `session.created` 的 `messages` 字段与该行同一事务写入，先于派给它或产品之后发送的任务；没有背景声明的代理创建行不得带 `messages`。背景不另写输入、模型、工具或执行流水。
-- **T-04** 已废除。
-- **T-05** `session.rewound`、`session.archived` 只能在代理空闲（没有未结束的执行）时出现。
-- **T-06** 普通 `input.received` 出现在它所在步的 `step.started` 之前；步号为上一步（执行开始为 0，C-10）。CP-13 的专项压缩读入是例外：可在当前步的模型返回后或完成收尾前追加，沿用当前步号，不创建新步。
-- **T-07** `tools.resolved` 出现在执行开始那次读入的 `input.received` 之后、第一条 `step.started` 之前；中途换配置改了工具源时，出现在生效的那条 `input.received` 之后、下一条 `step.started` 之前。该行的下一笔提交若就是步边界，与该步边界合为一次事务，不另占一个事务（C-03）。
+- **T-01** Nesting: an agent contains runs, a run contains steps, and within a step the model comes first and tools after. Compaction happens only between two steps.
+- **T-02** The first fact in every agent's journal MUST be `session.created`. The session main agent's creation row has sequence number 1; subagents share the product and session id with the main agent, and a subagent's creation row is allocated a session sequence number per J-03 and written under its own agent id. A fork keeps the creation row and original sequence numbers in the source prefix, and writes `session.forked` at boundary `N + 1` (F-11).
+- **T-03** For a subagent dispatched with inherited background, and a new main agent whose background the product explicitly declares (F-09): the background MUST be written as the `messages` field of `session.created` in the same transaction as that row, before the task sent to it or by the product afterwards; an agent creation row with no background declaration MUST NOT carry `messages`. Background writes no separate input, model, tool or run journal.
+- **T-04** Abolished.
+- **T-05** `session.rewound` and `session.archived` can only appear while the agent is idle (no unfinished run).
+- **T-06** An ordinary `input.received` appears before the `step.started` of the step it belongs to; the step number is the previous step (0 at run start, C-10). The dedicated compaction intake of CP-13 is the exception: it may be appended after the current step's model returns or before the wind-down completes, reusing the current step number and creating no new step.
+- **T-07** `tools.resolved` appears after the `input.received` of the intake at run start and before the first `step.started`; when a mid-run configuration change alters the tool sources, it appears after the `input.received` that takes effect and before the next `step.started`. If the next commit after that row is the step boundary, it is merged with that step boundary into one transaction, not taking a transaction of its own (C-03).
 
 
-### 成对规则
+### Pairing rules
 
-- **T-10** `run`、`step` 的每个 started 恰好有一个结束。同一会话、代理、执行编号的 `run.ended` 至多一行，不因来源键、推进节点或结局不同而允许第二个终局；相同来源键与内容的整批重交只按 C-02 返回“已提交”。问模型与压缩不成对：一步里问一次模型只有一行 `model.call`，重试全部做完、有了最终结局（拿到完整回答，或不再重试的失败）时写入待随行缓冲，与同一步的 `step.started` 一起跟随下一个提交点落库（C-05），不单独提交；排过的重试记在这一行里。下一个提交点之前进程消失则流水里没有这一步的任何行，接手从上一个提交点重问，尝试次数从 1 重新计。一次压缩只有一行 `context.compaction`，有了结局时写（CP-05）；进行中的尝试、重试等待与压缩都不在流水里，与 C-05 同理——流水里没有“开始了但从未结束”的行。
-- **T-11** `approval.started` 恰好对应一个 `approval.ended`；`wait.started` 恰好对应一个 `wait.ended`；`tool.dispatched` 恰好对应一个 `tool.ended`。每个完成的模型回答中、已写入该行消息的工具调用提议，在步或执行收口时恰好得到一条 `tool.ended` 和配对工具消息（M-03），不以是否派发筛掉未执行的调用。未写入该消息的工具调用不构成提议：落库前被停止时，未派发的调用不进入 `model.call(interrupted)` 的消息（S-05、M-03）。
-- **T-12** `tool.ended` 可以没有 `tool.dispatched`：裁决或钩子拒绝、调用前校验失败、审批拒绝/超时/取消/不可用、派发前停止均返回唯一结果。没有派发行表示引擎尚未进入执行尝试；结果类别仍按对应拒绝、失败或 `interrupted · not_started` 声明。
-- **T-13** 执行中途允许“还没结束”；到 `run.ended` 时，这次执行里所有的对都必须闭合。结束行必须是该执行最后一条执行内流水，同批收尾行也必须排在它之前；此后不得再为该执行开始步、调用模型、派发工具、恢复阻塞或追加执行内流水。拒绝时整批不写，不改变视图、投递或租约；代理级标记与合法新执行不受影响。已结束的执行不能因启动恢复、接手或迟到回调重新变成进行中。
-- **T-14** 每个工具调用在流水里至多一行 `tool.ended`。模型新回答给出的调用编号若已被本代理的持久流水占用，由模型插口在记录回答前分配未占用的编号；回退死区、压缩折叠与分叉复制的历史仍算占用。恢复已记录的调用沿用原编号，不能因恢复另分配身份，外部动作也不能因此重复。
+- **T-10** Every `started` of a run or step has exactly one ending.<!-- contract:pair-starts -->`run.started`, `step.started`, `approval.started`, `tool.dispatched`, `wait.started`<!-- /contract --> There is at most one `run.ended` for the same session, agent and run id; a second terminal is not allowed because of a different source key, advancing node or outcome; a whole-batch re-commit with the same source key and content returns "already committed" per C-02 only. Asking the model and compaction do not pair: one model ask in a step has only one `model.call` row, written to the pending-follow buffer when the retries are all done and there is a final outcome (a complete answer, or a failure with no further retry), landing in the journal following the next commit point together with the same step's `step.started` (C-05), not committed on its own; the retries made are recorded in this row. If the process disappears before the next commit point, the journal has no rows whatsoever for this step, takeover asks again from the previous commit point, and the attempt count restarts from 1. One compaction has only one `context.compaction` row, written when there is an outcome (CP-05); attempts in progress, retry waits and compaction itself are not in the journal, the same as C-05 — the journal has no "started but never ended" rows.
+- **T-11** <!-- contract:pair-exact -->`approval.started` → `approval.ended`; `wait.started` → `wait.ended`; `tool.dispatched` → `tool.ended`<!-- /contract --> — each of these started types corresponds to exactly one ending of the named type. Every tool-call proposal written into the message of a completed model answer receives exactly one `tool.ended` and a paired tool message when the step or run closes (M-03), without filtering out unexecuted calls by whether they were dispatched. A tool call not written into that message is no proposal: when stopped before landing, an undispatched call does not enter the message of `model.call(interrupted)` (S-05, M-03).
+- **T-12** `tool.ended` may exist without `tool.dispatched`: adjudication or hook rejection, pre-call validation failure, approval rejected/timed out/cancelled/unavailable, and a stop before dispatch all return a single result. No dispatch row means the engine has not yet entered the execution attempt; the result category is still declared as the corresponding rejection, failure or `interrupted · not_started`.
+- **T-13** Mid-run, "not yet ended" is allowed; by `run.ended`, every pair in this run MUST be closed. The ending row MUST be the last in-run journal row of this run, and same-batch wind-down rows MUST also be placed before it; after that, no step may be started, no model called, no tool dispatched, no block resumed and no in-run journal row appended for this run. On rejection the whole batch is not written, changing no view, delivery or lease; agent-level markers and a legitimate new run are unaffected. An ended run cannot become in-progress again because of startup recovery, takeover or a late callback.
+- **T-14** Every tool call has at most one `tool.ended` row in the journal. If a call id given by a new model answer is already occupied in this agent's persistent journal, the model socket allocates an unoccupied id before recording the answer; history in a rewind dead zone, folded by compaction or copied by a fork still counts as occupied. Resuming a recorded call reuses the original id, no identity may be re-allocated because of resumption, and no external action may be repeated because of it.
 
-### 每个工具的行序
+### Row order for each tool
 
-- **T-20** 每个工具调用的行序必须是（方括号 = 需要时才有；审批在派发之前，工具等待在派发之后）：
+- **T-20** The row order of every tool call MUST be (square brackets = present only when needed; approval before dispatch, tool wait after dispatch):
 
   ```text
   [ approval.started → approval.ended(approved) ] → tool.dispatched → [ wait.started → wait.ended ] → tool.ended
   ```
 
-  未进入执行尝试的分支没有 `tool.dispatched`，仍按 T-12 写唯一工具结果；审批拒绝等分支先结束审批再结束调用。
+  A branch that does not enter the execution attempt has no `tool.dispatched` and still writes the single tool result per T-12; a branch such as approval rejection ends the approval first and then the call.
 
-- **T-21** 同一步的不同工具，各自的行可以交错。
-- **T-22** 裁决不单独成行：结论和依据记在紧跟着的那一行——放行记在 `tool.dispatched`，拒绝记在 `tool.ended(denied)`，需要审批记在 `approval.started`。
-- **T-23** 每个获准进入执行尝试的调用恰好一行 `tool.dispatched`，人工与 AI 审批均在其之前完成；`wait.started` 必须在派发之后。审批开始行的 `action` 完整冻结工具名称、标题、生效参数与必要路径/设备事实，同一事务在私有步骤恢复视图中，按审批开始行的位置冻结此前生效的配置、配置来源和摘要。AI 审批与批准后恢复读取同一份配置。批准恢复只使用这份快照，不重裁决或重问钩子，准备完成后首次派发；派发行与跨代理投递同事务提交，原调用编号和来源键保持稳定。
+- **T-21** Different tools in the same step may interleave their respective rows.
+- **T-22** Adjudication does not form a row of its own: its conclusion and basis are recorded in the row immediately following — allow in `tool.dispatched`, reject in `tool.ended(denied)`, require approval in `approval.started`.
+- **T-23** Every call admitted into an execution attempt has exactly one `tool.dispatched` row, with human and AI approval both completed before it; `wait.started` MUST come after dispatch. The approval start row's `action` completely freezes the tool name, title, effective arguments and the necessary path/device facts; in the same transaction, in the private step-recovery view, the configuration, configuration source and summary in effect before that point are frozen by the approval start row's position. AI approval and post-approval resumption read the same configuration. An approved resumption uses only this snapshot, without re-adjudicating or re-asking hooks, and dispatches for the first time once preparation is complete; the dispatch row and the cross-agent delivery are committed in the same transaction, and the original call id and source key stay stable.
 
-  直接派发用 `arguments_source` 声明生效参数来自本步模型提议（`model_call`）或已采纳的改写（`{hook_seq}`）。审批派发用 `block_id` 引用冻结动作。历史详情沿声明的来源读取同一产品、会话、代理、执行、步和调用的已提交参数。
+  A direct dispatch uses `arguments_source` to declare that the effective arguments come from this step's model proposal (`model_call`) or from an adopted rewrite (`{hook_seq}`). An approval dispatch uses `block_id` to reference the frozen action. Historical detail reads the committed arguments of the same product, session, agent, run, step and call along the declared source.
 
-  `Bash` 需要审批时在 `approval.started.action` 保存 `bash_execution`，直接获准时在 `tool.dispatched` 保存。它声明配置设备编号、设备认证得到的稳定身份、设备确认的真实绝对工作目录和最终沙箱路径。沙箱策略关闭时 `sandbox_paths` 明确为 `null`。接手核对原设备和真实目录仍可用，沿用获批时保存的位置和策略。缺少 `bash_execution` 的审批动作拒绝派发，不重新计算策略。
-- **T-24** 步边界生产方的注入行（`input.received`，source=生产方名）出现在该边界 `tools.resolved` 之后（有的话）、`step.started` 之前；与同一边界的收件箱读入行同属步边界提交点。`tools.resolved` 紧接这次步边界时与这些注入行同一事务，仍排在生产方注入行之前（T-07、C-03）。
-- **T-25** 已废除。
+  When `Bash` needs approval, it saves `bash_execution` in `approval.started.action`; when directly allowed, it saves it in `tool.dispatched`. It declares the configured device id, the stable identity obtained from device authentication, the real absolute working directory confirmed by the device, and the final sandbox paths. When the sandbox policy is off, `sandbox_paths` is explicitly `null`. Takeover verifies that the original device and real directory are still usable, reusing the location and policy saved at approval time. An approval action lacking `bash_execution` is rejected for dispatch, without recomputing the policy.
+- **T-24** A step-boundary producer's injection rows (`input.received`, source = producer name) appear after that boundary's `tools.resolved` (if any) and before `step.started`; together with the inbox intake rows of the same boundary they belong to the step-boundary commit point. When `tools.resolved` immediately follows this step boundary, it is in the same transaction as these injection rows, still placed before the producer injection rows (T-07, C-03).
+- **T-25** Abolished.
 
-## 关键取舍
+## Key trade-offs
 
-- **问一次模型只写一行**：选了重试做完、有了最终结局时写一行 `model.call`，结局是完成、失败或被停止打断（`interrupted`，S-05：正在问模型才从 live 收拢；完成态未落库取缓冲。正文只有模型原话，中断说明由上下文投影在模型上下文里追加，时间线不追加——流水不拼展示字符串。排过的重试列在 `retries` 里。否掉：开始行加结束行一对——开始行按 C-05 必须跟着结束行同一事务写入，流水里从来看不到“正在请求模型”，还要为它维持成对规则与收尾补行。也否掉：每次尝试写一行——排了重试的那行会把这一步的 `step.started` 带进库，停止时就要分“这一步入没入库”两种收尾；只写最终一行，并且该行与 `step.started` 一起待随行、到下一个提交点才落库：问模型期间，以及模型已回答但尚未落库时，这一步在库里什么都没有。进程在此之前消失，接手不补模型行，从上一个提交点重问，尝试次数从 1 重新计，重试上限不跨崩溃累计。正在问模型时，停止才从 live 文档收拢半截输出，补 `model.call(interrupted)`。模型已完整回答但尚未落库时，持有缓冲的同一进程只读正文与思考；停止事务提交成功后才清同一份行，失败则保留，持有者已经替换这些行则不清。提交期间这些行仍留在缓冲里，持有者只把副本送进事务：该提交成功后按同一份身份清，失败保留，失权丢弃；停止节点不是持有者或缓冲已不在时，与正在问模型同一条规则：从 live 文档收拢当前步已输出的正文与思考；全空就不写 `model.call`，不写空正文的 `model.call(interrupted)`。工具调用不写入。实时预览只负责落库前展示。落库时机否掉「模型一返回就单独提交」——那会每步多一个事务；待随行的代价是重问一次尚未派发的模型调用，不丢外部副作用。正式卡片随落库出现，此前由实时预览展示。进行中的尝试与重试等待是显示问题，由事件流的实时进展给出（SDK 规范 SV-13）。
-- **裁决不单独成行**：选了把裁决结论并入紧随其后的那一行（放行记在 `tool.dispatched`，拒绝记在 `tool.ended(denied)`，需要审批记在 `approval.started`）。否掉：裁决单独写一行——每个调用只会有一个裁决结论，单独成行会多一对必须闭合的行和更多行序规则。
+- **One model ask writes only one row**: chosen — one `model.call` row is written when the retries are done and there is a final outcome, the outcome being completion, failure, or interruption by a stop (`interrupted`, S-05: only while the model is being asked is it gathered from live; a completed state not yet landed is taken from the buffer. The body contains only the model's own words; the interruption note is appended by the context projection in the model context, and the timeline appends nothing — the journal assembles no display strings. The retries made are listed in `retries`. Rejected: a start row plus an end row pair — the start row would have to be written in the same transaction as the end row per C-05, "requesting the model" could never be seen in the journal, and the pairing rules and wind-down row filling would have to be maintained for it. Also rejected: one row per attempt — the row that scheduled retries would bring this step's `step.started` into the database, and a stop would then need two kinds of wind-down depending on "whether this step entered the database"; write only the final row, and have that row pend-follow together with `step.started`, landing only at the next commit point: while the model is being asked, and when the model has answered but not yet landed, this step has nothing in the database. If the process disappears before that, takeover fills in no model row, asks again from the previous commit point, the attempt count restarts from 1, and the retry cap does not accumulate across crashes. Only while the model is being asked does a stop gather the truncated output from the live document and fill in `model.call(interrupted)`. When the model has answered completely but not yet landed, the same process holding the buffer reads only the body and reasoning; the same rows are cleared only after the stop transaction commits successfully, on failure they are kept, and if the holder has already replaced these rows they are not cleared. While committing, these rows stay in the buffer and the holder sends only a copy into the transaction: after that commit succeeds they are cleared by the same identity, on failure they are kept, on loss of the right they are discarded; when the stop node is not the holder or the buffer is gone, the same rule as for asking the model applies: gather from the live document the body and reasoning the current step has already emitted; if everything is empty, no `model.call` is written — no `model.call(interrupted)` with an empty body. Tool calls are not written in. The live preview is only for display before landing. Rejected for landing timing: "commit on its own as soon as the model returns" — that adds one transaction per step; the cost of pending-follow is re-asking a model call not yet dispatched, losing no external side effect. Formal cards appear on landing; before that the live preview displays. An attempt in progress and retry waits are display matters, given by the event stream's live progress (SDK spec SV-13).
+- **Adjudication does not form a row of its own**: chosen — the adjudication conclusion is merged into the row immediately after it (allow in `tool.dispatched`, reject in `tool.ended(denied)`, require approval in `approval.started`). Rejected: writing adjudication as a separate row — each call has only one adjudication conclusion, and a separate row would add one more pair that must close and more row-order rules.
 
-- **审批决定许可，派发决定执行尝试**：选择审批前置，所有工具执行中的等待仍先派发。模型提议是调用存在的事实，拒绝等未派发调用也必须有唯一结果。否掉审批前预写派发行以统一配对——会把待审批误称已派发，并将已批准未执行的崩溃误记为结果未知；也否掉另加执行开始事件——不能消除外部副作用与数据库提交之间的未知窗口。
+- **Approval decides permission; dispatch decides the execution attempt**: approval is placed first, and every wait during tool execution still comes after dispatch. A model proposal is the fact that the call exists, so rejected and other undispatched calls must also have a single result. Rejected: pre-writing a dispatch row before approval to unify pairing — it would misname a pending approval as dispatched, and misrecord a crash after approval but before execution as result unknown; also rejected: adding a separate execution-start event — it cannot eliminate the unknown window between the external side effect and the database commit.
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| 执行 | 从 `run.started` 到 `run.ended` 的一次完整处理 | 回退、分叉的边界单位 |
-| 类型注册表 | 机器可读的 21 种流水类型定义 | 提交口校验、测试读取、一致性检查 |
+| run | One complete processing from `run.started` to `run.ended` | The boundary unit of rewind and fork |
+| type registry | The machine-readable definition of the 21 journal types | Commit-port validation, test reading, consistency checks |

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/mcp-http-approval-execution-instance.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mcp-http-approval-execution-instance.md
+/:
+  en: be89a5565b982a3d
+  zh: 14ca3a8c0cad72b9
+/given:
+  en: 3d4e9052c69f434e
+  zh: 508e34f5af9314af
+/when:
+  en: f6ca97d737b4f1b6
+  zh: b30a940b862b058b
+/then:
+  en: ea3ec181c3c1003f
+  zh: 1be3bb04cd7d68a8
+/glossary:
+  en: 5b4c2853e7b53ace
+  zh: 3b2405045c8c2358

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-// @scenario archive-close-active@beff04ed59e48c9c
+// @scenario archive-close-active@331eb0ca38137d13
 // @proves AR-15 AR-01 AR-03 AR-08 AR-13 SK-07 SK-09 RT-08
 
 test("real Runtime SDK closes busy parent and child atomically, preserving HTTP blockers and quiet queued tasks", async () => {

@@ -1,30 +1,32 @@
 ---
 id: timeline-history-pages
-title: 打开一段长对话先读历史接口：按执行分页，翻页与展开只读旧条目
+title: Opening a long conversation reads the history interface first: paging by run, paging and expansion read only old entries
 proves: [SV-01, SV-02, SV-03, V-21]
 edge: [服务接口：打开一段很长的对话, 服务接口：展开一次已结束的执行, 服务接口：已结束执行的正文后还有思考、工具或后续输入, 服务接口：事件流或历史接口缺 `session_id`]
 ---
 
-# 打开一段长对话先读历史接口：按执行分页，翻页与展开只读旧条目
+# Opening a long conversation reads the history interface first: paging by run, paging and expansion read only old entries
 
-## 前提
+English | [中文](timeline-history-pages.zh.md)
 
-会话的主代理空闲，历史包含多个已结束的执行。其中一次执行读入了唤醒消息，也读入了在回答之后收到的消息。
+## Given
 
-## 经过
+The session's main agent is idle, and the history contains several finished runs. One of the runs read in a waking message, and also read in a message received after the answer.
 
-1. 产品按执行数读取首屏，用返回的 `before` 向前翻页，再带较早执行的 `run_id` 读取完整过程。
-2. 对照普通历史页及预展开后的完整过程，查看唤醒消息、模型正文和随后的输入。
-3. 对照省略和显式传入主代理编号的首屏。分别向历史和订阅接口发送缺少 `session_id` 的请求。
+## When
 
-## 应该看到
+1. The product reads the first screen by run count, pages forward with the returned `before`, then reads the complete course with an earlier run's `run_id`.
+2. Contrast an ordinary history page with the complete course after pre-expansion, looking at the waking message, the model body and the input that follows.
+3. Contrast the first screen with the main agent id omitted and passed explicitly. Send requests lacking `session_id` to the history and the subscription interface respectively.
 
-- 首屏声明观察游标。各页按执行交付，到末页时 `before` 为 `null`。单次执行的详情与首屏预展开的完整过程一致（SV-01、SV-02）。
-- 普通历史页保留执行卡和对应的唤醒消息。实际尾条目为后续输入时，前一条正文与后续输入均留在完整过程里（V-21、SV-02）。
-- 两种主代理选择得到相同首屏。两个缺少会话编号的请求均返回 HTTP 400 和 `INVALID_ARGUMENT`（SV-02、SV-03）。
+## Then
 
-## 术语表
+- The first screen declares the observation cursor. Each page is delivered by run, and at the last page `before` is `null`. The details of a single run are identical to the complete course pre-expanded on the first screen (SV-01, SV-02).
+- An ordinary history page keeps the run card and the corresponding waking message. When the actual tail entry is a later input, both the previous body and the later input stay in the complete course (V-21, SV-02).
+- The two ways of choosing the main agent give the same first screen. Both requests lacking the session id return HTTP 400 and `INVALID_ARGUMENT` (SV-02, SV-03).
 
-- **历史接口**：`POST /sessions/timeline/read`，按执行读取已提交的时间线条目。
-- **执行卡**：时间线上类别为 `run` 的条目，一次执行的标题、唤醒消息、起止时间与结局（V-21）。
-- **实际尾条目**：本次执行全部过程条目中 `(seq, idx)` 最大的一条，不含执行卡本身。
+## Glossary
+
+- **History interface**: `POST /sessions/timeline/read`, reading committed timeline entries by run.
+- **Run card**: the entry on the timeline whose category is `run`: a run's title, waking message, start and end times and outcome (V-21).
+- **Actual tail entry**: the entry with the largest `(seq, idx)` among all the course entries of this run, not counting the run card itself.

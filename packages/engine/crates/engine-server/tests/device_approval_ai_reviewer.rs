@@ -1,5 +1,5 @@
 // @proves SV-06
-// @scenario ai-approval-rejects-human@3683851ee2497223
+// @scenario ai-approval-rejects-human@9a3935b045131e7c
 #![cfg(any(target_os = "macos", target_os = "linux"))]
 //! A pending approval whose reviewer is AI rejects the product's human answers
 //! at `/sessions/blocks/respond` over the real Engine process, HTTP Device and
@@ -346,9 +346,9 @@ fn verdict_events() -> String {
 }
 
 // @proves SV-06
-// @scenario ai-approval-rejects-human@3683851ee2497223
+// @scenario ai-approval-rejects-human@9a3935b045131e7c
 #[tokio::test]
-// @scenario approval-deny-timeout@39e2ef20c4462573
+// @scenario approval-deny-timeout@cdb92f17990f8cfe
 async fn product_approval_entry_rejects_human_answers_for_ai_reviewed_approvals() {
     let directory = tempfile::tempdir().unwrap();
     let fixture = directory.path().canonicalize().unwrap();

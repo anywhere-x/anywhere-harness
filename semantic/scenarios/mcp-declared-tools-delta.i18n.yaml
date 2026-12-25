@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/mcp-declared-tools-delta.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mcp-declared-tools-delta.md
+/:
+  en: bb0372f0f957dcbc
+  zh: 21741e23d7630f8e
+/given:
+  en: 6784137cedc75488
+  zh: 4dcca57a7eccbcec
+/when:
+  en: 0f546fcecfe6c285
+  zh: c5730d0fa1c335fd
+/then:
+  en: 1f082ec98baf1e1d
+  zh: f1cfa9f2444fe015
+/glossary:
+  en: 72a5edb72058aa7c
+  zh: c67d6a13ae435913

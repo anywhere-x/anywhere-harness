@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/kernel-edge-steps.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/kernel-edge-steps.md
+/kernel-step-boundaries---unread-messages-do-not-veto-an-end-explicit-veto-and-error-outcome-concurrent-tools-enter-the-model-in-declared-order:
+  en: f2540be9fe07f5fe
+  zh: 346cb4eb2cb76a65
+/kernel-step-boundaries---unread-messages-do-not-veto-an-end-explicit-veto-and-error-outcome-concurrent-tools-enter-the-model-in-declared-order/given:
+  en: fe2bef3b21179f87
+  zh: 7c1cdfe2d9b8d201
+/kernel-step-boundaries---unread-messages-do-not-veto-an-end-explicit-veto-and-error-outcome-concurrent-tools-enter-the-model-in-declared-order/when:
+  en: b0344671e798eb13
+  zh: f31511e28ce4862e
+/kernel-step-boundaries---unread-messages-do-not-veto-an-end-explicit-veto-and-error-outcome-concurrent-tools-enter-the-model-in-declared-order/then:
+  en: d14b536eef93346d
+  zh: 6bf4a252738db554
+/kernel-step-boundaries---unread-messages-do-not-veto-an-end-explicit-veto-and-error-outcome-concurrent-tools-enter-the-model-in-declared-order/glossary:
+  en: fa88aefaa201b768
+  zh: ec4bf27ce9b524ec

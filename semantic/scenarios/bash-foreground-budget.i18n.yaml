@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for semantic/scenarios/bash-foreground-budget.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/bash-foreground-budget.md
+/bashs-foreground-budget-a-fast-command-returns-at-once-a-slow-one-moves-to-the-background-and-is-registered:
+  en: ebd0f940276cd835
+  zh: be6b6b93daa07a64
+/bashs-foreground-budget-a-fast-command-returns-at-once-a-slow-one-moves-to-the-background-and-is-registered/given:
+  en: 96f51dae445f0b18
+  zh: b2cdc437b2936f3b
+/bashs-foreground-budget-a-fast-command-returns-at-once-a-slow-one-moves-to-the-background-and-is-registered/when:
+  en: 555db8b2929e3f4b
+  zh: 2e537cb461f57acb
+/bashs-foreground-budget-a-fast-command-returns-at-once-a-slow-one-moves-to-the-background-and-is-registered/then:
+  en: de63d17d77cad2f3
+  zh: 0badab2458483d2e
+/bashs-foreground-budget-a-fast-command-returns-at-once-a-slow-one-moves-to-the-background-and-is-registered/related-coverage-and-design-boundaries:
+  en: 0d2f6b52deec3625
+  zh: 5392cce60ce47e44
+/bashs-foreground-budget-a-fast-command-returns-at-once-a-slow-one-moves-to-the-background-and-is-registered/glossary:
+  en: 03120508f7322a91
+  zh: 361af15e1af84c48

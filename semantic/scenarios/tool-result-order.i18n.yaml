@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/tool-result-order.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/tool-result-order.md
+/tool-results-sent-to-the-model-are-arranged-in-declared-order-independent-of-completion-order:
+  en: bad7ace94766d172
+  zh: aaa6df00135b0aea
+/tool-results-sent-to-the-model-are-arranged-in-declared-order-independent-of-completion-order/given:
+  en: 788f6fbdb5f1d366
+  zh: 02a46d42afb7f925
+/tool-results-sent-to-the-model-are-arranged-in-declared-order-independent-of-completion-order/when:
+  en: e7822a84fe4545a6
+  zh: 5dc32cfad54db9a4
+/tool-results-sent-to-the-model-are-arranged-in-declared-order-independent-of-completion-order/then:
+  en: 9a8115011ac66bcd
+  zh: f073166bac234480
+/tool-results-sent-to-the-model-are-arranged-in-declared-order-independent-of-completion-order/glossary:
+  en: 91a8780c46949b5c
+  zh: 169f3e00dfbf28e1

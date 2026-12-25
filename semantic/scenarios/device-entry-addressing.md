@@ -1,58 +1,59 @@
 ---
 id: device-entry-addressing
-title: 设备操作入口的寻址与边界：设备定义随请求给、路径按设备根、不碰代理状态
+title: Addressing and boundaries of the device operation entry: the device definition comes with the request, paths follow the device root, agent state is untouched
 proves: [DO-01, DO-02, DO-03, DO-04, DO-05]
 edge: [服务接口：请求里没带空间定义（本地设备尤其容易漏）, 服务接口：请求里带 `type: local` 但部署是云端形态（`server.local_devices` 不是 `allow`）, 服务接口：读 `../../etc/passwd` 或数据根外的绝对路径, 服务接口：产品改了代理工作目录里的文件]
 ---
 
-# 设备操作入口的寻址与边界：设备定义随请求给、路径按设备根、不碰代理状态
+# Addressing and boundaries of the device operation entry: the device definition comes with the request, paths follow the device root, agent state is untouched
 
-## 前提
+English | [中文](device-entry-addressing.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。产品密钥 `pk-admin` 认定
-调用方 `admin`。会话 `s-90` 里主代理 `m` 正在设备 `local` 的工作目录
-`proj/` 上干活——那份设备状态在代理自己的流水里，产品侧看不到、也不需要看。
+## Given
 
-产品手里有两个设备定义，按需随请求给出，引擎不留副本：
+Reproduce with a real engine process plus a scripted model service. The product key `pk-admin` identifies
+the caller `admin`. In session `s-90` the main agent `m` is working in the working directory
+`proj/` on device `local` — that device state lives in the agent's own journal, invisible on the product side and with no need to be seen.
 
-- `device-a`：`{id: local, type: local, root: <临时目录>}`——本机设备，根是
-  临时目录，只在桌面嵌入形态（部署配置写了 `server.local_devices: allow`）
-  才允许出现。
-- `device-b`：`{id: dev-9, type: http, base_url: http://…, token: <传输信封>}`
-  ——另一台机器上的设备服务，令牌是 `$enc` 密文。
+The product holds two device definitions, given with the request as needed, and the engine keeps no copy:
 
-## 经过
+- `device-a`: `{id: local, type: local, root: <temporary directory>}` — a local device whose root is
+  a temporary directory, allowed to appear only in the desktop embedded shape (the deployment configuration writes `server.local_devices: allow`).
+- `device-b`: `{id: dev-9, type: http, base_url: http://…, token: <transport envelope>}`
+  — a device service on another machine, the token being `$enc` ciphertext.
 
-1. `POST /v1/devices/files/list`，请求体带 `device` 定义（`device-a`）与
-   `paths`：引擎按这份定义当场建连接、查一次目录，用完即弃。
-2. 引擎里没有“设备清单”这个对象，也就没有列设备的入口：原来那条
-   `GET /v1/devices` 已经删除。产品要知道有哪些设备，只能问它自己——设备
-   定义本来就只在它的请求里（DO-05、RS-01）。
-3. 同一个路由换一份 `device` 定义（`device-b`）再发一次：引擎连的就是请求
-   里这一台。引擎不缓存设备定义、不留任何跨请求的登记。
-4. 请求体里没带 `device` 定义：拒绝 `DEVICE_NOT_FOUND`（DO-01）。
-5. 请求里带 `type: local` 而部署是云端形态（`server.local_devices` 不是
-   `allow`）：拒绝 `DEVICE_UNSUPPORTED`，不静默降级成 http（DO-01、CF-13）。
-6. `POST /v1/devices/files/read` 读 `../../etc/passwd`：相对路径按**设备根**
-   解析（设备操作没有会话，不按任何代理的工作目录解析），解析出来的就是
-   `/etc/passwd`，照常读——这一侧不设路径边界；绝对路径 `/etc/passwd` 同理
-   （DO-04）。读不到时由操作系统返回失败。
-7. 产品经 `POST /v1/devices/files/write`（multipart：`meta` 带 `device`、
-   `path`、`request_id`，`content` 是字节）改了代理工作目录里的
-   `proj/app.py`：不写流水、不写收件箱、不写任何视图表；代理 `m` 的设备
-   状态不变，也没有任何提醒发给它。代理下次 `Read` 这个文件，看到的就是新
-   内容——与真人直接改文件同一口径（DO-03）。
-8. 没带产品密钥调 `/v1/devices/**`：401 `UNAUTHORIZED`；拿设备令牌调它同样
-   被拒——设备操作入口属产品面，只认产品密钥（DO-02、SK-09）。
+## When
 
-## 应该看到
+1. `POST /v1/devices/files/list`, the request body carrying the `device` definition (`device-a`) and
+   `paths`: the engine builds a connection on the spot by this definition, queries the directory once, and discards it after use.
+2. There is no "device list" object in the engine, hence no entry to list devices: the former
+   `GET /v1/devices` has been deleted. To know which devices exist, the product can only ask itself — the device
+   definitions were only ever in its own requests (DO-05, RS-01).
+3. Send the same route once more with the other `device` definition (`device-b`): the engine connects to exactly the one
+   in the request. The engine caches no device definition and keeps no cross-request registry.
+4. The request body carries no `device` definition: rejected as `DEVICE_NOT_FOUND` (DO-01).
+5. The request carries `type: local` while the deployment is the cloud shape (`server.local_devices` not
+   `allow`): rejected as `DEVICE_UNSUPPORTED`, without silently degrading to http (DO-01, CF-13).
+6. `POST /v1/devices/files/read` reads `../../etc/passwd`: the relative path is resolved against the **device root**
+   (a device operation has no session and is resolved against no agent's working directory), resolving to
+   `/etc/passwd`, read as usual — this side sets no path boundary; the absolute path `/etc/passwd` likewise
+   (DO-04). When it cannot be read, the operating system returns the failure.
+7. Through `POST /v1/devices/files/write` (multipart: `meta` carrying `device`,
+   `path`, `request_id`, `content` being the bytes) the product changes the
+   `proj/app.py` in the agent's working directory: no journal written, no inbox written, no view table written;
+   agent `m`'s device state is unchanged, and no reminder is sent to it. The next time the agent `Read`s this file it sees the new
+   content — the same stance as a real person editing the file directly (DO-03).
+8. Calling `/v1/devices/**` without the product key: 401 `UNAUTHORIZED`; calling it with the device token is likewise
+   rejected — the device operation entry belongs to the product surface and recognises only the product key (DO-02, SK-09).
 
-- 设备定义随每个请求给，引擎不持有设备清单：没有列表入口，也没有“这个
-  部署认识哪几台机器”这回事（DO-01、DO-05、RS-01）。
-- 引擎不校验调用方与设备的关系：任何持有有效产品凭证的调用方都能连它声明
-  的那台设备——一个部署就是一个信任域，谁的请求谁负责（DO-02）。防线是
-  部署侧 `server.local_devices`（缺省 `deny`）与产品凭证的发放范围。
-- 设备操作不属于任何代理：不经裁决、不写流水、不提醒（DO-03）。
-- 路径解析与设备原语同一条规则：相对路径按设备根算、绝对路径原样用，入口
-  不另立一套；这一侧不设访问边界——产品是替人在自己的机器上操作（DO-04、
-  DV-16）。
+## Then
+
+- The device definition comes with every request, and the engine holds no device list: there is no list entry, and no such thing as "which machines
+  this deployment knows" (DO-01, DO-05, RS-01).
+- The engine does not verify the caller's relation to the device: any caller holding a valid product credential can connect to the device
+  it declares — one deployment is one trust domain, and whoever's request it is bears the responsibility (DO-02). The line of defence is
+  the deployment-side `server.local_devices` (default `deny`) and the scope of product credential issuance.
+- Device operations belong to no agent: no adjudication, no journal written, no reminder (DO-03).
+- Path resolution follows the same rule as the device primitives: a relative path is computed from the device root and an absolute path is used as it is, and the entry
+  sets up no second rule of its own; this side sets no access boundary — the product operates on the person's own machine on the person's behalf (DO-04,
+  DV-16).

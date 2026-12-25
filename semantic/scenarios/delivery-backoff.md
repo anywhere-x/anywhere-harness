@@ -1,45 +1,62 @@
 ---
 id: delivery-backoff
-title: 投递退避与竞态：暂时失败翻倍推迟、按序生效、停止抢先只有一次收尾
+title: Delivery backoff and races - transient failures double the delay, taking effect in order, a preempted stop winds down only once
 proves: [O-05, O-06, O-07, O-09, O-10]
 edge: [运行设施：投递一直失败, 运行设施：子代理中途消息和执行结果同时待投, 运行设施：两个停止节点先后收回同一个子代理, 地基：同一批草稿重复提交]
 ---
 
-# 投递退避与竞态：暂时失败翻倍推迟、按序生效、停止抢先只有一次收尾
+# Delivery backoff and races - transient failures double the delay, taking effect in order, a preempted stop winds down only once
 
-## 前提
+English | [中文](delivery-backoff.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。
+## Given
 
-会话 `s-life`：主代理 `m`，子代理 `c-1`。一条停止投递与两条结果投递先后在
-投递表里。
+Reproduce with a real engine process plus a scripted model service.
 
-## 经过
+Session `s-life`: main agent `m`, subagent `c-1`. One stop delivery and two result
+deliveries are in the delivery table one after another.
 
-1. 停止子代理的收尾中途失败（放租约抛错）：整批回滚，没有半截收尾；尝试
-   次数加一，下次尝试时间从 1 秒起翻倍推后（O-07）；到期重投后收尾与放租约
-   一次完成（O-05）。
-2. 同一来源发往同一目标的两条结果投递：前一条暂时失败退避到未来时，后一条
-   到期也不得先生效；前一条恢复后两条按产生顺序生效（O-09）。
-3. 两个停止节点先后收回同一个子代理：一个先收完尾，另一个到达时子代理已
-   空闲——只删除投递，不写第二遍 `run.ended`（O-07 把"被抢先"归为暂时失败
-   的一种，O-04 对空闲子代理只删投递）。
-4. 投递生效前节点崩溃：认领 30 秒到期后被重新投递；生效 = 以投递编号为
-   来源键写目标行并删投递，来源键已存在按"已生效"处理——重投不产生第二份
-   （O-06、O-03）。
-5. 投递连续失败 10 次以上、或产生超过 5 分钟仍未生效：诊断里列出投递编号、
-   种类、尝试次数、最后失败原因与等待时长，不记投递内容（O-10）。
+## When
 
-## 应该看到
+1. The stop-subagent wind-down fails midway (releasing the lease throws): the
+   whole batch rolls back with no half-finished wind-down; the attempt count
+   goes up by one, and the next attempt time is pushed back doubling from 1
+   second (O-07); when it is redelivered at expiry, the wind-down and the lease
+   release complete at once (O-05).
+2. Two result deliveries from the same source to the same target: while the
+   earlier one has backed off into the future after a transient failure, the
+   later one, even when due, MUST NOT take effect first; after the earlier one
+   recovers, both take effect in production order (O-09).
+3. Two stop nodes reclaim the same subagent one after the other: one finishes
+   the wind-down first, and the other finds the subagent already idle when it
+   arrives — it only deletes the delivery and does not write `run.ended` a
+   second time (O-07 classifies "preempted" as one kind of transient failure,
+   and O-04 only deletes the delivery for an idle subagent).
+4. The node crashes before a delivery takes effect: after the claim expires at
+   30 seconds it is redelivered; taking effect = writing the target row with
+   the delivery id as the source key and deleting the delivery, and an
+   existing source key is handled as "already taken effect" — redelivery
+   produces no second copy (O-06, O-03).
+5. A delivery has failed 10 times in a row, or was produced more than 5 minutes
+   ago and has still not taken effect: the diagnostics list the delivery id,
+   the kind, the attempt count, the last failure reason and the waiting
+   duration, and record no delivery content (O-10).
 
-- 认领只是避免重复劳动：认领凭证 + "当前时间 + 30 秒"到期（O-06）；
-  正确性来自来源键的幂等生效（O-03）。
-- 暂时失败不放弃：不设最大次数，退避 1 秒起翻倍、封顶 5 分钟（O-07）。
-- 同源同目标严格按产生顺序生效（O-09）。
-- 故障暴露的是事实（编号、次数、原因、时长），不是投递内容（O-10）。
+## Then
 
-## 术语表
+- Claiming only avoids duplicated work: claim credential + expiry at
+  "current time + 30 seconds" (O-06); correctness comes from the idempotent
+  taking-effect of the source key (O-03).
+- A transient failure is not given up on: no maximum count is set, backoff
+  doubles from 1 second and is capped at 5 minutes (O-07).
+- Same source and same target take effect strictly in production order
+  (O-09).
+- What is exposed as a fault is the facts (id, count, reason, duration), not
+  the delivery content (O-10).
 
-- **暂时失败**：数据库繁忙、节点崩溃、停止收尾被抢先这类可以重试的失败；
-  退避后重投（O-07）。
-- **认领**：投递前写入的凭证与 30 秒到期时间，避免两个节点投同一条（O-06）。
+## Glossary
+
+- **Transient failure**: a retryable failure such as a busy database, a node
+  crash, or a stop wind-down preempted; redelivered after backoff (O-07).
+- **Claim**: the credential and 30-second expiry written before a delivery, to
+  avoid two nodes delivering the same one (O-06).

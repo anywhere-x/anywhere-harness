@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/timeline-history-pages.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/timeline-history-pages.md
+/opening-a-long-conversation-reads-the-history-interface-first-paging-by-run-paging-and-expansion-read-only-old-entries:
+  en: 5fc2db2663e84278
+  zh: f26bb17d61d73520
+/opening-a-long-conversation-reads-the-history-interface-first-paging-by-run-paging-and-expansion-read-only-old-entries/given:
+  en: a34ddeb106b31d60
+  zh: d5647aa7f1d7e747
+/opening-a-long-conversation-reads-the-history-interface-first-paging-by-run-paging-and-expansion-read-only-old-entries/when:
+  en: 1dd20361851575c9
+  zh: aaefd46d58872e25
+/opening-a-long-conversation-reads-the-history-interface-first-paging-by-run-paging-and-expansion-read-only-old-entries/then:
+  en: 71122f9fa5db443a
+  zh: b3385cb8f2fd7875
+/opening-a-long-conversation-reads-the-history-interface-first-paging-by-run-paging-and-expansion-read-only-old-entries/glossary:
+  en: 138b4d473ac251bd
+  zh: 908f9b455d3d1a13

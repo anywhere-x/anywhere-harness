@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/runtime-spawn-error.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/runtime-spawn-error.md
+/:
+  en: 120be6f19ed17ab7
+  zh: 360a6ed45147dd7a
+/given:
+  en: 1d09ce8adc1d365f
+  zh: 850ac7d7a8e3616b
+/when:
+  en: 4a98e17cb093c08a
+  zh: 509aa3c2ea9c7418
+/then:
+  en: ca271411f1da0a95
+  zh: 8d638b0e7fd8289c
+/glossary:
+  en: 82095b7c5c437df0
+  zh: e4ca10bf250a34cb

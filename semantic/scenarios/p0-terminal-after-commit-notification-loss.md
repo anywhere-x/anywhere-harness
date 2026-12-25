@@ -1,32 +1,35 @@
 ---
 id: p0-terminal-after-commit-notification-loss
-title: 结案已提交但通知丢失，仍能读到唯一的正式终态
+title: The closing is committed but the notification is lost, and the only formal final state can still be read
 proves: [C-01, C-02, C-03, T-10, S-07, L-05, MB-02]
 ---
 
-# 结案已提交但通知丢失，仍能读到唯一的正式终态
 
-## 前提
+# The closing is committed but the notification is lost, and the only formal final state can still be read
 
-沿用[首条消息链路](p0-first-message-observation.md)的隔离环境和纯文本输入。产品已应用一个结案前的 `update`，记录了它的观察游标、活跃 `run_id` 和 Run 条目 `item_id`。
+English | [中文](p0-terminal-after-commit-notification-loss.zh.md)
 
-## 经过
+## Given
 
-1. 让 Mock 完成答复，确认结案事务已成功提交。在该次提交的观察通知发布前强制退出原节点。测试期间不再写入会话，保证丢的是最后一条通知。
-2. SQLite 在同一数据库文件上启动新进程，云端从仍存活的另一节点观察。产品用最后确认的游标重连，并另发一次状态和首屏读取。触发正常恢复检查，核对后续模型调用和持久结果。
-3. 单独复跑一次。保持 SSE 连接存活，确保客户端已确认结案前紧邻的 `update`，只丢弃结案通知，且保留从该版本补齐所需的已提交视图。之后不产生任何会话更新，等待服务端定时核对会话版本。
-4. 在独立的 Store 用例中，让结案事务提交成功但让 Runtime 收不到提交回执。用相同的稳定身份与内容重交原批次。
+Reuse the isolated environment and plain-text input of the [first-message path](p0-first-message-observation.md). The product has applied one `update` before the closing, recording its observation cursor, active `run_id` and Run entry `item_id`.
 
-## 应该看到
+## When
 
-- 一次独立读取在缺少通知时也能看到正式回复、相同 Run 条目的 `completed` 结局和 `idle` 快照。回复、步结案、Run 终态与释放租约已经一起提交。
-- 第 2 步重连能连续补齐时交付已保存的结案 `update`，无法补齐时发送 `reset` 并结束连接。以新首屏重建后得到相同的 `item_id`、`rev` 和结局。第 3 步的存活连接即使没有后续通知，也须在有界版本核对期限内从已提交视图交付结案 `update`。多次读取和迟到的帧均不会重复显示正式结果。
-- 后继执行者不重新调用模型、不重开已结案的 Run，也不再写一次回复或终态。多次读取仍对应同一回复、同一 Run、同一次正式结案。
-- 第 4 步重交返回已提交的原结案。流水、视图和观察版本保持不变，原 Run 的租约仍已释放。
+1. Let the Mock complete the answer and confirm that the closing transaction has committed successfully. Force the original node to exit before that commit's observation notification is published. Write nothing more to the session during the test, guaranteeing that it is the last notification that is lost.
+2. SQLite starts a new process on the same database file, and the cloud side observes from another node that is still alive. The product reconnects with the last confirmed cursor, and separately issues one status read and one opening-screen read. Trigger the ordinary recovery check, and check the later model calls and the persistent result.
+3. Rerun once on its own. Keep the SSE connection alive, make sure the client has confirmed the `update` immediately before the closing, drop only the closing notification, and keep the committed views needed to catch up from that revision. Produce no session update afterwards, and wait for the server's periodic check of the session revision.
+4. In an independent Store case, let the closing transaction commit successfully but let the Runtime not receive the commit receipt. Resubmit the original batch with the same stable identity and content.
 
-## 术语表
+## Then
 
-| 术语 | 含义 |
+- One independent read can see the formal reply, the `completed` outcome of the same Run entry and the `idle` snapshot even without the notification. The reply, step closing, Run final state and lease release have been committed together.
+- In step 2, when the reconnection can catch up continuously it delivers the saved closing `update`, and when it cannot it sends `reset` and ends the connection. After rebuilding from a new opening screen the same `item_id`, `rev` and outcome are obtained. The surviving connection in step 3, even with no later notification, MUST deliver the closing `update` from the committed views within the bounded revision-check deadline. Repeated reads and late frames do not display the formal result twice.
+- A successor executor does not call the model again, does not reopen the closed Run, and does not write the reply or final state once more. Repeated reads still correspond to the same reply, the same Run and the same single formal closing.
+- The resubmission in step 4 returns the committed original closing. The journal, views and observation revision stay unchanged, and the original Run's lease is still released.
+
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| 结案提交 | 正式回复和结束事实连同会话状态及租约变更持久生效 |
-| 观察通知 | 提示观察连接有新提交的消息，丢失时仍可依据数据库查到结案 |
+| closing commit | The formal reply and the ending facts, together with the session state and lease changes, take persistent effect |
+| observation notification | The message hinting the observation connection that there is a new commit; when it is lost the closing can still be found from the database |

@@ -1,30 +1,32 @@
 ---
 id: run-terminal-boundary
-title: 执行终局唯一且结束提交原子封闭旧执行权
+title: A run's final state is unique, and the closing commit atomically seals off the old execution right
 proves: [T-10, T-13, C-01, C-02, L-05]
 edge: [地基：同一执行已结束后收到新提交或同批结束行后仍有执行内行, 地基：结束提交与旧推进者或新节点竞争]
 ---
 
-## 前提
+English | [中文](run-terminal-boundary.zh.md)
 
-代理有一次尚未结束的执行。推进者持有有效执行权，结束前的步与工具已经完成收尾。另有可能迟到的旧提交，以及会竞争取得执行权的新节点。
+## Given
 
-## 经过
+The agent has one run that has not ended. The advancer holds a valid execution right, and the steps and tools before the end have already been wound down. There are also possibly late old commits, and new nodes that will compete to obtain the execution right.
 
-1. 分别以完成、失败和被停止结束执行；在结束事务落定之前观察其他写入方能看到的事实，再在事务落定后竞争执行权。
-2. 用同一来源键与相同内容重交已成功的结束批次；另用不同来源键为同一执行再写结束行。
-3. 向已结束执行分别提交新的步、模型结果、工具派发和工具结果；另提交一批在结束行后仍包含执行内行的草稿。
-4. 在结束提交中制造事务失败，再读取流水、视图、投递及执行权；重试完整结束批次。
-5. 新节点取得新凭证后，让旧推进者迟到的收尾清理到达，并以合法新执行继续处理新消息。
+## When
 
-## 应该看到
+1. End the run with completed, failed and stopped respectively; observe the facts other writers can see before the closing transaction settles, then compete for the execution right after the transaction settles.
+2. Resubmit an already-successful closing batch with the same source key and the same content; also write another end row for the same run with a different source key.
+3. Submit a new step, model result, tool dispatch and tool result to the ended run respectively; also submit a batch of drafts that still contains in-run rows after the end row.
+4. Manufacture a transaction failure in the closing commit, then read the journal, views, deliveries and execution right; retry the complete closing batch.
+5. After a new node obtains a new credential, let the old advancer's late wind-down cleanup arrive, and continue handling a new message with a legitimate new run.
 
-- 同一执行只有一条结束行，它是该执行最后一条执行内流水；第二个不同来源的终局和结束后的执行内提交均被整批拒绝，没有部分写入或外部工具派发。
-- 完全相同的已提交批次返回“已提交”，不多写终局、不改变终局内容，也不把已结束执行重新激活。
-- 结束行、空闲视图、同批投递与旧执行权删除一起提交；其他写入方看不到终局已提交而旧执行权仍可使用的中间状态。
-- 事务失败时，流水、视图、投递和租约一起回滚；重试后仍只有一个终局。
-- 旧收尾不能删除新节点凭证，合法新执行可使用新执行编号推进；新执行不会续用已结束编号。
+## Then
 
-## 术语表
+- The same run has only one end row, and it is that run's last in-run journal row; a second final state from a different source and in-run commits after the end are both rejected as a whole batch, with no partial write or external tool dispatch.
+- An exactly identical committed batch returns "already committed", writing no extra final state, leaving the final state's content unchanged, and not reactivating the ended run.
+- The end row, the idle view, the same-batch deliveries and the deletion of the old execution right commit together; other writers see no intermediate state where the final state is committed while the old execution right is still usable.
+- On a transaction failure, journal, views, deliveries and lease roll back together; after the retry there is still only one final state.
+- The old wind-down cannot delete the new node's credential, and a legitimate new run can advance under a new run id; the new run does not reuse the ended number.
 
-- 终局：一次执行已经持久提交的唯一结束事实。
+## Glossary
+
+- Final state: the unique ending fact of a run that has been persistently committed.

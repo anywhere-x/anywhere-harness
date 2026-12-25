@@ -31,7 +31,7 @@ The permission preset reference lets a product reuse a common config; the permis
 lets a product recognise a mode it assembled itself. Both fields are part of the config contract
 and must not be dropped from the request, the stored state or the echo just because they do not
 take part in the decision directly. The authority is
-[PM-25, PM-26, PM-28](../../../semantic/specs/03-tools/permissions.md).
+[PM-25, PM-26, PM-28](https://github.com/anywhere-x/anywhere-harness/blob/main/semantic/specs/03-tools/permissions.md).
 
 | Location | Field | Semantics |
 |---|---|---|
@@ -299,7 +299,7 @@ Each connection starts with `live_snapshot`. The `live` event replaces one previ
 | `model_retry_wait` | `label`, `attempt`, `remaining_s` | A model request is waiting to retry |
 | `compaction` | `label` | Context compaction is running |
 
-The engine supplies each preview's `item_id`, target agent, Run, step and start time. Use the supplied identity as an opaque key. [Session observation](../../../semantic/specs/05-sdk/contracts/next-design-schemas/sessions/observation.schema.json)
+The engine supplies each preview's `item_id`, target agent, Run, step and start time. Use the supplied identity as an opaque key. [Session observation](https://github.com/anywhere-x/anywhere-harness/blob/main/semantic/specs/05-sdk/contracts/next-design-schemas/sessions/observation.schema.json)
 
 ## Product model identity (CF-23)
 

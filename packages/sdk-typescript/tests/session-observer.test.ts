@@ -162,9 +162,9 @@ test("preserves RUN_NOT_FOUND for a missing Run", async () => {
   assert.equal(requests.length, 1);
 });
 
-// @scenario sdk-stream-history-gap@c43677f255dc358f
-// @scenario sdk-client@e18b1fd8aadd7c70
-// @scenario stream-control-recovery-boundaries@8a89287f804cffc1
+// @scenario sdk-stream-history-gap@2f421ecb95febc6a
+// @scenario sdk-client@b267230c703a849d
+// @scenario stream-control-recovery-boundaries@3f2a875d5ffa7aff
 test("fills the opening gap, resumes from the last committed update, and rebuilds on reset", async () => {
   const history = { item_id: "history", rev: 1, kind: "input" };
   const first = { item_id: "run", rev: 2, kind: "run", outcome: "completed" };
@@ -211,7 +211,7 @@ test("fills the opening gap, resumes from the last committed update, and rebuild
   assert.ok(requests.every(request => !request.headers.has("Last-Event-ID")));
 });
 
-// @scenario p1-agent-observation@c1fb44534ff36b35
+// @scenario p1-agent-observation@8418366e218f1bbe
 test("resumes a child from its committed cursor and skips a preview superseded by backfill", async () => {
   const agent_id = "child";
   const child = { ...snapshot, agent_id, agents: [{ ...snapshot.agents[0], agent_id }] };
@@ -295,7 +295,7 @@ const livePreview = fullPreview({
 const liveAppend = (key: string, offset: number, rev: number) =>
   event("live", { agent_id: "m", rev, op: { append: { key, field: "text", offset, text: "尾" } } });
 
-// @scenario live-incremental-frames@0b5e63499ef4339a
+// @scenario live-incremental-frames@c624f00c6a003ba9
 test("discards a repeated live revision and applies the next committed update", async () => {
   const preview = livePut(livePreview, 5);
   const { client, requests } = fixture(Response.json(opening("start")),

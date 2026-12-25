@@ -1,23 +1,25 @@
 ---
 id: local-search-result-budget
-title: 本机搜索有大量命中时其他会话仍可使用设备
+title: While a local search has a large number of hits, other sessions can still use the device
 proves: [DV-22, EW-04, EW-05]
 ---
 
-## 前提
+English | [中文](local-search-result-budget.zh.md)
 
-两个会话使用同一个引擎和本机 Runtime，工作空间里有大量普通文件和搜索命中结果。
+## Given
 
-## 经过
+Two sessions use the same engine and the same local Runtime, and the workspace holds a large number of ordinary files and search hits.
 
-1. 第一个会话执行本机内容搜索，命中结果的编码大小超过 128 KiB，并在设备声明的结果范围内。
-2. 搜索结案后，第二个会话读取一个已知存在的小文件。
+## When
 
-## 应该看到
+1. The first session runs a local content search whose hits have an encoded size over 128 KiB, and which is within the result bounds declared by the device.
+2. After the search is settled, the second session reads a small file known to exist.
 
-- 搜索结果满足设备和引擎共同声明的界限。只交付部分内容时，结果明确声明部分性。
-- 另一个会话在同一本机 Runtime 上成功读到文件。
+## Then
 
-## 术语表
+- The search result satisfies the bound declared jointly by the device and the engine. When only part of the content is delivered, the result explicitly declares the partiality.
+- The other session successfully reads the file on the same local Runtime.
 
-- **本机 Runtime**：引擎启动并独占使用的设备子进程及其私有通道。
+## Glossary
+
+- **Local Runtime**: the device subprocess the engine starts and uses exclusively, and its private channel.

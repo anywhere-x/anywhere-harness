@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/product-timeline-mix.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/product-timeline-mix.md
+/snapshot-consistency-of-the-live-document-in-a-mixed-scenario-opening-a-new-connection-at-any-cut-point-equals-continuous-application-from-the-start:
+  en: 3f0c94733bf41185
+  zh: f05383118ea6a2d6
+/snapshot-consistency-of-the-live-document-in-a-mixed-scenario-opening-a-new-connection-at-any-cut-point-equals-continuous-application-from-the-start/given:
+  en: eec826fdfa4b8e12
+  zh: 8181a19a1e7d5563
+/snapshot-consistency-of-the-live-document-in-a-mixed-scenario-opening-a-new-connection-at-any-cut-point-equals-continuous-application-from-the-start/when:
+  en: 155e7da5507c904e
+  zh: 170666558bb33ba2
+/snapshot-consistency-of-the-live-document-in-a-mixed-scenario-opening-a-new-connection-at-any-cut-point-equals-continuous-application-from-the-start/then:
+  en: 606fbf22779a66cd
+  zh: 1d2da86814eeb56b

@@ -1,31 +1,33 @@
 ---
 id: live-commit-lease-receipt
-title: 实时发布复用同一执行权的成功提交核验
+title: Live publication reuses the verified successful commit of the same execution right
 proves: [L-03, L-04, R-09, SV-13, MB-06]
 ---
 
-## 前提
+English | [中文](live-commit-lease-receipt.zh.md)
 
-隔离数据库里有一个正在执行的代理，实时发布器绑定了它的产品、会话、代理、执行和租约凭证。真实 Store 已完成首次输入读入。观察者已经看见第一步的实时标记，发布器已按原路径核验执行权。
+## Given
 
-## 经过
+In an isolated database an agent is executing, and the live publisher is bound to its product, session, agent, run and lease credential. The real Store has completed the first input intake. An observer has seen the live marker of the first step, and the publisher has verified the execution right by the original path.
 
-1. 第一步的模型结果和步结束在 Store 成功提交。提交方保留调用发起前的单调时刻，交回真实剩余租期，并将同一身份的成功回执转交发布器。
-2. 延迟交付该回执后，在原发布核验的复查点之后、这次提交调用起点的一秒内发布下一步标记。
-3. 撤销旧凭证，在这份样本超过原起点一秒后再交给发布器后续进展。
-4. 分别交付到达时已过期的样本、非法或不足安全余量的剩余租期、其他产品或会话或代理或执行或凭证、落后版本的回执。
-5. 在发布器已经静音或收到持久终态之后，迟到交付之前的成功提交回执。
+## When
 
-## 应该看到
+1. The first step's model result and step end are committed successfully in the Store. The committer keeps the monotonic moment from before the call was initiated, hands back the real remaining lease duration, and passes the success receipt of the same identity to the publisher.
+2. After delivering that receipt late, publish the next step's marker within one second of this commit call's starting point, after the re-check point of the original publication verification.
+3. Revoke the old credential, and hand the publisher later progress once this sample is more than one second past its original starting point.
+4. Deliver separately a sample that has already expired on arrival, an illegal or insufficient safety-margin remaining lease duration, a receipt of another product or session or agent or run or credential, or a receipt of an older version.
+5. Deliver an earlier successful commit receipt late, after the publisher has already gone silent or received a persistent terminal state.
 
-- 第二步标记正常发布，不再额外调用一次租约查询；数据仍来自真实 Store 的提交回执，不是根据消息正文或到达时机推断执行权。
-- 新鲜期从原调用起点计算，转发和收到结果不刷新起点。超过一秒的进展必须按原路径查询数据库；旧凭证失效时不发布该进展。
-- 非法余量、错身份、错凭证和旧版本均不能延长核验窗口。发布预算及 Runtime 的停手安全余量保持原规则。
-- 已静音或已经终态的发布器不能被回执复活，旧进展不会重新出现在快照中。
-- 用事件和显式推进的测试时钟等待状态，不靠固定睡眠等待条件成立；调用次数由真实 Store 外的计数器记录。
+## Then
 
-## 术语表
+- The second step's marker is published normally, with no extra lease query; the data still comes from the real Store's commit receipt, not from an execution right inferred from the message body or the arrival timing.
+- The freshness period is counted from the original call's starting point, and neither forwarding nor receiving the result restarts it. Progress more than one second old MUST query the database by the original path; when the old credential has been invalidated, that progress is not published.
+- An illegal margin, a wrong identity, a wrong credential and an old version can none of them extend the verification window. The publication budget and the Runtime's stop safety margin keep their original rules.
+- A publisher that has gone silent or already reached a terminal state cannot be resurrected by the receipt, and old progress does not reappear in the snapshot.
+- Tests wait for states with events and an explicitly advanced test clock, not with a fixed sleep; the call counts are recorded by a counter outside the real Store.
 
-- 执行权样本：数据库已核验某个准确凭证仍有效的事实及其原始计时起点；不是新的租约。
-- 新鲜期：样本最多能够替代重复查询的时间，不能因转发而重新开始。
-- 静音：发布器已停止交付进展，成功的旧回执也不能解除它。
+## Glossary
+
+- Execution-right sample: the fact that the database has verified that one exact credential is still valid, together with its original timing starting point; it is not a new lease.
+- Freshness period: the time for which the sample can stand in for a repeated query at most; it cannot restart because of forwarding.
+- Silence: the publisher has stopped delivering progress, and a successful old receipt cannot lift it either.

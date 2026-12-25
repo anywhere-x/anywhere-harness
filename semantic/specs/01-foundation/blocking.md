@@ -1,21 +1,25 @@
-# 审批与等待
+# Approval and wait
 
-本章属于[地基规范](./README.md)。约束写法与编号规则见规范总览。
+English | [中文](blocking.zh.md)
 
-## 审批与等待
+This chapter belongs to the [foundation spec](./README.md). For how constraints are written and numbered, see the spec overview.
 
-- **A-01** 每个工具派发之前，Runtime 当场裁决：允许、拒绝或需要审批；依据是权限的判定与处置（工具与权限规范 PM-20..PM-24）与同步时机的钩子（工具与权限规范 HK-01 的五个时机，其中在工具插口里的是调用前的 `pre_tool` 与要问人之前的 `approval`）。同步钩子是推进过程中的同步调用，不是跨代理投递，也不是对外异步通知；结论提交前进流水之前崩溃，接手的节点会重新调用，因此它必须能承受重复调用。
-- **A-02** 审批拒绝、超时或 AI 审查不可用：`approval.ended(rejected | timed_out | unavailable)` → `tool.ended(denied)`，工具不执行、不产生派发行，审批开始记录的完整 `action` 保持原样，模型看到拒绝原因（PM-11）。审批由人还是由 AI 审查员答复，走的是同一套挂起与恢复（RV-05）。
-- **A-03** 等待超时：`wait.ended(timed_out)` → `tool.ended(failed)`。
-- **A-04** 两个阻塞都开始后，内核以 SUSPENDED 返回，这一步不结束；暂停期间推进的节点可以更换。
-- **A-05** 未决阻塞视图 = 已开始、还没结束的审批和等待，连同各自的截止时间。当前状态由同事务折叠维护在 `view_agent.blocks`，巡检、唤醒、`BlockingModule.get/open_blocks/resolve` 及收尾判断只读当前视图，不重新配对已完成流水。并发答复落败时按阻塞身份索引判断是否曾存在，不能扫描代理全部历史；公开历史读取仍保留原有开始与结束配对语义。等待可以不设截止时间（无上限等待，如产品自己提供的提问工具），这样的等待在视图里截止时间为空，只由 `resolve` 或停止结束；哪一个工具必须带截止时间、上限多少，由工具自己的接口规定（如工具与权限规范 BL-12）。
-- **A-06** 收件箱等待（`WaitMailbox`）是工具发起的等待：工具派发后、执行中开等待，写 `wait.started`（等什么 = 收件箱），代理挂起、释放执行权（A-04、W-04），这次执行没有结束，代理仍处在执行中。它在本代理的收件箱有内容时完成，不管消息是等待开始前就有、还是之后才写入：由工具一方观察收件箱，看到有内容就以 `resolve`（D-04）结束，结果只说明“收件箱有内容”，不带正文；之后按 W-02 恢复这一步，正文在下一个步边界照常读入（IB-04）。收件箱的写入不为它做任何特殊处理。观察方崩溃或提示丢失时，由巡检兜底（W-06）。截止时间到按 A-03 结束，停止按 S-05 取消。
-- **A-07** 等收件箱的等待开始之前，由 Runtime 判断这个代理**还有没有可能落到自己收件箱的东西**，判据是四种可等来源的并集：①在途投递之一——投给本代理的内容消息（子代理交回结果、续发、子代理中途消息），它们生效后一定在本代理收件箱落一行；②在途投递之二——本代理投出去、还没生效的“创建子代理”投递，子代理还没登记，但它一定会出生，而它每次执行结束都会把结果投回来（子代理规范 SA-04）；③本会话里执行中的子代理，或已创建且收件箱有可唤醒任务、尚未开始推进的子代理（只有主代理有）；④本代理在后台进程表里的行（运行设施规范 BP-01）。有一样就照常开始等待；一样都没有就不开始：不写 `wait.started`、不挂起，这次工具调用以“没有可等的消息来源”的结果立即结束。**明确排除两类**：目标虽是本代理、但生效后不会给收件箱添内容的投递（典型是“停止子代理”——它是来打断的，不是来送消息的；算进来会让一个正挂起等消息的子代理把“我要被停止”读成“有消息要来”，白等到超时），以及用户消息（用户不保证会发，等待不能拿它当依据）。这个判断在阻塞模块，等待工具自己不做检查、也不决定跳过（工具与权限规范 BL-22）。
+## Approval and wait
 
-  判据为什么不能只看子代理状态：“子代理此刻活没活着”和“消息还会不会来”不是同一件事，两个方向都会判错。派遣工具先返回子代理编号、子代理登记要等投递生效（子代理规范 SA-02），这段窗口里子代理在流水里还不存在，只看状态就会说“没什么可等”；反过来子代理刚跑完时状态先变空闲、交回结果的投递后生效（SA-04），只看状态同样会说“没什么可等”，而那条结果下一秒就到。能等到消息取决于有没有投递在途，不取决于子代理此刻的状态。
-- **A-08** 工具等待是工具自己在派发之后、执行中开的一种等待（产品工具的提问、等外部结果都属于它）：挂起不由工具声明，由调用结果表达——引擎内部工具返回 `ToolOutcome(message=None, suspended=True)`，外挂工具（MCP）按 `anywhere-v2` 协议交回 `outcome=suspended` 加 block 结构（工具与权限规范 TL-10），引擎看结果判定挂起。挂起时工具写 `wait.started`（等什么 = 外部结果），代理挂起、释放执行权（A-04、W-04），这次执行没有结束。解除只有一条路：产品带这个阻塞的编号调答复入口，入口以 `resolve` 写结束行（D-04、服务接口规范 SK-08）。之后按 W-02 恢复这一步，这一步的 `tool.ended` 正文就是产品答复时给的那一段——它是这次工具调用的结果，与收件箱等待"只说明收件箱有内容、正文走读入"（A-06）不同。这类等待可以不带截止时间（A-05）；带了的按 A-03 以超时结束。
+- **A-01** Before every tool dispatch, the Runtime adjudicates on the spot: allow, reject or require approval; the basis is the permission decision and disposition (tools and permissions spec PM-20..PM-24) and the hooks at synchronous moments (the five moments of tools and permissions spec HK-01, of which those inside the tool socket are the pre-call `pre_tool` and the `approval` before asking a human). A synchronous hook is a synchronous call made in the course of advancing; it is neither a cross-agent delivery nor an out-of-band notification. If the process crashes before its conclusion enters the journal, the node that takes over calls it again, so it MUST be able to withstand repeated calls.
+- **A-02** Approval rejected, timed out, or AI review unavailable: `approval.ended(rejected | timed_out | unavailable)` → `tool.ended(denied)`; the tool is not executed and produces no dispatch row, the complete `action` recorded when the approval began stays as it was, and the model sees the rejection reason (PM-11). Whether the approval is answered by a human or by the AI reviewer, it goes through the same suspension and resume (RV-05).
+- **A-03** Wait timed out: `wait.ended(timed_out)` → `tool.ended(failed)`.
+- **A-04** Once both blocks have begun, the kernel returns SUSPENDED and the step does not end; the node advancing it may change during the pause.
+- **A-05** The pending-block view = approvals and waits that have begun and not yet ended, each with its deadline. The current state is maintained by folding in the same transaction in `view_agent.blocks`; patrol, wake, `BlockingModule.get/open_blocks/resolve` and the wind-down decision read only the current view and do not re-pair completed journal. When a concurrent answer loses, whether the block ever existed is decided by an index on block identity, and cannot scan the agent's whole history; public history reads keep the original begin-and-end pairing semantics. A wait may have no deadline (an unbounded wait, such as a question tool the product itself provides); such a wait has an empty deadline in the view and ends only by `resolve` or by stopping; which tools MUST carry a deadline, and how high, is fixed by each tool's own interface (for example tools and permissions spec BL-12).
+- **A-06** An inbox wait (`WaitMailbox`) is a wait initiated by a tool: after the tool is dispatched, it opens a wait while executing and writes `wait.started` (what it waits for = the inbox); the agent suspends and releases the execution right (A-04, W-04), this run has not ended, and the agent is still in a run. It completes when this agent's inbox has content, whether the message was there before the wait began or was written afterwards: the tool side observes the inbox, and on seeing content ends it with `resolve` (D-04); the result says only "the inbox has content" and carries no body; then the step resumes by W-02, and the body is intaken as usual at the next step boundary (IB-04). Inbox writes do nothing special for it. If the observer crashes or the hint is lost, patrol is the fallback (W-06). When the deadline arrives it ends per A-03; stopping cancels it per S-05.
+- **A-07** Before a wait for the inbox begins, the Runtime decides whether anything could still land in this agent's own inbox, by the union of four kinds of waitable source: ① one of the in-flight deliveries — a content message addressed to this agent (a subagent handing back a result, a follow-up send, a mid-run subagent message), which is certain to land one row in this agent's inbox once it takes effect; ② a second kind of in-flight delivery — a "create subagent" delivery this agent sent out that has not yet taken effect; the subagent is not registered yet, but it is certain to be born, and it delivers its result back each time a run of it ends (subagents spec SA-04); ③ a subagent in this session that is executing, or one that has been created and has a wakeable task in its inbox and has not started advancing (only the main agent has these); ④ this agent's rows in the background-process table (facilities spec BP-01). If any one is present the wait begins as usual; if none is present it does not begin: no `wait.started` is written and nothing is suspended, and this tool call ends immediately with the result "no waitable message source". **Two kinds are explicitly excluded**: deliveries whose target is this agent but which add no inbox content once they take effect (typically "stop subagent" — it comes to interrupt, not to deliver a message; counting it would make a subagent suspended waiting for a message read "I am about to be stopped" as "a message is coming" and wait in vain until the timeout), and user messages (the user is not guaranteed to send, and a wait cannot rely on it). This decision is in the blocking module; the waiting tool itself does no check and does not decide to skip (tools and permissions spec BL-22).
+
+  Why the criterion cannot look only at subagent state: "whether the subagent is alive right now" and "whether a message will still come" are not the same thing, and both directions would misjudge. The dispatch tool returns the subagent id first, and subagent registration has to wait for the delivery to take effect (subagents spec SA-02); in that window the subagent does not yet exist in the journal, so looking only at state would say "nothing to wait for". Conversely, when a subagent has just finished, its state turns idle first and the result-delivering delivery takes effect afterwards (SA-04); looking only at state would again say "nothing to wait for", while that result arrives a second later. Whether a message can be waited for depends on whether a delivery is in flight, not on the subagent's state at this moment.
+- **A-08** A tool wait is a kind of wait the tool itself opens after dispatch, while executing (a product tool's question and waiting for an external result both belong to it): the suspension is not declared by the tool but expressed by the call result — an engine-internal tool returns `ToolOutcome(message=None, suspended=True)`, and an attached (MCP) tool hands back `outcome=suspended` plus a block structure under the `anywhere-v2` protocol (tools and permissions spec TL-10), and the engine decides the suspension from the result. On suspension the tool writes `wait.started` (what it waits for = an external result); the agent suspends and releases the execution right (A-04, W-04), and this run has not ended. There is only one way to release it: the product calls the answer entry with this block's id, and the entry writes the ending row with `resolve` (D-04, service interface spec SK-08). Then the step resumes by W-02, and the body of this step's `tool.ended` is the passage the product gave when answering — it is the result of this tool call, unlike an inbox wait, which "says only that the inbox has content, with the body going through intake" (A-06). Such a wait may carry no deadline (A-05); with one, it ends as a timeout per A-03.
 
 ## 异常和边界场景
+
+> 本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。表上方的章节与下方各节的正文是英文权威。
 
 | 场景 | 结果 | 约束 |
 |---|---|---|
@@ -31,22 +35,22 @@
 | 产品答复时给了正文 | 恢复这一步，`tool.ended` 的内容就是那段正文（工具结果） | A-08、TL-10 |
 | 工具等待超时（产品给了截止时间） | `wait.ended(timed_out)` → `tool.ended(failed)` | A-03、A-08 |
 
-## 关键取舍
+## Key trade-offs
 
-- **收件箱等待只等信号，不收消息**：选了等待结束时只告诉模型“收件箱有内容”，消息照旧经收件箱读入。否掉：把消息正文直接放进等待结果——同一条消息会既在收件箱、又在工具结果里，出现两条路径（违反 D-01）；也否掉不提供等待、只靠执行结束后的自动唤醒——模型没法在执行中途有意识地停下来等子代理或用户的下一条消息；还否掉由收件箱写入方负责结束等待——收件箱就得认识一个具体工具，依赖方向反了。
-- **工具等待也只报“结果”**：选了产品工具的等待结束时把产品给的正文当成工具结果——它就是这次调用的输出，不是第二条消息。否掉：学收件箱等待那样只说明“到了一条消息”——产品给的答复是工具结果，模型该当场看到“用户选了 B”，而不是再去猜消息在哪。
-- **可等来源看“有没有东西在途”，不看“子代理此刻活没活着”**：选了判据以在途投递为主、执行中的子代理与后台进程行为辅（A-07）。派遣返回编号与子代理登记之间、子代理跑完与结果送达之间各有一段窗口，只看子代理状态在那两段里都会判成“没有可等的”，实测就是从这两段里漏掉等待的。否掉：等“子代理状态”这类瞬时状态——它和“消息还会不会来”不是同一件事，要么白跳过、要么白等到超时。
-- **停止自己的投递不算可等来源**：选了明确排除这一类，虽然它的目标就是自己。否掉：按“目标是我就是可等”一概收进来——一个正挂起等消息的子代理会把“我要被停止”读成“有消息要来”，等满截止时间才醒，而这段时间它本该立刻收场。
+- **An inbox wait waits only for a signal and does not receive the message**: chosen — when the wait ends, only "the inbox has content" is told to the model, and the message still goes through inbox intake. Rejected: putting the message body directly into the wait result — the same message would be both in the inbox and in the tool result, giving two paths (violating D-01); also rejected: offering no wait and relying only on the automatic wake after a run ends — the model has no way to deliberately pause mid-run to wait for a subagent's or the user's next message; and also rejected: having the inbox writer end the wait — the inbox would then have to know a specific tool, and the dependency direction would be reversed.
+- **A tool wait also reports only a "result"**: chosen — when a product tool's wait ends, the body the product gave is treated as the tool result — it is this call's output, not a second message. Rejected: saying only "a message has arrived" the way an inbox wait does — the product's answer is the tool result, and the model should see "the user chose B" on the spot rather than go looking for where the message is.
+- **The waitable-source criterion looks at "is anything in flight", not "is the subagent alive right now"**: chosen — the criterion is led by in-flight deliveries, with executing subagents and background-process rows as support (A-07). Between the dispatch returning an id and the subagent registering, and between the subagent finishing and its result arriving, there is a window each; looking only at subagent state would judge "nothing to wait for" in both, and in practice it was from these two windows that waits were missed. Rejected: waiting on a momentary state such as "subagent state" — it is not the same thing as "whether a message will still come", and yields either a pointless skip or a pointless wait until the timeout.
+- **A delivery to stop oneself is not a waitable source**: chosen — this kind is explicitly excluded, even though its target is oneself. Rejected: counting everything by "if the target is me it is waitable" — a subagent suspended waiting for a message would read "I am about to be stopped" as "a message is coming" and sleep until the deadline, when it should have wrapped up immediately.
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| 裁决 | 派发工具前判定允许 / 拒绝 / 需要审批 | 权限控制 |
-| 审批 | 派发之前等待人或 AI 批准；开始时冻结完整动作，获准后才派发 | 高风险工具的人工确认 |
-| 等待 | 派发之后、执行中等结果（外部结果、收件箱有内容） | 交互式或外部回调的工具 |
-| 收件箱等待 | `WaitMailbox` 发起的等待：本代理收件箱有内容就完成 | 执行中途停下来等子代理或用户的消息 |
-| 工具等待 | 工具自己在派发之后、执行中开的等待（产品工具的提问、等外部结果），可以不带截止时间 | 产品工具挂起；解除只经 `resolve` |
-| 挂起 | 内核因审批或等待返回 SUSPENDED，这一步不结束 | 允许暂停期间更换节点 |
+| adjudication | Deciding allow / reject / require approval before dispatching a tool | Permission control |
+| approval | Waiting before dispatch for a human or AI approval; the complete action is frozen when it begins and dispatched only once approved | Human confirmation for high-risk tools |
+| wait | Waiting after dispatch, while executing, for a result (an external result, or the inbox having content) | Interactive or externally called-back tools |
+| inbox wait | The wait initiated by `WaitMailbox`: completes when this agent's inbox has content | Pausing mid-run to wait for a subagent's or the user's message |
+| tool wait | A wait the tool itself opens after dispatch, while executing (a product tool's question, waiting for an external result); may carry no deadline | Suspension of product tools; released only through `resolve` |
+| suspended | The kernel returns SUSPENDED because of an approval or a wait, and the step does not end | Allowing the node to change during the pause |

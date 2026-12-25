@@ -1,29 +1,31 @@
 ---
 id: folded-context-body-release
-title: 压缩释放已折叠正文并保持接管恢复完整
+title: Compaction releases folded bodies and keeps takeover recovery complete
 proves: [V-11, CP-04, CP-07, V-03, AR-08, S-07, V-26]
 edge: [地基：已折叠上下文条目再次投影或接管恢复, 地基：重复压缩清空旧摘要并在归档后恢复]
 ---
 
-## 前提
+English | [中文](folded-context-body-release.zh.md)
 
-会话已有用户消息、背景、模型回答和工具结果，消息包含原始时间、事实提醒与工具耗时；当前步可能已提交终态但还没有结束。
+## Given
 
-## 经过
+The session already has user messages, background, model answers and tool results; the messages carry original times, fact reminders and tool elapsed times; the current step may have a committed terminal state but not yet ended.
 
-1. 压缩较早消息，保留尾部原文；再次压缩，覆盖上一条摘要。
-2. 重复投影已折叠消息，清空视图从流水重建，再归档和恢复会话。
-3. 新执行者接管尚未结束的步骤，读取恰好已折叠的模型回答和工具结果；另验证零耗时、无派发行和中断提醒。
-4. 正常备料、压缩输入、导出与用量统计仍读取活跃消息。
+## When
 
-## 应该看到
+1. Earlier messages are compacted, keeping the tail originals; compaction is repeated, overwriting the previous summary.
+2. The folded messages are projected repeatedly, the views are cleared and rebuilt from the journal, then the session is archived and restored.
+3. A new executor takes over a step not yet ended and reads model answers and tool results folded just now; zero elapsed time, a missing dispatch row and an interruption reminder are also verified.
+4. Ordinary preparation, compaction input, export and usage statistics still read the active messages.
 
-- 已折叠条目的正文为 SQL NULL，坐标和状态保留；活跃条目完整消息逐字段不变，更早摘要的正文也被释放。
-- 重复压缩、投影、重建和归档恢复不使已折叠正文重新累积；增量结果与重建一致。
-- 正常接手续做从一致的已提交视图取得完整终态消息，包含原始时间、提醒时间、中断说明和工具耗时。耗时与同一调用的派发及结束事实一致，缺少派发事实时耗时保持未知。常规接手的流水读取数为零。
-- 活跃读取保持原路径，不读取流水、不增加每步摘要校验；助手上下文身份仍只存在于执行内存。
+## Then
 
-## 术语表
+- The bodies of folded entries are SQL NULL while coordinates and state are kept; active entries' complete messages are unchanged field by field, and the body of an earlier summary is also released.
+- Repeated compaction, projection, rebuild and archive restore do not let folded bodies accumulate again; incremental results match the rebuild.
+- Ordinary takeover continuation obtains complete terminal-state messages from the consistent committed views, including original times, reminder times, interruption notes and tool elapsed times. Elapsed time is consistent with the dispatch and end facts of the same call, and when the dispatch fact is missing elapsed time stays unknown. The journal read count of ordinary takeover is zero.
+- Active reads keep their original path, reading no journal and adding no per-step summary check; the assistant context identity still exists only in run memory.
 
-- **已折叠条目**：由摘要替代的上下文消息条目，其状态为 folded，正文为空。
-- **接手续做**：新执行者取得原执行的执行权后，从一致的已提交视图继续执行。
+## Glossary
+
+- **Folded entry**: a context message entry replaced by a summary, whose state is folded and whose body is empty.
+- **Takeover continuation**: after a new executor obtains the original run's execution right, continuing the run from the consistent committed views.

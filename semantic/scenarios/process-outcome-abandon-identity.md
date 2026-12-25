@@ -1,26 +1,28 @@
 ---
 id: process-outcome-abandon-identity
-title: 后台进程放弃与结案串行，旧启动的结果不结算新启动
+title: Abandonment and closing of a background process are serialised, and an old start's result does not settle a new start
 proves: [BP-03, BP-05, BP-08, BP-11]
 ---
 
-## 前提
+English | [中文](process-outcome-abandon-identity.zh.md)
 
-后台进程有明确的启动调用身份；等待者可能迟到，设备进程编号也可能被另一次启动复用。
+## Given
 
-## 经过
+The background process has an explicit start-call identity; the waiter may be late, and the device process id may also be reused by another start.
 
-1. 分别让放弃和结案先取得会话锁，再执行另一方。
-2. 在结案删除时注入失败，再重试；重复送同一启动的结果。
-3. 为同一个设备进程编号登记新启动，让旧结果与迟到取消到达，再交回新结果。
+## When
 
-## 应该看到
+1. Let abandonment and closing each take the session lock first in turn, then execute the other.
+2. Inject a failure at closing's deletion, then retry; deliver the same start's result twice.
+3. Register a new start for the same device process id, let the old result and a late cancellation arrive, then hand back the new result.
 
-- 放弃先完成就没有通知和唤醒；结案先完成只通知一次，通知与删除失败则一起回滚。
-- 启动调用编号必须与当前登记相同；旧结果不会删除新登记，两次启动的正常结果有独立稳定通知身份。
-- 新启动能拥有自己的等待者；旧等待者退出或迟到取消不清新等待，新结果仍正常结案和唤醒一次。
-- 放弃仅停止观察，不向设备发终止进程请求。
+## Then
 
-## 术语表
+- When abandonment completes first there is no notification and no wake; when closing completes first it notifies only once, and if the notification and the deletion fail they roll back together.
+- The start call id MUST be the same as the current registration; an old result does not delete the new registration, and the normal results of the two starts have independent stable notification identities.
+- A new start can have its own waiter; an old waiter's exit or a late cancellation clears no new waiter, and the new result still closes out normally and wakes once.
+- Abandonment stops only the observation, sending no terminate-process request to the device.
 
-- **启动调用身份**：登记行记载的那次实际启动或转到后台的工具调用编号。
+## Glossary
+
+- **Start-call identity**: the tool call id of the actual start or move-to-background that the registration row records.

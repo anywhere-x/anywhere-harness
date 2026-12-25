@@ -883,7 +883,7 @@ mod tests {
 
     use super::*;
 
-    // @scenario context-request-meter@d6a5442abfdd14e2
+    // @scenario context-request-meter@62a06b23ac9224f8
     // @proves CP-02 V-19
     #[test]
     fn predictive_meter_matches_the_public_native_estimate_with_persisted_media() {
@@ -933,7 +933,7 @@ mod tests {
         }
     }
 
-    // @scenario compaction-archive-directory@ca147eeb299b8a3d
+    // @scenario compaction-archive-directory@af0f69fe3649e393
     // @proves CP-20
     // The read-time synthesized directory reminder has no committed context entry, so the wire
     // projection must deliver its own source record: every card source_ids reference resolves in

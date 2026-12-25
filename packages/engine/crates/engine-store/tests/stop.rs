@@ -240,7 +240,7 @@ fn read_closure(observer: &Connection, cutoff: u64) -> Vec<(String, Value)> {
         .collect()
 }
 
-// @scenario stop-idempotent@36facd15f7babdb4
+// @scenario stop-idempotent@696060d540b814ce
 #[tokio::test]
 async fn stop_settles_only_unfinished_tools_and_reports_the_original_run_version_and_wake() {
     // S-02, S-03, S-05 and C-01. Use a separate Store provider for product stops.
@@ -597,7 +597,7 @@ async fn stop_closes_the_predicted_step_with_tool_only_output_and_rebuilds_its_c
 }
 
 // @proves S-05 CF-30 V-01
-// @scenario model-output-redaction@b5e95f5f9e985727
+// @scenario model-output-redaction@0d0b5c85e096d4f5
 // A stop stores a single body. A local original is redacted for the public
 // card; an already-public fallback must not mask the replacement itself again.
 #[tokio::test]
@@ -651,8 +651,8 @@ async fn stop_projects_the_declared_partial_source_once_and_rebuilds_the_same_ca
 }
 
 // @proves S-05 L-06 T-10
-// @scenario lease-renew-stop@d7ce3d7347b714ed
-// @scenario compaction-stop-ownership@ac53106a84219115
+// @scenario lease-renew-stop@ed71eadf041b1dab
+// @scenario compaction-stop-ownership@3b5f5bc759d53119
 #[tokio::test]
 async fn stop_still_closes_the_run_when_live_evidence_cannot_be_used() {
     for case in [

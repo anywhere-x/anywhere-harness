@@ -10,7 +10,7 @@ use anywhere_engine_store::{
 use rusqlite::{Connection, params};
 use serde_json::{Map, Value, json};
 
-// @scenario inbox-received-time@1f6214f495677151
+// @scenario inbox-received-time@234e2c4634fb6c1c
 #[tokio::test]
 async fn quieted_input_keeps_its_receipt_before_and_after_consumption() {
     let directory = tempfile::tempdir().unwrap();

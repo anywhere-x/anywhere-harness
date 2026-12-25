@@ -1,29 +1,31 @@
 ---
 id: subagent-followup-keeps-model-location
-title: 续发保留子代理模型和已有工作位置，按声明更新权限
+title: A follow-up keeps the subagent's model and existing working location, and updates permissions per the declaration
 proves: [SA-05, CF-11, DV-08, PM-25, CF-19]
 edge: [地基：续发读入时子代理已有自己的工作位置]
 ---
 
-## 前提
+English | [中文](subagent-followup-keeps-model-location.zh.md)
 
-主代理已创建子代理。子代理使用创建时确定的固定模型或继承模型，在自己的工作空间执行任务。
+## Given
 
-## 经过
+The main agent has already created a subagent. The subagent uses the fixed model or inherited model determined at creation, and executes its task in its own workspace.
 
-1. 主代理修改模型、子代理模板、工作空间与权限，向已有子代理续发任务。该次子代理定义省略模型声明；消息进入子代理收件箱，尚未读入。
-2. 子代理读入续发消息，继续用自己已生效的工作目录访问相对路径。
-3. 分别在首次配置尚未读入、已有配置、定义已移除和连续多条续发排队时执行续发；重投已投递及已读入的消息，并重建视图。
+## When
 
-## 应该看到
+1. The main agent modifies the model, the subagent template, the workspace and the permissions, and sends a follow-up task to the existing subagent. This subagent definition omits the model declaration; the message enters the subagent's inbox and is not yet intaken.
+2. The subagent intakes the follow-up message and goes on accessing relative paths with its own already-effective working directory.
+3. Send follow-ups when the first configuration is not yet intaken, when a configuration already exists, when the definition has been removed and when several consecutive follow-ups are queued; redeliver messages already delivered and already intaken, and rebuild the views.
 
-- 首次创建按定义选择固定模型或当时的主代理模型；续发未声明模型时沿用子代理最新生效的模型，包括模型身份与调用参数。
-- 续发不替换子代理的空间清单、空间路径、当前空间或各空间目录。相对路径仍以子代理当前工作目录解析。
-- 下一次环境提醒反映子代理已生效的新位置，不能因旧续发配置覆盖而丢失这次提醒。
-- 继承权限随发送时父权限更新；显式权限仍受父上限约束，MCP、设备与钩子按发送时声明刷新。资源被清空不沿用旧端点；当前设备仍在配置时，不因主代理移动或改变空间清单而换空间。
-- 发送和送达不提前改变已读配置；延迟、重投、首次配置排队及视图重建均保留模型和位置，权限与其余可更新字段按消息顺序生效。
+## Then
 
-## 术语表
+- The first creation selects the fixed model or the main agent's model at the time per the definition; a follow-up that declares no model continues with the subagent's latest effective model, including the model identity and call parameters.
+- A follow-up does not replace the subagent's workspace list, workspace paths, current workspace or each workspace's directory. Relative paths are still resolved against the subagent's current working directory.
+- The next environment reminder reflects the subagent's newly effective location, and this reminder MUST NOT be lost because of an old follow-up configuration override.
+- Inherited permissions are updated with the parent permissions at send time; explicit permissions are still bounded by the parent ceiling, and MCP, devices and hooks are refreshed per the declarations at send time. A cleared resource does not keep the old endpoint; when the current device is still in the configuration, the workspace does not change because the main agent moved or changed the workspace list.
+- Sending and delivering do not change the already-read configuration early; delay, redelivery, a queued first configuration and view rebuild all keep the model and location, while permissions and the other updatable fields take effect in message order.
 
-- **续发**：主代理向已有子代理追加任务，子代理读入时应用发送方声明的配置更新。
-- **当前目录**：子代理在当前工作空间中已经生效的路径起点。
+## Glossary
+
+- **Follow-up send**: the main agent appends a task to an existing subagent; the subagent applies the configuration update the sender declared when it intakes.
+- **Current directory**: the already-effective path origin of the subagent in its current workspace.

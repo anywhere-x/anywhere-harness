@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/process-log-externally-changed.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/process-log-externally-changed.md
+/a-published-process-log-is-changed-externally-the-device-stops-writing-that-file-and-the-process-and-the-outcome-notification-are-unaffected:
+  en: eda178bc1797e035
+  zh: 4928473e9b5d9f97
+/a-published-process-log-is-changed-externally-the-device-stops-writing-that-file-and-the-process-and-the-outcome-notification-are-unaffected/given:
+  en: 4fcdbaadf3adb835
+  zh: 47b68180db28b26c
+/a-published-process-log-is-changed-externally-the-device-stops-writing-that-file-and-the-process-and-the-outcome-notification-are-unaffected/when:
+  en: 35eec30cdfb1f725
+  zh: f29204cc807aee88
+/a-published-process-log-is-changed-externally-the-device-stops-writing-that-file-and-the-process-and-the-outcome-notification-are-unaffected/then:
+  en: aa30f14b50f780d7
+  zh: 78378d9ef21ace5e
+/a-published-process-log-is-changed-externally-the-device-stops-writing-that-file-and-the-process-and-the-outcome-notification-are-unaffected/glossary:
+  en: 1e7f6a2fc7f2a462
+  zh: 4865a18ce1ee651d

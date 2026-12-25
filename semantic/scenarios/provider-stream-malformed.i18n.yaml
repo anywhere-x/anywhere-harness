@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/provider-stream-malformed.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/provider-stream-malformed.md
+/three-kinds-of-truncated-provider-stream---no-terminal-event-argument-concatenation-not-legal-json-unknown-type:
+  en: fde2c3d389fc9f41
+  zh: 11693d99df06620a
+/three-kinds-of-truncated-provider-stream---no-terminal-event-argument-concatenation-not-legal-json-unknown-type/given:
+  en: 11a044cbadf9e678
+  zh: 5eb7674ad5ae84ae
+/three-kinds-of-truncated-provider-stream---no-terminal-event-argument-concatenation-not-legal-json-unknown-type/when:
+  en: 4f8066b72b0fad39
+  zh: ab8d57d9b233f067
+/three-kinds-of-truncated-provider-stream---no-terminal-event-argument-concatenation-not-legal-json-unknown-type/then:
+  en: c08e88cf7a325ac7
+  zh: e015a92267ec0e45
+/three-kinds-of-truncated-provider-stream---no-terminal-event-argument-concatenation-not-legal-json-unknown-type/glossary:
+  en: 9a65324a5d6fd95a
+  zh: 3f1176abe115996f

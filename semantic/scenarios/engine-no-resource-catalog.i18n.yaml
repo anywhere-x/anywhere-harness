@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/engine-no-resource-catalog.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/engine-no-resource-catalog.md
+/the-engine-does-not-manage-resources---definitions-live-only-in-the-request-configuration-and-facts-from-use-are-only-a-cache:
+  en: a26ea3ef849a3a87
+  zh: f8e594661ba6ada7
+/the-engine-does-not-manage-resources---definitions-live-only-in-the-request-configuration-and-facts-from-use-are-only-a-cache/given:
+  en: 4bab456f722a479b
+  zh: db2f22134389eaa7
+/the-engine-does-not-manage-resources---definitions-live-only-in-the-request-configuration-and-facts-from-use-are-only-a-cache/when:
+  en: 52d9874476bdb03e
+  zh: 33ecd9a1131939bc
+/the-engine-does-not-manage-resources---definitions-live-only-in-the-request-configuration-and-facts-from-use-are-only-a-cache/then:
+  en: c80f99dc045673a1
+  zh: 12a05cc6a7cc2c78

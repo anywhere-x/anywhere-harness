@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/mcp-initialization-sse.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mcp-initialization-sse.md
+/preparation-progress-is-visible-while-a-tool-sources-manifest-has-not-yet-returned:
+  en: 8a7e2f9e575f3426
+  zh: a647a63430268901
+/preparation-progress-is-visible-while-a-tool-sources-manifest-has-not-yet-returned/given:
+  en: b91cbad753a76a4c
+  zh: 8fe5980244f553b9
+/preparation-progress-is-visible-while-a-tool-sources-manifest-has-not-yet-returned/when:
+  en: 422984f777bcab2f
+  zh: 1a233bf0bbae7413
+/preparation-progress-is-visible-while-a-tool-sources-manifest-has-not-yet-returned/then:
+  en: 5b5f70679423f58f
+  zh: 64cfd3c92f0e62f4
+/preparation-progress-is-visible-while-a-tool-sources-manifest-has-not-yet-returned/glossary:
+  en: e194f49c3966d9b8
+  zh: 2e0f2fcacb53d87d

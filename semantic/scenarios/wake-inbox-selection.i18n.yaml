@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/wake-inbox-selection.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/wake-inbox-selection.md
+/messages-are-still-selected-by-rule-when-the-inbox-is-backlogged:
+  en: cfdcfaf115443497
+  zh: b4da29130acc5741
+/messages-are-still-selected-by-rule-when-the-inbox-is-backlogged/given:
+  en: 46ee153352e07c79
+  zh: 4f7bd225750871b8
+/messages-are-still-selected-by-rule-when-the-inbox-is-backlogged/when:
+  en: a62d77e7241741ba
+  zh: 27e9fd8de1c001d8
+/messages-are-still-selected-by-rule-when-the-inbox-is-backlogged/then:
+  en: 9ac216f4345a63c0
+  zh: 4548b3a3dc87c9c5

@@ -1,30 +1,32 @@
 ---
 id: stream-control-recovery-boundaries
-title: 观察连接显式声明恢复动作并限制异常客户端
+title: The boundaries of stream control and recovery
 proves: [SV-03]
 edge: [服务接口：连接恢复、消费确认或资源限制出现异常]
 ---
 
-## 前提
+English | [中文](stream-control-recovery-boundaries.zh.md)
 
-产品已经载入一段对话，已提交文档与实时进展分别保存在内存中。实时进展不写数据库，执行与观察连接相互独立。
+## Given
 
-## 经过
+The product has already loaded a conversation, with committed documents and live progress kept separately in memory. Live progress writes no database, and execution and the observation connection are independent of each other.
 
-1. 分别建立首次连接、有效位置续读、失效位置续读，并让一个活动连接的保留窗口失效。
-2. 让管道不可用、访问权失效，或制造超过允许大小的事件与积压；另让客户端停止读取网络数据。
-3. 在同一网络批次中收到两条变化，成功应用第一条或在第一条处理过程中失败，再断开重连。
-4. 持续触发建连后立即失败，另在健康连接后再制造失败；最后在快照尚未完成时断开。
+## When
 
-## 应该看到
+1. Establish respectively a first connection, a continued read from a valid position and a continued read from an invalid position, and let an active connection's retention window become invalid.
+2. Make the pipe unavailable or the access right invalid, or create events and backlogs exceeding the allowed size; separately, make the client stop reading network data.
+3. Receive two changes in the same network batch, successfully applying the first or failing during the first one's processing, then disconnect and reconnect.
+4. Continuously trigger failure immediately after connection establishment, separately create a failure after a healthy connection; finally disconnect while the snapshot is not yet complete.
 
-- 每次建连以完整实时预览快照替换上一条连接的预览。正常续读保留已提交时间线和已加载的历史页，并从同一代理已确认的游标交付缺失提交。收到 `reset` 时重读该代理首屏。
-- 可恢复故障声明退避续连；权限和协议错误明确关闭，不无限重试。Redis 不可用会中断观察且可能丢实时内容，不影响已提交事实；恢复不承诺补播所有中间变化。
-- 只有成功应用并确认的 `update` 推进游标。解析、转发或处理失败须保留最后确认的位置。预览、重置和关闭帧均无游标。
-- 标准换行、多行数据和跨片帧正确解析；坏帧、超限帧不能被跳过后继续确认，积压及网络写入等待有明确上限。
-- 连续立即失败采用有界的递增退避。成功应用新的提交或连接达到健康时长后恢复初始退避。快照中途断线后须重新取得完整预览，旧连接回调不能覆盖新订阅。
+## Then
 
-## 术语表
+- Each connection establishment replaces the previous connection's preview with a complete live-preview snapshot. A normal continued read keeps the committed timeline and the loaded history pages, and delivers the missing commits from the same agent's confirmed cursor. On receiving `reset` reread that agent's first screen.
+- A recoverable fault declares a backed-off reconnection; permission and protocol errors close explicitly, without retrying indefinitely. Redis being unavailable interrupts observation and may lose live content, without affecting committed facts; recovery does not promise to replay all intermediate changes.
+- Only an `update` successfully applied and confirmed advances the cursor. A parse, forwarding or processing failure must keep the last confirmed position. Preview, reset and close frames carry no cursor.
+- Standard line breaks, multi-line data and frames spanning chunks are parsed correctly; bad frames and over-limit frames cannot be skipped and then confirmed, and backlog and network-write waiting have explicit caps.
+- Consecutive immediate failures use a bounded increasing backoff. The initial backoff is restored after a new commit is successfully applied or the connection reaches a healthy duration. After a disconnection mid-snapshot the complete preview must be obtained again, and an old connection's callback cannot overwrite the new subscription.
 
-- 消费确认：消费方完成本条事件处理后，明确允许用该条编号续读。
-- 观察游标：目标代理最近已确认的提交观察位置。
+## Glossary
+
+- consumption confirmation: after the consumer finishes processing this event, it explicitly allows continued reading by this event's id.
+- observation cursor: the target agent's most recently confirmed commit observation position.

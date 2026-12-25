@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/session-fork-full-prefix.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/session-fork-full-prefix.md
+/a-fork-keeps-the-complete-session-journal-prefix:
+  en: 0873fb0084a8abb3
+  zh: c3dc81335fa44d02
+/a-fork-keeps-the-complete-session-journal-prefix/given:
+  en: 8a120ea7abfdb9a4
+  zh: 38d31d60d21de4bf
+/a-fork-keeps-the-complete-session-journal-prefix/when:
+  en: 373cbad8f3c247dd
+  zh: 10c002cb6ec1ace7
+/a-fork-keeps-the-complete-session-journal-prefix/then:
+  en: 0624de602b38f4aa
+  zh: ccf354e9f83f0c2a
+/a-fork-keeps-the-complete-session-journal-prefix/glossary:
+  en: 7760af76552a45ba
+  zh: 03eff9a31174a566

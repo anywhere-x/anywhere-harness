@@ -1,29 +1,31 @@
 ---
 id: context-media-projection
-title: 上下文调试视图省略图片数据而不误报读取失败
+title: The context debug view omits image data without misreporting a read failure
 proves: [SV-01, M-06]
 edge: [服务接口：图片不存在或设备不可达]
 ---
 
-## 前提
+English | [中文](context-media-projection.zh.md)
 
-用户消息或工具结果带有图片附件。模型声明支持图片，产品查看模型上下文。
+## Given
 
-## 经过
+A user message or tool result carries image attachments. The model declares image support, and the product views the model context.
 
-1. 分别按三种模型协议查看带图片的用户消息与工具结果。
-2. 通过授权上下文接口查看图片引用。分别选择支持与不支持其媒体类型的模型配置。
-3. 实际调用模型时，分别让附件读取成功与失败；让一次工具结果的文字与图片被协议拆为两条消息。
-4. 对比不同尺寸、相同尺寸但不同文件大小的图片，以及同一来源的多张图片；让请求配置覆盖图片所在的原生输入字段。
+## When
 
-## 应该看到
+1. View the user message and tool result carrying images under each of the three model protocols.
+2. View the image references through the authorised context interface. Select model configurations that support and that do not support their media type.
+3. When actually calling the model, make the attachment read succeed and fail respectively; make the text and image of one tool result be split by the protocol into two messages.
+4. Compare images of different sizes, images of the same size but different file sizes, and several images from the same source; make the request configuration override the native input field where the image sits.
 
-- 授权详情标记支持的图片为 `omitted`，说明本次读取了引用且没有从 Device 读取数据。字节数为空，估算分布不完整。模型不支持的附件标记为 `unsupported`。
-- 实际调用中的图片按各协议的原生形状发送。同一次工具结果的文字消息与图片消息即使角色不同，也属于同一个来源。
-- 实际调用读取成功时携带图片数据，实际读取失败时明确报告读取失败。
-- 图片估算按实际尺寸每 32×32 像素块约 1 token 计入所属模型条目和卡片；同尺寸的压缩文件大小不影响读数，多张图分别计算；界面只展示近似结果，不展示计算方法。尺寸未知明确标注未计入，读取失败、不支持或被配置覆盖的图片不冒充已计入。
+## Then
 
-## 术语表
+- The authorised detail marks a supported image as `omitted`, stating that this read the reference and read no data from the Device. The byte count is empty, and the estimated distribution is incomplete. An attachment the model does not support is marked `unsupported`.
+- Images in an actual call are sent in each protocol's native shape. The text message and the image message of the same tool result belong to the same source even when their roles differ.
+- When the actual call reads successfully it carries the image data; when the actual read fails, the read failure is reported explicitly.
+- The image estimate is counted into the model entry and card it belongs to, at about 1 token per 32×32-pixel block of the actual size; a compressed file of the same size does not change the reading, and several images are computed separately; the interface shows only the approximate result, not the calculation method. An unknown size is explicitly marked as not counted; images that failed to read, are unsupported or are overridden by configuration do not pass themselves off as counted.
 
-- **调试视图**：供产品检查下一步模型输入的视图，不是历史请求的抓包。
-- **附件**：消息携带的设备文件引用，包含设备编号、路径、媒体类型等信息。
+## Glossary
+
+- **Debug view**: the view for the product to inspect the next model input; not a capture of a past request.
+- **Attachment**: a device file reference carried by a message, containing the device id, path, media type and so on.

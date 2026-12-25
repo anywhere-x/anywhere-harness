@@ -1,10 +1,10 @@
 // @proves SK-09 SK-10
-// @scenario cross-product-mutation-rejected@a15412f4af8ff856
-// @scenario auth-failures@4fd9a1ac0d82aa10
-// @scenario product-tenant-subject-boundary@44b2610503456466
-// @scenario p0-first-message-observation@06b15fb20f7dc2dc
-// @scenario runtime-deployment-isomorphism@5e311920bf99f318
-// @scenario p0-sealed-model-catalog@1fc2402303660cee
+// @scenario cross-product-mutation-rejected@94a4924b26747a4b
+// @scenario auth-failures@74d4c20ff458e1b3
+// @scenario product-tenant-subject-boundary@3cdd957c5378aac2
+// @scenario p0-first-message-observation@6e8064a90a9012f0
+// @scenario runtime-deployment-isomorphism@a67d8c9f83ff2cce
+// @scenario p0-sealed-model-catalog@bfc3caaff089a9dc
 //! Cross-product mutation rejection: product B's valid JWT must not write any
 //! persistent fact of product A's session, and a forged `caller` field in the
 //! request body must not change the ownership judgment (SK-09). Same-product
@@ -928,7 +928,7 @@ async fn config_update_applies_while_idle_without_starting_a_run() {
 }
 
 #[tokio::test]
-// @scenario sdk-agent-edges@2ba42f2d3200fa48
+// @scenario sdk-agent-edges@5ad88bc977c63358
 async fn stopping_an_old_run_leaves_the_next_run_active() {
     let mut engine = Engine::start().await;
     let created = engine.post_ok("/sessions/create", json!({
@@ -1803,7 +1803,7 @@ async fn cross_product_mutations_are_rejected_without_facts_and_same_product_con
     engine.shutdown().await;
 }
 
-// @scenario withdraw-pending-session-input@cfd3eaec30030e0e
+// @scenario withdraw-pending-session-input@43b81ffc96284366
 #[tokio::test]
 async fn pending_input_withdrawal_is_scoped_to_the_product_and_serialized_with_read_in() {
     const SUBMIT: &str = "/sessions/inputs/submit";
@@ -2050,7 +2050,7 @@ async fn status_read_publishes_archived_lifecycle_and_hides_a_cleared_session() 
     engine.shutdown().await;
 }
 
-// @scenario archive-close-active@beff04ed59e48c9c
+// @scenario archive-close-active@331eb0ca38137d13
 #[tokio::test]
 async fn current_archive_lifecycle_reports_running_work_and_queued_inputs() {
     let mut engine = Engine::start().await;

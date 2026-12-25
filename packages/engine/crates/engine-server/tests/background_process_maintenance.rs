@@ -1,5 +1,5 @@
 //! BP-02 BP-03 BP-07 BP-08 BP-09 BP-11
-// @scenario process-log-archive@2de0fbd22a10729b
+// @scenario process-log-archive@f5e88d2a7b5e12d1
 
 #[path = "../src/maintenance/background_process.rs"]
 mod background_process;
@@ -248,7 +248,7 @@ impl ProcessDevice for ScriptedDevice {
     }
 }
 
-// @scenario process-callback-loss@f8b53b3ebc41cdc2
+// @scenario process-callback-loss@1fac53342a06b12b
 #[tokio::test]
 async fn recovered_registrations_settle_only_authenticated_terminal_facts() {
     let fixture = Fixture::new().await;
@@ -325,7 +325,7 @@ fn misleading_log(outcome: &str) -> &'static str {
     }
 }
 
-// @scenario process-summary-unreachable@e3a0b050a39a0290
+// @scenario process-summary-unreachable@7dae33406da09138
 #[tokio::test]
 async fn unreachable_summary_read_keeps_the_notified_outcome_and_log_path() {
     struct VanishingDevice {
@@ -449,7 +449,7 @@ async fn unreachable_summary_read_keeps_the_notified_outcome_and_log_path() {
 }
 
 // @proves BP-10
-// @scenario process-device-crash-restart@901fe66b01f1b8da
+// @scenario process-device-crash-restart@e7f5f3f91f1e8e63
 #[tokio::test]
 async fn terminal_outcomes_use_device_receipts_even_when_log_text_disagrees() {
     let fixture = Fixture::new().await;
@@ -612,7 +612,7 @@ impl ProcessDevice for NativeDevice {
     }
 }
 
-// @scenario process-waiter-resource-capacity@349f81d0f28d3e7c
+// @scenario process-waiter-resource-capacity@68c1ba765c84d400
 #[tokio::test]
 async fn cancelled_native_calls_hold_slots_and_recovery_keeps_the_first_refused_key() {
     let fixture = Fixture::new().await;

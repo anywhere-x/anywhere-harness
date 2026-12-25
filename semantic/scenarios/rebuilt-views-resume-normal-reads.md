@@ -1,31 +1,33 @@
 ---
 id: rebuilt-views-resume-normal-reads
-title: 从有效历史重建后继续读取视图
+title: After rebuilding from effective history, reads continue from the views
 proves: [V-26, V-03]
 edge: [地基：从有效历史重建后继续会话]
 ---
 
-# 从有效历史重建后继续读取视图
+# After rebuilding from effective history, reads continue from the views
 
-## 前提
+English | [中文](rebuilt-views-resume-normal-reads.zh.md)
 
-会话已有完成和中断的 Run、子代理结果及后台进程记录。回退和分叉位置已经由引擎公开，另有一个能归档并恢复的独立副本。
+## Given
 
-## 经过
+The session already has completed and interrupted Runs, subagent results and background-process records. The rewind and fork positions have already been made public by the engine, and there is another independent copy that can be archived and restored.
 
-1. 分别执行回退、分叉和归档恢复。读取各操作保留的历史、代理状态和关联记录。
-2. 对照只按同一有效历史依次提交得到的视图。用旧游标重连，再读取新的首屏和历史页。
-3. 继续发送新消息，运行工具并读取本轮结果及后台进程状态。
+## When
 
-## 应该看到
+1. Rewind, fork and archive restore are executed separately. The history, agent state and associated records retained by each operation are read.
+2. As a control, the views obtained by committing the same effective history in order. Reconnect with an old cursor, then read the new first screen and history pages.
+3. Keep sending new messages, run tools, and read this turn's results and the background-process state.
 
-- 历史处理允许按操作范围读流水并重建视图，保留范围内的卡片、结果和身份与同一有效历史的增量投影一致。
-- 回退后的读面只交付有效记录，分叉和恢复遵守既有身份与游标规则。重放阶段只计算投影，已发生的外部动作保持实际结果。
-- 恢复后的普通发送、历史分页和观察补档继续从已提交状态读取，流水读取数为零。
+## Then
 
-## 术语表
+- History handling may read the journal and rebuild the views by operation scope; the cards, results and identities kept within the scope match the incremental projection of the same effective history.
+- The read surface after a rewind delivers only effective records; fork and restore obey the existing identity and cursor rules. The replay phase only computes projections, and external actions that have already happened keep their actual results.
+- After restoration, ordinary sends, history paging and observation catch-up keep reading from the committed state, and the journal read count is zero.
 
-| 术语 | 含义 |
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| 有效历史 | 按回退、分叉和归档规则仍属于目标会话的事实范围 |
-| 重建 | 按有效历史重放投影来恢复视图 |
+| Effective history | The scope of facts that still belong to the target session under the rewind, fork and archive rules |
+| Rebuild | Restoring the views by replaying the projections over the effective history |

@@ -83,6 +83,10 @@ pub(super) fn parse(input: &str) -> Result<Vec<Action>, SyntaxError> {
     }
     let args = parser::parse_patch(input).map_err(|err| match err {
         ParseError::InvalidPatchError(_) => bad("Use *** Begin Patch and *** End Patch around the file sections."),
+        ParseError::InvalidAddLine { line_number } => SyntaxError {
+            line: line_number,
+            reason: "Add File: remove @@ markers and prefix every content line with +. Use +@@ to write a literal @@.",
+        },
         ParseError::InvalidHunkError { line_number, .. } => SyntaxError { line: line_number,
             reason: "Expected a file header or a nonempty update. Put Move to immediately after Update File. Prefix whole lines with space, + or -." },
     })?;
@@ -213,7 +217,7 @@ mod tests {
         update(file, &hunks)
     }
 
-    // @scenario patch-replace-text@3b0a45388abdeb56
+    // @scenario patch-replace-text@c97a9b2bbdd93db2
     #[test]
     fn literal_markers_and_whole_lines_only() {
         let file = "  前缀：原文，末尾。\r\nsecond\r\nlast";
@@ -245,7 +249,7 @@ mod tests {
         );
     }
 
-    // @scenario patch-context-matching@d643a67161c75f17
+    // @scenario patch-context-matching@c6d2f58667850e2e
     #[test]
     fn chunks_advance_over_context_and_do_not_wrap() {
         let src = "first\n  old\nsecond\n  old\n";
@@ -299,7 +303,40 @@ mod tests {
         assert_eq!(edit("a\na\na\n", "@@\n-a\n-a\n+b").unwrap(), "b\na\n");
     }
 
-    // @scenario patch-hunk-diagnostics@270dfdcf294c363c
+    // @scenario patch-add-marker@ad22d4f64b3d57f0
+    #[test]
+    fn add_marker_is_local_to_the_first_line_of_each_file() {
+        let input = "*** Begin Patch\r\n*** Add File: a\r\n@@\r\n+@@\r\n+\r\n*** Add File: b\r\n@@\r\n+hello\r\n*** End Patch";
+        let mut stream = streaming_parser::StreamingPatchParser::default();
+        for part in input.split_inclusive('@') {
+            stream.push_delta(part).unwrap();
+        }
+        let hunks = stream.finish().unwrap();
+        assert_eq!(hunks, parser::parse_patch(input).unwrap().hunks);
+        assert!(matches!(&hunks[..], [Hunk::AddFile { contents: a, .. }, Hunk::AddFile { contents: b, .. }]
+            if a == "@@\n\n" && b == "hello\n"));
+    }
+
+    #[test]
+    fn add_marker_errors_explain_the_prefix_without_echoing_content() {
+        for (body, line) in [
+            ("@@\n@@\n+ok", 4),
+            ("@@ private\n+ok", 3),
+            ("+private\n@@", 4),
+            ("+\n@@", 4),
+            ("@@\nprivate", 4),
+            (" @@", 3),
+        ] {
+            let input = format!("*** Begin Patch\n*** Add File: a\n{body}\n*** End Patch");
+            let error = parse(&input).err().expect("invalid Add File line");
+            assert_eq!(error.line, line);
+            let message = error.to_string();
+            assert!(message.contains("Add File") && message.contains("+@@"));
+            assert!(!message.contains("private") && !message.contains("Move to"));
+        }
+    }
+
+    // @scenario patch-hunk-diagnostics@3f704ac573528dc2
     #[test]
     fn errors_never_echo_patch_bodies() {
         let err = parse("*** Begin Patch\n*** Update File: f\n@@\nprivate\n*** End Patch")

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/versioned-zip-resource-root.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/versioned-zip-resource-root.md
+/the-version-directory-of-a-system-resource-directly-contains-the-resource-content:
+  en: 2df62ec219bbdbba
+  zh: d235099e9fdd51db
+/the-version-directory-of-a-system-resource-directly-contains-the-resource-content/given:
+  en: ffe5c9f1c1e1077a
+  zh: eb6ea9dc3e902f70
+/the-version-directory-of-a-system-resource-directly-contains-the-resource-content/when:
+  en: 2c925a75a34beda3
+  zh: 65f63443a98c0da7
+/the-version-directory-of-a-system-resource-directly-contains-the-resource-content/then:
+  en: 01f7a3ee3f9f9f08
+  zh: 50f7c820a90a5cce
+/the-version-directory-of-a-system-resource-directly-contains-the-resource-content/glossary:
+  en: 7be340230ebe0e8e
+  zh: 2e6a056cea3da54a

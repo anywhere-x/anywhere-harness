@@ -58,7 +58,7 @@ async fn rotation_rejects_verified_old_jwt_after_an_intervening_rotation() {
     assert_eq!(persisted.public_key_pem, replacement);
 }
 
-// @scenario deployment-identity-probe@0c12aadc902f412e
+// @scenario deployment-identity-probe@44dde282816afb5b
 #[tokio::test]
 async fn only_a_current_business_jwt_is_eligible_for_store_admission() {
     let temp = tempfile::tempdir().unwrap();
@@ -173,7 +173,7 @@ async fn only_a_current_business_jwt_is_eligible_for_store_admission() {
     ));
 }
 
-// @scenario deployment-identity-probe@0c12aadc902f412e
+// @scenario deployment-identity-probe@44dde282816afb5b
 #[tokio::test]
 async fn product_identity_probe_reads_public_facts_and_rejects_broken_probes() {
     let temp = tempfile::tempdir().unwrap();
@@ -254,7 +254,7 @@ async fn product_identity_probe_reads_public_facts_and_rejects_broken_probes() {
 }
 
 #[test]
-// @scenario engine-identity-startup@3f4fbb5931082ab2
+// @scenario engine-identity-startup@3b2fc0af91e37e10
 fn startup_uses_one_effective_key_and_rejects_unsafe_registration_addresses() {
     let local = "127.0.0.1:1".parse().unwrap();
     // This address is a simulated peer only. The test never opens or binds a non-loopback socket.
@@ -279,7 +279,7 @@ fn startup_uses_one_effective_key_and_rejects_unsafe_registration_addresses() {
     );
 }
 
-// @scenario product-jwt-clock-tolerance@f0929687b9534ec5
+// @scenario product-jwt-clock-tolerance@3eb1a0d154469f5d
 // @proves DI-03
 #[tokio::test]
 async fn jwt_issuer_clock_skew_within_tolerance_is_accepted() {

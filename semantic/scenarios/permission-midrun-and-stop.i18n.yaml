@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/permission-midrun-and-stop.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/permission-midrun-and-stop.md
+/permissions-change-only-at-the-next-step-and-stopping-a-subagent-still-needs-a-decision-first:
+  en: 4cff99b7485aa107
+  zh: f6918de170b28b64
+/permissions-change-only-at-the-next-step-and-stopping-a-subagent-still-needs-a-decision-first/given:
+  en: c9819e93e5eac7ed
+  zh: 40ba64837c070c39
+/permissions-change-only-at-the-next-step-and-stopping-a-subagent-still-needs-a-decision-first/when:
+  en: ccc830af3c3f290b
+  zh: b5e990863d104deb
+/permissions-change-only-at-the-next-step-and-stopping-a-subagent-still-needs-a-decision-first/then:
+  en: 219d6e1810ad8e5b
+  zh: 69b7d10f9c531064
+/permissions-change-only-at-the-next-step-and-stopping-a-subagent-still-needs-a-decision-first/glossary:
+  en: a45b369fa04dd171
+  zh: 0cfac67c6b22f65f

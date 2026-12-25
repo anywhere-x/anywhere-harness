@@ -233,7 +233,7 @@ impl RunTools for GateTool {
     }
 }
 
-// @scenario stop-before-model-persisted@b35099c0f842d985
+// @scenario stop-before-model-persisted@f2500edbc242a58c
 #[tokio::test]
 async fn session_stop_writes_the_buffered_answer_when_live_is_empty() {
     let (_root, store, db, session) = fixture().await;

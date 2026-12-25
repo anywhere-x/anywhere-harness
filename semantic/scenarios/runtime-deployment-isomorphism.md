@@ -1,54 +1,56 @@
 ---
 id: runtime-deployment-isomorphism
-title: 替换基础设施后共用执行规则与接手流程
+title: Swapping the infrastructure keeps the execution rules and the takeover flow shared
 proves: [N-07, N-08, N-13, L-11, S-07]
 edge: [运行设施：本地与云端替换基础设施后执行同一场景]
 ---
 
-# 替换基础设施后共用执行规则与接手流程
+# Swapping the infrastructure keeps the execution rules and the takeover flow shared
 
-## 前提
+English | [中文](runtime-deployment-isomorphism.zh.md)
 
-本地使用 SQLite 和进程内存实时组件，云端分别使用 PostgreSQL 或 MySQL 搭配 Redis。三种装配共享同一组行为验收，使用相同的请求、模型响应及工具结果。云端节点共享存储与必要的密钥。本故事中的“单机”专指持有覆盖全部执行进程真实退出的本地 SQLite 独占 guard、并由启动边界显式授权 local_exclusive_reclaim 的实例；可信嵌入验收由宿主明确承担同等独占保证。集群声明 `expired_only`。PostgreSQL 准入与有效租约保护见 [PostgreSQL 集群准入与接手](deployment-mode-guard.md)。MySQL 的双进程准入见 [MySQL 集群准入](mysql-cluster-admission.md)。
+## Given
 
-总体验收分层执行：本场景验证下述跨组件共享执行故事；基础设施的故障契约由文末列出的独立场景验证。只有各层对应的真实行为测试都通过，才能认为部署同构总体验收通过。绑定本场景的测试不因此声称证明其他故障故事。
+Locally SQLite and the in-process memory live component are used; in the cloud PostgreSQL or MySQL is paired with Redis. The three assemblies share the same set of behaviour acceptance, using the same requests, model responses and tool results. Cloud nodes share the storage and the necessary keys. In this story "single machine" refers specifically to an instance holding the local SQLite exclusive guard that covers the actual exit of every execution process, and explicitly authorising local_exclusive_reclaim at the startup boundary; for trusted embedded acceptance the host explicitly undertakes the equivalent exclusivity guarantee. A cluster declares `expired_only`. PostgreSQL admission and the protection of valid leases are in [PostgreSQL cluster admission and takeover](deployment-mode-guard.md). MySQL's two-process admission is in [MySQL cluster admission](mysql-cluster-admission.md).
 
-## 经过
+The overall acceptance is carried out in layers: this scenario verifies the cross-component shared run story below; the fault contracts of the infrastructure are verified by the separate scenarios listed at the end. Only when the real behaviour tests of each corresponding layer have all passed can the overall deployment-isomorphism acceptance be considered passed. The tests bound to this scenario do not thereby claim to prove the other fault stories.
 
-1. 产品在消息仍待处理时，用原请求编号重交相同正文和修改后的正文。产品在消息读入后按原请求编号查询回执，再等原执行结束，显式提交同号输入。另一次执行推进至需要审批的工具调用，答复前保持挂起，答复及重复答复后继续原执行，模型读到工具结果并结束。
-2. 另一轮在同样的审批挂起位置由用户停止；重复停止与迟到的审批答复都不能恢复已停止的执行。
-3. 跨代理投递写入目标消息后、确认生效前发生失败；回滚后重试。随后重复投递同一身份，目标只收到并读入一份消息。
-4. 推进至第三步的一组工具调用：前两步已完成，一个调用已派发但未结束，另一个尚未派发。持有执行权的节点崩溃后接手，补齐未知结果并执行未派发的调用；接手节点在下一次模型调用时再次崩溃，再次接手直到结束。
-5. 启动恢复时准备超过普通巡检单批上限的完整旧租约快照，包含多个旧持有者以及与新节点同编号的持有者。本地在有效期内提前收回全部旧租约，再派发续做；第一个续做者产生的新租约不属于旧快照。云端启动和普通巡检都不抢有效租约，到期后才竞争接手。两种入口取得凭证后进入相同接手流程，恢复同一个中断执行。
+## When
 
-## 应该看到
+1. The product resubmits the same body and a modified body under the original request id while the message is still pending. After the message is read in, the product queries the receipt by the original request id, then waits for the original run to end and explicitly submits an input with the same id. Another run advances to a tool call that needs approval, stays suspended until it is answered, and continues the original run after the answer and after a repeated answer; the model reads the tool result and ends.
+2. In another round the user stops at the same approval suspension; neither a repeated stop nor a late approval answer can revive the stopped run.
+3. A failure happens after a cross-agent delivery has written the target message but before its taking effect is confirmed; retry after the rollback. Then deliver the same identity again; the target receives and reads in only one copy of the message.
+4. Advance to a group of tool calls in the third step: the first two steps are complete, one call has been dispatched but has not ended, and another has not been dispatched. The node holding the execution right crashes and is taken over; the unknown result is filled in and the undispatched call is executed; the taking-over node crashes again at the next model call, and is taken over again until the end.
+5. At startup recovery prepare a complete old-lease snapshot larger than the single-batch cap of ordinary patrol, containing several old holders and a holder with the same node id as the new node. Locally all the old leases are reclaimed early within their validity, then the continuing work is dispatched; the new lease produced by the first continuer is not part of the old snapshot. In the cloud neither startup nor ordinary patrol takes a valid lease away, and the takeover is contested only after expiry. The two entries, once they have obtained the credential, enter the same takeover flow and recover the same interrupted run.
 
-- 三种装配都只保留第一份待处理正文。读入后的回执查询确认原输入。原执行结束后显式提交同号输入会产生新的持久输入，触发另一次执行。审批之前没有工具派发，重复答复后工具只执行一次。原步的工具结果交回模型，原执行只开始和结束一次。
-- 用户停止写入用户发起的中断结果，取消审批并拒绝尚未派发的工具；没有工具实际执行，迟到答复不使其复活。停止保持代理本地的关闭语义。
-- 投递失败时目标消息与生效确认一起回滚，失败保留原投递身份并安排重试；成功重试与重复投递只留一份目标输入，不把异常正文作为持久错误分类。
-- 崩溃接手继续原执行与原步号，不重复写执行开始或逻辑步开始、结束。已完成调用不重开；已派发且无结果的调用只补一次未知结果，未派发调用执行一次。最终模型能读到前两步、未知结果与补做调用的结果。
-- 单机在派发任一恢复任务前收回完整旧租约快照，不受巡检批量上限或旧持有者编号限制，恢复任务新建的租约不被本轮收回；集群不抢有效租约，即使持有者编号相同。两者取得执行权后使用同一个接手入口完成原执行。
+## Then
 
-## 独立故障验收
+- All three assemblies keep only the first pending body. The receipt query after intake confirms the original input. Explicitly submitting an input with the same id after the original run has ended produces a new persistent input and triggers another run. No tool is dispatched before the approval, and after a repeated answer the tool executes only once. The original step's tool result is handed back to the model, and the original run starts and ends only once.
+- A user stop writes a user-initiated interrupted outcome, cancels the approval and refuses the tools not yet dispatched; no tool actually executes, and a late answer does not revive it. The stop keeps the agent-local shutdown semantics.
+- When the delivery fails, the target message and the taking-effect confirmation roll back together; the failure keeps the original delivery identity and schedules a retry; a successful retry and a repeated delivery leave only one copy of the target input, and do not store an exception body as the persistent error classification.
+- The crash takeover continues the original run and the original step number, and writes no duplicate run start or logical-step start or end. A completed call is not reopened; a dispatched call with no result gets unknown filled in only once, and an undispatched call executes once. The final model can read the results of the first two steps, the unknown result and the results of the catch-up calls.
+- The single machine reclaims the complete old-lease snapshot before dispatching any recovery task, unconstrained by the patrol batch cap or by the old holders' node ids, and the leases newly created by the recovery tasks are not reclaimed in this round; the cluster takes no valid lease away, even when the holder's node id is the same. Both, once they have obtained the execution right, complete the original run through the same takeover entry.
 
-以下目标保留为部署同构总体验收的组成部分，各自绑定到真正执行对应故障的测试，不将故障探针绑定为本场景全部故事的证据：
+## Independent fault acceptance
 
-| 验收目标 | 独立场景 |
+The following targets remain part of the overall deployment-isomorphism acceptance. Each is bound to the test that really executes the corresponding fault; a fault probe is not bound as evidence of this scenario's whole story.
+
+| Acceptance target | Separate scenario |
 |---|---|
-| 事务提交失败不遗留事实、通知或不可用连接，随后可恢复 | [提交失败恢复](store-commit-failure-recovery.md) |
-| 临时竞争与永久错误按统一契约分类，重试有界且不伪造成功 | [存储错误分类一致](store-error-classification-parity.md) |
-| 只读快照禁止写入，读取失败不能伪造正常结果 | [只读存储快照](store-read-only-snapshot.md) |
-| 无法续读的游标交给统一快照恢复，客户端不识别后端 | [事件游标恢复](event-pipe-cursor-recovery.md) |
-| live 快照读取失败必须明确报错，事件流发错误并断开，不能伪造空快照 | [快照失败信号](live-snapshot-failure-signaling.md) |
-| 实时通道故障按端口契约报告；live 写失败计数隔离，不阻断模型、工具与续约，可靠读写不伪造成功 | [Redis 故障隔离](redis-failure-isolation.md) |
-| live 正文尾部在不同实时组件中遵守同一字符与长度契约 | [实时正文尾部一致](live-unicode-tail-parity.md) |
+| A failed transaction commit leaves no fact, notification or unusable connection behind, and can be recovered afterwards | [Commit failure recovery](store-commit-failure-recovery.md) |
+| Transient contention and permanent errors are classified by a unified contract, retries are bounded and success is not faked | [Storage error classification parity](store-error-classification-parity.md) |
+| A read-only snapshot forbids writes, and a failed read cannot pass itself off as a normal result | [Read-only store snapshot](store-read-only-snapshot.md) |
+| A cursor that cannot continue reading goes to the unified snapshot recovery, and the client does not recognise the backend | [Event cursor recovery](event-pipe-cursor-recovery.md) |
+| A failed live snapshot read MUST report the error explicitly, the event stream sends an error and disconnects, and it cannot pass itself off as an empty snapshot | [Snapshot failure signalling](live-snapshot-failure-signaling.md) |
+| Live channel faults are reported by the port contract; live write-failure counts are isolated and do not block the model, tools or renewal, and reliable reads and writes do not fake success | [Redis fault isolation](redis-failure-isolation.md) |
+| The live body tail obeys the same character and length contract across live components | [Live body tail parity](live-unicode-tail-parity.md) |
 
-完整进程终止与重启的正式证据继续由[接手恢复](takeover-resume.md)及其已绑定本地、集群进程测试承担；本场景使用明确中断点与数据库比较侧时钟推进，不重复长时间等待。停止时收拢的半截正文只比较当时按 live 契约可取得的内容，不要求不同易失损失后逐字相同；此项仍由停止与实时故障场景承担。
+The formal evidence of a complete process termination and restart continues to be carried by [Takeover after a node crash](takeover-resume.md) and its already-bound local and cluster process tests; this scenario uses explicit interruption points and database-side clock advancement, and does not repeat long waits. The half-finished body gathered at stop is compared only on the content obtainable under the live contract at that moment, and is not required to be word-for-word identical after different volatile losses; this item likewise remains carried by the stop and live-fault scenarios.
 
-装配、运维就绪检查和设备连接允许按显式声明选实现；执行决策不根据基础设施类型改变。共享行为测试验证可观察语义，不以实现源码文本匹配代替行为证据。
+Assembly, operational readiness checks and device connection may choose an implementation by explicit declaration; execution decisions do not change with the infrastructure type. Shared behaviour tests verify observable semantics, and do not replace behaviour evidence with text matching against the implementation source.
 
-## 术语表
+## Glossary
 
-- 部署同构、执行核心：沿用运行设施规范 N-13 的定义。
-- 端口契约：组件向调用方承诺的输入、结果及失败和恢复语义。
-- 旧租约快照：恢复开始时全部旧执行权的集合，不包含恢复任务随后新建的执行权。
+- Deployment isomorphism, execution core: as defined in runtime facilities spec N-13.
+- Port contract: the inputs, results and failure and recovery semantics a component promises its caller.
+- Old-lease snapshot: the set of all old execution rights when recovery begins, not including the execution rights the recovery tasks create afterwards.

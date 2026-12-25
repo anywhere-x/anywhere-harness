@@ -1,38 +1,32 @@
 ---
 id: takeover-gap-table
-title: 崩在各种缝隙里的接手：派发与交付之间、压缩中间、两步之间、预算已满
+title: Takeover from crashes in every gap - between dispatch and handover, mid-compaction, between two steps, budget already full
 proves: [S-02, S-07, CP-09, K-14]
 edge: [地基：崩在“提交派发”和“交执行方”之间, 地基：崩在压缩的摘要调用中间, 地基：接手时步数预算已满, 地基：两个节点同时接手, 地基：崩在两步之间（没有开着的步）]
 ---
 
-# 崩在各种缝隙里的接手：派发与交付之间、压缩中间、两步之间、预算已满
+# Takeover from crashes in every gap - between dispatch and handover, mid-compaction, between two steps, budget already full
 
-## 前提
+English | [中文](takeover-gap-table.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。
-节点 A 推进主代理 `m` 的执行，节点 B 待命。
+## Given
 
-## 经过
+Reproduced with a real engine process and a scripted model service. Node A advances the main agent `m`'s run, and node B stands by.
 
-1. 节点 A 崩在"提交派发"和"交执行方"之间：派发行已落库。接手节点查
-   崩溃补行表，补 `tool.ended(unknown)`——结局未知就如实写未知（S-02、
-   S-07）。
-2. 节点 A 崩在压缩的摘要调用中间：压缩还没有行，接手什么都不补；
-   续做时 `pre_step` 重新判断要不要压（CP-09、S-07）。
-3. 接手时步数预算已满：以 COMPLETED 收尾这次执行——预算到顶不是失败，
-   与正常执行同一规则（K-14、S-07）。
-4. 两个节点同时接手：恰好一个抢到租约，输的一个什么都不做（S-07）。
-5. 崩在两步之间（没有开着的步）：没有要补的行，续做从下一个步边界
-   开始（S-07）。
+## When
 
-## 应该看到
+1. Node A crashes between "commit the dispatch" and "hand to the executor": the dispatch row has landed. The node taking over consults the crash fill-in table and fills in `tool.ended(unknown)` — an unknown outcome is truthfully written as unknown (S-02, S-07).
+2. Node A crashes in the middle of the compaction summary call: compaction has no row yet, and takeover fills in nothing; when continuing, `pre_step` re-decides whether to compact (CP-09, S-07).
+3. The step budget is already full at takeover: the run is wound down as COMPLETED — a budget cap is not a failure, the same rule as normal execution (K-14, S-07).
+4. Two nodes take over at the same time: exactly one wins the lease, and the loser does nothing (S-07).
+5. A crash between two steps (no open step): there are no rows to fill in, and continuing starts from the next step boundary (S-07).
 
-- 每种缝隙都对着补行表的一行：派发后补 unknown、压缩中与两步之间
-  什么都不补（S-02、S-07）。
-- 接手者补的行与原推进者写的行落在同一份流水里，视图拼起来是一条
-  完整执行（S-07）。
-- 预算到顶在接手路径上同样以完成收尾（K-14）。
+## Then
 
-## 术语表
+- Every gap corresponds to one row of the fill-in table: unknown is filled in after dispatch; nothing is filled in mid-compaction or between two steps (S-02, S-07).
+- The rows the taker fills in and the rows the original advancer wrote land in the same journal, and the views stitch together into one complete run (S-07).
+- A budget cap is likewise wound down as completed on the takeover path (K-14).
 
-- **补行表**：崩溃位置与要补的流水行之间的对照；接手恢复的唯一依据。
+## Glossary
+
+- **Fill-in table**: the mapping between crash positions and the journal rows to fill in; the sole basis of takeover recovery.

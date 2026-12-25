@@ -1,80 +1,84 @@
 ---
-title: FileTool 的真实路径判定与审批恢复
+title: Real path decision and approval resumption of FileTool
 artifact: design
 carrier: markdown
 ---
 
-# FileTool 的真实路径判定与审批恢复
+# Real path decision and approval resumption of FileTool
 
-## 问题与目标
+English | [中文](file-paths.zh.md)
 
-工作目录中的普通名字可以是符号链接，实际指向凭据目录。只检查参数拼成的路径，会把一次敏感写入当作普通文件写入；读取也可能绕过 `read.deny`。权限回答的必须是“真正操作哪个文件”，与设备执行时的对象一致（PM-13、PM-21、PM-22）。
+## Problems and goals
 
-本章把已经用于 CopyFile 的设备路径声明原则用于单路径文件工具：设备生产真实位置，工具保留原参数，权限与执行共用声明，审批恢复仍访问原批准对象。既有路径基准、读写策略、内容匹配式和审批规则保持不变（DV-08、DV-16、PM-02、D-06）。
+An ordinary name in the working directory may be a symbolic link that actually points into a credential directory. Checking only the path assembled from the arguments treats a sensitive write as an ordinary file write; a read may also get around `read.deny`. What the permission MUST answer is "which file is really being operated on", consistent with the object at device execution (PM-13, PM-21, PM-22).
 
-## 目标行为
+This chapter applies the device path declaration principle already used by CopyFile to the single-path file tools: the device produces the real location, the tool keeps the original arguments, permission and execution share the declaration, and approval resumption still visits the originally approved object. The existing path base, read-write policy, content matcher and approval rule stay unchanged (DV-08, DV-16, PM-02, D-06).
 
-FileTool 在调用前钩子处理、参数校验之后，使用当前空间所引用的设备及当前工作目录解释声明的 `path` 参数，再向这台设备读取协议 7 的 `stat.resolved_path`。符号链接与不存在目标的真实位置只由设备声明，引擎不在宿主文件系统上重新解析（DV-02、DV-16）。
+## Target behaviour
 
-同一条声明用于路径权限、敏感写入判定和实际操作。只读可信不能压过 `read.deny`；允许规则不能消除写入红线，读取不因为命中敏感文件名就变成写入红线。Write 与 Edit 读取旧正文或差异是原有写形态的一部分，不新增第二个读轴裁决（PM-13、PM-21、PM-22）。
+FileTool, after the pre-call hook has run and the arguments are validated, uses the device referenced by the current workspace and the current working directory to interpret the declared `path` argument, then reads the protocol 7 `stat.resolved_path` from that device. The real location of a symbolic link and of a missing target is declared only by the device; the engine does not resolve it again on the host file system (DV-02, DV-16).
 
-## 范围与非目标
+The same declaration is used for path permission, the sensitive-write decision and the actual operation. Trusted read-only cannot override `read.deny`; an allow rule cannot remove a write red line, and a read does not become a write red line because it hits a sensitive file name. Write and Edit reading the old body or the diff is part of the original write form; no second read-axis decision is added (PM-13, PM-21, PM-22).
 
-覆盖生产代码中 FileTool 的六个实际子类，以及它们的当前设备、路径、输出身份和审批恢复。
+## Scope and non-goals
 
-| 工具现有声明 | 实际工具 | 生效的路径模式 |
+Covers the six actual subclasses of FileTool in the production code, and their current device, path, output identity and approval resumption.
+
+| Existing tool declaration | Actual tool | Effective path mode |
 |---|---|---|
-| `edits_files = true` | Write、Edit、apply_patch | `write`：既有写入范围、拒绝清单与敏感写入红线 |
-| 非写形态且 `read_only = true` | Read、List、Glob、Grep | `read`：既有读拒绝清单及只读表态 |
+| `edits_files = true` | Write, Edit, apply_patch | `write`: the existing write scope, denial list and sensitive-write red line |
+| Non-write form and `read_only = true` | Read, List, Glob, Grep | `read`: the existing read denial list and the read-only statement |
 
-表中的名字只用于核对覆盖范围。生产者从既有明确属性一次确定模式；消费者不按工具名、方法是否存在或字段缺失推断。单路径事实的参数明确对应各工具声明的 `path`，不能因为没有某个路径方法就猜参数。
+The names in the table are only for checking coverage. The producer determines the mode once from the existing explicit attributes; the consumer does not infer by tool name, by whether a method exists, or from a missing field. The argument of the single-path fact corresponds explicitly to each tool's declared `path`, and MUST NOT be guessed from the absence of some path method.
 
-目录工具只覆盖已声明的目录参数或搜索起点，不把起点对齐解释为已经解决递归子项过滤，也不改变设备搜索如何遍历和返回结果。Bash、ChangeDirectory、Skill、任意命令文本、图片物化自身的策略及其他工具不在范围内。CopyFile 保持其双端语义、声明形状与已冻结设计；不新增设备端点、协议版本、配置、依赖、表或部署动作。
+Directory tools cover only the declared directory argument or search starting point; aligning the starting point is not interpreted as having solved recursive child filtering, nor does it change how the device search traverses and returns results. Bash, ChangeDirectory, Skill, arbitrary command text, the policy of image materialisation itself and other tools are out of scope. CopyFile keeps its two-end semantics, declaration shape and frozen design; no device endpoint, protocol version, configuration, dependency, table or deployment action is added.
 
-## 系统边界
+## System boundary
 
-| 所在方 | 负责的事实或行为 |
+| Where | Facts or behaviour it is responsible for |
 |---|---|
-| FileTool 生产者 | 声明本次参数与读写模式，取得当前设备上的真实路径及实际需要的工作目录事实 |
-| 文件所在设备 | 用现有 `stat` 和文件原语的同一解析过程声明真实位置，不判定权限 |
-| 权限消费者 | 用声明的位置执行原有读写策略，用生效参数执行 PM-02 内容匹配 |
-| 流水与恢复 | 保留单路径事实及批准依据，按派发前历史配置恢复同一设备定义 |
-| 六个文件工具 | 使用同一冻结设备与路径，保留各自的读取、列举、搜索、编辑和结果契约 |
+| FileTool producer | Declares the arguments and read-write mode of this call, and obtains the real path on the current device and the working directory facts actually needed |
+| Device holding the file | Declares the real location with the same resolution process of the existing `stat` and file primitives, and judges no permission |
+| Permission consumer | Executes the original read-write policy with the declared location, and executes PM-02 content matching with the effective arguments |
+| Journal and recovery | Keeps the single-path fact and the approval basis, and restores the same device definition by the pre-dispatch historical configuration |
+| The six file tools | Use the same frozen device and path, keeping their own read, list, search, edit and result contracts |
 
-## 核心结构与数据流
+## Core structure and data flow
 
-复用 `read_permission_facts` 与 `restore_permission_facts` 生命周期。单路径生产者在 `tool.dispatched` 的独立 `resolved_file` 字段声明以下事实；机器契约对这一种生产者明确必需字段及取值，不用伪造 CopyFile 的来源或目标来填旧形状。
+Reuse the `read_permission_facts` and `restore_permission_facts` lifecycles. The single-path producer declares the following facts in a separate `resolved_file` field of `tool.dispatched`; the machine contract makes the required fields and values explicit for this one producer, without filling the old shape with fabricated CopyFile sources or targets.
 
-| 字段 | 含义 |
+| Field | Meaning |
 |---|---|
-| `producer` | 固定为 `file_tool`，明确这是单路径文件工具的声明 |
-| `mode` | 明确为 `read` 或 `write`，与该工具原有生效属性一致 |
-| `parameter` | 明确为该工具声明的 `path`，参数缺省仍遵守该工具原有含义 |
-| `device_id`、`resolved_path` | 本次操作的设备编号与设备声明的完整真实绝对路径 |
-| `patch_paths` | 多文件或移动补丁的完整真实路径数组，首项等于 `resolved_path`，按输入顺序列出每个源及其紧随的移动目标。重复出现的目标逐次保留，在同一设备逐一判权并一起冻结；任何目标拒绝即整体拒绝 |
-| `workspace_path` | 需要展开工作区边界且有根时，保存首个已验证根的真实路径；无此事实时显式写 null，字段不得省略。历史记录沿用原工作目录事实 |
+| `producer` | Fixed as `file_tool`, stating explicitly that this is a single-path file tool's declaration |
+| `mode` | Explicitly `read` or `write`, consistent with the tool's original effective attribute |
+| `parameter` | Explicitly the `path` the tool declares; an omitted argument still follows the tool's original meaning |
+| `device_id`, `resolved_path` | The device id of this operation and the complete real absolute path declared by the device |
+| `patch_paths` | The complete real path array of a multi-file or move patch, whose first item equals `resolved_path`, listing each source and the move target immediately following it in input order. Repeated targets are kept each time, judged for permission on the same device one by one and frozen together; a denial of any target denies the whole |
+| `workspace_path` | When the workspace boundary needs expanding and there is a root, saves the real path of the first verified root; when there is no such fact it is explicitly written as null, and the field MUST NOT be omitted. Historical records keep the original working directory facts |
 
-`apply_patch` 删除或移动的源路径可经过目录别名。若请求路径与设备返回的真实路径不同，必须由同一设备确认父目录的真实路径，拼回原文件名后与目标真实路径完全一致才允许继续。拒绝末级符号链接；权限判断和审批恢复仍使用已冻结的真实目标。
+The source path that `apply_patch` deletes or moves may go through a directory alias. If the request path differs from the real path the device returns, the same device MUST confirm the real path of the parent directory, and the call may continue only when the original file name is appended back and it is completely identical to the target real path. A last-level symbolic link is refused; the permission judgement and approval resumption still use the frozen real target.
 
-生效参数在审批前完整保存在 `approval.started.action.arguments`，获准后首次派发保存在 `tool.dispatched.arguments`。模型原始参数仍在 `model.call`；`pre_tool` 改写后的参数重新校验，真实路径事实对应校验通过的改写结果。路径解析不反向改写参数，内容规则不改为匹配真实绝对路径（HK-04、PM-02）。
+The effective arguments are saved completely in `approval.started.action.arguments` before the approval, and in `tool.dispatched.arguments` at the first dispatch after approval. The model's original arguments are still in `model.call`; arguments rewritten by `pre_tool` are validated again, and the real path fact corresponds to the rewritten result that passed validation. Path resolution does not rewrite the arguments backwards, and content rules are not changed to match the real absolute path (HK-04, PM-02).
 
-当本次生效路径规则需要 `{workspace}` 时，生产者通过目标设备的 `stat` 取得该设备所有配置工作区根的真实位置。没有这项需要时，不额外查询工作区根；整个过程不依赖其他设备。
+When this call's effective path rule needs `{workspace}`, the producer obtains the real location of all configured workspace roots of that device through the target device's `stat`. When there is no such need, the workspace roots are not queried additionally; the whole process depends on no other device.
 
-首次判定使用已验证的全部真实根展开工作区边界。`workspace_path` 保留单路径事实的原有形状，审批恢复只消费已批准的设备与路径。路径解析使用目标设备规则。显式通配权限目录保持原有字符串匹配含义，不额外探测或规范其文件系统目标；本章不猜远端 `{home}`、`{tmp}`。
+The first decision expands the workspace boundary with all verified real roots. `workspace_path` keeps the original shape of the single-path fact, and approval resumption consumes only the approved device and path. Path resolution uses the target device's rules. An explicit wildcard permission directory keeps its original string matching meaning, without additionally probing or normalising its file system target; this chapter does not guess a remote `{home}` or `{tmp}`.
 
-完整流转是：钩子和参数校验完成，生产者明确参数与模式，当前设备交回真实路径及必要工作目录事实，判定与处置消费这份事实，直接放行或要求审批的派发行保存同一声明。各阶段读取沿用现有稳定子请求身份，路径查询与工作目录查询使用独立阶段；重试保持原身份（EX-01、EX-02）。
+The complete flow is: the hook and argument validation complete, the producer states the arguments and mode explicitly, the current device returns the real path and the necessary working directory facts, the decision and disposition consume this fact, and the dispatch row that releases directly or requires approval saves the same declaration. Each stage reads with the existing stable sub-request identity; path queries and working directory queries use separate stages; a retry keeps the original identity (EX-01, EX-02).
 
-实际执行只消费冻结设备与真实路径。Read、Write、Edit、apply_patch、List 的路径入口和 Glob、Grep 的搜索起点入口都受这一事实约束，不能只修前四个而让后两个重新按当前空间拼接。Read 的附件设备引用与文件变更声明也保持同一设备身份；正文、列举条目和搜索命中继续遵守原有输出契约（TL-13、TL-16）。
+The actual execution consumes only the frozen device and real path. The path entries of Read, Write, Edit, apply_patch and List and the search starting point entries of Glob and Grep are all bound by this fact; it MUST NOT happen that only the first four are fixed while the last two go back to assembling by the current workspace. Read's attachment device reference and the file change declaration also keep the same device identity; the body, list entries and search hits still follow the original output contract (TL-13, TL-16).
 
-## 持久审批与失败边界
+## Persistent approval and failure boundary
 
-人工审批或 AI 审查挂起后，重建 Store、Runtime 或推进者只从原 `approval.started.action` 恢复 `resolved_file`，并以审批开始行之前的生效配置恢复原设备定义。当前空间改变、最新同编号设备指向别处，均不能改变批准对象；设备重建仍沿用现有工厂、部署策略和封存密钥边界，不把连接凭证放进路径事实（D-06、DV-01、CF-17）。
+After a human approval or an AI review suspends, rebuilding the Store, Runtime or advancer recovers `resolved_file` only from the original `approval.started.action`, and restores the original device definition with the effective configuration from before the approval start row. A changed current workspace, or a latest same-id device now pointing elsewhere, can neither change the approved object; device rebuilding still follows the existing factory, deployment policy and sealed key boundary, and connection credentials are not put into path facts (D-06, DV-01, CF-17).
 
-恢复校验生产者类型、参数、读写模式、设备身份与路径声明是否完整、是否与该工具的明确声明一致。原设备目录快照的 directories、os、sandbox、workspace 和 scan_no_follow_symlinks 必须完整，即使历史权限没有 device_paths 也不得回退实时 capabilities 或用能力缺省值修补快照。需要工作目录边界却没有已保存的真实工作目录、缺原审批快照、缺历史设备定义或路径非法，都明确失败；不重读 `stat`、不重跑钩子或判定、批准后仅首次派发、不回退当前设备表。既有其他工具没有单路径事实的行为不因此改变（D-06、T-23）。
+Resumption validates whether the producer type, arguments, read-write mode, device identity and path declaration are complete and consistent with the tool's explicit declaration. The directories, os, sandbox, workspace and scan_no_follow_symlinks of the original device directory snapshot MUST be complete; even when the historical permission has no device_paths it MUST NOT fall back to live capabilities or patch the snapshot with capability default values. A needed working directory boundary without a saved real working directory, a missing original approval snapshot, a missing historical device definition or an illegal path all fail explicitly; `stat` is not re-read, hooks or the decision are not re-run, there is only a first dispatch after approval, and there is no fallback to the current device table. The behaviour of other existing tools without single-path facts is not changed by this (D-06, T-23).
 
-前置事实读取保持只读，冷 HTTP 能力或路径查询不阻塞续约与停止。失去执行权或取消后不能继续派发、写入或补记结局，仍遵守现有执行权和停止边界；设备不可达、缺协议字段或旧协议沿用既有明确错误，不退化为宿主路径推理（L-06、EX-04、DV-04）。
+Pre-fact reads stay read-only, and cold HTTP capability or path queries do not block renewal and stop. After the execution right is lost or a cancellation, dispatch, writing or a late outcome MUST NOT continue, still following the existing execution right and stop boundary; an unreachable device, a missing protocol field or an old protocol follows the existing explicit error, and does not degrade into host path inference (L-06, EX-04, DV-04).
 
 ## 异常和边界场景
+
+> 本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。表上方的章节与下方各节的正文是英文权威。
 
 | 场景 | 结果 | 依据的约束编号 |
 |---|---|---|
@@ -91,33 +95,33 @@ FileTool 在调用前钩子处理、参数校验之后，使用当前空间所�
 | 声明缺失、生产者或模式不匹配、历史设备缺失 | 明确失败，不补默认，不执行文件操作 | D-06、PM-22 |
 | 路径查询期间停止、失权或设备不可达 | 不发生后续操作或晚结局，保持既有错误身份 | L-06、EX-04 |
 
-## 关键取舍
+## Key trade-offs
 
-单路径生产者使用独立的明确声明，CopyFile 的 `resolved_paths` 保持原双端形状。两者共用设备事实与恢复机制，不用名字分支或缺字段启发式识别，也不为单路径操作制造不存在的来源、目标。原 CopyFile 设计和回归继续成立。
+The single-path producer uses a separate explicit declaration, and CopyFile's `resolved_paths` keeps its original two-end shape. The two share the device facts and the recovery mechanism, are not recognised by name branches or missing-field heuristics, and do not fabricate nonexistent sources or targets for single-path operations. The original CopyFile design and regressions continue to hold.
 
-六个子类在共同路径入口接入，读写策略仍来自已声明属性。选的是修正判定对象，不是修改权限含义：Edit 不新增读轴，目录起点对齐不冒充递归过滤，命令类继续由沙箱控制（PM-22、PM-23）。
+The six subclasses hook in at the common path entry, and the read-write policy still comes from the declared attributes. What is chosen is correcting the object of the decision, not changing the meaning of the permission: Edit adds no read axis, aligning a directory starting point does not pass itself off as recursive filtering, and command tools continue to be controlled by the sandbox (PM-22, PM-23).
 
-工作目录事实只在实际需要时由生产者取得并明确标记；已有协议 7 足够表达，不增加设备能力或配置。既不接受宿主路径猜测，也不为无关设备增加探活依赖。
+Working directory facts are obtained by the producer and explicitly marked only when actually needed; the existing protocol 7 is sufficient to express this, and no device capability or configuration is added. Neither host path guessing is accepted, nor is a liveness-probe dependency added for unrelated devices.
 
-## 复用与实现约束
+## Reuse and implementation constraints
 
-复用 FileTool 的声明、当前空间与工作目录解析、协议 7 的 `stat.resolved_path` 及其校验器。设备的统一解析过程、标准库路径规则和原生文件系统已覆盖所需操作，无需新增依赖或解析端点。
+Reuse FileTool's declaration, current workspace and working directory resolution, protocol 7's `stat.resolved_path` and its validator. The device's unified resolution process, standard-library path rules and the native file system already cover the needed operations, with no new dependency or resolution endpoint.
 
-复用 ToolPort 的判权前事实入口、审批动作快照、批准结果复用，以及审批开始前历史配置和设备工厂。只增加本次单路径生产者实际需要的事实类型与消费，不另建状态表或跨调用缓存。稳定子请求编号复用现有工具请求身份能力；CopyFile 的既有身份算法保持不变。
+Reuse ToolPort's pre-permission fact entry, the approval action snapshot, the reuse of approval results, and the historical configuration and device factory from before the approval start. Only the fact type and consumption actually needed by this single-path producer are added; no separate state table or cross-call cache is built. The stable sub-request id reuses the existing tool request identity capability; CopyFile's existing identity algorithm stays unchanged.
 
-## 验收标准
+## Acceptance criteria
 
-在临时本机与隔离 HTTP 设备上，六个 FileTool 的相对路径、绝对路径和目录缺省起点均与实际对象一致。Write/Edit 的链接红线、Read 的真实读拒绝，以及三个目录工具的拒绝起点都有可重复的公开行为证据；放行文件的正文、修改与输出身份正确，参数规则保持原含义。
+On a temporary local machine and an isolated HTTP device, the relative paths, absolute paths and directory default starting points of the six FileTools all match the actual object. Write/Edit's link red line, Read's real read denial, and the denied starting points of the three directory tools all have repeatable public behavioural evidence; the body, modification and output identity of a released file are correct, and argument rules keep their original meaning.
 
-工作目录自身的设备链接、宿主同名链接、Windows 默认工作目录范围与显式读写范围均有正反证据；不需要工作目录事实时，不产生该查询或无关设备依赖。不存在目标不因路径查询被创建，非法或缺失事实不被当作当前目录默认值。
+The device link of the working directory itself, a same-name host link, the Windows default working directory scope and the explicit read-write scope all have positive and negative evidence; when working directory facts are not needed, that query or an unrelated device dependency is not produced. A missing target is not created by the path query, and an illegal or missing fact is not treated as the current directory default.
 
-真实审批挂起后关闭并重建临时存储与执行者，再批准并恢复：原文件与设备身份保持，不重跑钩子、判定、`stat` 或派发；缺声明、错误模式、缺历史配置、停止与失权都不继续操作。人工和 AI 审批均覆盖，CopyFile 的已批准端点、双端声明及真实 HTTP 去重回归保持通过。
+After a real approval suspends, close and rebuild the temporary store and executor, then approve and resume: the original file and device identity hold, and hooks, the decision, `stat` and dispatch are not re-run; a missing declaration, a wrong mode, missing historical configuration, stop and loss of the execution right all do not continue the operation. Human and AI approval are both covered, and CopyFile's approved endpoints, two-end declaration and real HTTP deduplication regressions keep passing.
 
-## 术语表
+## Glossary
 
-| 术语 | 在本章的含义 |
+| Term | Meaning in this chapter |
 |---|---|
-| 单路径事实 | FileTool 明确生产的 `resolved_file`：参数、读写模式、设备与真实路径及必要工作目录事实 |
-| 路径模式 | 本次单路径操作的 `read` 或 `write`，由工具的既有生效属性声明 |
-| 真实路径 | 文件所在设备用统一解析过程得到的绝对位置，沿用设备路径设计章的定义 |
-| 生效参数 | 调用前钩子处理并校验通过后保存的参数，沿用 HK-04 |
+| single-path fact | The `resolved_file` FileTool explicitly produces: arguments, read-write mode, device and real path and the necessary working directory facts |
+| path mode | The `read` or `write` of this single-path operation, declared by the tool's existing effective attribute |
+| real path | The absolute location obtained by the device holding the file with the unified resolution process, following the definition in the device path design chapter |
+| effective arguments | The arguments saved after the pre-call hook has run and validation has passed, following HK-04 |

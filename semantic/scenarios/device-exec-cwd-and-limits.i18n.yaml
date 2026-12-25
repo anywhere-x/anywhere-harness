@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-exec-cwd-and-limits.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-exec-cwd-and-limits.md
+/exec_shells-working-directory-and-output-cap-no-boundary-decision-truncation-reported-truthfully:
+  en: bd07ac935808d44f
+  zh: 88d8e67df3c7d25e
+/exec_shells-working-directory-and-output-cap-no-boundary-decision-truncation-reported-truthfully/given:
+  en: b9705d61d565e8c4
+  zh: ee309a25ae800948
+/exec_shells-working-directory-and-output-cap-no-boundary-decision-truncation-reported-truthfully/when:
+  en: 742f250c27d2ee87
+  zh: 6e78d55a14de8798
+/exec_shells-working-directory-and-output-cap-no-boundary-decision-truncation-reported-truthfully/then:
+  en: 782eefa9f5b8f432
+  zh: b3687d77a383555b

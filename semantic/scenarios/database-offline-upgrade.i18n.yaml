@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/database-offline-upgrade.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/database-offline-upgrade.md
+/:
+  en: f40da0529c7c13f1
+  zh: d2f7b5939d192e4e
+/given:
+  en: b9bca495326458a0
+  zh: 458f239e85d3635f
+/when:
+  en: c1386587e00f9ac5
+  zh: 7b2fdf66efa2d51a
+/then:
+  en: 4eb49a9bbb0e4080
+  zh: d0067fd40e527890

@@ -1,28 +1,30 @@
 ---
 id: hook-node-reachability
-title: 接手节点按同份钩子地址调用，不可达时按原失败策略处理
+title: The node taking over calls the same hook address, and an unreachable one is handled by the original failure policy
 proves: [HK-01, HK-06, HK-08, CF-08]
 edge: [工具与权限：钩子 URL 只有发起节点可达]
 ---
 
-# 接手节点按同份钩子地址调用，不可达时按原失败策略处理
+# The node taking over calls the same hook address, and an unreachable one is handled by the original failure policy
 
-## 前提
+English | [中文](hook-node-reachability.zh.md)
 
-节点A读入一份带钩子地址及失败策略的配置，该地址在A上可调用。
-节点B读取同一数据库中的生效配置，但B的网络无法访问这个地址。
+## Given
 
-## 经过
+Node A intakes a configuration carrying a hook address and a failure policy, and the address is callable from A.
+Node B reads the effective configuration in the same database, but B's network cannot reach the address.
 
-1. A调用钩子成功，再由B重建同一份配置。
-2. B按原地址调用，分别使用拒绝和放过两种失败策略。
+## When
 
-## 应该看到
+1. A calls the hook successfully, and B then rebuilds the same configuration.
+2. B calls the original address, using the deny and the pass failure policy respectively.
 
-- 地址与策略从已读入配置恢复，不换地址，不猜别的默认端点（CF-08、HK-01）。
-- B记录连不上，按处理者原声明拒绝或继续，单次调用不自动重试（HK-06、HK-08）。
-- 钩子地址必须对所有可能推进或接手的节点可达（HK-01）。
+## Then
 
-## 术语表
+- The address and the policy are restored from the intaken configuration; the address is not swapped and no other default endpoint is guessed (CF-08, HK-01).
+- B records that it cannot connect and denies or continues per the handler's original declaration; a single call is not retried automatically (HK-06, HK-08).
+- A hook address MUST be reachable by every node that may advance or take over (HK-01).
 
-- **接手节点**：从同一数据库恢复代理生效配置并继续执行的另一个节点。
+## Glossary
+
+- **Node taking over**: the other node that restores the agent's effective configuration from the same database and continues the execution.

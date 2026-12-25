@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/image-pipeline.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/image-pipeline.md
+/the-image-path-read-attachments-projection-filtering-materialising-user-images:
+  en: 04c6b852913e2c2d
+  zh: be5794c7d32f5e85
+/the-image-path-read-attachments-projection-filtering-materialising-user-images/given:
+  en: a1b8c3b44620b7e0
+  zh: e27c84b2eb013b30
+/the-image-path-read-attachments-projection-filtering-materialising-user-images/when:
+  en: 84e2c35b8f20938e
+  zh: 9c4f65b95fecf3fb
+/the-image-path-read-attachments-projection-filtering-materialising-user-images/then:
+  en: fb505188a5c93d09
+  zh: ce3df1ab68f878c8
+/the-image-path-read-attachments-projection-filtering-materialising-user-images/glossary:
+  en: e518fedfe7168338
+  zh: 34228d027f9c0061

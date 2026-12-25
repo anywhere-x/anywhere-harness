@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/terminal-live-retirement-recovery.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/terminal-live-retirement-recovery.md
+/live-entries-are-still-cleaned-up-by-facts-after-an-end-notification-is-lost-or-the-committing-node-exits:
+  en: 898f97757f576dc9
+  zh: 32449eea79df5472
+/live-entries-are-still-cleaned-up-by-facts-after-an-end-notification-is-lost-or-the-committing-node-exits/given:
+  en: 89f2f468f9fe2d8f
+  zh: b265a72396a68f07
+/live-entries-are-still-cleaned-up-by-facts-after-an-end-notification-is-lost-or-the-committing-node-exits/when:
+  en: acc29e68d7943bda
+  zh: 486c02afe4d86047
+/live-entries-are-still-cleaned-up-by-facts-after-an-end-notification-is-lost-or-the-committing-node-exits/then:
+  en: 59d07abe91ebe573
+  zh: 219a8b8965bd849c
+/live-entries-are-still-cleaned-up-by-facts-after-an-end-notification-is-lost-or-the-committing-node-exits/glossary:
+  en: 10b8ec3197fa2128
+  zh: 4ba425569ab317be

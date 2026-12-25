@@ -286,10 +286,10 @@ impl Preset {
 mod tests {
     use super::*;
 
-    // @scenario permission-three-layers@7dbe04e237d2e41f
-    // @scenario permission-reference-display@72c5ddb90500d882
+    // @scenario permission-three-layers@34f647e1b089a953
+    // @scenario permission-reference-display@291499e5b5378a28
     #[test]
-    // @scenario custom-permission-preset@f036a5b138ebb96e
+    // @scenario custom-permission-preset@dabe11a1285e56d2
 fn expands_presets_and_keeps_the_display_name_and_explicit_rules() {
         let mut default = json!({});
         normalize_main_permission(&mut default).unwrap();
@@ -328,7 +328,7 @@ fn expands_presets_and_keeps_the_display_name_and_explicit_rules() {
         }
     }
 
-    // @scenario permission-three-layers@7dbe04e237d2e41f
+    // @scenario permission-three-layers@34f647e1b089a953
     #[test]
     fn unknown_preset_and_incomplete_custom_or_changed_permission_are_rejected() {
         for (raw, expected) in [

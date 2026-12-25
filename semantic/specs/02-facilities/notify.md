@@ -1,35 +1,39 @@
-# 对外异步通知
+# Out-of-band notification
 
-本章属于[运行设施规范](./README.md)。约束写法与编号规则见规范总览。
+English | [中文](notify.zh.md)
 
-## 对外异步通知
+This chapter belongs to the [runtime facilities spec](./README.md). For how constraints are written and numbered, see the spec overview.
 
-产品可以通过 `session_idle` Hook 获知会话刚转为空闲。通知可能丢失、重复或乱序。产品用会话状态读面查询当前事实。
+## Out-of-band notification
 
-### 一条通知
+The product can learn through the `session_idle` Hook that a session has just become idle. Notifications may be lost, duplicated or arrive out of order. The product queries the current facts with the session-state read surface.
 
-| 字段 | 含义 |
+### One notification
+
+| Field | Meaning |
 |---|---|
-| `event` | 固定为 `session_idle` |
-| `event_id` | 空闲转换的事件编号，由产品、会话、触发代理、执行和提交位置共同确定 |
-| `session_id` | 会话编号 |
-| `delivery_id` | 事件和接收 Hook 组成的投递编号，重试沿用 |
-| `payload` | `{"activity":"idle"}`，表示事件发生时的会话状态 |
+| `event` | Fixed as `session_idle` |
+| `event_id` | The event id of the idle transition, determined jointly by the product, the session, the triggering agent, the run and the commit position |
+| `session_id` | Session id |
+| `delivery_id` | The delivery id made up of the event and the receiving Hook, reused on retry |
+| `payload` | `{"activity":"idle"}`, the session state at the moment the event occurred |
 
-### 规则
+### Rules
 
-- **H-01** 会话实际转为空闲且状态已提交时才触发 `session_idle`。主代理配置的 `hooks` 数组声明异步接收项，地址、请求头和超时共用工具与权限规范 HK-01 的字段。生效配置按 CF-02 保存。
-- **H-02** 引擎把一次已提交的空闲转换交给该会话配置的异步 Hook。持续空闲和原批确认不触发新的通知。投递只在进程内短暂存在。
-- **H-03** 不保证通知到达顺序。在有空闲发送名额时，后一次空闲的通知可独立发送，即使前次仍在等待连接或答复。
-- **H-04** 每次投递携带稳定的 `event_id` 和 `delivery_id`。相同逻辑投递的每次重试沿用相同编号及正文。接收方按 `delivery_id` 去重。
-- **H-05** 提交成功后，提交路径以非阻塞方式将空闲事件交给后台发送者。事件队列容量为 512，最多同时处理 16 个事件。巡检和重启不恢复待发通知。引擎关闭时终止尚未完成的投递。
-- **H-06** HTTP 2xx 确认成功。HTTP 408、429、5xx、请求超时或网络中断按 Hook 的 `max_retries` 有界重试，默认次数由 Hook 配置契约定义。重试间隔由 `server.session_idle_retry_interval_s` 定义，默认 1 秒。重试耗尽记录安全的投递失败诊断。发送队列满或关闭时丢弃事件并增加 `bus_dropped`。这些诊断不影响会话状态。
-- **H-07** 通知发送、接收方挂起和发送失败均不得阻塞代理推进、挂起恢复或跨代理投递。提交路径只负责有界入队。
-- **H-08** 认证头由产品配置。加密头值按 CF-07 封存，并在发往声明的回调地址时解封。通知正文只带本章声明的公开事件字段。
-- **H-09** 已废除。
-- **H-10** 已废除。
+- **H-01** `session_idle` is triggered only when the session has actually become idle and the state has been committed. The main agent's configured `hooks` array declares the async receiving item; the address, request headers and timeout share the fields of HK-01 of the tools and permissions spec. The effective configuration is saved per CF-02.
+- **H-02** The engine hands one committed idle transition to that session's configured async Hook. Continued idleness and the acknowledgement of the original batch trigger no new notification. A delivery exists only briefly in the process.
+- **H-03** The order in which notifications arrive is not guaranteed. When an idle sending slot is free, the notification of a later idle may be sent independently, even while the previous one is still waiting for a connection or a reply.
+- **H-04** Every delivery carries a stable `event_id` and `delivery_id`. Every retry of the same logical delivery reuses the same ids and body. The receiver deduplicates by `delivery_id`.
+- **H-05** After a commit succeeds, the commit path hands the idle event to the background sender in a non-blocking way. The event queue has a capacity of 512 and at most 16 events are processed at the same time. Patrol and a restart recover no pending notifications. When the engine shuts down, deliveries not yet completed are terminated.
+- **H-06** HTTP 2xx confirms success. HTTP 408, 429, 5xx, a request timeout or a network interruption are retried a bounded number of times per the Hook's `max_retries`; the default count is defined by the Hook configuration contract. The retry interval is defined by `server.session_idle_retry_interval_s`, default 1 second. Exhausted retries record a safe delivery-failure diagnostic. When the sending queue is full or shutting down, the event is dropped and `bus_dropped` is increased. These diagnostics do not affect the session state.
+- **H-07** Sending a notification, a receiver hanging and a sending failure MUST NOT block agent advancing, suspension recovery or cross-agent delivery. The commit path is responsible only for bounded enqueuing.
+- **H-08** Authentication headers are configured by the product. Encrypted header values are sealed per CF-07 and unsealed when sent to the declared callback address. The notification body carries only the public event fields declared in this chapter.
+- **H-09** Abolished.
+- **H-10** Abolished.
 
 ## 异常和边界场景
+
+本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。
 
 | 场景 | 结果 | 约束 |
 |---|---|---|
@@ -38,15 +42,15 @@
 | 接收方接住连接却不回应 | 会话继续推进，后一次空闲在有发送名额时可独立通知 | H-07、H-03 |
 | 发送队列已满 | 丢弃新入队事件并增加 `bus_dropped`，已有事件继续处理 | H-06 |
 
-## 关键取舍
+## Key trade-offs
 
-- 会话状态是持久事实。空闲通知采用有界的进程内队列，接收方停机期间不会积累长期待发任务。
-- 发送与提交相互独立。较慢的回调只占用自己的发送名额，重试用同一投递编号，接收方据此去重。
+- The session state is a persistent fact. Idle notification uses a bounded in-process queue, so no long-term pending tasks build up while the receiver is down.
+- Sending and committing are independent of each other. A slower callback occupies only its own sending slot, retries reuse the same delivery id, and the receiver deduplicates on it.
 
-## 术语表
+## Glossary
 
-| 术语 | 定义 |
+| Term | Definition |
 |---|---|
-| 对外异步通知 | 会话转为空闲后，由引擎在后台发送给产品的 HTTP 回调 |
-| 投递编号 | 接收方识别同一个事件与 Hook 的逻辑投递所用的编号 |
-| 后台发送者 | 从进程内有界队列取出空闲事件并发起回调的任务 |
+| out-of-band notification | The HTTP callback the engine sends to the product in the background after a session becomes idle |
+| delivery id | The id by which the receiver identifies the logical delivery of the same event and Hook |
+| background sender | The task that takes idle events from the bounded in-process queue and initiates the callback |

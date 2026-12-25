@@ -1,5 +1,5 @@
 // @proves N-09
-// @scenario store-error-classification-parity@c6c5f969b3868a14
+// @scenario store-error-classification-parity@faeba4885be84a2e
 //
 // The SQLite provider declares error classification; the caller only consumes
 // the `StoreError` variant and never interprets the message text. Each test

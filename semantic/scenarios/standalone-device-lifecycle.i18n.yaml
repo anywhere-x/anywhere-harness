@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/standalone-device-lifecycle.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/standalone-device-lifecycle.md
+/:
+  en: 3452f596bcc573ce
+  zh: 29baa85d9fc416c2
+/given:
+  en: 80139927d03c8a5d
+  zh: 6f9235d10c9a98db
+/when:
+  en: caa1a7a73e122c0e
+  zh: d20caf66a532f982
+/then:
+  en: 4525a7f14503bf26
+  zh: 264d4cb9d299695e

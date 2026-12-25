@@ -1,30 +1,32 @@
 ---
 id: context-time-awareness
-title: 真实模型请求保留消息事件时间和排除审批的工具调用历时
+title: A real model request keeps message event times and the approval-excluded tool-call elapsed time
 proves: [M-10, V-03, V-18]
 ---
 
-# 真实模型请求保留消息事件时间和排除审批的工具调用历时
+# A real model request keeps message event times and the approval-excluded tool-call elapsed time
 
-## 前提
+English | [中文](context-time-awareness.zh.md)
 
-一个会话有用户输入、工具结果、独立及附加提醒、压缩摘要。工具可能需要审批，也可能执行后挂起等待答复。
+## Given
 
-## 经过
+A session has user input, tool results, standalone and appended reminders, and a compaction summary. A tool may need approval, and may also suspend after execution waiting for an answer.
 
-1. 将四类已有XML消息发送给三个模型协议，核对时间属性、媒体块和原始正文。
-2. 在真实多步执行中读入新消息、完成工具并附加提醒，检查下一次模型实际收到的上下文。
-3. 将工具审批和执行时间分开；另一次工具派发后等待，重启存储连接再答复和恢复。
-4. 重复读取终局、重建视图和继承背景；另制造提交失败后重试。
+## When
 
-## 应该看到
+1. The four kinds of existing XML messages are sent to the three model protocols, checking the time attributes, media blocks and original bodies.
+2. In a real multi-step run, new messages are intaken, tools completed and reminders appended, and the context the next model call actually receives is examined.
+3. Tool approval time and execution time are separated; in another case, after a tool is dispatched it waits, the storage connection is restarted, and then it is answered and resumed.
+4. The terminal is read repeatedly, views rebuilt and background inherited; in another case a commit is made to fail and then retried.
 
-- 四类XML均按宿主机本地时区显示 `YYYY-MM-DD HH:mm:ss`，例如 epoch 秒 `1000.125` 在东八区显示 `1970-01-01 08:16:40`，不带 `T`、毫秒或时区后缀；原始时间戳保持不变。工具另有排除审批、包含自身等待的调用历时，0和unknown不混淆。
-- 格式化所用时区取引擎进程所在宿主机，不读设备声明、也不按请求推断；业务方保证宿主机与设备时区一致，引擎不校验、不做补偿。
-- 同一进程下一次模型请求已经带时间，与持久上下文和重建一致，不只在重启后生效。
-- 时间属性仅在Provider公共投影生成；系统及助手正文不新增包裹，XML不增加name或call_id，原生配对、M-09 的正文规则和媒体保持。
-- 恢复、重复读取和继承不改已知原时间，等待使用原派发基线；未知不补当前时间，未成功提交的回执不进入上下文。
+## Then
 
-## 术语表
+- All four kinds of XML display `YYYY-MM-DD HH:mm:ss` in the host machine's local timezone; for example the epoch seconds `1000.125` display as `1970-01-01 08:16:40` in UTC+8, with no `T`, milliseconds or timezone suffix; the original timestamps stay unchanged. Tools additionally carry the call elapsed time that excludes approval and includes their own waiting, and 0 and unknown are not conflated.
+- The timezone used for formatting is taken from the host the engine process runs on, reading neither the device's declaration nor inferring one from the request; the business side guarantees that the host and device timezones agree, and the engine neither verifies nor compensates.
+- The next model request in the same process already carries the times, consistent with the persistent context and with rebuilds, not taking effect only after a restart.
+- Time attributes are generated only in the Provider's common projection; no new wrapper is added for system and assistant bodies, the XML adds no name or call_id, and native pairing, the body rule of M-09 and media are kept.
+- Recovery, repeated reads and inheritance do not change a known original time, waiting uses the original dispatch baseline, unknown is not filled with the current time, and a receipt that did not commit successfully does not enter the context.
 
-- **调用历时**：获准后的派发到工具终局的时间差，包含工具自身等待，不包含审批。
+## Glossary
+
+- **Call elapsed time**: the time difference from dispatch after approval to the tool's terminal, including the tool's own waiting and excluding approval.

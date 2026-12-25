@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/subagent-definition-identity.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/subagent-definition-identity.md
+/subagent-definitions-and-identity---a-name-not-in-the-list-changing-a-label-two-instances-of-one-definition-told-apart-by-id:
+  en: 024eee3d01e9a304
+  zh: de96ddf3a9ff654f
+/subagent-definitions-and-identity---a-name-not-in-the-list-changing-a-label-two-instances-of-one-definition-told-apart-by-id/given:
+  en: 960132c4aa31dc20
+  zh: c1e09e72c0f4c548
+/subagent-definitions-and-identity---a-name-not-in-the-list-changing-a-label-two-instances-of-one-definition-told-apart-by-id/when:
+  en: db9b37e940ffde16
+  zh: 597d467e23605cb0
+/subagent-definitions-and-identity---a-name-not-in-the-list-changing-a-label-two-instances-of-one-definition-told-apart-by-id/then:
+  en: 45593141db4d9393
+  zh: d67858211d52eaa5
+/subagent-definitions-and-identity---a-name-not-in-the-list-changing-a-label-two-instances-of-one-definition-told-apart-by-id/glossary:
+  en: 871516b59c680ee6
+  zh: ed42883c02c8ac71

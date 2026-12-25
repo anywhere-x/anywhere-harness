@@ -48,7 +48,7 @@ fn declaration() -> Value {
     })
 }
 
-// @scenario toolsource-prepare-resume@d55b2f27da28d72c
+// @scenario toolsource-prepare-resume@498cac44752af72c
 // @proves V-19 SV-09 TS-03 TS-05 TS-06
 #[tokio::test]
 async fn sqlite_tool_source_projection_agrees_across_providers() {
@@ -251,7 +251,7 @@ impl Fixture {
     }
 }
 
-// @scenario timeline-long-model-text@7a1b908dab556364
+// @scenario timeline-long-model-text@a69ad4823fdae8ce
 #[tokio::test]
 async fn timeline_preserves_long_model_text_and_only_previews_tool_text() {
     let f = Fixture::new().await;
@@ -283,7 +283,7 @@ async fn timeline_preserves_long_model_text_and_only_previews_tool_text() {
     }
 }
 
-// @scenario timeline-long-compaction-text@9942a01a3af84839
+// @scenario timeline-long-compaction-text@b5dad55bd8f9f975
 // @proves V-13 SV-02 SV-03
 #[tokio::test]
 async fn compaction_card_keeps_a_long_summary_bounded_at_its_own_limit() {
@@ -833,10 +833,10 @@ fn as_kinds(items: &Value) -> Vec<&str> {
         .collect()
 }
 
-// @scenario timeline-storage-window@4c71578a9117b6ba
-// @scenario timeline-tool-card-hydration@76a3e6a0c7261343
-// @scenario timeline-terminal-actual-tail@0b748531ad84d179
-// @scenario session-history-lazy-runs@76fc185d600a379d
+// @scenario timeline-storage-window@b395dea96fe18681
+// @scenario timeline-tool-card-hydration@556753609e9bea18
+// @scenario timeline-terminal-actual-tail@9c7a2286338b51d7
+// @scenario session-history-lazy-runs@f9b42dd652625d22
 #[tokio::test]
 async fn packs_run_pages_and_reuses_committed_tool_cards_for_changes() {
     let f = Fixture::new().await;

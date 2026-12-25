@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for semantic/specs/02-facilities/README.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/02-facilities/README.md
+/runtime-facilities-leases-patrol-cross-agent-delivery-and-out-of-band-notification:
+  en: d6d581d66c83fb37
+  zh: aad4426ac0effac2
+/runtime-facilities-leases-patrol-cross-agent-delivery-and-out-of-band-notification/chapters:
+  en: 896da40131865509
+  zh: 33b1f2fac93372e1
+/runtime-facilities-leases-patrol-cross-agent-delivery-and-out-of-band-notification/layers:
+  en: 2f653d97e19b50cc
+  zh: 84eca52253d5c09d
+/runtime-facilities-leases-patrol-cross-agent-delivery-and-out-of-band-notification/problems-and-goals:
+  en: 2ff278bb4c3aa45a
+  zh: 9959de0df1af801b
+/runtime-facilities-leases-patrol-cross-agent-delivery-and-out-of-band-notification/scope-and-non-goals:
+  en: bb466fd82f398a2e
+  zh: b5e008de54b1f5a9
+/runtime-facilities-leases-patrol-cross-agent-delivery-and-out-of-band-notification/tables:
+  en: e21d191b249a3d7d
+  zh: b3067e1e01eec124
+/runtime-facilities-leases-patrol-cross-agent-delivery-and-out-of-band-notification/reuse-and-implementation-constraints:
+  en: d3df6931cffb27d0
+  zh: 5e97baaf4bcbfb53
+/runtime-facilities-leases-patrol-cross-agent-delivery-and-out-of-band-notification/acceptance-criteria:
+  en: 65623ffec2a395fd
+  zh: 63c4c79266574fb7
+/runtime-facilities-leases-patrol-cross-agent-delivery-and-out-of-band-notification/candidate-deliverables:
+  en: 2efd657fdf088c01
+  zh: ed8282dd1ce68778
+/runtime-facilities-leases-patrol-cross-agent-delivery-and-out-of-band-notification/glossary/terms-coined-here:
+  en: ae4e70f0ce101883
+  zh: cb11a17efc7cc0a9

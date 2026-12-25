@@ -7,7 +7,7 @@
 //! `local/read_paging.rs`; the two must agree, which is the story's last
 //! sentence. Only synthetic fixture files are read.
 //!
-//! @scenario read-page-unicode-continuation@1b7c3907e64ac4ba
+//! @scenario read-page-unicode-continuation@0c7c129c1ff2d99d
 
 use std::{
     io,

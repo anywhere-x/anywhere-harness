@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/stop-ownership-races.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/stop-ownership-races.md
+/:
+  en: 7c3fd8d9c6d2c6a7
+  zh: 26d7e308adb1b1bc
+/given:
+  en: e0610f5962d59f22
+  zh: 51cedfbd9e1d4fc6
+/when:
+  en: 5b156be61b180cce
+  zh: 05c12c123fd36ef6
+/then:
+  en: 5fd5c274f05bef1f
+  zh: 09dde44b6b4ad0a9
+/glossary:
+  en: 9fa22515a9ace505
+  zh: 0c7db4a054fbcf6d

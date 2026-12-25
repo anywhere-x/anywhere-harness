@@ -1,25 +1,27 @@
 ---
 id: tool-result-preview-when-publication-fails
-title: 全文无法保存时保留 MCP 文本预览和原工具结局
+title: When the full text cannot be saved, the MCP text preview and the original tool outcome are kept
 proves: [TL-19]
 ---
 
-## 前提
+English | [中文](tool-result-preview-when-publication-fails.zh.md)
 
-真实 Rust 引擎经 HTTP 调用 MCP 工具。产品配置了工具结果限额，工具正常返回超过限额的文本。
+## Given
 
-## 经过
+A real Rust engine calls an MCP tool over HTTP. The product has configured a tool result limit, and the tool normally returns text exceeding the limit.
 
-1. 在没有设备数据根的会话中调用工具。
-2. 在绑定 Rust 本机设备的另一会话中再次调用工具。设备数据根下的 `tool-results` 已被一个普通文件占用。
-3. 检查模型后续收到的工具消息及持久化结果，并检查设备数据根。
+## When
 
-## 应该看到
+1. Call the tool in a session without a device data root.
+2. Call the tool again in another session bound to the Rust local device. `tool-results` under the device data root is already occupied by an ordinary file.
+3. Check the tool message the model receives afterwards and the persisted result, and check the device data root.
 
-- 两次调用都保留工具编号、名称和原结局。模型收到限额内的预览，持久化正文与该预览一致。
-- 模型消息与持久化结果都带有 `tool_result_offload_failed` 提醒，均未声明全文已保存。
-- 已有文件的内容不变，数据根中没有额外的全文副本。
+## Then
 
-## 术语表
+- Both calls keep the tool id, name and original outcome. The model receives the preview within the limit, and the persisted body is identical to that preview.
+- Both the model message and the persisted result carry a `tool_result_offload_failed` reminder, and neither declares that the full text has been saved.
+- The content of the existing file is unchanged, and there is no extra full-text copy under the data root.
 
-- **全文预览**：工具文本超出限额后交给模型的有限正文。
+## Glossary
+
+- **Full-text preview** means the limited body handed to the model after the tool text exceeds the limit.

@@ -1,26 +1,28 @@
 ---
 id: subagent-removed-definition-resources
-title: 定义移除后子代理续发仍刷新当前共享资源
+title: After the definition is removed, a subagent follow-up still refreshes the current shared resources
 proves: [SA-05, SA-08, CF-11, PM-25]
 ---
 
-## 前提
+English | [中文](subagent-removed-definition-resources.zh.md)
 
-子代理已经读入配置；父代理随后移除它的定义，浏览器 MCP 与设备等共享资源发生变化。
+## Given
 
-## 经过
+The subagent has already intaken its configuration; the parent agent then removes its definition, and shared resources such as the browser MCP and devices change.
 
-1. 父代理续发任务给原有子代理。
-2. 分别保留和移除子代理当前工作区；另一次清空父侧共享资源声明。
-3. 派发后再次改变父侧资源声明。
+## When
 
-## 应该看到
+1. The parent agent sends a follow-up task to the existing subagent.
+2. Keep and remove the subagent's current workspace respectively; another time, clear the parent-side shared-resource declarations.
+3. Change the parent-side resource declarations again after the dispatch.
 
-- 续发更新携带当前父侧 mcps、devices、hooks；已清空的资源不沿用旧值，model 与 workspaces 不在更新声明中。
-- 子代理保留自己的模型、工具、上下文、提示词、预算和 skills（含显式空列表）。权限按最后已读原始片段与当前父权限重新合并，处置开关跟随发送时父配置。
-- 父代理的空间声明变化不影响子代理仍引用有效设备的空间和目录。清空设备清单时，移除所有子代理空间，并明确说明位置不可用。
-- 子代理旧配置不被修改，已经生产的投递更新不随之后的父配置变化。
+## Then
 
-## 术语表
+- The follow-up update carries the current parent-side mcps, devices and hooks; a cleared resource does not keep the old value, and model and workspaces are not in the update declaration.
+- The subagent keeps its own model, tools, context, prompt, budget and skills (including an explicit empty list). Permissions are re-merged per the last already-read original fragment and the current parent permissions, and the disposition switches follow the parent configuration at send time.
+- A change to the parent agent's workspace declaration does not affect the spaces and directories of a subagent that still reference a valid device. When the device manifest is cleared, all subagent spaces are removed, and the location is explicitly stated as unavailable.
+- The subagent's old configuration is not modified, and delivery updates already produced do not change with later parent configuration.
 
-- **共享资源**：续发时刷新的父代理 MCP、设备与钩子；工作空间保留子代理自己的声明。
+## Glossary
+
+- **Shared resources**: the parent agent's MCP, devices and hooks refreshed at a follow-up; the workspace keeps the subagent's own declaration.

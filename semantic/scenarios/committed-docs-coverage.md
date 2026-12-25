@@ -1,27 +1,29 @@
 ---
 id: committed-docs-coverage
-title: 授权有效时多条连接共享连续版本的文档批次
+title: Several connections share consecutive-revision document batches while authorised
 proves: [MB-01, MB-08, SV-03, V-20]
 ---
 
-## 前提
+English | [中文](committed-docs-coverage.zh.md)
 
-两条连接观测同一代理。客户端已读过开屏快照，手上的安全版本可能不同。
+## Given
 
-## 经过
+Two connections observe the same agent. The client has already read the opening-screen snapshot, and the safe revision it holds may differ.
 
-1. 代理读入一条收件箱消息，随后同一工具卡在后一次提交中更新。文档批次分别到达，也尝试合并连续范围和重叠范围。
-2. 对同一范围制造三种到达情况。先重复到达，再漏掉一次版本，最后让同一条目的同一版本带不同内容。
-3. 一条连接的产品授权在文档版本保持不变时被撤销。另一条连接的已确认 live 进展比文档批次更新。
-4. 最后一个有效订阅离开后再次正常推进一次会话。
+## When
 
-## 应该看到
+1. The agent intakes an inbox message, and later the same tool card is updated in a later commit. Document batches arrive separately, and merging consecutive ranges and overlapping ranges is also attempted.
+2. For the same range, manufacture three arrival situations. First a duplicate arrival, then a missing revision, and finally the same revision of the same entry carrying different content.
+3. One connection's product authorisation is revoked while the document revision stays unchanged. The other connection's acknowledged live progress is newer than the document batch.
+4. After the last valid subscription leaves, advance a session normally once more.
 
-- 受影响的文档与时间线变化来自已提交的同一快照。发布者在有效订阅存在时至多获取一次有界投影，两条连接复验各自授权后共用批次。每条连接交付安全版本之后的变化。
-- 消费合并前后的结果一致。收件箱状态与读入卡在同一帧交付，工具卡保留其坐标和最新版本。已覆盖批次可越过其管道位置。存在缺口或同版本内容冲突时使用 SQL 补档，成功写出后再推进水位。
-- 授权撤销的连接停止交付。仍有效的连接保留实时进展，后续 live 按管道位置顺序接续。
-- 无有效订阅时，正常写入不产生观察投影读和 docs 发布。
+## Then
 
-## 术语表
+- The affected document and timeline changes come from the same committed snapshot. While a valid subscription exists, the publisher fetches a bounded projection at most once, and the two connections share the batch after each re-verifying its own authorisation. Each connection is delivered the changes after its safe revision.
+- The result of consuming merged and unmerged batches is the same. Inbox status and the intake card are delivered in the same frame, and the tool card keeps its coordinates and latest revision. A batch already covered can skip over its pipeline position. When there is a gap or a same-revision content conflict, SQL catch-up is used, and the watermark advances only after it is written out successfully.
+- The connection whose authorisation was revoked stops being delivered to. The still-valid connection keeps its live progress, and later live events continue in pipeline-position order.
+- With no valid subscription, a normal write produces neither an observation-projection read nor a docs publication.
 
-- **文档批次**：带起止版本的公开变化，包括范围内每份已变文档和条目的最后版本。
+## Glossary
+
+- **Document batch**: a public change carrying a start and end revision, including the last revision of every changed document and entry in the range.

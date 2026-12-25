@@ -1,5 +1,5 @@
 //! The built-in inventory is fixed by the explicit `tools` list and the agent role.
-// @scenario device-tool-inventory-stability@06215070d111d03b
+// @scenario device-tool-inventory-stability@87fc6ea3ebd565c1
 //!
 //! Switching the active workspace, the Local/HTTP/WS transport, having no workspace
 //! at all, or the Device being unreachable or lacking exec must not change the
@@ -157,14 +157,14 @@ fn inventory(tools: &[ResponsesTool]) -> Vec<String> {
         .collect()
 }
 
-// @scenario bash-frozen-execution@726b79dbdc86ec0e
+// @scenario bash-frozen-execution@08271edeff0f99ea
 #[tokio::test]
 async fn model_http_inventory_and_remote_bash_dispatch() {
     model_http_remote_bash_dispatch("seatbelt", "workspace_default", None, None).await;
 }
 
-// @scenario sandbox-capability-none@3bce0e094176ddb4
-// @scenario bash-frozen-execution@726b79dbdc86ec0e
+// @scenario sandbox-capability-none@1540a643515bf0e2
+// @scenario bash-frozen-execution@08271edeff0f99ea
 #[tokio::test]
 async fn model_http_full_access_runs_remote_bash_without_a_sandbox() {
     // sandbox-capability-none 经过 3：完全访问且没写拒绝名单、设备没有沙箱 → 判定可信，不带沙箱策略，
@@ -172,7 +172,7 @@ async fn model_http_full_access_runs_remote_bash_without_a_sandbox() {
     model_http_remote_bash_dispatch("none", "full_access", None, None).await;
 }
 
-// @scenario agent-credential-directory-reads@f8878c7ad5751229
+// @scenario agent-credential-directory-reads@341ac0bf55b9ec29
 #[tokio::test]
 async fn model_http_remote_bash_projects_explicit_deny_paths() {
     model_http_remote_bash_dispatch(
@@ -188,8 +188,8 @@ async fn model_http_remote_bash_relays_bounded_policy_refusal() {
     model_http_remote_bash_dispatch("seatbelt", "workspace_default", None, Some("PERMISSION_DENIED")).await;
 }
 
-// @scenario sandbox-capability-none@3bce0e094176ddb4
-// @scenario bash-sandbox-diagnostics@77bb9a0a2141feea
+// @scenario sandbox-capability-none@1540a643515bf0e2
+// @scenario bash-sandbox-diagnostics@c2a67ccfa02ef858
 #[tokio::test]
 async fn model_http_remote_bash_device_refuses_bounded_policy_without_sandbox() {
     // permissions.py:427–428 called this no_sandbox. The Device now refuses it
@@ -442,7 +442,7 @@ fn read_call(id: &str) -> ToolCall {
     read
 }
 
-// @scenario agent-credential-directory-reads@f8878c7ad5751229
+// @scenario agent-credential-directory-reads@341ac0bf55b9ec29
 #[tokio::test]
 async fn file_read_honors_an_explicit_deny_under_full_access() {
     let fixture = Fixture::start_device(WriteReply::Known, "/bin/sh", "none").await;
@@ -487,7 +487,7 @@ fn device_only(tools: &[ResponsesTool]) -> Vec<&str> {
         .collect()
 }
 
-// @scenario initial-tool-allowlist@37a12cd22025a0fc
+// @scenario initial-tool-allowlist@49afd9bfcc366351
 #[tokio::test]
 async fn builtin_inventory_is_identical_across_workspace_transport_and_device_facts() {
     // A run-capable remote Device that is never contacted while listing.
@@ -629,7 +629,7 @@ async fn builtin_inventory_is_identical_across_workspace_transport_and_device_fa
     assert!(fixture.operations().is_empty());
 }
 
-// @scenario device-execution@e603d3fdeab05c8a
+// @scenario device-execution@9c74c8f22154aa8d
 #[tokio::test]
 async fn a_capable_authorized_remote_device_authorizes_bash_through_the_declared_tool() {
     let fixture = Fixture::start_shell(WriteReply::Known, "/bin/sh").await;
@@ -658,7 +658,7 @@ async fn a_capable_authorized_remote_device_authorizes_bash_through_the_declared
     );
 }
 
-// @scenario device-execution@e603d3fdeab05c8a
+// @scenario device-execution@9c74c8f22154aa8d
 #[tokio::test]
 async fn device_tools_without_a_workspace_are_refused_before_dispatch_and_never_touch_a_device() {
     let fixture = Fixture::start_shell(WriteReply::Known, "/bin/sh").await;
@@ -757,7 +757,7 @@ async fn unavailable_ws_reports_a_device_error_without_changing_the_inventory() 
     assert_eq!(authority.1.load(Ordering::Relaxed), lookups);
 }
 
-// @scenario device-execution@e603d3fdeab05c8a
+// @scenario device-execution@9c74c8f22154aa8d
 #[tokio::test]
 async fn bash_on_a_device_without_exec_is_refused_before_dispatch() {
     // The Device reports no usable Shell, independently of its identity.
@@ -789,8 +789,8 @@ async fn bash_on_a_device_without_exec_is_refused_before_dispatch() {
     assert!(!fixture.operations().iter().any(|operation| operation == "exec"));
 }
 
-// @scenario sandbox-capability-none@3bce0e094176ddb4
-// @scenario sandbox-bare-and-workspace@5a4bc0abf5ee6296
+// @scenario sandbox-capability-none@1540a643515bf0e2
+// @scenario sandbox-bare-and-workspace@37569feead09ca6b
 #[tokio::test]
 async fn bash_with_exec_but_no_confined_sandbox_stays_visible_and_gets_a_bounded_plan() {
     let fixture = Fixture::start_device(WriteReply::Known, "/bin/sh", "none").await;
@@ -820,7 +820,7 @@ async fn bash_with_exec_but_no_confined_sandbox_stays_visible_and_gets_a_bounded
     assert_eq!(fixture.operations(), ["identity", "capabilities", "file.stat", "capabilities!probe"]);
 }
 
-// @scenario device-execution@e603d3fdeab05c8a
+// @scenario device-execution@9c74c8f22154aa8d
 #[tokio::test]
 async fn an_unreachable_device_leaves_the_inventory_intact_and_fails_only_the_call() {
     let mut config = Fixture::start(WriteReply::Known).await.config(EXPLICIT_TOOLS);
@@ -891,7 +891,7 @@ use pending_fixture_config::pending_config;
 #[path = "../../../../engine-runtime/tests/support/pending_fixture_config.rs"]
 mod pending_fixture_config;
 
-// @scenario write-custom-patch@ef3452a72ad61852
+// @scenario write-custom-patch@b3695c1100df2e0d
 #[test]
 fn write_group_follows_current_protocol_for_both_roles() {
     for main in [false, true] {

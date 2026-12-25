@@ -1,26 +1,28 @@
 ---
 id: readonly-default-permission
-title: 只读声明在未修改的默认权限下直接执行
+title: A read-only declaration executes directly under the unmodified default permissions
 proves: [DC-04, PM-22]
 edge: [工具与权限：只读工具不改开关、只被默认权限用着, 工具与权限：产品对只读工具（如 `List`）声明 `ask`]
 ---
 
-# 只读声明在未修改的默认权限下直接执行
+# A read-only declaration executes directly under the unmodified default permissions
 
-## 前提
+English | [中文](readonly-default-permission.zh.md)
 
-代理使用默认权限，只读工具明确声明只读，因为它不改变外部世界。
+## Given
 
-## 经过
+The agent uses the default permissions; the read-only tool explicitly declares read-only, because it does not change the external world.
 
-1. 经实际工具插口调用只读工具（如 `List`），读取派发依据与审批流水。
-2. 比较调用前后的权限开关，并对照产品显式收紧只读工具的规则。
+## When
 
-## 应该看到
+1. Call the read-only tool (such as `List`) through the real tool socket, and read the dispatch basis and the approval journal.
+2. Compare the permission switches before and after the call, and contrast with a rule by which the product explicitly tightens the read-only tool.
 
-- 默认权限没有被改成放手模式，调用直接完成且没有审批挂起；可信依据明确来自 `readonly` 声明（DC-04、PM-22）。
-- 显式收紧规则仍可要求审批，不需要修改工具声明或引擎内部名单（PM-22）。
+## Then
 
-## 术语表
+- The default permissions have not been changed to proceed; the call completes directly with no approval suspension; the trusted basis comes explicitly from the `readonly` declaration (DC-04, PM-22).
+- An explicitly tightened rule may still require approval, without modifying the tool declaration or an engine-internal list (PM-22).
 
-- **只读声明**：工具生产方说明它不改变外部世界的 `read_only` 字段。
+## Glossary
+
+- **Read-only declaration**: the `read_only` field by which a tool's producer states that it does not change the external world.

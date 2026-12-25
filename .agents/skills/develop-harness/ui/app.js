@@ -1,7 +1,8 @@
 /* 页面外壳：拉取 /api/map，按地址栏 # 后的路径选视图渲染；收到 /events 通知就重新拉取并重绘当前视图。
- * 视图模块导出 render(ctx) → HTML 字符串，可选导出 mount(el, ctx) 绑定交互；ctx = { map, params, t }；
- * t 是当前语言的文案表（ui/i18n.js），视图只用它取界面文字，契约值仍从 map 里原样读。 */
-import { FORMAT, esc, href, tag } from "./lib.js";
+ * 视图模块导出 render(ctx) → HTML 字符串，可选导出 mount(el, ctx) 绑定交互；ctx = { map, params, t, names }；
+ * t 是当前语言的文案表（ui/i18n.js），视图只用它取界面文字；names.spec / names.module 把规范名和模块名
+ * 换成当前语言的显示名，只用在给人看的文字上；其余契约值仍从 map 里原样读。 */
+import { FORMAT, displayNames, esc, href, tag } from "./lib.js";
 import { messages } from "./i18n.js";
 import { applyDocumentLang, langButtons, readLang, saveLang } from "./i18n-boot.js";
 
@@ -22,6 +23,7 @@ const NAV = [
 ];
 let lang = readLang() ?? "zh-CN";
 let t = messages(lang);
+let names = null;
 let langFromServer = false;
 const $ = (id) => document.getElementById(id);
 let data = null;
@@ -30,6 +32,7 @@ let live = false;
 async function load() {
   data = await (await fetch("/api/map")).json();
   $("root").textContent = data.root;
+  names = data.names;
   if (!langFromServer && readLang() === null) { langFromServer = true; lang = data.lang ?? "zh-CN"; t = messages(lang); }
   applyDocumentLang(lang);
   drawChrome();
@@ -58,7 +61,7 @@ async function draw() {
     main.innerHTML = `<p class="empty">${esc(t.noSuchPage)}${esc(path)}</p>`;
     return;
   }
-  const ctx = { map, params: path.match(route[0]).slice(1), t };
+  const ctx = { map, params: path.match(route[0]).slice(1), t, names: displayNames(names, lang) };
   let view;
   try {
     view = await import(`./views/${name}.js`);

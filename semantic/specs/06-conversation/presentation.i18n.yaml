@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for semantic/specs/06-conversation/presentation.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/06-conversation/presentation.md
+/conversation-data-layer-and-skeleton:
+  en: 4158ef02ddfb7dbd
+  zh: bb9e82317154188f
+/conversation-data-layer-and-skeleton/data-ownership:
+  en: fef40e0493a824d5
+  zh: c564d5637baa305d
+/conversation-data-layer-and-skeleton/styles-and-the-core:
+  en: 8c559844a0e6f179
+  zh: c913d9054689fb89
+/conversation-data-layer-and-skeleton/异常和边界场景:
+  en: 97b82cf7b8ec22f4
+  zh: b519cb32058cfe20
+/conversation-data-layer-and-skeleton/key-trade-offs:
+  en: 242b89d4722a8fd6
+  zh: 4f64591203201b8f
+/conversation-data-layer-and-skeleton/glossary:
+  en: b8702994a9c0b121
+  zh: bf1b481ca3578c5a

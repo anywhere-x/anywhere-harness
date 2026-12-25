@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/fixed-mcp-unavailable-device.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/fixed-mcp-unavailable-device.md
+/:
+  en: fda5faf5ce894092
+  zh: a3d2bbe22ccd9a6b
+/given:
+  en: dbd8ee5929729fe0
+  zh: 1f32830c25d75db9
+/when:
+  en: 5a822845cd00f3b4
+  zh: e6e697520618572e
+/then:
+  en: 4c4822be5a05e26a
+  zh: 5763b134d0fde4b5
+/glossary:
+  en: 5379ac75159fe9e5
+  zh: 41b2a204ee0e0f85

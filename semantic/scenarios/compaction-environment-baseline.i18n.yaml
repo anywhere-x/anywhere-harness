@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/compaction-environment-baseline.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/compaction-environment-baseline.md
+/the-compaction-summary-carries-the-environment-baseline---after-the-reminder-is-folded-away-memory-is-carried-by-the-summary:
+  en: 474657a6f18fdc08
+  zh: cf8b9e228a63a1cc
+/the-compaction-summary-carries-the-environment-baseline---after-the-reminder-is-folded-away-memory-is-carried-by-the-summary/given:
+  en: 2afdd09fe0848966
+  zh: f9c8ae4138efbe4a
+/the-compaction-summary-carries-the-environment-baseline---after-the-reminder-is-folded-away-memory-is-carried-by-the-summary/when:
+  en: 58ea32d6ebd7c33a
+  zh: 1c0dcb6b1c3d6936
+/the-compaction-summary-carries-the-environment-baseline---after-the-reminder-is-folded-away-memory-is-carried-by-the-summary/then:
+  en: 99cf134b837f07a3
+  zh: 7c1873a1797dcdae

@@ -410,8 +410,8 @@ mod tests {
         }
     }
 
-    // @scenario permission-three-layers@7dbe04e237d2e41f
-    // @scenario permission-reference-display@72c5ddb90500d882
+    // @scenario permission-three-layers@34f647e1b089a953
+    // @scenario permission-reference-display@291499e5b5378a28
     #[test]
     fn declared_child_write_axis_must_fit_all_parent_device_scopes() {
         let parent = parent(json!({

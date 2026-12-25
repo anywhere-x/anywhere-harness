@@ -133,7 +133,7 @@ async fn run_observed(engine: &Engine, model: &Model, root: &Path, cwd: &Path, r
     (session, sse)
 }
 
-// @scenario model-output-redaction@b5e95f5f9e985727
+// @scenario model-output-redaction@0d0b5c85e096d4f5
 #[tokio::test]
 async fn model_text_split_across_deltas_is_masked_live_and_in_history() {
     let tmp = tempfile::tempdir().unwrap();
@@ -178,7 +178,7 @@ async fn model_text_split_across_deltas_is_masked_live_and_in_history() {
     engine.stop().await;
 }
 
-// @scenario model-output-redaction@b5e95f5f9e985727
+// @scenario model-output-redaction@0d0b5c85e096d4f5
 #[tokio::test]
 async fn visible_thinking_split_across_deltas_is_masked_live() {
     let tmp = tempfile::tempdir().unwrap();
@@ -211,7 +211,7 @@ async fn visible_thinking_split_across_deltas_is_masked_live() {
     engine.stop().await;
 }
 
-// @scenario model-output-redaction@b5e95f5f9e985727
+// @scenario model-output-redaction@0d0b5c85e096d4f5
 #[tokio::test]
 async fn an_unmatched_prefix_at_settle_is_flushed_as_itself() {
     let tmp = tempfile::tempdir().unwrap();
@@ -232,7 +232,7 @@ async fn an_unmatched_prefix_at_settle_is_flushed_as_itself() {
     engine.stop().await;
 }
 
-// @scenario model-output-redaction@b5e95f5f9e985727
+// @scenario model-output-redaction@0d0b5c85e096d4f5
 #[tokio::test]
 async fn tool_argument_display_is_masked_but_execution_stays_faithful() {
     let tmp = tempfile::tempdir().unwrap();
@@ -289,7 +289,7 @@ async fn tool_argument_display_is_masked_but_execution_stays_faithful() {
     engine.stop().await;
 }
 
-// @scenario model-output-redaction@b5e95f5f9e985727
+// @scenario model-output-redaction@0d0b5c85e096d4f5
 #[tokio::test]
 async fn omitted_terms_still_mask_sealed_values_in_model_output() {
     let tmp = tempfile::tempdir().unwrap();
@@ -314,7 +314,7 @@ async fn omitted_terms_still_mask_sealed_values_in_model_output() {
     engine.stop().await;
 }
 
-// @scenario model-output-redaction@b5e95f5f9e985727
+// @scenario model-output-redaction@0d0b5c85e096d4f5
 #[tokio::test]
 async fn sealed_values_mask_model_output_but_a_plain_term_stays_in_tool_results() {
     let tmp = tempfile::tempdir().unwrap();

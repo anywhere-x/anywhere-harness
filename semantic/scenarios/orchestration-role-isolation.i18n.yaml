@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/orchestration-role-isolation.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/orchestration-role-isolation.md
+/orchestration-tools-are-isolated-by-role-and-the-interim-report-and-this-turns-result-keep-their-kinds:
+  en: 921e9b3521e9d3f5
+  zh: de981b500cf21dbc
+/orchestration-tools-are-isolated-by-role-and-the-interim-report-and-this-turns-result-keep-their-kinds/given:
+  en: dc99812fd071a4eb
+  zh: 75569ee0f40aaa3e
+/orchestration-tools-are-isolated-by-role-and-the-interim-report-and-this-turns-result-keep-their-kinds/when:
+  en: 10f36d5ff71df848
+  zh: 341d4c2805fcc65a
+/orchestration-tools-are-isolated-by-role-and-the-interim-report-and-this-turns-result-keep-their-kinds/then:
+  en: 83de927acf8b30fc
+  zh: 4a32de8d75da7885
+/orchestration-tools-are-isolated-by-role-and-the-interim-report-and-this-turns-result-keep-their-kinds/glossary:
+  en: 2fd7a8d81ea1adf2
+  zh: a7e4665b5b623d3c

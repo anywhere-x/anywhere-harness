@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/subagent-send-current-permission.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/subagent-send-current-permission.md
+/:
+  en: 514ac5132f9fb0a5
+  zh: 3eb2dce4bd76ed6f
+/given:
+  en: 4ff931db4136f5cf
+  zh: 35bfa0f3dd9c6de7
+/when:
+  en: c17a63912fdc7df6
+  zh: 2a55e73a05c43390
+/then:
+  en: 2caa755e09bc34d3
+  zh: 69a9fc9d885940a3
+/glossary:
+  en: c975deb077c1e3ab
+  zh: 9444d1e0a3499c17

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/archive-purge-current-identity.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/archive-purge-current-identity.md
+/:
+  en: 20e8f3baf18639d6
+  zh: 4893c5c540479259
+/given:
+  en: eb182ddb955f92bf
+  zh: c19669acb02a6116
+/when:
+  en: 721e53a5bb2483b2
+  zh: f36d30ff1ae50123
+/then:
+  en: 88fec45b32d39c8d
+  zh: 3b8c0bf8c9f7fc84
+/glossary:
+  en: c5062595e603df50
+  zh: a97bf4abac0a3e5e

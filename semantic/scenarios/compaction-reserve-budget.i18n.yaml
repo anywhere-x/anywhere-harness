@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/compaction-reserve-budget.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/compaction-reserve-budget.md
+/:
+  en: 0ca2e5c6259b75df
+  zh: 699eef4751fe78af
+/given:
+  en: 8ac900737b7ff139
+  zh: 3592e0da06b2855a
+/when:
+  en: f281a5429ff25e6a
+  zh: 583582f20f5bd2a8
+/then:
+  en: c7f157d238b662cb
+  zh: a52efbae9b190414
+/glossary:
+  en: 0dafc0db05e66f87
+  zh: e1dd1eac805c4a1f

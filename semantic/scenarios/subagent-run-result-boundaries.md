@@ -1,32 +1,35 @@
 ---
 id: subagent-run-result-boundaries
-title: 子代理每个真实运行只交回本轮结果，失败也原子交回
+title: Each real subagent run hands back only this run's result, and a failure hands back atomically too
 proves: [SA-04, T-10, T-13, C-08, SV-10, V-26]
 edge: [地基：子代理续发后失败或在装配、启动钩子、执行外层失败]
 ---
 
-# 子代理每个真实运行只交回本轮结果，失败也原子交回
 
-## 前提
+# Each real subagent run hands back only this run's result, and a failure hands back atomically too
 
-主代理已经派遣子代理。子代理可以接收续发任务，历史与继承背景中已有旧回答，也可能被压缩成摘要。
+English | [中文](subagent-run-result-boundaries.zh.md)
 
-## 经过
+## Given
 
-1. 让子代理先正常完成，再续发新任务并在模型调用中失败；另一路只留下调用工具时的说明，没有最终回答。
-2. 分别在装配、启动钩子、执行外层制造失败，并恢复一条已经开始的执行。
-3. 在记录结果投递时中断提交，重试同一次收尾，再重复驱动投递；另测结束后的异常和主代理自身失败。
-4. 另让子代理交回超过 400 字符的回答。再续发一次，同一轮先产生非空的合格回答，在结束被 Hook 否决后继续执行，最后以一条空的合格回答结案。每次结案后检查主代理收到的回信和目录预览。
+The main agent has already dispatched a subagent. The subagent can receive follow-up tasks, already has old answers in its history and inherited background, and may also have been compacted into a summary.
 
-## 应该看到
+## When
 
-- 正文只来自当前执行最后一条完成且无工具调用的模型回答；没有这样的回答就是空串，历史、继承背景、摘要与工具说明不能冒充本轮结果。合法当前回答保持原文（SA-04）。
-- 每个已开始的子代理执行都留下一个结局与一条投给真实父代理的结果，标题跟随本轮任务，失败明确可见；没有实际执行的空读入不编造结束（SA-04、T-10）。
-- 未决调用与步先闭合，结束行与结果投递同事务生效；失败回滚后都未写入，重试与恢复最多生成一次结局和结果（T-13、C-08、SA-04）。
-- 主代理收件箱只收到一次带唤醒标记的子代理结果，投递身份由真实子代理结束位置确定；主代理自身失败不生成子代理结果（SA-04、C-08）。
-- 回信保留完整结果，目录成功预览取同一结果的前 400 字符。空的合格回答覆盖较早候选。失败或中断的目录预览为空，终止原因仍可见。
-- 日常结案、读取目录与原编号重交的流水读取数为零。
+1. Let the subagent complete normally first, then send a follow-up with a new task and fail in the model call; another path leaves only the explanation given when calling a tool, with no final answer.
+2. Manufacture failures in assembly, the start hook and the run's outer layer respectively, and resume a run that has already started.
+3. Interrupt the commit while recording the result delivery, retry the same wind-down, then drive the delivery repeatedly; also test exceptions after the end and the main agent's own failure.
+4. Also let the subagent hand back an answer of more than 400 characters. Send one more follow-up, where in the same run a non-empty eligible answer is produced first, execution continues after the end is vetoed by a Hook, and it finally closes with an empty eligible answer. After each closing, check the reply the main agent receives and the directory preview.
 
-## 术语表
+## Then
 
-- **本轮结果**：指定执行编号内的最终模型回答，不包含旧任务的回答或工具执行前说明。
+- The body comes only from the last model answer of the current run that completed with no tool call; when there is no such answer it is the empty string, and history, inherited background, summaries and tool explanations MUST NOT pass themselves off as this run's result. A legitimate current answer keeps the original text (SA-04).
+- Every subagent run that has started leaves one outcome and one result delivered to the real parent agent, the title following this round's task and the failure explicitly visible; an empty intake with no actual execution fabricates no end (SA-04, T-10).
+- Open calls and the step close first, and the end row and the result delivery take effect in the same transaction; after a failure rolls back neither is written, and retry and resume produce one outcome and one result at most (T-13, C-08, SA-04).
+- The main agent's inbox receives the subagent result carrying the wake flag only once, and the delivery identity is determined by the real subagent end position; the main agent's own failure generates no subagent result (SA-04, C-08).
+- The reply keeps the complete result, and the directory's success preview takes the first 400 characters of the same result. An empty eligible answer supersedes the earlier candidate. The directory preview of a failure or interruption is empty, and the termination reason is still visible.
+- The number of journal reads is zero for an ordinary closing, reading the directory and resubmitting under the original number.
+
+## Glossary
+
+- **This run's result**: the final model answer within the specified run id, excluding old tasks' answers or explanations given before tool execution.

@@ -1,31 +1,30 @@
 ---
 id: toolsource-prepare-resume
-title: 工具源准备的崩溃与恢复：重准备一次、恢复不重初始化
+title: Tool-source preparation crash and recovery - prepare once more, and resuming does not re-initialise
 proves: [TS-08, TS-05]
 edge: [地基：准备工具源时崩溃, 地基：已准备过的执行在等待后恢复]
 ---
 
-# 工具源准备的崩溃与恢复：重准备一次、恢复不重初始化
+# Tool-source preparation crash and recovery - prepare once more, and resuming does not re-initialise
 
-## 前提
+English | [中文](toolsource-prepare-resume.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。
-主代理 `m` 的一次执行要用一个产品工具源（远端 MCP 服务器）。
+## Given
 
-## 经过
+Reproduced with a real engine process and a scripted model service. A run of the main agent `m` is to use a product tool source (a remote MCP server).
 
-1. 准备工具源到一半（比如清单刚拉到、还没写行）节点崩溃：接手节点
-   重新准备一遍（TS-08）——准备是可重入的，半份清单不会被当作已完成。
-2. 已准备过的执行挂起（等产品答复），之后恢复：直接用当时记下的清单，
-   不重新初始化工具源（TS-05）。
-3. 在隔离夹具中让工具清单的来源流水无法提供定义，分别读取上下文详情和恢复快照。
+## When
 
-## 应该看到
+1. The node crashes halfway through preparing the tool source (for example, the manifest has just been fetched and the row not yet written): the node taking over prepares it once more (TS-08) — preparation is re-entrant, and half a manifest is not taken as completed.
+2. A run already prepared suspends (waiting for the product's answer) and then resumes: it uses directly the manifest recorded at the time and does not re-initialise the tool source (TS-05).
+3. In an isolated fixture the source journal of the tool manifest is made unable to provide definitions, and the context detail and the recovery snapshot are read separately.
 
-- 崩溃后准备重来一次，不落半份状态（TS-08）。
-- 恢复路径不重复握手（TS-05）。
-- 恢复快照和上下文详情仍从已提交的代理视图取得对应工具清单。
+## Then
 
-## 术语表
+- After a crash, preparation is redone once and no half-finished state lands (TS-08).
+- The recovery path does not repeat the handshake (TS-05).
+- The recovery snapshot and the context detail still obtain the corresponding tool manifest from the committed agent view.
 
-- **准备工具源**：执行开始前把工具清单拉齐、记下出处的一步。
+## Glossary
+
+- **Preparing a tool source**: the step before a run starts that gathers the tool manifest and records its source.

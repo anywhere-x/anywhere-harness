@@ -1,27 +1,30 @@
 ---
 id: dispatch-subagent
-title: 派遣子代理：调用编号定编号，投递建子代理
+title: Dispatching a subagent: the call id determines the id, and the delivery creates the subagent
 proves: [SA-01, SA-02, SA-03, SA-04, SA-14, O-01, O-03]
 edge: [地基：主代理派遣后、子代理创建前崩溃]
 ---
 
-# 派遣子代理：调用编号定编号，投递建子代理
 
-## 前提
+# Dispatching a subagent: the call id determines the id, and the delivery creates the subagent
 
-主代理 `m` 的配置带子代理定义列表：[{name: `explore`, label: 探索者}]；权限规则放行 `DispatchSubagent`。
+English | [中文](dispatch-subagent.zh.md)
 
-## 经过
+## Given
 
-1. 模型调用 `DispatchSubagent`（template=explore，task=「查 3 个日志文件」，task_title=「查日志」），调用编号 `call-77`。
-2. 工具插口裁决放行，提交 `tool.dispatched`，同一事务由提交口写一条「创建子代理」跨代理投递（O-01）。
-3. 工具立即结束：结果是 `agent_id` 和 `dispatched`，不为子代理写 `wait.started`（SA-01）。
-4. 投递生效（一个事务）：在子代理流水写 `session.created`（`parent_agent_id`=m、`parent_call_id`=call-77、`name`=explore），在子代理收件箱写任务（用户消息，标题「查日志」），并删除这条投递（O-03）。
-5. 子代理执行完，`run.ended(completed)`，以跨代理投递把结果送进主代理收件箱（消息类别 = 子代理结果，带唤醒）。主代理下一个步边界读入。
+The configuration of main agent `m` carries a subagent definition list: [{name: `explore`, label: explorer}]; the permission rules allow `DispatchSubagent`.
 
-## 应该看到
+## When
 
-- 子代理编号 = `c-` + SHA-256（会话编号 `0x00` `call-77`）十六进制前 12 位；主代理流水 `tool.dispatched.child_agent_id` 与子代理 `session.created` 的行号、投递内容三处一致（SA-14）。
-- 重放同一投递：目标行已有同一个来源键（投递编号），按「已生效」处理，只删除投递，不会再建一个子代理（O-03）。
-- 边角：主代理派遣后、投递生效前崩溃，接手节点重试投递，只建出一个子代理；主代理的 `tool.ended` 结果里的编号与子代理实际编号相同（SA-15 冲突时拒派，不换号）。
-- 主代理这次执行没有因为子代理挂起，执行照常推进到 `run.ended`。
+1. The model calls `DispatchSubagent` (template=explore, task="check 3 log files", task_title="check the logs"), with call id `call-77`.
+2. The tool socket adjudicates allow and commits `tool.dispatched`; in the same transaction the commit port writes one "create subagent" cross-agent delivery (O-01).
+3. The tool ends immediately: the result is `agent_id` and `dispatched`, and no `wait.started` is written for the subagent (SA-01).
+4. The delivery takes effect (one transaction): `session.created` is written to the subagent's journal (`parent_agent_id`=m, `parent_call_id`=call-77, `name`=explore), the task is written to the subagent's inbox (a user message, titled "check the logs"), and this delivery is deleted (O-03).
+5. The subagent finishes running with `run.ended(completed)`, and returns the result into the main agent's inbox through a cross-agent delivery (message kind = subagent result, carrying wake). The main agent intakes it at its next step boundary.
+
+## Then
+
+- The subagent id = `c-` + the first 12 hex digits of SHA-256 (session id `0x00` `call-77`); the main agent's journal `tool.dispatched.child_agent_id`, the row number of the subagent's `session.created`, and the delivery content agree in all three places (SA-14).
+- Replaying the same delivery: the target row already carries the same source key (the delivery id), it is handled as "already taken effect", and only the delivery is deleted — no second subagent is created (O-03).
+- Corner case: the main agent crashes after the dispatch and before the delivery takes effect, and the taking-over node retries the delivery, creating exactly one subagent; the id in the main agent's `tool.ended` result is the same as the subagent's actual id (SA-15 rejects the dispatch on conflict and does not change the number).
+- The main agent's run does not suspend because of the subagent, and advances as usual to `run.ended`.

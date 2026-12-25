@@ -1,28 +1,40 @@
 ---
 id: workspace-directory-boundaries
-title: 已提交的工具位置声明进入下一条输入的配置基线
+title: A committed tool position declaration enters the configuration baseline of the next input
 proves: [DV-08, CF-21]
 edge: [执行设备环境：已提交的旧工具位置声明参与历史配置重放]
 ---
 
-## 前提
+English | [中文](workspace-directory-boundaries.zh.md)
 
-会话最初在空间 A 生效。一次工具调用在自己的 `tool.ended` 里声明了工作空间变化，把活跃空间记为 B 并提交。随后的产品输入不再重声明空间，沿用已经生效的配置。
+## Given
 
-## 经过
+The session is initially effective in workspace A. A tool call declares a workspace change in its own
+`tool.ended`, records the active workspace as B and commits. The subsequent product input no longer re-declares
+the workspace and follows the configuration already in effect.
 
-1. 工具提交空间变化后，发送下一条用户消息，配置不重声明工作空间。
-2. 引擎读入该输入并展开有效配置。
-3. 会话回退到空间变化之前，再重放有效历史，检查基线的取值。
-4. 分叉复制含该空间变化的历史，检查新会话读到的基线。
+## When
 
-## 应该看到
+1. After the tool commits the workspace change, send the next user message, with the configuration not
+   re-declaring the workspace.
+2. The engine reads in that input and expands the effective configuration.
+3. The session rewinds to before the workspace change, replays the effective history again, and checks the
+   baseline's value.
+4. A fork copies the history containing that workspace change; check the baseline the new session reads.
 
-- 下一条输入读入时，配置基线反映工具已提交的空间变化：活跃空间为 B，即使该输入自身没有声明工作空间（DV-08）。
-- 配置基线包含历史工具调用已提交的空间变化，与输入声明的合并顺序稳定：工具提交的空间变化参与下一次读入的基线计算（CF-21）。
-- 回退使基线回到有效历史末尾的状态；分叉使新会话读到检查点处的同一基线。三库行为一致。
+## Then
 
-## 术语表
+- When the next input is read in, the configuration baseline reflects the workspace change the tool committed:
+  the active workspace is B, even though that input itself declared no workspace (DV-08).
+- The configuration baseline contains the workspace changes committed by historical tool calls, and the merge
+  order with the input's declaration is stable: the workspace change the tool committed takes part in the baseline
+  computation of the next intake (CF-21).
+- Rewind brings the baseline back to the state at the end of the effective history; a fork makes the new session
+  read the same baseline as at the checkpoint. The three stores behave the same.
 
-- **配置基线**：读入一条输入时用于比较与合并的当前已提交有效配置（CF-21）。
-- **工具位置声明**：`tool.ended.workspaces` 携带的工作空间变化，提交后参与后续配置基线。
+## Glossary
+
+- **Configuration baseline**: the currently committed effective configuration used for comparison and merging
+  when an input is read in (CF-21).
+- **Tool position declaration**: the workspace change carried by `tool.ended.workspaces`; once committed it takes
+  part in the subsequent configuration baseline.

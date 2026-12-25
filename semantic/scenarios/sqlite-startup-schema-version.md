@@ -1,19 +1,21 @@
 ---
 id: sqlite-startup-schema-version
-title: SQLite 版本不匹配时报告实际和所需版本
+title: On a SQLite version mismatch the actual and required versions are reported
 proves: [CF-27]
 ---
 
-## 前提
+English | [中文](sqlite-startup-schema-version.zh.md)
 
-本机引擎已经在隔离目录生成 SQLite 文件。测试为该文件写入一个不同的版本号。
+## Given
 
-## 经过
+The local engine has already generated a SQLite file in an isolated directory. The test writes a different version number into that file.
 
-1. 使用原来的部署配置启动引擎。
-2. 检查标准错误、退出状态和数据库字节。
+## When
 
-## 应该看到
+1. The engine is started with the original deployment configuration.
+2. Standard error, the exit status and the database bytes are checked.
 
-- 引擎在就绪前以非零状态退出。标准错误注明实际与所需的版本号，并提示使用兼容引擎或先备份再升级数据库。
-- 诊断不包含数据库路径。数据库字节保持不变。
+## Then
+
+- The engine exits with a non-zero status before becoming ready. Standard error states the actual and the required version numbers and suggests using a compatible engine or backing up before upgrading the database.
+- The diagnostic contains no database path. The database bytes stay unchanged.

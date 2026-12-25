@@ -1,24 +1,26 @@
 ---
 id: archive-pending-child-result
-title: 子代理结果投递完成后才允许普通归档
+title: Ordinary archiving is allowed only after the subagent result delivery completes
 proves: [AR-12, IB-10]
 edge: [地基：归档时还有子代理结果在路上]
 ---
 
-## 前提
+English | [中文](archive-pending-child-result.zh.md)
 
-主代理已结束，子代理结束后产生一条尚未投递的结果。会话没有其他阻止归档的工作。
+## Given
 
-## 经过
+The main agent has ended, and a subagent's ending produced a result not yet delivered. The session has no other work blocking archiving.
 
-1. 在结果送达前请求普通归档。
-2. 让原投递生效后，再请求归档并取消归档。
+## When
 
-## 应该看到
+1. Ordinary archiving is requested before the result is delivered.
+2. After the original delivery takes effect, archiving is requested and then unarchiving.
 
-- 结果在途时拒绝归档，拒绝回执包含该投递。
-- 投递生效后可以归档，取消归档保留同一条结果的请求标识、发送时间和来源。
+## Then
 
-## 术语表
+- While the result is in transit, archiving is rejected, and the rejection receipt contains that delivery.
+- After the delivery takes effect, archiving is possible, and unarchiving keeps the same result's request identity, send time and source.
 
-- **在途投递**指已经持久登记但还没有写入目标收件箱的投递。
+## Glossary
+
+- **Delivery in transit** means a delivery already persistently registered but not yet written into the target inbox.

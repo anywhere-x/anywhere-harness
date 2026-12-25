@@ -1,27 +1,29 @@
 ---
 id: subagent-markdown-inheritance
-title: 产品 Markdown 的缺省配置和子代理选模优先级
+title: Default configuration of the product Markdown and the subagent model-selection precedence
 proves: [CF-11, SW-06, SA-05]
 edge: [工具与权限：继承筛选后没有任何可达来源]
 ---
 
-## 前提
+English | [中文](subagent-markdown-inheritance.zh.md)
 
-父代理已有生效的模型、思考档位、窗口、工具和技能。产品有三份 Markdown 定义，分别省略四项配置、明确写继承和声明自己的模型与档位。父代理另有一个可显式选用的模型和档位组合，能与定义模型区分。
+## Given
 
-## 经过
+The parent agent already has an effective model, reasoning level, window, tools and skills. The product has three Markdown definitions: one omitting the four configuration items, one writing inherit explicitly, and one declaring its own model and reasoning level. The parent agent has another model and reasoning-level combination that can be explicitly selected, distinguishable from the definition's model.
 
-1. 主代理分别按省略配置和写继承的两个定义派遣任务，再按第三个定义派遣两次，其中一次在工具参数中指定模型和档位。
-2. 核对产品提交的子定义和各子代理的实际模型请求。父代理配置的技能包含一个当前设备清单外的来源。
-3. 主代理变更生效模型和子定义，向先前收到显式选择的子代理续发。第一条续发省略选模，第二条续发明确传另一组合。分别在目标读入后观察模型请求。
+## When
 
-## 应该看到
+1. The main agent dispatches tasks per the two definitions — the one omitting configuration and the one writing inherit — then dispatches twice per the third definition, one of them specifying the model and reasoning level in the tool arguments.
+2. Check the sub-definitions the product submitted and each subagent's actual model request. The parent agent's configured skills include a source outside the current device manifest.
+3. The main agent changes the effective model and the sub-definition, and sends a follow-up to the subagent that previously received the explicit selection. The first follow-up omits the model selection, and the second explicitly passes another combination. Observe the model requests after the target intakes each.
 
-- 省略配置和写继承得到同样的生效工具、技能、模型和档位。继承技能由引擎按当前设备筛选父代理清单。
-- 首派省略选模参数时，对已有声明的定义使用定义选择。传入组合时，模型请求使用显式选择的模型、档位与窗口。
-- 第一条续发使用目标此前已生效的模型、档位与窗口。第二条续发读入后使用新的显式选择。
+## Then
 
-## 术语表
+- Omitting the configuration and writing inherit yield the same effective tools, skills, model and reasoning level. Inherited skills are filtered by the engine from the parent agent's manifest per the current device.
+- When the first dispatch omits the model-selection arguments, a definition that already declares them uses the definition's selection. When a combination is passed, the model request uses the explicitly selected model, reasoning level and window.
+- The first follow-up uses the model, reasoning level and window the target had already taken effect. After the second follow-up is intaken it uses the new explicit selection.
 
-- **子代理定义**是产品提交给引擎、供主代理派遣时选择的配置模板。
-- **继承**是按配置字段取得父代理的生效值。
+## Glossary
+
+- **Subagent definition** is the configuration template the product submits to the engine for the main agent to choose from when dispatching.
+- **Inheritance** is taking the parent agent's effective value per configuration field.

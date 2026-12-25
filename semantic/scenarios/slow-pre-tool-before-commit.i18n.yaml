@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/slow-pre-tool-before-commit.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/slow-pre-tool-before-commit.md
+/the-model-has-answered-and-the-pre-call-hook-has-not-yet-returned:
+  en: ae1756f9ec71f86f
+  zh: a3a6bd8bc192ee98
+/the-model-has-answered-and-the-pre-call-hook-has-not-yet-returned/given:
+  en: 516b7957463a33ec
+  zh: b384ad7d5880c5a2
+/the-model-has-answered-and-the-pre-call-hook-has-not-yet-returned/when:
+  en: b2a9ec04110a9586
+  zh: 30e4c58d4794968b
+/the-model-has-answered-and-the-pre-call-hook-has-not-yet-returned/then:
+  en: 1ac47caecc999861
+  zh: 22b9d15345512b16
+/the-model-has-answered-and-the-pre-call-hook-has-not-yet-returned/glossary:
+  en: 7f3ae008b61736b1
+  zh: 5b4ef0537ebe8f92

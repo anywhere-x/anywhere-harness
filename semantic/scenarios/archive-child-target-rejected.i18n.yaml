@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/archive-child-target-rejected.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/archive-child-target-rejected.md
+/:
+  en: 8c06326cb618ac8d
+  zh: ca8cdc904cc5625a
+/given:
+  en: a5e07c883eeffaba
+  zh: abe58362b7c4076b
+/when:
+  en: 71ea3198d1e299f7
+  zh: 990b167d0df563fe
+/then:
+  en: 6e68b9d69987add2
+  zh: 782807645304617f
+/glossary:
+  en: d393a34bfba5d46c
+  zh: 314e1129e9647c07

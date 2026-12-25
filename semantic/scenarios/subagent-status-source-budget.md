@@ -1,26 +1,28 @@
 ---
 id: subagent-status-source-budget
-title: 子代理详情预算不足时保留原位置和已知失败
+title: When the subagent detail budget is insufficient, the original position and the known failure are kept
 proves: [BL-26, TL-19, TL-20]
 edge: [工具与权限：非 Read 工具显式声明源头已限制正文]
 ---
 
-## 前提
+English | [中文](subagent-status-source-budget.zh.md)
 
-主代理已读取子代理长报告的第一段，保留了下一段的真实游标。
+## Given
 
-## 经过
+The main agent has read the first segment of a subagent's long report, keeping the real cursor of the next segment.
 
-1. 同一条模型回复发出多次详情查询。整组仅有一个 token 的正文额度，其中两次继续原游标，另一次查询不存在的记录。
-2. 主代理按保存的原参数再发一组查询，单条和整组限额均为百分比，配置省略窗口。
+## When
 
-## 应该看到
+1. The same model reply issues several detail queries. The whole group has only a one-token body quota; two of them continue the original cursor, and another queries a record that does not exist.
+2. The main agent issues another group of queries with the saved original arguments; both the single-result and the whole-group limits are percentages, and the configuration omits the window.
 
-- 极小份额和零份额下，原游标查询返回空正文，声明 `source_bounded`，提醒携带原参数和未推进的位置语义。
-- 查询不存在的记录时持久结局为 `failed`。正文额度为零时，模型仍可在附加提醒看到 `item_not_found`。
-- 百分比按生效窗口 `128000` token 计算，整组额度按声明顺序分配整数余数。每条响应遵守本次份额。
-- 查询均从保存的字符位置继续，文本与该位置开始的安全记录一致。
+## Then
 
-## 术语表
+- With an extremely small share and a zero share, the original-cursor queries return an empty body, declare `source_bounded`, and the reminder carries the original arguments and the semantics of the unadvanced position.
+- When querying a record that does not exist, the persistent outcome is `failed`. When the body quota is zero, the model can still see `item_not_found` in the appended reminder.
+- The percentage is computed on the effective window of `128000` tokens, and the whole-group quota is allocated with the integer remainder by declaration order. Every response obeys its share this time.
+- The queries all continue from the saved character position, and the text is identical to the safe record starting at that position.
 
-- **正文额度**：本次工具调用可交回的结果正文字符数。
+## Glossary
+
+- **Body quota** means the number of result body characters this tool call may return.

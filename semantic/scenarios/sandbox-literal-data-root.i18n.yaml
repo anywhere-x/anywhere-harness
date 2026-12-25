@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/sandbox-literal-data-root.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/sandbox-literal-data-root.md
+/:
+  en: 31d5e9dfe4e54451
+  zh: 0bf2dca7116475ee
+/given:
+  en: 31a0c903e1de5066
+  zh: 7a46ec2796a08659
+/when:
+  en: 34c0f9d1c0cb4d1b
+  zh: e01c8e09fa87a849
+/then:
+  en: 1997d2a584303232
+  zh: e8f551d4286b8545
+/glossary:
+  en: 237315ed0bea173f
+  zh: 42f35cc5b99c014a

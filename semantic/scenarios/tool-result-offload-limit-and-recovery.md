@@ -1,25 +1,27 @@
 ---
 id: tool-result-offload-limit-and-recovery
-title: 工具结果恰好达到限额时原样交付，超限全文在接手后复用
+title: A tool result exactly at the limit is delivered as is, and an over-limit full text is reused after takeover
 proves: [TL-19]
 edge: [工具与权限：工具结果恰好达到限额, 工具与权限：大结果写完后、结局提交前中断并重试]
 ---
 
-## 前提
+English | [中文](tool-result-offload-limit-and-recovery.zh.md)
 
-产品声明固定的工具结果限额，当前空间所在设备有数据根。
+## Given
 
-## 经过
+The product declares a fixed tool result limit, and the device of the current space has a data root.
 
-1. MCP 工具交回恰好达到限额的文本。
-2. 另一轮执行收到超限的外部等待答复。设备保存完整正文后、工具结局提交前中断引擎。
-3. 重新启动引擎，由它接手同一次执行并交付已收到的答复。
+## When
 
-## 应该看到
+1. An MCP tool returns text exactly at the limit.
+2. Another run receives an over-limit external wait reply. The engine is interrupted after the device has saved the complete body and before the tool outcome commits.
+3. Restart the engine, and have it take over the same run and deliver the reply already received.
 
-- 恰好达到限额的文本逐字交回，不产生全文文件或卸载提醒。
-- 接手后工具结局照常提交，模型收到限额内的正文预览和指向原文件的全文引用。文件内容仍是完整答复，不增加副本，不重发原工具调用。
+## Then
 
-## 术语表
+- Text exactly at the limit is returned verbatim, producing no full-text file or offload reminder.
+- After takeover the tool outcome commits as usual, and the model receives the body preview within the limit and a full-text reference pointing at the original file. The file content is still the complete reply, with no added copy, and the original tool call is not re-sent.
 
-- **全文引用**：指向设备数据根中完整正文的位置。
+## Glossary
+
+- **Full-text reference** means the location pointing at the complete body in the device data root.

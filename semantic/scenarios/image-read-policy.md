@@ -1,25 +1,27 @@
 ---
 id: image-read-policy
-title: 读图能力不足只反馈给工具，用户图片仍被接收
+title: Insufficient image-reading capability is fed back to the tool only, and user images are still accepted
 proves: [TL-13, SK-11, M-06, K-10, M-03]
 edge: [工具与权限：纯文字模型调用 Read 读取图片, 服务接口：纯文字模型接收合法用户图片]
 ---
 
-## 前提
+English | [中文](image-read-policy.zh.md)
 
-模型仅支持文字；设备上有图片，用户也可以主动上传合法图片。
+## Given
 
-## 经过
+The model supports text only; there are images on the device, and the user may also actively upload a legitimate image.
 
-1. 模型在一轮回答中调用 Read 读图片并调用另一个工具，再继续回答。
-2. 用户向同样的文字模型发送带合法图片的消息，再读取当前模型输入。
+## When
 
-## 应该看到
+1. In one answer the model calls Read to read an image and calls another tool, then goes on answering.
+2. The user sends a message with a legitimate image to the same text model, then reads the current model input.
 
-- Read 明确返回“当前模型不支持查看图片”的工具错误，不声明已读图，不返回图片附件。
-- 其他工具完成，run 继续到下一轮回答；调用与结果配对完整。
-- 用户图片正常接收与保存，消息保留附件引用；投影给文字模型时变成能力不足说明，不因模型能力拒绝用户消息。
+## Then
 
-## 术语表
+- Read explicitly returns the tool error "the current model does not support viewing images", does not claim to have read the image, and returns no image attachment.
+- The other tool completes and the run continues to the next answer; calls and results are paired completely.
+- The user image is accepted and saved normally, and the message keeps the attachment reference; when projected to the text model it becomes an insufficient-capability notice, and the user message is not rejected because of the model's capability.
 
-- **生效配置**：本次执行实际采用的产品配置。
+## Glossary
+
+- **Effective configuration**: the product configuration this run actually adopts.

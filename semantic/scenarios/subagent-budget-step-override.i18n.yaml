@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/subagent-budget-step-override.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/subagent-budget-step-override.md
+/:
+  en: 54d49b25b41aa1aa
+  zh: 2dc7ac07037714fa
+/given:
+  en: d5290d4410e19bbb
+  zh: 3d6e70a8b0d28f87
+/when:
+  en: b829e3703b8cd238
+  zh: 6f20378db85ce630
+/then:
+  en: a9a02a62a2d95491
+  zh: 2d75ac35014ee629
+/glossary:
+  en: 6f3037a47c059c59
+  zh: 1c90096ff89b75d1

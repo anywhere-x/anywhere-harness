@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-tool-inventory-stability.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-tool-inventory-stability.md
+/:
+  en: ffaa2fdb13d8cfdc
+  zh: 8a05a3a0b9ea9781
+/given:
+  en: c179df58d22c1394
+  zh: 01d0d65ba81fd4d1
+/when:
+  en: b0f62840ad7d3a69
+  zh: fed04f7a11039a6b
+/then:
+  en: f0923c9a931c0e3d
+  zh: 222013c4ee1ec8c8
+/glossary:
+  en: 453d855c803ad3dc
+  zh: 5fd715118e737c5d

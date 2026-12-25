@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/model-live-retirement-recovery.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/model-live-retirement-recovery.md
+/:
+  en: 31b4a424c7a5db3a
+  zh: 9681ac4505351d19
+/given:
+  en: 7aa8b35123207826
+  zh: 6edae4165a99b0c1
+/when:
+  en: af1793987625bf73
+  zh: 8f25598c8298ee8e
+/then:
+  en: 4b9dba1b4bbe1497
+  zh: 5a56290226acd66e
+/glossary:
+  en: 4f1c72d3db099f9d
+  zh: 75b20df39fdd1d00

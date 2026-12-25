@@ -1,56 +1,58 @@
 ---
 id: hook-compaction-and-stop
-title: 压缩前与结束关的钩子：能补内容、能在可结束处说不，拦不住硬上限
+title: The pre-compaction and ending-gate hooks — can add content, can say no where ending is possible, cannot stop hard limits
 proves: [HK-12, HK-14]
 edge: [工具与权限：`pre_compact` 想叫停这次压缩, 工具与权限：压缩失败或被停止打断, 工具与权限：压缩刚做完, 工具与权限：硬上限到顶时的结束, 工具与权限：收件箱里还有未读消息, 工具与权限：`stop` 连续否决结束, 工具与权限：不可否决的结束发生, 工具与权限：`stop` 钩子超时，声明的 `on_failure` 是 `pass`, 工具与权限：崩在摘要调用中间、接手重压]
 ---
 
-# 压缩前与结束关的钩子：能补内容、能在可结束处说不，拦不住硬上限
+# The pre-compaction and ending-gate hooks — can add content, can say no where ending is possible, cannot stop hard limits
 
-## 前提
+English | [中文](hook-compaction-and-stop.zh.md)
 
-会话 `s-73`，主代理 `m`，`budget.max_steps` 配成 6。配置里三个处理者：
-`digest`（`pre_compact`，回 `inject`，正文一段）、
-`after`（`step_boundary`，`context_compacted` 为 `true` 时回 `inject`，标题"压缩完成"）、
-`gate`（`stop`，回 `veto`，正文"测试还没跑，先跑测试"）。
-模型按脚本推进：到第 3 步结束后触发一次预判压缩。
+## Given
 
-## 经过
+Session `s-73`, main agent `m`, `budget.max_steps` set to 6. Three handlers in the configuration:
+`digest` (`pre_compact`, answers `inject`, one paragraph of body),
+`after` (`step_boundary`, answers `inject` when `context_compacted` is `true`, title "Compaction done"),
+`gate` (`stop`, answers `veto`, body "The tests have not run yet; run the tests first").
+The model advances by script: a predicted-threshold compaction is triggered after step 3 ends.
 
-1. 第 3 步结束后，Runtime 判断下一次预判超阈值，走压缩（CP-01）。压缩调用之前引擎调
-   `pre_compact`，请求带 `event_id`，载荷声明 `trigger: threshold`，`digest` 回 `inject`，可带诊断标题。
-2. 引擎把这段正文拼进这次压缩的摘要提示词，并把处理者编号与文本记进
-   `context.compaction` 的 `hook_notes`；压缩照做，没有停。
-3. 压缩提交之后引擎回到 `before_model`，调 `step_boundary`：读入点是 `step:3`（步号取
-   上一步，C-10），请求的 `context_compacted` 为 `true`；`after` 回 `inject`，引擎当场写一行收件箱行
-   （系统通知、不唤醒、来源键 `hook:after:{执行编号}:step:3`）。
-4. 这次读入取走这行，模型看到"压缩完成"。
-5. 第 4 步模型给出最终回答，结束关开始：这次结束可被否决、本执行含至少一步；此时收件箱还有一条新到且未读的消息，它不否决结束、也不使钩子被跳过。
-   引擎照常调 `stop`，载荷带 `last_assistant_text`；`gate` 回 `veto`
-   （正文"测试还没跑，先跑测试"）。引擎把这句写成收件箱行（系统通知、标题固定为
-   "结束被否决"、不唤醒、来源键 `hook:gate:{执行编号}:4`），按"不结束"处理。
-6. 第 5 步在普通步边界读入新消息与这句续做理由，模型继续干活；第 5 步又给出最终回答，`stop` 再回 `veto`
-   （来源键 `hook:gate:{执行编号}:5`，步号已变，是新的一行）。
-7. 第 6 步开头读入第 5 步那次 veto 写的行，模型继续干活；第 6 步之后 `max_steps` 到顶：
-   这次结束不可否决，引擎**不调** `stop`，直接结束（两行 veto 都已被读掉，没有残留注入行）。
+## When
 
-## 应该看到
+1. After step 3 ends, the Runtime judges that the next prediction exceeds the threshold and goes to compaction (CP-01). Before the compaction call the engine calls
+   `pre_compact`; the request carries `event_id`, the payload declares `trigger: threshold`, and `digest` answers `inject`, optionally with a diagnostic title.
+2. The engine appends this paragraph to this compaction's summary prompt, and records the handler id and the text into
+   `hook_notes` of `context.compaction`; the compaction goes ahead and is not stopped.
+3. After the compaction commits the engine returns to `before_model` and calls `step_boundary`: the intake point is `step:3` (the step number takes
+   the previous step, C-10), and the request's `context_compacted` is `true`; `after` answers `inject`, and the engine writes an inbox row on the spot
+   (system notice, no wake, source key `hook:after:{run id}:step:3`).
+4. This intake takes that row away, and the model sees "Compaction done".
+5. In step 4 the model gives a final answer and the ending gate starts: this ending can be vetoed and this run contains at least one step; at this moment there is still a newly arrived unread message in the inbox, which neither vetoes the ending nor makes the hook be skipped.
+   The engine calls `stop` as usual, the payload carrying `last_assistant_text`; `gate` answers `veto`
+   (body "The tests have not run yet; run the tests first"). The engine writes this sentence as an inbox row (system notice, title fixed as
+   "Ending vetoed", no wake, source key `hook:gate:{run id}:4`), and handles it as "do not end".
+6. In step 5 the new message and this reason to continue are intaken at an ordinary step boundary, and the model goes on working; in step 5 it again gives a final answer, and `stop` again answers `veto`
+   (source key `hook:gate:{run id}:5`; the step number has changed, so this is a new row).
+7. At the start of step 6 the row written by the step-5 veto is intaken, and the model goes on working; after step 6 `max_steps` is reached:
+   this ending cannot be vetoed, and the engine **does not call** `stop`, ending directly (both veto rows have already been read away, and no injection row is left behind).
 
-- 有标题的压缩前答复按正常注入处理，脱敏标题只供诊断读取。
-- `pre_compact` 的注入只出现在摘要提示词与 `context.compaction.hook_notes` 里：
-  收件箱和上下文都没有单独一条消息；压缩没有被叫停（CP-01 不变）。
-- 压缩那行的 `hook_notes` 在压缩失败（CP-06）或被停止打断（CP-09）时同样带上——
-  notes 已经参与了这次摘要请求，无论结局如何都是事实；崩溃接手重压时 `event_id` 不变，
-  产品靠它识别重试。
-- 压缩后的注入走的是 `step_boundary`（`context_compacted: true`，内部读入点 `step:{n}`），
-  不单设时机；`kind=system_notice`、不出卡片。
-- 最新助手回复没有正文时，`stop` 取得最近一条有正文的助手消息内容。没有可用正文时，`last_assistant_text` 为 `null`。
-- 收件箱非空时 `stop` 仍被调用；当前执行继续的原因是钩子明确 `veto`，不是未读消息本身。若钩子放行，当前执行结束，未读消息留给上层按唤醒规则处理。
-- `stop` 的 `veto` 只写了收件箱行、没有改变"下一步继续"这件事：标题固定为"结束被否决"
-  （产品不声明标题）；同一个否决在同一步号上只生效一次（来源键已存在就不再调用、不再写）。
-- 连续否决把执行拖到第 6 步：前两次 veto 都是 `stop` 被调过、答出来的，上限到顶的那次
-  结束不调 `stop`（K-14、HK-14）。执行以 COMPLETED 收尾，不是失败。
-- 若第 5 步 veto 之后墙钟先到顶（第 6 步还没读到那行）：发生的是不可否决的结束，引擎
-  在同一事务里删掉本执行未读的注入行——含那条 veto 行。上一轮的续做要求不该被下一轮执行
-  读成新指令。
-- `gate` 超时且声明 `pass` 的那一次：放行结束，失败原因进诊断，执行照常收尾。
+## Then
+
+- A pre-compaction answer with a title is handled as a normal injection, and the redacted title is read by diagnostics only.
+- The `pre_compact` injection appears only in the summary prompt and in `context.compaction.hook_notes`:
+  neither the inbox nor the context has a separate message; the compaction is not stopped (CP-01 unchanged).
+- The `hook_notes` of the compaction row are likewise carried when the compaction fails (CP-06) or is interrupted by a stop (CP-09) —
+  the notes already took part in this summary request, and whatever the outcome, that is fact; when a crash is taken over and the compaction redone, `event_id` is unchanged,
+  and the product recognises the retry by it.
+- The post-compaction injection goes through `step_boundary` (`context_compacted: true`, internal intake point `step:{n}`),
+  with no separate timing; `kind=system_notice`, and no card.
+- When the latest assistant reply has no body, `stop` takes the content of the most recent assistant message that has a body. When there is no usable body, `last_assistant_text` is `null`.
+- When the inbox is non-empty `stop` is still called; the reason the current run continues is the hook's explicit `veto`, not the unread message itself. If the hook releases, the current run ends, and the unread messages are left to the layer above to handle per the wake rules.
+- A `veto` of `stop` only wrote an inbox row and changed nothing about "continue at the next step": the title is fixed as "Ending vetoed"
+  (the product does not declare the title); the same veto takes effect only once on the same step number (when the source key already exists it is neither called nor written again).
+- Consecutive vetoes drag the run to step 6: the first two vetoes are both cases of `stop` being called and answering, and the ending when the limit is reached
+  does not call `stop` (K-14, HK-14). The run ends as COMPLETED, not as a failure.
+- If after the step-5 veto the wall clock runs out first (before step 6 has read that row): what happens is a non-vetoable ending, and the engine
+  deletes this run's unread injection rows in the same transaction — that veto row included. The previous round's request to continue should not be read by the next round's run
+  as a new instruction.
+- For the call where `gate` times out with `pass` declared: the ending is released, the failure reason goes into diagnostics, and the run winds down as usual.

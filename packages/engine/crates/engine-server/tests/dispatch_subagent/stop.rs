@@ -18,9 +18,9 @@ fn structured(turn: &Turn, id: &str) -> Value {
 // that declares the parent as the initiator (BL-08), return `stopping`
 // without waiting for the wind-down (BL-10), and reject unknown targets and
 // subagent callers before anything is dispatched (BL-09, BL-11).
-// @scenario subagent-stop-initiator@6354eccdc462453e
-// @scenario stop-one-subagent@669cfc411137abf3
-// @scenario subagent-lifecycle@bc620c903c07c223
+// @scenario subagent-stop-initiator@3edf1db614717728
+// @scenario stop-one-subagent@34eb4a5ba1d6c208
+// @scenario subagent-lifecycle@a8ea2d7d6817634d
 // @proves BL-08 BL-09 BL-10 BL-11
 #[tokio::test]
 async fn stop_tool_records_a_parent_initiated_stop_that_winds_down_the_child() {
@@ -134,7 +134,7 @@ async fn stop_tool_records_a_parent_initiated_stop_that_winds_down_the_child() {
 
 // An `ask` rule parks the stop before dispatch; releasing the approval commits
 // exactly one delivery (HK-05).
-// @scenario subagent-stop-initiator@6354eccdc462453e
+// @scenario subagent-stop-initiator@3edf1db614717728
 // @proves BL-08 BL-10
 #[tokio::test]
 async fn stop_tool_asks_for_approval_and_delivers_once_released() {

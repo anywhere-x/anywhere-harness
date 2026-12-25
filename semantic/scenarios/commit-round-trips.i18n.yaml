@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/commit-round-trips.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/commit-round-trips.md
+/:
+  en: 3651bd62847d34ea
+  zh: ac772531540a9553
+/given:
+  en: 9139e0180054bb2f
+  zh: b5279d17bb546e3d
+/when:
+  en: 33ddfac857cd9c20
+  zh: f5a53db6372c100b
+/then:
+  en: 01a1c364f15c12d1
+  zh: cee76a461235f522

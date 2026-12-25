@@ -134,7 +134,7 @@ async fn device_child(parent: u32) -> u32 {
         .expect("one Device process")
 }
 
-// @scenario local-device-channel-recovery@093d644f2c52b89b
+// @scenario local-device-channel-recovery@7b1b528ca606f5d4
 #[tokio::test]
 async fn local_device_exit_is_logged_and_the_same_engine_recovers() {
     let directory = tempfile::tempdir().unwrap();
@@ -193,7 +193,7 @@ fn search_scope(root: &Path) -> Value {
     }})
 }
 
-// @scenario local-search-result-budget@916bb456083a9fe1
+// @scenario local-search-result-budget@f55e310dc50bdbfe
 #[tokio::test]
 async fn large_local_search_keeps_the_same_device_for_another_session() {
     let directory = tempfile::tempdir().unwrap();
@@ -811,7 +811,7 @@ async fn product_local_entry_mutations_preserve_links_and_deny_protected_subtree
 }
 
 // @proves PM-22 PM-24 DV-27
-// @scenario write-outside-scope-approval@709495ded4347528
+// @scenario write-outside-scope-approval@ef5d6d6eb73c9f05
 /// A write outside `write.allow` on a Local Device is "unsure" (PM-22) and
 /// goes to the PM-24 disposition table: attended cautious asks the user,
 /// unattended cautious rejects with the disposition reason, and neither

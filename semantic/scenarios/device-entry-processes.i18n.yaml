@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-entry-processes.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-entry-processes.md
+/process-listing-log-stream-and-stop-the-registration-row-is-the-only-authority-and-the-engines-waiter-waits-for-the-outcome:
+  en: c4808ced0085e72d
+  zh: e3b0f4e92ca72534
+/process-listing-log-stream-and-stop-the-registration-row-is-the-only-authority-and-the-engines-waiter-waits-for-the-outcome/given:
+  en: 21fe538a466a5f5e
+  zh: 31e1129bdeaf6a5e
+/process-listing-log-stream-and-stop-the-registration-row-is-the-only-authority-and-the-engines-waiter-waits-for-the-outcome/when:
+  en: 6961b884d9e04dbb
+  zh: 63ce317139cab3a0
+/process-listing-log-stream-and-stop-the-registration-row-is-the-only-authority-and-the-engines-waiter-waits-for-the-outcome/then:
+  en: 8cb61ea341b34553
+  zh: 66ffe7042bda992e

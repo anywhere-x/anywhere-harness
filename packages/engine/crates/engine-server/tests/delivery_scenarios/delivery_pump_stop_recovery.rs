@@ -119,7 +119,7 @@ async fn dispatch(
     (session, child, child_turn)
 }
 
-// @scenario delivery-pump-stop-recovery@988a34b893a6881c
+// @scenario delivery-pump-stop-recovery@556779d0f9006ede
 // @proves S-06 SA-04 D-07
 #[tokio::test]
 async fn stopping_the_main_agent_leaves_the_child_running_and_its_result_arrives_once_unread() {
@@ -208,7 +208,7 @@ async fn stopping_the_main_agent_leaves_the_child_running_and_its_result_arrives
     engine.stop().await;
 }
 
-// @scenario delivery-pump-stop-recovery@988a34b893a6881c
+// @scenario delivery-pump-stop-recovery@556779d0f9006ede
 // @proves S-06 SA-04 D-07 O-04
 #[tokio::test]
 async fn an_explicit_single_child_stop_after_the_main_agent_is_stopped_is_timely_and_returns_once() {
@@ -270,7 +270,7 @@ async fn an_explicit_single_child_stop_after_the_main_agent_is_stopped_is_timely
     engine.stop().await;
 }
 
-// @scenario delivery-pump-stop-recovery@988a34b893a6881c
+// @scenario delivery-pump-stop-recovery@556779d0f9006ede
 // @proves O-05 W-09 P-02 SA-02
 #[tokio::test]
 async fn a_dispatch_whose_immediate_cue_was_lost_is_repaired_by_patrol_exactly_once() {

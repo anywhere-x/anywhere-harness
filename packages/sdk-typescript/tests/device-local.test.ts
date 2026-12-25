@@ -1,5 +1,5 @@
 /* @proves DV-28 DV-30 DV-34 EX-04 */
-// @scenario private-ipc-capacity-recovery@caf78b1c3d5735da
+// @scenario private-ipc-capacity-recovery@25651b9e55fe8d4b
 import assert from 'node:assert/strict';
 import { ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

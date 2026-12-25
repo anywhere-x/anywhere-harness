@@ -1,29 +1,31 @@
 ---
 id: context-request-meter
-title: 首轮与压缩后的圆环和详情共用当前请求估算
+title: The first round and the ring and detail after compaction share the current request estimate
 proves: [SV-09, CP-02, V-19]
 edge: []
 ---
 
-## 前提
+English | [中文](context-request-meter.zh.md)
 
-代理已生效模型配置，当前请求含系统提示词、工具定义和对话；供应商可能只报告部分 usage。
+## Given
 
-## 经过
+The agent has an effective model configuration; the current request contains the system prompt, tool definitions and the conversation; the provider may report only part of the usage.
 
-1. 首轮尚无 usage 时读取代理文档和 context 详情；完成压缩后再次读取。
-2. 分别按 Chat、Responses、Anthropic 协议提供只有输入、只有输出以及明确为零的 usage。
-3. 在无基线时执行自动压缩预判，加入已知尺寸和未知尺寸的图片。
-4. 保留含大段 Responses 加密推理续接的历史，完整 usage 后接未知足迹用户图再接下一条消息；经真实 Runtime、StepModelPort、ProviderModelPort 执行预判，再提供达到阈值的完整 usage。
+## When
 
-## 应该看到
+1. With no usage yet in the first round, read the agent document and the context detail; read them again after the compaction completes.
+2. Provide usage that has input only, output only, and explicit zeros, respectively under the Chat, Responses and Anthropic protocols.
+3. With no baseline, run the automatic compaction prediction, adding images of known size and of unknown size.
+4. Keep a history containing a large segment of Responses encrypted-reasoning continuation, followed by complete usage, then a user image of unknown footprint, then the next message; run the prediction through the real Runtime, StepModelPort and ProviderModelPort, then provide complete usage that reaches the threshold.
 
-- 首轮和成功压缩后的文档立即有请求估算，basis 为 estimate；详情总量、分项合计与文档一致。
-- 缺失 usage 侧保留未知，不能校准旧基线；明确的输入零和输出零可以校准为零。
-- 生产自动压缩使用相同请求投影，计入系统提示词与工具定义；usage 基线仍优先。
-- 计量不读取附件设备；未知图片或加密推理只计已知部分，complete 为 false。
-- 图片后下一条消息使旧 usage 基线不可用时，加密续接密文不作为文本把估算推过阈值，不误触发预判压缩；新的真实 usage 达到阈值仍触发压缩。
+## Then
 
-## 术语表
+- The first round and the document right after a successful compaction immediately have a request estimate, with basis estimate; the detail's total, the sum of its items and the document agree.
+- A missing usage side stays unknown and cannot recalibrate the old baseline; an explicit input zero and output zero can calibrate to zero.
+- Production automatic compaction uses the same request projection, counting the system prompt and tool definitions; the usage baseline still takes precedence.
+- Metering reads no attachment from the device; an unknown image or encrypted reasoning counts only its known part, and complete is false.
+- When the next message after an image makes the old usage baseline unusable, the encrypted continuation ciphertext does not count as text to push the estimate past the threshold, and predictive compaction is not triggered by mistake; new real usage that reaches the threshold still triggers compaction.
 
-- **请求估算**：Provider 按实际协议生成的当前输入的估算占用。
+## Glossary
+
+- **Request estimate**: the Provider's estimate of the occupancy of the current input, generated from the actual protocol.

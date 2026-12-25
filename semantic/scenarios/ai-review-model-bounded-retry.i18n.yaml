@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/ai-review-model-bounded-retry.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/ai-review-model-bounded-retry.md
+/ai-review-retries-the-model-call-inside-the-existing-approval-deadline:
+  en: 93129818725c3294
+  zh: 58d213095958ffd0
+/ai-review-retries-the-model-call-inside-the-existing-approval-deadline/given:
+  en: 8b6b5deb1dadd36d
+  zh: 2e3f4edc0efaafb8
+/ai-review-retries-the-model-call-inside-the-existing-approval-deadline/when:
+  en: bca263d1dd722e6e
+  zh: 64c5045e9098d0a5
+/ai-review-retries-the-model-call-inside-the-existing-approval-deadline/then:
+  en: 3f2db534c6ef2351
+  zh: a7335065e29614af
+/ai-review-retries-the-model-call-inside-the-existing-approval-deadline/glossary:
+  en: bad57878b68fecc8
+  zh: 80af75aac67d2126

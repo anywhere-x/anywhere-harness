@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/stop-during-model-backoff.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/stop-during-model-backoff.md
+/the-product-stops-the-run-during-a-model-backoff-wait:
+  en: fe20bf2258ebfeef
+  zh: 1b1b0a9b490d8113
+/the-product-stops-the-run-during-a-model-backoff-wait/given:
+  en: fed96f4025adfb31
+  zh: fb0ebb83799d82e8
+/the-product-stops-the-run-during-a-model-backoff-wait/when:
+  en: d29c7ede9e8dbef7
+  zh: 67b49c3bd49d7e88
+/the-product-stops-the-run-during-a-model-backoff-wait/then:
+  en: 0514b51f88201603
+  zh: 735a7e0629598752
+/the-product-stops-the-run-during-a-model-backoff-wait/glossary:
+  en: 31206d2eb5e0f96b
+  zh: 36e07510c3af962a

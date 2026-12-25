@@ -1,22 +1,24 @@
 ---
 id: execution-workers-config-reload
-title: 重复加载同一部署配置或运行中修改并发上限
+title: Loading the same deployment configuration twice or changing the concurrency cap while running
 proves: [EW-01, EW-06, N-12]
 edge: [运行设施：重复加载配置或运行中修改数量]
 ---
 
-## 前提
+English | [中文](execution-workers-config-reload.zh.md)
 
-一份内容固定的本机 `single` 部署配置，工作目录、数据库文件与监听端口预先隔离。配置把在途执行上限写成 1。模型经真实 HTTP 路径应答，应答时机由测试控制。
+## Given
 
-## 经过
+A local `single` deployment configuration with fixed content, its working directory, database file and listening port isolated beforehand. The configuration sets the in-flight run cap to 1. The model answers through the real HTTP path, and the timing of the answer is controlled by the test.
 
-1. 用这份配置启动第一个进程，等它报告就绪后正常停止。不改配置文件，再次启动。
-2. 第一个进程仍在运行、已持有本地部署 guard 时，用同一份数据目录再启动一个进程。
-3. 第一个进程推进一个执行，让它停在等待模型应答的位置。此时把磁盘上的配置文件里的在途执行上限从 1 改成 4，再送入第二个需要推进的执行，读取就绪诊断。随后放行第一个模型应答。
+## When
 
-## 应该看到
+1. Start the first process with this configuration, wait for it to report readiness, then stop it normally. Without changing the configuration file, start again.
+2. While the first process is still running and holds the local deployment guard, start another process with the same data directory.
+3. The first process advances a run and brings it to a stop where it waits for the model's answer. At this point change the in-flight run cap in the configuration file on disk from 1 to 4, then send in a second run that needs advancing, and read the readiness diagnostic. Then let the first model answer through.
 
-- 两次启动都成功并报告就绪，但各自取得不同的节点编号；配置内容相同不会复用上一次的编号。
-- 第二个进程在取得节点锁之前被本地部署 guard 拒绝，以启动失败退出，不发布监听地址，数据目录里不新增节点锁文件。
-- 在途执行上限只在进程启动时读取：配置文件改写后，正在运行的进程仍按 1 个名额推进，第二个执行在第一个执行让出名额之前不开始；就绪诊断里同时在途的执行数始终不超过 1。第一个执行完成后第二个执行才接续，并各自得到唯一终局。
+## Then
+
+- Both startups succeed and report readiness, but each obtains a different node id; identical configuration content does not reuse the previous id.
+- The second process is refused by the local deployment guard before it obtains the node lock, exits with a startup failure, publishes no listening address, and adds no node lock file to the data directory.
+- The in-flight run cap is read only at process startup: after the configuration file is rewritten, the running process still advances with 1 slot, and the second run does not start before the first yields its slot; the number of runs in flight at the same time in the readiness diagnostic never exceeds 1. The second run continues only after the first completes, and each gets a unique ending.

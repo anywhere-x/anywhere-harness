@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/tool-param-order.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/tool-param-order.md
+/tool-arguments-are-generated-in-declaration-order-and-the-command-card-sees-the-intent-first:
+  en: a2250c7f8b6215ea
+  zh: 7835bf809bed45ed
+/tool-arguments-are-generated-in-declaration-order-and-the-command-card-sees-the-intent-first/given:
+  en: 1c6613e6540edbe3
+  zh: 3c907e8ec82dfc6e
+/tool-arguments-are-generated-in-declaration-order-and-the-command-card-sees-the-intent-first/when:
+  en: 0906231e62572af0
+  zh: b56fe107f22c3020
+/tool-arguments-are-generated-in-declaration-order-and-the-command-card-sees-the-intent-first/then:
+  en: 0eaf57c70c833525
+  zh: e6ee6b62e93c2fcc
+/tool-arguments-are-generated-in-declaration-order-and-the-command-card-sees-the-intent-first/glossary:
+  en: c4f57bf53ad0bbf8
+  zh: c95cbed0e450f682

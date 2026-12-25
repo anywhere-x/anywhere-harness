@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/tool-hook-outbound-text-limit.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/tool-hook-outbound-text-limit.md
+/the-body-length-limit-of-a-tool-hook-changes-only-the-outbound-copy-and-resumption-still-uses-the-complete-approved-action:
+  en: 07c00f9b997131fd
+  zh: ac2a2b9f58ef6718
+/the-body-length-limit-of-a-tool-hook-changes-only-the-outbound-copy-and-resumption-still-uses-the-complete-approved-action/given:
+  en: d94fcc4939a14307
+  zh: 49de3a347cf6acc4
+/the-body-length-limit-of-a-tool-hook-changes-only-the-outbound-copy-and-resumption-still-uses-the-complete-approved-action/when:
+  en: b89e561197b3e410
+  zh: 7b2fd2f3699fb4f6
+/the-body-length-limit-of-a-tool-hook-changes-only-the-outbound-copy-and-resumption-still-uses-the-complete-approved-action/then:
+  en: b3a8829597e24ebb
+  zh: d9005ba3dc42b084
+/the-body-length-limit-of-a-tool-hook-changes-only-the-outbound-copy-and-resumption-still-uses-the-complete-approved-action/glossary:
+  en: 5ed88ed2e589a205
+  zh: 37aedeb687e22806

@@ -1,28 +1,30 @@
 ---
 id: delivery-failure-safe-classification
-title: 投递失败只保存安全错误分类
+title: A failed delivery keeps only a safe error classification
 proves: [O-07, DC-01]
 ---
 
-# 投递失败只保存安全错误分类
+# A failed delivery keeps only a safe error classification
 
-## 前提
+English | [中文](delivery-failure-safe-classification.zh.md)
 
-一条跨代理投递尚未生效。执行投递时发生异常，其正文可能包含外部系统交回的文本。
+## Given
 
-## 经过
+A cross-agent delivery has not yet taken effect. An exception occurs while it is being delivered, and its body may contain text handed back by an external system.
 
-1. 投递尝试返回带有合成标记正文的异常，不使用真实凭证或业务数据。
-2. 系统记录失败并安排正常重试。
-3. 读取持久失败诊断。
+## When
 
-## 应该看到
+1. The delivery attempt returns an exception whose body carries a synthetic marker; no real credentials or business data are used.
+2. The system records the failure and schedules an ordinary retry.
+3. The persistent failure diagnostics are read.
 
-- 失败记录只包含明确分类的安全错误码。
-- 任意异常正文不会被直接截断保存，合成标记不进入持久失败原因。
-- 重试次数与时机按既有规则更新，不改变投递身份。
+## Then
 
-## 术语表
+- The failure record contains only a safe error code with an explicit classification.
+- No exception body is stored truncated as is; the synthetic marker does not enter the persistent failure reason.
+- The retry count and timing are updated by the existing rules, and the delivery identity is not changed.
 
-- 合成标记：测试专用、无敏感内容且便于确认传播路径的文本。
-- 安全错误码：生产方从明确分类中选出的诊断身份，不含任意异常正文。
+## Glossary
+
+- Synthetic marker: text for tests only, with nothing sensitive, that makes it easy to confirm the propagation path.
+- Safe error code: the diagnostic identity the producer chooses from an explicit classification; it contains no arbitrary exception body.

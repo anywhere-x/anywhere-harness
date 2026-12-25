@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/lease-takeover.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/lease-takeover.md
+/four-moments-the-execution-right-changes-hands---a-crash-waiting-for-expiry-an-expired-lease-committed-before-anyone-takes-it-waking-after-a-pause-a-patrol-collision:
+  en: a30e5ba3fb2d846f
+  zh: 71f6c5f09fc83e2c
+/four-moments-the-execution-right-changes-hands---a-crash-waiting-for-expiry-an-expired-lease-committed-before-anyone-takes-it-waking-after-a-pause-a-patrol-collision/given:
+  en: 67483d35dded75db
+  zh: 359ac7e9a5e9ab03
+/four-moments-the-execution-right-changes-hands---a-crash-waiting-for-expiry-an-expired-lease-committed-before-anyone-takes-it-waking-after-a-pause-a-patrol-collision/when:
+  en: eec13d66843095ce
+  zh: a4483fe2094a414b
+/four-moments-the-execution-right-changes-hands---a-crash-waiting-for-expiry-an-expired-lease-committed-before-anyone-takes-it-waking-after-a-pause-a-patrol-collision/then:
+  en: e3c70447997a9174
+  zh: b1319f5c7aa6750c
+/four-moments-the-execution-right-changes-hands---a-crash-waiting-for-expiry-an-expired-lease-committed-before-anyone-takes-it-waking-after-a-pause-a-patrol-collision/glossary:
+  en: 3005c772f8c7cf68
+  zh: a385ddb50077ae87

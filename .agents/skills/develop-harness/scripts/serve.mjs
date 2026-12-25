@@ -26,7 +26,11 @@ if (!existsSync(config)) {
   console.error(`cannot find ${config}: --root must point at the repo root that has develop-harness wired in`);
   process.exit(2);
 }
-const results = JSON.parse(readFileSync(config, "utf8")).results;
+const { results, specs = [], module_names_en = {} } = JSON.parse(readFileSync(config, "utf8"));
+/* English display names for the page, from the same config.json the CLI reads. The page offers its own
+ * 中文 / English switch, so it needs both spellings at once rather than the server-side default. The map
+ * itself stays the semantic-map/2 contract with its Chinese names; only what the page displays is switched. */
+const names = { spec: Object.fromEntries(specs.map(({ name, name_en }) => [name, name_en || name])), module: { ...module_names_en } };
 const IGNORED = new Set([".git", "node_modules", ".venv", "__pycache__", "dist", ".idea"]);
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8" };
 
@@ -73,7 +77,7 @@ const server = createServer((req, res) => {
   if (req.method !== "GET") return send(res, 405, "read-only service");
   const path = new URL(req.url, "http://localhost").pathname;
   if (path === "/api/map") {
-    return send(res, 200, JSON.stringify({ root, lang, ...current }), "application/json; charset=utf-8");
+    return send(res, 200, JSON.stringify({ root, lang, names, ...current }), "application/json; charset=utf-8");
   }
   if (path === "/events") {
     res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });

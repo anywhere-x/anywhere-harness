@@ -1,26 +1,28 @@
 ---
 id: subagent-pending-in-main-chat
-title: 在主聊天处理子代理的审批和提问
+title: A subagent's pending item appears in the main chat
 proves: [SV-12]
 edge: [服务接口：子代理等待人工审批或产品工具答复]
 ---
 
-## 前提
+English | [中文](subagent-pending-in-main-chat.zh.md)
 
-产品只打开主聊天。一个已登记的直接子代理正在执行任务。
+## Given
 
-## 经过
+The product opens only the main chat. A registered direct subagent is executing a task.
 
-1. 子代理请求人工审批或发起需要产品答复的提问。产品接收提交更新，再重新打开主聊天。
-2. 在主聊天按原阻塞编号答复。另一次提问期间停止子代理，分别验证直接停止与投递停止。
+## When
 
-## 应该看到
+1. The subagent requests a human approval or raises a question needing the product's response. The product receives the committed update, then reopens the main chat.
+2. Respond in the main chat by the original block id. During another question, stop the subagent, verifying a direct stop and a delivery stop respectively.
 
-- 主聊天的提交更新和重新打开时的快照都携带子代理的待答复事项，保留原阻塞编号及子代理编号。
-- 答复推进原子代理。答复或停止提交后，主聊天收到更新撤下该事项。
+## Then
 
-## 术语表
+- Both the main chat's committed update and the snapshot at reopening carry the subagent's pending-response item, keeping the original block id and the subagent id.
+- The response advances the original subagent. After the response or stop commits, the main chat receives an update withdrawing the item.
 
-| 术语 | 含义 |
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| 阻塞编号 | 引擎分配给待答复事项的稳定编号 |
+| block id | The stable id the engine allocates to a pending-response item |

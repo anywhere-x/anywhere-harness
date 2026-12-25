@@ -1,36 +1,38 @@
 ---
 id: manual-compaction
-title: 主动压缩在当前安全点生效并保留执行与步身份
+title: A manual compaction takes effect at the current safe point and keeps the run and step identities
 proves: [CP-10, CP-11, CP-12, CP-13, CP-14, CP-15, CP-16, D-07, A-06]
 edge: [地基：代理空闲时用户请求压缩, 地基：执行中在步边界读到压缩请求, 地基：等收件箱时用户请求压缩, 地基：压缩请求与预判同时满足, 地基：压缩请求声明不进模型输入, 地基：一步做到一半用户请求压缩, 地基：主动压缩失败]
 ---
 
-## 前提
+English | [中文](manual-compaction.zh.md)
 
-主代理有一段可压缩的历史，压缩阈值未触发。产品用普通用户消息声明压缩意图，以及消息是否进入模型输入。
+## Given
 
-## 经过
+The main agent has a stretch of compactable history, and the compaction threshold is not triggered. The product declares the compaction intent through an ordinary user message, along with whether the message enters the model input.
 
-1. 代理空闲时收到仅为压缩而来的消息，开始一次维护执行，压缩后结束；压缩期间新来的普通请求保留给下一次执行。
-2. 一次正常执行在开始步的预判之后、模型调用之前收到请求。读入后先压缩，再开始这一步的模型工作。
-3. 模型正在调用时收到请求。模型安全返回，该回答的工具批照常执行完毕，在原步完成收尾前读入并压缩，沿用原调用编号；压缩期间工具不停摆。
-4. 工具正在执行时收到请求。已派发工具安全返回，当前步结束前读入并压缩，之后再继续执行。
-5. 最终回答的模型调用期间收到请求。最终回答安全返回，在同一步结束前读入并压缩，普通新问题仍留在收件箱。
-6. 等收件箱时收到请求，等待完成，恢复原步；原步安全收尾前先压缩，再继续循环。
-7. 重复发送同一请求编号；随后发送一个摘要会失败的新请求；压缩之后仍照常判断预判阈值。
+## When
 
-## 应该看到
+1. A message that came only for compaction is received while the agent is idle; a maintenance run starts and ends after compaction; ordinary requests arriving during the compaction are kept for the next run.
+2. A normal run receives the request after the starting step's prediction and before the model call. After intake, compaction happens first, then this step's model work begins.
+3. The request arrives while the model is being called. The model returns safely, the tool batch of that answer is executed to completion as usual, and it is intaken and compacted before the original step's wind-down completes, keeping the original call id; tools do not stall during compaction.
+4. The request arrives while a tool is executing. The dispatched tools return safely; it is intaken and compacted before the current step ends, then running continues.
+5. The request arrives during the final-answer model call. The final answer returns safely, and it is intaken and compacted before the same step ends, while the ordinary new question stays in the inbox.
+6. The request arrives while waiting for the inbox; the wait completes and the original step resumes; compaction happens first before the original step's safe wind-down, then the loop continues.
+7. The same request id is sent repeatedly; then a new request is sent whose summary will fail; after compaction the prediction threshold is still judged as usual.
 
-- 压缩请求仍为带两个声明字段的用户消息，只有普通收件箱入口，没有第二条队列或新流水类型。
-- 空闲维护执行没有正常模型步，压缩后以 completed 结束；压缩期间新请求不使维护执行续跑。
-- 读入点晚于 pre_step 时，同一次 before_model 先完成压缩，模型首次使用的上下文已经包含摘要，不等下一步。
-- 在途模型或工具不会被取消或重放。压缩发生在原步的 model.call 之后、step.ended 之前；同一回答的工具调用与步结束保持原步号，执行编号不变。压缩维护行本身不占一步。
-- 最终回答与等待恢复同样在原步收尾前消费意图，避免额外唤醒一次维护执行；普通新问题不被专项读入吞掉。
-- 是否进模型输入为否时只有时间线和流水里的用户消息；为是时照常进入上下文，按切点规则保留或进入摘要。
-- 摘要使用请求带来的配置，当前已开始步的工具装配不变。相同请求只读入一次、压缩一次。
-- 主动摘要失败留下 failed、原上下文不变，意图消费后不自动重试；空闲维护仍结束，正常执行继续。后续安全点仍判断预判阈值。
+## Then
 
-## 术语表
+- The compaction request is still a user message carrying two declaration fields, with only the ordinary inbox entry and no second queue or new journal type.
+- The idle maintenance run has no normal model step and ends as completed after compaction; a new request during compaction does not make the maintenance run continue.
+- When the intake point is later than pre_step, the same before_model completes compaction first, and the context the model first uses already contains the summary, not waiting for the next step.
+- An in-flight model or tool is not cancelled or replayed. Compaction happens after the original step's model.call and before step.ended; the tool calls of the same answer and the step end keep the original step number, and the run id is unchanged. The compaction maintenance row itself occupies no step.
+- The final answer and the wait resumption likewise consume the intent before the original step's wind-down, avoiding one extra wake of a maintenance run; an ordinary new question is not swallowed by the dedicated intake.
+- When entering the model input is no, there is only the user message in the timeline and journal; when yes, it enters the context as usual, kept or entering the summary by the cut-point rule.
+- The summary uses the configuration carried by the request, and the tool assembly of the step already begun is unchanged. The same request is intaked once and compacted once.
+- A failed manual summary leaves failed, the original context is unchanged, and after the intent is consumed it does not retry automatically; the idle maintenance still ends, and normal runs continue. Subsequent safe points still judge the prediction threshold.
 
-- **安全点**：在途操作已经收尾、可以先完成压缩再继续工作的时刻。
-- **压缩意图**：生产方显式声明一次压缩请求的字段。
+## Glossary
+
+- **Safe point**: the moment when in-flight operations have already wound down and compaction can be completed first before continuing the work.
+- **Compaction intent**: the field by which the producer explicitly declares a compaction request.

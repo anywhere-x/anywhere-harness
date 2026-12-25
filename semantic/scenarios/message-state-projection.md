@@ -1,28 +1,30 @@
 ---
 id: message-state-projection
-title: 按会话归属与当前队列受理产品输入
+title: The message-state projection
 proves: [SK-03]
 edge: [服务接口：提交输入到未知会话或其他产品的会话, 服务接口：提交输入到所属产品的归档会话]
 ---
 
-## 前提
+English | [中文](message-state-projection.zh.md)
 
-两个产品已分别注册。一个产品有已创建的主代理、已派遣的子代理和一个归档会话。
+## Given
 
-## 经过
+Two products are registered separately. One product has a created main agent, a dispatched subagent and an archived session.
 
-1. 产品向自己的会话提交消息，在待处理和读入之后分别用同一请求编号提交。
-2. 产品提交到未知会话、大小写不符的会话编号和已归档会话。另一产品提交到该产品的活跃与归档会话。
-3. 产品尝试在提交输入时声明子代理。合法输入仍通过会话绑定找到主代理。
+## When
 
-## 应该看到
+1. The product submits a message to its own session, submitting with the same request id respectively while pending and after read-in.
+2. The product submits to an unknown session, a session id with different letter case and an archived session. The other product submits to this product's active and archived sessions.
+3. The product attempts to declare a subagent when submitting input. A legitimate input still finds the main agent through the session binding.
 
-- 受理返回原请求编号与 `accepted`。同号待处理输入保留第一份已提交的正文。先前输入读入后，同号提交可产生新的输入。
-- 未知、大小写不符和跨产品会话返回 `SESSION_NOT_FOUND`。本产品的归档会话返回 `SESSION_ARCHIVED`。这些请求不产生输入。
-- 产品输入以会话为目标，携带额外代理编号的请求被拒绝。合法主代理输入按队列唤醒规则推进。
+## Then
 
-## 术语表
+- Acceptance returns the original request id and `accepted`. A same-id pending input keeps the first committed body. After the earlier input is read in, a same-id submission can produce a new input.
+- An unknown session, a session with different letter case and a cross-product session return `SESSION_NOT_FOUND`. This product's archived session returns `SESSION_ARCHIVED`. These requests produce no input.
+- A product input targets the session, and a request carrying an extra agent id is rejected. A legitimate main-agent input advances by the queue wake rules.
 
-| 术语 | 定义 |
+## Glossary
+
+| Term | Definition |
 |---|---|
-| 待处理输入 | 已持久入箱、尚未被读入或撤回的产品输入 |
+| pending input | a product input already durably placed in the inbox and not yet read in or withdrawn |

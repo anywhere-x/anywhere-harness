@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for semantic/specs/02-facilities/nodes.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/02-facilities/nodes.md
+/nodes-and-the-clock:
+  en: 7a739408a8be8d1f
+  zh: ddf19c847c76a598
+/nodes-and-the-clock/nodes-and-the-clock:
+  en: 7132457c06b0f3c7
+  zh: 5a16a7030ab178bf
+/nodes-and-the-clock/nodes-and-the-clock/deployment-isomorphism:
+  en: e552e56742a79b49
+  zh: c1e2be2797c9940f
+/nodes-and-the-clock/nodes-and-the-clock/resource-deadlines:
+  en: 3d34c352047a931d
+  zh: d6271a858f3af67b
+/nodes-and-the-clock/nodes-and-the-clock/read-only-cloud-startup:
+  en: e57a27fd1a10b01e
+  zh: 96d9ff508ca62a9a
+/nodes-and-the-clock/nodes-and-the-clock/local-reopen:
+  en: 769d098de5175bbc
+  zh: 69d7a37d305ac41e
+/nodes-and-the-clock/异常和边界场景:
+  en: c1310970b56e501b
+  zh: f0e587099ed0f6f8
+/nodes-and-the-clock/key-trade-offs:
+  en: 69f45d5a5737c09f
+  zh: ae38936f15a08b3a
+/nodes-and-the-clock/glossary/terms-coined-here:
+  en: e659be8678245da7
+  zh: 7c37e820f7524279
+/nodes-and-the-clock/glossary/industry-terms:
+  en: e182fccac8b0fe5a
+  zh: 6bec75693cac8fc0

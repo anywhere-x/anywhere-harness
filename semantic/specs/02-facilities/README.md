@@ -1,104 +1,106 @@
 ---
-title: 运行设施：租约、巡检、跨代理投递与对外通知
+title: Runtime facilities: leases, patrol, cross-agent delivery and out-of-band notification
 artifact: design
 carrier: markdown
 ---
 
-# 运行设施：租约、巡检、跨代理投递与对外通知
+# Runtime facilities: leases, patrol, cross-agent delivery and out-of-band notification
 
-本篇规定地基之外、不进流水的运行设施怎么运转，是[引擎地基规范](../01-foundation/README.md)（下称“地基”）的下一层。地基规定了**谁**推进代理、**何时**触发；本篇规定执行权怎么抢、怎么续、怎么被拒，巡检扫什么，跨代理的动作怎么送达，后台进程怎么登记。
+English | [中文](README.zh.md)
 
-约束编号与写法沿用地基：统一写“必须 / 不得”，编号不复用，废除时保留编号并标“已废除”。引用地基的约束直接写编号（如 S-05）。
+This spec governs how the runtime facilities outside the foundation, the ones that do not enter the journal, operate. It is the layer below the [engine foundation spec](../01-foundation/README.md) (the "foundation" below). The foundation fixes **who** advances an agent and **when** it is triggered; this spec fixes how the execution right is contended for, renewed and refused, what patrol scans, how cross-agent actions are delivered, and how background processes are registered.
 
-## 章节
+Constraint ids and their writing follow the foundation: uniformly "MUST / MUST NOT", an id is never reused, and when a constraint is abolished its id is kept and marked "Abolished". A constraint of the foundation is referenced by writing its id directly (for example S-05).
 
-| 文件 | 内容 |
+## Chapters
+
+| File | Content |
 |---|---|
-| [`nodes.md`](./nodes.md) | 节点与时钟 |
-| [`execution-workers.md`](./execution-workers.md) | 单个 HTTP 主进程监督执行进程、恢复屏障、私有 IPC 与关闭 |
-| [`lease.md`](./lease.md) | 租约 |
-| [`patrol.md`](./patrol.md) | 巡检 |
-| [`cross-agent.md`](./cross-agent.md) | 跨代理投递 |
-| [`notify.md`](./notify.md) | 对外异步通知 |
-| [`dedup.md`](./dedup.md) | 请求去重 |
+| [`nodes.md`](./nodes.md) | Nodes and the clock |
+| [`execution-workers.md`](./execution-workers.md) | A single HTTP main process supervising execution processes, the recovery barrier, private IPC and shutdown |
+| [`lease.md`](./lease.md) | Leases |
+| [`patrol.md`](./patrol.md) | Patrol |
+| [`cross-agent.md`](./cross-agent.md) | Cross-agent delivery |
+| [`notify.md`](./notify.md) | Out-of-band notification |
+| [`dedup.md`](./dedup.md) | Request deduplication |
 
-每章自带本章的异常和边界场景、关键取舍和术语表。约束编号全篇唯一，跨章引用直接写编号。
+Each chapter carries its own edge and boundary scenarios, key trade-offs and glossary. Constraint ids are unique across the whole spec; cross-chapter references write the id directly.
 
-## 层级
+## Layers
 
-本篇各章属**编排层**（仓库 `README.md` 的“规范分层”）；其中节点与时钟里的端口约束（N-07..N-09）属**端口**。后台进程一章已迁往执行设备环境规范（问题登记 Q-0001）。
+The chapters of this spec belong to the **orchestration layer** (the "spec layering" of the repository `README.md`); among them the port constraints in nodes and the clock (N-07..N-09) belong to the **ports**. The background-process chapter has moved to the execution device environment spec (issue Q-0001).
 
-## 问题与目标
+## Problems and goals
 
-地基假定“同一时刻至多一个推进者”“崩溃的节点会被接手”“跨代理的动作一定送到”。没有本篇，这三句都只是愿望：
+The foundation assumes "at most one advancer at any moment", "a crashed node is taken over" and "a cross-agent action always arrives". Without this spec those three sentences are only wishes:
 
-- 两个节点同时以为自己在推进同一个代理，各写各的，流水就分叉了；
-- 节点崩溃后没人发现，代理永远停在半路；
-- 主代理记了“已派遣”，子代理却没建出来，主代理一直等，不报错。
+- Two nodes each believe they are advancing the same agent and each writes on its own, and the journal forks;
+- A node crashes and nobody notices, and the agent stays half-way for ever;
+- The main agent has recorded "dispatched", yet the subagent was never created; the main agent waits for ever and nothing reports an error.
 
-目标：
+Goals:
 
-1. **执行权互斥**：任何时刻一个代理至多一个节点能提交执行内的行；失去执行权的节点，它的提交一定被拒。
-2. **崩溃必被接手**：需要推进、却没人持有执行权的代理，在有限时间内被某个节点接手。
-3. **跨代理动作必送达**：派遣子代理、续发、子代理消息、交回结果、停止子代理，要么已经生效，要么还在重试，而且长时间送不到会被发现。
-4. **对外通知是信号**：提交成功后当场告诉外部 URL，有限次重试仍失败就丢掉并计数。不保证送到，也不保证顺序；要可靠，产品按水位读时间线。
-5. **能算出的不另存**：能从流水和视图得出的，不另存；对方是否收到这种外部事实才另存进度。
+1. **Mutual exclusion of the execution right**: at any moment at most one node can commit the rows inside an agent's run; a node that has lost the execution right always has its commits refused.
+2. **A crash is always taken over**: an agent that needs advancing while nobody holds its execution right is taken over by some node within a bounded time.
+3. **Cross-agent actions always arrive**: dispatching a subagent, a follow-up send, a subagent message, returning a result, stopping a subagent — each has either taken effect or is still retrying, and one that stays undelivered for long is surfaced.
+4. **Out-of-band notification is a signal**: after a commit succeeds an external URL is told on the spot; when a bounded number of retries still fails, the notification is dropped and counted. Neither delivery nor order is guaranteed; for reliability the product reads the timeline by watermark.
+5. **What can be computed is not stored again**: what can be derived from the journal and the views is not stored elsewhere; progress is stored only for external facts such as whether the other party received something.
 
-## 范围与非目标
+## Scope and non-goals
 
-覆盖：节点与时钟、执行进程监督与私有 IPC、租约、巡检、跨代理投递、对外异步通知、请求去重、后台进程登记。执行进程是引擎推进代理的进程；工具在设备上启动的后台进程仍归执行设备环境规范。
+Covers: nodes and the clock, execution-process supervision and private IPC, leases, patrol, cross-agent delivery, out-of-band notification, request deduplication, background-process registration. An execution process is a process by which the engine advances agents; background processes that tools start on the device still belong to the execution device environment spec.
 
-不覆盖：
+Not covered:
 
-- 对外接入层的鉴权、限流、产品协议（接入层设计）。
-- 会话分布在多个数据库时的路由与迁移（N-01 的前提之外）。
-- 模型供应商的重试策略（地基 R-02）。
+- Authentication, rate limiting and the product protocol of the external integration layer (integration layer design).
+- Routing and migration when sessions are spread over several databases (outside the premise of N-01).
+- The retry policy of model providers (foundation R-02).
 
-## 表
+## Tables
 
-本篇涉及地基表清单中的三张：
+This spec involves three of the tables in the foundation's table list:
 
-| 表 | 每行是什么 | 何时删除 |
+| Table | What one row is | When it is deleted |
 |---|---|---|
-| 租约 | 一个代理的执行权 | 放（L-05）时 |
-| 跨代理投递 | 一个还没生效的跨代理动作 | 生效（O-03、O-04）时 |
-| 后台进程 | 一个已启动、还没有结局的后台进程 | 结局判出或被放弃（BP-01）时 |
+| Lease | The execution right of one agent | On release (L-05) |
+| Cross-agent delivery | One cross-agent action that has not yet taken effect | On taking effect (O-03, O-04) |
+| Background process | One started background process that has no outcome yet | When the outcome is determined or it is abandoned (BP-01) |
 
-（后台进程一章已迁往[执行设备环境规范](../04-device/README.md)，问题登记 Q-0001。）
+(The background-process chapter has moved to the [execution device environment spec](../04-device/README.md), issue Q-0001.)
 
-- **TB-01** 租约、跨代理投递和后台进程只保存“正在进行”的东西：生效、释放、结局判出或被放弃就删除，不保留历史。需要追溯事实时看流水。
-- **TB-02** 请求去重使用来源事实、唯一约束和可直接寻址的提交索引（V-26）。巡检游标由节点进程持有，认领字段随待投递行保存。MySQL 在投递事务内分配提交可见的入队位置。不得另建独立请求台账、巡检进度或认领表。
+- **TB-01** The lease, cross-agent delivery and background process keep only what is "in progress": once it takes effect, is released, has its outcome determined or is abandoned, it is deleted and no history is kept. When facts need to be traced back, read the journal.
+- **TB-02** Request deduplication uses source facts, unique constraints and directly addressable commit indexes (V-26). The patrol cursor is held by the node process, and claim fields are stored with the pending-delivery row. MySQL allocates the commit-visible queue position inside the delivery transaction. A separate request ledger, patrol progress or claim table MUST NOT be built.
 
-## 复用与实现约束
+## Reuse and implementation constraints
 
-1. 互斥、去重、原子性只用数据库原生的事务、条件更新和唯一约束，不自建锁服务。
-2. 不新增依赖。
-3. 租约、巡检、跨代理投递、对外通知、后台进程各自一个模块；租约、跨代理投递、后台进程三张表各有唯一写入者；提交口在写触发行时调用跨代理投递模块写投递，在写声明了后台进程的 `tool.ended` 时调用后台进程模块登记。对外通知不建表。
+1. Mutual exclusion, deduplication and atomicity use only the database's native transactions, conditional updates and unique constraints; no self-built lock service.
+2. No new dependencies.
+3. One module each for lease, patrol, cross-agent delivery, out-of-band notification and background process; the three tables lease, cross-agent delivery and background process each have a single writer; the commit port calls the cross-agent delivery module to write the delivery when it writes the triggering row, and calls the background-process module to register when it writes a `tool.ended` that declares a background process. Out-of-band notification builds no table.
 
-## 验收标准
+## Acceptance criteria
 
-1. 每条约束编号都能对应到一个测试、门禁或人工核对项（见不变量清单 [`contracts/invariants.json`](./contracts/invariants.json)）；编号与清单一一对应，由 `.agents/skills/develop-harness/scripts/check.mjs` 检查。
-2. 并发测试：多个节点同时抢同一个代理的租约，恰好一个成功；失去租约的节点的提交全部被拒。
-3. 崩溃测试验证杀掉推进者进程后，代理在“有效期 + 巡检间隔”内被另一个节点接手，流水不重复、不缺行。执行进程补起不重做全库恢复。本地 SQLite `single` 确认已入场 HTTP 和全部执行进程实际退出后才释放部署 guard。
-4. 投递测试：在投递生效前后的任意位置杀进程，每条投递最终恰好生效一次。
-5. 对外通知测试覆盖提交后入队、同一投递编号有界重试、队列满时记录丢弃统计，以及通知等待期间会话继续推进（H-01 至 H-08）。
+1. Every constraint id corresponds to a test, a gate or a manual check item (see the invariant list [`contracts/invariants.json`](./contracts/invariants.json)); ids and list correspond one to one, checked by `.agents/skills/develop-harness/scripts/check.mjs`.
+2. Concurrency test: several nodes contend for the same agent's lease at the same time, exactly one succeeds; every commit of a node that lost the lease is refused.
+3. Crash tests verify that after the advancer process is killed, the agent is taken over by another node within "validity period + patrol interval", and the journal has no duplicated or missing rows. A restarted execution process does not redo whole-database recovery. Local SQLite `single` releases the deployment guard only after the admitted HTTP requests and every execution process have actually exited.
+4. Delivery test: kill the process at any position before and after a delivery takes effect; every delivery takes effect exactly once in the end.
+5. Out-of-band notification tests cover enqueuing after commit, bounded retries for the same delivery id, recording the drop count when the queue is full, and the session continuing to advance while a notification waits (H-01 to H-08).
 
-## 候选交付结果
+## Candidate deliverables
 
-| 结果 | 依赖 |
+| Result | Depends on |
 |---|---|
-| 租约模块（抢、续、放、强行收回、提交时校验） | 地基提交口 |
-| 巡检（三类扫描、批量上限） | 租约、`view_agent` |
-| 跨代理投递（写入、认领、生效、重试、顺序、故障暴露） | 地基提交口、租约 |
-| 对外异步通知（提交后立即发、当场重试、失败丢弃并计数） | 地基流水、配置 |
-| 请求去重（会话编号推导、响应重算） | 地基提交口 |
-| 后台进程（登记、结局删除、放弃、归档前提） | 地基提交口、收件箱 |
+| Lease module (contend, renew, release, forcible reclaim, verification at commit) | Foundation commit port |
+| Patrol (three kinds of scan, batch cap) | Lease, `view_agent` |
+| Cross-agent delivery (write, claim, take effect, retry, order, fault exposure) | Foundation commit port, lease |
+| Out-of-band notification (send immediately after commit, retry on the spot, drop and count on failure) | Foundation journal, configuration |
+| Request deduplication (deriving the session id, recomputing the response) | Foundation commit port |
+| Background process (registration, deletion on outcome, abandonment, archive precondition) | Foundation commit port, inbox |
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| 运行设施 | 地基之外、不进流水的设施：租约、巡检、跨代理投递、对外异步通知、请求去重、后台进程登记 | 本篇的范围 |
-| 不变量清单 | 机器可读的约束编号列表，记归属模块、检查方式和状态 | 追踪每条约束是否已有测试或门禁 |
+| runtime facilities | The facilities outside the foundation that do not enter the journal: leases, patrol, cross-agent delivery, out-of-band notification, request deduplication, background-process registration | The scope of this spec |
+| invariant list | A machine-readable list of constraint ids, recording the owning module, check method and status | Tracking whether each constraint already has a test or gate |

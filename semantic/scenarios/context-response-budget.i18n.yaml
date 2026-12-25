@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/context-response-budget.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/context-response-budget.md
+/:
+  en: b7550bed3898a85e
+  zh: 1d38160ca535d05c
+/given:
+  en: 7b7e05b1476e5202
+  zh: 8560a5efd823a5bf
+/when:
+  en: 7302ebd1b70b7714
+  zh: f358c8660bc7ba09
+/then:
+  en: b0ab71c1b013f78e
+  zh: 5f65c81b3ed18d06
+/glossary:
+  en: 3419e12e0a6f7749
+  zh: 69302578fac535e2

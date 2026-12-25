@@ -1,26 +1,28 @@
 ---
 id: tool-result-batch-budget
-title: 并发与恢复共享同一组工具结果预览预算
+title: Concurrency and recovery share the same set of tool result preview budgets
 proves: [TL-19, TL-20]
 edge: [工具与权限：同一回答有多条大工具结果并发或跨节点恢复]
 ---
 
-## 前提
+English | [中文](tool-result-batch-budget.zh.md)
 
-一组模型回答声明 11 次工具调用，每条结果各自达到窗口的 10%；整组也配置窗口 10% 的文本预览预算。
+## Given
 
-## 经过
+A group of model answers declares 11 tool calls, each result on its own reaching 10% of the window; the whole group is also configured with a text preview budget of 10% of the window.
 
-1. 按与声明相反的顺序并发执行工具。
-2. 执行部分调用后重新构造推进环境，继续未结束调用。
-3. 分别使用固定预算、百分比预算及小于调用数量的预算。
+## When
 
-## 应该看到
+1. Execute the tools concurrently in the order opposite to the declaration.
+2. After executing some of the calls, reconstruct the advancing environment and continue the unfinished calls.
+3. Use a fixed budget, a percentage budget, and a budget smaller than the number of calls respectively.
 
-- 预览总量按共享预算分配，单条也受自身限额约束；整数余数按原声明顺序分配，零份额仍保留全文引用。
-- 完成顺序和恢复不改变各调用份额；每份全文均保存在设备上且能回查。
-- 引擎提醒和协议结构的占用仍按真实内容统计，不能把文本预览预算当成整份请求的 token 总量。
+## Then
 
-## 术语表
+- The total preview is allocated by the shared budget, and each result is also bound by its own limit; the integer remainder is allocated by the original declaration order, and a zero share still keeps the full-text reference.
+- Completion order and recovery do not change each call's share; every full text is saved on the device and can be read back.
+- The occupancy of engine reminders and protocol structure is still counted by real content, and the text preview budget cannot be treated as the token total of the whole request.
 
-- **生效配置**：本次执行实际采用的产品配置。
+## Glossary
+
+- **Effective configuration** means the product configuration this run actually adopts.

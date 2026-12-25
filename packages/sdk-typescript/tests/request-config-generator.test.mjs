@@ -15,8 +15,11 @@ const repoRoot = dirname(dirname(packageRoot));
 const require = createRequire(join(packageRoot, 'package.json'));
 const tsc = require.resolve('typescript/bin/tsc');
 const schemaRelative = 'semantic/specs/05-sdk/contracts/request-config.schema.json';
-const submitSchemaRelative = '../../../semantic/specs/05-sdk/contracts/next-design-schemas/sessions/submit.schema.json';
-const hooksSchemaRelative = '../../../semantic/specs/05-sdk/contracts/next-design-schemas/sessions/hooks.schema.json';
+// Every path in this file is relative to the repository root: the fixture joins it to the disposable root, and the
+// generator resolves the same schemas from its own repoRoot. A path written relative to the script's own location
+// (`packages/sdk-typescript/scripts/`) escapes the disposable root and lands at the filesystem root.
+const submitSchemaRelative = 'semantic/specs/05-sdk/contracts/next-design-schemas/sessions/submit.schema.json';
+const hooksSchemaRelative = 'semantic/specs/05-sdk/contracts/next-design-schemas/sessions/hooks.schema.json';
 const secretsRelative = 'semantic/specs/01-foundation/contracts/config-secrets.json';
 const scriptRelative = 'packages/sdk-typescript/scripts/build-config-contract.mjs';
 const outputRelatives = [
@@ -74,7 +77,15 @@ test('both configuration contracts require encrypted Hook credentials and accept
   const Ajv2020 = require('ajv/dist/2020').default;
   const ajv = new Ajv2020({ strict: false });
   const files = [submitSchemaRelative, hooksSchemaRelative, ...extraSubmitSchemas];
-  const schemaId = path => 'https://schema.invalid/' + path.split('/schemas/')[1];
+  // The same id the generator registers each session schema under: the path relative to
+  // `next-design-schemas/sessions/`, resolved against the generator's base (build-config-contract.mjs).
+  // A path here is `<…/next-design-schemas>/<rest>`; the generator names `<rest>` relative to the `sessions/` directory,
+  // so a file directly under next-design-schemas/ is `../state.schema.json` from there.
+  const schemasRoot = 'semantic/specs/05-sdk/contracts/next-design-schemas/';
+  const schemaId = (path) => {
+    const rest = path.slice(path.indexOf(schemasRoot) + schemasRoot.length);
+    return new URL(rest.startsWith('sessions/') ? rest.slice('sessions/'.length) : `../${rest}`, 'https://schema.invalid/sessions/').href;
+  };
   for (const file of files) {
     ajv.addSchema(JSON.parse(readFileSync(join(f.root, file), 'utf8')), schemaId(file));
   }

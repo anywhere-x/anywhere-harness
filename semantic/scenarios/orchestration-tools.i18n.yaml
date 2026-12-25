@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/orchestration-tools.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/orchestration-tools.md
+/orchestration-tools--dispatch-follow-up-stop-view:
+  en: de70d05a1061d83b
+  zh: e5bd310e12d9ba60
+/orchestration-tools--dispatch-follow-up-stop-view/given:
+  en: 43989b0ad45e12d2
+  zh: cfa2c794894283a0
+/orchestration-tools--dispatch-follow-up-stop-view/when:
+  en: 2928894d9c22302d
+  zh: c6ac3a2d8e402237
+/orchestration-tools--dispatch-follow-up-stop-view/then:
+  en: 4ca69d522960b2ed
+  zh: 11ad18ff76b48af7

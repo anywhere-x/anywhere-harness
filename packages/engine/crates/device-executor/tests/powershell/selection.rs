@@ -38,7 +38,7 @@ fn failed(_: &str, observe: &mut dyn FnMut(Option<i32>, &str)) {
 }
 
 #[test]
-// @scenario windows-device-shell@92941aa3e5b5da9e
+// @scenario windows-device-shell@9eccc62aac11e19f
 fn probes_powershell_7_then_system_5_1_and_never_another_shell() {
     let order = candidates(Some(PROGRAM_FILES), Some(SYSTEM_ROOT), PATH);
     assert_eq!(
@@ -183,7 +183,7 @@ fn a_non_zero_or_unrunnable_probe_is_not_a_pass() {
 }
 
 #[test]
-// @scenario windows-device-shell@92941aa3e5b5da9e
+// @scenario windows-device-shell@9eccc62aac11e19f
 fn nothing_usable_is_an_explicit_failure_not_a_fallback() {
     // DV-21: no automatic switch to Git Bash, WSL Bash or cmd.exe.
     assert_eq!(select(&[], passed).unwrap_err(), Unavailable);

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/provider-all-server-errors-retry.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/provider-all-server-errors-retry.md
+/all-provider-5xx-responses-are-retried-under-the-same-budget-across-the-three-protocols:
+  en: f119d7e6f2eae47b
+  zh: e225471685d8a5bd
+/all-provider-5xx-responses-are-retried-under-the-same-budget-across-the-three-protocols/given:
+  en: caa9f32559274230
+  zh: 475d687dddd06c2a
+/all-provider-5xx-responses-are-retried-under-the-same-budget-across-the-three-protocols/when:
+  en: 0c182901620625a2
+  zh: a9fd7cf7e344adc3
+/all-provider-5xx-responses-are-retried-under-the-same-budget-across-the-three-protocols/then:
+  en: 0dbcb5cb539ae1fb
+  zh: eb17fbaa79cd26c9
+/all-provider-5xx-responses-are-retried-under-the-same-budget-across-the-three-protocols/glossary:
+  en: d2b03c9cd622d216
+  zh: da514fed4224b00f

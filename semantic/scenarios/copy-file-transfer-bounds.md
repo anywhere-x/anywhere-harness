@@ -1,22 +1,24 @@
 ---
 id: copy-file-transfer-bounds
-title: CopyFile 核对有界完整的来源文件后原子发布目标
+title: CopyFile checks a bounded complete source file and then atomically publishes the target
 proves: [DV-36]
 edge: [执行设备环境：有界复制普通文件与空文件, 执行设备环境：有界读取未到末尾、长度或摘要不符, 执行设备环境：来源设备不支持 stat 摘要, 执行设备环境：来源文件超过 16 MiB]
 ---
 
-## 前提
+English | [中文](copy-file-transfer-bounds.zh.md)
 
-代理在两个工作空间之间调用 CopyFile。来源设备提供带 SHA-256 的 `stat` 和声明总长度及 EOF 的范围 `read`。目标设备支持一次完整的原子 `write`。
+## Given
 
-## 经过
+An agent calls CopyFile between two workspaces. The source device provides `stat` with SHA-256 and a range `read` that declares the total length and EOF. The target device supports one complete atomic `write`.
 
-1. 分别复制一个小文件和一个空文件。
-2. 复制大于 16 MiB 的文件，再对不声明 `file.stat` 摘要的设备请求复制。
-3. 让来源在读取中给出提前 EOF、未读到 EOF、与声明不同的总长度或字节，或在读取之后交回不同摘要。
+## When
 
-## 应该看到
+1. Copy a small file and an empty file respectively.
+2. Copy a file larger than 16 MiB, then request a copy from a device that declares no `file.stat` digest.
+3. Make the source give an early EOF during the read, not reach EOF, a total length or bytes different from what it declared, or hand back a different digest after the read.
 
-- 小文件通过真实路径、长度、EOF 和 SHA-256 核对后，只向目标发送一次完整的原子写入。空文件也须核对零长度、EOF 和空内容摘要（DV-36）。
-- 超过 16 MiB 时返回 `RESOURCE_EXHAUSTED`，缺少摘要能力时返回 `DEVICE_UNSUPPORTED`。这两种情况下均未读取正文或写入目标（DV-36）。
-- 任何长度、EOF 或摘要证据不完整均导致复制失败，目标保留原内容（DV-36）。
+## Then
+
+- The small file, after being checked by real path, length, EOF and SHA-256, is sent to the target as one complete atomic write only. The empty file likewise MUST be checked for zero length, EOF and the empty-content digest (DV-36).
+- Above 16 MiB it returns `RESOURCE_EXHAUSTED`, and when the digest capability is missing it returns `DEVICE_UNSUPPORTED`. In neither case is the body read or the target written (DV-36).
+- Any incomplete length, EOF or digest evidence makes the copy fail, and the target keeps its original content (DV-36).

@@ -288,7 +288,7 @@ impl RunTools for Tools {
     }
 }
 
-// @scenario approval-suspend@c3567f2910773586
+// @scenario approval-suspend@2f665adc90443b82
 #[tokio::test]
 async fn approval_and_external_wait_release_the_claim_and_recover_the_original_step() {
     let fixture = Fixture::new().await;
@@ -415,11 +415,11 @@ async fn approval_during_sibling_preparation_preserves_dispatch_on_retry() {
     assert_eq!(journal.iter().filter(|fact| fact.0 == "run.ended").count(), 1);
 }
 
-// @scenario approval-suspend@c3567f2910773586
+// @scenario approval-suspend@2f665adc90443b82
 // @proves L-04 L-09 D-06 T-23
 #[tokio::test]
-// @scenario approval-before-dispatch@47b99b24f9a6bbc0
-// @scenario approved-rewrite-recovery@6916df9305bdbb9c
+// @scenario approval-before-dispatch@2464a66b9deab261
+// @scenario approved-rewrite-recovery@6e947a3d3737fb70
 async fn stop_during_approved_revalidation_keeps_the_frozen_call_unstarted() {
     let fixture = Fixture::new().await;
     let first = fixture.provider().await;
@@ -486,7 +486,7 @@ impl RunTools for MailboxTool {
     }
 }
 
-// @scenario blocking-closure@9fc1b74deec60bb8
+// @scenario blocking-closure@a7186339026caecf
 // @proves A-06 W-04 W-06 BL-22
 // Scope: this locks the *claim* a parked Run gives up. The Runtime no longer
 // owns a task-slot pool (`ExecutionPool` was removed with the Runtime-side
@@ -576,8 +576,8 @@ async fn parked_mailbox_releases_its_claim_and_leaves_input_in_its_inbox() {
     assert_eq!(received, [("inbox", Some("first")), ("environment", None), ("inbox", Some("queued"))]);
 }
 
-// @scenario delegation-inflight-boundaries@db9119f918b86cfa
-// @scenario blocking-closure@9fc1b74deec60bb8
+// @scenario delegation-inflight-boundaries@745844b76ee5dc89
+// @scenario blocking-closure@a7186339026caecf
 // @proves BL-22
 #[tokio::test]
 async fn mailbox_without_a_source_settles_with_a_hint_without_opening_a_block() {
@@ -601,12 +601,12 @@ async fn mailbox_without_a_source_settles_with_a_hint_without_opening_a_block() 
     assert_eq!(tool.0.load(Ordering::SeqCst), 1);
 }
 
-// @scenario product-callback-races@b2c9e001ac0a50ad
-// @scenario blocking-closure@9fc1b74deec60bb8
-// @scenario approval-suspend@c3567f2910773586
+// @scenario product-callback-races@e202266f73a798f3
+// @scenario blocking-closure@a7186339026caecf
+// @scenario approval-suspend@2f665adc90443b82
 #[tokio::test]
-// @scenario approval-before-dispatch@47b99b24f9a6bbc0
-// @scenario approval-deny-timeout@39e2ef20c4462573
+// @scenario approval-before-dispatch@2464a66b9deab261
+// @scenario approval-deny-timeout@cdb92f17990f8cfe
 async fn revoked_approval_settles_the_tool_without_dispatch_and_stop_wins_while_parked() {
     for stop in [false, true] {
         let fixture = Fixture::new().await;
@@ -709,7 +709,7 @@ async fn an_answer_the_session_numbered_past_another_subject_still_continues_the
     assert_eq!(fixture.facts().iter().filter(|fact| fact.0 == "run.ended").count(), 1);
 }
 
-// @scenario read-result-source-budget@400a629190856ee4
+// @scenario read-result-source-budget@8d081ff801313ea4
 #[tokio::test]
 async fn recovered_tool_allowances_follow_declaration_even_when_later_reads_finish_first() {
     const CALLS: [(&str, &str); 4] = [
@@ -828,7 +828,7 @@ async fn recovered_tool_allowances_follow_declaration_even_when_later_reads_fini
     ]);
 }
 
-// @scenario engine-internal-wait-same-commit@cfa39914da8afd6d
+// @scenario engine-internal-wait-same-commit@ff1ce0647f9658ef
 #[tokio::test]
 async fn engine_internal_wait_shares_one_commit_with_dispatch_and_the_lease() {
     let fixture = Fixture::new().await;

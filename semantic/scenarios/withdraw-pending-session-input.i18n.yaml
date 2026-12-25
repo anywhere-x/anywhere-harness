@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/withdraw-pending-session-input.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/withdraw-pending-session-input.md
+/:
+  en: 907d663de5c46e54
+  zh: b773b5a9d0d2ce35
+/given:
+  en: 03e79b45c6242fe1
+  zh: 929effd6de767b42
+/when:
+  en: eedc6f76c0080cbd
+  zh: 8fbcb952498bdada
+/then:
+  en: a691026d5e80afa9
+  zh: 61aae3bf8037c5d1
+/glossary:
+  en: 22513c08a2d75d1f
+  zh: 26799e5a062a7835

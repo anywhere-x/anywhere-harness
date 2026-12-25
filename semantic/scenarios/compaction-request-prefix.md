@@ -1,29 +1,31 @@
 ---
 id: compaction-request-prefix
-title: 摘要调用复用切点前的普通模型请求前缀
+title: The summary call reuses the ordinary model request prefix before the cut point
 proves: [CP-03, CP-04, CP-05]
 edge: [地基：普通模型请求超长，摘要复用切点前的请求前缀]
 ---
 
-## 前提
+English | [中文](compaction-request-prefix.zh.md)
 
-普通模型请求已经使用生效系统提示、工具声明和原始历史发往供应商。较早的消息可以折叠，最新的用户消息原样保留。
+## Given
 
-## 经过
+The ordinary model request has already been sent to the provider using the effective system prompt, tool declarations and the original history. Earlier messages can be folded, and the latest user message is kept as-is.
 
-1. 供应商报告上下文超长，Runtime 在失败步安全收尾后发出摘要请求。
-2. 记录发出的普通、摘要和恢复请求。供应商短暂拒绝一次摘要请求，随后返回摘要正文和一个意外工具调用。
-3. 另一次压缩中，供应商仅返回意外工具调用。
+## When
 
-## 应该看到
+1. The provider reports a context overflow, and the Runtime issues the summary request after the failed step is safely wound down.
+2. The ordinary, summary and recovery requests sent are recorded. The provider briefly rejects one summary request, then returns a summary body and an unexpected tool call.
+3. In another compaction, the provider returns only an unexpected tool call.
 
-- 摘要的系统提示和工具声明与普通请求一致。同一个 Provider 投影按顺序送出切点前的原始结构化消息，末尾只追加摘要提醒。协议禁用新工具调用。
-- 摘要重试沿用相同的输入和工具声明。恢复请求沿用同一系统提示和工具声明，发送摘要、从切点起原样保留的消息、压缩点提醒。
-- 意外工具调用一律丢弃。含有效正文的摘要照常完成，只有工具调用时按空摘要失败。两种情况都保留供应商返回的用量。
+## Then
 
-## 术语表
+- The summary's system prompt and tool declarations are identical to the ordinary request. The same Provider projection sends, in order, the original structured messages before the cut point, appending only the summary reminder at the end. The protocol disables new tool calls.
+- A summary retry uses the same input and tool declarations. The recovery request uses the same system prompt and tool declarations, sending the summary, the messages kept as-is from the cut point on, and the compaction-point reminder.
+- Unexpected tool calls are always discarded. A summary containing a valid body completes as usual, and one with only tool calls fails as an empty summary. Both cases keep the usage returned by the provider.
 
-| 术语 | 定义 |
+## Glossary
+
+| Term | Definition |
 |---|---|
-| 请求前缀 | 供应商收到的系统提示、工具声明及开头一段消息的投影 |
-| 摘要提醒 | 仅供摘要调用使用、放在切点前原文之后的摘要指令 |
+| Request prefix | The projection of the system prompt, tool declarations and the opening stretch of messages that the provider receives |
+| Summary reminder | The summary instruction used only by the summary call, placed after the original text before the cut point |

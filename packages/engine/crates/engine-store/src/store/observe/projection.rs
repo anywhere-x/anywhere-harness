@@ -886,7 +886,7 @@ mod tests {
     }
 
     // @proves CF-30
-    // @scenario model-output-redaction@b5e95f5f9e985727
+    // @scenario model-output-redaction@0d0b5c85e096d4f5
     #[test]
     fn a_declared_term_straddling_the_preview_bound_is_replaced_whole() {
         // The public preview keeps 4093 bytes and appends "…". The declared term

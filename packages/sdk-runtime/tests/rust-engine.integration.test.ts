@@ -1,4 +1,4 @@
-/* @scenario session-create-dedup@674560fc8b03554d */
+/* @scenario session-create-dedup@1b59362b60a776dc */
 /* @proves RT-05 RT-06 RT-07 SK-01 SK-03 SK-09 SK-13 DI-03 SV-01 */
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -303,7 +303,7 @@ async function assertSingleHealth(baseUrl: string) {
   assert.deepEqual(await health.json(), { ok: true, store: "ok", components: { store: "sqlite" } });
 }
 
-// @scenario runtime-installed-path@31b3a5c2dde998fd
+// @scenario runtime-installed-path@812822cb4e84f407
 test("the packed runtime starts and stops the real engine from an installation path with spaces", { timeout: 120_000 }, async () => {
   const binary = isolatedEngineBinary();
   const root = await mkdtemp(join(await realpath(tmpdir()), "sdk runtime installation "));
@@ -367,7 +367,7 @@ async function unavailableService(t: TestContext) {
   return { port: address.port, connections: () => connections };
 }
 
-// @scenario sdk-runtime-cluster-deps@8674a33b0052b793
+// @scenario sdk-runtime-cluster-deps@4272d6a6181a2806
 test("unavailable cluster dependencies leave the SDK single deployment healthy and fail both cluster modes", { timeout: 120_000 }, async t => {
   const executablePath = isolatedEngineBinary();
   const root = await mkdtemp(join(tmpdir(), "sdk-runtime-cluster-deps-"));

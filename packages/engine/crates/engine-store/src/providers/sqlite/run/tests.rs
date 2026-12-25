@@ -484,7 +484,7 @@ async fn hook_boundary_and_notice_reads_use_committed_views() {
     assert!(replay.messages.is_empty());
 }
 
-// @scenario model-live-retirement-recovery@5077a84c7ac64fa5
+// @scenario model-live-retirement-recovery@63e86a1e010d4146
 #[tokio::test]
 async fn active_model_retirement_reads_the_committed_view_without_journal_access() {
     use rusqlite::hooks::{AuthAction, AuthContext, Authorization};

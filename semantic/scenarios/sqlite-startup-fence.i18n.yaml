@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/sqlite-startup-fence.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/sqlite-startup-fence.md
+/:
+  en: 2b825f1354b317df
+  zh: 53f39abbb6fed0f2
+/given:
+  en: ef9ed1998291788a
+  zh: a1ff938a2c367c88
+/when:
+  en: bdcaa8688f820a5d
+  zh: d0d4d47035d4405b
+/then:
+  en: ef65272769272041
+  zh: 8bb8f4efa76ec296
+/glossary:
+  en: 6c0cde88aef7e6db
+  zh: e63e60581d3b8007

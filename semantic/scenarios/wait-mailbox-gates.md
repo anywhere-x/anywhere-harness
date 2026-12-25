@@ -1,38 +1,40 @@
 ---
 id: wait-mailbox-gates
-title: 收件箱等待的两道闸：有消息即刻完成、无可等来源直接跳过
+title: The two gates of an inbox wait - with a message it completes at once, with no waitable source it skips directly
 proves: [BL-13, A-07]
 edge: [工具与权限：`WaitMailbox` 等待中收件箱进了消息, 工具与权限：没有在途投递、没有执行中的子代理、也没有后台进程行, 工具与权限：子代理调用 `WaitMailbox`，自己既没有在途投递也没有后台进程行, 地基：目标是自己的一条“停止子代理”投递在途]
 ---
 
-# 收件箱等待的两道闸：有消息即刻完成、无可等来源直接跳过
+# The two gates of an inbox wait - with a message it completes at once, with no waitable source it skips directly
 
-## 前提
+English | [中文](wait-mailbox-gates.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。主代理 `m` 调收件箱等待。
+## Given
 
-## 经过
+Reproduce with a real engine process plus a scripted model service. The main agent `m` calls the inbox wait.
 
-1. 等待中收件箱进了消息：等待完成、恢复这一步，下一次读入见到正文
-   （BL-13、A-06）。
-2. 没有在途投递、没有执行中的子代理、也没有后台进程行：Runtime 先判断
-   "还有没有可能落到本代理收件箱的东西"，没有就不挂起、不写等待开始，
-   工具以 `skipped` 加一句解释返回（A-07、BL-22）。
-3. 刚派出子代理、子代理还没登记就调收件箱等待：创建子代理的投递还在途，
-   照常挂起——这个子代理一定会出生，也一定会把结果投回来（A-07、SA-02）。
-4. 子代理调用收件箱等待、自己既没有在途投递也没有后台进程行：恒跳过
-   （它没有子代理，防止主代理和子代理互等）（BL-22）。
-5. 唯一在途投递是停止本代理：它不会写入消息正文，不算可等来源。
+## When
 
-## 应该看到
+1. A message enters the inbox while waiting: the wait completes and this step resumes, and the next intake sees the body
+   (BL-13, A-06).
+2. There is no in-flight delivery, no running subagent and no background-process row: the Runtime first judges
+   "is there anything that could still land in this agent's inbox"; if not it does not suspend and writes no wait start,
+   and the tool returns `skipped` plus a sentence of explanation (A-07, BL-22).
+3. The inbox wait is called right after a subagent is dispatched, before the subagent is registered: the delivery creating the subagent is still in flight,
+   and it suspends as usual — this subagent is certain to be born, and is certain to deliver its result back (A-07, SA-02).
+4. A subagent calls the inbox wait while it itself has neither an in-flight delivery nor a background-process row: always skipped
+   (it has no subagents, which prevents the main agent and a subagent waiting for each other) (BL-22).
+5. The only in-flight delivery is a stop of this agent: it writes no message body, and does not count as a waitable source.
 
-- 等待只在"有可等的来源"时才真正开始；判据是有没有东西在途，不是子代理
-  此刻活没活着（A-07）。
-- 完成的语义只是"收件箱有内容"，正文在读入时才见（BL-13）。
-- 跳过时结果带原因和一句该怎么走的提示，模型不必猜（BL-22）。
+## Then
 
-## 术语表
+- The wait truly begins only when "there is a waitable source"; the criterion is whether anything is in flight, not whether the subagent
+  is alive at this moment (A-07).
+- The meaning of completion is only "the inbox has content"; the body is seen only at intake (BL-13).
+- On a skip the result carries a reason and a hint of what to do next, so the model need not guess (BL-22).
 
-- **可等来源**：生效后会往本代理收件箱添内容的可能来源——投给本代理的内容
-  消息、本代理投出去还没生效的“创建子代理”投递、执行中的子代理、后台进程
-  表里的行；用户消息和“停止自己”的投递不算。
+## Glossary
+
+- **Waitable source**: a possible source that adds content to this agent's inbox once it takes effect — a content message
+  addressed to this agent, a "create subagent" delivery this agent sent out that has not yet taken effect, a running subagent, a row in the background-process
+  table; user messages and a "stop itself" delivery do not count.

@@ -1,26 +1,28 @@
 ---
 id: runtime-spawn-error
-title: 指定可执行文件无法创建进程时宿主可捕获启动失败
+title: A spawn error from the runtime
 proves: [RT-03, RT-05, RT-07]
 edge: [服务接口：指定的引擎可执行文件不存在或无法执行]
 ---
 
-## 前提
+English | [中文](runtime-spawn-error.zh.md)
 
-宿主在 `executablePath` 中指定了一个不存在的引擎可执行文件。启动器可以自动创建数据根，也允许调用方提供自己的目录。
+## Given
 
-## 经过
+The host designates a non-existent engine executable in `executablePath`. The launcher can create the data root automatically, and the caller is also allowed to provide its own directory.
 
-1. 宿主带部署配置调用启动器，分别使用自动数据根和已有的调用方目录。
-2. 宿主捕获启动 Promise 的拒绝，继续执行并正常退出。
-3. 检查自动数据根和调用方原有目录。
+## When
 
-## 应该看到
+1. The host calls the launcher with a deployment configuration, using respectively the automatic data root and an existing caller directory.
+2. The host captures the startup Promise's rejection, continues executing and exits normally.
+3. Check the automatic data root and the caller's original directory.
 
-- Promise 保留操作系统的错误码和指定路径。宿主没有未捕获的子进程错误，也不会因为这次启动失败而退出。
-- 失败子进程的 stdio 已关闭，自动创建的私密配置和目录已清理。
-- 调用方原有目录及文件保留。启动器不会改用另一个可执行文件重试。
+## Then
 
-## 术语表
+- The Promise keeps the operating system's error code and the designated path. The host has no uncaught child-process error, and does not exit because of this startup failure.
+- The failed child process's stdio is closed, and the automatically created private configuration and directory are cleaned up.
+- The caller's original directory and files are kept. The launcher does not retry with another executable.
 
-- **进程创建错误**是操作系统拒绝启动可执行文件时返回的结构化错误。
+## Glossary
+
+- A **process creation error** is the structured error returned when the operating system refuses to start an executable.

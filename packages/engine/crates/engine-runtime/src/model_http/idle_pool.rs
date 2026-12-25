@@ -81,7 +81,7 @@ async fn call(
         .map_err(|failure| failure.kind)
 }
 
-// @scenario model-idle-connection-cap@dcb0a2da4e93b2ce
+// @scenario model-idle-connection-cap@5503e05c1a4ca9c2
 // @proves PV-12
 #[tokio::test]
 async fn idle_past_four_fifths_opens_a_new_connection_after_the_server_closes() {
@@ -116,7 +116,7 @@ async fn idle_past_four_fifths_opens_a_new_connection_after_the_server_closes() 
     assert!(line.starts_with("POST /v1/responses "), "{line}");
 }
 
-// @scenario model-idle-connection-cap@dcb0a2da4e93b2ce
+// @scenario model-idle-connection-cap@5503e05c1a4ca9c2
 // @proves PV-12
 #[tokio::test]
 async fn back_to_back_calls_reuse_one_connection() {
@@ -188,7 +188,7 @@ async fn without_an_idle_cap_the_follow_up_stays_on_the_closed_connection() {
     assert_eq!(count_rx.recv_timeout(BOUND).unwrap(), (2, false));
 }
 
-// @scenario model-idle-connection-cap@dcb0a2da4e93b2ce
+// @scenario model-idle-connection-cap@5503e05c1a4ca9c2
 // @proves PV-12
 #[tokio::test]
 async fn a_delivered_request_is_not_sent_again_when_the_server_closes() {

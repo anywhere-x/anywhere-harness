@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/http-shutdown-ownership.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/http-shutdown-ownership.md
+/:
+  en: f938d9ba3b810206
+  zh: 03eb97e6bccabab8
+/given:
+  en: 110dce41d5e92442
+  zh: 36e3d011fc3aa6e4
+/when:
+  en: 2b5cca720020c6b2
+  zh: a3876a8722b732ec
+/then:
+  en: b410a250b2193cc1
+  zh: ebdb1d072115d0df
+/glossary:
+  en: ee37171e74e7f6a3
+  zh: b5c0527d101ec491

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/fork-session-reminder.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/fork-session-reminder.md
+/the-fork-reminder-declares-the-history-boundary-and-does-not-reuse-ancestor-subagents:
+  en: 382a9cab093a2693
+  zh: bbf974624c59262a
+/the-fork-reminder-declares-the-history-boundary-and-does-not-reuse-ancestor-subagents/given:
+  en: 412474c95ca90a35
+  zh: 3aae9070807f9766
+/the-fork-reminder-declares-the-history-boundary-and-does-not-reuse-ancestor-subagents/when:
+  en: b3714f2c74515a80
+  zh: 7c2ad8cdafd36a49
+/the-fork-reminder-declares-the-history-boundary-and-does-not-reuse-ancestor-subagents/then:
+  en: c9c4f6b0ff206c61
+  zh: cc2f2d9a1cd1e6d3
+/the-fork-reminder-declares-the-history-boundary-and-does-not-reuse-ancestor-subagents/glossary:
+  en: 345153c427d404bb
+  zh: 676388a203c368ac

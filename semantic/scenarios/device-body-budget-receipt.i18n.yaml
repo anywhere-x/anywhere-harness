@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-body-budget-receipt.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-body-budget-receipt.md
+/:
+  en: 1a21924420c99142
+  zh: 988d2d9944d40082
+/given:
+  en: b433e5aebb76cb30
+  zh: 407f4ca8f4807d2d
+/when:
+  en: 0717f5734c3fca28
+  zh: 4972c419e6714910
+/then:
+  en: e29225e9dfb708a1
+  zh: 559cbd854d885140

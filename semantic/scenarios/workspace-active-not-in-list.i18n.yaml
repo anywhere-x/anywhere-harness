@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/workspace-active-not-in-list.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/workspace-active-not-in-list.md
+/:
+  en: 38bfa4509d833c62
+  zh: 1eea795ebd309c67
+/given:
+  en: 6f3291e28f46ed01
+  zh: a65db1056641ca00
+/when:
+  en: 2265c393c7d5314e
+  zh: 77a81cf70fb46b55
+/then:
+  en: b8105d875e73baa4
+  zh: 25b6ba69467233a7
+/glossary:
+  en: 588cd62b9f0fabcd
+  zh: 694bf2776dd8e97a

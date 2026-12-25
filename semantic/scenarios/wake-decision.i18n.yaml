@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/wake-decision.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/wake-decision.md
+/who-should-start---the-four-row-decision-and-contending-for-the-lease:
+  en: b2ab64cc16379383
+  zh: 60b6a3a674acbe5a
+/who-should-start---the-four-row-decision-and-contending-for-the-lease/given:
+  en: 399200f207f19802
+  zh: e637bcda7789a4cf
+/who-should-start---the-four-row-decision-and-contending-for-the-lease/when:
+  en: 2b71f0bed6a8767e
+  zh: c8df90cf6fd8c4df
+/who-should-start---the-four-row-decision-and-contending-for-the-lease/then:
+  en: 5f103a0d3370839a
+  zh: 66d284c66943c74a

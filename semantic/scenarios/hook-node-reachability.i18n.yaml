@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/hook-node-reachability.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/hook-node-reachability.md
+/the-node-taking-over-calls-the-same-hook-address-and-an-unreachable-one-is-handled-by-the-original-failure-policy:
+  en: cf7168f3d905f905
+  zh: 2cd4da2699b8c3f4
+/the-node-taking-over-calls-the-same-hook-address-and-an-unreachable-one-is-handled-by-the-original-failure-policy/given:
+  en: bed14d9a1f7cd28e
+  zh: 52dc2f8d742ad97c
+/the-node-taking-over-calls-the-same-hook-address-and-an-unreachable-one-is-handled-by-the-original-failure-policy/when:
+  en: 43813048106993a0
+  zh: 252cfb06edee29d4
+/the-node-taking-over-calls-the-same-hook-address-and-an-unreachable-one-is-handled-by-the-original-failure-policy/then:
+  en: 60838e08750a595c
+  zh: 69f007f11bdf5f89
+/the-node-taking-over-calls-the-same-hook-address-and-an-unreachable-one-is-handled-by-the-original-failure-policy/glossary:
+  en: 0f6d8a2a8fad8ab8
+  zh: d7ba35c0e845cdf4

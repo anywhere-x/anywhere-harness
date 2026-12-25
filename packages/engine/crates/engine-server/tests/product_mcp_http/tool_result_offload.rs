@@ -162,16 +162,16 @@ async fn settled(db: &Connection, session: &str) -> Vec<Fact> {
 // the tool produced them, and a full text that could not be kept is said so.
 // Exactly at the limit the text is returned unchanged.
 // @proves TL-19
-// @scenario tool-result-preview-when-publication-fails@5496eb2ef806eb2c
-// @scenario tool-result-offload-write-failures@a4376450f2fb3057
+// @scenario tool-result-preview-when-publication-fails@4036c43e38b99d23
+// @scenario tool-result-offload-write-failures@e2594c7151005beb
 #[tokio::test]
 async fn an_mcp_text_result_beyond_the_limit_is_bounded_and_keeps_its_outcome() {
     preview_without_publication(None).await;
 }
 
 // @proves TL-19
-// @scenario tool-result-preview-when-publication-fails@5496eb2ef806eb2c
-// @scenario tool-result-offload-write-failures@a4376450f2fb3057
+// @scenario tool-result-preview-when-publication-fails@4036c43e38b99d23
+// @scenario tool-result-offload-write-failures@e2594c7151005beb
 #[tokio::test]
 async fn an_occupied_publication_directory_keeps_the_preview_and_the_original_tool_outcome() {
     let directory = tempfile::tempdir().unwrap();
@@ -335,8 +335,8 @@ async fn engine_with_local_device_ops(
 // files because the file name binds the call identity. The reference is
 // persisted with the tool message and reads back from a cold Engine.
 // @proves TL-19
-// @scenario tool-result-offload-limit-and-recovery@512f00c3c5c14730
-// @scenario tool-result-offload@5fb890271285b3ef
+// @scenario tool-result-offload-limit-and-recovery@490feb9afb21d3e5
+// @scenario tool-result-offload@22e46cd275e86be3
 #[tokio::test]
 async fn an_mcp_text_result_beyond_the_limit_is_kept_on_the_device_and_referenced() {
     let fixture = Fixture::start().await;
@@ -496,15 +496,15 @@ async fn an_mcp_text_result_beyond_the_limit_is_kept_on_the_device_and_reference
 }
 
 // @proves TL-19
-// @scenario tool-result-offload-sources-and-reread@914a2e52f9b6c2a6
-// @scenario tool-result-offload@5fb890271285b3ef
+// @scenario tool-result-offload-sources-and-reread@8e9c0b3adf96c920
+// @scenario tool-result-offload@22e46cd275e86be3
 #[tokio::test]
 async fn a_large_external_wait_answer_keeps_its_outcome_and_offload_reference() {
     external_wait_offload(false).await;
 }
 
 // @proves TL-19
-// @scenario tool-result-offload-limit-and-recovery@512f00c3c5c14730
+// @scenario tool-result-offload-limit-and-recovery@490feb9afb21d3e5
 #[tokio::test]
 async fn an_external_answer_reuses_the_published_file_after_a_failed_tool_commit() {
     external_wait_offload(true).await;
@@ -788,14 +788,14 @@ pub(super) fn read_recovery_output(turn: usize, request: &Value) -> String {
 }
 
 // @proves TL-19 TL-20
-// @scenario read-result-source-budget@400a629190856ee4
+// @scenario read-result-source-budget@8d081ff801313ea4
 #[tokio::test]
 async fn a_local_read_batch_keeps_utf8_offsets_and_declares_source_bounded_results() {
     local_read_batch(false).await;
 }
 
 // @proves TL-19 TL-20
-// @scenario read-zero-share-after-recovery@0b27b517e7e64feb
+// @scenario read-zero-share-after-recovery@7f86e0d3f523e38a
 #[tokio::test]
 async fn a_recovered_batch_keeps_zero_shares_from_the_original_declaration() {
     local_read_batch(true).await;
@@ -921,7 +921,7 @@ async fn local_read_batch(recover: bool) {
 // limit is cut to the preview, the exact text is kept on the Device, and the
 // tool's own outcome and identity are untouched.
 // @proves TL-19
-// @scenario tool-result-offload-sources-and-reread@914a2e52f9b6c2a6
+// @scenario tool-result-offload-sources-and-reread@8e9c0b3adf96c920
 #[tokio::test]
 async fn a_builtin_grep_result_beyond_the_limit_is_kept_on_the_device_and_referenced() {
     let fixture = Fixture::start().await;
@@ -994,16 +994,16 @@ async fn a_builtin_grep_result_beyond_the_limit_is_kept_on_the_device_and_refere
 // one (the text is not kept, the failure reminder rides along, and the
 // declaration still rides along unchanged).
 // @proves TL-19
-// @scenario tool-result-offload-sources-and-reread@914a2e52f9b6c2a6
-// @scenario read-paging-and-images@c6ef52f011c19ede
+// @scenario tool-result-offload-sources-and-reread@8e9c0b3adf96c920
+// @scenario read-paging-and-images@9693a311dc33449b
 #[tokio::test]
 async fn a_kept_multibyte_text_is_paged_back_with_read_and_keeps_the_tool_state_declaration() {
     kept_text_reread(true).await;
 }
 
 // @proves TL-19
-// @scenario tool-result-offload-sources-and-reread@914a2e52f9b6c2a6
-// @scenario tool-result-offload-write-failures@a4376450f2fb3057
+// @scenario tool-result-offload-sources-and-reread@8e9c0b3adf96c920
+// @scenario tool-result-offload-write-failures@e2594c7151005beb
 #[tokio::test]
 async fn an_unkept_multibyte_text_keeps_the_tool_state_declaration_with_the_failure_reminder() {
     kept_text_reread(false).await;
@@ -1177,7 +1177,7 @@ async fn kept_text_reread(kept: bool) {
 // cut to a preview whose length is the window's percentage with a narrow
 // one. (The 10% default is exercised by the limit-boundaries scenario.)
 // @proves TL-19
-// @scenario tool-result-offload-sources-and-reread@914a2e52f9b6c2a6
+// @scenario tool-result-offload-sources-and-reread@8e9c0b3adf96c920
 #[tokio::test]
 async fn a_percentage_limit_follows_the_configured_window() {
     // Each run gets its own fixture: the scripted model counts turns per
@@ -1300,7 +1300,7 @@ const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/
 // kept on the Device's media root, whole, whether or not byte paging
 // arguments were given. The Run completes and the tool's outcome is its own.
 // @proves TL-13
-// @scenario read-paging-and-images@c6ef52f011c19ede
+// @scenario read-paging-and-images@9693a311dc33449b
 #[tokio::test]
 async fn a_multimodal_read_of_an_image_returns_it_whole_as_an_attachment() {
     let (rows, request, _directory, data_root) = read_image("multimodal").await;
@@ -1335,7 +1335,7 @@ async fn a_multimodal_read_of_an_image_returns_it_whole_as_an_attachment() {
 // A text-only model's Read of an image is a plain capability error: no
 // attachment, nothing kept, the Run goes on to the next model turn.
 // @proves TL-13
-// @scenario read-paging-and-images@c6ef52f011c19ede
+// @scenario read-paging-and-images@9693a311dc33449b
 #[tokio::test]
 async fn a_text_only_model_reading_an_image_gets_a_capability_error_and_the_run_goes_on() {
     let (rows, request, _directory, data_root) = read_image("text").await;
@@ -1357,7 +1357,7 @@ async fn a_text_only_model_reading_an_image_gets_a_capability_error_and_the_run_
 // scope, so the Device itself refuses the kept file. The model gets the
 // preview and the failure reminder, no reference, nothing kept.
 // @proves TL-19
-// @scenario tool-result-offload-write-failures@a4376450f2fb3057
+// @scenario tool-result-offload-write-failures@e2594c7151005beb
 #[tokio::test]
 async fn a_device_that_refuses_the_write_keeps_the_preview_and_the_original_tool_outcome() {
     let fixture = Fixture::start().await;
@@ -1438,7 +1438,7 @@ async fn a_device_that_refuses_the_write_keeps_the_preview_and_the_original_tool
 // a paged read can deliver it. The attachment carries the whole file's size
 // and the kept media file is byte for byte the image.
 // @proves TL-13
-// @scenario read-paging-and-images@c6ef52f011c19ede
+// @scenario read-paging-and-images@9693a311dc33449b
 #[tokio::test]
 async fn a_large_image_past_the_local_single_read_limit_is_read_whole_in_pages() {
     let (rows, _request, _directory, data_root) = read_image("large").await;

@@ -2,7 +2,7 @@ use super::*;
 
 #[cfg(target_os = "macos")]
 #[tokio::test]
-// @scenario long-session-reads-committed-views@3a087199dc5822f2
+// @scenario long-session-reads-committed-views@df889659c0422ed0
 async fn approval_child_result_and_process_reconnect_share_one_sqlite_session() {
     let (short_windows, short_child, short_process) = approval_recovery_and_child_result(Some(136)).await.unwrap();
     let (long_windows, long_child, long_process) = approval_recovery_and_child_result(Some(1136)).await.unwrap();

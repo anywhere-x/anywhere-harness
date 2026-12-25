@@ -1,25 +1,27 @@
 ---
 id: archive-intake-lock-order
-title: 失权旧推进者读入与归档竞争不死锁、不丢消息
+title: An old advancer that lost the right intakes while archiving races it, without deadlock or message loss
 proves: [AR-03, IB-04, IB-08, L-04, N-08]
 ---
 
-## 前提
+English | [中文](archive-intake-lock-order.zh.md)
 
-旧推进者的执行权已过期，仍持有待读消息的快照；另一节点同时请求归档该空闲会话。
+## Given
 
-## 经过
+The old advancer's execution right has expired and it still holds a snapshot of messages awaiting intake; another node simultaneously requests archiving that idle session.
 
-1. 旧推进者进入原子读入事务，尝试从收件箱移走消息。
-2. 消息尚未提交为流水时，另一连接请求归档。
-3. 旧推进者继续提交，由数据库按当前执行权决定是否受理；归档随后继续。
+## When
 
-## 应该看到
+1. The old advancer enters the atomic intake transaction and tries to move messages out of the inbox.
+2. Before the messages are committed as journal rows, another connection requests archiving.
+3. The old advancer goes on committing, and the database decides whether to accept it on the current execution right; archiving then continues.
 
-- 读入、撤回和归档都先取得同一会话锁，再锁业务行，不形成相互等待的锁环。
-- 旧推进者因失权而整批被拒，收件箱删除与未提交的流水一并回滚。
-- 归档能够完成，包里仍有完整未读消息，没有旧推进者伪造的读入流水。
+## Then
 
-## 术语表
+- Intake, withdrawal and archiving all take the same session lock first and lock business rows second, forming no cycle of mutually waiting locks.
+- The old advancer is rejected as a whole batch for having lost the right, and the inbox deletion rolls back together with the uncommitted journal rows.
+- Archiving can complete, the package still holds the complete unread messages, and there is no intake journal row forged by the old advancer.
 
-- **原子读入**：删除收件箱消息与写入对应流水要么一起成功，要么一起回滚。
+## Glossary
+
+- **Atomic intake**: deleting the inbox messages and writing the corresponding journal rows either succeed together or roll back together.

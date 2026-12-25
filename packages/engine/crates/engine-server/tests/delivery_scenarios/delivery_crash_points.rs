@@ -100,7 +100,7 @@ fn hold_result_effect(engine: &Engine) -> rusqlite::Connection {
     probe
 }
 
-// @scenario delivery-crash-points@b8edb817707375fa
+// @scenario delivery-crash-points@c65cf428a73925a5
 // @proves O-03 O-06
 #[tokio::test]
 async fn a_crash_after_the_effect_committed_does_not_deliver_again_after_restart() {
@@ -145,7 +145,7 @@ async fn a_crash_after_the_effect_committed_does_not_deliver_again_after_restart
     engine.stop().await;
 }
 
-// @scenario delivery-crash-points@b8edb817707375fa
+// @scenario delivery-crash-points@c65cf428a73925a5
 // @proves O-06 O-03
 #[tokio::test]
 async fn a_crash_before_the_effect_delivers_exactly_once_after_the_claim_expires() {
@@ -223,7 +223,7 @@ fn results_from(db: &rusqlite::Connection, session: &str) -> i64 {
     .unwrap()
 }
 
-// @scenario delivery-crash-points@b8edb817707375fa
+// @scenario delivery-crash-points@c65cf428a73925a5
 // @proves AR-12
 #[tokio::test]
 async fn a_session_with_an_untaken_delivery_cannot_be_archived() {

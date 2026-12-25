@@ -1,28 +1,30 @@
 ---
 id: compaction-stop-ownership
-title: 压缩过程中停止由新执行权所有者完整收尾
+title: A stop during compaction is wound down completely by the new holder of the execution right
 proves: [CP-09, CP-16, L-04, L-06, L-09, S-05, SA-04, SV-09, SV-13]
 edge: [服务接口：压缩上下文进行中]
 ---
 
-## 前提
+English | [中文](compaction-stop-ownership.zh.md)
 
-代理正在摘要调用中，压缩声明已随执行权持久记录；触发方式、主动压缩消费位置和钩子保留内容都由生产方明确给出。
+## Given
 
-## 经过
+The agent is in the summary call, and the compaction declaration has been persisted with the execution right; the trigger, the position where the manual compaction intent is consumed, and the content the hook asked to keep are all given explicitly by the producer.
 
-1. 用户通过另一个入口停止主代理；另一次由主代理停止正在压缩的子代理。
-2. 停止方收回执行权，按压缩声明与执行结束一起完成收尾，旧摘要调用收到取消。
-3. 重复停止，再恢复或接手该代理；另做一次摘要调用中崩溃后接手的对照。
+## When
 
-## 应该看到
+1. The user stops the main agent through another entry; another time the main agent stops a subagent that is compacting.
+2. The stopping party reclaims the execution right, completes the wind-down together with the run end per the compaction declaration, and the old summary call receives a cancellation.
+3. Stop again, then resume or take over that agent; also do a control where the node advancing it crashes during a summary call and is taken over.
 
-- 压缩进行中只显示实时进展，代理快照的普通阶段仍为空。
-- 用户停止与父代理停止都只留下一个中断压缩结果，所属执行、触发方式、消费位置和钩子内容完整；没有成功切点或摘要。
-- 原上下文不被折叠，主动压缩意图消费一次，恢复不重复摘要；停止的子代理仍交回被停止的结果。
-- 旧执行权所有者不能写结果或清新声明，完成与停止竞争时只能有一种压缩结局。
-- 单纯崩溃的对照不伪造中断结果；接手同一执行可重新开始摘要。
+## Then
 
-## 术语表
+- While the compaction is in progress only live progress is shown, and the ordinary stage of the agent snapshot stays empty.
+- A user stop and a parent-agent stop both leave only one interrupted-compaction outcome, with the owning run, trigger, consumption position and hook content complete; there is no successful cut point or summary.
+- The original context does not fold, the manual compaction intent is consumed once, and resuming does not summarise again; the stopped subagent still hands back a stopped result.
+- The old holder of the execution right MUST NOT write a result or clear the declaration, and when completion races with a stop there can only be one compaction outcome.
+- The plain-crash control fabricates no interrupted outcome; taking over the same run can start the summary again.
 
-- **压缩声明**：有效执行权所有者登记在租约里的本次压缩身份和完整收尾所需信息。
+## Glossary
+
+- **Compaction declaration**: the identity of this compaction, registered on the lease by the holder of a valid execution right, together with the information needed to wind down completely.

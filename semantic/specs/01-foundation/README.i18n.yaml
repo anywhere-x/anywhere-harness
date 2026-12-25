@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for semantic/specs/01-foundation/README.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/01-foundation/README.md
+/engine-foundation-kernel-runtime-and-journal:
+  en: 6b448ef8e68321fc
+  zh: 02942b4cfc441852
+/engine-foundation-kernel-runtime-and-journal/chapters:
+  en: b864a50f59a2ea57
+  zh: f9006b3334c80d32
+/engine-foundation-kernel-runtime-and-journal/layers:
+  en: 9a1cd81cf698a426
+  zh: a9c6bbfef381904e
+/engine-foundation-kernel-runtime-and-journal/problems-and-goals:
+  en: ea82158b40d569a4
+  zh: 375299cee64474b9
+/engine-foundation-kernel-runtime-and-journal/scope-and-non-goals:
+  en: 317e9db4c43d64f7
+  zh: e37b88ad52aabb19
+/engine-foundation-kernel-runtime-and-journal/sessions-and-agents:
+  en: cbbbc5284d1f3546
+  zh: 5afb4d0c84625b90
+/engine-foundation-kernel-runtime-and-journal/system-boundary:
+  en: ba7f3c75e5ac1457
+  zh: 049dec259c7764cd
+/engine-foundation-kernel-runtime-and-journal/tables:
+  en: 33cf4d24e8f15a3e
+  zh: b5754a9d855382e7
+/engine-foundation-kernel-runtime-and-journal/reuse-and-implementation-constraints:
+  en: 0c5496dc27ea7e02
+  zh: 540f36b37b0ae96c
+/engine-foundation-kernel-runtime-and-journal/machine-readable-files:
+  en: 87a98ce1a96440b5
+  zh: bd84c0e50b2cb407
+/engine-foundation-kernel-runtime-and-journal/acceptance-criteria:
+  en: 0c6316c8db482e31
+  zh: 0be3d2d77e75e24d
+/engine-foundation-kernel-runtime-and-journal/candidate-deliverables:
+  en: 4fdf1311e5d138d9
+  zh: e03f70714883a3fb
+/engine-foundation-kernel-runtime-and-journal/key-trade-offs:
+  en: 6ac17da6d96234d0
+  zh: a21ead54edb00467
+/engine-foundation-kernel-runtime-and-journal/glossary/terms-coined-here:
+  en: 5637b8914519f15e
+  zh: d52efc419cd95f96

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/continuous-live-docs-recovery.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/continuous-live-docs-recovery.md
+/lost-document-notifications-are-still-caught-up-on-a-time-boundary-while-live-output-keeps-arriving:
+  en: 13fb52dff312b7ce
+  zh: f929d4d84c93ceed
+/lost-document-notifications-are-still-caught-up-on-a-time-boundary-while-live-output-keeps-arriving/given:
+  en: 41e4fec66d03c364
+  zh: a9a1f60e1d2f9d08
+/lost-document-notifications-are-still-caught-up-on-a-time-boundary-while-live-output-keeps-arriving/when:
+  en: 564f0d1a8820500e
+  zh: fab9decd925e25b2
+/lost-document-notifications-are-still-caught-up-on-a-time-boundary-while-live-output-keeps-arriving/then:
+  en: 6aa1f9cbb06a33f4
+  zh: c922f58b9334c178
+/lost-document-notifications-are-still-caught-up-on-a-time-boundary-while-live-output-keeps-arriving/glossary:
+  en: 681c0d25b6164cf6
+  zh: 9f797c40cb159079

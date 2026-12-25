@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { AnywhereClient, noAuth, validateRequestConfig, assertValidRequestConfig, RequestConfigValidationError } from '../dist/index.js';
 
 // @proves SK-14 SK-03 CF-17 CF-23 PM-28 SA-16 TL-09
-// @scenario subagent-running-limit@b99617d51414c601
-// @scenario mcp-http-request-cancellation@b442bb8637f39f3f
-// @scenario model-output-idle-timeout@f46610bf23f96bcc
-// @scenario sdk-request-config-validation@a6ea7a323a572f63
+// @scenario subagent-running-limit@78a2e29d1017c48b
+// @scenario mcp-http-request-cancellation@edb3581b152180ed
+// @scenario model-output-idle-timeout@ad3cfd9b757a1748
+// @scenario sdk-request-config-validation@1ebed793479ad1c6
 const submission = {
   session_id: 'session', request_id: 'config-fixture',
   input: { kind: 'message' as const, text: 'hello' },
@@ -83,7 +83,7 @@ test('invalid configuration is rejected before any network request', async () =>
   }
 });
 
-// @scenario http-endpoint-schemes@5409b7af6951b722
+// @scenario http-endpoint-schemes@fb8a5d438bc7617a
 // @proves CF-26
 test('model and HTTP device endpoints reject non-HTTP protocols before sending', async () => {
   const configurations = (base_url: unknown) => [

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/specs/04-device/execution.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/04-device/execution.md
+/tool-execution:
+  en: 907829205fc71c29
+  zh: d8fe9d36d6b5b532
+/tool-execution/tool-execution:
+  en: e2f743c8f71b616c
+  zh: 88086c12e479650d
+/tool-execution/异常和边界场景:
+  en: da5b435f53ab6a06
+  zh: 7da78e19df026d4b
+/tool-execution/key-trade-offs:
+  en: 2183480d838874c2
+  zh: cd31948f73d46fbe
+/tool-execution/glossary/terms-coined-here:
+  en: 81433058ef4b35d3
+  zh: 9f173f228bfff160

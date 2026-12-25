@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/live-tool-call-preparation.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/live-tool-call-preparation.md
+/a-tool-call-in-preparation-is-visible-while-the-model-is-still-generating-arguments:
+  en: e1c2d049ba841faf
+  zh: c3d4ecbfb144ebdd
+/a-tool-call-in-preparation-is-visible-while-the-model-is-still-generating-arguments/given:
+  en: 7fd39aa80225be69
+  zh: 8240171bce9515d8
+/a-tool-call-in-preparation-is-visible-while-the-model-is-still-generating-arguments/when:
+  en: 7e382a2a341df02e
+  zh: 75fb6418192c4b5d
+/a-tool-call-in-preparation-is-visible-while-the-model-is-still-generating-arguments/then:
+  en: f77a19074b088e6a
+  zh: 528d672201d5d0ca

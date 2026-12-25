@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-endpoint-dispatch-deadline.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-endpoint-dispatch-deadline.md
+/:
+  en: 373185eb9a08a558
+  zh: d99441ab17f4756d
+/given:
+  en: 620dc6065b64b8e2
+  zh: 80883497393099eb
+/when:
+  en: 02d18fb08b6ee05d
+  zh: ad263a7f81e51839
+/then:
+  en: ce6139c71578331a
+  zh: eb0ee852617ffe17
+/glossary:
+  en: ff9af60bd016b145
+  zh: f5372e175959a708

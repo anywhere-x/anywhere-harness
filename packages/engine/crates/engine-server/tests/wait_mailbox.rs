@@ -458,7 +458,7 @@ async fn one_active_run_slot_defers_the_next_session_until_completion() {
     fixture.stop().await;
 }
 
-// @scenario execution-workers-config-reload@dc7f63bc7e816b6e
+// @scenario execution-workers-config-reload@62e7e05998456e69
 #[tokio::test]
 async fn rewriting_the_concurrency_limit_on_disk_does_not_change_the_live_node() {
     let fixture = Fixture::start_with_max_active_runs(Some(1)).await;
@@ -541,12 +541,12 @@ async fn rewriting_the_concurrency_limit_on_disk_does_not_change_the_live_node()
 }
 
 // @proves A-06 A-07 BL-12 BL-13 BL-22 TL-15 M-11
-// @scenario mailbox-immediate-outcomes@3341db5c52aaa7ed
-// @scenario wait-mailbox-gates@75f700c5c8fc9171
-// @scenario mailbox-optional-label-no-source@aa7c5197182a2279
-// @scenario journal-order-and-fields@fbd0423875f6eb99
-// @scenario delegation-inflight-boundaries@db9119f918b86cfa
-// @scenario mid-run-user-intake@580b0b2de2c8c0a2
+// @scenario mailbox-immediate-outcomes@b9d4aeaf81663696
+// @scenario wait-mailbox-gates@52e7427512531f51
+// @scenario mailbox-optional-label-no-source@5fd28e02fcd236aa
+// @scenario journal-order-and-fields@2728028b20bbd983
+// @scenario delegation-inflight-boundaries@745844b76ee5dc89
+// @scenario mid-run-user-intake@6a53c8ac9be38058
 #[tokio::test]
 async fn completes_ready_and_no_source_through_the_local_runtime() {
     let fixture = Fixture::start().await;
@@ -698,8 +698,8 @@ async fn completes_ready_and_no_source_through_the_local_runtime() {
 }
 
 // @proves BL-14 TL-31 PM-05
-// @scenario permission-midrun-and-stop@3860dc235f975484
-// @scenario orchestration-rejects@31bd81066e501c25
+// @scenario permission-midrun-and-stop@3413259a2f767056
+// @scenario orchestration-rejects@cfef7db57c2a3156
 #[tokio::test]
 async fn validates_wait_arguments_and_enforces_the_configured_tool_allowlist() {
     let fixture = Fixture::start().await;

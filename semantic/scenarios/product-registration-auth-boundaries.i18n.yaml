@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/product-registration-auth-boundaries.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/product-registration-auth-boundaries.md
+/a-single-registration-switch-and-key-rotation-under-the-same-identity:
+  en: 55016ff37c357852
+  zh: 35f5d9945f09299e
+/a-single-registration-switch-and-key-rotation-under-the-same-identity/given:
+  en: bfd4721ea0c9deed
+  zh: 51bb241241a3facf
+/a-single-registration-switch-and-key-rotation-under-the-same-identity/when:
+  en: b0e45c5f5d02f340
+  zh: 2c29afe59b949fc3
+/a-single-registration-switch-and-key-rotation-under-the-same-identity/then:
+  en: 19f2fb3d1ed4cd49
+  zh: 63d057b811521d3f
+/a-single-registration-switch-and-key-rotation-under-the-same-identity/glossary:
+  en: 61a86ece67479fe3
+  zh: b6621dd590f69bd5

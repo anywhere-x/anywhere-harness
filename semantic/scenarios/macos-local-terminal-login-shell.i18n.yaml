@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/macos-local-terminal-login-shell.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/macos-local-terminal-login-shell.md
+/:
+  en: b3de8c1bf3436e2f
+  zh: 9a2d2823738c5656
+/given:
+  en: 8a5d943305f75ea2
+  zh: 9423a72d3524ef4e
+/when:
+  en: a1bf47d5867cc536
+  zh: 2c7de263b36f7def
+/then:
+  en: ea62b946527c3091
+  zh: b6b2a7587baea13b
+/glossary:
+  en: 6a3b584d1f39b4b1
+  zh: cb6021457271a674

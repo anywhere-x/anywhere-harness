@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/mcp-http-fixed-pool-isolation.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mcp-http-fixed-pool-isolation.md
+/:
+  en: b555e7ada8d01550
+  zh: 399d6dcd5d4fc5f5
+/given:
+  en: d5ff7de41d1d61a5
+  zh: d4e541bd97305ecf
+/when:
+  en: a3c7e944f7ecabbc
+  zh: 3f6aaedb26e5991c
+/then:
+  en: a18e2854532add66
+  zh: 21e585c301e0280c
+/glossary:
+  en: 54f71241b7c7d754
+  zh: 9dd3e89125337733

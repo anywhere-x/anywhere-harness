@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/delivery-effect-deletion-atomic.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/delivery-effect-deletion-atomic.md
+/:
+  en: f45d89ea27588e0a
+  zh: a6274cca1a5330e5
+/given:
+  en: d44f8bb6c3b84574
+  zh: 3e5a48eb35d428c1
+/when:
+  en: 78cc6d25bb27375d
+  zh: ec2af5bcfd5e9416
+/then:
+  en: 83ef2e9c6842f629
+  zh: e357ec971cfdf57a
+/glossary:
+  en: 10442808284d769d
+  zh: 1d450fbc94c7ecd8

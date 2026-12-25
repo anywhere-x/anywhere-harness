@@ -76,8 +76,8 @@ impl Fixture {
     }
 }
 
-// @scenario device-entry-processes@55dfe2902f545c08
-// @scenario process-fact-reads@2dc76936a3b7c274
+// @scenario device-entry-processes@0adc115ce2a5ffa4
+// @scenario process-fact-reads@375051b3c253f101
 #[tokio::test]
 async fn list_uses_the_original_runtime_status_and_keeps_the_settled_record() {
     let fixture = Fixture::start().await;
@@ -274,7 +274,7 @@ async fn stop_requires_the_exact_start_and_terminates_only_that_pid() {
     fixture.engine.stop().await;
 }
 
-// @scenario device-selection-edges@545a66fc5b0e86fd
+// @scenario device-selection-edges@7e4151ca300a27bf
 #[tokio::test]
 async fn log_and_stop_do_not_guess_a_device_for_a_registration_without_one() {
     let fixture = Fixture::start().await;
@@ -335,7 +335,7 @@ async fn another_authenticated_product_cannot_list_read_or_stop_session_processe
 // that references that Device (BP-01), not the active workspace: later log,
 // stop and waiter routes resolve the Device through the registration's
 // workspace column and misroute when it names another Device.
-// @scenario locator-background-registration@805354faa450ebbc
+// @scenario locator-background-registration@9df3c956bb6f023a
 #[tokio::test]
 async fn a_locator_start_registers_a_workspace_that_locates_its_device() {
     let directory = tempfile::tempdir().unwrap();
@@ -481,7 +481,7 @@ async fn a_locator_start_registers_a_workspace_that_locates_its_device() {
     engine.stop().await;
 }
 
-// @scenario device-removal-boundaries@9ccfd212e4b74481
+// @scenario device-removal-boundaries@839741e88d826796
 #[tokio::test]
 async fn removing_the_current_device_keeps_the_workspace_and_live_process_registration() {
     let directory = tempfile::tempdir().unwrap();
@@ -691,7 +691,7 @@ async fn a_fork_cannot_observe_or_stop_the_inherited_process() {
     fixture.engine.stop().await;
 }
 
-// @scenario process-fact-reads@2dc76936a3b7c274
+// @scenario process-fact-reads@375051b3c253f101
 #[tokio::test]
 async fn runtime_replacement_requires_file_scope_and_a_new_cursor_but_cannot_confirm_stop() {
     let fixture = Fixture::start().await;

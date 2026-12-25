@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-endpoint-first-write.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-endpoint-first-write.md
+/:
+  en: cceee4865c33f6cd
+  zh: 5dc95b4304cb8685
+/given:
+  en: a398faebb55173f7
+  zh: cd23d69565f42b9d
+/when:
+  en: 8ecb92df7a0cc45e
+  zh: 0e0476487fe310af
+/then:
+  en: 808a4896c0aadf73
+  zh: 8b5242095ed7d9c1
+/glossary:
+  en: 2afc2c680b074379
+  zh: 381b4be3dd0bd881

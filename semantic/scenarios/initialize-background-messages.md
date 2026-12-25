@@ -1,31 +1,33 @@
 ---
 id: initialize-background-messages
-title: 产品导出当前上下文并仅随创建行注入新主代理背景
+title: The product exports the current context and injects background into a new main agent only with the creation row
 proves: [F-09, F-04, T-03, SK-01, SV-14]
 edge: [地基：产品用当前上下文数组初始化新主代理并重试恢复, 地基：产品提交非法背景或不完整工具调用结果, 服务接口：产品导出当前背景后初始化新会话]
 ---
 
-## 前提
+English | [中文](initialize-background-messages.zh.md)
 
-产品已拥有一个会话，当前有效上下文包含摘要、用户消息、助手正文、带多项调用的助手消息及完整工具结果、事实提醒和环境提醒。其中还存在未完成的工具批次、来源设备附件及私有推理续接信息。收件箱另有未读消息。
+## Given
 
-## 经过
+The product already owns a session, and the current effective context contains a summary, user messages, assistant body text, an assistant message with several calls and their complete tool results, fact reminders and environment reminders. There are also an unfinished tool batch, source-device attachments and private-reasoning continuation information. The inbox has unread messages besides.
 
-1. 产品读取当前上下文，取得背景消息数组及读取版本；重复读取，并观察原会话未读消息和流水。
-2. 产品将数组直接作为新会话的初始化背景；在发送第一条任务前读取新代理状态、背景、时间线和流水，再以相同请求重试以及改变背景重试。
-3. 产品向新代理发送第一条任务，检查模型实际看到的有序消息、历史工具是否被重新执行，以及新的配置和权限来源。
-4. 对新会话重建视图、归档恢复并重新打开存储；验证长背景在首轮按常规压缩处理；没有配置时再次读取已有背景。
-5. 产品分别提交省略、空值、空数组背景，以及非法角色、字段、非 JSON 值和工具缺失、重复或落单的背景。
+## When
 
-## 应该看到
+1. The product reads the current context, obtaining the background message array and the read revision; it reads repeatedly, and observes the original session's unread messages and journal.
+2. The product uses the array directly as the new session's initialisation background; before sending the first task it reads the new agent's state, background, timeline and journal, then retries with the same request and retries with a changed background.
+3. The product sends the first task to the new agent, checking the ordered messages the model actually sees, whether historical tools are executed again, and where the new configuration and permissions come from.
+4. Rebuild the views for the new session, archive-restore and reopen the store; verify that a long background is handled by ordinary compaction in the first round; read the existing background again when there is no configuration.
+5. The product submits an omitted, a null and an empty-array background, and backgrounds with illegal roles, fields, non-JSON values, and missing, duplicated or orphaned tool calls, respectively.
 
-- 导出与读取版本来自同一快照，不包含未读消息和实时半成品；不改变来源流水、不触发读入或执行。
-- 背景保留正文、角色、工具调用及当前已有结果、事实提醒和摘要；结构化系统位、环境提醒及旧边界不进入背景。未闭合工具批次不得被自动裁剪或补造，由产品决定闭合策略，直接提交不完整背景则拒绝创建。私有推理续接不公开，助手思考清空，摘要源坐标清空；非空数组末尾恰有一条确定性背景边界，重复读取不累积边界。
-- 新会话只有正常的一条代理创建流水，背景在其中逐条展开；收件箱为空，无输入卡、历史工具卡、模型调用或执行流水。背景中的工具只作为背景，不重新执行、不建立审批、子代理或后台进程状态。
-- 相同创建请求及等价背景返回已存在，不追加背景；改变背景或目标代理拒绝。省略、空值和空数组等价；非法背景在任何创建前拒绝，不留下部分会话。
-- 第一条任务位于背景之后，新系统提示、模型、权限和设备来自新请求配置。附件与全文仍是原引用，不复制文件或继承设备权限。
-- 重建、归档恢复和重新打开后背景保持；没有配置也能导出背景，长背景使用既有压缩机制且不增加背景流水。
+## Then
 
-## 术语表
+- The export and the read revision come from the same snapshot, excluding unread messages and live work-in-progress; they change no source journal and trigger no intake or run.
+- The background keeps body text, roles, tool calls and the results already present, fact reminders and summaries; structured system slots, environment reminders and old boundaries do not enter the background. An unclosed tool batch MUST NOT be trimmed or fabricated automatically — the product decides the closing strategy — and submitting an incomplete background directly rejects the creation. Private-reasoning continuation is not published, assistant thinking is cleared, and source summary coordinates are cleared; a non-empty array has exactly one deterministic background boundary at its end, and repeated reads do not accumulate boundaries.
+- The new session has only the one normal agent-creation journal row, with the background expanded in it entry by entry; the inbox is empty, with no input card, historical tool card, model call or run journal. Tools in the background are background only, and are not executed again and set up no approval, subagent or background-process state.
+- The same creation request with an equivalent background returns already exists and appends no background; a changed background or target agent is rejected. Omitted, null and the empty array are equivalent; an illegal background is rejected before any creation, leaving no partial session.
+- The first task sits after the background, and the new system prompt, model, permissions and device come from the new request's configuration. Attachments and full text are still the original references; no file is copied and no device permission inherited.
+- The background survives rebuilding, archive restore and reopening; the background can be exported without a configuration, and a long background uses the existing compaction mechanism and adds no background journal rows.
 
-- **背景消息数组**：产品读取及初始化接口共用的 `background_messages`，只作为新代理上下文，不代表新会话执行历史。
+## Glossary
+
+- **Background message array**: the `background_messages` shared by the product read and initialisation interfaces; it serves only as the new agent's context and does not represent the new session's run history.

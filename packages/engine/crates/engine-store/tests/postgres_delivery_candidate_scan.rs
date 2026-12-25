@@ -2,7 +2,7 @@
 //! `support/delivery_candidate_scenario.rs`; this file supplies the provider
 //! and an isolated database. It runs only in the PostgreSQL cluster lane.
 #![cfg(feature = "database-contract-tests")]
-// @scenario delivery-fair-scan@7019fcf51e38c785
+// @scenario delivery-fair-scan@7f76f51d1ef5e9f7
 // @proves P-02 O-06
 
 #[path = "support/pg_statement_counts.rs"]

@@ -92,7 +92,7 @@ async fn step_capture_detects_late_watch_and_writer_replacement_without_deleting
     watch.reader.close().await.unwrap();
 }
 
-// @scenario model-live-retirement-recovery@5077a84c7ac64fa5
+// @scenario model-live-retirement-recovery@63e86a1e010d4146
 #[tokio::test]
 async fn dropped_model_cleanup_preserves_running_tools_and_later_steps() {
     let fixture = IsolatedRedis::start().await;
@@ -240,7 +240,7 @@ async fn clearing_the_last_model_item_keeps_the_unwatched_writer_active() {
     assert_eq!(repair.stats(), PublicationStats::default());
 }
 
-// @scenario model-live-retirement-recovery@5077a84c7ac64fa5
+// @scenario model-live-retirement-recovery@63e86a1e010d4146
 #[tokio::test]
 async fn model_retirement_drains_large_backlogs_without_removing_uncommitted_steps() {
     let fixture = IsolatedRedis::start().await;

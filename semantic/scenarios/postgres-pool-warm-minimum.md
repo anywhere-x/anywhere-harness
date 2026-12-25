@@ -1,27 +1,29 @@
 ---
 id: postgres-pool-warm-minimum
-title: 连接池预热达到最小连接数后有限结束
+title: Connection-pool warm-up ends in bounded time once the minimum is reached
 proves: [CF-15, N-07, N-13]
 edge: [运行设施：PostgreSQL 最小连接数大于一]
 ---
 
-# 连接池预热达到最小连接数后有限结束
+# Connection-pool warm-up ends in bounded time once the minimum is reached
 
-## 前提
+English | [中文](postgres-pool-warm-minimum.zh.md)
 
-部署声明最小连接数为二，最大连接数至少为二；数据库可正常连接。
+## Given
 
-## 经过
+The deployment declares a minimum of two connections and a maximum of at least two; the database connects normally.
 
-1. 启动连接池预热，观察已创建连接数量及函数是否完成。
-2. 对比最小连接数为一、建立连接失败及关闭期间的结果。
+## When
 
-## 应该看到
+1. Start the connection-pool warm-up, and observe how many connections have been created and whether the function completes.
+2. Compare with the results for a minimum of one, for a failed connection and during shutdown.
 
-- 数据库可用时预热达到声明的最小连接数并返回，不反复借还同一条连接。
-- 连接失败或关闭时有限结束，不泄漏已经借出的本次资源。
-- 最大容量始终受配置约束；预热不改变事务或租约语义。
+## Then
 
-## 术语表
+- When the database is available, the warm-up reaches the declared minimum and returns, without repeatedly checking out and returning the same connection.
+- On a connection failure or during shutdown it ends in bounded time, and leaks none of the resources it has checked out this time.
+- The maximum capacity is always constrained by the configuration; the warm-up changes neither transaction nor lease semantics.
 
-- 预热：正常使用前主动建立部署声明的最小连接数量。
+## Glossary
+
+- Warm-up: proactively establishing the minimum number of connections declared by the deployment before normal use.

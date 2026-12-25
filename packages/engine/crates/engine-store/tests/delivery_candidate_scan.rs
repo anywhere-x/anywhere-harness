@@ -5,7 +5,7 @@
 //! SQLite needs no external fixture, so this target runs in the plain suite
 //! and is deliberately not feature-gated: a gate here would make the plain
 //! suite skip it silently.
-// @scenario delivery-fair-scan@7019fcf51e38c785
+// @scenario delivery-fair-scan@7f76f51d1ef5e9f7
 // @proves P-02 O-06
 
 #[path = "support/delivery_candidate_scenario.rs"]

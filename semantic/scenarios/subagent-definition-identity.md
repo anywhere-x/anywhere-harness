@@ -1,32 +1,30 @@
 ---
 id: subagent-definition-identity
-title: 子代理定义与身份：名字不在列表、改 label、同定义双开按编号区分
+title: Subagent definitions and identity - a name not in the list, changing a label, two instances of one definition told apart by id
 proves: [SA-03, SA-06, CF-11]
 edge: [地基：派遣的模板名不在子代理定义列表里, 地基：改了某个定义的 label, 地基：同一个定义同时派出两个子代理]
 ---
 
-# 子代理定义与身份：名字不在列表、改 label、同定义双开按编号区分
+# Subagent definitions and identity - a name not in the list, changing a label, two instances of one definition told apart by id
 
-## 前提
+English | [中文](subagent-definition-identity.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。
-主代理 `m`，定义列表里有 `researcher`。
+## Given
 
-## 经过
+Reproduced with a real engine process and a scripted model service. Main agent `m`, with `researcher` in the definition list.
 
-1. 派遣时写的模板名不在子代理定义列表里：派发之前拒绝（SA-03）——
-   名单是白名单，未定义的名字到不了执行。
-2. 改了某个定义的 label：下一步起，上下文与子代理面板都用新名字展示；
-   已经在跑的子代理不受影响（CF-11、SA-06）。
-3. 同一个定义同时派出两个子代理：两个都显示同一个 label，按各自
-   子代理编号区分（CF-11、SA-06）——展示名会撞，身份不会。
+## When
 
-## 应该看到
+1. The template name written at dispatch is not in the subagent definition list: rejected before dispatch (SA-03) — the list is a whitelist, and an undefined name never reaches execution.
+2. A definition's label is changed: from the next step on, the context and the subagent panel both display the new name; subagents already running are unaffected (CF-11, SA-06).
+3. Two subagents of the same definition are dispatched at the same time: both display the same label and are told apart by their own subagent ids (CF-11, SA-06) — display names can collide, identities cannot.
 
-- 未定义名在派发前被拒（SA-03）。
-- label 是展示信息：改名只影响之后的展示（SA-06）。
-- 同名不歧义：编号是唯一身份（SA-06）。
+## Then
 
-## 术语表
+- An undefined name is rejected before dispatch (SA-03).
+- A label is display information: renaming affects only later display (SA-06).
+- A same name is not ambiguous: the id is the unique identity (SA-06).
 
-- **label**：子代理定义上的展示名；同一 label 可被多个子代理共用。
+## Glossary
+
+- **label**: the display name on a subagent definition; the same label may be shared by several subagents.

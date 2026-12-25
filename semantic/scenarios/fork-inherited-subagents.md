@@ -1,28 +1,30 @@
 ---
 id: fork-inherited-subagents
-title: 连续分叉保存最终来源的静态子代理引用
+title: Chained forks keep static subagent references to the final source
 proves: [F-01, F-07, V-03, SV-09]
 ---
 
-## 前提
+English | [中文](fork-inherited-subagents.zh.md)
 
-A 的主代理派遣 X；B 从 A 分叉后再派遣 Y。所有派遣具有明确调用参数与 child 回执，各会话主代理编号可以不同。
+## Given
 
-## 经过
+The main agent of A dispatches X; B forks from A and then dispatches Y. Every dispatch has explicit call arguments and a child receipt, and the main-agent ids of the sessions may differ.
 
-1. 从 B 分叉出 C，再从 B 早于其分叉标记的旧执行边界分叉出 D。
-2. 将 B 回退到旧执行边界，再分叉出 E；重建与冷读 B、C、D、E。
-3. 删除来源 A，继续读取 C 的代理观察；另以无 child 回执、重复 child 回执及空历史引用进行分叉。
-4. 在新会话尝试续发 X；只读观察期间记录查询及常规状态更新。
+## When
 
-## 应该看到
+1. Fork C from B, then fork D from an old run boundary of B earlier than its fork marker.
+2. Rewind B to the old run boundary, then fork E; rebuild and cold-read B, C, D and E.
+3. Delete the source A and keep reading C's agent observation; also fork with no child receipt, with a duplicate child receipt, and with an empty history reference.
+4. In the new session, try to send a follow-up to X; record the queries and the ordinary status updates during the read-only observation.
 
-- C 的 X 固定指向 A，Y 固定指向 B；D、E 只保留实际复制前缀中涉及的 X，不带入 Y。
-- 每项恰为来源会话、原代理编号、首次派遣定义名与首次任务标题；缺省标题取任务前 50 字符。按最终来源会话和代理去重，无明确回执不生成引用，无引用为 []。
-- 回退隐藏标记、重建、冷读和来源删除不改变已保存引用；旧分叉未声明的导入来源不猜测、不回填。
-- 主代理历史序号、执行编号、调用编号与 child 编号原样复制；不复制 child、不投递任务，续发仍按代理不存在拒绝。
-- 普通观察读取投影，不扫流水、不追祖先；清单使用代理主键读取，查询数不随历史行数或引用条数逐项增长，常规状态更新不重写清单。
+## Then
 
-## 术语表
+- X in C is fixed to point to A, and Y to B; D and E keep only the X involved in the actually copied prefix, and do not bring in Y.
+- Each item is exactly the source session, the original agent id, the first dispatch's definition name and the first task title; the default title is the first 50 characters of the task. Items are deduplicated by final source session and agent, no reference is generated without an explicit receipt, and the array is [] when there is none.
+- A rewind hiding the marker, rebuilding, cold reads and deleting the source do not change the saved references; an import source not declared by an old fork is neither guessed nor backfilled.
+- The main agent's history sequence numbers, run ids, call ids and child ids are copied as-is; the child is not copied and the task is not delivered, so the follow-up is still rejected as agent does not exist.
+- Ordinary observation reads the projection, scanning no journal and chasing no ancestors; the list is read by the agent primary key, the number of queries does not grow item by item with the history rows or the number of references, and ordinary status updates do not rewrite the list.
 
-- **静态历史引用**：分叉创建时声明的最终来源与首次派遣说明，不是当前可执行子代理。
+## Glossary
+
+- **Static history reference**: the final source and the first dispatch description declared when the fork is created; it is not a currently executable subagent.

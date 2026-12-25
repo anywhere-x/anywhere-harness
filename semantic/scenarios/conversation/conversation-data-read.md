@@ -1,20 +1,22 @@
 ---
 id: conversation-data-read
-title: 详情迟到与同号输入交接
+title: A late detail and the handover of input with a reused id
 proves: [CVD-01, CVD-02]
 edge: [对话展示：详情在执行版本变化后返回, 对话展示：同号输入先后入箱]
 ---
 
-## 前提
+English | [中文](conversation-data-read.zh.md)
 
-一个会话有一条已结束的执行和待处理用户输入。
+## Given
 
-## 经过
+A session has one finished run and pending user input.
 
-1. 连续展开同一执行，详情返回前执行版本更新；再展开一次。
-2. 用户输入读入后复用请求编号发送另一条消息，刷新消息列表。
+## When
 
-## 应该看到
+1. The same run is expanded twice in a row; the run version changes before the detail returns, and it is expanded once more.
+2. After the user input is read, another message is sent with the reused request id, and the message list is refreshed.
 
-- 首次并发展开只读取一次，旧版本不标完整；新版本详情被接受，订阅游标不变。
-- 正式输入接管自己的占位，新到达的输入仍可见。
+## Then
+
+- The first concurrent expansions read only once, and the old version is not marked complete; the new version's detail is accepted, and the subscription cursor stays unchanged.
+- The formal input takes over its own placeholder, and the newly arrived input is still visible.

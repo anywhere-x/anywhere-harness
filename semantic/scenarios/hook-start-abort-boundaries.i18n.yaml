@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/hook-start-abort-boundaries.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/hook-start-abort-boundaries.md
+/a-waking-message-withdrawn-at-run-start-and-injection-rejected-after-archiving:
+  en: e5067b1de64039a6
+  zh: 5314edf64a5b435f
+/a-waking-message-withdrawn-at-run-start-and-injection-rejected-after-archiving/given:
+  en: d5317719a98cc0b0
+  zh: 043d8f3f12f56a50
+/a-waking-message-withdrawn-at-run-start-and-injection-rejected-after-archiving/when:
+  en: 178d0ba8218a07f4
+  zh: 0dacdc6f224f0819
+/a-waking-message-withdrawn-at-run-start-and-injection-rejected-after-archiving/then:
+  en: 72be9e3db07b2628
+  zh: e329c269f3b55d5a
+/a-waking-message-withdrawn-at-run-start-and-injection-rejected-after-archiving/glossary:
+  en: be1a0cb90d374786
+  zh: 262aebf0ac636400

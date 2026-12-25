@@ -1,27 +1,29 @@
 ---
 id: asset-concurrent-independent-copies
-title: 两个独立设备进程并发发布同名资产，同版本沿用、异版本各自完整
+title: Two independent device processes publish same-named assets concurrently; the same version is reused, different versions are each complete
 proves: [DV-14]
 edge: [执行设备环境：多节点或多进程并发落地同名资产]
 ---
 
-## 前提
+English | [中文](asset-concurrent-independent-copies.zh.md)
 
-两个独立的 Rust 设备进程通过各自的本机私有 IPC 接收落地请求，并使用同一个隔离的临时数据根。该数据根已有一份完整的技能副本（版本 `v1`）。
+## Given
 
-## 经过
+Two independent Rust device processes receive landing requests through their own local private IPC and use the same isolated temporary data root. That data root already holds one complete skill copy (version `v1`).
 
-1. 两个进程的请求同时起跑，分别为同一技能向版本路径 `v2` 发布字节完全相同的资产包。
-2. 再次同步起跑，为同一技能分别向版本路径 `v3` 和 `v4` 发布正文、附属文件名和内容均不同的资产包。
-3. 在收取每个成功回执时读取它指向的目录。每轮结束后再次读取原副本以及此前获得的所有副本。
+## When
 
-## 应该看到
+1. The two processes' requests start at the same time, publishing byte-identical asset packages for the same skill to the version path `v2`.
+2. Start again at the same time, publishing for the same skill asset packages whose body, attached-file names and content all differ, to the version paths `v3` and `v4` respectively.
+3. On receiving each successful receipt, read the directory it points at. After each round, read the original copy and all copies obtained earlier once more.
 
-- 第一轮两个请求都成功且交回同一个 `v2` 路径；该目录的正文、附属文件、清单与提交的包一致，数据根下恰有一份 `v2` 副本。
-- 第二轮 `v3` 与 `v4` 各自发布完整副本，内容与各自请求一致。
-- 后续发布后，原副本和之前已发布副本的正文、附属文件和清单字节保持原样。最终发布目录中恰有 `v1`、`v2`、`v3`、`v4` 四份副本。
+## Then
 
-## 术语表
+- In the first round both requests succeed and hand back the same `v2` path; that directory's body, attached files and manifest agree with the submitted package, and there is exactly one `v2` copy under the data root.
+- In the second round `v3` and `v4` each publish a complete copy, their content agreeing with their own request.
+- After the later publications, the body, attached files and manifest bytes of the original copy and the previously published copies stay as they were. The final publishing directory holds exactly four copies: `v1`, `v2`, `v3` and `v4`.
 
-- **副本**：一次资产落地成功后，设备返回的完整目录。
-- **版本路径**：调用方声明的资产末段目录；同名同版本必须同内容由生产方保证。
+## Glossary
+
+- **Copy**: the complete directory the device returns after one asset landing succeeds.
+- **Version path**: the asset's last-segment directory declared by the caller; the same name and version MUST mean the same content, guaranteed by the producer.

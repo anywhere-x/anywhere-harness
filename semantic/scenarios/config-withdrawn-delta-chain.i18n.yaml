@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/config-withdrawn-delta-chain.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/config-withdrawn-delta-chain.md
+/:
+  en: 18b16fc1c614397c
+  zh: b636da59298e0ec0
+/given:
+  en: b408fe594cd1493a
+  zh: bb7244f591b5e3e9
+/when:
+  en: e76ee01befca1055
+  zh: a20273bd9779ed12
+/then:
+  en: 713f46658d8f8768
+  zh: 8461f1b01f7cd284
+/glossary:
+  en: 84932ea3f1e5a743
+  zh: 753af20600f67f3a

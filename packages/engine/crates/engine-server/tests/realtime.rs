@@ -1,8 +1,8 @@
 // @proves SK-09 SK-13 SV-03 MB-08
-// @scenario product-timeline-mix@38555eac2f6f7701
-// @scenario sse-reconnect@2c475b6971818cdb
-// @scenario realtime-live-delivery@b169397fc733677a
-// @scenario same-device-workspaces@d8572643df44199b
+// @scenario product-timeline-mix@102a2efb81150971
+// @scenario sse-reconnect@30261d34bc81bf75
+// @scenario realtime-live-delivery@59ffb09a96226b57
+// @scenario same-device-workspaces@b2661d62b1ec65a2
 #[path = "engine_fixture_support/transport_key.rs"]
 mod fixture_transport_key;
 
@@ -337,7 +337,7 @@ async fn session(store: &SqliteProvider, id: &str) -> String {
     session
 }
 
-// @scenario sse-concurrent-http-admission@c1254e3b296420a9
+// @scenario sse-concurrent-http-admission@aaad3159459a2077
 #[tokio::test]
 async fn active_observers_leave_room_for_parallel_http_connections() {
     let directory = tempfile::tempdir().unwrap();
@@ -385,7 +385,7 @@ async fn active_observers_leave_room_for_parallel_http_connections() {
     }
 }
 
-// @scenario committed-docs-coverage@639fea2d278e8bfe
+// @scenario committed-docs-coverage@84fd23a58858158e
 #[tokio::test]
 async fn opens_isolated_http_observers_resumes_updates_and_terminates_on_key_rotation() {
     let directory = tempfile::tempdir().unwrap();
@@ -490,7 +490,7 @@ async fn opens_isolated_http_observers_resumes_updates_and_terminates_on_key_rot
     assert_eq!(revoked.status, 401);
 }
 
-// @scenario workspace-message-config@e6d3f749024d905a
+// @scenario workspace-message-config@06419efafc54f981
 #[tokio::test]
 async fn applied_workspace_matches_history_and_updates_across_message_switches() {
     let directory = tempfile::tempdir().unwrap();
@@ -668,7 +668,7 @@ async fn streams_real_model_progress_before_the_confirmed_timeline() {
     model.worker.join().unwrap();
 }
 
-// @scenario live-tool-call-preparation@5005fbe0b5d03684
+// @scenario live-tool-call-preparation@79818888614e4327
 #[tokio::test]
 async fn stop_persists_tool_only_partial_and_cancels_the_model_request() {
     let directory = tempfile::tempdir().unwrap();

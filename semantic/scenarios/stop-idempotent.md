@@ -1,26 +1,28 @@
 ---
 id: stop-idempotent
-title: 重复停止和迟到结果，以及两个显式单子停止的竞争
+title: Repeated stops and late results, and a race between two explicit single-subagent stops
 proves: [S-03, S-05, S-06, O-04]
 edge: [地基：停止后工具结果才送到, 地基：停止请求重复到达（代理已空闲）, 地基：产品与工具显式停止同一个子代理]
 ---
 
-## 前提
+English | [中文](stop-idempotent.zh.md)
 
-主代理派出的子代理正在执行工具；产品与主代理都可以明确请求停止这个子代理。
+## Given
 
-## 经过
+A subagent dispatched by the main agent is executing a tool; both the product and the main agent may explicitly request stopping this subagent.
 
-1. 停止请求重复到达已空闲代理。
-2. 被停止工具的结果迟到。
-3. 产品与停止子代理工具同时指向同一个子代理，两条投递分别生效。
+## When
 
-## 应该看到
+1. A stop request arrives repeatedly at an agent that is already idle.
+2. The stopped tool's result arrives late.
+3. The product and the stop-subagent tool target the same subagent at the same time, and the two deliveries take effect separately.
 
-- 重复停止如实返回已空闲，不重复收尾。
-- 迟到工具结果直接丢弃，不进流水或上下文。
-- 两条显式停止投递有独立身份；先到的结束执行并交回结果，后到的发现空闲只删投递，不重复结束或交回。
+## Then
 
-## 术语表
+- A repeated stop returns already idle truthfully, without repeating the wind-down.
+- The late tool result is discarded directly, entering neither the journal nor the context.
+- The two explicit stop deliveries have independent identities; the one arriving first ends the run and hands back a result, and the one arriving later finds the agent idle and only deletes the delivery, without ending or handing back again.
 
-- **显式单子停止**：请求明确指定一个子代理；停止主代理本身不产生这种请求。
+## Glossary
+
+- **Explicit single-subagent stop**: a request that explicitly names one subagent; stopping the main agent itself produces no such request.

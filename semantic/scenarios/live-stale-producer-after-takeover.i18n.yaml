@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/live-stale-producer-after-takeover.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/live-stale-producer-after-takeover.md
+/after-the-takeover-cleanup-a-late-live-write-from-the-old-producer-is-refused:
+  en: 6e47b1ba7558b7ac
+  zh: 78ede1b7de2dec46
+/after-the-takeover-cleanup-a-late-live-write-from-the-old-producer-is-refused/given:
+  en: 99024822c261684b
+  zh: 7a3ac229e8a63d2d
+/after-the-takeover-cleanup-a-late-live-write-from-the-old-producer-is-refused/when:
+  en: 810ad7a6a7ea197e
+  zh: 42af1694e4945c7e
+/after-the-takeover-cleanup-a-late-live-write-from-the-old-producer-is-refused/then:
+  en: ef828a514fd8017b
+  zh: b111937f77583816
+/after-the-takeover-cleanup-a-late-live-write-from-the-old-producer-is-refused/glossary:
+  en: 70384bbed4f6fb29
+  zh: d3f85235b829e6c2

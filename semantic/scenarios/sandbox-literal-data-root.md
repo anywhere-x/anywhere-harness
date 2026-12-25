@@ -1,23 +1,25 @@
 ---
 id: sandbox-literal-data-root
-title: Seatbelt 将含引号和反斜杠的数据根作为字面路径
+title: Seatbelt treats a data root containing quotes and backslashes as a literal path
 proves: [DV-13]
 edge: [执行设备环境：路径里带引号或反斜杠的数据根]
 ---
 
-## 前提
+English | [中文](sandbox-literal-data-root.zh.md)
 
-本机 Rust 设备已验证 Seatbelt。测试目录的名称包含引号和反斜杠。
+## Given
 
-## 经过
+The local Rust device has verified Seatbelt. The test directory's name contains quotes and backslashes.
 
-1. 将该目录作为数据根和可写根发起带沙箱策略的命令。原命令读取一个普通文件，并启动独立子 Shell 尝试读显式拒绝的文件及写入根外文件。
-2. 另以含同样特殊字符的目录作为显式写允许路径和命令工作目录。命令在目录内写入测试文件，并尝试覆盖被显式拒绝写入的文件。
+## When
 
-## 应该看到
+1. Start a command carrying a sandbox policy with that directory as the data root and writable root. The original command reads an ordinary file and starts a standalone child Shell trying to read an explicitly denied file and write a file outside the root.
+2. Also use a directory containing the same special characters as the explicit write-allow path and the command's working directory. The command writes a test file inside the directory and tries to overwrite a file explicitly denied writing.
 
-- 沙箱策略按字面路径生效。允许的读取和写入成功，根外文件未创建，显式拒绝的文件未被读取或改写。
+## Then
 
-## 术语表
+- The sandbox policy takes effect by the literal path. The allowed reads and writes succeed, the file outside the root is not created, and the explicitly denied file is neither read nor rewritten.
 
-- **Seatbelt**：macOS 上由设备为命令施加路径限制的操作系统沙箱。
+## Glossary
+
+- **Seatbelt**: the operating-system sandbox by which the device imposes path restrictions on commands on macOS.

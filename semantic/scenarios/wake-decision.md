@@ -1,30 +1,30 @@
 ---
 id: wake-decision
-title: 谁该开始：四行判断与抢租约
+title: Who should start - the four-row decision and contending for the lease
 proves: [W-01, W-02, W-03, W-04, W-05, W-06, W-07, W-08]
 edge: [地基：结束关放行后才到的消息, 地基：解除阻塞的节点在恢复前崩溃]
 ---
 
-# 谁该开始：四行判断与抢租约
+# Who should start - the four-row decision and contending for the lease
 
-## 前提
+English | [中文](wake-decision.zh.md)
 
-会话 `s-1` 的主代理 `m` 空闲，收件箱里有一条可唤醒的用户消息。
+## Given
 
-## 经过
+The main agent `m` of session `s-1` is idle, and the inbox holds one wakeable user message.
 
-1. 提交方写完一批行后判断一次：空闲 + 有可唤醒项 → 抢租约。
-2. 两个节点同时判断：条件更新让恰好一个抢到；另一个立即退出，不排队、不重试。
-3. 抢到的节点是推进者，跑完写 `run.ended`，然后再判断一次——
-   结束后才到的消息立即开始下一次执行。
-4. 某次执行挂起等审批：释放执行权；审批答复提交后，最后一个阻塞解除，
-   W-02 判断成"恢复这一步"，抢到租约的节点接着跑。
-5. 所有节点都漏了的时候，巡检兜底：扫到"需要推进但没有有效租约"的代理，接手。
+## When
 
-## 应该看到
+1. After the committer has written a batch of rows it decides once: idle + a wakeable item present → contend for the lease.
+2. Two nodes decide at the same time: a conditional update lets exactly one win; the other exits at once, neither queuing nor retrying.
+3. The node that won is the advancer; after running it writes `run.ended`, and then decides once more — a message that arrived after the run ended starts the next run immediately.
+4. Some run suspends waiting for approval: it releases the execution right; after the approval answer commits, the last block is resolved, W-02 decides "resume this step", and the node that won the lease carries on.
+5. When every node has missed it, patrol is the fallback: it scans for agents that "need advancing but have no valid lease" and takes over.
 
-- 判定只有四行：在跑不动作、挂起且阻塞全解则恢复、空闲且有可唤醒项则开始、其余不动作（W-02）。
-- 抢租约至多一个成功，抢不到即退出（W-05）。
-- 只有两处启动推进：提交之后的判断和巡检（W-08）；别处不许自己拉起执行。
-- 审批通过不会把状态改成"在跑"——否则 W-02 永远命中第一行，代理再也不会恢复。
-- 执行标题取唤醒这次执行的那条消息的标题（IB-11）。
+## Then
+
+- The decision has only four rows: in-run, nothing; suspended with all blocks resolved, resume; idle with a wakeable item, start; anything else, nothing (W-02).
+- Contending for the lease, at most one succeeds; whoever does not win exits (W-05).
+- Only two places start an advance: the decision after a commit and patrol (W-08); nowhere else may pull up a run on its own.
+- An approval passing does not change the state to "in-run" — otherwise W-02 would always hit the first row, and the agent would never resume.
+- The run title takes the title of the message that woke this run (IB-11).

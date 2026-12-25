@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-removal-boundaries.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-removal-boundaries.md
+/:
+  en: ec79f8973c98efcb
+  zh: daed29aa57e8a94f
+/given:
+  en: fb02932aae4303c7
+  zh: 2aff571129bf5ff9
+/when:
+  en: 3d83103dd3a92917
+  zh: 5859126fef7a02fb
+/then:
+  en: 00983f649b154647
+  zh: 5c9361bc3eaa48c4
+/glossary:
+  en: 17bd1b041cf52fa8
+  zh: 8a3c7174dc504d31

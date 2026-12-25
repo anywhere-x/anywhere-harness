@@ -173,7 +173,7 @@ fn lock_file(path: &Path) -> Result<StorageLock, LockError> {
 mod tests {
     use super::*;
 
-    // @scenario cluster-readonly-startup@1a9d61eb7dfab1fe
+    // @scenario cluster-readonly-startup@06b974a06a7e91fb
     // @proves N-11 N-12
     #[test]
     fn closing_the_owner_releases_the_lock_with_a_duplicate_descriptor_open() {

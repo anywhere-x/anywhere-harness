@@ -1,32 +1,34 @@
 ---
 id: startup-history-bounded
-title: 已完成历史不放大启动与巡检的当前状态读取
+title: Completed history does not inflate the current-state reads of startup and patrol
 proves: [P-02, A-05, L-11, BP-11, AR-04, SK-13, N-08]
 ---
 
-## 前提
+English | [中文](startup-history-bounded.zh.md)
 
-引擎使用隔离的 SQLite 或 PostgreSQL 测试存储。代理有大量已结束的等待流水，以及通过真实提交口折叠出的一个当前挂起等待；不连接真实模型或用户数据库。另有超过一页的旧租约、进程登记与到期归档块。
+## Given
 
-## 经过
+The engine uses an isolated SQLite or PostgreSQL test store. An agent has a large number of ended wait journals, and one currently suspended wait folded out through the real commit entry; no real model or user database is connected. There are also more than one page of old leases, process registrations and due archive blocks.
 
-1. 分别用零条与一万条已结束阻塞历史运行完整巡检，并以真实 `main.py` 启动 HTTP 服务，读取 `/healthz`。
-2. 在大量已结束历史后新增当前已到期阻塞，运行首轮巡检；另一方先答复已读候选，再以旧候选重复答复。
-3. 让恢复线程停在读取租约页的事件关卡，主线程继续返回，并新增当前节点持有的新租约；释放关卡后完成恢复。分别在首个租约页和已认领 100 项后的下一页阻塞时，以很短关闭期限请求停止；关闭返回后替换一条已认领租约为新 HTTP 凭证，再释放页关卡。另一次在认领后关闭恢复。
-4. 分轮重建超过 100 条进程登记、清理超过 100 个归档候选；读取含缺省、空截止时间及调用编号回退的历史阻塞。
-5. 其他线程持有 SQLite 连接锁时执行健康探测，释放后再探测，随后关闭数据库连接再探测。
+## When
 
-## 应该看到
+1. Run the complete patrol separately with zero and with ten thousand ended blocking-history records, and start the HTTP service with the real `main.py` and read `/healthz`.
+2. Add a currently due block after the large ended history and run the first patrol round; on the other side answer an already-read candidate first, then answer again with the old candidate.
+3. Stop the recovery thread at the event gate for reading a lease page while the main thread keeps returning, and add a new lease held by the current node; release the gate and let recovery complete. Request a stop separately with a very short shutdown deadline while blocking on the first lease page and on the page after 100 items have been claimed; after the shutdown returns, replace one claimed lease with a new HTTP credential, then release the page gate. Another time, shut down recovery after a claim.
+4. Rebuild more than 100 process registrations and clean up more than 100 archive candidates round by round; read history blocks that contain a default, an empty deadline and a fallback to the call id.
+5. Run the health probe while another thread holds the SQLite connection lock, probe again after it is released, then close the database connection and probe once more.
 
-- 挂起代理的完整巡检与代理名单读取只查事务折叠的当前视图、当前收件箱及租约，不读已完成流水；两种历史规模下数据库虚拟机工作量保持同阶，真实进程首轮立即维护，健康探测仍实际执行数据库查询。
-- 当前到期阻塞首轮就处理，不排在已结束历史后面；重复答复通过阻塞身份索引返回已结束，未知编号仍明确报错，只产生一条结束事实。
-- 进程入口不等待完整旧租约扫描、认领或接手派发后才监听；旧租约分页覆盖尾部，新 HTTP 与巡检租约不被重新收回。关闭立即请求停止，并在既有期限内等待；阻塞调用未返回时允许超时返回，但必须诊断恢复尚未退出，保留部署拥有的存储可用。页关卡释放后不再认领或派发新工作，按凭证释放尚未交给工作线程的租约，同身份替换后的新 HTTP 凭证保持不变。
-- 进程与归档游标覆盖后一页，已有等待者或失败项不永久占住首批；归档仍对整个会话复核并原子清理，单会话实际块数与字节量不由候选页上限截断。
-- SQLite 和 PostgreSQL 的历史配对、截止时间与分页身份语义相同；缺省或空截止时间不报错，空阻塞编号按调用编号回退。生产巡检不周期执行历史配对。
-- SQLite 健康探测在 100ms 锁准入预算后返回不健康；锁释放后真实查询成功，连接关闭后返回不健康，不能用固定健康结果掩盖争锁。
+## Then
 
-## 术语表
+- The complete patrol of a suspended agent and the agent-list read query only the transaction-folded current view, the current inbox and the leases, and do not read the completed journals; under the two history sizes the database's virtual-machine workload stays of the same order, the real process maintains immediately in the first round, and the health probe still really executes a database query.
+- A currently due block is handled in the first round, and is not queued behind the ended history; a repeated answer returns ended through the block-identity index, an unknown id still reports an error explicitly, and only one ending fact is produced.
+- The process entry does not wait for the complete old-lease scan, the claims or the takeover dispatches before it listens; the old leases are paged through to the tail, and the new HTTP and patrol leases are not reclaimed again. Shutdown requests a stop at once and waits within the existing deadline; when a blocking call has not returned, it is allowed to return on timeout, but MUST report that recovery has not yet exited, keeping the deployment-owned storage available. After the page gate is released it claims or dispatches no new work, releases by credential the leases not yet handed to a worker thread, and the new HTTP credential after the same-identity replacement stays unchanged.
+- The process and archive cursors cover the following page, and an existing waiter or a failed item does not hold up the first batch for ever; archiving still reviews the whole session and cleans up atomically, and a single session's actual number of blocks and bytes is not truncated by the candidate-page cap.
+- SQLite and PostgreSQL have the same history pairing, deadline and paging-identity semantics; a default or an empty deadline reports no error, and an empty block id falls back to the call id. Production patrol does not periodically execute the history pairing.
+- The SQLite health probe returns unhealthy after the 100ms lock-admission budget; after the lock is released the real query succeeds, and after the connection is closed it returns unhealthy — a fixed healthy result cannot cover up lock contention.
 
-- **当前视图**：提交流水时在同一事务中折叠维护的代理与未决阻塞状态。
-- **候选页**：数据库按稳定排序位置返回的有限数量条目，不表示单会话字节量或所有当前工作量固定。
-- **虚拟机工作量**：SQLite 执行 SQL 的指令计数，用于检验历史规模变化而不依赖易抖动的耗时阈值。
+## Glossary
+
+- **Current view**: the agent and pending-block state folded and maintained in the same transaction when the journal is committed.
+- **Candidate page**: the finite number of records the database returns by stable sort position; it does not mean that a single session's bytes or all the current work are fixed.
+- **Virtual-machine workload**: SQLite's instruction count for executing SQL, used to check for a change in history size without depending on a jittery elapsed-time threshold.

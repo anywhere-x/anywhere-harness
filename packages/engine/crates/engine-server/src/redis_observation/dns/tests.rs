@@ -9,7 +9,7 @@ use super::*;
 
 const TEST_TIMEOUT: Duration = Duration::from_secs(5);
 
-// @scenario redis-resource-capacity-budget@4e6c758dc433e202
+// @scenario redis-resource-capacity-budget@7788a7fa588d832a
 #[tokio::test]
 async fn dns_failure_and_deadline_reclaim_the_resolver_for_the_next_request() {
     let resolver = Resolver::new();
@@ -61,7 +61,7 @@ async fn dns_failure_and_deadline_reclaim_the_resolver_for_the_next_request() {
     assert_eq!(addresses, ["127.0.0.1:6379".parse::<SocketAddr>().unwrap()]);
 }
 
-// @scenario redis-resource-capacity-budget@4e6c758dc433e202
+// @scenario redis-resource-capacity-budget@7788a7fa588d832a
 #[tokio::test]
 async fn cancelled_dns_keeps_both_slots_until_the_worker_reaps_the_child() {
     let resolver = Arc::new(Resolver::new());

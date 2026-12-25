@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/subagent-dispatch-catalogue-selection.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/subagent-dispatch-catalogue-selection.md
+/:
+  en: 1f24aba42755473d
+  zh: fb083943fe47a772
+/given:
+  en: c6133ba8d73917db
+  zh: dfcbb378b58db3e4
+/when:
+  en: d3ed4ea891885202
+  zh: 07207ac94dd0b415
+/then:
+  en: 962f6facb8927175
+  zh: 166a2ee7fcfab63e
+/glossary:
+  en: 6faeabae884e4851
+  zh: 91fb72635af3e712

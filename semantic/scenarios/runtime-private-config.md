@@ -1,26 +1,28 @@
 ---
 id: runtime-private-config
-title: 覆盖部署配置前先限制为当前账户访问
+title: The runtime keeps the deployment configuration private
 proves: [RT-07, RT-08]
 edge: [服务接口：已有部署配置文件的权限允许其他账户读取]
 ---
 
-## 前提
+English | [中文](runtime-private-config.zh.md)
 
-调用方的数据根中已有权限过宽的部署配置文件。新配置可能含部署密钥，启动器需要覆盖它并启动引擎。
+## Given
 
-## 经过
+The caller's data root already holds a deployment configuration file with over-broad permissions. The new configuration may contain deployment secrets, and the launcher needs to overwrite it and start the engine.
 
-1. 带完整部署配置启动引擎，复用该数据根。
-2. 检查生成配置的访问权限并正常停止引擎。
+## When
 
-## 应该看到
+1. Start the engine with a complete deployment configuration, reusing that data root.
+2. Check the generated configuration's access permissions and stop the engine normally.
 
-- 新建或覆盖部署配置时，在写入内容前限制为仅当前账户读写。
-- 引擎仍按调用方配置正常启动和停止。
-- 文件留在调用方指定的数据根，不放进运行时分发包。
+## Then
 
-## 术语表
+- When creating or overwriting the deployment configuration, restrict it to the current account for reading and writing before writing the content.
+- The engine still starts and stops normally by the caller's configuration.
+- The file stays in the caller-designated data root and is not put into the runtime distribution package.
 
-- **部署配置**：启动时选择存储、消息总线、监听地址和部署密钥的配置。
-- **当前账户**：启动该引擎进程的操作系统账户。
+## Glossary
+
+- **deployment configuration**: the configuration that selects the storage, message bus, listening address and deployment secrets at startup.
+- **current account**: the operating-system account that starts this engine process.

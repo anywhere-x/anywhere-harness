@@ -1,46 +1,50 @@
-# 运行时分发
+# Runtime distribution
 
-本章属于[服务接口规范](./README.md)。约束写法与编号规则见规范总览。
+English | [中文](runtime.zh.md)
 
-## 运行时分发
+This chapter belongs to the [service interface spec](./README.md). For how constraints are written and numbered, see the spec overview.
 
-`@anywhere-x/sdk` 封装 HTTP 接口。只连接远端引擎的产品使用该包即可。
-`@anywhere-x/sdk-runtime` 提供 `startEngine` 和 `stopEngine`，用宿主交付或部署的 Rust 可执行文件启动本机引擎。运行时包依赖 `@anywhere-x/sdk`，就绪后把连接信息交给 `AnywhereClient` 使用。
+## Runtime distribution
 
-- **RT-01** 运行时入口只做进程管理：spawn 引擎子进程、等就绪、交回连接信息、
-  停止。它不内嵌引擎、不做进程内调用、不缓存引擎状态——与入口层同一原则
-  （只翻译不决策）。引擎与产品之间仍只经 HTTP 服务接口（本篇其余章节），
-  运行时分发不产生第二条调用路径。
-- **RT-02** 宿主负责交付适合目标操作系统和架构的 Rust 引擎可执行文件。`@anywhere-x/sdk-runtime` 的 npm 发布物只含 Node 启动器的产物、说明和包清单。两个 SDK 包均不含引擎，启动器不依赖解释器平台子包。宿主发布物不得包含开发数据库及其 WAL/SHM、节点锁、缓存、运行时数据、开发机配置或凭证。引擎必需资产按 RT-09 交付。
-- **RT-03** 使用 `startEngine` 的 `executablePath` 指定引擎可执行文件。只有省略该参数时才读取 Node 宿主的 `ANYWHERE_ENGINE_BIN`。相对路径按调用时宿主工作目录解析。选定路径未设置、为空或只有空白时，必须在创建数据根或子进程前拒绝启动，并指出两个指定入口。不得搜索 `PATH` 或用其他程序重试。
-- **RT-04** 未提供 `config` 时，启动器使用引擎的环境配置入口，并为子进程提供 `ANYWHERE_DEPLOYMENT=single` 作为默认值。宿主可通过 `options.env` 显式覆盖该值。`single` 使用 SQLite 和进程内总线，不连接外部数据库或 Redis。提供完整 `config` 时保留 `server.deployment_mode`，由引擎装配。`cluster` 所需 PostgreSQL 或 MySQL 与 Redis 由部署方提供，启动器不安装这些服务、不替换部署模式。
-- **RT-05** 只在子进程 stdout 上收到换行结束、以 `Engine started: ` 开头且带实际 HTTP 监听地址的完整就绪行时才交回连接信息。超时或启动即退时拒绝启动，报告超时或实际退出码、信号，不猜端口、不重试。子进程的原始 stderr 不拼入公开错误，避免泄露配置和凭证。若指定的可执行文件不存在或无法执行，启动 Promise 必须保留操作系统的结构化 spawn 错误，宿主可捕获。失败路径等待子进程 stdio 关闭，仅清理自动创建的数据根。
-- **RT-06** 停止先请求优雅退出（引擎现有语义：关 HTTP 服务、等后台推进收尾）；POSIX 使用 SIGTERM，Windows 使用 SDK 创建且仅父子进程持有的继承 stdin 控制管道，固定 shutdown 帧或父端 EOF 均进入同一停止边界，不新增 HTTP 接口、不读取请求环境命令。未确认退出且超过原有停止预算才强制终止。并发与重复 `stopEngine` 调用共享同一个停止结果，等待实际退出后返回，不提前报告完成。子进程已经退出或被信号终止时，如实返回退出方式并完成 RT-07 的临时目录清理。
-- **RT-07** `dataDir` 指定引擎数据根及子进程工作目录。相对路径按调用时宿主工作目录解析，缺失目录启动前创建，调用方指定的目录和数据在停止或启动失败后保留。省略时使用临时目录，停止或启动失败后清理。SDK 包目录与 npm 缓存不得作为运行时数据落点。设备侧文件仍落在各自的 Device 数据根。
-- **RT-08** `startEngine` 可接收与 YAML 同构的部署配置对象 `config`（`server`、`components`、`auth`）。提供对象时用该对象生成数据根内的 `engine-config.json` 并交给 Rust 引擎的 `--config`，不使用环境变量补齐部署配置。显式 `host`、`port` 参数覆盖对象里的对应字段。未指定端口时用 `0` 让引擎选择空闲端口。配置文件必须为单链接普通文件，符号链接、硬链接或文件身份变化必须在截断和写入前拒绝。新文件和被覆盖的旧文件均须在写入内容前限制访问权限。POSIX 仅当前账户可读写。Windows 以实际 owner 和 DACL 为准，仅当前账户及 OS 特权账户 SYSTEM、Administrators 可访问。配置中的密钥不得进入日志。
-- **RT-10** 本地产品在启动内嵌引擎前调用 `upgradeEngineDatabase`，由同一个 Rust 可执行文件的 `db upgrade --sqlite <文件>` 取得部署独占锁、核验版本，仅在有连续增量时先备份再事务升级。失败不启动；无库留给正常启动初始化。普通 `startEngine` 不隐式升级，远端连接不调用该入口。
-- **RT-09** 引擎运行所需的机器契约与资产由宿主随其 Rust 引擎交付。各项权威来源见下表。编入程序或随程序交付的派生物均须取自该来源，保持内容或生成关系可核对。交付不得从旧源码树或 SDK 包目录回退加载，不得复制任意 JSON、前端目录或运行数据。登记的必需资产缺失、非法、文件类型不符或路径经过符号链接时，生成或校验必须拒绝，且不得替换已有有效发布物。类型注册表的缺失与非法处理见地基 J-07。
+`@anywhere-x/sdk` wraps the HTTP interface. A product that only connects to a remote engine needs only that package.
+`@anywhere-x/sdk-runtime` provides `startEngine` and `stopEngine`, which start the local engine with a Rust executable delivered or deployed by the host. The runtime package depends on `@anywhere-x/sdk`, and once ready hands the connection information to `AnywhereClient` to use.
 
-### 交付资产及权威来源
+- **RT-01** The runtime entry only does process management: spawn the engine child process, wait for readiness, hand back the connection information,
+  stop. It does not embed the engine, make no in-process calls and cache no engine state — the same principle as the entry layer
+  (translate only, decide nothing). Between engine and product there is still only the HTTP service interface (the remaining chapters of this spec),
+  and runtime distribution creates no second call path.
+- **RT-02** The host is responsible for delivering a Rust engine executable suited to the target operating system and architecture. The npm release of `@anywhere-x/sdk-runtime` contains only the artifacts of the Node launcher, the documentation and the package manifest. Neither SDK package contains the engine, and the launcher does not depend on interpreter platform sub-packages. A host release MUST NOT contain development databases and their WAL/SHM, node locks, caches, runtime data, development-machine configuration or credentials. Engine-required assets are delivered per RT-09.
+- **RT-03** Use the `executablePath` of `startEngine` to designate the engine executable. The Node host's `ANYWHERE_ENGINE_BIN` is read only when that parameter is omitted. A relative path is resolved against the host working directory at call time. When the chosen path is unset, empty or whitespace only, startup MUST be rejected before creating the data root or the child process, naming both designation entries. It MUST NOT search `PATH` or retry with another program.
+- **RT-04** When no `config` is provided, the launcher uses the engine's environment configuration entry and provides `ANYWHERE_DEPLOYMENT=single` to the child process as the default value. The host may explicitly override that value through `options.env`. `single` uses SQLite and the in-process bus and connects to no external database or Redis. When a complete `config` is provided, `server.deployment_mode` is kept and assembled by the engine. The PostgreSQL or MySQL and Redis required by `cluster` are provided by the deployer; the launcher installs none of these services and replaces no deployment mode.
+- **RT-05** The connection information is handed back only when a complete ready line ending with a newline, starting with `Engine started: ` and carrying the actual HTTP listening address is received on the child process stdout. On timeout, or when the process exits at startup, startup is rejected, reporting the timeout or the actual exit code and signal, guessing no port and not retrying. The child process's raw stderr is not concatenated into the public error, to avoid leaking configuration and credentials. When the designated executable does not exist or cannot be executed, the startup Promise MUST keep the operating system's structured spawn error, which the host can catch. The failure path waits for the child process stdio to close and cleans up only the automatically created data root.
+- **RT-06** Stopping first requests a graceful exit (the engine's existing semantics: close the HTTP service, wait for background advancing to wind down); POSIX uses SIGTERM, Windows uses an inherited stdin control pipe created by the SDK and held only by parent and child processes; a fixed shutdown frame or a parent-end EOF both enter the same stop boundary, adding no HTTP interface and reading no request environment command. Forced termination happens only when the exit is unconfirmed and the original stop budget is exceeded. Concurrent and repeated `stopEngine` calls share the same stop result, returning after the actual exit and not reporting completion early. When the child process has already exited or was terminated by a signal, it truthfully returns the exit mode and completes the temporary-directory cleanup of RT-07.
+- **RT-07** `dataDir` designates the engine data root and the child process working directory. A relative path is resolved against the host working directory at call time; a missing directory is created before startup, and a caller-designated directory and data are kept after stop or failed startup. When omitted, a temporary directory is used, cleaned up after stop or failed startup. The SDK package directory and the npm cache MUST NOT be used as a runtime data location. Device-side files still land in each Device's own data root.
+- **RT-08** `startEngine` may receive a deployment configuration object `config` isomorphic to YAML (`server`, `components`, `auth`). When an object is provided, it is used to generate `engine-config.json` inside the data root and handed to the Rust engine's `--config`, without filling in deployment configuration from environment variables. An explicit `host` or `port` parameter overrides the corresponding field in the object. When no port is designated, `0` lets the engine choose a free port. The configuration file MUST be a single-link regular file; a symbolic link, a hard link or a change of file identity MUST be rejected before truncation and writing. Both a new file and an overwritten old file MUST restrict access permissions before content is written. On POSIX only the current account can read and write. Windows goes by the actual owner and DACL; only the current account and the OS privileged accounts SYSTEM and Administrators can access. Secrets in the configuration MUST NOT enter logs.
+- **RT-10** A local product calls `upgradeEngineDatabase` before starting the embedded engine; `db upgrade --sqlite <file>` of the same Rust executable acquires the deployment exclusive lock and verifies the version, backing up first and then upgrading in a transaction only when there are continuous increments. On failure it does not start; with no database it is left to normal startup initialisation. Ordinary `startEngine` does not implicitly upgrade, and a remote connection does not call this entry.
+- **RT-09** The machine contracts and assets the engine needs to run are delivered by the host together with its Rust engine. The authoritative source of each is in the table below. Derivatives compiled into the program or delivered with it MUST be taken from that source, keeping the content or the generation relationship verifiable. Delivery MUST NOT fall back to loading from an old source tree or an SDK package directory, and MUST NOT copy arbitrary JSON, front-end directories or runtime data. When a registered required asset is missing, illegal, of the wrong file type or its path passes through a symbolic link, generation or validation MUST reject, and MUST NOT replace an existing valid release. The missing and illegal handling of the type registry is in foundation J-07.
 
-| 项目 | 唯一权威来源（相对仓库根） | Rust 交付绑定 |
+### Delivered assets and authoritative sources
+
+| Item | Sole authoritative source (relative to repository root) | Rust delivery binding |
 |---|---|---|
-| 引擎提示词 | `packages/engine/crates/engine-runtime/src/prompts/` 下的 `system.md`、`sub_agent.md`、`sub_agent_work.md` | 一份通用提示词和主、子代理各一份角色提示词通过 `include_str!` 编入 `engine-runtime`，随 Rust 可执行文件交付。 |
-| 子代理进展 | `semantic/specs/03-tools/contracts/subagent-progress.json` | Rust Store 从权威文件编入。 |
-| 设备操作 | `semantic/specs/04-device/contracts/device-operations.schema.json` | Rust 使用由权威契约生成的设备协议副本。 |
-| 类型注册表 | `semantic/specs/01-foundation/contracts/journal-types.json` | Rust 交付及 J-07 缺失、非法拒绝的绑定待证。 |
-| 后台消息 | `semantic/specs/01-foundation/contracts/background-messages.schema.json` | Rust 交付绑定待证。 |
-| 设备授权 | `semantic/specs/04-device/contracts/device-authorization.schema.json` | 参与编入 Rust 的设备协议清单指纹。完整交付校验待证。 |
-| 部署身份 | `semantic/specs/05-sdk/contracts/deployment-identity.schema.json` | 参与同一设备协议清单指纹。完整交付校验待证。 |
-| 反向 WS 设备接入 | `semantic/specs/05-sdk/contracts/device-endpoints.schema.json` | Rust 交付绑定待证。 |
-| 管理员接口 | `semantic/specs/05-sdk/contracts/admin.schema.json` | Rust 交付绑定待证。 |
-| 代理事件流 | `semantic/specs/05-sdk/contracts/agent-stream.schema.json` | Rust 交付绑定待证。 |
-| 请求配置 | `semantic/specs/05-sdk/contracts/request-config.schema.json` | Rust 交付绑定待证。 |
-| 管理界面静态资产 | `packages/admin-console` 的构建产物 `dist/index.html`、`dist/admin.js`、`dist/admin.css` | 宿主发布物的静态资产绑定待证。 |
+| Engine prompts | `system.md`, `sub_agent.md`, `sub_agent_work.md` under `packages/engine/crates/engine-runtime/src/prompts/` | One general prompt and one role prompt each for main and sub agents are compiled into `engine-runtime` through `include_str!` and delivered with the Rust executable. |
+| Subagent progress | `semantic/specs/03-tools/contracts/subagent-progress.json` | Compiled into the Rust Store from the authoritative file. |
+| Device operations | `semantic/specs/04-device/contracts/device-operations.schema.json` | Rust uses the device-protocol copy generated from the authoritative contract. |
+| Type registry | `semantic/specs/01-foundation/contracts/journal-types.json` | Rust delivery and the J-07 missing / illegal rejection binding are yet to be proven. |
+| Background messages | `semantic/specs/01-foundation/contracts/background-messages.schema.json` | Rust delivery binding yet to be proven. |
+| Device authorisation | `semantic/specs/04-device/contracts/device-authorization.schema.json` | Takes part in the device-protocol manifest fingerprint compiled into Rust. Full delivery validation yet to be proven. |
+| Deployment identity | `semantic/specs/05-sdk/contracts/deployment-identity.schema.json` | Takes part in the same device-protocol manifest fingerprint. Full delivery validation yet to be proven. |
+| Reverse WS device access | `semantic/specs/05-sdk/contracts/device-endpoints.schema.json` | Rust delivery binding yet to be proven. |
+| Admin interface | `semantic/specs/05-sdk/contracts/admin.schema.json` | Rust delivery binding yet to be proven. |
+| Agent event stream | `semantic/specs/05-sdk/contracts/agent-stream.schema.json` | Rust delivery binding yet to be proven. |
+| Request configuration | `semantic/specs/05-sdk/contracts/request-config.schema.json` | Rust delivery binding yet to be proven. |
+| Admin UI static assets | The build outputs `dist/index.html`, `dist/admin.js`, `dist/admin.css` of `packages/admin-console` | The static-asset binding of the host release is yet to be proven. |
 
-本表登记的编入方式可从源码核对。离开开发仓库的安装包验收和各目标平台验收分别取证。设备侧 Python 运行配置不属于 Rust 引擎交付资产。
+The compilation registered in this table can be verified from source. Acceptance of an installation package that leaves the development repository and acceptance on each target platform are evidenced separately. The device-side Python runtime configuration is not a Rust engine delivery asset.
 
 ## 异常和边界场景
+
+> 本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。表上方的章节与下方各节的正文是英文权威。
 
 | 场景 | 结果 | 约束 |
 |---|---|---|
@@ -66,17 +70,17 @@
 | 引擎发布物中类型注册表缺失或不合法 | 按 J-07 拒绝运行，由负责校验的环节报告错误 | RT-09、J-07 |
 | 集群形态的依赖缺失 | 由引擎拒绝集群启动，单机形态不受影响 | RT-04 |
 
-## 关键取舍
+## Key trade-offs
 
-- **独立引擎进程**。子进程边界隔离引擎和产品的生命周期、信号与崩溃，SDK 只通过 HTTP 连接引擎。
-- **宿主指定可执行文件**。宿主按目标系统和架构交付引擎，并选择启动路径。Node 运行时包可以独立发版。
-- **编译时装入内置提示词**。发布的可执行文件携带确定版本的提示文本，运行时无需访问开发树。
+- **A standalone engine process**. The child-process boundary isolates the lifecycles, signals and crashes of engine and product, and the SDK connects to the engine only through HTTP.
+- **The host designates the executable**. The host delivers the engine for the target system and architecture and chooses the startup path. The Node runtime package can be released independently.
+- **Built-in prompts are compiled in at build time**. The released executable carries a determinate version of the prompt text, and at runtime there is no need to access the development tree.
 
-## 术语表
+## Glossary
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| 运行时入口 | `@anywhere-x/sdk-runtime` 的 `startEngine` 和 `stopEngine` | 产品侧启动和停止引擎进程 |
-| 宿主 | 调用运行时入口的产品进程 | 提供引擎可执行文件路径和部署参数 |
-| 数据根 | 引擎子进程的工作目录 | 确定相对数据路径和临时配置的落点 |
-| 就绪行 | 引擎启动完成时打印到 stdout 的完整一行，带实际监听地址 | 就绪判定（RT-05） |
+| Runtime entry | `startEngine` and `stopEngine` of `@anywhere-x/sdk-runtime` | Starting and stopping the engine process on the product side |
+| host | The product process that calls the runtime entry | Providing the engine executable path and deployment parameters |
+| data root | The working directory of the engine child process | Deciding where relative data paths and the temporary configuration land |
+| ready line | The complete line printed to stdout when the engine finishes starting, carrying the actual listening address | Deciding readiness (RT-05) |

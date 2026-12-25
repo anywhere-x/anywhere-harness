@@ -1,42 +1,44 @@
 ---
 id: process-outcome-idempotent
-title: 结局收口的幂等：等待者只结算一次、登记行不在按已处理、放弃与接手重跑
+title: Idempotence of outcome closing: the waiter settles only once, a missing registration row counts as already handled, abandonment and takeover re-run
 proves: [BP-03, BP-05]
 edge: [执行设备环境：用户重复放弃同一批进程, 执行设备环境：同一次 `ShellTaskKill` 被节点接手重跑]
 ---
 
-# 结局收口的幂等：等待者只结算一次、登记行不在按已处理、放弃与接手重跑
+# Idempotence of outcome closing: the waiter settles only once, a missing registration row counts as already handled, abandonment and takeover re-run
 
-## 前提
+English | [中文](process-outcome-idempotent.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。后台进程 `p-31` 已经登记在设备
-`dev-a` 上，引擎为它起了一个等待者——设备是受控端，它不会给引擎送任何东西
-（DV-05），结局是引擎**等出来**的（BP-07 那一节：`local` 直接等子进程，`http`
-长轮询 `read_process_log` 的 `exited`）。
+## Given
 
-## 经过
+Reproduce with one real engine process plus a scripted model service. Background process `p-31` is already registered on device
+`dev-a`, and the engine has started a waiter for it — the device is a controlled end and delivers nothing to the engine
+(DV-05); the outcome is one the engine **waits out** (the BP-07 section: `local` directly waits for the child process, `http`
+long-polls the `exited` of `read_process_log`).
 
-1. 等待者读到设备交回的 `exited`，判出"正常退出"（退出码 0），调 `settle`：
-   写收件箱通知、删登记行，两件事在同一个事务里（BP-03）。
-2. 同一个结局被结算两次——节点接手后重建的等待者又判出一次同样的结局：第二次
-   `settle` 时登记行已经不在，按"已处理"返回，不写第二条通知，也不重建行
-   （BP-03）。
-3. 用户先放弃了 `p-31`，等待者随后才判出结局：登记行已删，这次 `settle` 按
-   "已处理"收口，不进收件箱（BP-03、BP-05）。
-4. 用户重复放弃同一批进程：幂等——已经不在的行按"已放弃"算（BP-05）。
-5. 同一次 `ShellTaskKill` 被节点接手重跑：行已不在，按已放弃返回已完成，不去
-   设备上重试（BP-05）。
+## When
 
-## 应该看到
+1. The waiter reads the `exited` the device hands back, decides "normal exit" (exit code 0), and calls `settle`:
+   write the inbox notification and delete the registration row, both in the same transaction (BP-03).
+2. The same outcome is settled twice — a waiter rebuilt after a node takeover decides the same outcome once more: at the second
+   `settle` the registration row is already gone, it returns "already handled", writes no second notification and rebuilds no row
+   (BP-03).
+3. The user abandoned `p-31` first, and the waiter decides the outcome only afterwards: the registration row is deleted, and this `settle` closes out as
+   "already handled", entering no inbox (BP-03, BP-05).
+4. The user repeatedly abandons the same batch of processes: idempotent — a row already gone counts as "already abandoned" (BP-05).
+5. The same `ShellTaskKill` is re-run by a node after takeover: the row is already gone, it returns completed as already abandoned, retrying
+   nothing on the device (BP-05).
 
-- 结局这条路只有一个写者（等待者），结算只生效一次：重复结算拿到"已处理"，
-  不产生第二份效果（BP-03、BP-05）。
-- 登记行不在时按"已处理"收口：不当成错误、不重建行、不再发通知（BP-03）。
-- 放弃与接手重跑两个方向同样幂等，重放不报错（BP-05）。
+## Then
 
-## 术语表
+- The outcome path has only one writer (the waiter), and settlement takes effect only once: a repeated settlement gets "already handled",
+  producing no second effect (BP-03, BP-05).
+- When the registration row is gone it closes out as "already handled": treated as no error, rebuilding no row, sending no further notification (BP-03).
+- Abandonment and takeover re-run are idempotent in both directions, and a replay raises no error (BP-05).
 
-- **等待者**：引擎里等某个后台进程结局的进程级对象，不落库、不进流水；判出
-  结局后调一次 `settle`（BP-03）。
-- **结算（settle）**：把结局落成事实的那一步——写收件箱通知并在同一事务里
-  删登记行。
+## Glossary
+
+- **Waiter**: the process-level object in the engine waiting for some background process's outcome, neither persisted nor in the journal; after deciding
+  the outcome it calls `settle` once (BP-03).
+- **Settle**: the step that lands the outcome as a fact — write the inbox notification and delete
+  the registration row in the same transaction.

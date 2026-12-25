@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/session-history-lazy-runs.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/session-history-lazy-runs.md
+/the-first-screen-reads-the-most-recent-complete-runs-earlier-runs-expand-on-demand:
+  en: 686a3c87f149230c
+  zh: 2b984029e31d2875
+/the-first-screen-reads-the-most-recent-complete-runs-earlier-runs-expand-on-demand/given:
+  en: cbe388c362f96574
+  zh: d1e79c5af271e124
+/the-first-screen-reads-the-most-recent-complete-runs-earlier-runs-expand-on-demand/when:
+  en: 485d7dd3c7178891
+  zh: 5073592235d3f2a5
+/the-first-screen-reads-the-most-recent-complete-runs-earlier-runs-expand-on-demand/then:
+  en: 515319eb11c03eee
+  zh: 29d370b498d6b3c2
+/the-first-screen-reads-the-most-recent-complete-runs-earlier-runs-expand-on-demand/glossary:
+  en: da6e63ef76aa492e
+  zh: 4a16d6aefec6ece1

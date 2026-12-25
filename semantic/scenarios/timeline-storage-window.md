@@ -1,30 +1,32 @@
 ---
 id: timeline-storage-window
-title: 长时间线按执行或版本范围读取
+title: The storage window of the timeline
 proves: [SV-01, SV-02, SV-03]
 edge: [服务接口：长历史中只读一页执行或一个版本范围]
 ---
 
-## 前提
+English | [中文](timeline-storage-window.zh.md)
 
-一个代理积累了多轮有大量中间条目的执行和不属于执行的分割线。部分执行已经结束，另一次仍在执行。时间线条目可能在原坐标更新版本。
+## Given
 
-## 经过
+An agent has accumulated several runs with a large number of intermediate entries and dividers belonging to no run. Some runs have ended and another is still executing. Timeline entries may update their version at the original coordinates.
 
-1. 产品读普通历史页、带游标的翻页和预展开页，再按一个执行编号读详情。也请求没有可入页执行的坐标；另一会话只有无所属执行条目。
-2. 内部发布者按本次提交的版本读取文档变化，连接开头则按客户端已读版本补齐，两者分别经过 0 和实际提交版本。
-3. 一次历史读取取得版本号后，另一个节点提交新事实，再让本次读取继续，其中一次读取使用默认隔离级别为 `READ COMMITTED` 的连接。
-4. 代理读入一条元数据里含合法 `\u0000` 转义的唤醒消息，再读取这轮的折叠页。
+## When
 
-## 应该看到
+1. The product reads an ordinary history page, a paged page with a cursor and a pre-expanded page, then reads details by one run id. It also requests coordinates with no run that can enter the page; another session has only entries with no owning run.
+2. The internal publisher reads document changes by this commit's version, while the start of a connection catches up by the client's already-read version; the two respectively go through 0 and the actual committed version.
+3. After one history read obtains the version number, another node commits new facts, then let this read continue, with one of the reads using a connection whose default isolation level is `READ COMMITTED`.
+4. The agent reads in a waking message whose metadata contains a legal `\u0000` escape, then reads this round's folded page.
 
-- 数据库最多交给引擎应用层 `runs + 1` 张执行卡。已结束且折叠的执行只交付唤醒输入、已有的 MCP 工具源失败通知和恰为正文的实际尾条目。只有请求展开或入页且未结束的执行才读到全部过程，详情只读指定执行。
-- 无所属执行条目随坐标入页。带游标的空页不含这些条目，无游标且没有执行时仍带这些条目。`agent` 回显由响应有无更早游标决定，指定执行详情不带 `agent`。
-- 发布提示的版本下界包含该版本，开头补齐的版本下界排除该版本。每次只有符合范围的条目进入应用层。入选工具卡按结束行补全，字段与历史详情一致。
-- 并发中的历史读取仍返回同一快照的版本、条目和代理快照。下一次读取才看到新的提交，连接的默认隔离级别仍保留。
-- 合法消息照常受理，折叠页按精确请求编号选中唤醒输入，消息元数据原样返回。
+## Then
 
-## 术语表
+- The database hands at most `runs + 1` run cards to the engine application layer. An ended and folded run delivers only the waking input, the existing MCP tool-source failure notices and the actual tail entry when it is exactly a body. Only a run that is requested to be expanded or enters the page and is unfinished reads its complete process, and details read only the designated run.
+- Entries with no owning run enter the page by coordinates. An empty page with a cursor contains none of these entries, and one without a cursor and with no run still carries them. The `agent` echo is decided by whether the response has an earlier cursor, and a designated-run detail carries no `agent`.
+- The version lower bound of a publish hint includes that version, and the version lower bound of the opening catch-up excludes that version. Each time only entries matching the range enter the application layer. Selected tool cards are completed by the end row, with fields consistent with the history details.
+- A history read in concurrency still returns the version, entries and agent snapshot of the same snapshot. Only the next read sees the new commit, and the connection's default isolation level is still kept.
+- The legal message is accepted as usual, the folded page selects the waking input by the exact request id, and the message metadata is returned as it is.
 
-- **执行卡窗口**：从游标之前按坐标倒序取得的至多 `runs + 1` 张执行卡，额外一张用于判定有无更早页。
-- **实际尾条目**：本次执行过程里坐标最大的一条。
+## Glossary
+
+- **run card window**: at most `runs + 1` run cards taken by coordinates in descending order from before the cursor, the extra one used to decide whether there is an earlier page.
+- **actual tail entry**: the entry with the largest coordinate among this run's process.

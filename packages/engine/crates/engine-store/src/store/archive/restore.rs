@@ -1153,7 +1153,7 @@ mod tests {
         }
     }
 
-    // @scenario subagent-agent-name@785862e38a4ce486
+    // @scenario subagent-agent-name@a589833aba8352e3
     // @proves BL-30 SA-02
     #[test]
     fn a_restored_child_keeps_its_agent_name_and_an_older_fact_reads_none() {
@@ -1678,7 +1678,7 @@ mod tests {
         assert_eq!(visible, [1, 3, 4]);
     }
 
-    // @scenario agent-device-state@5e5c0b5959cb82cf
+    // @scenario agent-device-state@714ea86987a35952
     #[test]
     fn historical_workspace_directory_survives_switching_away_and_rewind() {
         use crate::store::workspace::WorkspaceState;

@@ -1,23 +1,25 @@
 ---
 id: product-jwt-clock-tolerance
-title: 产品 JWT 与存储时钟少量偏差不导致拒绝
+title: The clock tolerance of the product JWT
 proves: [DI-03]
 edge: [服务接口：签发方时钟略快于存储时钟]
 ---
 
-## 前提
+English | [中文](product-jwt-clock-tolerance.zh.md)
 
-产品宿主与引擎存储运行在不同机器上，时钟存在秒级偏差。产品按本机时钟现签业务 JWT。
+## Given
 
-## 经过
+The product host and the engine storage run on different machines, with a clock skew of seconds. The product signs a business JWT on the spot by its local clock.
 
-1. 用真实产品私钥签发 iat 恰为当前存储时间加 2 秒、其余声明全部合法的 JWT，调用业务接口。
-2. 用同一产品签发 nbf 为存储时间加 30 秒的合法 JWT，调用业务接口。
-3. 用 iat 快于存储时钟超过 60 秒的 JWT，以及 exp 已过期的 JWT，分别调用业务接口。
-4. 在同一集群部署中，产品宿主与各节点时钟偏差小于 60 秒时持续调用。
+## When
 
-## 应该看到
+1. Use the real product private key to issue a JWT whose iat is exactly the current storage time plus 2 seconds with all other claims legal, and call the business interface.
+2. Use the same product to issue a legal JWT whose nbf is the storage time plus 30 seconds, and call the business interface.
+3. Use a JWT whose iat is more than 60 seconds ahead of the storage clock, and a JWT whose exp has already expired, to call the business interface respectively.
+4. Within the same cluster deployment, call continuously when the clock skew between the product host and each node is less than 60 seconds.
 
-- iat 或 nbf 快于存储时钟 60 秒以内的请求按正常请求处理，不因时钟偏差被拒绝。
-- iat 快于存储时钟超过 60 秒，或 exp 已过期，仍被拒绝为无效凭据。
-- 集群各节点使用同一存储时钟轴，校验结果一致，不随请求落点变化。
+## Then
+
+- A request whose iat or nbf is within 60 seconds ahead of the storage clock is handled as a normal request and is not rejected because of the clock skew.
+- A JWT whose iat is more than 60 seconds ahead of the storage clock, or whose exp has already expired, is still rejected as an invalid credential.
+- Every node of the cluster uses the same storage clock axis, the verification result is consistent, and it does not vary with where the request lands.

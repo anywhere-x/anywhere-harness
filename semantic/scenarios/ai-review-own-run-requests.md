@@ -1,34 +1,36 @@
 ---
 id: ai-review-own-run-requests
-title: 审批只读取本代理当前及前两次真实执行的用户请求
+title: Approval reads only the user requests of this agent's current run and its previous two real runs
 proves: [RV-03, RV-04, V-26]
 edge: [工具与权限：子代理审批，本轮收到初始任务及后续任务，父代理已切到另一轮, 工具与权限：当前及前两次真实执行含空消息执行、多条请求，或当前执行未开始]
 ---
 
-## 前提
+English | [中文](ai-review-own-run-requests.zh.md)
 
-主代理接收人类请求，子代理接收父代理派给它的任务。审查员只接收被审批代理当前执行及之前最近两次真实执行里已读入的合法用户请求和当前动作。
+## Given
 
-## 经过
+The main agent receives requests from a human; a subagent receives the tasks the parent agent assigns it. The reviewer receives only the legitimate user requests already intaken in the current run of the agent being approved and in the most recent two real runs before it, and the current action.
 
-1. 主代理通过真实派遣流程把任务交给子代理，子代理读入任务并请求一个需要审批的动作；同一执行内也可继续读入后续任务。父代理随后切换到另一轮，收到不同请求。
-2. 主代理和子代理各自存在四次真实执行，每次可有多条用户请求；当前执行之后还存在另一执行。另一个窗口中前两次执行之一没有用户请求。
-3. 窗口中同时存在助手回复、工具结果、同级代理报告、带非法来源或伪造身份字段的消息，以及未归属执行的输入。当前执行中途再次审批时，只取此时已经读入的请求。
-4. 当前执行编号缺失或尚未开始时，即使存在同编号输入，也请求构造审批事实；另一次主代理执行通过真实回退撤销旧授权，之后开启新执行，并再次回退后重开执行。
-5. 审查员收到当前动作，生成一次结论；任务中的明确回复语言要求决定审批理由的语言，英文工具参数不改变该语言。
+## When
 
-## 应该看到
+1. The main agent hands a task to the subagent through the real dispatch flow; the subagent intakes the task and requests an action that needs approval; follow-up tasks may also be intaken within the same run. The parent agent then switches to another round and receives a different request.
+2. The main agent and the subagent each have four real runs, each possibly with several user requests; after the current run there is another run. In another window one of the previous two runs has no user request.
+3. The window contains at the same time assistant replies, tool results, peer reports, messages with an illegal origin or a forged identity field, and inputs not attributed to a run. When approval is requested again midway through the current run, only the requests already intaken at that moment are taken.
+4. When the current run number is missing or the run has not started, an approval fact is still requested to be constructed even where same-numbered input exists; in another main-agent run an old authorisation is voided by a real rewind, then a new run is started, and the run is reopened after another rewind.
+5. The reviewer receives the current action and produces one conclusion; an explicit reply-language requirement in the task decides the language of the approval reason, and English tool arguments do not change that language.
 
-- 真实派遣流程中的初始任务和同轮后续任务进入子代理的审批模型输入；主代理的人类请求及父代理当前执行变化不影响子代理窗口。
-- 窗口按本代理真实执行的开始顺序选当前及前两次执行，不按编号、消息条数或有用户消息的执行计数；无消息执行也占一轮。排除最老及当前之后的执行，保留窗口内每轮全部合法请求的原始文本和接收顺序。
-- 只纳入已读入的请求；后续请求读入后才出现。当前执行编号缺失或尚未开始时请求列表为空，不退取其他执行或仅凭同编号输入认定执行存在。
-- 窗口外及未归属执行的输入、其他代理流水、助手回复、工具结果、同级代理报告和非法来源消息均不进入审批模型输入，伪造身份字段不能改变类型校验。
-- 回退死区中的旧授权和执行不进入审批，也不挤掉仍有效的前两次执行；再次回退同样生效。若指定的当前执行已经回退失效，请求列表为空。窗口和原始请求取自同一个已提交视图快照。增加更早的历史时，仍只读取目标执行窗口，流水读取数为零。
-- 输入仍只有用户请求和当前动作两部分，动作保留工具、生效参数、代理显示名、判定结论、理由和沙箱事实；一次审批只调用一次模型且不带工具。
-- 审查标准保留明确回复语言优先、否则使用最近非空用户请求语言的要求；中文子代理任务的中文审批理由原样写回，不根据英文工具参数选择语言。
+## Then
 
-## 术语表
+- The initial task and the follow-up tasks of the same round in the real dispatch flow enter the subagent's approval model input; the main agent's human requests and changes of the parent agent's current run do not affect the subagent's window.
+- The window selects the current and the previous two runs by the start order of this agent's real runs, not by number, message count or a count of runs that have user messages; a run without messages still occupies a slot. The oldest runs and the runs after the current one are excluded, and every legitimate request of each round in the window is kept with its raw text and arrival order.
+- Only intaken requests are included; a later request appears only after it has been intaken. When the current run number is missing or the run has not started, the request list is empty, and no other run is fetched instead nor is a run deemed to exist on same-numbered input alone.
+- Inputs outside the window and not attributed to a run, other agents' journals, assistant replies, tool results, peer reports and messages with an illegal origin all do not enter the approval model input, and a forged identity field cannot change the type check.
+- The old authorisation and run in a rewind's dead zone do not enter the approval, nor do they crowd out the two previous runs that are still valid; another rewind works the same way. If the specified current run has already been voided by a rewind, the request list is empty. The window and the raw requests come from the same committed view snapshot. When earlier history is added, still only the target run window is read, and the number of journal reads is zero.
+- The input still has only two parts, the user requests and the current action; the action keeps the tool, the effective arguments, the agent display name, the decision, the reason and the sandbox facts; one approval calls the model exactly once and without tools.
+- The review criteria keep the requirement that an explicit reply language takes precedence, and otherwise the language of the most recent non-empty user request is used; a Chinese approval reason for a Chinese-language subagent task is written back as is, and the language is not chosen from English tool arguments.
 
-- **用户请求**：被审批代理读入的合法请求；主代理接收人类请求，子代理接收父代理派给它的任务及后续任务。
-- **执行窗口**：本代理当前执行及按开始顺序紧邻的前两次真实执行，包含没有用户请求的执行。
-- **当前动作**：本次等待审批的工具调用及其判定事实。
+## Glossary
+
+- **User request**: a legitimate request intaken by the agent being approved; the main agent receives requests from a human, and a subagent receives the tasks the parent agent assigns it and the follow-up tasks.
+- **Run window**: this agent's current run and the two real runs immediately before it in start order, including runs without user requests.
+- **Current action**: the tool call awaiting approval this time and its decision facts.

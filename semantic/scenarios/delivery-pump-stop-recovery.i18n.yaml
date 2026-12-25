@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/delivery-pump-stop-recovery.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/delivery-pump-stop-recovery.md
+/:
+  en: 1b8e83f809b81dfe
+  zh: 005ba7d578b05635
+/given:
+  en: 953240ba0e0d7f85
+  zh: 2372546bd3688f13
+/when:
+  en: baf23ece8ece4011
+  zh: e39c686829fdbb1f
+/then:
+  en: 65c8a850197f0485
+  zh: fdbdf77ae3f244ea
+/glossary:
+  en: 1066a99da632f263
+  zh: 9c0649749de144c9

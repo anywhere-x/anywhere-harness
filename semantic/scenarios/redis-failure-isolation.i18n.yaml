@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/redis-failure-isolation.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/redis-failure-isolation.md
+/redis-cache-loss-and-network-unresponsiveness-stay-isolated-and-progress-is-cleaned-up-by-run-lifecycle:
+  en: 1c306a7626ea7759
+  zh: 50aa6fdad73e04b3
+/redis-cache-loss-and-network-unresponsiveness-stay-isolated-and-progress-is-cleaned-up-by-run-lifecycle/given:
+  en: b200f2bc004fc27b
+  zh: 197da8d60b3cf1d9
+/redis-cache-loss-and-network-unresponsiveness-stay-isolated-and-progress-is-cleaned-up-by-run-lifecycle/when:
+  en: 0564f0286e22f65e
+  zh: f2da48491da46828
+/redis-cache-loss-and-network-unresponsiveness-stay-isolated-and-progress-is-cleaned-up-by-run-lifecycle/then:
+  en: 5b7edf50db2b734e
+  zh: 830a080ee7b83925
+/redis-cache-loss-and-network-unresponsiveness-stay-isolated-and-progress-is-cleaned-up-by-run-lifecycle/glossary:
+  en: 5fb37772917403b7
+  zh: 7f1206220df0725a

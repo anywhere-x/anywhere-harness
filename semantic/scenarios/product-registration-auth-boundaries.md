@@ -1,28 +1,30 @@
 ---
 id: product-registration-auth-boundaries
-title: 单一注册开关与同身份密钥轮换
+title: A single registration switch and key rotation under the same identity
 proves: [CF-16, SK-09]
 edge: [服务接口：轮换后用旧私钥签的 JWT, 服务接口：云端关闭产品注册]
 ---
 
-# 单一注册开关与同身份密钥轮换
+# A single registration switch and key rotation under the same identity
 
-## 前提
+English | [中文](product-registration-auth-boundaries.zh.md)
 
-云端默认关闭产品注册。本地宿主明确开放注册并只监听回环地址。
+## Given
 
-## 经过
+In the cloud, product registration is off by default. The local host explicitly opens registration and listens on the loopback address only.
 
-1. 在云端请求注册；在本地注册指定产品 ID。
-2. 本地使用相同 ID 再次注册，随后模拟响应丢失再以该 ID 注册。
-3. 使用旧 JWT 与最新私钥签出的 JWT 调用产品接口；停用产品后再注册该 ID。
+## When
 
-## 应该看到
+1. Request registration in the cloud; register a designated product ID locally.
+2. Register again locally with the same ID, then simulate a lost response and register again with that ID.
+3. Call the product interface with an old JWT and with a JWT signed by the newest private key; register that ID again after the product is disabled.
 
-- 云端注册返回 `404 NOT_FOUND`，不创建产品；本地无需口令或 HTTPS。
-- 相同 ID 每次成功只交付当次新私钥，保留名称、状态、授权与历史，旧 JWT 拒绝；disabled 产品注册后仍 disabled。
-- 最新私钥对 enabled 产品正常认证；并发注册串行提交，不产生多个同 ID 产品或半更新状态。
+## Then
 
-## 术语表
+- Cloud registration returns `404 NOT_FOUND` and creates no product; locally no password or HTTPS is needed.
+- Each success with the same ID delivers only that time's new private key, keeping the name, status, authorisations and history, and the old JWT is rejected; a disabled product is still disabled after registering.
+- The newest private key authenticates an enabled product normally; concurrent registrations commit serially, producing neither multiple products with the same ID nor a half-updated state.
 
-- 注册开关：唯一决定本地产品注册与云端管理员入口是否开放的明确布尔声明。
+## Glossary
+
+- Registration switch: the single explicit boolean declaration deciding whether local product registration and the cloud admin entry are open.

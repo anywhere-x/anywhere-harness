@@ -1,29 +1,31 @@
 ---
 id: subagent-lifecycle
-title: 子代理生命周期：续发、交回结果、显式停止
+title: Subagent lifecycle: follow-up, handing back a result, explicit stop
 proves: [SA-04, SA-05, SA-08, O-03, O-04, O-09, S-05, S-06]
 edge: [地基：子代理被显式停止收尾（产品或工具）, 运行设施：子代理两次执行的结果同时待投, 运行设施：产品与工具显式停止同一个子代理]
 ---
 
-## 前提
+English | [中文](subagent-lifecycle.zh.md)
 
-主代理已派出一个子代理，子代理空闲。
+## Given
 
-## 经过
+The main agent has dispatched one subagent, and the subagent is idle.
 
-1. 主代理续发任务；子代理完成并交回结果。
-2. 再续发任务，子代理执行中，主代理显式调用停止子代理工具。
-3. 停止投递生效；另一次产品和工具的停止投递同时指向同一个子代理。
-4. 主代理自己被停，观察仍在执行的子代理。
+## When
 
-## 应该看到
+1. The main agent sends a follow-up task; the subagent completes and hands back a result.
+2. Send a follow-up task again; while the subagent is executing, the main agent explicitly calls the stop-subagent tool.
+3. The stop delivery takes effect; another time, the product's and the tool's stop deliveries target the same subagent at the same time.
+4. The main agent itself is stopped; observe the subagent that is still executing.
 
-- 续发是带完整配置、总是唤醒的用户消息；完整快照在派发时冻结，投递时不重算。
-- 正常或被显式停止的子代理每次执行都恰好一次交回结果，停止结果明确说明结局。
-- 同一子代理两次执行的结果按产生顺序送达。
-- 两个显式停止请求先到者收尾，后到者发现空闲只删投递。
-- 停止主代理只结束主代理，子代理继续；子代理结果仍正常投递。
+## Then
 
-## 术语表
+- A follow-up is a user message carrying the complete configuration and always waking; the complete snapshot is frozen at dispatch and is not recomputed at delivery.
+- A subagent, whether it ended normally or was explicitly stopped, hands back a result exactly once per run, and the stop result states the outcome explicitly.
+- The results of two runs of the same subagent are delivered in production order.
+- Of two explicit stop requests, the first to arrive winds down and the later one finds the agent idle and only deletes the delivery.
+- Stopping the main agent ends only the main agent and the subagent continues; the subagent's result is still delivered normally.
 
-- **续发**：给已有子代理发下一条任务，复用它的身份和背景。
+## Glossary
+
+- **Follow-up send**: sending the next task to an existing subagent, reusing its identity and background.

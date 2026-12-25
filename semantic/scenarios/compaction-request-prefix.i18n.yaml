@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/compaction-request-prefix.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/compaction-request-prefix.md
+/:
+  en: f4f746de721403a9
+  zh: 003156692af0db6a
+/given:
+  en: 82ff5fb68cf33e8b
+  zh: 6a3a0e051c07b796
+/when:
+  en: 66ff0647eb1a962e
+  zh: 799c068cc0c127fb
+/then:
+  en: 32a033c4042abfd9
+  zh: 951c9e0fa5fe1f3b
+/glossary:
+  en: 41e486409b12053f
+  zh: a8c65716c892a47d

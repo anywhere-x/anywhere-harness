@@ -1,27 +1,29 @@
 ---
 id: takeover-live-reask
-title: 崩溃接手重新问模型前清空原尝试的实时条目
+title: A crash takeover clears the original attempt's live entries before asking the model again
 proves: [SV-13, S-07, P-02]
 edge: [服务接口：节点崩溃后接手、重新问模型]
 ---
 
-# 崩溃接手重新问模型前清空原尝试的实时条目
+# A crash takeover clears the original attempt's live entries before asking the model again
 
-## 前提
+English | [中文](takeover-live-reask.zh.md)
 
-节点在模型调用中途崩溃，原代理的实时视图仍有半截文本，执行尚未结束。
-另一个代理有自己的实时条目。
+## Given
 
-## 经过
+The node crashes in the middle of a model call; the original agent's live view still has half-finished
+text, and the run has not yet ended. Another agent has live entries of its own.
 
-1. 原执行权到期后，另一个节点的巡检接手同一次执行。
-2. 在重新调用模型的入口读取两个代理的实时视图，然后让新调用正常完成。
+## When
 
-## 应该看到
+1. After the original execution right expires, another node's patrol takes over the same run.
+2. Read both agents' live views at the entry of the model call that is made again, then let the new call complete normally.
 
-- 原代理残留实时条目在重新问模型前全部清空，其他代理的实时条目保留（SV-13）。
-- 未完成尝试不被编成已完成回答；接手方重新问模型并完成，仍是原来那次执行，步级配对闭合（S-07、P-02）。
+## Then
 
-## 术语表
+- The original agent's leftover live entries are all cleared before the model is asked again, and the other agent's live entries are kept (SV-13).
+- The unfinished attempt is not made up into a completed answer; the taking-over side asks the model again and completes, it is still the same run, and the step-level pairing closes (S-07, P-02).
 
-- **实时条目**：尚未进入已提交时间线的在途内容，是可丢弃的派生视图。
+## Glossary
+
+- **Live entries**: in-flight content that has not yet entered the committed timeline; a disposable derived view.

@@ -1,6 +1,6 @@
 /* @proves SV-03
- * @scenario stream-control-recovery-boundaries@8a89287f804cffc1
- * @scenario sdk-client@e18b1fd8aadd7c70
+ * @scenario stream-control-recovery-boundaries@3f2a875d5ffa7aff
+ * @scenario sdk-client@b267230c703a849d
  */
 import test from "node:test";
 import assert from "node:assert/strict";

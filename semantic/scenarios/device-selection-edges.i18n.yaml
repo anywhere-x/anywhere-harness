@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-selection-edges.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-selection-edges.md
+/device-selection-boundaries-no-usable-workspace-a-background-processs-device-and-read-back-after-restart:
+  en: f45b606c8ca3d25c
+  zh: b9687a7d10e0f355
+/device-selection-boundaries-no-usable-workspace-a-background-processs-device-and-read-back-after-restart/given:
+  en: a397ebedcfabcd10
+  zh: bd95c22e01a72347
+/device-selection-boundaries-no-usable-workspace-a-background-processs-device-and-read-back-after-restart/when:
+  en: 55ede4b85377873c
+  zh: 433d3a49947e6a60
+/device-selection-boundaries-no-usable-workspace-a-background-processs-device-and-read-back-after-restart/then:
+  en: 4ab30a893955067a
+  zh: 24d14658ad3cda3c
+/device-selection-boundaries-no-usable-workspace-a-background-processs-device-and-read-back-after-restart/glossary:
+  en: 09102c3dfed9d795
+  zh: 5167014f93f1715b

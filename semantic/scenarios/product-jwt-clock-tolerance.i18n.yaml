@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/product-jwt-clock-tolerance.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/product-jwt-clock-tolerance.md
+/:
+  en: 72bedf347b2f0183
+  zh: e48f4744544ef8d2
+/given:
+  en: 69b52a5c450907de
+  zh: d68a95d3d323bc3e
+/when:
+  en: 03c5e13b5136ee7c
+  zh: 3e6182425c5b843c
+/then:
+  en: d3f0ccbe9d084044
+  zh: b35171850fad63b5

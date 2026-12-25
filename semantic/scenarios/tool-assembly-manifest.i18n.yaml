@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/tool-assembly-manifest.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/tool-assembly-manifest.md
+/a-resumed-run-reuses-the-tool-manifest-and-the-old-assembly-row-can-still-be-expanded:
+  en: 9dc0f857891178e2
+  zh: e1433ecdc696211d
+/a-resumed-run-reuses-the-tool-manifest-and-the-old-assembly-row-can-still-be-expanded/given:
+  en: 1a797dd37226a6e1
+  zh: 9eea19195111c38a
+/a-resumed-run-reuses-the-tool-manifest-and-the-old-assembly-row-can-still-be-expanded/when:
+  en: cd3c140f34939c5b
+  zh: c5aac742ce561822
+/a-resumed-run-reuses-the-tool-manifest-and-the-old-assembly-row-can-still-be-expanded/then:
+  en: 508ddc30b67e28d3
+  zh: d5cfa870767bd86b

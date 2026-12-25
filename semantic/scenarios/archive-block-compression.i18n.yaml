@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/archive-block-compression.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/archive-block-compression.md
+/archive-blocks-are-stored-compressed-and-unarchiving-puts-them-back-losslessly:
+  en: 6a3c86dbd8359759
+  zh: 9d3dd39039742860
+/archive-blocks-are-stored-compressed-and-unarchiving-puts-them-back-losslessly/given:
+  en: 0a09ecfcfb42cecc
+  zh: 754338ce1f9f05ce
+/archive-blocks-are-stored-compressed-and-unarchiving-puts-them-back-losslessly/when:
+  en: d3f10b7ba7a1495d
+  zh: 18053ce8544c0969
+/archive-blocks-are-stored-compressed-and-unarchiving-puts-them-back-losslessly/then:
+  en: 7f3511ba40e9aefb
+  zh: 6b447c6019068f02

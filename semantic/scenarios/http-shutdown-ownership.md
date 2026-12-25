@@ -1,34 +1,36 @@
 ---
 id: http-shutdown-ownership
-title: 已入场 HTTP 退出未确认时保留独占保护与依赖
+title: Exclusive protection and dependencies are kept while the exit of admitted HTTP is unconfirmed
 proves: [N-12, N-15]
 edge: [运行设施：已入场 HTTP 请求在关闭时仍未退出]
 ---
 
-## 前提
+English | [中文](http-shutdown-ownership.zh.md)
 
-一个本地 SQLite single 部署通过真实 HTTP 入口服务，持有固定部署独占 guard，临时数据库和目录由部署拥有。业务请求使用有效产品凭据，可以确认请求已经通过鉴权与入场检查；其中一条路径暂不完成业务处理，另一条路径由客户端只发送部分请求体。
+## Given
 
-另一路径在 HTTP 服务开始接收请求前，部署已经收到停止要求。各阶段以请求实际入场、处理者实际退出和关闭完成事实确认，不用固定睡眠判断。
+A local SQLite single deployment is served through the real HTTP entry, holds the fixed exclusive deployment guard, and its temporary database and directory are owned by the deployment. Business requests use valid product credentials, by which one can confirm that a request has passed authentication and the admission check; on one path the business handling does not complete for now, and on another path the client sends only part of the request body.
 
-## 经过
+On the other path the deployment has received the stop request before the HTTP service begins receiving requests. Each stage is confirmed by the facts of the request actually being admitted, the handler actually exiting and the shutdown completing; no fixed sleep is used to judge.
 
-1. 发送完整的已鉴权业务请求，在请求已入场但业务处理尚未完成时发起关闭。
-2. 关闭等待超时后再次请求关闭，在原处理者仍未退出时检查 guard、临时数据库和目录，并尝试取得同一数据库的第二个 single 独占资格。
-3. 让原已入场请求完成业务处理，确认处理者实际退出，再请求完成关闭，检查独占保护与临时资源的清理结果。
-4. 在独立实例中，用有效凭据发送尚未完成的请求体，保持客户端连接打开，随后请求关闭服务，观察请求体读取与处理者是否退出。
-5. 在另一独立实例开始接收请求前先发出停止要求，再启动 HTTP 服务，观察服务退出和资源清理。
+## When
 
-## 应该看到
+1. Send a complete authenticated business request, and initiate shutdown while the request has been admitted but its business handling has not yet completed.
+2. After the shutdown wait times out, request shutdown again; while the original handler has still not exited, inspect the guard, the temporary database and the directory, and try to obtain a second single exclusive qualification on the same database.
+3. Let the original admitted request complete its business handling, confirm that the handler has actually exited, then request the shutdown to complete, and inspect the cleanup result of the exclusive protection and the temporary resources.
+4. In an independent instance, send an unfinished request body with valid credentials, keep the client connection open, then request the service to shut down, and observe whether the request-body reading and the handler exit.
+5. In another independent instance issue the stop request before it begins receiving requests, then start the HTTP service, and observe the service's exit and the resource cleanup.
 
-- 已入场业务处理者仍存活时，关闭在有限等待后明确报告未完成；再次关闭仍保留同一生命周期所有者，不能把停止新入场、关闭调用返回或等待超时当成处理者已退出。
-- 未完成退出证明期间，独占 guard 仍有效，临时数据库和目录仍存在；第二个 single 不能取得同库独占资格。原已入场请求仍可使用保留的 Store 完成已经接受的写入，不访问已销毁的存储。
-- 原处理者真实退出后，再次关闭可以完成；此后独占保护可释放，部署拥有的临时数据库和目录可清理。
-- 慢请求体由服务关闭连接唤醒，在客户端主动关闭连接之前结束读取并退出；服务在有界等待内完成 HTTP 关闭，不依赖客户端补完请求体或读取超时。
-- 停止要求早于 HTTP 服务开始接收请求时，服务仍能有界退出并完成关闭证明，随后释放 guard 和临时资源，不因启动与关闭交错而永久等待。
+## Then
 
-## 术语表
+- While an admitted business handler is still alive, the shutdown explicitly reports incomplete after a bounded wait; shutting down again still keeps the same lifecycle owner, and stopping new admissions, a shutdown call returning or a wait timing out cannot be treated as the handler having exited.
+- While the exit proof is incomplete, the exclusive guard is still valid and the temporary database and directory still exist; a second single cannot obtain the exclusive qualification on the same database. The original admitted request can still use the retained Store to complete the writes it has already accepted, and accesses no destroyed storage.
+- After the original handler actually exits, shutting down again can complete; from then on the exclusive protection can be released, and the deployment-owned temporary database and directory can be cleaned up.
+- A slow request body is woken by the service closing the connection, ends reading and exits before the client closes the connection on its own; the service completes the HTTP shutdown within a bounded wait, without depending on the client finishing the request body or on a read timeout.
+- When the stop request precedes the HTTP service beginning to receive requests, the service can still exit within a bound and complete the shutdown proof, then release the guard and the temporary resources, without waiting for ever because startup and shutdown interleave.
 
-- **已入场 HTTP 请求**：已通过真实服务鉴权和业务入场检查、其处理者尚未实际退出的请求，包括读取请求体和业务处理阶段。
-- **退出证明**：生命周期所有者确认相关处理者已经实际退出的事实；停止新入场或关闭调用返回均不足以单独证明。
-- **资源留存**：退出未确认期间继续保有独占 guard、临时数据库、目录和请求仍在使用的 Store，直到可以安全完成关闭。
+## Glossary
+
+- **Admitted HTTP request**: a request that has passed the real service's authentication and business admission check and whose handler has not yet actually exited, including the request-body reading and business-handling stages.
+- **Exit proof**: the fact of the lifecycle owner confirming that the relevant handlers have actually exited; stopping new admissions or a shutdown call returning is by itself insufficient to prove it.
+- **Resource retention**: during the period when the exit is unconfirmed, continuing to hold the exclusive guard, the temporary database, the directory and the Store the request still uses, until the shutdown can be completed safely.

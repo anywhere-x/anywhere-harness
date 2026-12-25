@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/bash-foreground-live-output.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/bash-foreground-live-output.md
+/:
+  en: 1ca0c5093fb958f5
+  zh: 69163cbee221ca1e
+/given:
+  en: 66c382ec30b7c1b7
+  zh: 86eafcec02d35970
+/when:
+  en: 0c1b6c131e8eff8a
+  zh: e5b8e20cd295f8b3
+/then:
+  en: 5ad5b30aaba56d22
+  zh: 35bc97281fe551e1
+/glossary:
+  en: c7e3fd9216d86b9b
+  zh: 58d538a45ee0275d

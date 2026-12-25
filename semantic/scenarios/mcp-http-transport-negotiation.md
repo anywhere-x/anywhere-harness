@@ -1,39 +1,41 @@
 ---
 id: mcp-http-transport-negotiation
-title: 旧版 HTTP+SSE 端点自动降级建连，失败不误伤
+title: A legacy HTTP+SSE endpoint degrades automatically to connect, and failures do not hit the wrong thing
 proves: [TL-33, TL-26, TL-25]
 edge: [工具与权限：HTTP MCP 端点只支持旧版 HTTP+SSE 传输]
 ---
 
-# 旧版 HTTP+SSE 端点自动降级建连，失败不误伤
+# A legacy HTTP+SSE endpoint degrades automatically to connect, and failures do not hit the wrong thing
 
-## 前提
+English | [中文](mcp-http-transport-negotiation.zh.md)
 
-一个真实引擎进程，配置若干 `transport: http` 的 MCP 工具源。夹具服务器可以分别扮演：只支持旧版
-HTTP+SSE 的服务（GET 建流、`endpoint` 事件给消息端点、POST 收 JSON-RPC、响应走事件流），
-以及按需返回 401、404、405、415、500、连接重置或长时间不回应的 Streamable 服务。
-配置 URL 与消息端点分别演示绝对地址和相对路径两种写法。
+## Given
 
-## 经过
+One real engine process, configured with several `transport: http` MCP tool sources. The fixture server can play, separately, a service that supports only the legacy
+HTTP+SSE (GET establishes the stream, the `endpoint` event gives the message endpoint, POST receives JSON-RPC, responses go over the event stream),
+and a Streamable service that returns 401, 404, 405, 415, 500, a connection reset or a long silence on demand.
+The configured URL and the message endpoint demonstrate the absolute-address and the relative-path spellings respectively.
 
-1. 配置一个只支持旧版 HTTP+SSE 的源并发起执行：Streamable initialize 得到 404，随后引擎在同一执行点
-   降级——GET 建立事件流、解析首条 `endpoint` 事件、把 initialize POST 到消息端点，完成握手并取回工具清单。
-2. 用消息端点为绝对地址的配置重跑一遍；再让降级后的连接完成一次工具调用，随后静默事件流 120 秒以上。
-3. 依次把 Streamable 服务的回应换成 401、500、连接重置、initialize 长时间不回应，各配置为独立的源并发起执行。
-4. 让一个已按旧版传输建连的源在调用过程中断开事件流；再让另一个已建连源的消息端点对后续 POST 回 404。
+## When
 
-## 应该看到
+1. Configure a source that supports only the legacy HTTP+SSE and start a run: the Streamable initialize gets 404, and the engine then degrades at the same execution point —
+   GET establishes the event stream, the first `endpoint` event is parsed, initialize is POSTed to the message endpoint, the handshake completes and the tool manifest is fetched back.
+2. Run it again with a configuration whose message endpoint is an absolute address; then have the degraded connection complete one tool call, and afterwards silence the event stream for more than 120 seconds.
+3. In turn, change the Streamable service's reply to 401, 500, a connection reset, and a long silence to initialize, each configured as an independent source, and start runs.
+4. Have a source already connected over the legacy transport disconnect the event stream during a call; have another connected source's message endpoint answer 404 to subsequent POSTs.
 
-- 步骤 1 的源准备成功：清单来自事件流上的响应，`tools.resolved` 与模型可见工具与 Streamable 源无差别；
-   夹具只收到过一次 Streamable initialize（404）和一次降级建连，没有第三次尝试。
-- 消息端点两种写法解析到同一地址；降级连接在协议请求起止续期空闲租约，静默超过完整空闲期后回收，
-   之后的新获取重新从 Streamable HTTP 开始协商，而不是沿用旧版传输。
-- 步骤 3 各源按原错误收口：401 为认证失败、500 与连接失败为不可达、无回应为超时；任何一种都不发起
-   降级尝试，也不改写错误码。
-- 步骤 4 断流与端点 404 都使连接按 TL-26 失效移除，当次调用以原失败结束不重放；之后显式的新调用
-   重新建连，仍从 Streamable HTTP 开始。
+## Then
 
-## 术语表
+- The source of step 1 prepares successfully: the manifest comes from the responses on the event stream, and `tools.resolved` and the tools visible to the model are no different from a Streamable source;
+   the fixture received exactly one Streamable initialize (404) and one degraded connection, with no third attempt.
+- Both spellings of the message endpoint resolve to the same address; the degraded connection renews the idle lease at the start and end of protocol requests, is reclaimed after being silent for more than a complete idle period,
+   and a new acquisition afterwards starts negotiating again from Streamable HTTP instead of reusing the legacy transport.
+- Each source of step 3 closes out with the original error: 401 as an authentication failure, 500 and the connection failure as unreachable, and silence as a timeout; none of them initiates
+   a degradation attempt, and none rewrites the error code.
+- In step 4 both the stream break and the endpoint 404 invalidate the connection and remove it per TL-26, and the current call ends with the original failure without replay; a later explicit new call
+   reconnects, still starting from Streamable HTTP.
 
-- **降级**：Streamable initialize 收到 404/405/415 后改用旧版 HTTP+SSE 建连的一次性尝试。
-- **消息端点**：旧版传输 `endpoint` 事件返回的 POST 地址，相对路径按配置 URL 解析。
+## Glossary
+
+- **Degradation** means the one-time attempt to switch to the legacy HTTP+SSE transport after the Streamable initialize receives 404/405/415.
+- **Message endpoint** means the POST address returned by the legacy transport's `endpoint` event; a relative path is resolved against the configured URL.

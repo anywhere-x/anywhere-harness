@@ -1,30 +1,32 @@
 ---
 id: write-custom-patch
-title: 文件写入按模型协议展开并逐文件授权
+title: File writing is expanded by the model's protocol and authorised file by file
 edge: [地基：Responses 自定义补丁工具首次声明和多轮重放, 工具与权限：整批已批准，后续文件段执行失败]
 proves: [TL-02, TL-04, TL-05, TL-16, TL-37, PM-21, PV-03, DV-16]
 ---
 
-## 前提
+English | [中文](write-custom-patch.zh.md)
 
-产品只开放 Write，工作空间中有普通文件和包含文件的目录。
+## Given
 
-## 经过
+The product opens only Write, and the workspace has ordinary files and directories containing files.
 
-1. 用 Responses 模型分别提交新增、修改、删除补丁，核对下一轮请求与提交记录。
-2. 尝试删除目录、修改不匹配的文本和写入禁止的路径。
-3. 同一次调用新增、编辑、删除、重命名并移动后编辑；分别把禁止路径、需要审批的目标、错误原文和不存在的更新目标放在批次末尾。把新增和移动指向已有文件，再连续修改同一路径。
-4. 顺序提交多个修改块，包含重复原文、纯上下文和追加；尝试要求向前回找的修改。模拟写入回执丢失和移动写入成功但删除源失败。
-5. 经目录别名删除、移动普通文件，再尝试删除和移动末级符号链接。
-6. 同一 Responses 协议下让主、子代理分别选用支持和不支持自定义工具的模型。关闭能力后继续已有补丁的对话，再切换协议或用 `!Write` 排除文件写入组。
+## When
 
-## 应该看到
+1. Submit add, modify and delete patches respectively with a Responses model, and check the next turn's request and the commit record.
+2. Try deleting a directory, modifying text that does not match, and writing to a forbidden path.
+3. Add, edit, delete, rename and edit after moving within the same call; place a forbidden path, a target needing approval, a wrong original text and a nonexistent update target at the end of the batch respectively. Point an add and a move at an existing file, then modify the same path consecutively.
+4. Submit several modification blocks in order, including duplicate original text, pure context and appending; try a modification that requires searching backwards. Simulate a lost write receipt and a move whose write succeeds but whose source deletion fails.
+5. Delete and move an ordinary file through a directory alias, then try deleting and moving a final-level symbolic link.
+6. Under the same Responses protocol let the main agent and the subagent each choose a model that supports custom tools and one that does not. After the capability is turned off, continue the conversation with an existing patch, then switch protocol or exclude the file-writing group with `!Write`.
 
-- Responses 只提供自定义工具 `apply_patch`，直接接收文本。下一轮模型请求沿用 `apply_patch`，工具结果与原始调用编号配对；引擎记录的工具名为 `apply_patch`。关闭自定义工具能力时，只提供 Write 和 Edit，历史调用和结果成对转为函数格式，不发送自定义工具类型或能力字段。其他协议仍提供 Write 和 Edit。
-- 每项确认的操作均有独立行数、路径与状态；移动保留源路径。拒绝任一路径则全批不写；只有最后一个目标需要审批也须整批等待。批准后新增和移动覆盖已有文件，重复路径使用前段结果。后段原文或目标不存在时保留先前写入，后续跳过。回执丢失不重试；目标写入已确认但源删除失败时，分别展示已写入目标和删除失败的源。
-- 按顺序向后查找，优先级相同取第一个；不能回找时该文件段不写入。父目录别名可用，末级链接和指向的原文件均保留。
-- 变更只作用于已授权的文件，删除记录声明 deleted。无效操作不修改目标，目录内容保留。排除 `Write` 后没有写入工具。
+## Then
 
-## 术语表
+- Responses provides only the custom tool `apply_patch`, receiving text directly. The next turn's model request keeps `apply_patch`, and the tool results are paired with the original call ids; the tool name the engine records is `apply_patch`. When the custom-tool capability is turned off, only Write and Edit are provided, the historical calls and results are converted in pairs to the function format, and no custom-tool type or capability field is sent. Other protocols still provide Write and Edit.
+- Every confirmed operation has its own line count, path and status; a move keeps the source path. If any path is refused the whole batch is not written; even when only the last target needs approval the whole batch MUST wait. After approval an add and a move overwrite the existing file, and a repeated path uses the result of the earlier section. When the original text or the target of a later section does not exist, the earlier writes are kept and what follows is skipped. A lost receipt is not retried; when the target write is confirmed but the source deletion fails, the written target and the source whose deletion failed are shown separately.
+- Search forwards in order, and the first is taken among equal priorities; when it cannot search backwards, that file section is not written. A parent-directory alias is usable, and both the final-level link and the original file it points to are kept.
+- Changes act only on authorised files, and a deletion record declares deleted. An invalid operation does not modify the target, and the directory content is kept. After `Write` is excluded there is no write tool.
 
-- 补丁：说明一个文件如何新增、修改或删除的文本。
+## Glossary
+
+- Patch: the text stating how a file is added, modified or deleted.

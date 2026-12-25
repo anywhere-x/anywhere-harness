@@ -1,5 +1,5 @@
-// @scenario p0-terminal-before-commit-takeover@9f5e6f20ab43564f
-// @scenario p0-terminal-after-commit-notification-loss@f0f46e7bd96a4ff0
+// @scenario p0-terminal-before-commit-takeover@dab59c1eae2b66e0
+// @scenario p0-terminal-after-commit-notification-loss@d6d6b1de6de9a4ad
 // P0 terminal faults at the exact cut point (SQLite `single`).
 //
 // Owns its test target and is built only with `exact-fault-hooks`

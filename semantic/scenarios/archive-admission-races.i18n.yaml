@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/archive-admission-races.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/archive-admission-races.md
+/:
+  en: 57e8d64af42fb463
+  zh: 299410bfd09000e9
+/given:
+  en: 38a70dae7aeb3425
+  zh: a1ec06870f79c3ca
+/when:
+  en: 68dd67e675aa4617
+  zh: d969d28307a8c796
+/then:
+  en: b17d3b4678b44447
+  zh: 855e80b5d7180e1e
+/glossary:
+  en: 35886c89ce8daeac
+  zh: c5be12264e7992c1

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/folded-context-body-release.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/folded-context-body-release.md
+/:
+  en: 5ff0fd9b9a117cd7
+  zh: 347dcc9a618dc8a6
+/given:
+  en: 81bcfefad6649463
+  zh: 28cd9316b5460076
+/when:
+  en: c05b347de9289a3c
+  zh: 0ad99335f516eb30
+/then:
+  en: 531cf7d7227b9f85
+  zh: 45341dcefb2f86a1
+/glossary:
+  en: 551c5d8625ba366d
+  zh: 4d1a14953e363cea

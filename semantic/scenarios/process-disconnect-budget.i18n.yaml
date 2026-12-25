@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/process-disconnect-budget.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/process-disconnect-budget.md
+/:
+  en: b42e8b34682c1641
+  zh: d0177329076d77b0
+/given:
+  en: 0e8123f217710512
+  zh: a73910b92e0ed4e9
+/when:
+  en: 405531483890771e
+  zh: a98ddcf474c24f2c
+/then:
+  en: 5c53fad7583944b9
+  zh: 230a246c51ecbdff
+/glossary:
+  en: e64e4ee43edc6866
+  zh: 1e827d52b4f6a929

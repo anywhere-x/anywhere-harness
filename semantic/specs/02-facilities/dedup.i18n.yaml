@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/specs/02-facilities/dedup.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/02-facilities/dedup.md
+/request-deduplication:
+  en: 1b5185c05ccf01f5
+  zh: 4f38a03f5a92ea49
+/request-deduplication/request-deduplication:
+  en: ce14971f489ad013
+  zh: f44e32caff96838b
+/request-deduplication/异常和边界场景:
+  en: 1a85757f9ec0ec59
+  zh: 958f24dcb3c47bdc
+/request-deduplication/key-trade-offs:
+  en: 766f36d049eb3368
+  zh: 13dbbd411779c310
+/request-deduplication/glossary/industry-terms:
+  en: 8d855a3a2c254341
+  zh: 65c65bd7f61bc447

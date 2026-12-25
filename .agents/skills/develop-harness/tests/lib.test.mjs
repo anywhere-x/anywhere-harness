@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSync, linkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { allFiles, digest, globToRegex, loadMarks, loadResults, loadScenarios, matchAny, scenarioBindingDigest, targetDigest, targetDigestForFile } from "../scripts/lib.mjs";
+import { allFiles, constraintIdRegex, digest, globToRegex, loadMarks, loadResults, loadScenarios, loadSpecs, matchAny, scenarioBindingDigest, targetDigest, targetDigestForFile } from "../scripts/lib.mjs";
 import { resolveCargo } from "../../../../scripts/with-cargo.mjs";
 
 const git = (args, cwd) => execFileSync("git", args, { cwd, encoding: "utf8" });
@@ -371,4 +371,30 @@ test("Rust evidence follows Cargo dependencies and declared test modules", (t) =
   assert.notEqual(changedDependency, baseline);
   write(root, module, "pub const MAPPED: u32 = 2;\n");
   assert.notEqual(targetDigestForFile(root, config, file), changedDependency);
+});
+
+test("a constraint id is what the registries declare, not any token shaped like one", (t) => {
+  // The English specification names standards such as UTF-16: letters, a hyphen, two digits — the shape of a constraint
+  // id. A shape-based pattern reads it as a reference to an undefined constraint. Where registries exist, only the
+  // prefixes they declare count.
+  const root = temporaryDirectory(t, "harness-constraint-id-");
+  write(root, "semantic/config.json", JSON.stringify({ specs: [{ dir: "01-foundation", name: "地基" }] }));
+  write(root, "semantic/specs/01-foundation/contracts/invariants.json", JSON.stringify({ items: [{ id: "SV-01" }, { id: "TL-16" }] }));
+  const sem = join(root, "semantic");
+  const config = { specs: [{ dir: "01-foundation", name: "地基" }] };
+  const strict = constraintIdRegex(root, sem, config);
+  const text = "neither UTF-8 byte counts nor UTF-16 storage units; see SV-01 and TL-16 and AG-03";
+  assert.deepEqual([...text.matchAll(strict)].map((m) => m[0]), ["SV-01", "TL-16"], "UTF-16 is not an id; AG-03's prefix is not declared");
+  // a corpus with no registry keeps the shape-based pattern: loadSpecs never required a registry before
+  const bare = temporaryDirectory(t, "harness-constraint-id-bare-");
+  write(bare, "semantic/config.json", JSON.stringify({ specs: [] }));
+  assert.deepEqual([...text.matchAll(constraintIdRegex(bare, join(bare, "semantic"), { specs: [] }))].map((m) => m[0]), ["UTF-16", "SV-01", "TL-16", "AG-03"], "in text order; with no registry the shape pattern cannot tell UTF-16 from an id");
+  // and loadSpecs on a real registry does not turn the standard's name into an edge reference
+  write(root, "semantic/specs/01-foundation/views.md", [
+    "# Views", "", "## Constraints", "", "- **SV-01** The ring counts UTF-16 storage units and cites TL-16.", "",
+    "## 异常和边界场景", "", "| 场景 | 必须结果 | 约束 |", "|---|---|---|", "| 环形用量按 UTF-16 计 | 取生效快照 | SV-01 |", "",
+  ].join("\n"));
+  const spec = loadSpecs(root, sem, config)[0];
+  assert.deepEqual(spec.edges[0].refs, ["SV-01"]);
+  assert.deepEqual([...spec.constraints[0].text.matchAll(constraintIdRegex(root, sem, config))].map((m) => m[0]).filter((r) => r !== "SV-01"), ["TL-16"]);
 });

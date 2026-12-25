@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/subagent-permission-widening-rejected.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/subagent-permission-widening-rejected.md
+/when-a-subagents-permissions-are-wider-than-the-main-agents-it-is-rejected-by-the-concrete-field-and-no-subagent-is-created:
+  en: bb7cc091bfb6b870
+  zh: 7604c2e5bbac6904
+/when-a-subagents-permissions-are-wider-than-the-main-agents-it-is-rejected-by-the-concrete-field-and-no-subagent-is-created/given:
+  en: b82ed7004fe0364b
+  zh: a5d1589966693df0
+/when-a-subagents-permissions-are-wider-than-the-main-agents-it-is-rejected-by-the-concrete-field-and-no-subagent-is-created/when:
+  en: 85e9e3226fe7990f
+  zh: 190cc079ebe4b7ba
+/when-a-subagents-permissions-are-wider-than-the-main-agents-it-is-rejected-by-the-concrete-field-and-no-subagent-is-created/then:
+  en: 230d10c72e784ca7
+  zh: 59f5d878d40b0c34
+/when-a-subagents-permissions-are-wider-than-the-main-agents-it-is-rejected-by-the-concrete-field-and-no-subagent-is-created/glossary:
+  en: 2f6d609c342822be
+  zh: f89f5aae46db8983

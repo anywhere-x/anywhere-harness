@@ -419,7 +419,7 @@ async fn http_binding(fixture: &HttpFixture, scope: &Scope<'_>) -> FileBinding {
     )
 }
 
-// @scenario asset-atomic-publication@6931a13754117011
+// @scenario asset-atomic-publication@35ea79901752d0e7
 #[tokio::test]
 async fn skill_rejects_an_older_device_before_dispatching_any_asset_operation() {
     let mut device = DeviceFixture::new(ReplyMode::Known);
@@ -463,7 +463,7 @@ async fn reverse_binding(fixture: Arc<DeviceFixture>, scope: &Scope<'_>) -> File
     )
 }
 
-// @scenario tool-device-request-identities@a0b33ebd22e7c238
+// @scenario tool-device-request-identities@b4ebb9fb3baaedcb
 #[tokio::test]
 async fn skill_reads_full_body_and_preserves_the_expected_path_over_both_remote_bindings() {
     let principal = principal();
@@ -507,8 +507,8 @@ async fn skill_reads_full_body_and_preserves_the_expected_path_over_both_remote_
     }
 }
 
-// @scenario tool-device-request-identities@a0b33ebd22e7c238
-// @scenario asset-atomic-publication@6931a13754117011
+// @scenario tool-device-request-identities@b4ebb9fb3baaedcb
+// @scenario asset-atomic-publication@35ea79901752d0e7
 #[tokio::test]
 async fn skill_asset_http_and_reverse_accept_only_a_confirmed_matching_landing() {
     let principal = principal();
@@ -773,7 +773,7 @@ async fn skill_approval_freezes_the_explicit_target_independently_of_workspaces(
     assert_eq!(*device.operations.lock().unwrap(), ["capabilities", "file.stat", "capabilities", "file.stat"]);
 }
 
-// @scenario device-reference-binding@d73068a234c8bb0b
+// @scenario device-reference-binding@bbc6a31e00e4985b
 #[tokio::test]
 async fn skill_uses_the_effective_connection_not_the_reference_for_in_place_loading() {
     let source = DeviceFixture::new(ReplyMode::Known);
@@ -807,8 +807,8 @@ async fn skill_uses_the_effective_connection_not_the_reference_for_in_place_load
     assert_eq!(*other.operations.lock().unwrap(), ["capabilities", "file.stat", "file.stat"]);
 }
 
-// @scenario skill-sync@0864d142e3eaeac1
-// @scenario skill-loading-boundaries@e3c41ac1ef814b56
+// @scenario skill-sync@49b8bb337291c381
+// @scenario skill-loading-boundaries@9145dd8c2013c730
 // @proves SW-03 SW-04 SW-05 PM-24
 #[tokio::test]
 async fn skill_cross_device_approval_freezes_the_version_directory_and_the_source() {
@@ -912,7 +912,7 @@ async fn skill_cross_device_approval_freezes_the_version_directory_and_the_sourc
     assert!(approval::frozen(&selection, &call, &tampered, selection.in_place(&TargetCredential)).is_err());
 }
 
-// @scenario skill-sync@0864d142e3eaeac1
+// @scenario skill-sync@49b8bb337291c381
 // @proves SW-05
 #[tokio::test]
 async fn skill_approval_accepts_a_copy_inside_an_inactive_target_workspace() {
@@ -935,7 +935,7 @@ async fn skill_approval_accepts_a_copy_inside_an_inactive_target_workspace() {
     assert_eq!(*device.operations.lock().unwrap(), ["capabilities", "file.stat", "file.stat", "capabilities", "file.stat"]);
 }
 
-// @scenario skill-sync@0864d142e3eaeac1
+// @scenario skill-sync@49b8bb337291c381
 // @proves SW-01 SW-04
 #[test]
 fn skill_rejects_a_name_that_is_not_one_path_segment() {
@@ -972,7 +972,7 @@ fn skill_rejects_a_name_that_is_not_one_path_segment() {
     );
 }
 
-// @scenario asset-atomic-publication@6931a13754117011
+// @scenario asset-atomic-publication@35ea79901752d0e7
 // @proves DV-14 SW-04 SW-05
 #[test]
 fn skill_asset_target_accepts_only_the_exact_version_directory_as_a_landing() {
@@ -1147,8 +1147,8 @@ fn skill_resolves_exact_name_only_and_rejects_corrupt_archive_payloads() {
     }
 }
 
-// @scenario skill-sync@0864d142e3eaeac1
-// @scenario asset-atomic-publication@6931a13754117011
+// @scenario skill-sync@49b8bb337291c381
+// @scenario asset-atomic-publication@35ea79901752d0e7
 // @proves SW-08 DV-14
 #[test]
 fn skill_engine_appends_its_own_manifest_to_the_packed_directory() {
@@ -1230,7 +1230,7 @@ fn skill_engine_appends_its_own_manifest_to_the_packed_directory() {
     assert!(PackedAsset(other).with_manifest("fixture", "v-default").is_ok());
 }
 
-// @scenario asset-atomic-publication@6931a13754117011
+// @scenario asset-atomic-publication@35ea79901752d0e7
 // @proves DV-14 SW-08
 #[test]
 fn skill_refuses_a_pack_that_is_not_one_complete_directory_archive() {
@@ -1282,8 +1282,8 @@ fn skill_refuses_a_pack_that_is_not_one_complete_directory_archive() {
     assert_eq!(directory_entries(&empty.0).unwrap(), [MANIFEST]);
 }
 
-// @scenario asset-atomic-publication@6931a13754117011
-// @scenario tool-device-request-identities@a0b33ebd22e7c238
+// @scenario asset-atomic-publication@35ea79901752d0e7
+// @scenario tool-device-request-identities@b4ebb9fb3baaedcb
 // @proves DV-14 SW-04
 #[tokio::test]
 async fn skill_unpack_receipt_must_report_the_archive_bytes_that_were_sent() {
@@ -1393,7 +1393,7 @@ async fn skill_unpack_receipt_must_report_the_archive_bytes_that_were_sent() {
     assert!(!device.operations.lock().unwrap().iter().any(|op| op == "asset.unpack"));
 }
 
-// @scenario skill-sync@0864d142e3eaeac1
+// @scenario skill-sync@49b8bb337291c381
 // @proves DV-14 SW-04
 #[tokio::test]
 async fn skill_asset_target_declares_the_complete_assets_path() {
@@ -1475,7 +1475,7 @@ async fn skill_asset_target_declares_the_complete_assets_path() {
     assert!(selection.asset_path().starts_with("assets/skills/"));
 }
 
-// @scenario asset-atomic-publication@6931a13754117011
+// @scenario asset-atomic-publication@35ea79901752d0e7
 // @proves DV-14
 #[test]
 fn skill_unpack_receipt_requires_the_content_hash() {

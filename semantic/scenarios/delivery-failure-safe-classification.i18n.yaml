@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/delivery-failure-safe-classification.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/delivery-failure-safe-classification.md
+/a-failed-delivery-keeps-only-a-safe-error-classification:
+  en: 0b168ba7d4c29894
+  zh: fc9895c3ffd73625
+/a-failed-delivery-keeps-only-a-safe-error-classification/given:
+  en: 5b839d03f3f9f84f
+  zh: 3e18486a843a9f68
+/a-failed-delivery-keeps-only-a-safe-error-classification/when:
+  en: 93aeea5bb52c27f2
+  zh: e08c1b97ad1c47cf
+/a-failed-delivery-keeps-only-a-safe-error-classification/then:
+  en: a384b41b25502cde
+  zh: 1057894ad70c445c
+/a-failed-delivery-keeps-only-a-safe-error-classification/glossary:
+  en: ac4245293a144d32
+  zh: 633463df15caf05a

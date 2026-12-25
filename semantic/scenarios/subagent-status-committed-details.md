@@ -1,24 +1,26 @@
 ---
 id: subagent-status-committed-details
-title: 主代理从已提交视图读完子代理的工作记录
+title: The main agent reads a subagent's work record to the end from the committed views
 proves: [BL-26, BL-28, V-26]
 ---
 
-## 前提
+English | [中文](subagent-status-committed-details.zh.md)
 
-主代理拥有一个正在工作的子代理。子代理提交长报告、工具参数和工具结果。工具结果声明了 Read 的字节范围。
+## Given
 
-## 经过
+The main agent has a subagent that is working. The subagent commits a long report, tool arguments and tool results. The tool result declares the byte range of a Read.
 
-1. 主代理在常规观察无法读取流水时查子代理摘要和历史。
-2. 主代理按记录编号展开工具条目。
+## When
 
-## 应该看到
+1. The main agent queries the subagent summary and history when the ordinary observation cannot read the journal.
+2. The main agent expands a tool entry by record id.
 
-- 摘要和历史返回同一执行的已提交工作记录。
-- 单条详情保留完整的工具参数和结果正文，并回显 Read 的已声明字节范围。
-- 查询过程始终使用已提交视图。
+## Then
 
-## 术语表
+- The summary and history return the committed work record of the same run.
+- A single detail keeps the complete tool arguments and result body, and echoes the declared byte range of the Read.
+- The query process always uses the committed views.
 
-- **已提交视图**：与流水在同一事务中维护的可读取结果。
+## Glossary
+
+- **Committed view**: a readable result maintained in the same transaction as the journal.

@@ -1,30 +1,30 @@
 ---
 id: journal-row-integrity
-title: 流水行带格式版本与内容校验摘要，读回可验证
+title: Journal rows carry a format version and a content checksum, verifiable on read-back
 proves: [J-02]
 edge: []
 ---
 
-# 流水行带格式版本与内容校验摘要，读回可验证
+# Journal rows carry a format version and a content checksum, verifiable on read-back
 
-## 前提
+English | [中文](journal-row-integrity.zh.md)
 
-会话 `s-93`，主代理 `m`。单机形态（SQLite）与集群形态（Postgres）两种部署。
+## Given
 
-## 经过
+Session `s-93`, main agent `m`. Two deployments: the single-machine form (SQLite) and the cluster form (Postgres).
 
-1. 推进者提交一批行：提交口为每行算好内容的校验摘要、写上当前的格式版本，
-   与内容同一事务落库。
-2. 会话归档再取消归档：归档块里存的是带这两个字段的行，放回后原样可读。
-3. 分叉复制前缀：复制的行保留各自的格式版本与摘要（照抄，不重算）。
-4. 事后读取流水（时间线重建、接手重算）：每行都能用摘要验证"内容与写入时
-   一致"；两个实现读同一份内容算出同一个摘要。
+## When
 
-## 应该看到
+1. The advancer commits a batch of rows: the commit port computes each row's content checksum, stamps the current format version, and lands them in the same transaction as the content.
+2. The session is archived and then unarchived: what the archive block holds are rows with these two fields, and they read back as-is after being put back.
+3. A fork copies the prefix: the copied rows keep their own format version and checksum (copied verbatim, not recomputed).
+4. Reading the journal afterwards (timeline rebuild, takeover recomputation): every row can be verified by its checksum that "the content is as it was when written"; the two implementations compute the same checksum from the same content.
 
-- 两种实现的 journal 表都有格式版本与校验摘要两列，提交口是唯一写入方；
-- 同一行内容在两个实现上摘要一致（算法只有一种，实现不得各自发明）。
+## Then
 
-## 术语表
+- The journal tables of both implementations have the format-version and checksum columns, and the commit port is the only writer.
+- The same row content yields the same checksum on both implementations (there is only one algorithm; implementations must not each invent their own).
 
-- **校验摘要**：内容的哈希截断，读回时检测存储损坏；不是加密签名。
+## Glossary
+
+- **Checksum**: a truncated hash of the content, detecting storage corruption on read-back; not an encrypted signature.

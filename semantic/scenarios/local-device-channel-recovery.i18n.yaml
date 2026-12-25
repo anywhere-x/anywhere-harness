@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/local-device-channel-recovery.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/local-device-channel-recovery.md
+/:
+  en: 50fa6df17710183c
+  zh: 6eda38087dbb34e0
+/given:
+  en: ce05bda23894310d
+  zh: 636632c47f736b6c
+/when:
+  en: 6ed9bd793619ed6d
+  zh: d239250bcbebcf43
+/then:
+  en: 8b9eedfcbd212803
+  zh: bfcdb936431afe19
+/glossary:
+  en: 33b3862bdbc803df
+  zh: 15d4fa640df38cc5

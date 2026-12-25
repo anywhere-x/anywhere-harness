@@ -1,29 +1,31 @@
 ---
 id: execution-workers-startup-barrier
-title: 旧租约超过一页时，本机先完成撤销再开放调度
+title: When the old leases exceed one page, the local process completes the revocation first and then opens scheduling
 proves: [EW-03, L-11, N-12, S-07]
 edge: [运行设施：单机旧租约超过一页且屏障未完成]
 ---
 
-## 前提
+English | [中文](execution-workers-startup-barrier.zh.md)
 
-本地 SQLite `single` 部署崩溃后留下超过两页有效旧租约、未结束的执行，以及尚未答复的审批和输入等待。新进程取得本地独占部署 guard 和节点锁，显式授权 `local_exclusive_reclaim`。另准备 PostgreSQL 与 Redis 的 `cluster` 对照部署，声明 `expired_only`。
+## Given
 
-## 经过
+A local SQLite `single` deployment has crashed, leaving more than two pages of valid old leases, unfinished runs, and approval and input waits that have not been answered. The new process obtains the local exclusive deployment guard and the node lock, and explicitly authorises `local_exclusive_reclaim`. A `cluster` control deployment with PostgreSQL and Redis is also prepared, declaring `expired_only`.
 
-1. 启动新本机进程，在撤销覆盖尾页前暂停恢复。读取就绪状态，经 HTTP 发送新任务。
-2. 放行恢复，比较完整旧集合撤销与普通调度的顺序。观察已开始推进的接手任务。
-3. 在独立部署中分别令恢复出错与开始排空，等待在途存储调用返回。
-4. 启动集群对照部署。在数据库确认旧租约到期前后比较接手行为。
+## When
 
-## 应该看到
+1. Start the new local process and pause recovery before the revocation has covered the tail page. Read the readiness state and send a new task over HTTP.
+2. Let recovery through, and compare the order of the complete revocation of the old set with ordinary scheduling. Observe the takeover tasks that have started advancing.
+3. In separate deployments, make recovery error out and begin draining respectively, and wait for the in-flight storage calls to return.
+4. Start the cluster control deployment. Compare the takeover behaviour before and after the database confirms the old leases have expired.
 
-- HTTP 先监听并持久化输入。屏障关闭时没有普通巡检、领取或推进，就绪检查报告未就绪。
-- 完整撤销完成后，调度任务按普通规则领取并接手。旧集合涵盖尾页，当前节点新取得的租约保持有效。
-- 模型、工具和整轮推进可在就绪后继续。未解除的等待保持原状，接手续做原执行。恢复失败和排空都关闭普通工作入口，并等待在途调用实际退出。
-- 集群通过数据库时钟裁决自然到期，只有无有效租约时参与普通接手。
+## Then
 
-## 术语表
+- HTTP listens first and persists input. While the barrier is closed there is no ordinary patrol, claiming or advancing, and the readiness check reports not ready.
+- After the complete revocation, scheduling tasks claim and take over by the ordinary rules. The old set covers the tail page, and the leases newly obtained by the current node stay valid.
+- Models, tools and whole rounds of advancing can continue once ready. Unreleased waits keep their state, and the takeover continues the original run. A recovery failure and draining both close the ordinary work entries and wait for the in-flight calls to actually exit.
+- The cluster adjudicates natural expiry by the database clock, and joins the ordinary takeover only when there is no valid lease.
 
-- 启动恢复屏障：本地提前撤销旧租约与普通领取之间的顺序边界。
-- 尾页：按主键顺序扫描旧租约时的最后一批。
+## Glossary
+
+- Startup recovery barrier: the ordering boundary between the early local revocation of old leases and ordinary claiming.
+- Tail page: the last batch when the old leases are scanned in primary-key order.

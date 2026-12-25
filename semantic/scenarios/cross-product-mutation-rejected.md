@@ -1,32 +1,34 @@
 ---
 id: cross-product-mutation-rejected
-title: 跨产品会话修改被拒绝且不落事实
+title: A cross-product session mutation is rejected and lands no fact
 proves: [SK-09, SK-10]
 ---
 
-# 跨产品会话修改被拒绝且不落事实
+# A cross-product session mutation is rejected and lands no fact
 
-> 没有它，任何持有效产品凭据的调用者都能中断、撤回、回答、回滚或归档别人的会话。
+English | [中文](cross-product-mutation-rejected.zh.md)
 
-## 前提
+## Given
 
-- 引擎登记产品 A、B 两个产品，各有合法密钥；A 的会话经真实 HTTP 创建且归属 A。
-- 目标为 9 个 `/v1/sessions/*` mutation：stop、stop_subagent、withdraw、resolve、approve、rewind、archive、unarchive、processes/abandon。
+> Without it, any caller holding a valid product credential could interrupt, withdraw, answer, roll back or archive someone else's session.
 
-## 经过
+- The engine registers two products A and B, each with a legitimate key; A's session is created through real HTTP and owned by A.
+- The targets are 9 `/v1/sessions/*` mutations: stop, stop_subagent, withdraw, resolve, approve, rewind, archive, unarchive, processes/abandon.
 
-1. 产品 B 持自己的合法 JWT 调用上述 9 个端点，目标为 A 的会话。
-2. 产品 B 在请求体里伪造 `caller=A` 再调用。
-3. 同产品 A 调用作为对照。
+## When
 
-## 应该看到
+1. Product B, holding its own legitimate JWT, calls the 9 endpoints above, targeting A's session.
+2. Product B forges `caller=A` in the request body and calls again.
+3. The same product A calls, as the control.
 
-- 跨产品调用一律被拒绝（403 FORBIDDEN 或目标不可见），不产生流水行、不改变 inbox、视图、archive_block、background_process、cross_agent_delivery 等任何持久事实（SK-09）。
-- 伪造 `caller` 不能改变以 JWT 认证为权威来源的归属判断（SK-09）。
-- 同产品调用按原规则成功并落正常事实（SK-10）。
-- 被拒绝的请求不落任何行、不改任何状态（SK-09、SK-10）。
+## Then
 
-## 术语表
+- Cross-product calls are all rejected (403 FORBIDDEN or the target invisible), producing no journal row and changing no persistent fact such as inbox, views, archive_block, background_process or cross_agent_delivery (SK-09).
+- A forged `caller` cannot change the ownership judgement whose authoritative source is JWT authentication (SK-09).
+- Same-product calls succeed by the original rules and land normal facts (SK-10).
+- A rejected request lands no row and changes no state (SK-09, SK-10).
 
-- 产品归属：会话由创建时的认证产品声明，作为唯一权威归属。
-- 跨产品修改：产品 ID 与目标会话权威归属不一致的 mutation。
+## Glossary
+
+- product ownership: a session is declared by its authenticated product at creation, as the sole authoritative ownership.
+- cross-product mutation: a mutation whose product id does not match the target session's authoritative ownership.

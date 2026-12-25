@@ -1,22 +1,24 @@
 ---
 id: session-search
-title: 只在指定会话的公开对话正文中搜索
+title: Searching only the public conversation body of the designated session
 proves: [SV-02, SV-01, V-26]
 edge: [服务接口：在指定会话中搜索正文]
 ---
 
-# 只在指定会话的公开对话正文中搜索
+# Searching only the public conversation body of the designated session
 
-## 前提
+English | [中文](session-search.zh.md)
 
-同一产品的两个会话有相同的用户输入和助手回答，配置中另有私有文本。
+## Given
 
-## 经过
+Two sessions of the same product have the same user input and assistant answer, and the configuration holds private text besides.
 
-1. 只指定一个会话，分别搜索用户输入、大小写不同的回答片段和私有文本。
-2. 用另一个产品查询相同清单，再提交空清单或空白查询。
+## When
 
-## 应该看到
+1. Designate only one session, and search the user input, an answer fragment differing in case, and the private text, separately.
+2. Query the same list as another product, then submit an empty list or a blank query.
 
-- 只有指定会话的公开消息命中，片段有界，执行、条目与正文位置可对照详情（SV-01、SV-02、V-26）。
-- 私有文本和其他产品均无命中，非法参数明确拒绝（SV-02）。
+## Then
+
+- Only the designated session's public messages hit; the fragment is bounded, and the run, entry and body position can be matched against the details (SV-01, SV-02, V-26).
+- The private text and the other product have no hits, and illegal parameters are explicitly rejected (SV-02).

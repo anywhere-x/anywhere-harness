@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/store-read-only-snapshot.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/store-read-only-snapshot.md
+/on-both-databases-writes-into-a-read-only-snapshot-are-refused-by-the-component:
+  en: 24e1fcec485e743b
+  zh: 4272e29e278cc15e
+/on-both-databases-writes-into-a-read-only-snapshot-are-refused-by-the-component/given:
+  en: 7e00106dc8bfb97b
+  zh: dc210bba8c7bb838
+/on-both-databases-writes-into-a-read-only-snapshot-are-refused-by-the-component/when:
+  en: 23475b0c4995d5d2
+  zh: f6ad8466e7b56fcb
+/on-both-databases-writes-into-a-read-only-snapshot-are-refused-by-the-component/then:
+  en: 7971a81b60b56b2e
+  zh: 383b509ca991208d
+/on-both-databases-writes-into-a-read-only-snapshot-are-refused-by-the-component/glossary:
+  en: fffddc3d74bdf1d2
+  zh: fdeb44aa2abc4e4a

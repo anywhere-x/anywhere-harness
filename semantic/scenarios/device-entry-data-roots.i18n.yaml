@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-entry-data-roots.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-entry-data-roots.md
+/:
+  en: 21f2037a4a1298ea
+  zh: 62145c5ce48bbbd6
+/given:
+  en: bbee186dec9a4f75
+  zh: 770dbe180d867a16
+/when:
+  en: c1542876b7603d77
+  zh: 7faf7499a3dbe493
+/then:
+  en: e999733424cbbe30
+  zh: eef96ef7869c982e
+/glossary:
+  en: 9ac690ffd2e7bc75
+  zh: d5d854b37e7bbdcc

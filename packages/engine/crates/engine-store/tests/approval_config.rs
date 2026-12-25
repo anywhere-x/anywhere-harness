@@ -238,7 +238,7 @@ where
 
 // @proves D-06 T-23 L-04
 #[tokio::test]
-// @scenario approved-rewrite-recovery@6916df9305bdbb9c
+// @scenario approved-rewrite-recovery@6e947a3d3737fb70
 async fn sqlite_reads_the_verified_config_before_approval() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("approval-config.db");

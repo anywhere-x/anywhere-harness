@@ -1,29 +1,31 @@
 ---
 id: tool-result-offload-write-failures
-title: 全文写不进设备时保留预览、提醒保存失败，不伪造引用
+title: When the full text cannot be written to the device, the preview is kept, a save failure is pointed out, and no reference is fabricated
 proves: [TL-19]
 edge: [工具与权限：当前设备无数据根或全文写入失败]
 ---
 
-## 前提
+English | [中文](tool-result-offload-write-failures.zh.md)
 
-产品配置了工具结果限额。MCP 工具正常返回超过限额的文本。设备数据根的可写范围由部署配置决定。
+## Given
 
-## 经过
+The product has configured a tool result limit. An MCP tool normally returns text exceeding the limit. The writable scope of the device data root is decided by the deployment configuration.
 
-1. 在没有设备数据根的会话中调用工具。
-2. 在绑定本机设备的另一会话中再次调用，数据根下的 `tool-results` 已被一个普通文件占用。
-3. 在第三个会话中，设备数据根可以读取但不在设备的可写范围内，再次调用。
-4. 在没有设备数据根的另一会话中，工具交回含中文与表情的超限文本，同时声明一份工具状态。
+## When
 
-## 应该看到
+1. Call the tool in a session without a device data root.
+2. Call again in another session bound to a local device, where `tool-results` under the data root is already occupied by an ordinary file.
+3. In a third session, the device data root is readable but not within the device's writable scope; call again.
+4. In another session without a device data root, the tool returns over-limit text containing Chinese characters and emoji, and at the same time declares a tool state.
 
-- 前三次调用都保留工具编号、名称和原结局。模型收到限额内的预览，持久化正文与该预览一致。
-- 模型消息与持久化结果都只带 `tool_result_offload_failed` 提醒，`payload` 为空，不声明设备、路径或字节数，均未声明全文已保存。
-- 第四次调用里，工具随结果声明的状态原样随工具结果持久化，键是工具名；正文是前 1000 个字符，同样只带保存失败提醒。
-- 已有文件的内容不变；数据根中没有额外的全文副本，可写范围内的其他目录也没有回退文件。
+## Then
 
-## 术语表
+- The first three calls all keep the tool id, name and original outcome. The model receives the preview within the limit, and the persisted body is identical to that preview.
+- Both the model message and the persisted result carry only a `tool_result_offload_failed` reminder, the `payload` is empty, no device, path or byte count is declared, and none declares that the full text has been saved.
+- In the fourth call, the state the tool declares with the result is persisted as is with the tool result, keyed by the tool name; the body is the first 1000 characters, likewise carrying only the save-failure reminder.
+- The content of the existing file is unchanged; there is no extra full-text copy under the data root, and no fallback file in other directories within the writable scope either.
 
-- **全文预览**：工具文本超出限额后交给模型的有限正文。
-- **工具状态声明**：工具随结果交回的 `tool_state_update`，描述这次调用改变的、之后调用要沿用的状态。
+## Glossary
+
+- **Full-text preview** means the limited body handed to the model after the tool text exceeds the limit.
+- **Tool state declaration** means the `tool_state_update` a tool returns with its result, describing the state this call changed and later calls are to follow.

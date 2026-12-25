@@ -1,9 +1,9 @@
 // @proves DO-01 DO-02 DO-03 DO-04 DO-05 DO-06 DO-07 DO-08 DO-09 DO-10 DO-11 DO-15
-// @scenario device-endpoint-shared-access@ac5b06d3f2738cbb
-// @scenario device-entry-files@7859256ce6e26de3
-// @scenario device-probe-shell-declaration@848e43e5cc16ff1f
-// @scenario device-entry-addressing@d6f1ded894e75cb9
-// @scenario device-entry-probe@5556c60e9d4634a9
+// @scenario device-endpoint-shared-access@875d598a9e15547a
+// @scenario device-entry-files@e52790b0e14b3d9b
+// @scenario device-probe-shell-declaration@4d698e0ff7be5438
+// @scenario device-entry-addressing@fedec4b15af31add
+// @scenario device-entry-probe@7449afe03b9bd00c
 // Run with node --test and absolute PRODUCT_DEVICE_SDK_ENTRY, PRODUCT_DEVICE_ENGINE_BIN,
 // and PRODUCT_DEVICE_RUST_DEVICE_BIN paths for matching frozen SDK and Rust artifacts.
 import assert from 'node:assert/strict';

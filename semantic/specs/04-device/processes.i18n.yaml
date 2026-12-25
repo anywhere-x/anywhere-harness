@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for semantic/specs/04-device/processes.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/04-device/processes.md
+/background-processes:
+  en: 5f1e441c347de360
+  zh: f85c6cb36b97f894
+/background-processes/background-processes:
+  en: 492cdd005989cc6b
+  zh: 23b45a7fa2e3ed6a
+/background-processes/background-processes/one-row-of-a-background-process:
+  en: 160380cdfb38349e
+  zh: 9a409142819bbc67
+/background-processes/background-processes/rules:
+  en: 0099449a54ec04f4
+  zh: c246607a481b49e4
+/background-processes/background-processes/entries:
+  en: 273cd8362a50fe97
+  zh: d65205073ba9bd26
+/background-processes/background-processes/tools:
+  en: 5beac63a3ec8e5e9
+  zh: 678b75cac65cb326
+/background-processes/异常和边界场景:
+  en: 8f390886073ccb3d
+  zh: f9530baf57bdbade
+/background-processes/key-trade-offs:
+  en: 546fe19491ef636d
+  zh: 0b9660feabbbc239
+/background-processes/glossary/terms-coined-here:
+  en: bb5c85b2c47e4704
+  zh: b1f2ee73aa21ac29
+/background-processes/glossary/industry-terms:
+  en: 8d0bd8363c6a8a61
+  zh: 5dbe7d0342fe7f2d

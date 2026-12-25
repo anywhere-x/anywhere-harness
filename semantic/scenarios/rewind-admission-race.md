@@ -1,29 +1,30 @@
 ---
 id: rewind-admission-race
-title: 回退锁内核对执行状态与有效租约
+title: Rewind verifies the run state and the valid lease under the lock
 proves: [RW-02, RW-06, V-03]
 edge: [地基：回退准入前已取得执行租约]
 ---
 
-# 回退锁内核对执行状态与有效租约
+# Rewind verifies the run state and the valid lease under the lock
 
-## 前提
+English | [中文](rewind-admission-race.zh.md)
 
-主代理已有一次完成执行，产品准备回退到这个执行边界。
-另一个节点可能在回退取得会话事务锁之前抢到执行权。
+## Given
 
-## 经过
+The main agent already has one completed run, and the product is about to rewind to this run boundary. Another node may win the execution right before the rewind takes the session transaction lock.
 
-1. 控制两个节点的交错，让推进节点先取得有效租约。
-2. 分别停在尚未写执行开始，以及已经写执行开始两种窗口，再让回退继续。
-3. 比较拒绝前后的流水、上下文、时间线、代理状态与执行权。
+## When
 
-## 应该看到
+1. The interleaving of the two nodes is controlled so that the advancing node obtains a valid lease first.
+2. Stop in each of the two windows — before the run start is written, and after it has been written — then let the rewind continue.
+3. Compare the journal, context, timeline, agent state and execution right before and after the rejection.
 
-- 两种窗口都返回 `AGENT_BUSY`，状态与数据库有效租约在同一个会话事务锁内重新核对（RW-02）。
-- 拒绝不追加回退行、不划死区、不重建覆盖新视图、不删别人的租约；SQLite与PostgreSQL行为一致（RW-06、V-03）。
-- 无执行且无有效租约时，原来允许的第0行回退保持可用（RW-02）。
+## Then
 
-## 术语表
+- Both windows return `AGENT_BUSY`; the state and the database's valid lease are re-verified within the same session transaction lock (RW-02).
+- The rejection appends no rewind row, draws no dead zone, rebuilds no view over the new one and deletes no one else's lease; SQLite and PostgreSQL behave the same (RW-06, V-03).
+- With no run and no valid lease, the previously allowed rewind to row 0 remains available (RW-02).
 
-- **回退准入**：在写回退行之前核对主代理空闲且没有有效执行租约。
+## Glossary
+
+- **Rewind admission**: verifying, before writing the rewind row, that the main agent is idle and holds no valid execution lease.

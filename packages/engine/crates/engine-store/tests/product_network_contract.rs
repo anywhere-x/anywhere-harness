@@ -3,7 +3,7 @@
 #[path = "support/pg_statement_counts.rs"]
 mod pg_statement_counts;
 // @proves DI-02 DI-04
-// @scenario deployment-identity-auth-provenance@10a595da429c1af1
+// @scenario deployment-identity-auth-provenance@53b057f964e6c5c5
 
 #[path = "support/product_rotation.rs"]
 mod rotation;

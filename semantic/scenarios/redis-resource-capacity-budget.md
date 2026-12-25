@@ -1,32 +1,34 @@
 ---
 id: redis-resource-capacity-budget
-title: Redis 有界连接复用、总期限与 DNS 子进程清理
+title: Redis bounded connection reuse, the total budget and DNS subprocess cleanup
 proves: [MB-08, N-13, SK-13]
 ---
 
-## 前提
+English | [中文](redis-resource-capacity-budget.zh.md)
 
-同一引擎进程有消息总线、事件管道和实时文档客户端；域名解析或网络读取可能暂时不返回。
+## Given
 
-## 经过
+The same engine process has message bus, event pipe and live document clients; name resolution or a network read may not return for a while.
 
-1. 多个客户端占满连接容量，再发起新的 Redis 请求。
-2. 释放一个已借出的连接，继续原客户端请求，再让另一个客户端请求连接。
-3. 让解析失败、超时或取消解析，并继续发起后续请求。
-4. 让一条普通命令的响应分批到达并耗尽总预算。另一个客户端保持观察订阅，越过普通命令的两秒预算后再发布文档增量。
-5. 为解析子进程提供含敏感标记的环境，再通过引擎启动它。
-6. 分别在域名解析未结束、TCP 已连接但未握手、Redis 握手等待响应时关闭客户端，再发起新的请求。
+## When
 
-## 应该看到
+1. Several clients fill the connection capacity, then new Redis requests are made.
+2. Release one lent-out connection, let the original client's request go on, then have another client request a connection.
+3. Make resolution fail, time out or be cancelled, and go on making subsequent requests.
+4. Have the response to one ordinary command arrive in batches and exhaust the total budget. Another client keeps an observation subscription, and publishes a document delta after the ordinary command's two-second budget has passed.
+5. Provide the resolver subprocess with an environment containing a sensitive marker, then start it through the engine.
+6. Close the client while name resolution is unfinished, while the TCP connection is established but not yet handshaken, and while waiting for the Redis handshake response, respectively, then make new requests.
 
-- 全进程 Redis 物理连接最多八个；全忙时立即报告不可用，已有请求不被取消。
-- 普通命令复用空闲连接，容量压力时只借用其他观察请求的空闲连接。观察请求占满自己的名额时，已有请求、运行提示和就绪探针仍能推进。
-- 客户端关闭并回收空闲连接，进行中的建连保留名额直至清理结束。迟到的 TCP 连接须真实关闭，失效握手不发送后续命令、不重新建连，原请求在预算内结束。关闭后的客户端拒绝新请求。
-- DNS 解析子进程最多八个；取消或超时必须终止并回收子进程，再释放解析和连接名额，不留下不可杀解析线程。
-- 普通请求的 DNS、建连、发送与读取共享两秒累计预算，每次读取只能使用剩余时间。订阅在普通命令预算到期后仍能收到新的文档增量。观察空闲期间释放普通连接，供新命令复用。
-- 原生系统解析程序接收待解析的主机名，端口由引擎附加。解析子进程的环境为空，敏感标记不进入子进程环境或日志。
+## Then
 
-## 术语表
+- Redis physical connections per process are at most eight; when all are busy, unavailable is reported immediately, and existing requests are not cancelled.
+- An ordinary command reuses an idle connection, and under capacity pressure borrows only idle connections of other observation requests. When observation requests fill their own quota, existing requests, run hints and readiness probes can still proceed.
+- A closed client reclaims idle connections, and an in-progress connection establishment keeps its slot until cleanup ends. A late TCP connection MUST actually be closed, a lapsed handshake sends no subsequent command and establishes no new connection, and the original request ends within the budget. A closed client rejects new requests.
+- DNS resolver subprocesses are at most eight; a cancellation or timeout MUST terminate and reclaim the subprocess, then release the resolution and connection slots, leaving no unkillable resolver thread.
+- The DNS, connection establishment, sending and reading of an ordinary request share a two-second cumulative budget, and each read can only use the remaining time. A subscription can still receive new document deltas after the ordinary command's budget expires. Idle observation periods release the ordinary connection for new commands to reuse.
+- The native system resolver receives the hostname to resolve, and the engine appends the port. The resolver subprocess's environment is empty, and the sensitive marker enters neither the subprocess environment nor the logs.
 
-- 累计预算。一次普通命令从请求开始到获得完整响应的时间上限。
-- 观察订阅。持续等待文档增量的读取方。空闲等待时不独占普通 Redis 连接。
+## Glossary
+
+- Cumulative budget. The upper time limit for one ordinary command from the start of the request to obtaining the complete response.
+- Observation subscription. A reader that keeps waiting for document deltas. It does not hold an ordinary Redis connection while idling.

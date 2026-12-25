@@ -1,35 +1,45 @@
 ---
 id: agent-device-state
-title: 每个代理各自记设备状态，切换、续发与回退互不覆盖
+title: Each agent keeps its own device state, and switching, follow-up and rewind do not overwrite one another
 proves: [DV-08, SA-05]
 edge: [执行设备环境：已提交的子代理历史位置与其他代理不同, 执行设备环境：主代理换过位置之后续发一个已有的子代理, 执行设备环境：生效配置从空间 A 选择 B 再选回 A, 执行设备环境：主代理回退到一次切换之前]
 ---
 
-# 每个代理各自记设备状态，切换、续发与回退互不覆盖
+# Each agent keeps its own device state, and switching, follow-up and rewind do not overwrite one another
 
-## 前提
+English | [中文](agent-device-state.zh.md)
 
-会话里有主代理。产品在请求配置里声明两台设备 A 与 B，声明空间 A、B 引用这两台设备，并把 `workspaces.active`
-指向空间 A——设备只来自请求配置，部署配置里没有设备清单（CF-13、DV-01）。主代理
-从设备 A 开始。
+## Given
 
-## 经过
+The session has a main agent. The product declares two devices A and B in the request configuration, declares
+workspaces A and B that reference these two devices, and points `workspaces.active` at workspace A — devices come
+only from the request configuration, and the deployment configuration has no device list (CF-13, DV-01). The main
+agent starts on device A.
 
-1. 重放子代理已提交的历史位置声明。主代理与其他子代理的下一个调用仍按各自原来的位置（DV-08）。
-2. 产品更新主代理的位置后，主代理续发给一个已有的子代理。该子代理沿用自己的空间状态，新派遣的子代理继承主代理此刻的位置（DV-08、SA-05）。
-3. 空间 A 有已提交的历史目录。产品先选空间 B，再选回 A。A 的空间路径与设备声明未变，保留记住的工作目录（DV-08）。
-4. 主代理回退到一次切换之前：设备状态按剩下的活行重算，回到那一行当时的当前
-   设备与工作目录（DV-08）。
+## When
 
-## 应该看到
+1. Replay a subagent's committed history position declaration. The main agent's and the other subagents' next
+   calls still go by their own original positions (DV-08).
+2. After the product updates the main agent's position, the main agent sends a follow-up to an existing subagent.
+   That subagent keeps using its own workspace state, and a newly dispatched subagent inherits the main agent's
+   position at this moment (DV-08, SA-05).
+3. Workspace A has a committed history directory. The product selects workspace B first, then selects A again. A's
+   workspace path and device declaration are unchanged, and the remembered working directory is kept (DV-08).
+4. The main agent rewinds to before a switch: the device state is recomputed from the remaining live rows and
+   returns to the current device and working directory of that row at the time (DV-08).
 
-- 一个代理的切换不改其他代理的当前设备与工作目录（DV-08）。
-- 续发不照抄；只有新派遣才照抄主代理此刻的设备状态（DV-08、SA-05）。
-- 切回一个空间时，工作目录是这个代理上次在那个空间里的目录（DV-08）。
-- 回退后设备状态与那一行当时一致（DV-08）。
+## Then
 
-## 术语表
+- One agent's switch does not change another agent's current device and working directory (DV-08).
+- A follow-up does not copy it; only a new dispatch copies the main agent's device state at this moment (DV-08,
+  SA-05).
+- When switching back to a workspace, the working directory is the directory this agent last used in that
+  workspace (DV-08).
+- After the rewind the device state is identical to that row at the time (DV-08).
 
-- **空间状态**：一个代理的当前活跃空间及各空间的工作目录，当前设备由空间引用派生。
-- **续发**：主代理给已经存在的子代理再发一条消息，不新建代理。
-- **派遣**：主代理新建一个子代理并交给它一件任务。
+## Glossary
+
+- **Workspace state**: an agent's currently active workspace and each workspace's working directory; the current
+  device is derived from the workspace reference.
+- **Follow-up**: the main agent sends another message to a subagent that already exists, creating no new agent.
+- **Dispatch**: the main agent creates a new subagent and hands it a task.

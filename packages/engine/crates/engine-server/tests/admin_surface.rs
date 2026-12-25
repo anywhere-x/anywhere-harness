@@ -1,7 +1,7 @@
 // @proves AM-01 AM-02 AM-03 AM-05
-// @scenario admin-management-auth-receipts@bb0a2b11b0f0f3d6
-// @scenario admin-static-surface@ed56c9485036e8b2
-// @scenario saas-admin-ws-http-mcp@cca9c16d70aa2f5c
+// @scenario admin-management-auth-receipts@a959f4e78859ee03
+// @scenario admin-static-surface@514eb767ff924ced
+// @scenario saas-admin-ws-http-mcp@d240bb73aa3de438
 //! The engine administration surface proves the AM-01/02/05 subset of the
 //! admin machine contract (`semantic/specs/05-sdk/contracts/admin.schema.json`)
 //! over the real engine process and HTTP listener:
@@ -352,7 +352,7 @@ async fn formal_session(dir: &FixtureDir, admin: &Value) -> (Engine, String, Str
 }
 
 // @proves AM-03 AM-04 AM-05
-// @scenario admin-management-auth-receipts@bb0a2b11b0f0f3d6
+// @scenario admin-management-auth-receipts@a959f4e78859ee03
 #[tokio::test]
 async fn admin_product_status_and_key_routes_follow_the_cas_and_one_time_key_contract() {
     let dir = FixtureDir::new();
@@ -438,7 +438,7 @@ async fn admin_product_status_and_key_routes_follow_the_cas_and_one_time_key_con
     assert_eq!(status, StatusCode::UNAUTHORIZED, "every earlier session is revoked");
 }
 
-// @scenario admin-session-refresh@6d0f8011768c0512
+// @scenario admin-session-refresh@a81e34f69b46f2e7
 #[tokio::test]
 async fn a_live_admin_session_can_be_restored_after_page_reload() {
     let dir = FixtureDir::new();
@@ -477,7 +477,7 @@ async fn a_live_admin_session_can_be_restored_after_page_reload() {
     assert_eq!(recovery().header("Sec-Fetch-Site", "same-origin").send().await.unwrap().status(), StatusCode::UNAUTHORIZED);
 }
 
-// @scenario admin-management-auth-receipts@bb0a2b11b0f0f3d6
+// @scenario admin-management-auth-receipts@a959f4e78859ee03
 #[tokio::test]
 async fn initial_password_is_required_before_a_formal_password_exists() {
     let dir = FixtureDir::new();
@@ -497,7 +497,7 @@ async fn initial_password_is_required_before_a_formal_password_exists() {
     );
 }
 
-// @scenario admin-management-auth-receipts@bb0a2b11b0f0f3d6
+// @scenario admin-management-auth-receipts@a959f4e78859ee03
 #[tokio::test]
 async fn restricted_setup_rotates_to_a_formal_password_and_issues_one_time_keys() {
     let dir = FixtureDir::new();
@@ -690,7 +690,7 @@ async fn restricted_setup_rotates_to_a_formal_password_and_issues_one_time_keys(
     assert_eq!(formal.status, StatusCode::OK, "{}", formal.body);
 }
 
-// @scenario admin-management-auth-receipts@bb0a2b11b0f0f3d6
+// @scenario admin-management-auth-receipts@a959f4e78859ee03
 #[tokio::test]
 async fn restricted_session_may_only_set_the_formal_password() {
     let admin = json!({"origin": ORIGIN_INSECURE, "allow_insecure_http": true});
@@ -787,7 +787,7 @@ async fn restricted_session_may_only_set_the_formal_password() {
     assert_eq!(wrong.body["error"], "ADMIN_UNAUTHORIZED");
 }
 
-// @scenario admin-management-auth-receipts@bb0a2b11b0f0f3d6
+// @scenario admin-management-auth-receipts@a959f4e78859ee03
 #[tokio::test]
 async fn offline_empty_hash_reset_keeps_the_account_and_requires_the_initial_password() {
     let dir = FixtureDir::new();
@@ -863,7 +863,7 @@ async fn offline_empty_hash_reset_keeps_the_account_and_requires_the_initial_pas
     assert_eq!(formal.status, StatusCode::OK, "{}", formal.body);
 }
 
-// @scenario admin-management-auth-receipts@bb0a2b11b0f0f3d6
+// @scenario admin-management-auth-receipts@a959f4e78859ee03
 #[tokio::test]
 async fn transport_gates_reject_unsafe_admin_requests() {
     let admin = json!({"origin": ORIGIN_INSECURE, "allow_insecure_http": true});
@@ -1023,7 +1023,7 @@ async fn transport_gates_reject_unsafe_admin_requests() {
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
 
-// @scenario admin-management-auth-receipts@bb0a2b11b0f0f3d6
+// @scenario admin-management-auth-receipts@a959f4e78859ee03
 #[tokio::test]
 async fn trusted_proxy_asserts_https_and_selects_the_production_cookie() {
     let admin = json!({
@@ -1163,7 +1163,7 @@ async fn raw_traversal_probe(url: &str) -> (StatusCode, ()) {
     (StatusCode::from_u16(status).unwrap(), ())
 }
 
-// @scenario admin-management-auth-receipts@bb0a2b11b0f0f3d6
+// @scenario admin-management-auth-receipts@a959f4e78859ee03
 #[tokio::test]
 async fn the_login_window_is_one_shared_bounded_budget() {
     let admin = json!({"origin": ORIGIN_INSECURE, "allow_insecure_http": true});
@@ -1184,7 +1184,7 @@ async fn the_login_window_is_one_shared_bounded_budget() {
     assert_eq!(limited.body["error"], "ADMIN_RATE_LIMITED");
 }
 
-// @scenario admin-static-surface@ed56c9485036e8b2
+// @scenario admin-static-surface@514eb767ff924ced
 #[tokio::test]
 async fn static_surface_serves_only_whitelisted_assets() {
     let admin = json!({"origin": ORIGIN_INSECURE, "allow_insecure_http": true});
@@ -1315,7 +1315,7 @@ async fn static_surface_serves_only_whitelisted_assets() {
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
 
-// @scenario saas-admin-ws-http-mcp@cca9c16d70aa2f5c
+// @scenario saas-admin-ws-http-mcp@d240bb73aa3de438
 #[tokio::test]
 async fn saas_admin_setup_create_and_recovery_contract_holds() {
     // The SaaS narrative's administrator part: setup, one-time key delivery,

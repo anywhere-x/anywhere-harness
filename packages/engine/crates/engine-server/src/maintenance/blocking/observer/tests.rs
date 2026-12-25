@@ -1,5 +1,5 @@
-// @scenario blocking-watch-resume@017d2e62243fcb89
-// @scenario ai-review-external-writeback@a09fa025e346287e
+// @scenario blocking-watch-resume@8db7d3a64bcdfde5
+// @scenario ai-review-external-writeback@a40a29319a291f60
 // @proves A-06 A-07 BP-08 D-04 D-05 IB-07 W-02 W-04 W-06 W-09
 
 use std::{num::NonZeroU16, time::Duration};
@@ -210,7 +210,7 @@ impl RunningObserver {
     }
 }
 
-// @scenario subagent-result-immediate-resume@39497098a8940ec4
+// @scenario subagent-result-immediate-resume@a0caa511acd41dd2
 #[tokio::test]
 async fn queued_input_at_31_and_32_resolves_before_the_next_patrol_tick() {
     let fixture = Fixture::new().await;
@@ -293,8 +293,8 @@ async fn wait_start_and_park_cues_close_the_race_with_preflight() {
     observer.stop().await;
 }
 
-// @scenario wake-inbox-selection@163866c55e0052b9
-// @scenario subagent-result-immediate-resume@39497098a8940ec4
+// @scenario wake-inbox-selection@7bd0070d4904a208
+// @scenario subagent-result-immediate-resume@a0caa511acd41dd2
 #[tokio::test]
 async fn a_delayed_cue_ignores_withdrawn_and_runtime_ended_input_but_sees_nonwaking_progress() {
     let fixture = Fixture::new().await;
@@ -386,7 +386,7 @@ impl BlockingStore for GatedStore {
     }
 }
 
-// @scenario subagent-result-immediate-resume@39497098a8940ec4
+// @scenario subagent-result-immediate-resume@a0caa511acd41dd2
 #[tokio::test]
 async fn an_unrelated_mailbox_resumes_while_another_resolution_is_blocked() {
     let fixture = Fixture::new().await;

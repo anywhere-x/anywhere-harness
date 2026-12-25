@@ -1,132 +1,134 @@
-# 权限
+# Permissions
 
-本章属于[工具与权限规范](./README.md)。约束写法与编号规则见规范总览。
+English | [中文](permissions.zh.md)
 
-## 权限分两段：先判定，再处置
+This chapter belongs to the [tools and permissions spec](./README.md). For how constraints are written and numbered, see the spec overview.
 
-没有这个划分会遇到的问题：同一个"要不要问人"，既跟操作本身危不危险有关，也跟人此刻在不在、愿意放多少手有关。两件事搅在一张表里，每加一个开关，表就翻倍，子代理还要再算一遍。
+## Permissions split into two stages: decision first, then disposition
 
-所以一次工具调用分两段处理：
+Without this split, the same question "should a person be asked" depends both on how dangerous the operation itself is and on whether a person is present right now and how much they are willing to let go. Mixing the two in one table doubles the table with every switch added, and subagents have to compute it all over again.
 
-1. **判定**：只看这次操作本身，机械地得出四种结论之一——**可信**（直接能做）、**拒绝**、**点名要问**（规则或红线明确要人确认）、**拿不准**（没人替它担保）。判定按代理自己合并后的权限算（子代理用合并后的那一份，PM-25）。
-2. **处置**：只看人的两个开关——**在不在**（`presence`）和**态度**（`attitude`），决定"拿不准"和"点名要问"怎么办。处置永远用主代理的开关（子代理派遣时从主代理照抄，PM-25）。
+So one tool call is handled in two stages:
 
-- **PM-20** 每次工具调用派发之前（地基 A-01），判定之前先过 `pre_tool` 钩子（HK-03）：它可以拒绝这次调用，也可以改参数（HK-04）。判定与处置的输入是它改写后的结果——判定只读这次调用、它的参数、所在代理合并后的权限与当前空间引用设备的能力报告，得出可信 / 拒绝 / 点名要问 / 拿不准之一；处置只读判定结论与 `presence`、`attitude` 两个开关。判定不得读开关，处置不得重新看调用内容。`pre_tool` 没有放行权：它改写之后照常走完整的判定与处置。
-- **PM-21** 文件写入规则统一用 `Write` 匹配 `Write`、`Edit` 和 `apply_patch`，含补丁删除。判定由多个来源各自表态，结论取**最严**的一个：拒绝 > 点名要问 > 拿不准 > 可信。唯一的例外：权限规则写下的 `allow` 能把"拿不准"改成"可信"（那是人写下的担保），但压不过拒绝和点名要问。没有任何来源表态，结论是拿不准。同一份权限、同一次调用，两个实现必须得出同一个结论；来源之间没有先后，不存在"先命中先生效"。
-- **PM-22** 判定的来源与各自的表态（同一个来源只说一种话）：
+1. **Decision**: look only at this operation itself and mechanically reach one of four conclusions — **trusted** (it can be done directly), **deny**, **ask by name** (a rule or a red line explicitly requires a person's confirmation), **unsure** (nobody vouches for it). The decision is computed from the agent's own merged permissions (a subagent uses the merged copy, PM-25).
+2. **Disposition**: look only at the person's two switches — **presence** (`presence`) and **attitude** (`attitude`) — and decide what happens to "unsure" and "ask by name". The disposition always uses the main agent's switches (a subagent copies them from the main agent at dispatch, PM-25).
 
-  | 来源 | 表态 |
+- **PM-20** Before every tool call is dispatched (foundation A-01), the `pre_tool` hook runs before the decision (HK-03): it may deny this call, and it may rewrite the arguments (HK-04). The input to the decision and the disposition is the result after that rewrite — the decision reads only this call, its arguments, the merged permissions of the agent it belongs to and the capability report of the device referenced by the current workspace, and reaches one of trusted / deny / ask by name / unsure; the disposition reads only the decision and the two switches `presence` and `attitude`. The decision MUST NOT read the switches, and the disposition MUST NOT look at the call content again. `pre_tool` has no right to allow: after its rewrite the call still goes through the full decision and disposition.
+- **PM-21** File-write rules uniformly use `Write` to match `Write`, `Edit` and `apply_patch`, patch deletion included. The decision is stated by several sources, each speaking for itself, and the conclusion takes the **strictest**: deny > ask by name > unsure > trusted. The only exception: an `allow` written in a permission rule can turn "unsure" into "trusted" (it is a guarantee a person wrote down), but it does not override deny or ask by name. When no source speaks, the conclusion is unsure. For the same permissions and the same call, two implementations MUST reach the same conclusion; there is no order among sources, and "first match wins" does not exist.
+- **PM-22** The sources of the decision and what each says (one source speaks only one way):
+
+  | Source | What it says |
   |---|---|
-  | 工具自带的拒绝（危险命令、未声明设备）与引擎地板规则（如 `rm -rf /*`） | 拒绝 |
-  | 敏感路径的写入（红线，PM-13） | 点名要问（红线） |
-  | 权限规则命中（PM-01） | `deny` → 拒绝；`ask` → 点名要问；`allow` → 可信（按 PM-21 的例外） |
-  | 工具自带的审批意见（工具声明这次要确认） | 拿不准 |
-  | 只读工具（清单里声明只读，地基 DC-04） | 可信 |
-  | 文件类工具的路径：在 `paths` 的 `deny` 里 / 在 `allow` 里 / 都不在 | 拒绝 / 可信 / 拿不准 |
-  | 命令类工具与沙箱（PM-23） | 可信 / 拒绝 / 拿不准 |
+  | Denials built into the tool (dangerous command, undeclared device) and the engine's floor rules (such as `rm -rf /*`) | Deny |
+  | Write to a sensitive path (red line, PM-13) | Ask by name (red line) |
+  | Permission rule hit (PM-01) | `deny` → deny; `ask` → ask by name; `allow` → trusted (by the exception in PM-21) |
+  | Approval opinion built into the tool (the tool declares that this call needs confirmation) | Unsure |
+  | Read-only tool (declared read-only in the manifest, foundation DC-04) | Trusted |
+  | Path of a file tool: in the `deny` of `paths` / in `allow` / in neither | Deny / trusted / unsure |
+  | Command tools and the sandbox (PM-23) | Trusted / deny / unsure |
 
-  来源只按工具声明的属性认（只读、改文件、命令类、路径参数），不按工具名分支：新增工具声明对属性就自动落进对应来源。
+  Sources are recognised only by the attributes a tool declares (read-only, edits files, command kind, path argument), not by branching on the tool name: a new tool that declares the right attributes falls into the corresponding source automatically.
 
-  引擎不给任何工具写"免审批名单"：只读工具的放行来自这条声明本身（DC-04），不是另立的一张表。产品要在只读工具上要审批，写一条 `{"tools": "List", "decision": "ask"}` 规则即可——规则的表态比只读严（PM-21 取最严），两处不冲突、也不需要引擎改声明。
+  The engine writes no "approval exemption list" for any tool: a read-only tool is allowed because of this declaration itself (DC-04), not because of a separate table. For the product to require approval on a read-only tool, one rule `{"tools": "List", "decision": "ask"}` suffices — the rule speaks more strictly than read-only (PM-21 takes the strictest), so the two do not conflict and the engine does not need to change the declaration.
 
-  `Skill` 的来源读取、打包、资产落地及正文读取属于技能加载（SW-03、SW-08），独立于代理的 `permission.paths`、`permission.device_paths` 与命令沙箱（PM-23）。`Skill` 的只读声明和命中的显式 `allow`、`deny`、`ask` 规则按 PM-21、PM-24 裁决。产品设备授权、设备操作系统权限、资产落盘隔离及归属照常检查（SW-03、SW-05）。后续读取、修改或执行技能文件的普通工具调用按本章各自判定。
+  The source read, packing, asset landing and body read of `Skill` belong to skill loading (SW-03, SW-08), independent of the agent's `permission.paths`, `permission.device_paths` and command sandbox (PM-23). `Skill`'s read-only declaration and the explicit `allow`, `deny` and `ask` rules it hits are adjudicated per PM-21 and PM-24. Product device authorisation, the device operating system's permissions, asset landing isolation and ownership are checked as usual (SW-03, SW-05). Later ordinary tool calls that read, modify or execute skill files are each decided per this chapter.
 
-### 命令类工具只能靠沙箱兜底
+### Command tools can only be backstopped by the sandbox
 
-设备目录选择使用 `permission.device_paths`：键是 `devices.list` 中的设备编号，值是该设备完整的 `paths`，包含 `write.allow`、`write.deny`、`read.deny`。没有该设备项时使用默认 `permission.paths`；不得把不同设备的路径并入全局许可。单文件按目标设备选取，跨设备复制分别按来源设备读、目标设备写检查；命令判定和沙箱执行使用同一设备路径。`{desktop}`、`{downloads}`、`{documents}`、`{home}`、`{tmp}` 只用执行设备声明的目录事实展开。未取得额外可写目录时不增加许可；禁访目录无法展开时拒绝，不使用宿主路径补值。文件工具的读取与扫描只按显式 `paths.read.deny` 判定。每次调用的目录事实与设备路径归属在审批开始时随完整 action 保存，获准后原样进入派发行；审批恢复沿用原事实与审批开始前的配置。
+Device directory selection uses `permission.device_paths`: the key is the device id in `devices.list`, and the value is that device's complete `paths`, including `write.allow`, `write.deny` and `read.deny`. When there is no entry for that device, the default `permission.paths` is used; paths of different devices MUST NOT be merged into a global permission. A single file selects by the target device, and a cross-device copy is checked as a read on the source device and a write on the target device separately; command decision and sandbox execution use the same device path. `{desktop}`, `{downloads}`, `{documents}`, `{home}`, `{tmp}` are expanded only with the directory facts declared by the executing device. When no extra writable directory has been obtained, no permission is added; when a forbidden directory cannot be expanded, the call is denied, and host paths are not used to fill the value. Reads and scans of file tools are decided only by the explicit `paths.read.deny`. The directory facts and the device path ownership of each call are saved with the complete action when the approval starts, and go into the dispatch row unchanged once approved; approval resumption reuses the original facts and the configuration from before the approval started.
 
-设备声明的真实目录按字面路径处理，其中的 `*`、`?` 不能变成配置作者的 glob；只解析配置原文中的通配符。声明会读取或发现子路径的工具（`scans_children`，如 Grep、Glob、List）不能仅校验起始目录：起点扫描范围与读拒绝子树相交时，在实际读取前拒绝，要求缩小扫描目录；扫描会隐式读取的祖先 `.gitignore` 同样受读拒绝约束。设备未明确报告 `scan_no_follow_symlinks: true` 且本次显式读拒绝清单非空时，引擎拒绝扫描。有效清单只包含配置的显式读拒绝规则。写拒绝不参与读取扫描的判定。
+Real directories declared by a device are handled as literal paths: a `*` or `?` inside them MUST NOT become a glob written by the configuration author; only wildcards written in the configuration text are resolved. A tool that declares that it reads or discovers child paths (`scans_children`, such as Grep, Glob, List) MUST NOT validate only the starting directory: when the scan range from the starting point intersects a read-denied subtree, it is denied before any actual read, and the caller is asked to narrow the scan directory; an ancestor `.gitignore` that the scan would implicitly read is subject to the read denial as well. When the device has not explicitly reported `scan_no_follow_symlinks: true` and this call's explicit read-denial list is non-empty, the engine denies the scan. The effective list contains only the explicit read-denial rules of the configuration. Write denials take no part in the decision for reads and scans.
 
-上述规则属于 PM-25、PM-26 的路径语义：子代理未改写范围时完整继承设备路径；显式 `write.allow` 对默认路径和每台设备路径分别做父范围子集检查，再替换各自的写范围；拒绝名单取并集。不得在子代理收窄后重新追加设备目录许可。子代理定义不开放独立的 `device_paths` 输入。
+The rules above belong to the path semantics of PM-25 and PM-26: when a subagent has not rewritten the scope, it inherits the device paths in full; the explicit `write.allow` is checked as a parent-scope subset against the default paths and against each device's paths separately, then replaces each write scope; the denial lists are unioned. Device directory permissions MUST NOT be re-added after a subagent narrows. The subagent definition does not open an independent `device_paths` input.
 
-文件类工具写哪个路径，参数里写得明明白白，判定能核对；`Bash` 不行——`cd` 出去、变量拼路径、脚本里再写文件，事前看不出它会碰哪里。所以命令的边界不在判定时猜，而是交给沙箱在执行时由操作系统拦截（执行设备环境规范 DV-09..DV-13）。
+Which path a file tool writes is written plainly in the arguments, so the decision can check it; `Bash` cannot — a `cd` out, a path assembled from variables, a script that writes files: where it will touch cannot be seen in advance. So the boundary of a command is not guessed at decision time but handed to the sandbox, where the operating system intercepts it at execution time (execution device environment spec DV-09..DV-13).
 
-- **PM-23** 命令类工具（`Bash`）按权限边界组装执行策略，不分析命令内容去推断路径。沙箱策略只来自显式 `paths.write.allow`、`paths.write.deny`、`paths.read.deny`。引擎只判断这次调用有没有要执行的沙箱策略；设备有没有沙箱只在**要执行沙箱策略**时才参与。是否能执行策略由设备决定（DV-10）。到预算转到后台的仍是同一个进程，沙箱与脱箱不重新判定（DV-11、DV-12、DV-18）。命令恰好三种：
-  - **无沙箱策略**（没有边界，或这次脱箱已获准）：不套沙箱，表态**可信**。引擎下发 `apply_sandbox: false`、`outside_sandbox: false` 且不带 `sandbox_paths`，设备照常执行，不看自己有没有沙箱。执行结果按 Shell、既有授权和实际命令结果交回。显式规则 `deny`、PM-13 红线、宿主授权和产品授权仍是各自独立的授权边界，照常生效；不得把某条沙箱路径策略装回这次调用。无沙箱声明本身不是执行授权：它只说明"这次没有要执行的沙箱策略"，执行权仍来自审批或规则。
-  - **有沙箱策略、设备没有沙箱**：设备明确拒绝，引擎必须把已核验回执中的错误码和具体拒绝原因交给模型，不派发重试。这是一次可信的设备结果（确定性 `not_executed`），不得改成问人，不得回退重派。规则 `allow` 压不过它。
-  - **有沙箱策略、设备有沙箱**：严格按原策略在沙箱里跑，表态**可信**；沙箱按这份权限的 `paths` 生成边界（DV-10）。Windows 多写根只承诺 DV-41 明确声明的部分写限制，不把硬链接别名等边界说成完整隔离；调用依据必须保留能力声明和限制说明。
-  - **有边界**指：`paths.write.allow` 不含 `*`，或任何一个有效命令 `deny` 非空。有边界且没有获准的脱箱，就是有沙箱策略。原权限里的 `paths.write.deny` 与 `paths.read.deny` 是沙箱策略输入：带沙箱策略时随请求下发；本次已获准无沙箱则不下发这些输入。Windows 写限制沙箱按设备明确声明的 `sandbox_features` 执行 DV-41：命令不执行读取拒绝，读取拒绝不构成该后端的命令边界；实际收到的受限策略带 `write_denied` 时设备拒绝该命令，不静默忽略，也不自动降级为无沙箱或重派。这条拒绝针对的是收到的受限策略，与"已获准无沙箱的调用不带 `write_denied`"是同一判定标准的两面。文件工具仍使用完整的读写拒绝清单。
-  - 申请脱箱（参数 `sandbox_escape_reason` 非空，DV-12）且有边界：表态**拿不准**，脱箱理由随审批展示。**设备有没有沙箱不参与审批前提**：有沙箱、没有沙箱的设备上，脱箱申请都进同一道审批。没有边界时脱箱没有意义，按普通命令处理。审批通过即本次获准不带沙箱限制，执行时按上面的「无沙箱策略」下发，不重新判定，也不附带沙箱路径；审批被拒按 PM-24 处置，命令不执行。
-  - 引擎系统提示必须简述普通命令何时带沙箱策略、获准脱箱何时不带策略，以及如何从设备报告的原因辨认沙箱拒绝。
-  - 按命令文字匹配的规则（`command_contains`）照常表态，但它只表达意图，不是安全边界：换个写法就能绕过，真正兜底的是沙箱。
+- **PM-23** Command tools (`Bash`) assemble an execution policy by the permission boundary and do not analyse the command content to infer paths. The sandbox policy comes only from the explicit `paths.write.allow`, `paths.write.deny` and `paths.read.deny`. The engine judges only whether this call has a sandbox policy to execute; whether the device has a sandbox takes part only when **a sandbox policy is to be executed**. Whether the policy can be executed is decided by the device (DV-10). A process that moves to the background when the budget runs out is still the same process, and the sandbox and the sandbox escape are not re-decided (DV-11, DV-12, DV-18). There are exactly three cases:
+  - **No sandbox policy** (no boundary, or the sandbox escape for this call has been approved): no sandbox is applied, and the statement is **trusted**. The engine sends down `apply_sandbox: false`, `outside_sandbox: false` and no `sandbox_paths`; the device executes as usual and does not look at whether it has a sandbox. The execution result is returned per the Shell, the existing authorisations and the actual command result. Explicit rule `deny`, the PM-13 red line, host authorisation and product authorisation remain independent authorisation boundaries and still take effect; a sandbox path policy MUST NOT be put back onto this call. The no-sandbox statement is not itself an execution authorisation: it says only "this call has no sandbox policy to execute", and the right to execute still comes from the approval or the rule.
+  - **A sandbox policy, and the device has no sandbox**: the device explicitly refuses, and the engine MUST hand the model the error code and the specific reason for refusal from the verified receipt, without dispatching a retry. This is a trusted device result (a deterministic `not_executed`); it MUST NOT be turned into asking a person, and MUST NOT fall back to re-dispatching. A rule `allow` does not override it.
+  - **A sandbox policy, and the device has a sandbox**: run strictly in the sandbox under the original policy, and the statement is **trusted**; the sandbox generates its boundary from this permission's `paths` (DV-10). Windows multiple write roots promise only the partial write restriction explicitly declared by DV-41, and boundaries such as hard-link aliases are not described as complete isolation; the call basis MUST keep the capability declaration and the restriction note.
+  - **Bounded** means: `paths.write.allow` does not contain `*`, or any effective command `deny` is non-empty. Bounded without an approved sandbox escape means there is a sandbox policy. The `paths.write.deny` and `paths.read.deny` in the original permission are sandbox policy inputs: they are sent with the request when a sandbox policy is carried, and are not sent when this call is approved without a sandbox. The Windows write-restriction sandbox follows the device's explicitly declared `sandbox_features` per DV-41: the command does not execute read denials, and read denials do not constitute a command boundary on that backend; when the restricted policy actually received carries `write_denied`, the device denies the command, neither silently ignoring it nor automatically degrading to no sandbox or to re-dispatch. This refusal targets the restricted policy received, and is the other face of the same decision standard as "a call approved without a sandbox carries no `write_denied`". File tools still use the complete read and write denial lists.
+  - A sandbox escape request (argument `sandbox_escape_reason` non-empty, DV-12) that is bounded: the statement is **unsure**, and the escape reason is shown with the approval. **Whether the device has a sandbox takes no part in the approval precondition**: on devices with a sandbox and on devices without one, an escape request enters the same approval. Without a boundary the escape is meaningless, and the call is handled as an ordinary command. Once the approval passes, this call is approved without sandbox restriction, is dispatched per "no sandbox policy" above at execution time, is not re-decided, and carries no sandbox paths; if the approval is denied, it is disposed per PM-24 and the command is not executed.
+  - The engine system prompt MUST briefly describe when an ordinary command carries a sandbox policy, when an approved sandbox escape carries no policy, and how to tell a sandbox refusal from the reason the device reports.
+  - Rules matched by command text (`command_contains`) still speak, but they express intent only and are not a security boundary: a different spelling gets around them, and what really backstops is the sandbox.
 
-### 处置：人在不在，人的态度
+### Disposition: is the person present, and what is the person's attitude
 
-- **PM-24** 处置按下表，只看判定结论、`presence` 与 `attitude`：
+- **PM-24** The disposition follows the table below, looking only at the decision, `presence` and `attitude`:
 
-  | 判定 | `cautious`（谨慎） | `proceed`（放手） | `ai_review`（AI 审） |
+  | Decision | `cautious` | `proceed` | `ai_review` |
   |---|---|---|---|
-  | 可信 | 直接做 | 直接做 | 直接做 |
-  | 拒绝 | 拒绝 | 拒绝 | 拒绝 |
-  | 拿不准 | 在场问人，不在场拒绝 | 直接做 | 交给 AI 审查员（RV-02） |
-  | 点名要问 | 在场问人，不在场拒绝 | 同左 | 交给 AI 审查员（RV-02） |
+  | Trusted | Do it directly | Do it directly | Do it directly |
+  | Deny | Deny | Deny | Deny |
+  | Unsure | Ask the person if present, deny if absent | Do it directly | Hand to the AI reviewer (RV-02) |
+  | Ask by name | Ask the person if present, deny if absent | Same as left | Hand to the AI reviewer (RV-02) |
 
-  `presence` 取 `attended`（在场）/ `unattended`（不在场）。`ai_review` 是智能的无人值守：无人值守下本该拒绝的，改成交给 AI 审查员；它不问人，也不看 `presence`。处置结论不是"直接做"、也不是判定拒绝时，先问审批钩子（HK-05），钩子不表态才按上表走。红线（PM-13）不问审批钩子、不交 AI：`cautious` 与 `proceed` 下只有人能放行，人不在场就拒绝；`ai_review` 下直接按人不在场拒绝。"问人"走地基 A-02 的审批挂起，"不在场拒绝"不开审批、直接 `tool.ended(denied)`。
+  `presence` takes `attended` (present) / `unattended` (absent). `ai_review` is intelligent unattended operation: what would be denied when unattended is handed to the AI reviewer instead; it does not ask a person and does not look at `presence`. When the disposition is neither "do it directly" nor a decision of deny, the approval hook is asked first (HK-05), and only when the hook does not speak does the table above apply. A red line (PM-13) asks neither the approval hook nor the AI: under `cautious` and `proceed` only a person can release it, and when the person is absent it is denied; under `ai_review` it is denied directly as if the person were absent. "Asking the person" goes through the approval suspension of foundation A-02; "denied because absent" opens no approval and goes directly to `tool.ended(denied)`.
 
-### 子代理：只能收紧，处置跟主代理
+### Subagents: only tightening, disposition follows the main agent
 
-- **PM-25** 子代理定义里的 `permission` 支持权限预设引用 `preset`、权限显示名 `name`、`paths`、`decision` 为 `deny` 或 `ask` 的显式规则，以及 `description`。先完整展开已声明的预设，再按 PM-26 合并显式片段；展开结果按既有父权限上限检查和合并，不能因为出现 `preset` 字段就拒绝。`write.allow` 必须是父范围的子集，拒绝名单只能加不能减；子集按目录判，子条目与父条目相同或位于父目录底下，父含 `*` 时可覆盖任意子条目。比较使用占位符形态，每个代理仍按自己生效配置中目标设备的全部空间根展开（DV-08）；`{workspace}/src` 是 `{workspace}` 的子范围，`{workspace}-old` 不是。若展开并合并显式片段后仍违反父上限，应给出具体扩权字段错误，不将它误报为预设引用非法，也不自动放宽父权限（地基 CF-11）。子代理显式改写 `presence`、`attitude`、`reviewer` 或直接写 `decision = allow` 规则仍按配置错误拒绝。
+- **PM-25** The `permission` of a subagent definition supports the permission preset reference `preset`, the permission display name `name`, `paths`, explicit rules whose `decision` is `deny` or `ask`, and `description`. First the declared preset is fully expanded, then the explicit fragments are merged per PM-26; the expanded result is checked against the existing parent ceiling and merged, and MUST NOT be rejected merely because a `preset` field is present. `write.allow` MUST be a subset of the parent scope, and the denial lists MUST only grow and MUST NOT shrink; the subset is judged per directory — a child entry is the same as a parent entry or lies under the parent directory, and when the parent contains `*` any child entry is covered. Comparison uses placeholder form, and each agent still expands all the workspace roots of the target device in its own effective configuration (DV-08); `{workspace}/src` is a sub-scope of `{workspace}`, and `{workspace}-old` is not. If the expanded and merged explicit fragments still violate the parent ceiling, a specific widening-field error SHOULD be given, it is not misreported as an illegal preset reference, and the parent permissions are not relaxed automatically (foundation CF-11). A subagent that explicitly rewrites `presence`, `attitude`, `reviewer`, or that writes a `decision = allow` rule directly, is still rejected as a configuration error.
 
-  每次派遣和续发均在发送时合并为完整配置快照：规则是当前父规则数组接上当前子定义规则数组，`paths` 取子声明的合法范围（没写取当前父范围），拒绝名单取并集；`presence`、`attitude`、`reviewer` 始终继承发送时父配置，子预设中相应值不覆盖父状态。发送后父配置变化不改写该投递；重试、延迟送达与重启均沿用发送时快照，子代理在 CF-03 的读入点生效，开放步仍按 CF-04 使用原配置。之后每次发送重新执行父上限检查，不能沿用首次有效权限或将旧合并结果当作子声明再次合并。生产方同时声明 `permission_policy: inherit|custom` 与原始 `permission_fragment: null|object`，随用户消息读入更新；定义移除时用最后已读声明片段与当前父权限重新合并。旧事实缺片段时，仅明确的 inherit 可按 null 处理；custom 或未知来源必须拒绝续发并要求恢复定义，不反推有效权限。归一化、持久化和配置回显保留所声明的 `preset`、`name`；决策只读取有效开关、路径和规则，不按引用名、显示名或说明文字推断权限强弱。
+  Every dispatch and follow-up is merged into a complete configuration snapshot when sent: the rules are the current parent rule array followed by the current subagent definition rule array, `paths` takes the legal scope the subagent declares (the current parent scope when it is not written), and the denial lists are unioned; `presence`, `attitude` and `reviewer` always inherit from the parent configuration at send time, and the corresponding values in a subagent preset do not override the parent state. A parent configuration change after sending does not rewrite that delivery; retries, delayed delivery and restarts all reuse the snapshot taken at send time, the subagent takes effect at the intake point of CF-03, and the open step still uses the original configuration per CF-04. Every later send re-runs the parent ceiling check; the first effective permissions MUST NOT be reused, and an old merged result MUST NOT be merged again as a subagent declaration. The producer declares `permission_policy: inherit|custom` together with the raw `permission_fragment: null|object`, updated as the user message is intaken; when the definition is removed, the last declared fragment is re-merged with the current parent permissions. When an old fact lacks the fragment, only an explicit inherit MAY be treated as null; custom or an unknown origin MUST refuse the follow-up and require the definition to be restored, and MUST NOT infer effective permissions backwards. Normalisation, persistence and configuration echo keep the declared `preset` and `name`; the decision reads only the effective switches, paths and rules, and MUST NOT infer permission strength from the reference name, the display name or the description text.
 
-  子代理超出自己的可信范围时仍按 PM-22 得到拿不准，处置使用继承的父开关（PM-24）；父的拒绝与红线不能因此失效。收窄约束作用于展开结果，不是禁止权限预设引用。
+  When a subagent goes beyond its own trusted scope it still gets unsure per PM-22, and the disposition uses the inherited parent switches (PM-24); the parent's denials and red lines cannot be voided by this. The narrowing constraint acts on the expanded result; it is not a prohibition on the permission preset reference.
 
-### 权限预设与权限说明
+### Permission presets and the permission description
 
-- **PM-26** `permission.preset` 是权限预设引用，只在配置解析时查找引擎已声明的预设并完整展开为 `presence`、`attitude`、`paths`、`rules` 与 `description`。当前引擎声明下表八个预设，不提供请求内自定义预设注册入口。引用不存在时，必须按 `INVALID_CONFIG` 指出 `permission.preset`；即使其他字段写全，也不得把未知引用静默当作产品标签或跳过展开。产品自行组装而未由引擎定义的模式使用 `name` 加完整权限结构，不填写不存在的 `preset`（PM-28）。
+- **PM-26** `permission.preset` is a permission preset reference; it is looked up in the engine's declared presets only at configuration resolution and fully expanded into `presence`, `attitude`, `paths`, `rules` and `description`. Under the current engine the eight presets in the table below are declared, and no in-request custom preset registration entry is offered. When the reference does not exist, it MUST be reported per `INVALID_CONFIG` pointing at `permission.preset`; even when every other field is written out, an unknown reference MUST NOT be silently treated as a product label or skipped. A pattern assembled by the product and not defined by the engine uses `name` plus a complete permission structure, and does not fill in a `preset` that does not exist (PM-28).
 
-  主代理的显式键覆盖预设相应值，显式 `rules` 接在预设规则后面，不替换或丢弃预设规则；子代理也先完成这一步，再按 PM-25 校验并与父权限合并，不用预设中的开关覆盖父开关。只有引用而没有显式改动时，可沿用预设的说明，不要求产品复制默认值。未填写 `preset` 的完整主代理权限必须显式提供 `presence`、`attitude`、`paths.write.allow` 与 `description`；子代理未写的片段沿用父权限。产品提供的预设引用在规范化、持久化、重载和公开配置读面中保留，状态快照同时按 SV-09 回显；展开用于取得有效字段，不能因此抹掉引用。预设名称不直接参与判定、处置或 AI 审批，不能按名字猜权限等级。新增、删除或改名属于协议变更。当前八个预设为：
+  An explicit key of the main agent overrides the preset's corresponding value, and explicit `rules` are appended after the preset rules without replacing or discarding them; a subagent also completes this step first, then is validated and merged with the parent permissions per PM-25, and does not override the parent switches with the preset's switches. When there is only a reference and no explicit change, the preset's description MAY be reused, and the product is not required to copy default values. A complete main agent permission without `preset` MUST explicitly provide `presence`, `attitude`, `paths.write.allow` and `description`; fragments a subagent leaves unwritten inherit the parent permissions. A preset reference provided by the product is kept through normalisation, persistence, reload and the public configuration read surface, and the state snapshot echoes it per SV-09; expansion is used to obtain the effective fields and MUST NOT erase the reference. The preset name does not directly take part in decision, disposition or AI approval, and permission level MUST NOT be guessed from the name. Adding, removing or renaming is a protocol change. The current eight presets are:
 
-  | 组名 | `presence` | `attitude` | `paths.write.allow` | 额外规则 | `description` |
+  | Group name | `presence` | `attitude` | `paths.write.allow` | Extra rules | `description` |
   |---|---|---|---|---|---|
-  | `readonly` | attended | cautious | `{tmp}` | — | 允许读取。目标设备上报的临时目录可写，其他位置写入需确认 |
-  | `readonly_deny` | unattended | cautious | `{tmp}` | — | 允许读取。目标设备上报的临时目录可写，其他位置写入直接拒绝 |
-  | `workspace_default` | attended | cautious | `{workspace}`、`{tmp}` | 外发操作 `ask` | 工作区内直接执行，出界需确认 |
-  | `workspace_auto` | unattended | cautious | `{workspace}`、`{tmp}` | 外发操作 `ask` | 工作区内直接执行，出界直接拒 |
-  | `full_ask` | attended | cautious | `*` | 危险操作 `ask` | 全盘直接执行，危险操作需确认 |
-  | `full_auto` | unattended | cautious | `*` | 危险操作 `ask` | 全盘直接执行，危险操作直接拒 |
-  | `full_access` | attended | proceed | `*` | — | 完全访问：全盘直接执行，只有红线级操作会问 |
-  | `full_access_auto` | unattended | proceed | `*` | — | 完全访问·无人值守：全盘直接执行，红线级直接拒 |
+  | `readonly` | attended | cautious | `{tmp}` | — | Reading is allowed. The temporary directory reported by the target device is writable; writes elsewhere need confirmation |
+  | `readonly_deny` | unattended | cautious | `{tmp}` | — | Reading is allowed. The temporary directory reported by the target device is writable; writes elsewhere are denied directly |
+  | `workspace_default` | attended | cautious | `{workspace}`, `{tmp}` | Outgoing operations `ask` | Runs directly inside the workspace; going out of bounds needs confirmation |
+  | `workspace_auto` | unattended | cautious | `{workspace}`, `{tmp}` | Outgoing operations `ask` | Runs directly inside the workspace; going out of bounds is denied directly |
+  | `full_ask` | attended | cautious | `*` | Dangerous operations `ask` | Runs directly across the whole disk; dangerous operations need confirmation |
+  | `full_auto` | unattended | cautious | `*` | Dangerous operations `ask` | Runs directly across the whole disk; dangerous operations are denied directly |
+  | `full_access` | attended | proceed | `*` | — | Full access: runs directly across the whole disk; only red-line operations ask |
+  | `full_access_auto` | unattended | proceed | `*` | — | Full access, unattended: runs directly across the whole disk; red-line operations are denied directly |
 
-  两个只读预设的 `{tmp}` 都指本次操作的目标设备上报的实际目录 `directories.tmp`。macOS 设备取运行账户的系统临时目录，Linux 设备取 Device 进程的临时目录（例如 `TMPDIR` 指定的路径，通常默认 `/tmp`），Windows 运行设备的私有临时目录约定见 DV-41。设备缺少可用的目录事实时，`{tmp}` 这一项不授予写权限。
+  The `{tmp}` of both read-only presets refers to the actual directory `directories.tmp` reported by the target device of this operation. A macOS device takes the running account's system temporary directory, a Linux device takes the Device process's temporary directory (for example the path named by `TMPDIR`, usually `/tmp` by default), and the private temporary directory convention of a Windows runtime device is in DV-41. When the device lacks usable directory facts, the `{tmp}` entry grants no write permission.
 
-  额外规则都是锁定的 `Bash` 规则，`agents` 为 `*`、`decision` 为 `ask`，按 `match.command_contains` 区分：
+  The extra rules are all locked `Bash` rules with `agents` as `*` and `decision` as `ask`, distinguished by `match.command_contains`:
 
-  - "危险操作 `ask`"三条：`sudo`、`git push --force`、`git push -f`。
-  - "外发操作 `ask`"五条：`git push`、`git commit`、`sudo`、`| sh`、`| bash`。沙箱只管文件读写、不管网络（DV-10），推送代码和管道执行下载的脚本它拦不住，所以工作区两档要点名问。
+  - The three "dangerous operations `ask`": `sudo`, `git push --force`, `git push -f`.
+  - The five "outgoing operations `ask`": `git push`, `git commit`, `sudo`, `| sh`, `| bash`. The sandbox only manages file reads and writes, not the network (DV-10); pushing code and piping a downloaded script into execution are things it cannot stop, so the two workspace tiers ask by name.
 
-  读这一边只有拒绝清单：`paths.read` 只有 `deny` 一项，没有 `allow`——引擎判定文件工具的读取时只检查显式 `paths.read.deny`。`CopyFile` 的来源读取按来源设备选用的显式 `paths.read.deny` 判定。命令沙箱按 PM-23、DV-10 也只使用显式 `paths`。写了 `paths.read.allow` 按未知字段在装载时拒绝。`paths.read.deny` 缺省 `[]`，`paths.write.deny` 缺省 `[]`，`rules` 缺省 `[]`；缺省值只在这里定义一次。占位符 `{workspace}`、`{tmp}`、`{home}` 保持占位符形态进流水。`{workspace}` 在每次路径判定时展开为该代理生效配置 `workspaces.list` 中引用本次操作设备的全部声明根 `path`，每条包含占位符的允许或拒绝规则分别对这些根展开。当前活跃空间和记住的 `cwd` 只决定默认设备与相对路径基准（DV-08）。无匹配根时允许条目不授权，无法验证的拒绝条目使操作失败。设备目录事实仍按目标设备获取。没有网络轴：引擎不管网络。
+  On the read side there is only a denial list: `paths.read` has only the one item `deny` and no `allow` — when the engine decides a file tool's read it checks only the explicit `paths.read.deny`. The source read of `CopyFile` is decided by the explicit `paths.read.deny` selected for the source device. The command sandbox also uses only the explicit `paths` per PM-23 and DV-10. Writing `paths.read.allow` is rejected as an unknown field at load time. `paths.read.deny` defaults to `[]`, `paths.write.deny` defaults to `[]`, and `rules` defaults to `[]`; default values are defined only once, here. The placeholders `{workspace}`, `{tmp}`, `{home}` keep their placeholder form into the journal. `{workspace}` expands at every path decision to all the declared roots `path` in that agent's effective configuration `workspaces.list` that reference the device of this operation, and each allow or deny rule containing a placeholder expands separately against these roots. The current active workspace and the remembered `cwd` decide only the default device and the base of relative paths (DV-08). When no root matches, an allow entry grants no permission, and a deny entry that cannot be verified fails the operation. Device directory facts are still obtained from the target device. There is no network axis: the engine does not manage the network.
 
-- **PM-27** `permission.description` 是配置作者给模型的一句权限说明，不替代结构化有效权限。选了预设又没有显式改变含义时使用预设说明；显式改了 `presence`、`attitude` 或 `paths`（主代理或子代理都算）必须自己写 `description`，否则装载拒绝。只追加 `rules`、只改显示名 `name`，以及父权限上限产生的派生收窄都不要求重复抄写默认说明。引擎原样把说明交给模型（环境提醒，地基 CF-19），不自行拼接替代说明；父处置开关和实际有效路径、规则始终是权限依据，说明文字不能赋权。
-- **PM-28** `permission.name` 是可选字符串形式的权限显示名，由产品声明并作为配置元数据原样透传、持久化和回显。它不是预设引用，不要求命中引擎预设表，不自动生成任何开关、路径或规则，也不参与预设查找、权限合并、父子收窄、判定、处置或 AI 审批输入。`name` 与 `preset` 可以同时存在并分别保留；未提供显示名时，不根据预设、说明、当前权限或父显示名补写子定义。仅修改 `name` 必须得到相同有效权限与决策。产品可按它识别和回显自己的模式，但权限变更必须显式提交相应结构。该字段承担对外回显契约，不得因不参与权限计算就当作冗余删除（SDK 规范 SV-09）。
+- **PM-27** `permission.description` is a one-sentence permission description the configuration author gives the model; it does not replace the structured effective permissions. When a preset is chosen and its meaning is not explicitly changed, the preset description is used; when `presence`, `attitude` or `paths` is explicitly changed (main agent or subagent alike), `description` MUST be written yourself, otherwise loading is rejected. Only appending `rules`, only changing the display name `name`, and the derived narrowing produced by the parent ceiling do not require copying the default description again. The engine hands the description to the model as is (environment reminder, foundation CF-19) and does not assemble a replacement description itself; the parent's disposition switches and the actual effective paths and rules are always the basis of the permission, and the description text cannot grant permission.
+- **PM-28** `permission.name` is an optional string-form permission display name, declared by the product and passed through, persisted and echoed as is as configuration metadata. It is not a preset reference, is not required to hit the engine preset table, generates no switch, path or rule automatically, and takes no part in preset lookup, permission merging, parent-child narrowing, decision, disposition or AI approval input. `name` and `preset` may exist at the same time and are each kept; when no display name is provided, the engine does not fill in the subagent definition from the preset, the description, the current permission or the parent display name. Modifying only `name` MUST yield the same effective permissions and the same decision. The product may use it to recognise and echo its own patterns, but a permission change MUST be submitted explicitly as the corresponding structure. This field carries an outward echo contract, and MUST NOT be deleted as redundant because it takes no part in the permission computation (SDK spec SV-09).
 
-### 配置与回显示例
+### Configuration and echo examples
 
-下面是子代理的权限片段。选常用模式只写引用即可，显示名可用于产品自己的模式识别；预设展开后仍须通过父上限校验：
+Below is a subagent's permission fragment. For a commonly used pattern, writing the reference alone suffices, and the display name can be used for the product's own pattern recognition; after the preset is expanded it MUST still pass the parent ceiling check:
 
 ```json
 {"permission": {"preset": "readonly", "name": "product_review"}}
 ```
 
-产品自组而未由引擎定义的模式不填写假引用。下面的片段只把可信写范围收窄到源码目录，其他部分继承父权限：
+A pattern the product assembles itself and the engine does not define fills in no false reference. The fragment below only narrows the trusted write scope to the source directory; everything else inherits the parent permissions:
 
 ```json
 {"permission": {"name": "product_source_scope", "paths": {"write": {"allow": ["{workspace}/src"]}}, "description": "只在各工作区的源码范围内直接写入，处置仍继承父配置"}}
 ```
 
-这两个字段都属于源配置。产品读取配置或快照时保留它们；权限判定只使用有效权限，不能把 `product_review` 或 `readonly` 字符串本身当成判定依据。
+These two fields both belong to the source configuration. When the product reads the configuration or a snapshot it keeps them; permission decisions use only the effective permissions and MUST NOT treat the `product_review` or `readonly` strings themselves as the basis of a decision.
 
-## 规则
+## Rules
 
-权限规则是 `permission.rules` 下的一个数组：哪些调用直接拒绝、哪些要点名问人、哪些人担保可信。
+Permission rules are an array under `permission.rules`: which calls are denied directly, which must ask a person by name, which a person has vouched for as trusted.
 
-| 字段 | 含义 |
+| Field | Meaning |
 |---|---|
-| `tools` | 工具全名的匹配式（TL-02）；`*` 匹配全部工具 |
-| `agents` | 代理角色匹配式：`main`、`subagent`、`*` |
-| `match` | 可选：这次调用的**参数**要满足的匹配式，写成 `匹配式名 → 字符串`；语义由工具自己声明（PM-02） |
+| `tools` | Pattern matching the full tool name (TL-02); `*` matches all tools |
+| `agents` | Agent role pattern: `main`, `subagent`, `*` |
+| `match` | Optional: the pattern the **arguments** of this call must satisfy, written as `matcher name → string`; the semantics are declared by the tool itself (PM-02) |
 | `decision` | `allow` / `deny` / `ask` |
-| `reason` | 一句话说明，拒绝或审批时给模型看 |
+| `reason` | A one-sentence explanation, shown to the model when denying or asking approval |
 
 ```json
 {"tools": "Bash", "match": {"command_contains": "git push"}, "decision": "ask",
@@ -135,56 +137,58 @@
  "reason": "不许改环境变量文件"}
 ```
 
-- **PM-01** 权限规则是配置 `permission.rules` 下的一个数组，每条五个字段：`tools`、`agents`、`match`、`decision`、`reason`。字段缺失、出现未知字段或取值非法，整份配置在格式校验阶段拒绝（地基 DC-02）；数组可以为空。数组的顺序不影响结论（PM-21）。
-- **PM-02** 匹配分两层，不要混：
-  - **工具名**（`tools`、`agents`）只允许整段通配（`*`）和精确全名（如 `DispatchSubagent`）；不支持前缀、正则或通配符拼在名字中间，精确匹配按字符串相等判定。
-  - **工具参数**（`match`）按工具自己声明的匹配式判定：每条匹配式由声明它的工具回答"这次调用的参数命中吗"。规则里出现这个工具没声明的匹配式，整条规则对这次调用**不命中**（不猜、不当成全命中）。匹配式的语义只有工具那一份实现：命令类工具声明 `command_contains`（命令子串），路径类工具声明 `path_matches`（路径 glob，`*` 不跨目录、`**/` 匹配零层或多层目录、大小写敏感）。
-- **PM-03** 已废除。
-- **PM-04** 处置结论是"问人"时，按地基 A-02 挂起等批准，拒绝或超时都记 `approval.ended(rejected | timed_out)` → `tool.ended(denied)`。审批的挂起与恢复机制属编排层（地基"审批与等待"），本章只规定什么情况得出"问人"（PM-24）。
-- **PM-05** 编排工具同样受权限约束：规则可以按全名放行或收紧任何一个编排工具（如对 `StopSubagent` 声明 `ask`，它就从"直接做"变成"点名要问"）。引擎不为编排工具内置任何豁免——七个过的是同一套判定，靠自己的声明表态：它们写的是本会话自己的投递或视图，改不到外部世界，一律声明只读（DC-04），判定因此可信（PM-22）。
-- **PM-06** 权限在步边界生效（地基 CF-03、CF-04）：一步之内用这一步开始时的权限；已经发起的审批不因权限变化而作废。
-- **PM-07** 已废除。
-- **PM-08** 已废除。
-- **PM-09** 已废除。
-- **PM-10** 已废除。
-- **PM-11** 判定与处置要能解释：放行的依据写进 `tool.dispatched` 的 `allow_basis`，拒绝的依据写进 `tool.ended` 的 `deny_basis`，两者同一形状——判定结论、表态的来源（规则写规则序号）、处置用了哪个开关、谁给的答复（策略 / 钩子 / 人 / AI 审查员）、**钩子处理者编号**（谁的答复来自钩子时记它，`allow_basis` 与 `deny_basis` 同一格）、理由。拒绝的理由同时是模型看得见的正文，按谁拒的写成一句人话：
+- **PM-01** A permission rule is an array under the configuration `permission.rules`, each rule with five fields: `tools`, `agents`, `match`, `decision`, `reason`. A missing field, an unknown field or an illegal value rejects the whole configuration at the format validation stage (foundation DC-02); the array may be empty. The order of the array does not affect the conclusion (PM-21).
+- **PM-02** Matching has two layers; do not mix them:
+  - **Tool name** (`tools`, `agents`) allows only a whole-segment wildcard (`*`) and exact full names (such as `DispatchSubagent`); prefix, regex or a wildcard in the middle of a name are not supported, and exact matching is judged by string equality.
+  - **Tool arguments** (`match`) are judged by the matcher the tool declares for itself: each matcher is answered by the tool that declares it — "do the arguments of this call hit?". When a rule carries a matcher this tool has not declared, the rule as a whole **does not hit** this call (no guessing, not treated as hitting everything). The semantics of a matcher has only the one implementation on the tool side: command tools declare `command_contains` (command substring), path tools declare `path_matches` (path glob, `*` does not cross directories, `**/` matches zero or more directory levels, case-sensitive).
+- **PM-03** Abolished.
+- **PM-04** When the disposition is "ask the person", the call is suspended per foundation A-02 and waits for approval; both a denial and a timeout are recorded as `approval.ended(rejected | timed_out)` → `tool.ended(denied)`. The suspension and resumption mechanism of an approval belongs to the orchestration layer (foundation "approval and wait"); this chapter only fixes which cases reach "ask the person" (PM-24).
+- **PM-05** Orchestration tools are subject to permissions in the same way: a rule may release or tighten any orchestration tool by full name (for example declaring `ask` for `StopSubagent` turns it from "do it directly" into "ask by name"). The engine builds in no exemption for orchestration tools — the seven pass through the same decision, speaking by their own declaration: what they write are this session's own deliveries or views, they cannot change the external world, and all declare read-only (DC-04), so the decision is trusted (PM-22).
+- **PM-06** Permissions take effect at step boundaries (foundation CF-03, CF-04): within one step the permissions at the start of this step apply; an approval already initiated is not voided by a permission change.
+- **PM-07** Abolished.
+- **PM-08** Abolished.
+- **PM-09** Abolished.
+- **PM-10** Abolished.
+- **PM-11** The decision and the disposition must be explainable: the basis of a release is written into `allow_basis` of `tool.dispatched`, and the basis of a denial into `deny_basis` of `tool.ended`, both with the same shape — the decision, the sources that spoke (a rule writes its rule number), which switch the disposition used, who gave the answer (policy / hook / person / AI reviewer), the **handler id** (recorded when the answer comes from a hook; the same slot in `allow_basis` and `deny_basis`), and the reason. The reason for a denial is at the same time the body the model sees, written as one plain sentence according to who denied:
 
-  | 谁拒的 | 正文 |
+  | Who denied | Body |
   |---|---|
-  | 判定（规则、红线、路径、沙箱、工具） | "权限拒绝：" + 理由；规则没写 `reason` 时给一句人话（如"规则禁止这次调用"），不把内部标识当正文 |
-  | 人 | 无理由时为 `The user denied this operation.`。有理由时为 `The user denied this operation: ` 加原始理由 |
-  | AI 审查员 | "AI 审查拒绝了这次操作：" + 审查员给的理由 |
-  | AI 审查员不可用 | "AI 审查不可用，这次操作被拒绝：" + 失败原因 |
-  | 人不在场 | "无人值守，这次操作需要审批但没有人可以审批：" + 原本要审批的理由 |
-  | 钩子 | "产品钩子拒绝了这次操作：" + 钩子给的理由 |
-  | 钩子调用失败（按 `on_failure` 拒绝，HK-06） | "钩子处理失败（" + 失败原因 + "），已按默认值拒绝"；失败原因是超时、连不上或响应非法 |
-  | 审批超时 | "审批超时，这次操作被拒绝" + 原本要审批的理由 |
+  | Decision (rule, red line, path, sandbox, tool) | "Permission denied: " + reason; when the rule has no `reason`, one plain sentence is given (such as "A rule forbids this call"), and an internal identifier is not used as the body |
+  | Person | Without a reason, `The user denied this operation.` With a reason, `The user denied this operation: ` + the original reason |
+  | AI reviewer | "AI review denied this operation: " + the reason given by the reviewer |
+  | AI reviewer unavailable | "AI review is unavailable, and this operation was denied: " + the failure reason |
+  | Person absent | "Unattended: this operation needs approval but nobody can approve it: " + the reason approval was originally needed |
+  | Hook | "A product hook denied this operation: " + the reason given by the hook |
+  | Hook call failed (denied per `on_failure`, HK-06) | "Hook handling failed (" + failure reason + "), denied by default"; the failure reason is timeout, cannot connect or invalid response |
+  | Approval timeout | "Approval timed out, and this operation was denied" + the reason approval was originally needed |
 
-  模型要能分辨"被规则拒了"、"被人拒了"和"被 AI 拒了"。
-- **PM-12** 已废除。
+  The model must be able to tell apart "denied by a rule", "denied by a person" and "denied by the AI".
+- **PM-12** Abolished.
 
-### 敏感路径的写入是红线
+### A write to a sensitive path is a red line
 
-为什么单独有一档：`.env`、`.ssh/*`、`.gitconfig` 这类文件既是凭据存放处，也是代码执行通道（改 `.bashrc`、写 `authorized_keys` 等于拿到下一次登录）。它们的写入不能靠"配置里记得写规则"来兜：规则漏了、态度调成放手、交给 AI 审，任何一条都会让写凭据变成一句"放行"。
+Why there is a separate tier: files like `.env`, `.ssh/*`, `.gitconfig` are both where credentials live and a code execution channel (editing `.bashrc`, writing `authorized_keys` amounts to getting the next login). Their writes cannot be left to "remembering to write a rule in the configuration": a rule left out, the attitude set to proceed, handed to the AI — any one of these turns writing a credential into one "allowed".
 
-- **PM-13** 敏感路径的写入是**红线**：工具判定这次调用会写入敏感路径时，表态点名要问并带 `redline: true`（PM-22）。按 PM-21 取最严，规则 `allow` 压不住它；规则 `deny` 比它严，可以彻底禁止这一类写入。处置上只有人能放行（PM-24）：态度是 `proceed` 也问人，审批钩子不被询问，人不在场就拒绝；`ai_review` 不交 AI、没有人可问，直接拒绝。
+- **PM-13** A write to a sensitive path is a **red line**: when the tool decision finds that this call would write a sensitive path, it states ask by name and carries `redline: true` (PM-22). Per PM-21 the strictest is taken, and a rule `allow` does not override it; a rule `deny` is stricter than it and can forbid this class of writes outright. In the disposition only a person can release it (PM-24): the attitude being `proceed` still asks the person, the approval hook is not asked, and when the person is absent it is denied; `ai_review` does not hand it to the AI, there is nobody to ask, and it is denied directly.
 
-  判据是"**敏感路径 + 写形态**"的组合，不是命令或参数里出现路径字符串：
+  The criterion is the combination "**sensitive path + write form**", not a path string appearing in a command or argument:
 
-  - 敏感路径：`.env` 等凭据文件、`.ssh` / `.gnupg` / `.aws` / `.kube` 等凭据目录、`/etc` 等系统目录（清单只由工具侧那一份定义给出，读与写共用同一份判定）；
-  - 写形态：文件类工具是它自己写的那条路径（`write_file` / `edit_file`）；命令类工具是一组封闭的写形态——重定向（`>` `>>` `>|` `&>`，含 `2>>`）、`tee` 的文件参数、`sed -i` 的文件参数、`cp` / `mv` / `install` / `ln` / `rsync` 的目标参数、`truncate` 的路径参数、`dd` 的 `of=`，`sh -c "…"` 里的一层再判一次；
-  - **读不拦**：`cat .env`、`grep foo ~/.bashrc` 没有写形态，不是红线；
-  - 判不出来的写法（路径来自变量、命令替换、更深的嵌套）不当红线：宁可交给沙箱兜底，也不假装判出来了。
+  - Sensitive path: credential files such as `.env`, credential directories such as `.ssh` / `.gnupg` / `.aws` / `.kube`, system directories such as `/etc` (the list is given only by the one definition on the tool side; reads and writes share the same one decision);
+  - Write form: for file tools it is the path the tool itself writes (`write_file` / `edit_file`); for command tools it is a closed set of write forms — redirection (`>` `>>` `>|` `&>`, including `2>>`), the file argument of `tee`, the file argument of `sed -i`, the target argument of `cp` / `mv` / `install` / `ln` / `rsync`, the path argument of `truncate`, `of=` of `dd`, one more level judged inside `sh -c "…"`;
+  - **Reads are not blocked**: `cat .env`, `grep foo ~/.bashrc` have no write form and are not a red line;
+  - A form that cannot be judged (the path comes from a variable, command substitution, deeper nesting) is not treated as a red line: rather leave it to the sandbox to backstop than pretend it was judged.
 
-文件工具的路径判定、实际操作和审批恢复使用设备声明的同一真实对象，不能仅按符号链接的词法名字判定。FileTool 的单路径生产者、原读写模式与按需工作目录事实见 [`file-paths.md`](./file-paths.md)；PM-02 的规则仍匹配生效参数，不因真实路径声明改变匹配含义。
+  The path decision, the actual operation and approval resumption of file tools use the same real object declared by the device; they MUST NOT be judged merely by the lexical name of a symbolic link. For FileTool's single-path producer, the original read-write mode and the on-demand working directory facts, see [`file-paths.md`](./file-paths.md); the rules of PM-02 still match the effective arguments, and the real path declaration does not change the meaning of the match.
 
-- **PM-14** 已废除。
-- **PM-16** 已废除。
-- **PM-17** 已废除。
-- **PM-18** 已废除。
-- **PM-19** 已废除。
+- **PM-14** Abolished.
+- **PM-16** Abolished.
+- **PM-17** Abolished.
+- **PM-18** Abolished.
+- **PM-19** Abolished.
 
 ## 异常和边界场景
+
+> 本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。表上方的章节与下方各节的正文是英文权威。
 
 | 场景 | 结果 | 约束 |
 |---|---|---|
@@ -226,52 +230,52 @@
 | 规则 `deny` 没写 `reason` | 正文给一句人话，结构化依据里仍是规则序号 | PM-11 |
 | 对 `StopSubagent` 声明 `ask` | 停止子代理也要先过审批 | PM-05 |
 
-## 关键取舍
+## Key trade-offs
 
-- **判定与处置分开**：选了"操作本身怎么样"与"人怎么想"各算各的，处置只认两个开关。否掉：一张"模式 × 判定层"的大矩阵——每加一个开关矩阵翻倍，子代理还要再套一遍；也否掉让子代理有自己的态度——"有没有人、怎么审批"是人对整个会话的态度，子代理各有一套会出现"主代理放手、子代理却在问人"的割裂。
-- **取最严，不按顺序**：选了所有来源各自表态、取最严。否掉：第一条命中即结论——规则作者要靠排列顺序表达意图，子代理把自己的规则接在主代理后面时，顺序一错就意外放宽；取最严时合并就是把数组接起来。代价是"用一条 `allow` 压过一条 `ask`"做不到，要放行就删掉那条 `ask`。
-- **`allow` 只压得过拿不准**：人写下的 `allow` 是担保，能替"没人表态"的操作担保，但不能推翻红线、工具拒绝和另一条明确的 `deny` / `ask`。否掉：`allow` 一律放行——一条宽泛的 `{"tools": "*", "decision": "allow"}` 就能让红线形同虚设。
-- **只读看的是改不改得到外部，不是有没有写状态**：待办清单、收件箱等待这类工具写的是本代理自己的记录，用户的工作区、设备、别的代理一点都没动到，按"有副作用"处理只会让正常工作流程每次都问人。否掉：把"写了状态"一律当有副作用——那样模型连记一笔待办、等一次收件箱都要审批，而人看这条审批时没有可判断的东西。代价是"只读"这个词比字面宽：它说的是改不到外部世界，不是一次写操作都没有。
-- **不给工具写免审批名单**：只读工具的放行来自工具自己的声明（DC-04），不是引擎里另立的一张表。否掉：维护一份"这些工具不用问"的清单——清单与工具的行为会各自漂移，新增工具不进清单就默认要问，产品也看不到为什么它要问。代价是声明写错（把有副作用的工具标成只读）时没人拦，只能靠清单声明与实际行为一致性这条缺陷登记。
-- **命令靠沙箱、不靠猜**：选了命令类工具只看"这次有没有要执行的沙箱策略"，设备有没有沙箱只在要执行沙箱策略时才参与。否掉：解析命令推断路径——shell 的写法永远枚举不完，判不出的那格只能退回审批，而审批放行之后就再没有防线；也否掉把"设备没有沙箱"改成问人后仍带原沙箱策略派发——人看命令文字同样看不出边界，设备也执行不了那份策略，那是把一次确定性的设备拒绝变成了一次会失败的审批。代价是没有沙箱的设备上，有边界的普通命令只能靠显式申请脱箱并获批来执行。
-- **脱箱申请不看设备有没有沙箱**：选了有边界的脱箱申请一律进同一道审批，获批即本次不带沙箱限制。否掉"设备有沙箱才让申请脱箱"：那样没有沙箱的设备上，有边界的权限永远跑不了任何命令，用户只能把权限改成完全访问才能干活，反而失去了逐次审批这道关。获批后不带沙箱路径，是因为审批的对象就是"这次不带沙箱限制"，再把路径策略装回去等于让审批批准的不是它展示给人的那件事。
-- **完全访问不套沙箱**：没有边界就没有要拦的东西，套沙箱只是多一个失败点。代价是完全访问且没写 `deny` 时，命令读得到任何路径；要保护某处就写一条显式 `deny`，这样有了边界，沙箱随之生效。
-- **引用、显示名和有效权限分工明确**：预设引用负责查表展开，权限显示名负责产品识别和回显，有效权限才参与判定与处置。否掉把未知 `preset` 当产品标签：拼错引用也会被误当定制；也否掉因为引用不直接参与判定就删除它，或因为子代理只能收窄就禁止它——这些都会丢掉用户选择与常用模式。产品自组模式使用 `name` 和显式权限，不需要引擎猜名称含义。
-- **父上限检查结果，不按名字设禁令**：子候选先完整展开和合并，再按现有机制检查是否收窄。否掉凭预设名字判断更宽或更严，也否掉只复制写范围而遗漏预设 `ask` / `deny` 规则；这会把实际限制丢掉。扩权错误应指向展开后的实际字段，不得用禁止 preset 代替校验；本契约不新增广义路径交集或扩权容错算法。
-- **说明由写含义的一方声明**：选了 `description` 跟着预设或产品走，改了含义就必须重写。否掉：引擎按开关和路径现拼一句——那是使用方在推断含义，拼出来的话也说不出产品真正的意图。
+- **Decision and disposition separated**: chosen — "what the operation itself is like" and "what the person wants" are computed separately, and the disposition recognises only two switches. Rejected: one big "mode × decision tier" matrix — every switch added doubles the matrix, and subagents have to apply it once more; also rejected: subagents having their own attitude — "is anybody there, how is approval handled" is the person's attitude towards the whole session, and each subagent having its own set produces the split of "the main agent lets go while the subagent keeps asking".
+- **Strictest, not by order**: chosen — every source speaks for itself and the strictest is taken. Rejected: the first hit is the conclusion — rule authors would have to express intent through ordering, and when a subagent appends its rules after the main agent's, one wrong order widens by accident; with the strictest taken, merging is just concatenating the arrays. The cost is that "use one `allow` to override one `ask`" cannot be done; to release, delete that `ask`.
+- **`allow` overrides only unsure**: an `allow` a person wrote is a guarantee; it can vouch for an operation "nobody spoke for", but it cannot overturn a red line, a tool denial or another explicit `deny` / `ask`. Rejected: `allow` always releases — one broad `{"tools": "*", "decision": "allow"}` would make the red line meaningless.
+- **Read-only is about whether the outside world can be changed, not whether state is written**: tools like the to-do list and the inbox wait write this agent's own records, touching nothing in the user's workspace, the device or other agents; handling them as "has side effects" would only make the normal workflow ask a person every time. Rejected: treating every "wrote state" as having side effects — then the model would need approval even to note down a to-do or wait once for the inbox, and the person looking at that approval has nothing to judge. The cost is that the word "read-only" is broader than its literal meaning: it says the external world cannot be changed, not that there is no write operation at all.
+- **No approval exemption list for tools**: a read-only tool is allowed because of the tool's own declaration (DC-04), not because of a separate table in the engine. Rejected: maintaining a list of "these tools need not be asked" — the list and the tools' behaviour would each drift, a new tool not in the list would default to asking, and the product cannot see why it asks. The cost is that when a declaration is wrong (a tool with side effects marked read-only) nobody stops it, and only the defect record on the consistency of manifest declaration and actual behaviour can catch it.
+- **Commands rely on the sandbox, not on guessing**: chosen — command tools look only at "does this call have a sandbox policy to execute", and whether the device has a sandbox takes part only when a sandbox policy is to be executed. Rejected: parsing the command to infer paths — shell spellings can never be enumerated, the cell that cannot be judged can only fall back to approval, and once approval releases there is no defence left; also rejected: changing "device has no sandbox" into asking a person and still dispatching with the original sandbox policy — the person cannot see the boundary from the command text either, and the device cannot execute that policy, which turns a deterministic device refusal into an approval that will fail. The cost is that on a device without a sandbox, an ordinary bounded command can only run by explicitly requesting a sandbox escape and being approved.
+- **A sandbox escape request does not look at whether the device has a sandbox**: chosen — a bounded escape request always enters the same approval, and once approved this call carries no sandbox restriction. Rejected "only let an escape be requested when the device has a sandbox": then on devices without a sandbox, a bounded permission could never run any command, and the user could only get work done by changing the permission to full access, losing this per-call approval gate. After approval no sandbox paths are carried, because what was approved is precisely "this call without sandbox restriction"; putting the path policy back would mean the approval did not approve the thing it showed the person.
+- **Full access applies no sandbox**: with no boundary there is nothing to stop, and applying a sandbox is only one more failure point. The cost is that under full access without a written `deny`, a command can read any path; to protect somewhere, write an explicit `deny`, which creates a boundary, and the sandbox then takes effect.
+- **Reference, display name and effective permissions have distinct duties**: the preset reference looks up and expands, the permission display name is for product recognition and echo, and only the effective permissions take part in decision and disposition. Rejected treating an unknown `preset` as a product label: a misspelled reference would be mistaken for custom too; also rejected deleting the reference because it does not directly take part in the decision, or forbidding it because a subagent can only narrow — both would lose the user's choice and the common patterns. A product-assembled pattern uses `name` and explicit permissions, and the engine does not need to guess what a name means.
+- **The parent ceiling checks the result, it does not forbid by name**: a subagent candidate is first fully expanded and merged, then checked by the existing mechanism for whether it narrows. Rejected judging wider or stricter by preset name, and also rejected copying only the write scope while dropping the preset's `ask` / `deny` rules; that would lose the actual restrictions. A widening error should point at the actual expanded field; forbidding preset MUST NOT replace validation; this contract adds no general path-intersection or widening-tolerance algorithm.
+- **The description is declared by whoever writes the meaning**: chosen — `description` follows the preset or the product, and changing the meaning means rewriting it. Rejected: the engine assembles a sentence from the switches and paths — that is the consumer inferring the meaning, and the assembled sentence cannot express the product's real intent either.
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| 判定 | 处置之前的一段：只看这次调用本身，得出可信 / 拒绝 / 点名要问 / 拿不准 | PM-20..PM-23 |
-| 处置 | 判定之后的一段：按在不在与态度决定拿不准和点名要问怎么办 | PM-24 |
-| 可信 | 判定结论：直接能做 | 只读工具、范围内的写、沙箱里的命令、规则 `allow` |
-| 只读 | 工具声明：这次调用改不到外部世界（不写设备文件、不跑命令、不改别的代理），只写本代理自己的记录也算 | 判定的可信来源、并发分组（DC-04） |
-| 拿不准 | 判定结论：没人替这次操作担保 | 范围外的写、工具自带的审批意见、脱箱 |
-| 点名要问 | 判定结论：规则 `ask` 或红线明确要人确认 | 规则 `ask`、敏感路径写入 |
-| 在不在（`presence`） | 主代理开关：`attended` 在场 / `unattended` 不在场 | 处置时能不能问人 |
-| 态度（`attitude`） | 主代理开关：`cautious` 谨慎 / `proceed` 放手 / `ai_review` AI 审（智能的无人值守） | 拿不准与点名要问怎么处置 |
-| 有边界 | 权限里写范围不是全盘，或写了任何 `deny` | 命令类工具要不要套沙箱 |
-| 无沙箱策略 | 这次调用没有要执行的沙箱策略：没有边界，或这次脱箱已获准。下发 `apply_sandbox: false`、`outside_sandbox: false` 且不带 `sandbox_paths` | 设备有没有沙箱不参与；按 Shell、既有授权和实际命令结果交回 |
-| 红线 | 敏感路径的写入：点名要问且只有人能放行 | PM-13 |
-| 权限预设引用 | `permission.preset`：查找引擎已声明预设的配置引用，展开后仍保留用于回显 | PM-26 |
-| 权限显示名 | `permission.name`：产品标记，原样透传回显，不参与权限计算 | PM-28 |
-| 有效权限 | 预设展开、显式配置合并及父上限收窄后实际用于判定和处置的结构 | PM-20、PM-25 |
-| 父权限上限 | 派遣时父代理的有效结构限制，子候选不能借预设或规则放宽它 | PM-25 |
-| 权限说明 | `permission.description`：给模型看的一句话 | PM-27、地基 CF-19 |
-| 权限规则 | `permission.rules` 下的数组，每条含工具匹配式、角色匹配式、可选参数匹配式、结论和理由 | 判定的来源之一 |
-| 内容匹配式 | 规则 `match` 里的"匹配式名 → 字符串"，由工具声明并判定 | 按工具参数细化规则 |
-| 敏感路径 | 凭据文件、凭据目录、系统目录（`.env`、`.ssh/*`、`.gitconfig`、`/etc`…） | 写它是红线，读它不拦 |
-| 写形态 | 一次调用真的把内容写进某个路径的方式（写文件、重定向、`tee`、`sed -i`、`cp`/`mv` 的目标…） | 与敏感路径组合成红线判据 |
-| 判定依据 | `allow_basis` / `deny_basis`：判定结论、来源、开关、谁答复、理由 | 进流水，回答"为什么" |
-| 命中 | 一条规则的工具名、角色名和内容匹配式都匹配当前调用 | 规则表态的前提 |
+| decision | The stage before disposition: looks only at this call itself and reaches trusted / deny / ask by name / unsure | PM-20..PM-23 |
+| disposition | The stage after decision: decides by presence and attitude what happens to unsure and ask by name | PM-24 |
+| trusted | Decision: can be done directly | Read-only tools, writes within scope, commands in the sandbox, rule `allow` |
+| read-only | Tool declaration: this call cannot change the external world (writes no device file, runs no command, changes no other agent); writing this agent's own records counts too | A trusted source of the decision, concurrency grouping (DC-04) |
+| unsure | Decision: nobody vouches for this operation | Writes out of scope, the tool's own approval opinion, sandbox escape |
+| ask by name | Decision: a rule `ask` or a red line explicitly requires a person's confirmation | Rule `ask`, write to a sensitive path |
+| presence (`presence`) | Main agent switch: `attended` present / `unattended` absent | Whether a person can be asked at disposition |
+| attitude (`attitude`) | Main agent switch: `cautious` cautious / `proceed` let go / `ai_review` AI review (intelligent unattended operation) | How unsure and ask by name are disposed |
+| bounded | The permission writes a scope that is not the whole disk, or writes any `deny` | Whether a command tool applies the sandbox |
+| no sandbox policy | This call has no sandbox policy to execute: no boundary, or the sandbox escape for this call has been approved. Sends down `apply_sandbox: false`, `outside_sandbox: false` and no `sandbox_paths` | Whether the device has a sandbox takes no part; returned per the Shell, the existing authorisations and the actual command result |
+| red line | A write to a sensitive path: ask by name, and only a person can release it | PM-13 |
+| permission preset reference | `permission.preset`: the configuration reference that looks up an engine-declared preset, kept after expansion for echo | PM-26 |
+| permission display name | `permission.name`: product label, passed through and echoed as is, takes no part in the permission computation | PM-28 |
+| effective permissions | The structure actually used for decision and disposition after the preset is expanded, the explicit configuration is merged and the parent ceiling narrows | PM-20, PM-25 |
+| parent ceiling | The limit imposed by the parent agent's effective structure at dispatch; a subagent candidate cannot widen it through a preset or rules | PM-25 |
+| permission description | `permission.description`: one sentence for the model | PM-27, foundation CF-19 |
+| permission rule | The array under `permission.rules`; each rule carries a tool pattern, a role pattern, an optional argument pattern, a decision and a reason | One of the sources of the decision |
+| content matcher | The "matcher name → string" in a rule's `match`, declared and judged by the tool | Refining rules by tool argument |
+| sensitive path | Credential files, credential directories, system directories (`.env`, `.ssh/*`, `.gitconfig`, `/etc`…) | Writing it is a red line; reading it is not blocked |
+| write form | The way a call really writes content into some path (writing a file, redirection, `tee`, `sed -i`, the target of `cp`/`mv`…) | Combined with the sensitive path into the red-line criterion |
+| decision basis | `allow_basis` / `deny_basis`: the decision, the sources, the switch, who answered, the reason | Into the journal, answering "why" |
+| hit | A rule's tool name, role name and content matcher all match the current call | The precondition for a rule to speak |
 
-### 行业术语
+### Industry terms
 
-| 术语 | 定义 | 在本篇的用途 |
+| Term | Definition | Used in this chapter for |
 |---|---|---|
-| glob | 用 `*`、`?`、`**` 描述路径形状的匹配写法 | `path_matches` 的语义 |
-| 子串匹配 | 判断一个字符串是否包含另一段文本 | `command_contains` 的语义 |
+| glob | A matching notation describing path shape with `*`, `?`, `**` | The semantics of `path_matches` |
+| substring match | Judging whether a string contains another piece of text | The semantics of `command_contains` |

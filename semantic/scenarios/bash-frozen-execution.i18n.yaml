@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/bash-frozen-execution.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/bash-frozen-execution.md
+/bash-dispatch-records-the-device-execution-facts-and-approval-resumption-reuses-the-original-working-directory-and-sandbox:
+  en: 0f063d518f17eaac
+  zh: 6b14a70745278da9
+/bash-dispatch-records-the-device-execution-facts-and-approval-resumption-reuses-the-original-working-directory-and-sandbox/given:
+  en: 300aeacaf19b667c
+  zh: 908532af90bb2828
+/bash-dispatch-records-the-device-execution-facts-and-approval-resumption-reuses-the-original-working-directory-and-sandbox/when:
+  en: d3eaecd4c43dbcbe
+  zh: ddb0a5cb8d6a7d28
+/bash-dispatch-records-the-device-execution-facts-and-approval-resumption-reuses-the-original-working-directory-and-sandbox/then:
+  en: b6fc8d46501b1000
+  zh: b9608679c308e930
+/bash-dispatch-records-the-device-execution-facts-and-approval-resumption-reuses-the-original-working-directory-and-sandbox/glossary:
+  en: 63d129c570667534
+  zh: 696467f6d4975329

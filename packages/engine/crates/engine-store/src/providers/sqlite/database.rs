@@ -529,7 +529,7 @@ mod migration_tests {
         assert_eq!(legacy, None);
     }
 
-    // @scenario subagent-agent-name@785862e38a4ce486
+    // @scenario subagent-agent-name@a589833aba8352e3
     // @proves BL-30 SA-02 DB-04
     #[test]
     fn a_v2_database_without_the_agent_name_is_refused_until_the_offline_upgrade() {

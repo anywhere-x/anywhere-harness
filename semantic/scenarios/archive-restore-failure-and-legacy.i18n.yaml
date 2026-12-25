@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/archive-restore-failure-and-legacy.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/archive-restore-failure-and-legacy.md
+/:
+  en: 8d33cd67287db278
+  zh: 9686f583b723a50e
+/given:
+  en: 89a343e09fdfbf05
+  zh: f0a226556acd775f
+/when:
+  en: d2a40c101437397c
+  zh: a301797d1fbb832f
+/then:
+  en: 10381834965de159
+  zh: ee4890d72e6ab675
+/glossary:
+  en: 56d8cb88ee03038e
+  zh: 384b963e70679648

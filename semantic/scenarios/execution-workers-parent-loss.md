@@ -1,28 +1,30 @@
 ---
 id: execution-workers-parent-loss
-title: 主进程被强杀后执行进程识别父控制结束并退出
+title: After the main process is killed, an execution process recognises that parent control has ended and exits
 proves: [EW-06, N-12, L-05, S-07]
 edge: [运行设施：主进程强杀后执行进程仍在运行]
 ---
 
-## 前提
+English | [中文](execution-workers-parent-loss.zh.md)
 
-一个本地 SQLite single 部署已经就绪，主进程监督至少两个执行进程，其中有未终局模型或工具任务。启动边界持有固定部署独占 guard，并显式授权 local_exclusive_reclaim；执行进程继承的本地部署锁/child_guard 保活覆盖全部真实退出。本故事的后继拿锁与恢复屏障适用于该本地独占前提。`cluster` 只按 `expired_only` 竞争，无部署 guard。父控制通道只能由真实父进程持有，其他执行进程不持有会掩盖父进程消失的通道副本。
+## Given
 
-## 经过
+A local SQLite single deployment is ready; the main process supervises at least two execution processes, among them model or tool tasks that have not ended. The startup boundary holds the fixed deployment-exclusive guard and explicitly authorises local_exclusive_reclaim; the local deployment lock / child_guard keepalive inherited by the execution processes covers every real exit. The lock taking and the recovery barrier that follow in this story apply to that local-exclusive precondition. `cluster` competes by `expired_only` only, with no deployment guard. The parent control channel can be held only by the real parent process; no other execution process holds a copy of the channel that would mask the parent's disappearance.
 
-1. 强杀 HTTP 主进程，不主动向执行进程发送正常关闭消息；在一个执行进程尚未实际退出的可控窗口中尝试启动同数据目录的后继 single 部署。
-2. 观察各执行进程对父控制通道结束的响应，直到它们停止领取、取消推进并实际退出。
-3. 启动后继部署，让它取得部署锁、完成启动恢复屏障并续做原任务；另一路径只断开父控制通道，验证相同退出行为。
+## When
 
-## 应该看到
+1. Kill the HTTP main process forcibly, without actively sending the execution processes a normal shutdown message; in a controllable window while one execution process has not yet actually exited, try to start a successor single deployment on the same data directory.
+2. Observe each execution process's response to the end of the parent control channel, until they stop claiming, cancel advancing and actually exit.
+3. Start the successor deployment and let it obtain the deployment lock, complete the startup recovery barrier and continue the original tasks; on another path only disconnect the parent control channel and verify the same exit behaviour.
 
-- 父进程消失通过父控制 EOF 被识别，不依赖再次访问 HTTP 或等待业务模型返回；所有执行进程停止新领取并退出，不留下脱离监督继续执行的孤儿。
-- 旧执行进程仍存活时，部署锁保护仍有效，后继 single 部署不能提前恢复或收回旧执行权；全部实际退出后才允许后继部署取得锁。
-- 失去父控制属于基础设施退出，不伪造业务失败或用户停止终局。后继部署从原持久提交点续做；已派发且缺结果的工具按既有未知结果规则处理，不自动重放副作用。
-- 父进程被强杀和父控制连接消失都能结束执行进程；重复启动与恢复不会复活旧执行者或产生第二次执行开始。
+## Then
 
-## 术语表
+- The parent's disappearance is recognised through the parent control EOF, without depending on reaching the HTTP again or waiting for the business model to return; every execution process stops taking new claims and exits, leaving no orphan that keeps executing out of supervision.
+- While the old execution processes are still alive the deployment lock protection remains in force; the successor single deployment cannot recover early or reclaim the old execution right, and the successor is allowed to obtain the lock only after every one has actually exited.
+- Losing parent control is an infrastructure exit; it forges no business-failure or user-stop ending. The successor deployment continues from the original persistent commit point; a dispatched tool whose result is missing is handled by the existing result-unknown rules, and its side effect is not replayed automatically.
+- Both killing the parent forcibly and losing the parent control connection end the execution processes; a repeated start and recovery revives no old executor and produces no second run start.
 
-- 父控制 EOF：私有父控制通道明确结束，执行进程据此识别监督者已消失。
-- 孤儿执行者：失去主进程监督后仍领取任务或继续推进的执行进程，本场景要求不存在。
+## Glossary
+
+- Parent control EOF: the private parent control channel ends explicitly, by which an execution process recognises that its supervisor is gone.
+- Orphan executor: an execution process that keeps taking tasks or keeps advancing after losing the main process's supervision; this scenario requires that none exist.

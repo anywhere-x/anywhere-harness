@@ -1,29 +1,31 @@
 ---
 id: device-https-listener
-title: 设备带配对有效的证书监听外部地址，认证与回执和回环明文相同
+title: The device listens on an external address with a validly paired certificate, and authentication and receipts are the same as loopback plaintext
 proves: [DV-42, DV-43, DV-44, DV-47]
 edge: [执行设备环境：监听地址是回环地址，未给证书与私钥, 执行设备环境：回环地址带齐配对有效的证书与私钥, 执行设备环境：通过 TLS 发起身份探测、能力查询与操作，或用错误令牌发起操作, 执行设备环境：TLS 请求携带 `Forwarded` 或 `X-Forwarded-For` 等转发头, 执行设备环境：证书文件是其他账户可读的普通公开文件, 执行设备环境：运行中磁盘上的证书或私钥文件被替换]
 ---
 
-## 前提
+English | [中文](device-https-listener.zh.md)
 
-一台 Linux 设备上运行 Rust Device 执行端。运维手里有一对由私有签发机构签发的证书与私钥：证书文件是其他账户也可读的普通公开文件，私钥文件只有运行设备的账户能读写。另一台机器上的引擎已把这家签发机构的 CA 配置为这台设备的专用根池（DV-39）。同一台设备上另有一次按现状启动的回环明文监听作为对照。
+## Given
 
-## 经过
+The Rust Device executor runs on a Linux machine. Operations holds a certificate and private key pair issued by a private issuing authority: the certificate file is an ordinary public file readable by other accounts too, and the private-key file is readable and writable only by the account running the device. An engine on another machine has configured that authority's CA as this device's dedicated root pool (DV-39). On the same device there is also a loopback plaintext listener started as things stand, serving as the control.
 
-1. 设备以回环地址启动，不给证书与私钥。
-2. 设备以非回环地址启动，给出一对配对有效的证书与私钥。
-3. 引擎经 HTTPS 依次请求身份探测、能力查询和一次文件操作；随后用错误的设备令牌再请求一次同样的操作。
-4. 在一次经 TLS 的请求里附带 `Forwarded` 与 `X-Forwarded-For` 请求头，声称来自另一个调用方。
-5. 用明文 HTTP 连接同一个外部端口。
-6. 设备运行期间，把磁盘上的证书与私钥文件替换成另一对；引擎再次经 HTTPS 发起同样的操作。随后正常停止设备，用新的一对重新启动，引擎第三次发起同样的操作。
+## When
 
-## 应该看到
+1. Start the device on a loopback address, giving neither certificate nor private key.
+2. Start the device on a non-loopback address, giving a validly paired certificate and private key.
+3. The engine requests, over HTTPS in turn, identity probing, a capability query and one file operation; then requests the same operation once more with a wrong device token.
+4. Attach the `Forwarded` and `X-Forwarded-For` request headers to one request over TLS, claiming to come from another caller.
+5. Connect to the same external port with plaintext HTTP.
+6. While the device is running, replace the certificate and private-key files on disk with another pair; the engine makes the same operation over HTTPS again. Then stop the device normally, restart it with the new pair, and the engine makes the same operation a third time.
 
-- 回环地址不带 TLS 材料时按明文 HTTP 监听，身份探测、能力查询、操作与回执和对照的回环明文逐项相同。
-- 非回环地址带齐配对有效的证书与私钥时按 TLS 监听，输出带实际监听地址的就绪行；证书文件是其他账户可读的普通公开文件不影响加载。
-- 经 TLS 的身份探测、能力查询与操作得到和回环明文完全相同的认证结果与回执；错误令牌被同一错误码拒绝，回执形状相同。
-- 附带转发头的请求不从这些头推导调用方身份：认证结果与不带转发头时相同，设备令牌仍被核验。
-- 明文 HTTP 连接到该端口不能取得任何设备操作。
-- 运行中替换磁盘文件后，当前进程继续使用此次启动加载的证书，引擎的第二次操作照常成功；正常停止后用新的一对重新启动，引擎以新证书校验通过并完成第三次操作。
-- 整个过程中启动与运行的输出不包含私钥内容、文件路径或 PEM 片段。
+## Then
+
+- A loopback address without TLS material listens as plaintext HTTP, and identity probing, capability query, operations and receipts are item by item the same as the control's loopback plaintext.
+- A non-loopback address with a validly paired certificate and private key both present listens as TLS, emitting a ready line carrying the actual listen address; the certificate file being an ordinary public file readable by other accounts does not affect loading.
+- Identity probing, capability query and operations over TLS obtain exactly the same authentication results and receipts as loopback plaintext; a wrong token is refused with the same error code, and the receipt shape is the same.
+- A request carrying forwarding headers derives no caller identity from those headers: the authentication result is the same as without forwarding headers, and the device token is still verified.
+- A plaintext HTTP connection to that port obtains no device operation.
+- After the on-disk files are replaced while running, the current process keeps using the certificate loaded at this start, and the engine's second operation succeeds as usual; after a normal stop and a restart with the new pair, the engine passes verification with the new certificate and completes the third operation.
+- Throughout, the output of start and running contains no private-key content, file path or PEM fragment.

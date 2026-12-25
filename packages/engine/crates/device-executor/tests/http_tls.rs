@@ -626,7 +626,7 @@ async fn the_real_device_keeps_its_loaded_pair_when_the_files_change_under_it() 
 /// prints a readiness line, and the diagnostic names no path. The
 /// handshake-limit steps of that story are asserted by `http::tests`; this
 /// test does not prove the whole story by itself.
-// @scenario device-https-listener-reject@457cb7d16dba28ba
+// @scenario device-https-listener-reject@fd287f23dab4d544
 #[test]
 fn the_real_device_refuses_to_start_without_advertising_a_listener() {
     let fixture = Fixture::new();

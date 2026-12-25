@@ -1,30 +1,32 @@
 ---
 id: windows-sandbox-lifecycle
-title: Windows 非交互命令及时收到 EOF，超时与显式终止作用于持有的启动器
+title: A Windows non-interactive command receives EOF in time; timeouts and explicit termination act on the held launcher
 proves: [DV-07, DV-11, DV-18, DV-19, DV-41]
 ---
 
-## 前提
+English | [中文](windows-sandbox-lifecycle.zh.md)
 
-在 Windows 实机上通过 Rust Device 反向通道启动非交互受限命令。Device 持有管理命令与后代的 Job 句柄。测试分别使用前台执行、转后台和独立后台启动入口。
+## Given
 
-## 经过
+On a real Windows machine start a non-interactive restricted command through the Rust Device's reverse channel. The Device holds the Job handle managing the command and its descendants. The test uses the foreground execution, the move-to-background and the standalone background start entries respectively.
 
-1. 前台命令等待标准输入；另一条非交互命令在预算转后台的执行入口等待标准输入。
-2. 一条不允许转后台的命令达到执行期限。
-3. 一条命令在前台预算到达后转到后台，调用者显式终止它并等待最终结果。
-4. Runtime 关闭时仍有本 Runtime 纳管的后台命令；对照已退出的命令。
-5. 取消命令输出的观察，不发送终止指令。
+## When
 
-## 应该看到
+1. A foreground command waits on standard input; another non-interactive command waits on standard input at the execution entry of a budget move to the background.
+2. A command not allowed to move to the background reaches its execution deadline.
+3. A command moves to the background after the foreground budget is reached; the caller explicitly terminates it and waits for the final result.
+4. Background commands managed by this Runtime still exist when the Runtime shuts down; contrast with a command that has already exited.
+5. Cancel the observation of a command's output, sending no termination instruction.
 
-- 非交互命令立即收到 EOF，不因宿主留着未关闭的输入管道而永久等待。
-- Windows 前台超时、显式后台终止和 Device 关闭纳管资源时，通过持有的 Job 终止并等待进程退出。
-- 显式终止后状态为 `stopped`，后续等待返回稳定的退出事实。
-- 再次终止已经退出的命令返回 `already_ended`。Device 关闭时回收转入后台的纳管命令。取消输出观察后，命令继续运行。
-- Windows 实机进程表确认超时和纳管回收使目标进程退出。Job 后代回收由原生进程树场景验证。
+## Then
 
-## 术语表
+- A non-interactive command receives EOF at once, not waiting forever because the host left an input pipe unclosed.
+- On a Windows foreground timeout, an explicit background termination and the Device closing managed resources, termination goes through the held Job and waits for the process exit.
+- After an explicit termination the status is `stopped`, and later waits return a stable exit fact.
+- Terminating an already-exited command again returns `already_ended`. On shutdown the Device reclaims the managed commands that moved to the background. After the output observation is cancelled, the command goes on running.
+- The real Windows machine's process table confirms that the timeout and the managed reclaim make the target process exit. Job descendant reclamation is verified by the native process-tree scenario.
 
-- 持有进程：Runtime 仍持有的进程对象和操作系统句柄，区别于仅保存一个可能复用的 PID。
-- EOF：输入流结束，读取程序可立即返回，不再等宿主输入。
+## Glossary
+
+- Held process: the process object and operating-system handle the Runtime still holds, as distinct from merely saving a PID that may be reused.
+- EOF: the input stream has ended, and the reading program can return at once, waiting no more for host input.

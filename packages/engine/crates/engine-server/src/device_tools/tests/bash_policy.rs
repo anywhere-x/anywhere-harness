@@ -76,7 +76,7 @@ async fn authorize(bound: &BoundDeviceTools<'_>, config: &EffectiveConfig, call:
     bound.prepare(config, call).await.unwrap()
 }
 
-// @scenario windows-sandbox-policy@84e6b5742a715428
+// @scenario windows-sandbox-policy@5aa011810180c2d4
 #[tokio::test]
 async fn windows_command_policy_uses_verified_facts_and_frozen_approvals() {
     let fixture = Fixture::start_for_os(
@@ -166,8 +166,8 @@ async fn windows_command_policy_uses_verified_facts_and_frozen_approvals() {
     assert!(!fixture.operations().iter().any(|op| matches!(op.as_str(), "exec" | "file.read")));
 }
 
-// @scenario sandbox-capability-none@3bce0e094176ddb4
-// @scenario sandbox-permission-layers@aa729613671af3c7
+// @scenario sandbox-capability-none@1540a643515bf0e2
+// @scenario sandbox-permission-layers@1603dec01b4b8412
 #[tokio::test]
 async fn an_unbounded_command_is_trusted_whatever_the_device_reports_for_a_sandbox() {
     // No policy: the Engine does not look at the Device's sandbox at all (PM-23 "没有边界", DV-09).
@@ -187,7 +187,7 @@ async fn an_unbounded_command_is_trusted_whatever_the_device_reports_for_a_sandb
     }
 }
 
-// @scenario sandbox-permission-layers@aa729613671af3c7
+// @scenario sandbox-permission-layers@1603dec01b4b8412
 #[tokio::test]
 async fn a_bounded_command_is_trusted_on_the_engine_and_decided_by_the_device_whatever_its_sandbox() {
     // Bounded: the Engine prepares the same bounded plan whether or not the Device reports a sandbox.
@@ -209,8 +209,8 @@ async fn a_bounded_command_is_trusted_on_the_engine_and_decided_by_the_device_wh
     }
 }
 
-// @scenario sandbox-execution@26fe66b38e542bbf
-// @scenario sandbox-permission-layers@aa729613671af3c7
+// @scenario sandbox-execution@c9e258b5c83de6b7
+// @scenario sandbox-permission-layers@1603dec01b4b8412
 #[tokio::test]
 async fn only_a_bounded_command_asks_the_device_to_verify_its_sandbox_and_the_plan_uses_that_answer() {
     // DV-09: the explicit probe is asked for exactly one case — a command that carries a sandbox
@@ -246,8 +246,8 @@ async fn only_a_bounded_command_asks_the_device_to_verify_its_sandbox_and_the_pl
     assert!(bound.bash_prepared.lock().unwrap().contains_key("inside"));
 }
 
-// @scenario sandbox-capability-none@3bce0e094176ddb4
-// @scenario sandbox-permission-layers@aa729613671af3c7
+// @scenario sandbox-capability-none@1540a643515bf0e2
+// @scenario sandbox-permission-layers@1603dec01b4b8412
 #[tokio::test]
 async fn nothing_but_a_bounded_command_asks_for_the_sandbox_probe() {
     // The other side of DV-09: every call that does not carry a sandbox policy reaches its answer
@@ -313,7 +313,7 @@ async fn nothing_but_a_bounded_command_asks_for_the_sandbox_probe() {
     assert_eq!(ids, ["bare-0", "bare-1", "escape"]);
 }
 
-// @scenario sandbox-capability-none@3bce0e094176ddb4
+// @scenario sandbox-capability-none@1540a643515bf0e2
 #[tokio::test]
 async fn an_authorized_escape_sends_no_policy_and_drops_the_sessions_path_lists_from_the_wire() {
     // The session really declares non-empty path rules (asserted below). An escape the authorization
@@ -347,7 +347,7 @@ async fn an_authorized_escape_sends_no_policy_and_drops_the_sessions_path_lists_
     }
 }
 
-// @scenario sandbox-capability-none@3bce0e094176ddb4
+// @scenario sandbox-capability-none@1540a643515bf0e2
 #[tokio::test]
 async fn an_escape_that_nobody_authorized_opens_an_approval_whose_frozen_policy_is_the_no_policy_shape() {
     // Nobody released this escape (no rule, cautious + attended): it is "unsure" and goes to a human.
@@ -412,7 +412,7 @@ async fn bash_approval_requires_the_frozen_execution_before_device_contact() {
     assert!(bound.bash_prepared.lock().unwrap().is_empty());
 }
 
-// @scenario sandbox-permission-layers@aa729613671af3c7
+// @scenario sandbox-permission-layers@1603dec01b4b8412
 #[tokio::test]
 async fn an_ask_rule_is_not_skipped_by_proceed_and_still_opens_the_approval() {
     // PM-21/PM-24 are unchanged: a rule that names this command for approval is not bypassed by the
@@ -436,7 +436,7 @@ async fn an_ask_rule_is_not_skipped_by_proceed_and_still_opens_the_approval() {
     }
 }
 
-// @scenario sandbox-permission-layers@aa729613671af3c7
+// @scenario sandbox-permission-layers@1603dec01b4b8412
 #[tokio::test]
 async fn independent_refusals_survive_an_authorized_escape() {
     // The no-policy wire removes the session's path lists from the *sandbox input only*. Everything
@@ -471,7 +471,7 @@ async fn independent_refusals_survive_an_authorized_escape() {
     assert_eq!(basis["redline"], true);
 }
 
-// @scenario sandbox-capability-none@3bce0e094176ddb4
+// @scenario sandbox-capability-none@1540a643515bf0e2
 #[tokio::test]
 async fn a_device_without_a_shell_is_refused_on_its_own_facts_even_when_the_escape_is_authorized() {
     // Shell capability is its own fact. `sandbox` says nothing about whether commands can run, and a
@@ -490,7 +490,7 @@ async fn a_device_without_a_shell_is_refused_on_its_own_facts_even_when_the_esca
     assert!(bound.bash_prepared.lock().unwrap().is_empty());
 }
 
-// @scenario sandbox-capability-none@3bce0e094176ddb4
+// @scenario sandbox-capability-none@1540a643515bf0e2
 #[tokio::test]
 async fn an_authorized_escape_reaches_a_remote_http_device_with_no_policy_on_the_wire() {
     // The same proof as the integration test, over the HTTP transport: the Device's recorded

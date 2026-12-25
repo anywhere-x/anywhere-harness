@@ -1,24 +1,26 @@
 ---
 id: search-path-permission
-title: 搜索工具的路径规则只匹配搜索起点
+title: A search tool's path rule matches only the search starting point
 proves: [TL-15, PM-02]
 edge: [工具与权限：权限规则给 Glob / Grep 写 `path_matches`]
 ---
 
-## 前提
+English | [中文](search-path-permission.zh.md)
 
-代理当前工作目录已明确；产品对 Glob 和 Grep 的搜索起点声明点名审批规则。
+## Given
 
-## 经过
+The agent's current working directory is explicit; the product declares an ask-by-name approval rule for the search starting point of Glob and Grep.
 
-1. 分别指定命中规则与不命中规则的 path，使用相同的搜索表达式。
-2. 省略 path，按当前工作目录搜索；另让 pattern 包含会命中路径规则的文字。
+## When
 
-## 应该看到
+1. Designate a path that hits the rule and one that does not, using the same search expression.
+2. Omit path and search from the current working directory; also make the pattern contain text that would hit the path rule.
 
-- 规则只看 path 所声明的搜索起点，命中时点名审批。
-- 省略 path 时搜索从当前工作目录开始；规则不会把 pattern 当成路径。
+## Then
 
-## 术语表
+- The rule looks only at the search starting point the path declares, and asks for approval when it hits.
+- When path is omitted the search starts from the current working directory; the rule does not treat the pattern as a path.
 
-- **边界场景**：正常操作之外，需要明确结果且可重复验证的情况。
+## Glossary
+
+- **Boundary scenario** means a situation outside ordinary operation that needs a definite result and can be verified repeatably.

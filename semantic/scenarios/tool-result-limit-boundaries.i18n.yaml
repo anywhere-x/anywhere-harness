@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/tool-result-limit-boundaries.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/tool-result-limit-boundaries.md
+/:
+  en: 1648f41e116a7964
+  zh: df3d7b0e0e0ad735
+/given:
+  en: 94a1324d3c231fea
+  zh: d07dfab5c58bb195
+/when:
+  en: 2120ee1a1fd16fba
+  zh: d51deb3c0385cbbb
+/then:
+  en: e842ea7b729d760e
+  zh: 6ae99098a6b72fb3
+/glossary:
+  en: 02034f34d7cd7031
+  zh: 7d804b697851c604

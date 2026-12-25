@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for semantic/specs/02-facilities/execution-workers.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/02-facilities/execution-workers.md
+/execution-processes:
+  en: a68d7e992f9fc9a5
+  zh: 2cd62a1470b12825
+/execution-processes/division-of-process-roles-and-configuration:
+  en: 7eb2c1b59f8bb423
+  zh: 6056e48be653e905
+/execution-processes/hints-and-the-execution-right:
+  en: 482ce16418b4673d
+  zh: d6bd09305d7fbc6d
+/execution-processes/startup-recovery-barrier:
+  en: 4ccd27044e449175
+  zh: a97295aab0b58af9
+/execution-processes/cross-process-live-facilities:
+  en: 04d01248f2d887f8
+  zh: 42335c301809f7dd
+/execution-processes/the-sole-owner-of-the-local-runtime:
+  en: fa132ea1006bc215
+  zh: 0e8dc08b85ec9209
+/execution-processes/supervision-and-exit:
+  en: 0a509e501e82dd21
+  zh: 5c9c8c199e496b45
+/execution-processes/异常和边界场景:
+  en: 3a19665285529fdd
+  zh: 9ed00bb0d2796ee5
+/execution-processes/key-trade-offs:
+  en: aa5aa661ae64ee6c
+  zh: fa64c0b97c07034b
+/execution-processes/glossary/terms-coined-here:
+  en: 9fbcc2662f90d29c
+  zh: a59d6e930b73454c
+/execution-processes/glossary/industry-terms:
+  en: a5716d8b77686b86
+  zh: 715435d182286351

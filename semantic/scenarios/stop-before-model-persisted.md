@@ -1,31 +1,33 @@
 ---
 id: stop-before-model-persisted
-title: 模型已回答、尚未落库时被停止
+title: Stopped after the model has answered but before it is persisted
 proves: [C-05, L-09, M-03, S-05]
 edge: [地基：模型已回答、工具尚未派发时被停止]
 ---
 
-# 模型已回答、尚未落库时被停止
 
-## 前提
+# Stopped after the model has answered but before it is persisted
 
-主代理一次执行中，模型已经给出完整回答，正文、思考和若干工具调用都出现在实时预览上。这些工具都还没派发。`step.started` 与完成态的 `model.call` 仍在待随行缓冲里，尚未落库。
+English | [中文](stop-before-model-persisted.zh.md)
 
-## 经过
+## Given
 
-1. 产品用户请求停止，停止落在持有待随行缓冲的同一进程。该进程仍持有有效执行权。
-2. 该进程只读完成态正文与思考，然后提交停止收尾。收尾提交成功后才清同一份行；失败则保留。持有者正在提交时，这些行仍留在缓冲里，持有者只把副本送进事务。
-3. 另一次相同形状的执行里，停止落在不是缓冲持有者的节点，缓冲已经不在。
+In one run of the main agent, the model has already given a complete answer; its body, thinking and several tool calls have all appeared on the live preview. None of these tools has been dispatched yet. `step.started` and the completed `model.call` are still in the pending-follow buffer, not yet persisted.
 
-## 应该看到
+## When
 
-- 同一进程：流水不留下那份完成态 `model.call`。停止收尾写入 `model.call(interrupted)`，正文与思考是读到的完成态，工具调用不在这条消息里。读取时不清缓冲；收尾提交成功后才清同一份行，失败则保留。持有者提交期间缓冲里仍是同一份完整回答：持有者提交成功后按同一份身份清，失败保留，失权丢弃。失权则这次收尾不写。
-- 同一进程写出 `model.call(interrupted)` 时，不写 `tool.ended`，不补 `ToolMessage`。`step.started` 与这行同一批落库，随后是这一步的结束和 `run.ended(interrupted)`。
-- 另一节点：缓冲不在该进程，停止节点分不清仍在问模型还是已答未落库，按正在问模型从 live 收拢。全空只写终局，不写 `model.call`，也不写空正文的 `model.call(interrupted)`。不写 `tool.ended`，不补 `ToolMessage`。
-- 时间线上的正式卡片随这次落库出现。实时预览只负责落库前展示。
+1. The product's user requests a stop, and the stop lands in the same process that holds the pending-follow buffer. That process still holds a valid execution right.
+2. That process reads only the completed body and thinking, then commits the stop wind-down. Only after the wind-down commits successfully are the same rows cleared; on failure they are kept. While the holder is committing, these rows stay in the buffer, and the holder sends only a copy into the transaction.
+3. In another run of the same shape, the stop lands on a node that is not the buffer holder, and the buffer is gone.
 
+## Then
 
-## 术语表
+- Same process: the journal does not keep that completed `model.call`. The stop wind-down writes `model.call(interrupted)`, with the body and thinking being the completed state as read, and the tool calls are not in this message. Reading does not clear the buffer; only after the wind-down commits successfully are the same rows cleared, and on failure they are kept. During the holder's commit the buffer still holds the same complete answer: after the holder's commit succeeds it clears by the same identity, on failure it keeps, and on losing the right it discards. If the right is lost, this wind-down writes nothing.
+- When the same process writes `model.call(interrupted)`, it writes no `tool.ended` and fills in no `ToolMessage`. `step.started` lands in the database in the same batch as this row, followed by this step's end and `run.ended(interrupted)`.
+- The other node: the buffer is not in that process, and the stopping node cannot tell whether the model is still being asked or has answered without being persisted, so it gathers from live as if the model were being asked. When all is empty it writes only the final state, writing no `model.call` and no `model.call(interrupted)` with an empty body. It writes no `tool.ended` and fills in no `ToolMessage`.
+- The formal cards on the timeline appear with this persistence. The live preview is responsible only for display before persistence.
 
-- **停止节点**：实际执行停止的节点（S-05）。
-- **实时预览**：落库前的临时展示；正式卡片随提交出现。
+## Glossary
+
+- **Stopping node**: the node that actually executes the stop (S-05).
+- **Live preview**: the temporary display before persistence; the formal cards appear with the commit.

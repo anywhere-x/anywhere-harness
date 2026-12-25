@@ -1,0 +1,49 @@
+# Bilingual-pair consistency record for semantic/specs/05-sdk/devices.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/05-sdk/devices.md
+/device-operation-entry:
+  en: b4a3307bec2971d8
+  zh: bd6f28cf3bd5ac39
+/device-operation-entry/a-product-operates-devices-directly:
+  en: 093dc4cc6b9f4839
+  zh: 8c6bdfc0441ed56f
+/device-operation-entry/a-product-operates-devices-directly/device-sdk-and-the-local-device:
+  en: 0b07636199b7b929
+  zh: 01ff1a8c2b852f39
+/device-operation-entry/a-product-operates-devices-directly/file-write-interface:
+  en: 13f84ef49a85e237
+  zh: d3d0d19e988f0701
+/device-operation-entry/a-product-operates-devices-directly/choosing-the-workspace-and-boundaries:
+  en: 330f7e302b9ab377
+  zh: ca80e991852752bb
+/device-operation-entry/a-product-operates-devices-directly/devices:
+  en: 25971536bdc3358b
+  zh: 58a5be5b82d714b0
+/device-operation-entry/a-product-operates-devices-directly/files:
+  en: bc0c84edc50184b1
+  zh: 21dd18cb5ed0a587
+/device-operation-entry/a-product-operates-devices-directly/executing-commands:
+  en: 70c964b2019425da
+  zh: 99f1e3ad846701a6
+/device-operation-entry/a-product-operates-devices-directly/background-processes:
+  en: 8f9d846e4f771558
+  zh: 51260d91d805aaf1
+/device-operation-entry/a-product-operates-devices-directly/recording:
+  en: 3a9c9bc2561a2213
+  zh: 8e6e47dc207302f2
+/device-operation-entry/interface-list:
+  en: 590cc7386f8edad4
+  zh: efbe4706b83b2fde
+/device-operation-entry/异常和边界场景:
+  en: 646085c13d5f6a9b
+  zh: f074d797c701147b
+/device-operation-entry/key-trade-offs:
+  en: 90ee3b96b3df4d4d
+  zh: 8669a100d7b6eb1e
+/device-operation-entry/glossary/terms-coined-here:
+  en: a1f6f0dd81c9c456
+  zh: b6ac1a6bd5fc8a24
+/device-operation-entry/glossary/industry-terms:
+  en: 97eac4d5382bcbc3
+  zh: 1288795b20ec1102

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/context-view-transforms.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/context-view-transforms.md
+/:
+  en: 6d082135165b53db
+  zh: 7c4bfde7733c94b6
+/given:
+  en: 01d78829e8fa2ad1
+  zh: c972c2b7bbe835d6
+/when:
+  en: b5188d44b934cf97
+  zh: 60ec25b3af952cd7
+/then:
+  en: 53af56d8c675e985
+  zh: 45fba0169a6193af
+/glossary:
+  en: f3708f300f69a7d9
+  zh: 3fc56791cfa14f33

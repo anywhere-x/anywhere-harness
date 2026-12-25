@@ -1,38 +1,40 @@
 ---
 id: process-device-crash-restart
-title: 设备在进程运行中崩溃重启：已落盘日志保留，旧编号按不存在处理
+title: The device crashes and restarts while a process is running: the on-disk log is kept, and the old id is handled as non-existent
 proves: [BP-12, BP-10]
 edge: [执行设备环境：设备在进程运行中崩溃重启]
 ---
 
-# 设备在进程运行中崩溃重启：已落盘日志保留，旧编号按不存在处理
+# The device crashes and restarts while a process is running: the on-disk log is kept, and the old id is handled as non-existent
 
-## 前提
+English | [中文](process-device-crash-restart.zh.md)
 
-设备 `dev-c` 的数据根下有一个后台进程正在持续输出。它的日志从转到后台
-那一刻起流式落盘到数据根的 `process-logs/`，文件名带进程编号与启动时间戳。
-设备不保存引擎状态：进程表在设备内存里。
+## Given
 
-## 经过
+Under the data root of device `dev-c` a background process is continuously producing output. Its log is streamed to the data root's `process-logs/` from the moment it moved to the background,
+the file name carrying the process id and the start timestamp.
+The device keeps no engine state: the process table is in device memory.
 
-1. 进程持续输出，已输出的部分逐段写进落盘文件。
-2. 设备进程被强行终止（崩溃），随后以同一数据根重新启动。
-3. 用原进程编号向重启后的设备查询状态、读取日志、读取退出事实与停止。
-4. 用原 Runtime 身份向重启后的设备查询原进程编号。
+## When
 
-## 应该看到
+1. The process keeps producing output, and the part already produced is written into the on-disk file segment by segment.
+2. The device process is forcibly terminated (crashes), then restarted with the same data root.
+3. Use the original process id to query status, read the log, read the exit fact and stop on the restarted device.
+4. Use the original Runtime identity to query the original process id on the restarted device.
 
-- 崩溃前已流式写进文件的日志保留在设备磁盘上，按文件名前缀仍能找到；
-  内容是崩溃前已写出的部分，不是空文件，也不被重启改写。
-- 重启后的设备不认原进程编号：状态、日志、退出事实与停止都按"没有这个编号"
-  如实交回，不装作进程仍在运行，也不交回伪造的退出状态。
-- 重启后的设备是新的 Runtime：用原 Runtime 身份查询被明确拒绝为 Runtime 不匹配，
-  不把旧句柄当成仍有效。
-- 判据只看设备交回的事实：设备报"没有这个编号"，等待者据此按「丢失」收口，
-  不从落盘日志的正文推断进程是否正常结束。
+## Then
 
-## 术语表
+- The log streamed into the file before the crash stays on the device disk and can still be found by the file-name prefix;
+  its content is the part written out before the crash, not an empty file, and it is not rewritten by the restart.
+- The restarted device does not recognise the original process id: status, log, exit fact and stop are all handed back truthfully as "no such id",
+  pretending neither that the process is still running nor handing back a forged exit status.
+- The restarted device is a new Runtime: a query with the original Runtime identity is explicitly refused as a Runtime mismatch,
+  not treating the old handle as still valid.
+- The criterion looks only at the facts the device hands back: the device reports "no such id", and on that basis the waiter closes out as lost,
+  inferring from neither the on-disk log's body whether the process ended normally.
 
-- **丢失**：设备报"没有这个编号"或拿不到退出状态时的结局（设备重启过）。
-- **进程日志落盘**：转后台进程的日志流式写进数据根的 `process-logs/`，按 2 MiB 单文件上限保留头尾。
-- **Runtime 身份**：设备每次启动产生的 `runtime_instance_id`，重启产生新的，旧句柄失效。
+## Glossary
+
+- **Lost**: the outcome when the device reports "no such id" or the exit status cannot be obtained (the device was restarted).
+- **Process log on disk**: the log of a process moved to the background is streamed into the data root's `process-logs/`, keeping head and tail under the 2 MiB per-file cap.
+- **Runtime identity**: the `runtime_instance_id` produced each time the device starts; a restart produces a new one and old handles become invalid.

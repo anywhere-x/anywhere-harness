@@ -18,6 +18,7 @@
         "additionalProperties": false,
         "properties": {
           "name": { "type": "string", "minLength": 1, "description": "规范名，用于报告和异常场景键" },
+          "name_en": { "type": "string", "minLength": 1, "description": "规范名的英文显示名，可选；只在 --lang en 的界面与命令行输出里使用，缺省时显示 name。不参与报告、异常场景键或任何机器契约" },
           "dir": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "semantic/specs/ 下的目录名" }
         }
       }
@@ -32,6 +33,11 @@
       "description": "归属模块 → 代码路径 glob（相对仓库根目录）。模块名与约束登记表的 owner 一致；有文件匹配即视为已开工。",
       "type": "object",
       "additionalProperties": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+    },
+    "module_names_en": {
+      "description": "模块名（owners 的键，也就是约束登记表的 owner 值）→ 英文显示名，可选。给了就必须与 owners 的键集合完全一致（check.mjs 核对）。只在 --lang en 的界面与命令行输出里使用，缺省项显示原名；owners 的键本身是机器契约，不翻译。",
+      "type": "object",
+      "additionalProperties": { "type": "string", "minLength": 1 }
     },
     "tests": {
       "description": "测试目录 glob（相对仓库根目录），在其中查找 @proves 与 @scenario <id>@<绑定指纹> 标记。",

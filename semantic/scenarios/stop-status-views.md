@@ -1,29 +1,31 @@
 ---
 id: stop-status-views
-title: 停止与查进展的两个读侧边界：停空闲目标照常写投递、查跑动子代理只看不改
+title: Two read-side boundaries of stop and view progress — stopping an idle target still writes the delivery, and viewing a running subagent only looks
 proves: [BL-08, BL-10, BL-20]
 edge: [工具与权限：停止的目标已经空闲, 工具与权限：子代理正在跑，主代理查进展]
 ---
 
-# 停止与查进展的两个读侧边界：停空闲目标照常写投递、查跑动子代理只看不改
+# Two read-side boundaries of stop and view progress — stopping an idle target still writes the delivery, and viewing a running subagent only looks
 
-## 前提
+English | [中文](stop-status-views.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。子代理 `sub-5` 已经跑完
-空闲；另一个子代理 `sub-6` 正在跑。
+## Given
 
-## 经过
+Reproduce with a real engine process and a scripted model service. Subagent `sub-5` has already finished running
+and is idle; another subagent `sub-6` is running.
 
-1. 停止的目标已经空闲：照常写投递、返回 `stopping`；投递生效时发现
-   空闲，按幂等规则删除（BL-08、BL-10）——读视图与提交之间目标可能
-   刚好跑完，停止请求不能因为这个窗口丢掉。
-2. 子代理正在跑、主代理查进展：返回 running、最近工作轮次与 Todo 进度，不改它任何状态（BL-20、BL-21）。
+## When
 
-## 应该看到
+1. The target of the stop is already idle: the delivery is written as usual and `stopping` is returned; when the delivery takes effect the target is found
+   idle, and it is deleted by the idempotent rule (BL-08, BL-10) — between reading the view and committing, the target may
+   have just finished, and the stop request cannot be lost because of this window.
+2. The subagent is running, and the main agent views progress: running, the latest work rounds and the Todo progress are returned, changing none of its state (BL-20, BL-21).
 
-- 停止请求先落账再生效：空闲不是拒绝理由（BL-08）。
-- 查进展是纯读：摘要经过脱敏且有输出预算，不返回原始参数、思考或工具结果正文，不惊动目标（BL-20）。
+## Then
 
-## 术语表
+- A stop request is recorded first and takes effect later: idle is not a reason for rejection (BL-08).
+- Viewing progress is a pure read: the summary is redacted and has an output budget, returns no raw arguments, thinking or tool result bodies, and does not disturb the target (BL-20).
 
-- **幂等删除**：投递生效时目标已无事可做，直接删掉投递行、不写收尾。
+## Glossary
+
+- **Idempotent deletion** means that when the delivery takes effect the target has nothing left to do, so the delivery row is deleted directly, writing no wind-down.

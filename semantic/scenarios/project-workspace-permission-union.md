@@ -1,27 +1,29 @@
 ---
 id: project-workspace-permission-union
-title: 项目各工作区按目标设备共同授权
+title: A project's workspaces are authorised together per target device
 proves: [PM-22, PM-26, DV-08]
 edge: []
 ---
 
-## 前提
+English | [中文](project-workspace-permission-union.zh.md)
 
-产品配置同一设备上的工作区 A、B 和另一设备上的工作区 C，活跃空间为 A。使用工作区无人值守权限，另显式拒绝各根中的一个子路径。
+## Given
 
-## 经过
+The product configures workspaces A and B on the same device and workspace C on another device, with the active workspace being A. Use the unattended workspace permission, and separately deny explicitly one sub-path in each root.
 
-1. 使用相对路径写入文件，再使用绝对路径写入 B，使用设备定位符写入 C。
-2. 尝试写入声明范围外的文件，以及 B 内显式拒绝的子路径。
-3. 核对执行设备、实际文件和当前工作位置。
+## When
 
-## 应该看到
+1. Write a file with a relative path, then write into B with an absolute path, and write into C with a resource locator.
+2. Try to write a file outside the declared scope, and the explicitly denied sub-path inside B.
+3. Check the executing device, the actual file and the current working position.
 
-- 相对路径仍以 A 的当前目录为基准，B 和 C 内的允许路径直接完成写入。
-- 范围外及显式拒绝路径均未写入。
-- 活跃空间保持 A。路径授权取目标设备自己的配置根，其他设备上的同名路径不因此获得授权。
+## Then
 
-## 术语表
+- A relative path is still based on A's current directory, and the allowed paths inside B and C complete the write directly.
+- Neither the out-of-scope path nor the explicitly denied path is written.
+- The active workspace stays A. Path authorisation takes the target device's own configuration root, and a same-named path on another device does not gain authorisation because of this.
 
-- **工作区根**：生效配置中空间声明的 `path`。
-- **活跃空间**：为普通文件路径和命令提供默认设备与相对路径基准的空间。
+## Glossary
+
+- **Workspace root**: the `path` a workspace declares in the effective configuration.
+- **Active workspace**: the workspace that provides the default device and the relative-path base for ordinary file paths and commands.

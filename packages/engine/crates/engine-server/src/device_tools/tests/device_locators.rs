@@ -164,7 +164,7 @@ async fn an_unknown_or_mismatched_device_id_is_a_parameter_error() {
     );
 }
 
-// @scenario project-workspace-permission-union@d3828e85a6a74a32
+// @scenario project-workspace-permission-union@c545b158b5bcdad2
 #[tokio::test]
 async fn workspace_scopes_include_each_declared_root_on_the_selected_device() {
     let devices = TwoDevices::start().await;

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/archive-active-and-unread.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/archive-active-and-unread.md
+/:
+  en: 3341931098285889
+  zh: 9ebfe5087fd325ea
+/given:
+  en: 847285ae74045318
+  zh: d8ddf192df78f8c9
+/when:
+  en: a4fe7bce567f982a
+  zh: b46648e1981c1bff
+/then:
+  en: 102a2bdd41139f34
+  zh: bc0a0971116c74fc
+/glossary:
+  en: ae644849d99dd846
+  zh: c0115d8fcee6e1f2

@@ -1,28 +1,30 @@
 ---
 id: sqlite-storage-reclamation
-title: SQLite 分批回收空闲页并等待当前批次退出
+title: SQLite reclaims free pages in batches and waits for the current batch to exit
 proves: [AR-16]
 edge: [地基：SQLite 回收遇到活动事务、并发写入、失败或关闭]
 ---
 
-## 前提
+English | [中文](sqlite-storage-reclamation.zh.md)
 
-新建 SQLite 文件库，删除一批数据后有超过 256 个空闲页。另有分别使用 NONE 和 FULL 模式的已有库。
+## Given
 
-## 经过
+A newly created SQLite file store has more than 256 free pages after a batch of data is deleted. There are also existing stores using NONE and FULL modes respectively.
 
-1. 让引擎执行一次后台巡检。
-2. 在打开的读事务和含保存点的写事务中请求回收。另由独立连接持有写事务，在其提交前尝试回收。
-3. 让一批回收失败，继续下一轮。下一批已经开始时请求关停。
-4. 分别打开已有的 NONE 和 FULL 模式存储。
+## When
 
-## 应该看到
+1. The engine is made to run one background patrol.
+2. Reclamation is requested within an open read transaction and within a write transaction containing a savepoint. In another case an independent connection holds a write transaction, and reclamation is attempted before it commits.
+3. One batch of reclamation is made to fail, and the next round continues. A shutdown is requested when the next batch has already begun.
+4. The existing NONE-mode and FULL-mode stores are opened separately.
 
-- 巡检回收一批、最多 256 页。已提交的消息和普通写入仍可读。
-- 当前连接处于事务中时，在执行回收 SQL 前拒绝。独立写事务持锁时回收无法完成，写事务提交后即可再次回收。
-- 失败后巡检继续。关停等待已开始的批次结束，随后退出。
-- 现有 NONE 库保持原模式，FULL 库启用增量回收。已有数据仍可读。
+## Then
 
-## 术语表
+- A patrol reclaims one batch, at most 256 pages. Committed messages and ordinary writes remain readable.
+- When the current connection is inside a transaction, reclamation is rejected before the reclamation SQL executes. While an independent write transaction holds the lock, reclamation cannot complete; after the write transaction commits, reclamation can be done again.
+- After a failure the patrol continues. Shutdown waits for the started batch to finish and then exits.
+- The existing NONE store keeps its original mode, and the FULL store enables incremental reclamation. Existing data is still readable.
 
-- **空闲页**是数据库已释放、仍占用文件空间的页。
+## Glossary
+
+- **Free pages** are pages the database has released that still occupy file space.

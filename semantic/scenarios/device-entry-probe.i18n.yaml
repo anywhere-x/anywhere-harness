@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-entry-probe.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-entry-probe.md
+/liveness-probe-cannot-connect-is-a-truthful-result-not-a-rejection:
+  en: 6ffb72fe2f58434d
+  zh: 662d7d6beba53a55
+/liveness-probe-cannot-connect-is-a-truthful-result-not-a-rejection/given:
+  en: dbd53566abbd3dd1
+  zh: 4c04b4ae4c8f08f2
+/liveness-probe-cannot-connect-is-a-truthful-result-not-a-rejection/when:
+  en: be6ad490187dc1fa
+  zh: 0ac73ca0785a35ba
+/liveness-probe-cannot-connect-is-a-truthful-result-not-a-rejection/then:
+  en: b1786aed6a1cfebf
+  zh: 9a7eca56d55dca04

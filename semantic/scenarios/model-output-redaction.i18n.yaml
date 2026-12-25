@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/model-output-redaction.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/model-output-redaction.md
+/model-output-is-redacted-uniformly-per-step-on-the-ordinary-user-display-surfaces:
+  en: c900ce67a696019b
+  zh: 4ffe8f22c5f52578
+/model-output-is-redacted-uniformly-per-step-on-the-ordinary-user-display-surfaces/given:
+  en: cf970d6120d0d26a
+  zh: 5dec96999cd19c51
+/model-output-is-redacted-uniformly-per-step-on-the-ordinary-user-display-surfaces/when:
+  en: 263202f6473d8bad
+  zh: 742c5e85a8533ed3
+/model-output-is-redacted-uniformly-per-step-on-the-ordinary-user-display-surfaces/then:
+  en: d8e0e1b55399b46c
+  zh: 4058e548212ba1b3
+/model-output-is-redacted-uniformly-per-step-on-the-ordinary-user-display-surfaces/glossary:
+  en: 9d79bb4f5df21938
+  zh: 0ddfb5ce8bc6b62d

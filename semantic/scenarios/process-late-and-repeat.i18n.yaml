@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/process-late-and-repeat.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/process-late-and-repeat.md
+/:
+  en: 2e1ab4d9339b8e2c
+  zh: 83ff6e5f15c666e7
+/given:
+  en: eed00b4b15218786
+  zh: 19dbd41e60b28389
+/when:
+  en: bc89f999ce5ab6f5
+  zh: 6597e19d841beff4
+/then:
+  en: 8546528a9d5cdeda
+  zh: d8758e2a5a7ba463
+/glossary:
+  en: 232c03d95c88d53a
+  zh: 7a3cf4cf4902e5fa

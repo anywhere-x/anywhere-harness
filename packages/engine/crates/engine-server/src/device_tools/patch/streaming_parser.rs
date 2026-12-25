@@ -38,7 +38,7 @@ enum StreamingParserMode {
     #[default]
     NotStarted,
     StartedPatch,
-    AddFile,
+    AddFile { allow_marker: bool },
     DeleteFile,
     UpdateFile {
         hunk_line_number: usize,
@@ -111,7 +111,7 @@ impl StreamingPatchParser {
                 path: PathBuf::from(path),
                 contents: String::new(),
             });
-            self.state.mode = StreamingParserMode::AddFile;
+            self.state.mode = StreamingParserMode::AddFile { allow_marker: true };
             return Ok(true);
         }
         if let Some(path) = trimmed.strip_prefix(DELETE_FILE_MARKER) {
@@ -196,8 +196,14 @@ impl StreamingPatchParser {
                     line_number: self.line_number,
                 })
             }
-            StreamingParserMode::AddFile => {
+            StreamingParserMode::AddFile { allow_marker } => {
                 if self.handle_hunk_headers_and_end_patch(trimmed)? {
+                    return Ok(());
+                }
+                // Only the first physical line may be a redundant Update marker.
+                // Compare the raw line so +@@ is always literal file content.
+                self.state.mode = StreamingParserMode::AddFile { allow_marker: false };
+                if allow_marker && line == EMPTY_CHANGE_CONTEXT_MARKER {
                     return Ok(());
                 }
                 if let Some(line_to_add) = line.strip_prefix('+')
@@ -207,10 +213,7 @@ impl StreamingPatchParser {
                     contents.push('\n');
                     return Ok(());
                 }
-                Err(InvalidHunkError {
-                    message: format!(
-                        "'{trimmed}' is not a valid hunk header. Valid hunk headers: '*** Add File: {{path}}', '*** Delete File: {{path}}', '*** Update File: {{path}}'"
-                    ),
+                Err(InvalidAddLine {
                     line_number: self.line_number,
                 })
             }
@@ -834,11 +837,7 @@ mod tests {
         let mut parser = StreamingPatchParser::default();
         assert_eq!(
             parser.push_delta("*** Begin Patch\n*** Add File: file.txt\nbad\n"),
-            Err(InvalidHunkError {
-                message: "'bad' is not a valid hunk header. Valid hunk headers: '*** Add File: {path}', '*** Delete File: {path}', '*** Update File: {path}'"
-                    .to_string(),
-                line_number: 3,
-            })
+            Err(InvalidAddLine { line_number: 3 })
         );
 
         let mut parser = StreamingPatchParser::default();

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/long-session-reads-committed-views.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/long-session-reads-committed-views.md
+/a-long-session-reads-the-committed-views-while-it-keeps-running:
+  en: d198a0094ae1bd13
+  zh: 8d8e8cebf775d6bb
+/a-long-session-reads-the-committed-views-while-it-keeps-running/given:
+  en: 46534ed8677ffed8
+  zh: c8683f2435f7a147
+/a-long-session-reads-the-committed-views-while-it-keeps-running/when:
+  en: 7b4486d2462a71b1
+  zh: 42b00aa0637a4375
+/a-long-session-reads-the-committed-views-while-it-keeps-running/then:
+  en: 7971374001cd0b23
+  zh: 245f820f1821374c
+/a-long-session-reads-the-committed-views-while-it-keeps-running/glossary:
+  en: 69181ff0c2959b3d
+  zh: 2ad66cd35991bca0

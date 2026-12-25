@@ -1,25 +1,27 @@
 ---
 id: mailbox-immediate-outcomes
-title: 收件箱等待立即完成或跳过
+title: An inbox wait completes or skips immediately
 proves: [A-06, A-07, BL-12, BL-13, BL-22]
 edge: [地基：调用 `WaitMailbox` 时收件箱里已有没读入的消息, 地基：没有在途投递、没有执行中的子代理、也没有后台进程行, 工具与权限：没有在途投递、没有执行中的子代理、也没有后台进程行]
 ---
 
-## 前提
+English | [中文](mailbox-immediate-outcomes.zh.md)
 
-主代理能调用收件箱等待。分别建立无消息来源的会话和已有用户消息到达收件箱的会话。
+## Given
 
-## 经过
+The main agent can call the inbox wait. Set up respectively a session with no message source and a session where a user message has already arrived in the inbox.
 
-1. 无来源的会话只传截止时长调用收件箱等待。
-2. 另一个会话在模型返回工具调用之前收到用户消息，再调用收件箱等待。
+## When
 
-## 应该看到
+1. The session without a source calls the inbox wait passing only the deadline duration.
+2. The other session receives a user message before the model returns a tool call, then calls the inbox wait.
 
-- 无来源时直接返回跳过、原因和提示。
-- 已有消息时立即返回完成提示。消息正文不进工具结果，下一次读入才交给模型。
-- 两次调用都不产生等待开始记录，工具当场收尾。
+## Then
 
-## 术语表
+- With no source it returns skipped directly, with a reason and a hint.
+- With a message already present it returns the completion hint immediately. The message body does not enter the tool result; it is handed to the model only at the next intake.
+- Neither call produces an inbox-wait start record, and the tool winds down on the spot.
 
-- **当场收尾**指工具直接得到结果，执行保持连续。
+## Glossary
+
+- **Winding down on the spot** means the tool gets its result directly and the execution stays continuous.

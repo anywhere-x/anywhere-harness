@@ -120,7 +120,7 @@ fn output_matcher_is_reused_for_one_run_config_and_rotates_on_replacement() {
     assert_eq!(opener.0.lock().unwrap().len(), 1);
 }
 
-// @scenario device-exec-environment@ac3c8e8ab680522e
+// @scenario device-exec-environment@b99c08038e7416db
 #[tokio::test]
 async fn an_invalid_script_environment_is_refused_before_dispatch_without_echoing_any_value() {
     // 经过 5 / 应该看到 5: each illegal table is refused by `prepare` — before anything
@@ -233,7 +233,7 @@ fn two_names_that_differ_only_by_case_are_one_variable_only_on_a_windows_device(
     }
 }
 
-// @scenario device-exec-environment@ac3c8e8ab680522e
+// @scenario device-exec-environment@b99c08038e7416db
 #[tokio::test]
 async fn a_sealed_value_that_cannot_be_opened_refuses_the_command_instead_of_dropping_the_variable() {
     // 应该看到 5: a sealed value the deployment cannot open refuses the command; the
@@ -263,7 +263,7 @@ async fn a_sealed_value_that_cannot_be_opened_refuses_the_command_instead_of_dro
     assert!(nothing_reached_the_device(&fixture), "{:?}", fixture.operations());
 }
 
-// @scenario device-exec-environment@ac3c8e8ab680522e
+// @scenario device-exec-environment@b99c08038e7416db
 #[tokio::test]
 async fn the_device_receives_the_whole_table_and_nothing_else_ever_does() {
     // 经过 1–4 / 应该看到 1–3, end to end through a real Run.

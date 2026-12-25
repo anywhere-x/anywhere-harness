@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/custom-permission-preset.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/custom-permission-preset.md
+/the-products-permission-display-name-and-the-engines-preset-reference-take-effect-and-are-echoed-separately:
+  en: 5cbad5079b58879c
+  zh: d1a24b91f8a40dbd
+/the-products-permission-display-name-and-the-engines-preset-reference-take-effect-and-are-echoed-separately/given:
+  en: 5682d394bce9f129
+  zh: 9a0fdc4e054bca33
+/the-products-permission-display-name-and-the-engines-preset-reference-take-effect-and-are-echoed-separately/when:
+  en: d5bbd26a0fb67ee2
+  zh: d75171568f8358fd
+/the-products-permission-display-name-and-the-engines-preset-reference-take-effect-and-are-echoed-separately/then:
+  en: 76a2f783256ac36a
+  zh: 5071fc2dcab097ed
+/the-products-permission-display-name-and-the-engines-preset-reference-take-effect-and-are-echoed-separately/glossary:
+  en: 2081d5bf07c61bcd
+  zh: 7f1adc5e812e4298

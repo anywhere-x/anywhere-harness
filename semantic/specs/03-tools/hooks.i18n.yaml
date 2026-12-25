@@ -1,0 +1,40 @@
+# Bilingual-pair consistency record for semantic/specs/03-tools/hooks.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/03-tools/hooks.md
+/hooks:
+  en: 0624dc4ea82cd350
+  zh: c51a2e97ca933385
+/hooks/hook-events-and-configuration:
+  en: 1308d7a665e01198
+  zh: 1cdecd2f31dd85cd
+/hooks/hook-events-and-configuration/step-boundary-injection-step_boundary:
+  en: 43c556303e860adc
+  zh: 51c5afebc9eb8a18
+/hooks/hook-events-and-configuration/before-the-call-pre_tool:
+  en: 4205df8bad7f3799
+  zh: 387e160dfb77e7d4
+/hooks/hook-events-and-configuration/before-asking-a-person-approval:
+  en: 3c2d611c5a02b879
+  zh: 9db389313611ece4
+/hooks/hook-events-and-configuration/before-compaction-pre_compact:
+  en: 49ba62cb58e9f4d0
+  zh: a90ab88a29d1fd56
+/hooks/hook-events-and-configuration/ending-gate-stop:
+  en: da16bf7bc735c588
+  zh: 9e9cf24d620434da
+/hooks/hook-events-and-configuration/failure-and-traces:
+  en: 3867229c79048e4c
+  zh: 4b2a55ebe2052c2c
+/hooks/abolished-adjudication-hooks:
+  en: 7ffc13d971fb5b07
+  zh: 9afd0b66b61d7f17
+/hooks/异常和边界场景:
+  en: 65444536dc3fa4ee
+  zh: d776ad30f7718959
+/hooks/key-trade-offs:
+  en: 878e0687c314c9f7
+  zh: 12e1fdfc0146f4a4
+/hooks/glossary/terms-coined-here:
+  en: 7c6dfbe3bdfb189f
+  zh: 52d5e78baea442a4

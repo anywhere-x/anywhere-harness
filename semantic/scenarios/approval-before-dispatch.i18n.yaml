@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/approval-before-dispatch.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/approval-before-dispatch.md
+/approval-freezes-the-complete-action-and-the-first-dispatch-after-approval-keeps-the-same-tool-card:
+  en: 8a676c04b2db5f14
+  zh: 84c3c4dbe9ee3e7b
+/approval-freezes-the-complete-action-and-the-first-dispatch-after-approval-keeps-the-same-tool-card/given:
+  en: b59024be0eac7fdc
+  zh: 99b7d23d1b96a033
+/approval-freezes-the-complete-action-and-the-first-dispatch-after-approval-keeps-the-same-tool-card/when:
+  en: 136ef5e83cb8d224
+  zh: efcb2e4fb1ab629d
+/approval-freezes-the-complete-action-and-the-first-dispatch-after-approval-keeps-the-same-tool-card/then:
+  en: 7ec5ddbffede0765
+  zh: 54b62eb63af56240
+/approval-freezes-the-complete-action-and-the-first-dispatch-after-approval-keeps-the-same-tool-card/glossary:
+  en: 17ab1de8d0d8dcdf
+  zh: aa62a81d5f3b88a5

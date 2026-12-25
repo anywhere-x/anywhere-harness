@@ -29,7 +29,7 @@ async fn request_tool(model: &mut Model, call_id: &str, name: &str, arguments: V
         .await;
 }
 
-// @scenario device-directory-permissions@d3001ddea074c760
+// @scenario device-directory-permissions@5fdd7c11e812614b
 #[tokio::test]
 async fn named_device_directories_scope_writes_and_freeze_approval_facts() {
     let fixture = tempfile::tempdir().unwrap();

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/approval-suspend.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/approval-suspend.md
+/approval-suspends-and-resumes---the-step-has-not-ended-the-lease-is-released-first:
+  en: 3a489847b6a4c6a6
+  zh: e8e55e725dfe1d18
+/approval-suspends-and-resumes---the-step-has-not-ended-the-lease-is-released-first/given:
+  en: 4be619fd039d832d
+  zh: 029e652d67330671
+/approval-suspends-and-resumes---the-step-has-not-ended-the-lease-is-released-first/when:
+  en: 43114f11e82b750c
+  zh: 656fb2b9601e414b
+/approval-suspends-and-resumes---the-step-has-not-ended-the-lease-is-released-first/then:
+  en: 64482e64310e484a
+  zh: a9586c0b1fbb2e8e

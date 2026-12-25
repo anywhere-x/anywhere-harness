@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/inbox-handover-to-timeline.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/inbox-handover-to-timeline.md
+/messages-hand-over-from-the-inbox-into-the-timeline-unread-card-swap-on-intake-and-machine-deliveries:
+  en: 153d36d14b8251c0
+  zh: 44fa617b582c753c
+/messages-hand-over-from-the-inbox-into-the-timeline-unread-card-swap-on-intake-and-machine-deliveries/given:
+  en: f0d41200b2b1e4e8
+  zh: 3043ff3d424ed76d
+/messages-hand-over-from-the-inbox-into-the-timeline-unread-card-swap-on-intake-and-machine-deliveries/when:
+  en: 55cf83ccb815c598
+  zh: a5ee2119e8d9be7b
+/messages-hand-over-from-the-inbox-into-the-timeline-unread-card-swap-on-intake-and-machine-deliveries/then:
+  en: 3c4a4ab86cf36bd6
+  zh: a11e021e73c685ac
+/messages-hand-over-from-the-inbox-into-the-timeline-unread-card-swap-on-intake-and-machine-deliveries/glossary:
+  en: bc5aba193344aa94
+  zh: 50110e32e105dd7d

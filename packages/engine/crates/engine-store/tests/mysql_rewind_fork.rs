@@ -401,7 +401,7 @@ fn duplicate(outcome: Result<RewindCommit, RewindForkError>) -> Option<RewindRec
     receipt
 }
 
-// @scenario session-fork-full-prefix@d6882080bac76163
+// @scenario session-fork-full-prefix@dfd1d7a1c261aaa8
 #[tokio::test]
 async fn mysql_session_fork_keeps_interleaved_history_and_archived_receipt() {
     with_mysql(async |mut fixture| {
@@ -525,8 +525,8 @@ async fn mysql_session_rewind_replays_the_exact_checkpoint_receipt() {
     }).await;
 }
 
-// @scenario rewind-run@3461cc13e504c27b
-// @scenario rewind-admission-race@ed4b721e2b10b2a7
+// @scenario rewind-run@c7146713fa2982a7
+// @scenario rewind-admission-race@075c452eed3d5dee
 // @proves RW-01 RW-02 RW-03 RW-04 RW-05 RW-06 RW-09 RW-12 V-03 V-20 IB-09
 #[tokio::test]
 async fn rewind_rebuilds_live_history_fences_leases_and_preserves_receipts() {
@@ -782,8 +782,8 @@ async fn fork_copies_the_verified_prefix_and_reuses_the_destinations_own_marker(
     }).await;
 }
 
-// @scenario rewind-run@3461cc13e504c27b
-// @scenario rewind-boundary@d2501db9f953afc9
+// @scenario rewind-run@c7146713fa2982a7
+// @scenario rewind-boundary@295c4bca8a2e83ce
 // @proves F-07 F-08 RW-10 RW-11
 #[tokio::test]
 async fn chained_fork_keeps_static_subagent_identity_after_the_origin_enters_a_dead_zone() {

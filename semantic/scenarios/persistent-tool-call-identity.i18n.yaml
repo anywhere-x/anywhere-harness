@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/persistent-tool-call-identity.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/persistent-tool-call-identity.md
+/a-new-answer-avoids-every-persistent-call-identity-and-resumption-reuses-the-original-call:
+  en: a9c5373b8b42a438
+  zh: d740b71ca0a8c82e
+/a-new-answer-avoids-every-persistent-call-identity-and-resumption-reuses-the-original-call/given:
+  en: bbcd77e102cbee59
+  zh: f056e8673e639f72
+/a-new-answer-avoids-every-persistent-call-identity-and-resumption-reuses-the-original-call/when:
+  en: b55f95ffb9d4036c
+  zh: f6efd3ce2a4bdcd7
+/a-new-answer-avoids-every-persistent-call-identity-and-resumption-reuses-the-original-call/then:
+  en: 87a59118bd834ee3
+  zh: 306f2718d5319bc9
+/a-new-answer-avoids-every-persistent-call-identity-and-resumption-reuses-the-original-call/glossary:
+  en: b52f08503e79bf41
+  zh: 6fab3bd5bed2f45b

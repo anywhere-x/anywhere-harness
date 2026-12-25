@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/rewind-to-seq.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/rewind-to-seq.md
+/the-run-card-declares-the-rewind-target-to-use-when-dropping-this-turn:
+  en: 009bb398694c98b7
+  zh: 437ce7d6624ffcaa
+/the-run-card-declares-the-rewind-target-to-use-when-dropping-this-turn/given:
+  en: c4d928031ee8bca5
+  zh: 872c5abbb7618a6f
+/the-run-card-declares-the-rewind-target-to-use-when-dropping-this-turn/when:
+  en: 8d08943e5aef3c16
+  zh: a2848ef953cf237c
+/the-run-card-declares-the-rewind-target-to-use-when-dropping-this-turn/then:
+  en: c0b7f5db866b829f
+  zh: 45cb64d31d74f91f
+/the-run-card-declares-the-rewind-target-to-use-when-dropping-this-turn/glossary:
+  en: 95d7e3cd41652cd8
+  zh: 73feebdd2f590c8a

@@ -10,11 +10,16 @@
  * written to semantic/config.json, to the test results, or anywhere else that persists. */
 const TAGS = ["zh-CN", "en"];
 
+/* An environment variable that is set but empty is not a choice: the next variable in the order decides.
+ * (?? alone would stop at "" and silently select the default for someone whose shell exports
+ * DEVELOP_HARNESS_LANG= while LANG asks for English.) The explicit --lang value is never skipped this way. */
+const set = (value) => (typeof value === "string" && value.trim() ? value : undefined);
+
 export function resolveLang(args = [], env = process.env) {
   const at = args.indexOf("--lang");
   const fromFlag = at === -1 ? undefined : args[at + 1];
-  const raw = fromFlag ?? env.DEVELOP_HARNESS_LANG ?? env.ANYWHERE_LANG ?? env.LANG;
-  if (raw === undefined || raw === "C" || raw === "POSIX") return "zh-CN";
+  const raw = fromFlag ?? set(env.DEVELOP_HARNESS_LANG) ?? set(env.ANYWHERE_LANG) ?? set(env.LANG);
+  if (raw === undefined || raw === "C" || raw === "C.UTF-8" || raw === "POSIX") return "zh-CN";
   /* Locale spellings differ: zh_CN.UTF-8, zh-CN, en_US.UTF-8, en-GB. The explicit --lang flag must name
    * a supported tag exactly; a locale taken from the environment only has to name a supported language,
    * so an unrelated regional variant such as en-GB still selects English. */
@@ -164,6 +169,17 @@ const ZH = {
   clusterPending: "待集群验证",
   clusterPendingNote: "待集群验证（推送不阻塞）：",
   windowsDeferred: "Windows native evidence deferred:",   // contract line shared by check.mjs and map.mjs: same spelling in every language
+  /* Summaries of the project extension checks. The Chinese column repeats the exact spelling each extension
+   * in semantic/checks/ returns, so --lang zh-CN prints what it always printed; check.mjs matches a summary
+   * against these and rebuilds it from the same numbers in the selected language. */
+  sumJournalTypes: "{n} 种流水类型",
+  sumMockScenarios: "mock 场景 {total} 个（服务于语义场景 {linked} 个）",
+  sumKernelDeps: "{ids} 检查内核依赖与引擎生产依赖方向",
+  sumDatabaseTables: "{ids} 检查三库表职责和会话流水序号",
+  sumFacilities: "{ids} 检查空闲回执、巡检、数据库时钟、消息总线和跨代理投递边界",
+  sumStoreWrites: "{id} 核对 {n} 个 Rust 或建表文件的流水、派生索引和视图写入",
+  sumSdkContract: "SDK 契约一致：错误码 {codes} 个、产品面路由 {routes} 条全覆盖；请求配置生成物只读核对",
+  sumSdkSkipped: "规范「{spec}」不存在，跳过 SDK 契约检查",
 };
 
 const EN = {
@@ -301,6 +317,14 @@ const EN = {
   clusterPending: "cluster verification pending",
   clusterPendingNote: "Cluster verification pending (does not block push):",
   windowsDeferred: "Windows native evidence deferred:",   // contract line shared by check.mjs and map.mjs: same spelling in every language
+  sumJournalTypes: "{n} journal types",
+  sumMockScenarios: "{total} mock scenarios ({linked} serving a semantic scenario)",
+  sumKernelDeps: "{ids} check the kernel and engine production dependency directions",
+  sumDatabaseTables: "{ids} check the three database table responsibilities and the session journal sequence",
+  sumFacilities: "{ids} check the idle receipt, patrol, database clock, message bus and cross-agent delivery boundaries",
+  sumStoreWrites: "{id} verifies journal, derived index and view writes across {n} Rust or table-creation files",
+  sumSdkContract: "SDK contract is consistent: {codes} error codes and all {routes} product routes covered; generated request configuration checked read-only",
+  sumSdkSkipped: "spec \"{spec}\" does not exist; SDK contract check skipped",
 };
 
 const TABLES = { "zh-CN": ZH, en: EN };
@@ -316,4 +340,40 @@ export function messages(lang) {
 export function withoutLangFlag(args) {
   const at = args.indexOf("--lang");
   return at === -1 ? [...args] : [...args.slice(0, at), ...args.slice(at + 2)];
+}
+
+/* The extension summaries check.mjs knows how to re-render, most specific first. A summary that matches none of
+ * the Chinese templates (a project adds its own extension, or re-words one) is printed exactly as returned. */
+const SUMMARY_KEYS = ["sumMockScenarios", "sumSdkContract", "sumSdkSkipped", "sumJournalTypes", "sumKernelDeps",
+  "sumDatabaseTables", "sumFacilities", "sumStoreWrites"];
+const NUMERIC = new Set(["n", "codes", "routes", "total", "linked"]);
+const PLACEHOLDER = /\{(\w+)\}/g;
+const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/* split() interleaves the captured placeholder names, so take only the literal text between them and escape
+ * that into the pattern. Each placeholder then matches a number (numeric ones) or non-empty text. */
+const templateMatcher = (template) => {
+  const parts = template.split(PLACEHOLDER);
+  const literals = parts.filter((_, i) => i % 2 === 0);
+  const names = parts.filter((_, i) => i % 2 === 1);
+  const pattern = literals.map((text, i) => escapeRe(text) + (i < names.length ? (NUMERIC.has(names[i]) ? "(\\d+)" : "(.+?)") : "")).join("");
+  return new RegExp(`^${pattern}$`);
+};
+const fill = (template, values) => template.replace(PLACEHOLDER, (_, name) => values[name]);
+
+/** Re-render one extension summary in the resolved language.
+ *
+ * `names` optionally translates a spec name the summary quotes (the skipped-SDK summary names a spec), so the
+ * display name is used instead of the contract spelling. An unknown summary is returned unchanged, in every
+ * language: guessing at text this table does not describe would silently misreport a check. */
+export function summaryText(summary, lang, names) {
+  const zh = TABLES["zh-CN"];
+  for (const key of SUMMARY_KEYS) {
+    const match = summary.match(templateMatcher(zh[key]));
+    if (!match) continue;
+    const values = {};
+    [...zh[key].matchAll(PLACEHOLDER)].forEach(([, name], i) => { values[name] = match[i + 1]; });
+    if (names && "spec" in values) values.spec = names.spec(values.spec);
+    return lang === "zh-CN" ? summary : fill(TABLES[lang][key], values);
+  }
+  return summary;
 }

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/hook-user-prompt.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/hook-user-prompt.md
+/the-step-boundary-hook-recognises-a-user-message--it-can-only-append-and-cannot-rewrite-or-void:
+  en: e2b2b31c1a09120e
+  zh: 08b99bcf1a91f0a1
+/the-step-boundary-hook-recognises-a-user-message--it-can-only-append-and-cannot-rewrite-or-void/given:
+  en: 54f6759ac75e5180
+  zh: 044093c72697da6f
+/the-step-boundary-hook-recognises-a-user-message--it-can-only-append-and-cannot-rewrite-or-void/when:
+  en: 11dca527c62edcf8
+  zh: c6cdbea7578e27a1
+/the-step-boundary-hook-recognises-a-user-message--it-can-only-append-and-cannot-rewrite-or-void/then:
+  en: 6c1d028e196cbaed
+  zh: ae2bf6425bcdb86d

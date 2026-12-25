@@ -1,23 +1,25 @@
 ---
 id: device-body-budget-receipt
-title: 请求头读完后，正文接近 body 期限仍能交回已发布的写入
+title: After the request headers are read, a body that approaches the body deadline can still hand back the published write
 proves: [DV-45]
 edge: [执行设备环境：请求头读完后正文慢到接近 body 期限，回执在回执期限内写完, 执行设备环境：请求头读完后正文超过 body 期限, 执行设备环境：请求头读完后调用方不读回执]
 ---
 
-## 前提
+English | [中文](device-body-budget-receipt.zh.md)
 
-一台设备正在接受 HTTP 调用。握手时限与请求头读取时限保持原值。这次写入的 body 期限和回执期限由该设备自己持有；生产运行仍使用原来的期限，测试里可以把这两段换成更短的值。调用方已经拿到一次仍然有效的准入。
+## Given
 
-## 经过
+A device is accepting HTTP calls. The handshake time limit and the request-header read time limit keep their original values. The body deadline and receipt deadline of this write are held by the device itself; a production run still uses the original deadlines, and in a test these two spans may be replaced with shorter values. The caller has already obtained an admission that is still valid.
 
-1. 调用方立刻送出请求头，再按可控的节奏把正文送到接近 body 期限、但不超过它。
-2. 设备在回执期限内写完并交回回执。
-3. 另一次调用同样先送出请求头，但正文慢到超过 body 期限。
-4. 另一次调用把请求送完，但一直不读回执。
+## When
 
-## 应该看到
+1. The caller sends the request headers at once, then sends the body at a controlled pace up to close to the body deadline but not beyond it.
+2. The device finishes writing within the receipt deadline and hands back the receipt.
+3. Another call likewise sends the request headers first, but the body is slow to beyond the body deadline.
+4. Another call finishes sending the request but never reads the receipt.
 
-- 第一次调用的 HTTP 回执完整：写入已完成，结果确定性为已知，文件已经发布到目标路径。
-- 第二次调用被拒绝或连接被关闭，目标路径上没有这次写入。
-- 第四次调用的等待名额在请求头读完时释放。这条连接保持到该请求的 body 期限加回执期限，到点关闭。
+## Then
+
+- The first call's HTTP receipt is complete: the write has completed, the result certainty is known, and the file has been published to the target path.
+- The second call is refused or the connection is closed, and there is no write of this call at the target path.
+- The fourth call's waiting slot is released when the request headers have been read. That connection is kept until the request's body deadline plus receipt deadline, and closed at that point.

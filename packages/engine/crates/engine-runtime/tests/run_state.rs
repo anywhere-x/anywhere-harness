@@ -480,7 +480,7 @@ fn a_terminal_receipt_is_visible_and_prevents_further_progress() {
     assert_eq!(run.committed().context, [user("initial input")]);
 }
 
-// @scenario takeover-resume@9150ba0ea99af196
+// @scenario takeover-resume@3ac75c8e808a12c5
 #[tokio::test]
 async fn kernel_uses_committed_results_and_keeps_interrupted_output_private() {
     let id = identity("run");

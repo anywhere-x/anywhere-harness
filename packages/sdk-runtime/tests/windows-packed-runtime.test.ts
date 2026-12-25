@@ -10,7 +10,7 @@ import { digestTree, extractRuntime, packRuntime } from "./package-install-fixtu
 
 assert.equal(process.platform, "win32", "the inherited runtime pipe requires a Windows test host");
 
-// @scenario windows-sdk-runtime@1342968ab619abd1
+// @scenario windows-sdk-runtime@3e6d639aaf9f38de
 test("installed Windows SDK runtime stops on the shutdown frame and parent pipe EOF", { timeout: 60_000 }, async () => {
   const binary = process.env.ANYWHERE_ENGINE_BIN;
   assert.ok(binary && isAbsolute(binary), "Set ANYWHERE_ENGINE_BIN to an absolute path to the built Windows engine");

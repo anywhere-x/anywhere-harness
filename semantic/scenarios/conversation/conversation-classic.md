@@ -1,20 +1,22 @@
 ---
 id: conversation-classic
-title: 相同对话数据分别按当前风格和平铺展示
+title: The same conversation data shown in the current style and laid out flat
 proves: [CVS-01, CVS-02]
 edge: [对话展示：同一组条目重复展示和改用平铺]
 ---
 
-## 前提
+English | [中文](conversation-classic.zh.md)
 
-一次执行包含触发输入、已结束等待、两次已完成工具调用和末尾正式回答。
+## Given
 
-## 经过
+A run contains a triggering input, a finished wait, two completed tool calls and a formal answer at the end.
 
-1. 同一份条目按当前风格展示两次，再按原顺序平铺。
-2. 在回答之后加入一条过程记录。
+## When
 
-## 应该看到
+1. The same entries are shown in the current style twice, then laid out flat in the original order.
+2. A process record is appended after the answer.
 
-- 当前风格把输入放在块前，隐藏已结束等待，工具成组，保留末尾回答。重复展示不重画。
-- 平铺仍能看到原顺序和已结束等待。回答之后有过程记录时，不再把该回答留在块尾，旧标记被清除。
+## Then
+
+- The current style puts the input before the block, hides the finished wait, groups the tool calls and retains the trailing answer. Showing it again does not repaint.
+- The flat layout still shows the original order and the finished wait. When a process record follows the answer, the answer is no longer kept at the tail of the block, and the old marker is cleared.

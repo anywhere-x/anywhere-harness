@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/sdk-stream-history-gap.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/sdk-stream-history-gap.md
+/commits-between-a-history-read-and-the-first-stream-opening-are-not-missed:
+  en: 9490e68e9797d5dc
+  zh: 9f34a25603a0371d
+/commits-between-a-history-read-and-the-first-stream-opening-are-not-missed/given:
+  en: f60406f8a753855c
+  zh: 42dc4972e8f99177
+/commits-between-a-history-read-and-the-first-stream-opening-are-not-missed/when:
+  en: 45a544c97620c9d7
+  zh: f3dd199e7b89acb9
+/commits-between-a-history-read-and-the-first-stream-opening-are-not-missed/then:
+  en: 0ffc97b5c0e8c9db
+  zh: 093a3cc951867544
+/commits-between-a-history-read-and-the-first-stream-opening-are-not-missed/glossary:
+  en: 6d66ea30ab6a030e
+  zh: b59b23b17850f06e

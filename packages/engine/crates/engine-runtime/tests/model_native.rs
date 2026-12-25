@@ -203,10 +203,10 @@ fn declared_tool(name: &str) -> ResponsesTool {
     }
 }
 
-// @scenario responses-continuation@5258b3b4779c4cee
+// @scenario responses-continuation@62e077b875bac4d2
 // @proves PV-08
 #[tokio::test]
-// @scenario context-time-awareness@4cddca6551a3ca41
+// @scenario context-time-awareness@e85cda67aa5a4248
 async fn complete_native_history_replays_with_final_tool_ids_only_for_the_matching_source() {
     for (provider, path) in PROTOCOLS {
         let (base, worker) = serve(
@@ -306,7 +306,7 @@ async fn complete_native_history_replays_with_final_tool_ids_only_for_the_matchi
     }
 }
 
-// @scenario responses-continuation@5258b3b4779c4cee
+// @scenario responses-continuation@62e077b875bac4d2
 // @proves PV-08
 #[tokio::test]
 async fn truncated_or_unsigned_output_uses_ordinary_history_within_the_same_claim() {
@@ -351,7 +351,7 @@ async fn truncated_or_unsigned_output_uses_ordinary_history_within_the_same_clai
     }
 }
 
-// @scenario responses-continuation@5258b3b4779c4cee
+// @scenario responses-continuation@62e077b875bac4d2
 // @proves PV-08
 #[tokio::test]
 async fn handoff_resumes_the_same_run_with_ordinary_history() {
@@ -444,7 +444,7 @@ impl RunTools for DispatchDelivery {
     }
 }
 
-// @scenario responses-continuation@5258b3b4779c4cee
+// @scenario responses-continuation@62e077b875bac4d2
 #[tokio::test]
 async fn atomic_subagent_dispatch_replays_native_reply_in_the_next_model_request() {
     for (provider, path) in PROTOCOLS {

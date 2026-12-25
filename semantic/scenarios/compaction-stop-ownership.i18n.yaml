@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/compaction-stop-ownership.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/compaction-stop-ownership.md
+/:
+  en: 87a0f98bdceb769e
+  zh: 8be99edf35efa363
+/given:
+  en: 731e423000ca7211
+  zh: 4542965204bebf09
+/when:
+  en: 4501d6c9fe1cda70
+  zh: f4d062bfe69d1055
+/then:
+  en: 7e27a881baa57e7d
+  zh: 72c589d4a8477f83
+/glossary:
+  en: 7bb070ef2c40d3a2
+  zh: 724f72c10ca0ad3e

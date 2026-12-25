@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-response-loss-certainty.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-response-loss-certainty.md
+/:
+  en: d0d5370c629f1b7f
+  zh: 5e9bbe1a11ce37ee
+/given:
+  en: e8b3743996a1b5d1
+  zh: ac540a57b5e476a9
+/when:
+  en: 8d11d8aa7c38fcc1
+  zh: 1d7be3d5b109bece
+/then:
+  en: 5e746299df8c812f
+  zh: 57cd77607f3d5c1d

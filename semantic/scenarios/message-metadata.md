@@ -1,29 +1,31 @@
 ---
 id: message-metadata
-title: 产品消息元数据在未读和已读卡片中保留且不进入模型
+title: Product message metadata is kept in unread and read cards and does not enter the model
 proves: [IB-12, IB-03, IB-04, SK-03, SV-07, SV-08]
 edge: [地基：产品声明自由消息元数据并在读入前后重试、恢复和重建]
 ---
 
-## 前提
+English | [中文](message-metadata.zh.md)
 
-产品向已有代理发送一条消息，并声明自行定义的消息元数据，包含嵌套对象、数组、中文、布尔值和空值。消息元数据与正文、来源信封和配置各自独立。
+## Given
 
-## 经过
+The product sends a message to an existing agent, declaring self-defined message metadata containing nested objects, arrays, Chinese, booleans and nulls. Message metadata is independent of the body, the source envelope and the configuration.
 
-1. 产品发送消息，在读入前观察未读收件箱；用同一请求编号和相同消息元数据重试，只改变对象键的顺序；再在仍排队时以不同消息元数据重试。
-2. 代理读入消息后，产品观察时间线；读入后同号重发是新输入，再检查该条消息的模型输入。
-3. 重新打开持久存储，重建视图，并归档恢复该会话；分叉已读历史，再检查消息卡片。
-4. 分别发送没有消息元数据、显式空值、空对象和非法消息元数据的请求；机器投递同时声明来源信封和消息元数据，读入后检查它们。
+## When
 
-## 应该看到
+1. The product sends the message and observes the unread inbox before intake; retries with the same request id and the same message metadata, changing only the object key order; then retries with different message metadata while it is still queued.
+2. After the agent intakes the message, the product observes the timeline; a same-id resend after intake is a new input, and that message's model input is then checked.
+3. Reopen the persistent storage, rebuild the views and archive-restore the session; fork the read history, then check the message cards.
+4. Send requests with no message metadata, an explicit null, an empty object and illegal message metadata respectively; a machine delivery declares both a source envelope and message metadata, and they are checked after intake.
 
-- 未读收件箱条目与已读时间线卡片原样保留消息元数据；恢复、视图重建、归档恢复和分叉历史后仍然一致。
-- 排队中的同号输入：消息元数据对象键顺序不影响幂等，返回原回执；元数据发生变化时不重投递——返回原回执并保留首条，不产生第二条消息。输入一旦读入或撤回，同号重发按新输入再次执行，各自的消息元数据独立保留在各自的卡片上。
-- 省略和显式空值都表示未声明，公开读面不带消息元数据；空对象保留。非对象、非字符串对象键和非标准 JSON 嵌套值拒绝，不产生消息。
-- 模型输入、内核消息及提醒属性均不包含消息元数据；消息元数据不改变权限、调度、唤醒和执行来源。
-- 机器投递的来源信封保持原有严格语义，其消息元数据独立保留在卡片外层，不混入提醒载荷。
+## Then
 
-## 术语表
+- Unread inbox entries and read timeline cards keep message metadata as it is; still consistent after recovery, view rebuild, archive restore and forked history.
+- A same-id input while queued: the object key order of the message metadata does not affect idempotency, and the original receipt is returned; when the metadata changes there is no re-delivery — the original receipt is returned and the first is kept, producing no second message. Once an input is read in or withdrawn, a same-id resend is executed again as a new input, with each one's message metadata kept independently on its own card.
+- Omitted and explicit null both mean not declared, and the public read surface carries no message metadata; an empty object is kept. Non-objects, non-string object keys and non-standard JSON nested values are rejected, producing no message.
+- The model input, kernel messages and reminder attributes contain no message metadata; message metadata changes no permission, scheduling, wake or run origin.
+- A machine delivery's source envelope keeps its original strict semantics, and its message metadata is kept independently on the card's outer layer, not mixed into the reminder payload.
 
-- **消息元数据**：产品自行定义和解释的消息级 JSON 对象 `metadata`，引擎仅保存与透传。
+## Glossary
+
+- **Message metadata**: the message-level JSON object `metadata` defined and interpreted by the product; the engine only saves and passes it through.

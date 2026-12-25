@@ -1,35 +1,37 @@
 ---
 id: process-log-reread-after-end
-title: 进程结束后按通知里的原路径回查完整日志：登记已删、句柄已退休也能读
+title: After the process ends, look the complete log back up by the original path in the notification: readable even when the registration is deleted and the handle retired
 proves: [BP-09, BP-12]
 edge: [执行设备环境：进程结束后模型才想看完整日志]
 ---
 
-# 进程结束后按通知里的原路径回查完整日志：登记已删、句柄已退休也能读
+# After the process ends, look the complete log back up by the original path in the notification: readable even when the registration is deleted and the handle retired
 
-## 前提
+English | [中文](process-log-reread-after-end.zh.md)
 
-代理把一条命令转到后台，引擎为它起了等待者。设备把这条进程的日志流式落盘到
-数据根的 `process-logs/`，并在启动响应里声明了完整日志的设备路径。设备只在内存
-里保留活进程与一段退休窗口；落盘文件留在设备磁盘上。
+## Given
 
-## 经过
+The agent moves a command to the background, and the engine starts a waiter for it. The device streams this process's log to
+the data root's `process-logs/` and declares the complete log's device path in the start response. The device keeps live processes and a retirement window only in
+memory; the on-disk file stays on the device disk.
 
-1. 后台进程输出一段可辨认的内容后正常退出。等待者判出结局、删除登记行，往代理的
-   收件箱写一条结局通知，通知带着完整日志的设备路径并把代理唤醒。
-2. 代理被唤醒后开始新的一轮。此时登记行已经删除。
-3. 从结案通知送达起等待超过设备的进程退休窗口。
-4. 模型用通知里带的那个原路径，通过 `Read` 工具回查完整日志。
+## When
 
-## 应该看到
+1. The background process outputs a recognisable piece of content and exits normally. The waiter decides the outcome, deletes the registration row, writes an
+   outcome notification into the agent's inbox, the notification carrying the complete log's device path and waking the agent.
+2. After being woken the agent begins a new round. The registration row has been deleted by now.
+3. Wait from delivery of the closing notification for longer than the device's process retirement window.
+4. The model uses that original path carried in the notification to look the complete log back up through the `Read` tool.
 
-- 登记行已删除：后台进程表里查不到这条进程。
-- 结局通知带着完整日志的设备路径，路径就是启动响应里声明的那一个，没有重拼。
-- 退休窗口过去后按通知里的原路径 `Read`，读到的是该进程退出前已落盘的完整内容。
-  回读成功，且不重新创建进程登记。
+## Then
 
-## 术语表
+- The registration row is deleted: this process cannot be found in the background-process table.
+- The outcome notification carries the complete log's device path, and the path is the one declared in the start response, re-assembled by nobody.
+- After the retirement window has passed, a `Read` by the original path in the notification yields the complete content on disk before the process exited.
+  The read-back succeeds and creates no process registration anew.
 
-- **日志摘要**：结局通知里带的头尾各 4096 字节；总长不超过 8192 字节时全量带。
-- **进程日志落盘**：转后台进程的日志流式写进数据根的 `process-logs/`，按 2 MiB 单文件上限保留头尾。
-- **退休窗口**：设备在内存里保留已退出进程句柄的一小段时间；过了之后只剩落盘文件。
+## Glossary
+
+- **Log summary**: the 4096 bytes each at head and tail carried in the outcome notification; carried in full when the total length does not exceed 8192 bytes.
+- **Process log on disk**: the log of a process moved to the background is streamed into the data root's `process-logs/`, keeping head and tail under the 2 MiB per-file cap.
+- **Retirement window**: the short time the device keeps an exited process's handle in memory; after it only the on-disk file remains.

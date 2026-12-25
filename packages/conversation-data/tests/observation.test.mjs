@@ -1,4 +1,4 @@
-// @scenario conversation-data-read@f0800a9e34ff3772
+// @scenario conversation-data-read@fd1282b34b4fcef4
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyObservationFrame, emptyObservation, observationTimeline } from '@anywhere-x/sdk/browser';
@@ -14,7 +14,7 @@ test('a committed input takes over only its arrival, not a reused request id', (
   assert.ok(nodes[0].replaces.includes(inboxNodeKey(1)));
 });
 
-// @scenario conversation-live-reconnect-order@deb4c951ccd00665
+// @scenario conversation-live-reconnect-order@3d6ee6d440bc25a2
 test('reconnecting during an answer preserves the thinking and answer order through commit', () => {
   const priorAnswer = { item_id: 'prior-answer', kind: 'assistant_message', agent_id: 'a',
     run_id: 'r', step: 1, seq: 2, idx: 0, rev: 2, content: 'previous answer' };

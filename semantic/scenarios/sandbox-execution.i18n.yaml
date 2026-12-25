@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/sandbox-execution.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/sandbox-execution.md
+/a-sandbox-policy-executes-as-the-original-policy-and-no-sandbox-policy-runs-as-usual-a-device-without-a-sandbox-refuses-explicitly-an-approved-sandbox-escape-carries-no-sandbox-and-a-host-refusal-still-refuses:
+  en: 4d717b31facfbe9f
+  zh: 66d34fccb27ddd18
+/a-sandbox-policy-executes-as-the-original-policy-and-no-sandbox-policy-runs-as-usual-a-device-without-a-sandbox-refuses-explicitly-an-approved-sandbox-escape-carries-no-sandbox-and-a-host-refusal-still-refuses/given:
+  en: a797e373a1a8924e
+  zh: b2cf977da0d03870
+/a-sandbox-policy-executes-as-the-original-policy-and-no-sandbox-policy-runs-as-usual-a-device-without-a-sandbox-refuses-explicitly-an-approved-sandbox-escape-carries-no-sandbox-and-a-host-refusal-still-refuses/when:
+  en: 27feae48fffc4f68
+  zh: 1515ccc54bfeced6
+/a-sandbox-policy-executes-as-the-original-policy-and-no-sandbox-policy-runs-as-usual-a-device-without-a-sandbox-refuses-explicitly-an-approved-sandbox-escape-carries-no-sandbox-and-a-host-refusal-still-refuses/then:
+  en: 3696526e4d3c1f82
+  zh: f841e2caf406136c
+/a-sandbox-policy-executes-as-the-original-policy-and-no-sandbox-policy-runs-as-usual-a-device-without-a-sandbox-refuses-explicitly-an-approved-sandbox-escape-carries-no-sandbox-and-a-host-refusal-still-refuses/glossary:
+  en: ffa29a8b7045235c
+  zh: e95a93eeb6694bbf

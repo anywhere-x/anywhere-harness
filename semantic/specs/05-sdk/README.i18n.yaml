@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for semantic/specs/05-sdk/README.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/05-sdk/README.md
+/service-interface-how-a-product-integrates-with-the-engine:
+  en: 64455ddf37a85b2e
+  zh: ba44216323cc9072
+/service-interface-how-a-product-integrates-with-the-engine/layers:
+  en: bd167f9835bc5d68
+  zh: ffabd353e37a9845
+/service-interface-how-a-product-integrates-with-the-engine/chapters:
+  en: 860556c4d58b0508
+  zh: 78953fdbf213f266
+/service-interface-how-a-product-integrates-with-the-engine/problems-and-goals:
+  en: 902e50f660eb8354
+  zh: 190d63bd56169d86
+/service-interface-how-a-product-integrates-with-the-engine/scope-and-non-goals:
+  en: b8a4c010c4567aff
+  zh: da21e02729b72de7
+/service-interface-how-a-product-integrates-with-the-engine/reuse-and-implementation-constraints:
+  en: b8428bb9921e656a
+  zh: 34062733e879f2a7
+/service-interface-how-a-product-integrates-with-the-engine/acceptance-criteria:
+  en: caa4d0776ab7df39
+  zh: 804eb543ef468c07
+/service-interface-how-a-product-integrates-with-the-engine/candidate-deliverables:
+  en: f5beb60cfee4f6ee
+  zh: a0dd3cef1759cc86
+/service-interface-how-a-product-integrates-with-the-engine/glossary/terms-coined-here:
+  en: 796b05f7650e557a
+  zh: dbaf3d4abde39c9a

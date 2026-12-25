@@ -1,29 +1,28 @@
 ---
 id: journal-lease-expired
-title: 租约失效后的提交：拒绝、放弃这次推进、不重交
+title: A commit after the lease expires - rejected, this advance abandoned, no re-commit
 proves: [C-02, C-09]
 edge: [地基：提交时租约已失效]
 ---
 
-# 租约失效后的提交：拒绝、放弃这次推进、不重交
+# A commit after the lease expires - rejected, this advance abandoned, no re-commit
 
-## 前提
+English | [中文](journal-lease-expired.zh.md)
 
-推进者持会话 `s-c9` 的租约执行一步。Store 的 SQLite、PostgreSQL 和 MySQL
-测试各自验证过期凭证，Runtime 测试核对已经失权的推进者只尝试一次提交。
+## Given
 
-## 经过
+The advancer holds the lease of session `s-c9` and is executing a step. The Store's SQLite, PostgreSQL and MySQL tests each verify an expired credential, and the Runtime test checks that an advancer who has already lost the right attempts only one commit.
 
-1. 租约到期、已被别的节点抢走：原推进者带着草稿来提交，提交口按租约
-   失效拒绝（C-02、C-09）。
-2. 被拒的推进者放弃这次推进，不重交（C-09）——接手节点会按崩溃补行表
-   续做，原推进者补写只会制造双写。
+## When
 
-## 应该看到
+1. The lease has expired and has been taken by another node: the original advancer comes to commit with its drafts, and the commit port rejects them as lease expired (C-02, C-09).
+2. The rejected advancer abandons this advance and does not re-commit (C-09) — the node taking over will continue by the crash fill-in table, and the original advancer filling in rows would only create a double write.
 
-- 失效租约下的写入一条都不落（C-02）。
-- 两个存储实现对"租约失效拒绝提交"行为一致（C-09）。
+## Then
 
-## 术语表
+- Not a single write under an expired lease lands (C-02).
+- The two storage implementations behave the same on "an expired lease rejects the commit" (C-09).
 
-- **租约**：一段时间内唯一允许推进某代理的凭证；过期即失去写权。
+## Glossary
+
+- **Lease**: the credential that alone permits advancing an agent for a period of time; once expired, the write right is lost.

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/mcp-image-transport-bounds.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mcp-image-transport-bounds.md
+/an-mcp-image-at-the-byte-limit-still-passes-through-the-real-transport:
+  en: ae06dcc94d6385a8
+  zh: 847e3e7534945729
+/an-mcp-image-at-the-byte-limit-still-passes-through-the-real-transport/given:
+  en: 289b9c225b53bd00
+  zh: 5608880775ae0b15
+/an-mcp-image-at-the-byte-limit-still-passes-through-the-real-transport/when:
+  en: ffde3669eee98cc4
+  zh: afa87bf823eebaf5
+/an-mcp-image-at-the-byte-limit-still-passes-through-the-real-transport/then:
+  en: 226d425a41901e8b
+  zh: 622e06200bda6713
+/an-mcp-image-at-the-byte-limit-still-passes-through-the-real-transport/glossary:
+  en: 17718ebd46235c06
+  zh: c5ed50b3417bd2d6

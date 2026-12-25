@@ -1,28 +1,30 @@
 ---
 id: live-stale-producer-after-takeover
-title: 接手清理后拒绝旧生产者迟到的实时写入
+title: After the takeover cleanup, a late live write from the old producer is refused
 proves: [N-13, L-09, S-07, SV-13]
 ---
 
-# 接手清理后拒绝旧生产者迟到的实时写入
+# After the takeover cleanup, a late live write from the old producer is refused
 
-## 前提
+English | [中文](live-stale-producer-after-takeover.zh.md)
 
-一次执行已产生实时进展。旧生产者有一条尚未到达存储组件的写入；接手继续同一执行与步，可能使用相同条目身份。
+## Given
 
-## 经过
+A run has produced live progress. The old producer has a write that has not yet reached the storage component; the takeover continues the same run and step, possibly using the same entry identity.
 
-1. 旧写入已经进入调用链，控制其到达存储的时序。
-2. 取消旧 writer，清理旧进展，新生产者写入当前内容。
-3. 放行旧写入，使其晚于新内容到达；分别对内存和 Redis 执行同一交错。
+## When
 
-## 应该看到
+1. The old write has already entered the call chain; control the timing of its arrival at the storage.
+2. Cancel the old writer, clear the old progress, and let the new producer write the current content.
+3. Let the old write through so that it arrives after the new content; run the same interleaving on memory and on Redis separately.
 
-- 已失效生产者的写入不能覆盖接手后的当前内容，不能仅依赖旧节点本地取消。
-- 写入权由明确的生产者身份与原子校验决定，不从正文、运行耗时、缺字段或版本下降猜测。
-- 当前执行继续输出，故障信号不阻塞持久事实的正常恢复；两种组件采用同一行为契约。
+## Then
 
-## 术语表
+- A write from an invalidated producer MUST NOT overwrite the current content after the takeover, and refusing it MUST NOT rely only on the old node's local cancellation.
+- The write right is decided by an explicit producer identity and an atomic check, not guessed from the body, the running duration, a missing field or a version decrease.
+- The current run keeps producing output, and the fault signal does not block the normal recovery of persistent facts; the two components follow the same behaviour contract.
 
-- 写入屏障：存储接收写入时原子拒绝已失效生产者的机制。
-- 迟到写入：已进入调用链，但在新生产者开始后才到达存储的操作。
+## Glossary
+
+- Write barrier: the mechanism by which the storage atomically refuses an invalidated producer when it receives a write.
+- Late write: an operation that has entered the call chain but reaches the storage only after the new producer has started.

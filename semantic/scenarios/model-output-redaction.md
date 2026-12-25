@@ -1,43 +1,46 @@
 ---
 id: model-output-redaction
-title: 模型输出在普通用户展示面按步统一脱敏
+title: Model output is redacted uniformly per step on the ordinary-user display surfaces
 proves: [CF-30, CF-29, PV-08, V-03, SA-04, SV-10, SV-01, SV-14, S-05]
 edge: [地基：模型回答或可见思考里出现清单词或加密值, 地基：清单词横跨两个模型输出分段, 地基：模型调用工具的参数里含清单词, 地基：工具参数里某个数字值整体等于清单词, 地基：清单里的普通词出现在工具结果里, 地基：配置省略 `model_output_redaction` 或为 null, 地基：第 1 步配置遮蔽词甲后，第 2 步删掉词甲或新增词乙, 地基：对含多步不同脱敏清单的会话执行回退、分叉或归档恢复重建, 地基：子代理最终回答含清单词或加密值并正常结案, 地基：调用开发者上下文两接口读取含清单词模型回答的活跃上下文, 地基：跨节点停止正在输出或未落库的模型且拿不到私有缓冲]
 ---
 
-# 模型输出在普通用户展示面按步统一脱敏
 
-## 前提
+# Model output is redacted uniformly per step on the ordinary-user display surfaces
 
-产品随会话配置声明了可选的 `model_output_redaction` 清单（若干希望遮掉的词），同一份配置里某设备的脚本环境含一个 `$enc` 加密变量，引擎部署带主密钥环。会话权限允许命令执行并可派遣子代理。
+English | [中文](model-output-redaction.zh.md)
 
-## 经过
+## Given
 
-1. 模型生成回答，正文里出现清单词，且该词恰好横跨两个输出分段；可见思考里也出现该词并跨段。
-2. 模型调用工具，参数里含清单词（例如以该词命名的文件路径），参数同样跨分段到达，且在超长参数场景下触发预览裁切；另一次工具调用的某个参数不是文字而是数字，且这个数字整体等于清单里的一个词。
-3. 命令把加密变量与清单词一起打印出来；模型随后在回答里复述这两者。
-4. 另一次回答只说到清单词的一个真前缀就正常结束；另一次会话省略清单（或为 null），模型回答里出现加密值。
-5. 同一次执行里，第 1 步声明遮蔽词甲并产生模型输出；第 2 步读入新配置删掉词甲并改为遮蔽词乙，再产生模型输出；第 3 步换成不含两词的清单。
-6. 对包含上述多步不同清单的会话分别执行回退、分叉和归档恢复，重建视图后重新读取普通时间线与子代理目录。
-7. 派遣子代理，子代理在配置了清单词与加密值的步骤中给出超过 400 字符、含清单词与加密值的最终回答并正常结案；另一次续发在产生非空回答后又以一条空的合格回答结案。读取主代理子代理目录的 `result_preview` 与主代理收到的子代理结果。
-8. 调用两个开发者上下文读接口（`POST /v1/sessions/context` 与 `POST /v1/sessions/context-entries`）读取上述含清单词模型回答和工具结果的活跃上下文。
-9. 在跨节点场景中，停止正在输出或回答尚未落库的模型，且停止节点拿不到推进节点的私有待随行缓冲，仅可读取实时可见进展；之后读取时间线并对该会话执行历史重建。
+The product declares the optional `model_output_redaction` list in the session configuration (a few words it wants masked); in the same configuration a device's script environment contains one `$enc` encrypted variable, and the engine deployment carries the master key ring. The session permissions allow command execution and dispatching subagents.
 
-## 应该看到
+## When
 
-- 普通用户实时预览（`live`）里，正文、可见思考与工具调用参数展示中的清单词与加密值一律先遮后截为 `[redacted]`，绝不显示半个词；跨段的值完整到达后整体替换；只说到真前缀就正常结束时，前缀原样补发，不被误遮。
-- 落定后的时间线公开投影（首屏、历史分页、执行详情、SSE 更新与补档，以及审批/等待转述的调用三元组）里，正文、可见思考与工具参数展示按产出该步的配置先遮后截为 `[redacted]`，与实时拼出的展示一致；数字参数整体等于清单词时，公开卡片里该值是字符串 `[redacted]`，其余数字与对象键不变，三库同源。
-- 流水里的模型消息、钩子改写与审批冻结动作只保留原文，不写入公开镜像、不保存第二份正文；原生续接（PV-08）与工具实际执行均使用原文（以清单词命名的文件真实存在）。
-- 工具结果里加密值是 `[redacted]`（CF-29），清单里的普通词原样保留；模型在回答里复述普通词时才在普通用户展示面遮掉。省略清单或为 null 时，普通用户展示面仍按加密值脱敏，无额外词。
-- 按步绑定：第 2 步删掉词甲后，第 1 步已落定的时间线卡片仍遮蔽词甲（删词不解旧）；第 2 步新增的词乙不追溯改写第 1 步已落定的卡片（加词不追溯）；第 2 步卡片按新清单遮蔽词乙。
-- 历史重建等价：回退、分叉与归档恢复按流水重放各步当时的生效配置，重建后的时间线公开卡片与子代理终答坐标同在线增量提交完全一致。
-- 子代理目录预览：正常结案的子代理 `result_preview` 取该 Run 已脱敏终答卡正文并先遮后截至 400 字符；空的合格终答覆盖较早候选使预览为空，不回退到旧候选或私有原文；投递给主代理上下文的私有子代理结果正文仍保留原文（SA-04）。
-- 开发者上下文两接口不应用 CF-30：`POST /v1/sessions/context`（含 `entries`、`wire`、`background_messages`）与 `POST /v1/sessions/context-entries` 直接返回模型输出原文，不套用 `model_output_redaction`（仅保留工具结果入库前的 CF-29 脱敏）；无需任何额外引擎角色或接口参数，开发者访问授权由产品自管。
-- 跨节点无私有缓冲停止：停止收尾从实时可见进展收拢当前步已输出内容，保留可见正文而不假称模型原文，以非文本来源声明区分于私有模型缓冲，流水不保存第二份正文；时间线投影与历史重建不再对其双重替换。
+1. The model generates an answer, a list word appears in the body and happens to straddle two output segments; the word also appears in the visible thinking and straddles segments there.
+2. The model calls a tool with a list word in the arguments (say a file path named after that word); the arguments likewise arrive across segments and, in the extra-long-argument case, trigger the preview truncation; in another tool call one argument is not text but a number, and that number equals a word in the list as a whole.
+3. A command prints the encrypted variable together with a list word; the model then repeats both in its answer.
+4. Another answer ends normally after saying only a true prefix of a list word; in another session the list is omitted (or is null), and the model's answer contains the encrypted value.
+5. In the same run, step 1 declares word A to mask and produces model output; step 2 intakes a new configuration that removes word A and masks word B instead, and produces model output again; step 3 switches to a list containing neither word.
+6. Run rewind, fork and archive restore respectively on a session containing the multi-step different lists above; after rebuilding the views, read the ordinary timeline and the subagent directory again.
+7. Dispatch a subagent which, in a step configured with list words and encrypted values, gives a final answer of more than 400 characters containing list words and encrypted values and closes normally; another time a follow-up produces a non-empty answer and then closes with an empty eligible answer. Read the main agent's subagent directory's `result_preview` and the subagent result the main agent receives.
+8. Call the two developer context read interfaces (`POST /v1/sessions/context` and `POST /v1/sessions/context-entries`) to read the active context above containing the model answers and tool results with list words.
+9. In a cross-node scenario, stop a model that is still outputting or whose answer is not yet persisted, where the stopping node cannot reach the advancing node's private pending-follow buffer and can only read the live visible progress; afterwards read the timeline and run a history rebuild on that session.
 
-## 术语表
+## Then
 
-- **模型输出脱敏**：`model_output_redaction` 清单与 `$secret` 值合并后，仅在面向普通用户的模型输出展示面（实时预览、时间线公开投影与子代理目录终答预览）按步先遮后截替换为 `[redacted]`（CF-30）。
-- **清单**：会话配置 `model_output_redaction` 声明的字符串数组（CF-30）。
-- **工具返回边界**：工具交回文本进入流水与模型上下文之前的统一出口（CF-29）。
-- **封存信封**：主密钥加密的 `$secret` 内联值（CF-07）。
+- In the ordinary-user live preview (`live`), list words and encrypted values in the body, the visible thinking and the tool-call argument display are all redacted first and then truncated to `[redacted]`, never showing half a word; a value straddling segments is replaced as a whole once it has arrived completely; when an answer ends normally after saying only a true prefix, the prefix is re-issued as-is and is not masked by mistake.
+- In the settled timeline public projection (the opening screen, history paging, run detail, SSE updates and catch-up, and the call triplets relayed for approvals/waits), the body, visible thinking and tool-argument display are redacted first and then truncated to `[redacted]` per the configuration that produced that step, consistent with the display assembled live; when a numeric argument equals a list word as a whole, that value is the string `[redacted]` in the public card, the other numbers and object keys are unchanged, and all three stores come from the same source.
+- Model messages in the journal, hook rewrites and approval-frozen actions keep the original text only, writing no public mirror and saving no second copy of the body; native continuation (PV-08) and actual tool execution both use the original text (the file named after the list word really exists).
+- In tool results the encrypted value is `[redacted]` (CF-29), while the ordinary words in the list are kept as-is; an ordinary word is masked on the ordinary-user display surface only when the model repeats it in an answer. When the list is omitted or null, the ordinary-user display surface is still redacted by encrypted value, with no extra words.
+- Bound per step: after step 2 removes word A, step 1's settled timeline card still masks word A (removing a word unlocks nothing old); word B newly added in step 2 does not retroactively rewrite step 1's settled cards (adding a word is not retroactive); step 2's card masks word B per the new list.
+- History rebuild is equivalent: rewind, fork and archive restore replay each step's effective configuration at the time from the journal, and the rebuilt timeline public cards and subagent final-answer coordinates are completely identical to the online incremental commits.
+- Subagent directory preview: for a subagent closing normally, `result_preview` takes that Run's redacted final-answer card body, redacted first and then truncated to 400 characters; an empty eligible final answer supersedes the earlier candidate so the preview is empty, falling back neither to the old candidate nor to the private original text; the private subagent result body delivered to the main agent's context still keeps the original text (SA-04).
+- The two developer context interfaces do not apply CF-30: `POST /v1/sessions/context` (including `entries`, `wire`, `background_messages`) and `POST /v1/sessions/context-entries` return the original model output directly, applying no `model_output_redaction` (keeping only the CF-29 redaction applied before tool results are stored); no extra engine role or interface parameter is needed, and developer access authorisation is the product's own responsibility.
+- A cross-node stop with no private buffer: the stop wind-down gathers the content already output in the current step from the live visible progress, keeping the visible body without claiming it is the model's original text, distinguished from the private model buffer by a non-text source declaration, and the journal saves no second copy of the body; the timeline projection and history rebuild apply no second replacement to it.
+
+## Glossary
+
+- **Model-output redaction**: after the `model_output_redaction` list is merged with the `$secret` values, only on the model-output display surfaces facing ordinary users (the live preview, the timeline public projection and the subagent directory's final-answer preview) it is redacted first and then truncated per step, replaced with `[redacted]` (CF-30).
+- **List**: the string array the session configuration's `model_output_redaction` declares (CF-30).
+- **Tool return boundary**: the unified exit before the text a tool hands back enters the journal and the model context (CF-29).
+- **Sealed envelope**: the `$secret` inline value encrypted with the master key (CF-07).

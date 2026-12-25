@@ -1,31 +1,33 @@
 ---
 id: event-pipe-cursor-recovery
-title: 无法续读或读取期间被截断的游标触发快照恢复
+title: A cursor that cannot continue reading, or is truncated while being read, triggers snapshot recovery
 proves: [N-13, MB-08, SV-03]
 ---
 
-# 无法续读或读取期间被截断的游标触发快照恢复
+# A cursor that cannot continue reading, or is truncated while being read, triggers snapshot recovery
 
-## 前提
+English | [中文](event-pipe-cursor-recovery.zh.md)
 
-产品记录事件管道的位置后断线。分别使用进程内存和 Redis 管道；管道有界，旧事件可能被截掉。
+## Given
 
-## 经过
+The product records its position in the event pipe and then disconnects. Use the in-process memory pipe and the Redis pipe separately; the pipe is bounded, and old events may be truncated away.
 
-1. 分别传入无法识别格式、从未产生过、其他流的位置，及管道清空前记录的旧位置。
-2. 从空流取得起点，跨节点读取与追加；反复取末尾位置不改变已有事件。随后使起点被截断、删除流后重建，并在重建时重用旧记录编号。
-3. 另一次读取先确认旧位置尚可续读，在真正取事件之前或阻塞等待期间继续追加事件，使未读取的一段被截掉；也检查等待期间流被删除且超时的情况。
-4. 将读取结果交给事件流入口；分别检查零等待、正常阻塞超时与追加唤醒。
+## When
 
-## 应该看到
+1. Pass in, separately, an unrecognisable format, a position that was never produced, a position from another stream, and an old position recorded before the pipe was cleared.
+2. Take the starting position from an empty stream, read and append across nodes; taking the tail position repeatedly changes no existing event. Then have the starting position truncated, delete the stream and rebuild it, and reuse an old record id while rebuilding.
+3. In another read, first confirm that the old position can still continue; keep appending events before the events are actually fetched, or during a blocking wait, so that the unread span is truncated away; also check the case where the stream is deleted during the wait and the wait times out.
+4. Hand the read result to the event-stream entry; check zero wait, an ordinary blocking timeout and a wake by append separately.
 
-- 无法识别、从未产生或已经失效的位置返回“不可续读”，入口重新发整份快照；不能把位置失效当成基础设施不可用。
-- 空流起点同样受保留范围与生命周期约束，删除重建或重用旧记录编号均不能使旧位置重新有效；起点内部记录不出现在实时事件或最近事件列表中。
-- 读取期间或阻塞等待期间发生截断时，不得在漏掉中间事件后仍声明续读成功；等待超时后也重新确认位置仍然有效。
-- 零等待立即返回，正常阻塞超时保持连续，合法追加及时唤醒；普通连接与阻塞连接均有有限的网络等待期限。
-- 内存和 Redis 遵守同一恢复契约；客户端不需要识别后端、解析位置或猜测数据缺口。
+## Then
 
-## 术语表
+- An unrecognisable, never-produced or already-invalidated position returns "cannot continue reading", and the entry re-sends the whole snapshot; an invalidated position MUST NOT be treated as the infrastructure being unavailable.
+- The starting position of an empty stream is likewise subject to the retention range and the lifecycle; neither deleting and rebuilding nor reusing an old record id can make an old position valid again; internal records of the starting point do not appear in the live events or the recent-event list.
+- When truncation happens during the read or during the blocking wait, it MUST NOT declare the read continued successfully after skipping the events in between; after a wait times out, it likewise confirms again that the position is still valid.
+- Zero wait returns at once, an ordinary blocking timeout stays continuous, and a legitimate append wakes it in time; both the ordinary connection and the blocking connection have a bounded network waiting deadline.
+- Memory and Redis obey the same recovery contract; the client does not need to recognise the backend, parse the position or guess at a data gap.
 
-- 游标：管道产生、用于指定下次从哪里续读的位置。
-- 截断：有界管道为容纳新事件而移除最旧事件。
+## Glossary
+
+- Cursor: the position produced by the pipe that specifies where to continue reading next time.
+- Truncation: a bounded pipe removing its oldest events to make room for new ones.

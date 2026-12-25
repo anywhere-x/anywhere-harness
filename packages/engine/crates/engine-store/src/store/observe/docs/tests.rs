@@ -656,7 +656,7 @@ fn session_observation_preserves_the_committed_agent_and_document_versions() {
     assert_eq!(opening["rev"], 20);
 }
 
-// @scenario inbox-delivery-origin@5e6b4fd7c5e16b74
+// @scenario inbox-delivery-origin@0cb9bf2cfe6234c6
 #[test]
 fn committed_inbox_accepts_only_the_declared_origin_for_its_kind() {
     let mut snapshot = snapshot(11, 11, 11, vec![]);
@@ -702,7 +702,7 @@ fn committed_inbox_accepts_only_the_declared_origin_for_its_kind() {
 }
 
 // @proves SV-10
-// @scenario list-subagents-committed-directory@87edb85690802177
+// @scenario list-subagents-committed-directory@b95852b368679400
 #[test]
 fn committed_docs_carry_the_subagent_snapshot_versioned_by_the_parent_revision() {
     // No child: the document is absent from an incremental batch (its rev is 0) and

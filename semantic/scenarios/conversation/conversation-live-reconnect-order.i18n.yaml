@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/conversation/conversation-live-reconnect-order.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/conversation/conversation-live-reconnect-order.md
+/:
+  en: 5dda79196e43d336
+  zh: d32055d33447a398
+/given:
+  en: 0b40500d4a1fddf6
+  zh: 27785f6a836d2335
+/when:
+  en: 3be8d995ec46e21b
+  zh: babd91b00af45a69
+/then:
+  en: ba073f5838778336
+  zh: ee16d4753e2b0e04

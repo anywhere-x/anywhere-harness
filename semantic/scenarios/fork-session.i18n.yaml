@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/fork-session.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/fork-session.md
+/forking-a-session---copy-the-prefix-append-a-marker-do-not-copy-subagents:
+  en: 94376c24175c0afe
+  zh: 8a7151579aa7bf5e
+/forking-a-session---copy-the-prefix-append-a-marker-do-not-copy-subagents/given:
+  en: 9c700dec4a42251a
+  zh: 475e4ed317af2a4f
+/forking-a-session---copy-the-prefix-append-a-marker-do-not-copy-subagents/when:
+  en: ab84bbae931a4407
+  zh: c483d00b57dceb6d
+/forking-a-session---copy-the-prefix-append-a-marker-do-not-copy-subagents/then:
+  en: 036eb85fcdc93145
+  zh: 0131e4fcf6c44edb
+/forking-a-session---copy-the-prefix-append-a-marker-do-not-copy-subagents/glossary:
+  en: 89b20ee4e4888746
+  zh: 8f2959cbcf3398c4

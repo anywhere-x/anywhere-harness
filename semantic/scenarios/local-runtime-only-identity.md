@@ -1,19 +1,21 @@
 ---
 id: local-runtime-only-identity
-title: 本机设备只用运行实例配对私有通道
+title: A local device pairs its private channel by run instance only
 proves: [DV-26, DV-28, DV-29, DV-33, DV-35]
 ---
 
-## 前提
+English | [中文](local-runtime-only-identity.zh.md)
 
-宿主通过专用管道启动本机设备。业务使用的设备引用由宿主管理。
+## Given
 
-## 经过
+The host starts the local device through a dedicated pipe. The device reference used by business is managed by the host.
 
-1. 不传设备编号启动执行端，核对握手、文件操作回执和控制请求。
-2. 向新实例发送带旧运行实例编号的写入，再提交带设备编号的旧格式帧。
+## When
 
-## 应该看到
+1. Start the executor without passing a device id, and check the handshake, file-operation receipts and control requests.
+2. Send a write carrying the old run instance id to the new instance, then submit an old-format frame carrying a device id.
 
-- 设备不需要知道宿主的设备引用。握手、命令、回执和本机指纹没有设备编号，受控执行仍按原请求和授权身份匹配。
-- 旧实例的请求明确拒绝，旧格式帧无法通过协议检查，两者都不产生写入。
+## Then
+
+- The device does not need to know the host's device reference. The handshake, commands, receipts and the local fingerprint carry no device id, and controlled execution still matches by the original request and authorised identity.
+- A request for the old instance is explicitly refused, an old-format frame cannot pass the protocol check, and neither produces a write.

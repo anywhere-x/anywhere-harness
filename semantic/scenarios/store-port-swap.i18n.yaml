@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/store-port-swap.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/store-port-swap.md
+/swapping-and-contending-storage-ports---sqlite-to-postgres-without-changing-the-engine-contending-for-a-lease-has-exactly-one-winner:
+  en: f206a3c8421a2ac2
+  zh: 9949b60f8cc6bd2f
+/swapping-and-contending-storage-ports---sqlite-to-postgres-without-changing-the-engine-contending-for-a-lease-has-exactly-one-winner/given:
+  en: 744eae5b0f185cc1
+  zh: 5eb7674ad5ae84ae
+/swapping-and-contending-storage-ports---sqlite-to-postgres-without-changing-the-engine-contending-for-a-lease-has-exactly-one-winner/when:
+  en: 279b0b94871fbe35
+  zh: b1c02db0e4a4a913
+/swapping-and-contending-storage-ports---sqlite-to-postgres-without-changing-the-engine-contending-for-a-lease-has-exactly-one-winner/then:
+  en: 39527e569e078df6
+  zh: 96fc78a4c7c1acc0
+/swapping-and-contending-storage-ports---sqlite-to-postgres-without-changing-the-engine-contending-for-a-lease-has-exactly-one-winner/glossary:
+  en: 815b3586f1fa351a
+  zh: edb93baf54a4f07e

@@ -1,7 +1,7 @@
 /* 总览：约束状态、按规范进度、证据面、未解决问题。界面文字取自 ctx.t；状态值来自地图。 */
 import { STATES, bar, countBy, esc, idLink, num, pct, tally } from "../lib.js";
 
-export function render({ map, t }) {
+export function render({ map, t, names }) {
   const valid = map.constraints.filter((c) => c.status === "有效");
   const counts = tally(valid);
   const openIssues = map.issues.filter((i) => i.status === "未解决");
@@ -27,7 +27,7 @@ export function render({ map, t }) {
           .map((s) => {
             const mine = valid.filter((c) => c.spec === s.name);
             const c = tally(mine);
-            return `<div>${esc(s.name)}</div>${bar(c, mine.length)}<div class="count">${t.closed} ${c.闭环} / ${mine.length}</div>`;
+            return `<div>${esc(names.spec(s.name))}</div>${bar(c, mine.length)}<div class="count">${t.closed} ${c.闭环} / ${mine.length}</div>`;
           })
           .join("")}
       </div>

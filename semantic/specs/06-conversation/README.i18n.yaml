@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for semantic/specs/06-conversation/README.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/06-conversation/README.md
+/conversation-presentation:
+  en: 035b8c7417bfa2ee
+  zh: 02defbf8367590e7
+/conversation-presentation/problems-and-goals:
+  en: a3ed50ff9862d7fd
+  zh: 230bb614d5200b79
+/conversation-presentation/scope-and-non-goals:
+  en: 5b1ac6f1983c6ed7
+  zh: b66ce40401e6429e
+/conversation-presentation/chapters:
+  en: fe75ae209a1031fa
+  zh: 7c6ad2ebe08f3b73
+/conversation-presentation/acceptance-criteria:
+  en: d5c2bf188da5675d
+  zh: c1d17a4bee8465ce
+/conversation-presentation/glossary:
+  en: eacefb3e8f310500
+  zh: cecacadd5bddb05f

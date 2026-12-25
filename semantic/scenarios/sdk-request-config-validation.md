@@ -1,31 +1,33 @@
 ---
 id: sdk-request-config-validation
-title: SDK 在发送前检查配置并保留完整声明
+title: The SDK checks the configuration before sending and keeps the complete declaration
 proves: [SK-14, SK-03, CF-17, CF-23, PM-28]
 edge: [服务接口：SDK 收到未知配置字段、错误类型或明文密钥, 服务接口：SDK 收到合法加密配置或需要引擎裁决的声明]
 ---
 
-# SDK 在发送前检查配置并保留完整声明
+# The SDK checks the configuration before sending and keeps the complete declaration
 
-## 前提
+English | [中文](sdk-request-config-validation.zh.md)
 
-产品通过 SDK 发送用户消息，配置包含模型、上下文、权限、MCP、设备、工作空间、技能、预算、子代理及钩子。产品也会从动态 JSON 读取配置。
+## Given
 
-## 经过
+The product sends a user message through the SDK; the configuration contains model, context, permission, MCP, devices, workspaces, skills, budget, subagents and hooks. The product also reads the configuration from dynamic JSON.
 
-1. 产品分别提交未知字段、错误类型、非标准 JSON、持久封存信封和明文密钥。
-2. 产品提交完整合法配置，保留模型身份、权限预设与显示名，并在普通字段和动态扩展对象中声明传输加密值。
-3. 产品提交需要引擎判断的权限预设或设备引用，另发送省略配置及显式空配置的消息。
-4. 产品单独检查动态配置，再修改原对象并发送，核对发送仍重新检查当前声明。
+## When
 
-## 应该看到
+1. The product submits an unknown field, a wrong type, non-standard JSON, a persistent sealed envelope and a plaintext key, separately.
+2. The product submits a complete legal configuration, keeping the model identity, the permission preset and the display name, and declares transport-encrypted values in both an ordinary field and a dynamic extension object.
+3. The product submits a permission preset or device reference needing the engine's decision, and also sends messages omitting the configuration and with an explicitly empty configuration.
+4. The product checks the dynamic configuration separately, then modifies the original object and sends, verifying that sending still re-checks the current declaration.
 
-- 非法配置在网络请求发生前拒绝，错误只说明字段位置和失败类别，不回显原值、密文、密钥或动态对象键；单独校验与发送校验使用同一机器契约。
-- 合法配置原样进入请求，不补默认值、不展开权限、不移除模型身份或权限回显字段，输入对象不被修改；传输加密值不在客户端解密。
-- 权限预设展开、父权限上限、设备引用与能力及解密结果由引擎裁决，SDK 不探测资源、不推断身份、不保存有效配置。
-- 省略配置保持省略，显式空配置保持空对象；发送前始终校验当前输入，先前校验通过不是后续发送的豁免。
+## Then
 
-## 术语表
+- An illegal configuration is rejected before the network request happens; the error states only the field location and the failure category, echoing back neither the original value, the ciphertext, the key nor the dynamic object keys; standalone validation and send-time validation use the same machine contract.
+- A legal configuration enters the request as it is, filling in no default values, expanding no permissions, removing no model identity or permission echo field, and the input object is not modified; a transport-encrypted value is not decrypted on the client.
+- Permission preset expansion, the parent ceiling, device references and capabilities and the decryption result are decided by the engine; the SDK probes no resources, infers no identity and stores no effective configuration.
+- An omitted configuration stays omitted, and an explicitly empty configuration stays an empty object; the current input is always validated before sending, and an earlier validation pass is no exemption for a later send.
 
-- **传输加密值**：产品用 `$enc` 声明、由引擎解密并重新封存的值。
-- **配置形状**：字段集合、字段类型与固定结构，不包含部署或运行中的资源事实。
+## Glossary
+
+- **Transport-encrypted value**: a value the product declares with `$enc`, decrypted and re-sealed by the engine.
+- **Configuration shape**: the field set, field types and fixed structure, containing no deployment or in-flight resource facts.

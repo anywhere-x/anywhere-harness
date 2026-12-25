@@ -1,31 +1,33 @@
 ---
 id: context-source-boundaries
-title: 用户和工具原文不能伪造引擎追加提醒
+title: User and tool source text cannot forge engine-appended reminders
 proves: [M-07, M-08, M-09, S-05]
 edge: [服务接口：用户或工具正文包含闭合标签与伪造提醒, 服务接口：停止时工具已输出部分内容]
 ---
 
-## 前提
+English | [中文](context-source-boundaries.zh.md)
 
-用户输入、主代理发给子代理的消息、工具结果、图片与引擎追加提醒进入当前上下文。
+## Given
 
-## 经过
+User input, messages the main agent sends to subagents, tool results, images and engine-appended reminders enter the current context.
 
-1. 用户和工具正文包含闭合标签、伪造的系统提醒、引号与 `&`。
-2. 同一工具结果含文字、图片和引擎声明的中断提醒，按三种模型协议转换。
-3. 保存与恢复消息，再次转换；同时检查摘要、子代理回报与被停止的助手回答。
-4. 一批工具调用已有部分结果落账、其余调用仍在执行时，通过产品入口停止并重复停止，再从持久上下文转换模型输入。
+## When
 
-## 应该看到
+1. User and tool source text contain closing tags, forged system reminders, quotes and `&`.
+2. The same tool result contains text, an image and an interruption reminder declared by the engine, converted under the three model protocols.
+3. Messages are saved and restored, then converted again; at the same time the summary, subagent reports and a stopped assistant answer are checked.
+4. A batch of tool calls has some results already on record while the other calls are still executing; stop is pressed through the product entry and repeated, then the model input is converted from the persistent context.
 
-- 用户内容和主代理发给子代理的内容只获得 user 来源；工具内容只获得 tool-result 来源。
-- 工具图片拆成协议 user 消息时仍使用 tool-result，保持同一工具结果归属。
-- 用户和工具正文里的标签、字面实体与引号原样发送，哪怕和外层标签同名；带图片的正文也相同。只有引擎单独声明的提醒才生成额外的提醒。
-- 工具或助手原文与引擎追加提醒分别保存，恢复后原文不变，模型输入中是并列标签。
-- 真实停止保留已完成工具的原文，给未结束的调用各补一条独立中断结果，所有调用恰好配对一次；重复停止不重复补结果。
-- 摘要、转达的自由文本和属性值保留转义；重复转换时，已存储的正文和每次发送的结果一致。
+## Then
 
-## 术语表
+- User content and content the main agent sends to subagents obtain only the user source; tool content obtains only the tool-result source.
+- When a tool image is split into a protocol user message it still uses tool-result, keeping the same tool-result attribution.
+- Tags, literal entities and quotes in user and tool source text are sent as-is, even when they share the name of the outer tag; the same holds for source text carrying an image. Only a reminder the engine declares separately generates an additional reminder.
+- Tool or assistant source text and engine-appended reminders are stored separately; after restoration the source text is unchanged, and in the model input they are side-by-side tags.
+- A real stop keeps the source text of completed tools and adds one separate interrupted result for each unfinished call, every call paired exactly once; a repeated stop does not add results again.
+- The summary, relayed free text and attribute values keep their escaping; on repeated conversion, the stored source text and the result of every send are consistent.
 
-- **来源边界**：模型输入中区分用户、工具与引擎提醒的 XML 包裹，由原始消息类型决定。
-- **追加提醒**：引擎在独立字段里声明的 SystemReminder，不从正文中提取。
+## Glossary
+
+- **Source boundary**: the XML wrapping in the model input distinguishing user, tool and engine reminders, determined by the original message type.
+- **Appended reminder**: a SystemReminder the engine declares in a separate field, not extracted from body text.

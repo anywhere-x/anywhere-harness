@@ -1,34 +1,36 @@
 ---
 id: process-log-externally-changed
-title: 已发布的进程日志被外部改动：设备停写该文件，进程与结局通知不受影响
+title: A published process log is changed externally: the device stops writing that file, and the process and the outcome notification are unaffected
 proves: [BP-12, BP-09]
 ---
 
-# 已发布的进程日志被外部改动：设备停写该文件，进程与结局通知不受影响
+# A published process log is changed externally: the device stops writing that file, and the process and the outcome notification are unaffected
 
-## 前提
+English | [中文](process-log-externally-changed.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。设备声明可写的数据根，工作根与数据根分离。
-工具清单里有 `Bash`。已有一条命令转到后台，数据根的 `process-logs/` 下有它的日志文件，
-设备持有该文件的写句柄，进程继续输出。
+## Given
 
-## 经过
+Reproduce with one real engine process plus a scripted model service. The device declares a writable data root, with the working root separated from the data root.
+The tool manifest has `Bash`. A command has already moved to the background, its log file lies under the data root's `process-logs/`,
+the device holds that file's write handle, and the process goes on producing output.
 
-1. `Bash` 跑一条会转后台的命令：先输出一段可辨认的开头，等待外部放行后再输出一段结尾并退出。
-2. 进程等待期间，外部把已发布的日志文件截断为零字节，再追加一段不属于进程输出的字节。
-3. 放行后进程输出结尾并退出，启动它的代理收到结局通知。
+## When
 
-## 应该看到
+1. `Bash` runs a command that will move to the background: it first outputs a recognisable beginning, and after an external release outputs an ending and exits.
+2. While the process waits, an external party truncates the published log file to zero bytes, then appends a segment of bytes that are not the process's output.
+3. After the release the process outputs its ending and exits, and the agent that started it receives the outcome notification.
 
-- 外部改动之后，日志文件不再被设备追加：进程的结尾输出不出现在文件里，
-  文件里只有外部写入的内容，设备不按路径重新打开、不覆盖外部改动（BP-12）。
-- 进程继续运行到退出；`process.log` 仍按原输出流的累计坐标交回开头与结尾，
-  不受文件改动影响，读流正常收尾（BP-12）。
-- 结局通知照常送达：保留结局、退出码、原发布路径与日志摘要，摘要来自设备的内存输出
-  而不是被改动的文件（BP-09、BP-12）。
+## Then
 
-## 术语表
+- After the external change, the log file is no longer appended to by the device: the process's ending output does not appear in the file,
+  the file holds only the externally written content, and the device neither reopens by path nor overwrites the external change (BP-12).
+- The process goes on running until exit; `process.log` still hands back the beginning and the end by the original output stream's cumulative coordinates,
+  unaffected by the file change, and the read stream closes out normally (BP-12).
+- The outcome notification is delivered as usual: it keeps the outcome, the exit code, the original published path and the log summary, the summary coming from the device's in-memory output
+  and not from the changed file (BP-09, BP-12).
 
-- **已发布的日志**：转后台时启动声明里 `log_path` 指向的落盘文件。
-- **外部改动**：不是设备写入的文件变化，例如被截断或被别的进程追加。
-- **日志摘要**：结局通知里进程输出的头尾各 4096 字节；总长不超过 8192 字节时全量带。
+## Glossary
+
+- **Published log**: the on-disk file that `log_path` in the start declaration points at when moving to the background.
+- **External change**: a file change not written by the device, for example being truncated or appended to by another process.
+- **Log summary**: the 4096 bytes each at head and tail of the process output in the outcome notification; carried in full when the total length does not exceed 8192 bytes.

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/windows-private-temporary.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/windows-private-temporary.md
+/:
+  en: 1334b405fdddcb70
+  zh: 2cf34b9642bdde5e
+/given:
+  en: c075a367ea3cf1a2
+  zh: 761486c3d2b00af5
+/when:
+  en: fd601c4ffe7be97b
+  zh: d75839ca8c5fbf8f
+/then:
+  en: 910b39af4d868948
+  zh: e1f791c0d05c9555
+/glossary:
+  en: a124895ca969a1dd
+  zh: 6ff10174382b1803

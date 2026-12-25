@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/mcp-protocol-edges.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mcp-protocol-edges.md
+/four-mcp-call-failures--a-timeout-is-not-retried-a-resources-paging-failure-is-treated-the-same-a-uri-outside-the-enumeration-is-rejected-a-prompts-expansion-failure:
+  en: ffbd2270bbc0dab3
+  zh: aa6bbbf2aa9064ae
+/four-mcp-call-failures--a-timeout-is-not-retried-a-resources-paging-failure-is-treated-the-same-a-uri-outside-the-enumeration-is-rejected-a-prompts-expansion-failure/given:
+  en: a96dc738d90a8c8c
+  zh: 6c0b8092305b2e65
+/four-mcp-call-failures--a-timeout-is-not-retried-a-resources-paging-failure-is-treated-the-same-a-uri-outside-the-enumeration-is-rejected-a-prompts-expansion-failure/when:
+  en: b8c7859fa09780a0
+  zh: 60d2be54e8e1153a
+/four-mcp-call-failures--a-timeout-is-not-retried-a-resources-paging-failure-is-treated-the-same-a-uri-outside-the-enumeration-is-rejected-a-prompts-expansion-failure/then:
+  en: b590418aec468559
+  zh: f48821d6c4763ba4
+/four-mcp-call-failures--a-timeout-is-not-retried-a-resources-paging-failure-is-treated-the-same-a-uri-outside-the-enumeration-is-rejected-a-prompts-expansion-failure/glossary:
+  en: 7f7dd9a97db3dd72
+  zh: 712166e5d5dd6681

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/mcp-image-attachments.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mcp-image-attachments.md
+/mcp-images-land-as-device-files-and-enter-the-model-context-as-attachments:
+  en: 9b3b246ef96cc09e
+  zh: 722340cafe564fc3
+/mcp-images-land-as-device-files-and-enter-the-model-context-as-attachments/given:
+  en: 7151a229d80a6e79
+  zh: 96a2dec1bceae8ba
+/mcp-images-land-as-device-files-and-enter-the-model-context-as-attachments/when:
+  en: 69a35f17f77ba9d8
+  zh: 7fd7ed70f16100d4
+/mcp-images-land-as-device-files-and-enter-the-model-context-as-attachments/then:
+  en: 7ac35edd7b235308
+  zh: 42293fd6b12478fc
+/mcp-images-land-as-device-files-and-enter-the-model-context-as-attachments/glossary:
+  en: 214787c6125a6f2a
+  zh: 6034ff4c8e72958d

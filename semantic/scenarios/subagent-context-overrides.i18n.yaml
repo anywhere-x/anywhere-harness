@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/subagent-context-overrides.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/subagent-context-overrides.md
+/:
+  en: bd850dac951d2735
+  zh: b523b74a8ba434b3
+/given:
+  en: 9d10ae19fa7e7237
+  zh: 074ffca4edaec141
+/when:
+  en: 6b5a050cd8e3b975
+  zh: 2cd1e9b33d108868
+/then:
+  en: 442908ebc8893710
+  zh: fba1d64926c5b406
+/glossary:
+  en: b80d67f7a905253f
+  zh: a04da01d401dcb8d

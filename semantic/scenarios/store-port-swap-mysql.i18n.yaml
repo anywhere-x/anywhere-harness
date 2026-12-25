@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/store-port-swap-mysql.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/store-port-swap-mysql.md
+/the-third-storage-port-implementation---mysql-8-runs-the-same-contract-set-without-changing-engine-code:
+  en: af42fdbf02858c1e
+  zh: 1ee0d0ab6c529f22
+/the-third-storage-port-implementation---mysql-8-runs-the-same-contract-set-without-changing-engine-code/given:
+  en: 431d57d5898781f4
+  zh: b2aa6367dafb2b65
+/the-third-storage-port-implementation---mysql-8-runs-the-same-contract-set-without-changing-engine-code/when:
+  en: d90e49478ee0f5ef
+  zh: 3430a8474a4a86b2
+/the-third-storage-port-implementation---mysql-8-runs-the-same-contract-set-without-changing-engine-code/then:
+  en: 4686e160753b62a4
+  zh: 80517afab14ff811
+/the-third-storage-port-implementation---mysql-8-runs-the-same-contract-set-without-changing-engine-code/glossary:
+  en: 1debb2a268ebabfa
+  zh: a301676f80b5d013

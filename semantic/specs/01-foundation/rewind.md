@@ -1,23 +1,27 @@
-# 回退
+# Rewind
 
-本章属于[地基规范](./README.md)。约束写法与编号规则见规范总览。
+English | [中文](rewind.zh.md)
 
-## 回退
+This chapter belongs to the [foundation spec](./README.md). For how constraints are written and numbered, see the spec overview.
 
-- **RW-01** 回退目标只能是某个 `run.ended` 执行边界或会话起点 `cp-0`。回到会话起点保留创建事实中声明的背景。
-- **RW-02** 只有主代理空闲且没有有效执行租约时才能回退；已取得租约但尚未写执行开始也属于忙。有执行在跑，先停止。准入检查、追加回退行与重建视图必须在同一个按会话身份串行的事务里完成。子代理是否在运行不影响回退（RW-10）。
-- **RW-03** 回退只追加一行 `session.rewound(to_seq)`；序号继续上涨。第 `to_seq + 1` 行到这一行之间是死区。
-- **RW-04** 死区可以叠加；不得回到死区里的行。
-- **RW-05** 死区里的行仍占用来源键；回退后重发必须使用新的请求编号。
-- **RW-06** 视图处理：回退后的四张视图必须与“只用活行从头重算”完全一致；实现取全量重算（清空这个代理的视图行与“已折叠到第 N 行”的进度，再从流水第 1 行起逐行折叠活行，死区跳过），不另写一份增量修剪。代理状态和工具状态同样从活行重算。追加 `session.rewound` 与这次重算同一个事务：要么两者都生效，要么一行都没发生——不允许出现“死区划好了、视图还是旧的”或“视图清空了一半”的状态。
-- **RW-07** 引擎不撤销外部世界：设备文件、已发请求、已投递的外发消息、已派出的子代理都不回滚。
-- **RW-08** 不支持撤销回退。
-- **RW-09** 编辑重发由回退和普通发送组成，各用独立的请求编号。回退以认证产品、会话和原请求编号核对已提交的 `session.rewound`。首次提交和同号同检查点重试都返回 `{session_id, request_id, status:"rewound"}`。原回退行进入死区或会话再次活动时，原成功回执仍有效，且不会再写回退或覆盖后续历史。同号异内容返回 `REQUEST_CONFLICT`。产品核对会话、原请求编号及成功状态后，才进入发送阶段。发送回执丢失时只观察原发送编号（SK-03）。
-- **RW-10** 回退只作用于主代理自己的流水：子代理不回退、不停止，也不需要空闲；子代理之后交回的结果照常进主代理的收件箱，即使派遣它的那一步已在死区里。
-- **RW-11** 只能回退主代理；回退子代理的请求一律拒绝。
-- **RW-12** 执行卡声明回退目标：主代理一张已经结束的执行，其执行卡的 `rewind_to_seq` 是整数，就是「撤掉这一轮及之后」时要传给回退的 `to_seq`。以本轮终局之前同执行编号的最近一条活 `run.started` 为上界，取上界之前行号最大的活 `run.ended`。其他执行在本轮开始之后才写入的终局不改变本轮的回退目标。历史终局没有匹配的活开始行时，以终局自身作为上界。没有更早的活执行边界时为 `0`（流水开头）。提交和重建按同一规则折叠，增量提交只需查询有关的流水坐标和死区声明。还没结束的执行，以及子代理的执行卡，该字段为 `null`。产品只读这个字段，不得从执行卡坐标、流水类型或前后卡片自行推算。唤醒这一轮的用户输入文本仍在该轮的输入卡上（SV-08），不另设字段。
+## Rewind
+
+- **RW-01** A rewind target can only be some `run.ended` run boundary or the session origin `cp-0`. Rewinding to the session origin keeps the background declared in the creation fact.
+- **RW-02** A rewind is possible only while the main agent is idle and holds no valid execution lease; having obtained the lease but not yet written the run start also counts as busy. If a run is in progress, stop it first. The admission check, appending the rewind row and rebuilding the views MUST complete within one transaction serialised by session identity. Whether a subagent is running does not affect the rewind (RW-10).
+- **RW-03** A rewind appends only one row, `session.rewound(to_seq)`; sequence numbers keep rising. The rows from `to_seq + 1` up to this row are the dead zone.
+- **RW-04** Dead zones can stack; a rewind MUST NOT return to a row inside a dead zone.
+- **RW-05** Rows inside a dead zone still occupy their source keys; a resend after a rewind MUST use a new request id.
+- **RW-06** View handling: the four views after a rewind MUST be exactly identical to "recomputing from scratch using only live rows"; the implementation takes full recomputation (clearing this agent's view rows and the "folded up to row N" progress, then folding live rows one by one from journal row 1, skipping dead zones), and writes no separate incremental pruning. Agent state and tool state are likewise recomputed from live rows. Appending `session.rewound` and this recomputation are in the same transaction: either both take effect or not a single row happens — a state where "the dead zone is drawn but the views are still old", or "the views are half-cleared", is not allowed.
+- **RW-07** The engine does not undo the external world: device files, requests already sent, outbound messages already delivered and subagents already dispatched are not rolled back.
+- **RW-08** Undoing a rewind is not supported.
+- **RW-09** Edit-and-resend consists of a rewind and an ordinary send, each with its own request id. The rewind checks the committed `session.rewound` against the authenticated product, session and original request id. Both the first commit and a same-id same-checkpoint retry return `{session_id, request_id, status:"rewound"}`. When the original rewind row enters a dead zone or the session becomes active again, the original success receipt remains valid, and no further rewind is written and later history is not overwritten. Same id with different content returns `REQUEST_CONFLICT`. The product enters the send phase only after checking the session, the original request id and the success status. If the send receipt is lost, only the original send id is observed (SK-03).
+- **RW-10** A rewind acts only on the main agent's own journal: subagents are not rewound, not stopped, and need not be idle; results a subagent hands back later still enter the main agent's inbox as usual, even if the step that dispatched it is already in a dead zone.
+- **RW-11** Only the main agent can be rewound; a request to rewind a subagent is always rejected.
+- **RW-12** A run card declares the rewind target: for an ended run of the main agent, its run card's `rewind_to_seq` is an integer, namely the `to_seq` to pass to the rewind when "dropping this turn and everything after it". Taking the nearest live `run.started` with the same run number before this turn's terminal as the upper bound, take the live `run.ended` with the largest row number before the upper bound. A terminal written by another run after this turn began does not change this turn's rewind target. When a historical terminal has no matching live start row, the terminal itself serves as the upper bound. When there is no earlier live run boundary it is `0` (the journal beginning). Commit and rebuild fold by the same rule; an incremental commit needs only to query the relevant journal coordinates and dead-zone declarations. For a run not yet ended, and for a subagent's run card, the field is `null`. The product only reads this field and MUST NOT compute the target itself from run-card coordinates, journal types or neighbouring cards. The text of the user input that woke this turn is still on that turn's input card (SV-08); no separate field is set.
 
 ## 异常和边界场景
+
+> 本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。表上方的章节与下方各节的正文是英文权威。
 
 | 场景 | 结果 | 约束 |
 |---|---|---|
@@ -32,15 +36,15 @@
 | 执行还没结束 | 这张执行卡的 `rewind_to_seq` 为 null | RW-12 |
 | 子代理的执行已经结束 | 执行卡的 `rewind_to_seq` 为 null | RW-11、RW-12 |
 
-## 关键取舍
+## Key trade-offs
 
-- **回退只动主代理自己**：选了回退只裁主代理的流水，子代理像外部世界一样不回滚。否掉：连子代理一起回退——代理之间没有共同的先后顺序，说不清主代理的第 N 行对应子代理的哪一行，正在跑的子代理也没法回退；也否掉回退前要求子代理全部空闲——子代理本来就不回退，等它们空闲没有意义。
+- **A rewind touches only the main agent itself**: chosen — a rewind trims only the main agent's journal, and subagents, like the external world, are not rolled back. Rejected: rewinding subagents together — there is no shared order between agents, so which subagent row the main agent's row N corresponds to cannot be stated, and a running subagent cannot be rewound anyway; also rejected: requiring all subagents to be idle before a rewind — subagents are not rewound to begin with, so waiting for them to be idle is pointless.
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| 死区 | 被回退掉的那段流水 | 视图计算时跳过 |
-| 回退目标 | 执行卡上的 `rewind_to_seq`：撤掉这一轮及之后时应传的 `to_seq`；不能回退时为 null | 产品不用自己找执行边界 |
+| dead zone | The stretch of journal that was rewound away | Skipped when computing views |
+| rewind target | The `rewind_to_seq` on a run card: the `to_seq` to pass when dropping this turn and everything after it; null when rewinding is not possible | So the product need not find the run boundary itself |

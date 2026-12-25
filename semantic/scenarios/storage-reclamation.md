@@ -1,31 +1,33 @@
 ---
 id: storage-reclamation
-title: 存储回收分批运行且不改变会话事实
+title: Storage reclamation runs in batches and does not change session facts
 proves: [AR-16, AR-17]
 edge: [地基：SQLite 回收遇到活动事务、并发写入、失败或关闭, 地基：PostgreSQL 创建大文本列或触发存储回收]
 ---
 
-## 前提
+English | [中文](storage-reclamation.zh.md)
 
-SQLite 使用新建的隔离文件库，存在删除内容留下的空闲页；另有真实 PostgreSQL 测试服务，每个用例使用独立命名空间。会话事实及视图版本均可核对。
+## Given
 
-## 经过
+SQLite uses a newly created isolated file store with free pages left by deleted content; there is also a real PostgreSQL test service, with each case using an independent namespace. Session facts and view versions can both be checked.
 
-1. 分别打开新建 SQLite 存储，以及已建表的 NONE 和 FULL 模式隔离库，核对模式与原有内容；删除一批临时内容，再启动引擎真实后台巡检，到期归档清理之后继续巡检。
-2. 分别在原生连接事务、嵌套写事务和只读事务中尝试回收；从另一个线程及独立连接、以及独立执行进程持有的连接提交正常写入，与回收交错。
-3. 令某一批回收失败，观察后续巡检，并核对同轮对象失败与回收失败的累计诊断；令另一批暂停，关闭引擎后释放这一批。
-4. PostgreSQL 在独立命名空间创建当前表，并调用存储回收口。
+## When
 
-## 应该看到
+1. A newly created SQLite store and already-created isolated NONE-mode and FULL-mode stores are opened separately, checking the mode and the original content; a batch of temporary content is deleted, then the engine is started for a real background patrol, continuing the patrol after the due archive cleanup.
+2. Reclamation is attempted within a native connection transaction, a nested write transaction and a read-only transaction; ordinary writes are submitted from another thread and an independent connection, and from a connection held by an independent execution process, interleaving with reclamation.
+3. One batch of reclamation is made to fail and the subsequent patrols are observed, checking the cumulative diagnostics of same-round object failures and reclamation failures; another batch is paused, and the engine is closed to release this batch.
+4. PostgreSQL creates the current tables in an independent namespace, and the storage reclamation port is called.
 
-- SQLite 新库启用增量回收；已建表的 NONE 库保持 NONE，FULL 库原生切换到增量回收，原有内容不变。启用增量回收后每次至多移除 256 个空闲页，后续巡检继续回收，空闲页及文件页数减少。
-- 事务内尝试在回收 SQL 执行前被拒绝；并发事务按连接锁和数据库原生锁串行，回收只占用一个批次，正常写入没有丢失或重复。
-- 单独回收不改变流水、消息、视图内容或版本号；正常提交的事实与版本推进仍保持原有语义。
-- 一批失败留下诊断，后续轮次继续；关闭等待当前批次退出，此后不启动新批次。
-- PostgreSQL 指定大文本列包含上下文消息列，其压缩声明均为 LZ4；gzip 归档字节列没有额外压缩声明。回收口不发 SQL、不触发建表或连接，也不改变事实。
+## Then
 
-## 术语表
+- A new SQLite store enables incremental reclamation; an already-created NONE store stays NONE, a FULL store natively switches to incremental reclamation, and the original content is unchanged. With incremental reclamation enabled, at most 256 free pages are removed each time, subsequent patrols keep reclaiming, and the free pages and file page count decrease.
+- An attempt inside a transaction is rejected before the reclamation SQL executes; concurrent transactions are serialised by the connection lock and the database's native lock, reclamation occupies only one batch, and ordinary writes are neither lost nor duplicated.
+- Reclamation alone changes no journal, message, view content or version number; normally committed facts and version advancement keep their original semantics.
+- A failed batch leaves a diagnostic, and subsequent rounds continue; closing waits for the current batch to exit, after which no new batch is started.
+- The specified large-text columns of PostgreSQL include the context message column, and their compression declarations are all LZ4; the gzip archive byte-string column has no extra compression declaration. The reclamation port issues no SQL, triggers no table creation or connection, and changes no facts.
 
-- 空闲页：数据库中已释放、可供复用但可能仍占文件空间的页面。
-- 增量回收：每次只处理固定数量空闲页，完成后释放连接锁。
-- LZ4：PostgreSQL 服务端构建支持的一种列压缩算法。
+## Glossary
+
+- Free page: a page in the database that has been released, is available for reuse but may still occupy file space.
+- Incremental reclamation: processing only a fixed number of free pages each time, releasing the connection lock on completion.
+- LZ4: a column compression algorithm supported by the PostgreSQL server build.

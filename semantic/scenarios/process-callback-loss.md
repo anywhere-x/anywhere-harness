@@ -1,35 +1,37 @@
 ---
 id: process-callback-loss
-title: 临时断线保留登记，执行环境结束只投递一次安静通知
+title: A temporary disconnect keeps the registration, and the execution environment ending delivers one quiet notification only
 proves: [BP-03, BP-05, BP-07]
 edge: [执行设备环境：设备重启后进程不见了]
 ---
 
-# 临时断线保留登记，执行环境结束只投递一次安静通知
+# A temporary disconnect keeps the registration, and the execution environment ending delivers one quiet notification only
 
-## 前提
+English | [中文](process-callback-loss.zh.md)
 
-工具因前台预算到期或收件箱让位，明确把同一个命令转到后台。登记保留启动响应声明的稳定设备身份、原 Runtime 身份、进程编号与调用编号。设备只回答请求，不主动调用引擎。
+## Given
 
-## 经过
+Because the foreground budget expired or the inbox yielded, a tool explicitly moved the same command to the background. The registration keeps the stable device identity declared by the start response, the original Runtime identity, the process id and the call id. The device only answers requests and proactively calls no engine.
 
-1. 网络暂时断开、当前鉴权被拒或设备清单暂时没有可用连接，等待者退避并保留登记，不猜成 lost。
-2. 引擎重启，远端设备的 Runtime 没变：按原登记重建等待者，原命令继续运行，不重执行、不接管另一个 Runtime。
-3. 原 Runtime 正常关闭或其私有 worker 收到宿主管道 EOF：经同一个关闭入口，停止本轮工具明确纳管的后台进程组及其普通子孙。
-4. 新 Runtime 对原登记的稳定设备/Runtime 身份，在当前授权通过后明确返回 `runtime_ended` 和 `wake=false`。执行环境已结束并不宣称所有物理进程已清理成功。
-5. 重复等待、并发结算或用户放弃与结算相遇：沿原同事务结算入口，只在原调用身份仍匹配时写一份通知并删除登记。
-6. 旧登记没有完整 Runtime 身份证据：不补当前 Runtime、不生成 runtime_ended；继续原查询，正常完成或明确不存在仍可收口，无法确认归属则保留 unresolved，交离线处置或用户明确放弃。
+## When
 
-## 应该看到
+1. The network is temporarily down, the current authentication is refused, or the device list temporarily has no usable connection; the waiter backs off and keeps the registration, not guessing lost.
+2. The engine restarts and the remote device's Runtime is unchanged: the waiter is rebuilt by the original registration, the original command goes on running, and nothing is re-executed or taken over into another Runtime.
+3. The original Runtime shuts down normally or its private worker receives the host pipe EOF: through the same shutdown entry, stop the background process group this round's tool explicitly managed and its ordinary descendants.
+4. A new Runtime, for the original registration's stable device/Runtime identity, explicitly returns `runtime_ended` and `wake=false` after the current authorisation passes. That the execution environment has ended does not claim that all physical processes were cleaned up successfully.
+5. Repeated waiting, concurrent settlement, or user abandonment meeting settlement: along the original same-transaction settlement entry, write one notification and delete the registration only while the original call identity still matches.
+6. An old registration has no complete Runtime identity evidence: the current Runtime is not filled in and runtime_ended is not generated; the original query continues, and normal completion or explicit non-existence can still close it out; when ownership cannot be confirmed it stays unresolved, handed to offline disposal or the user's explicit abandonment.
 
-- 网络、任意 `PERMISSION_DENIED`、`RUNTIME_INSTANCE_MISMATCH` 都不会被猜成 Runtime 已结束；当前同稳定设备认证后的结构事实才可收口。
-- `runtime_ended` 通知是 lost，原因为“执行环境结束”；只写一次、登记删除，不产生新 `run.started`，不主动 wake，不解除已有 run 的收件箱等待。正常步边界仍可读入真实通知，普通 silent progress 与正常命令结局保持原唤醒规则。
-- 关闭软件只关闭它拥有的 Local Runtime/内嵌引擎，独立远端 Device 继续运行。普通前台成功后自行 `&`/`nohup` 服务不因有子孙而纳管。非纳管没有主动清理信号，输出观察 FD 仍随宿主关闭，writer 可按普通 PIPE 语义遇到 EPIPE/SIGPIPE；不承诺保活、不代管输出、不新增 spool，独立服务自行重定向或交服务管理器。cleanup complete 仅描述纳管清理范围。
-- 纳管依据只有工具前台转后台的明确分支；关闭与注册并发不会留下已经纳管却未清理的进程。
-- POSIX 对未 reap 的原纳管 child，在同一 owner 锁内核对并终止原组；宿主不得另行 waitpid(-1)/自动回收。leader 已 reap 的历史 PGID 不再被追杀，无法确认的后代给出固定非秘密 cleanup_unverified 诊断。主动另建会话/脱组、底层 Python worker 或内嵌 Engine 遭 SIGKILL 的清理保障仍受平台限制，不以 exit 回调冒充强杀保障；Windows 整树清理未实施或验收。
+## Then
 
-## 术语表
+- The network, an arbitrary `PERMISSION_DENIED` and `RUNTIME_INSTANCE_MISMATCH` are none of them guessed as the Runtime having ended; only the structural fact after authentication with the current same stable device can close out.
+- The `runtime_ended` notification is lost, the reason being "execution environment ended"; it is written only once and the registration deleted, producing no new `run.started`, proactively waking nothing and not lifting an existing run's inbox wait. A normal step boundary can still take in the real notification, and ordinary silent progress and normal command outcomes keep their original wake rules.
+- Closing the software closes only the Local Runtime / embedded engine it owns, and a standalone remote Device goes on running. A service an ordinary foreground success started on its own with `&`/`nohup` does not become managed because it has descendants. The unmanaged get no proactive cleanup signal, the output-observation FD still closes with the host, and the writer may meet EPIPE/SIGPIPE under ordinary PIPE semantics; liveness is not promised, the output is not taken over, and no spool is added; a standalone service redirects by itself or is handed to a service manager. cleanup complete describes only the scope of the managed cleanup.
+- The managed basis is only the tool's explicit foreground-to-background branch; a shutdown concurrent with registration leaves no process that is already managed yet not cleaned up.
+- On POSIX, for the original managed child not yet reaped, check and terminate the original group within the same owner lock; the host MUST NOT additionally waitpid(-1) / auto-reap. A historical PGID whose leader is already reaped is no longer pursued, and descendants that cannot be confirmed are given the fixed non-secret cleanup_unverified diagnosis. The cleanup guarantee for a deliberate new session / leaving the group, the underlying Python worker or the embedded Engine hit by SIGKILL is still subject to platform limits, and the exit callback is not passed off as a force-kill guarantee; whole-tree cleanup on Windows is not implemented or accepted.
 
-- **纳管后台进程**：工具预算到期或收件箱让位后，由设备明确声明 `backgrounded=true` 的同一个进程。
-- **Runtime 结束**：原执行环境不再拥有执行权；与临时断线、物理进程已清理成功是不同事实。
-- **unresolved**：原执行环境归属证据不足，不能自动判定结局。
+## Glossary
+
+- **Managed background process**: after the tool budget expires or the inbox yields, the same process explicitly declared `backgrounded=true` by the device.
+- **Runtime end**: the original execution environment no longer holds the execution right; a different fact from a temporary disconnect or from physical processes having been cleaned up successfully.
+- **unresolved**: insufficient evidence of the original execution environment's ownership, so the outcome cannot be decided automatically.

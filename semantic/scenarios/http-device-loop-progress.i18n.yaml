@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/http-device-loop-progress.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/http-device-loop-progress.md
+/:
+  en: a13eb10aaf2d6f1a
+  zh: 6ba3953a81090aa2
+/given:
+  en: 7e559140cd341d84
+  zh: 089e93d85d5f8e1b
+/when:
+  en: 952f4a44a55762e4
+  zh: dfffc2484b3d9fec
+/then:
+  en: 8f13cb2072375cfd
+  zh: ebdf2cef3110f0f6
+/glossary:
+  en: 5cb78ee55f5f955b
+  zh: 2ee5839ca2e91566

@@ -1,34 +1,58 @@
 ---
 id: read-page-unicode-continuation
-title: Read 省略长度或给超大长度时按页读取原文件并交回准确续读位置
+title: Read pages the original file when the length is omitted or oversized, and hands back an accurate continuation position
 proves: [TL-19, DV-16]
 edge: [工具与权限：Read 省略长度或给超大长度并逐页读取 Unicode 原文件]
 ---
 
-## 前提
+English | [中文](read-page-unicode-continuation.zh.md)
 
-当前设备上有一个含中文、表情和拉丁字符的 UTF-8 原文件，既有设备为远端 HTTP 设备，也有设备为本机设备。
-模型可以省略读取长度，也可以给出远超文件大小的长度。
+## Given
 
-## 经过
+On the current device there is a UTF-8 original file containing Chinese characters, emoji and Latin characters;
+in some cases the device is a remote HTTP device, and in others the device is the local one.
+The model can omit the read length, or give a length far exceeding the file size.
 
-1. 省略读取长度读取原文件；再给出远超文件大小的长度读取同一文件。两种调用都按交回的下一字节位置逐页续读，直到声明到达文件末尾。
-2. 把读取长度定为 1 个字节，对同一文件逐页续读到文件末尾。
-3. 换一个超过一页大小的原文件重复第 1 步，记录每次向设备请求的读取长度。
-4. 分别让起点、终点或两端落在多字节字符中间，再按实际交回的下一字节位置续读。另读一段含非法 UTF-8 的内容。
-5. 在本机设备上重复分页与两端补齐的读取。
-6. 按设备文件定位符和普通路径，比较 `100-175` 和 `100,175`，分别读取 `2,3`、`2,$`、`-2` 与 `bytes=2-4`，再传入错误格式和目录。
+## When
 
-## 应该看到
+1. Read the original file with the read length omitted; then read the same file with a length far exceeding the
+   file size. Both calls page through by the next byte position handed back, until a declaration says the end of
+   the file is reached.
+2. Set the read length to 1 byte, and page through the same file to the end of the file.
+3. Repeat step 1 with another original file larger than one page, recording the read length requested from the
+   device each time.
+4. Let the start, the end or both fall in the middle of a multi-byte character, then continue reading by the next
+   byte position actually handed back. Also read a segment containing invalid UTF-8.
+5. Repeat the paged reads and the two-end completion on the local device.
+6. By device file locator and by ordinary path, compare `100-175` and `100,175`, read `2,3`, `2,$`, `-2` and
+   `bytes=2-4` respectively, then pass in a wrong format and a directory.
 
-- 每一页只交回完整的 UTF-8 字符，不出现被拆开的字符；逐页正文按顺序拼接后与原文件逐字节相同，没有遗漏也没有重复。
-- 每页都声明本页起始字节位置、本页实际字节数、下一字节位置和是否到达文件末尾；下一字节位置等于起始位置加本页实际字节数，按它续读不跳过也不重复任何字节。
-- 省略长度与超大长度得到同样的页：单页交回的字符数不多于长度为 1 个字节的那次逐页读取交回的字符总数；每次向设备请求的读取长度都有上限，且不超过该页目标字节数加 6，两端各最多多取 3 字节。
-- 起点向前、终点向后补齐被切开的字符，正文保留完整字符。范围提醒写明调整前后的位置，按实际末尾续读。仅对确实非法的 UTF-8 报编码错误。
-- 以上各项在本机设备与远端设备上结果一致，过程中不产生任何工具结果卸载提醒。
-- 连字符和逗号指定同一行范围时，正文和续读位置相同。行号从 1 开始，首尾行都包含，末尾换行不多算一行。正文保留换行。提醒给出总大小、修改时间、实际范围和能直接复制的续读参数。错误语法、非文件目标都不返回正文。范围格式错误仅给出未读取文件的结果和参数修正指引。
+## Then
 
-## 术语表
+- Each page hands back only complete UTF-8 characters, with no split character; the paged bodies concatenated in
+  order are byte-for-byte identical to the original file, with nothing missing and nothing repeated.
+- Each page declares this page's starting byte position, this page's actual byte count, the next byte position
+  and whether the end of the file is reached; the next byte position equals the starting position plus this
+  page's actual byte count, and continuing from it skips no byte and repeats none.
+- An omitted length and an oversized length give the same pages: the number of characters a single page hands back
+  is no more than the total number of characters handed back by the paged reads with a length of 1 byte; every
+  read length requested from the device has an upper bound, no more than the page's target byte count plus 6,
+  taking at most 3 extra bytes at each end.
+- The start is completed backwards and the end forwards to the split character, and the body keeps complete
+  characters. The range notice states the positions before and after the adjustment, and reading continues from
+  the actual end. An encoding error is reported only for genuinely invalid UTF-8.
+- All of the above give the same result on the local device and the remote device, and no tool-result offload
+  notice is produced in the process.
+- When a hyphen and a comma specify the same line range, the body and the continuation position are the same.
+  Line numbers start from 1, the first and last lines are both included, and a trailing newline does not count as
+  an extra line. The body keeps line breaks. The notice gives the total size, the modification time, the actual
+  range and continuation arguments that can be copied directly. A wrong syntax and a non-file target both return
+  no body. A range format error gives only a result saying the file was not read and guidance for correcting the
+  arguments.
 
-- **下一字节位置**：原文件中实际交回正文之后的位置，对应结果声明的 `next_offset`。
-- **卸载提醒**：引擎在把工具结果全文另存成副本时追加的提醒；按页读取原文件时不应出现。
+## Glossary
+
+- **Next byte position**: the position after the body actually handed back in the original file, corresponding to
+  the `next_offset` declared in the result.
+- **Offload notice**: the notice the engine appends when it saves a full copy of the tool result elsewhere; it
+  should not appear when reading the original file by pages.

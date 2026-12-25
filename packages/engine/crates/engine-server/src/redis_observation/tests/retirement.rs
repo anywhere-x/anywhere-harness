@@ -118,7 +118,7 @@ async fn populated_terminal_writer_reuses_loaded_snapshot_and_publishes_remove()
     watch.reader.close().await.unwrap();
 }
 
-// @scenario terminal-live-retirement-recovery@76ca872b0be30c57
+// @scenario terminal-live-retirement-recovery@440640bd37b091d7
 #[tokio::test]
 async fn dropped_terminal_is_rediscovered_and_docs_precedes_remove() {
     let fixture = IsolatedRedis::start().await;
@@ -202,8 +202,8 @@ async fn dropped_terminal_is_rediscovered_and_docs_precedes_remove() {
     assert_eq!(repair.stats().live.count, 1);
 }
 
-// @scenario model-live-retirement-recovery@5077a84c7ac64fa5
-// @scenario live-stale-producer-after-takeover@abd0200f4528cf04
+// @scenario model-live-retirement-recovery@63e86a1e010d4146
+// @scenario live-stale-producer-after-takeover@384123d82ad95485
 #[tokio::test]
 async fn old_terminal_fence_loses_to_a_new_binding_with_the_same_item_key() {
     let fixture = IsolatedRedis::start().await;
@@ -264,7 +264,7 @@ async fn old_terminal_fence_loses_to_a_new_binding_with_the_same_item_key() {
     assert_eq!(repair.stats(), PublicationStats::default());
 }
 
-// @scenario terminal-live-retirement-recovery@76ca872b0be30c57
+// @scenario terminal-live-retirement-recovery@440640bd37b091d7
 #[tokio::test]
 async fn archived_run_cleanup_emits_live_only_and_closed_watch_suppresses_both() {
     let fixture = IsolatedRedis::start().await;
@@ -319,7 +319,7 @@ async fn archived_run_cleanup_emits_live_only_and_closed_watch_suppresses_both()
     }
 }
 
-// @scenario terminal-live-retirement-recovery@76ca872b0be30c57
+// @scenario terminal-live-retirement-recovery@440640bd37b091d7
 #[tokio::test]
 async fn nonempty_directory_pages_obey_round_boundary_and_scope() {
     let fixture = IsolatedRedis::start().await;

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/readonly-default-permission.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/readonly-default-permission.md
+/a-read-only-declaration-executes-directly-under-the-unmodified-default-permissions:
+  en: 66a74895578aa770
+  zh: a0b0f3fb7667f976
+/a-read-only-declaration-executes-directly-under-the-unmodified-default-permissions/given:
+  en: b993afc54d54e076
+  zh: e9dcd27b17a75118
+/a-read-only-declaration-executes-directly-under-the-unmodified-default-permissions/when:
+  en: e963b5e3136b8bfa
+  zh: f9322bd12832ea4e
+/a-read-only-declaration-executes-directly-under-the-unmodified-default-permissions/then:
+  en: 3b10ff5be545b159
+  zh: 920de5942980c4d1
+/a-read-only-declaration-executes-directly-under-the-unmodified-default-permissions/glossary:
+  en: b3464cd27508dde7
+  zh: ed870535bfd5029e

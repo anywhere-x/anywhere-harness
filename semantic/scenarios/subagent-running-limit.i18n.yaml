@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/subagent-running-limit.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/subagent-running-limit.md
+/when-active-subagents-are-at-the-cap-new-tasks-are-rejected-and-existing-activity-continues:
+  en: 101c6e754a5f8254
+  zh: 466bb54bd4c129c8
+/when-active-subagents-are-at-the-cap-new-tasks-are-rejected-and-existing-activity-continues/given:
+  en: 3de7436ef3b2ef60
+  zh: e3b1fc6f8bae365c
+/when-active-subagents-are-at-the-cap-new-tasks-are-rejected-and-existing-activity-continues/when:
+  en: efbf3bf11533333a
+  zh: 80923206b681abca
+/when-active-subagents-are-at-the-cap-new-tasks-are-rejected-and-existing-activity-continues/then:
+  en: d18eacef9ffe8d7d
+  zh: 59556fce8d258fce
+/when-active-subagents-are-at-the-cap-new-tasks-are-rejected-and-existing-activity-continues/glossary:
+  en: e620014b893abc90
+  zh: 40c50246c1ee34e3

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/readiness-database-isolation.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/readiness-database-isolation.md
+/:
+  en: e1b43e8a7251708a
+  zh: 382d6bf2e7571a4e
+/given:
+  en: 568e5e1a65d97837
+  zh: a1d6c414c01db622
+/when:
+  en: 30d09930b8de82ed
+  zh: a1b1743de3278c4b
+/then:
+  en: e2be0a8e40d4fd39
+  zh: 8d9583a455ac89d3
+/glossary:
+  en: 707acc9c4b4d1331
+  zh: 4a168ab67670d677

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/delivery-crash-points.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/delivery-crash-points.md
+/two-crash-points-of-a-delivery---a-crash-after-taking-effect-does-not-repeat-a-crash-before-it-takes-effect-exactly-once:
+  en: 264a3077559e2865
+  zh: 76438572d2bcd217
+/two-crash-points-of-a-delivery---a-crash-after-taking-effect-does-not-repeat-a-crash-before-it-takes-effect-exactly-once/given:
+  en: 580dff5d6eed8725
+  zh: b4330cdb39ad4830
+/two-crash-points-of-a-delivery---a-crash-after-taking-effect-does-not-repeat-a-crash-before-it-takes-effect-exactly-once/when:
+  en: 519046d689906838
+  zh: 4f60321d5b426bf6
+/two-crash-points-of-a-delivery---a-crash-after-taking-effect-does-not-repeat-a-crash-before-it-takes-effect-exactly-once/then:
+  en: f1c16d3a36f0d46f
+  zh: b1b0e03e0c5d9f86
+/two-crash-points-of-a-delivery---a-crash-after-taking-effect-does-not-repeat-a-crash-before-it-takes-effect-exactly-once/glossary:
+  en: 894cfd9aaf5380f1
+  zh: 866e9b43189550a1

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/config-budget-fallback.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/config-budget-fallback.md
+/unknown-budget-keys-are-rejected---the-main-budget-and-a-subagent-definitions-budget-go-through-the-same-validation:
+  en: 2f59b8664a7e8ab2
+  zh: 9211c6c2c2d36fb2
+/unknown-budget-keys-are-rejected---the-main-budget-and-a-subagent-definitions-budget-go-through-the-same-validation/given:
+  en: c9849d59a9019e0c
+  zh: 537f3f4f0a23c735
+/unknown-budget-keys-are-rejected---the-main-budget-and-a-subagent-definitions-budget-go-through-the-same-validation/when:
+  en: 9f24fcb3583d5ef5
+  zh: 690871b7038e56a6
+/unknown-budget-keys-are-rejected---the-main-budget-and-a-subagent-definitions-budget-go-through-the-same-validation/then:
+  en: 990c9cda8876f5e2
+  zh: 1de3f58f1fdca247
+/unknown-budget-keys-are-rejected---the-main-budget-and-a-subagent-definitions-budget-go-through-the-same-validation/glossary:
+  en: efd6e2c373427ab0
+  zh: 3808f14ff9a8494c

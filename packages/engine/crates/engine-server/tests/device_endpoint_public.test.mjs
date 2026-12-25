@@ -1,4 +1,4 @@
-// @scenario device-endpoint-cross-node-reconnect@2d7b6b4f603d7fab
+// @scenario device-endpoint-cross-node-reconnect@11bc96ef9df95085
 // @proves DE-01 DE-02 DE-03 DE-04 DE-05 DE-06 DO-05 DO-06 DO-09 DI-03 DI-04 DV-28 DV-29
 // Both backends are provisioned by cluster_support/run.mjs --device-endpoint-public.
 import assert from 'node:assert/strict';

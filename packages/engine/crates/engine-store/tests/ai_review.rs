@@ -56,7 +56,7 @@ fn row(kind: RunRowKind, key: &str, value: Value) -> RunCommitRow {
     RunCommitRow { kind, source_key: key.into(), content: value.as_object().unwrap().clone() }
 }
 
-// @scenario ai-review-own-run-requests@dc9be5d2c84db367
+// @scenario ai-review-own-run-requests@91c6d7dad019d207
 async fn contract<S>(worker: &S, peer: &S, sqlite_path: Option<&std::path::Path>)
 where
     S: CreateSessionWithBackground + ScheduledAdmissionStore + AiReviewStore + ArchiveStore + BlockingStore
@@ -272,10 +272,10 @@ where
     }
 }
 
-// @scenario ai-review-external-writeback@a09fa025e346287e
+// @scenario ai-review-external-writeback@a40a29319a291f60
 // @proves RV-03 RV-05 RV-06
 #[tokio::test]
-// @scenario approval-deny-timeout@39e2ef20c4462573
+// @scenario approval-deny-timeout@cdb92f17990f8cfe
 async fn sqlite_review_contract() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("review.db");

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/process-device-crash-restart.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/process-device-crash-restart.md
+/the-device-crashes-and-restarts-while-a-process-is-running-the-on-disk-log-is-kept-and-the-old-id-is-handled-as-non-existent:
+  en: 87ae0b26a4296fd5
+  zh: caba651265066163
+/the-device-crashes-and-restarts-while-a-process-is-running-the-on-disk-log-is-kept-and-the-old-id-is-handled-as-non-existent/given:
+  en: fd0009ea79badbe9
+  zh: b128066e389d5676
+/the-device-crashes-and-restarts-while-a-process-is-running-the-on-disk-log-is-kept-and-the-old-id-is-handled-as-non-existent/when:
+  en: bae52be0bd191b1b
+  zh: 9c5049b99e92e712
+/the-device-crashes-and-restarts-while-a-process-is-running-the-on-disk-log-is-kept-and-the-old-id-is-handled-as-non-existent/then:
+  en: a18538c2dbbea1d5
+  zh: 5309b1a85247d68d
+/the-device-crashes-and-restarts-while-a-process-is-running-the-on-disk-log-is-kept-and-the-old-id-is-handled-as-non-existent/glossary:
+  en: f2936ba756f90941
+  zh: 04084e34619d52ce

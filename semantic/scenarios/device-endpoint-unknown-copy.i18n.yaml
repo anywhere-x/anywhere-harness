@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-endpoint-unknown-copy.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-endpoint-unknown-copy.md
+/:
+  en: a394596e0c52b980
+  zh: d2ea33d6818f2b1a
+/given:
+  en: dd03ee32bb79519c
+  zh: 36bc9f50193a698c
+/when:
+  en: 1c2c140e6a5cd247
+  zh: 3b118f45b9a3fbdf
+/then:
+  en: 75bd63db441a5306
+  zh: 34b9478e95b73511

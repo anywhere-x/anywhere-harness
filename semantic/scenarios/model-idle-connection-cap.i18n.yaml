@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/model-idle-connection-cap.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/model-idle-connection-cap.md
+/an-idle-connection-is-kept-at-most-4-seconds-and-a-delivered-request-is-not-sent-again:
+  en: fcae648ec98aae94
+  zh: bfcb4da7d8862c00
+/an-idle-connection-is-kept-at-most-4-seconds-and-a-delivered-request-is-not-sent-again/given:
+  en: 17323939a9eb0791
+  zh: 19eca46e77cea2a2
+/an-idle-connection-is-kept-at-most-4-seconds-and-a-delivered-request-is-not-sent-again/when:
+  en: d4efba5b04df6ddb
+  zh: 75ea2379c76a8533
+/an-idle-connection-is-kept-at-most-4-seconds-and-a-delivered-request-is-not-sent-again/then:
+  en: 9ce2aa55abc7e39a
+  zh: 8f4b11c33e8926e5
+/an-idle-connection-is-kept-at-most-4-seconds-and-a-delivered-request-is-not-sent-again/glossary:
+  en: 459f1624b6dfdc35
+  zh: e124fc80d5ebc668

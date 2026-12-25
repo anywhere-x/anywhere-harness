@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-restart-state.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-restart-state.md
+/a-device-restart-keeps-no-state-the-process-table-is-emptied-and-old-ids-are-handled-as-non-existent-and-closed-out-as-lost:
+  en: afa41d790a488468
+  zh: 7cac165ed1ecf38a
+/a-device-restart-keeps-no-state-the-process-table-is-emptied-and-old-ids-are-handled-as-non-existent-and-closed-out-as-lost/given:
+  en: e04cb048d9b9e6ac
+  zh: 77fc1a7affb9c796
+/a-device-restart-keeps-no-state-the-process-table-is-emptied-and-old-ids-are-handled-as-non-existent-and-closed-out-as-lost/when:
+  en: 92e994b4c5af2039
+  zh: 17a6f5e4e47e69d7
+/a-device-restart-keeps-no-state-the-process-table-is-emptied-and-old-ids-are-handled-as-non-existent-and-closed-out-as-lost/then:
+  en: fa0c06a2a5a0a5e8
+  zh: 9f601ad389a1b635
+/a-device-restart-keeps-no-state-the-process-table-is-emptied-and-old-ids-are-handled-as-non-existent-and-closed-out-as-lost/glossary:
+  en: 4c3bda73db4f3408
+  zh: 0b39f3b9a52b483f

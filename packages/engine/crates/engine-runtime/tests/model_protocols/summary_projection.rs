@@ -1,4 +1,4 @@
-// @scenario summary-reading-guidance@593fe43b8eed207a
+// @scenario summary-reading-guidance@5bf7175d5b3ab4fe
 use std::num::NonZeroU64;
 
 use anywhere_engine_core::{Message, ModelFailed, SummaryInfo, UserMessage};

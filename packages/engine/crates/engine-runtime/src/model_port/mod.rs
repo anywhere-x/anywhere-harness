@@ -692,7 +692,7 @@ mod tests {
     use std::time::Duration;
 
     // @proves R-02
-    // @scenario model-all-failures-bounded-retry@e26c093beae93f0a
+    // @scenario model-all-failures-bounded-retry@43581975ea845828
     #[test]
     fn backoff_uses_the_r02_schedule_and_caps_adapter_suggestions() {
         let expected = [1, 2, 4, 8, 16, 30, 30, 30, 30, 30];

@@ -1,25 +1,27 @@
 ---
 id: skill-inventory-admission
-title: 技能清单必须引用本次请求声明的设备和绝对路径
+title: A skill manifest must reference the devices and absolute paths this request declares
 proves: [SW-01]
 edge: [工具与权限：`skills` 里缺 name / device / path, 工具与权限：device 不在生效配置的设备清单里, 工具与权限：清单里两个同名技能]
 ---
 
-## 前提
+English | [中文](skill-inventory-admission.zh.md)
 
-产品通过签名接口给主代理发送消息。配置声明一台 Windows 设备和主、子代理各自的技能清单。
+## Given
 
-## 经过
+The product sends a message to the main agent through the signed interface. The configuration declares one Windows device and a skill manifest each for the main agent and the subagent.
 
-1. 分别省略技能名称、设备或路径，再提交空白用途说明、未声明的设备和重名技能。
-2. 给声明为 Windows 的设备提交 POSIX 路径，在子代理定义中提交相对路径。
-3. 使用相同请求编号提交有效的 Windows 路径，在主、子清单中填同一个技能名和不同用途说明。
+## When
 
-## 应该看到
+1. Omit the skill name, the device or the path respectively, then submit a blank usage note, an undeclared device and duplicate skill names.
+2. Submit a POSIX path for the device declared as Windows, and submit a relative path in the subagent definition.
+3. Submit a valid Windows path with the same request id, filling the same skill name and different usage notes in the main and the sub manifest.
 
-- 非法清单在消息准入时拒绝，错误指出配置字段和项的下标。相同请求编号仍可提交有效清单。
-- 配置校验无需访问设备。主代理请求中的技能索引使用主代理自己的清单和用途说明，索引不携带设备路径。
+## Then
 
-## 术语表
+- An illegal manifest is rejected at message admission, and the error points out the configuration field and the item index. The same request id can still submit a valid manifest.
+- Configuration validation needs no access to the device. The skill index in the main agent's request uses the main agent's own manifest and usage notes, and the index carries no device path.
 
-- **技能清单**是产品随请求配置声明的技能名称、用途说明、来源设备和目录。
+## Glossary
+
+- **Skill manifest** is the skill names, usage notes, source devices and directories the product declares with the request configuration.

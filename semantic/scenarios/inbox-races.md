@@ -1,30 +1,30 @@
 ---
 id: inbox-races
-title: 收件箱三场竞态：等待中来消息、撤回未读、撤回撞读入
+title: Three inbox races - a message arriving during a wait, withdrawing an unread message, withdrawal colliding with intake
 proves: [D-03, IB-07, IB-08]
 edge: [地基：等待用户回答时用户发了新消息, 地基：用户撤回一条还没读入的消息, 地基：撤回和读入同时发生]
 ---
 
-# 收件箱三场竞态：等待中来消息、撤回未读、撤回撞读入
+# Three inbox races - a message arriving during a wait, withdrawing an unread message, withdrawal colliding with intake
 
-## 前提
+English | [中文](inbox-races.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。主代理 `m` 挂在一个产品提问的工具等待上；用户手里有一条还没被读入的
-消息，考虑撤回。事实层一次只有一个事务能赢。
+## Given
 
-## 经过
+Reproduced with a real engine process and a scripted model service. The main agent `m` hangs on a product question tool's wait; the user holds a message not yet intaken and is considering withdrawing it. In the facts layer only one transaction can win at a time.
 
-1. 等待用户回答期间用户又发了一条新消息：消息照常进收件箱，工具继续
-   等（D-03）——提问的完成只认答复入口，收件箱来消息不冒充答复。
-2. 用户撤回一条还没读入的消息：删除收件箱行，流水不留痕迹（IB-07）。
-3. 撤回和读入同时提交：先提交的生效；读入先提交则撤回被拒（IB-08）。
+## When
 
-## 应该看到
+1. During the wait for the user's answer the user sends another new message: the message enters the inbox as usual, and the tool keeps waiting (D-03) — the question's completion recognises only the answer entry, and a message arriving in the inbox does not impersonate an answer.
+2. The user withdraws a message not yet intaken: the inbox row is deleted, leaving no trace in the journal (IB-07).
+3. Withdrawal and intake commit at the same time: the first to commit takes effect; if the intake commits first the withdrawal is rejected (IB-08).
 
-- 等待不被新消息打断（D-03）。
-- 撤回只作用于未读入的消息，撤回成功则无痕；再撤一次如实返回找不到（IB-07）。
-- 并发胜负由事务先后唯一裁定，不会两边都成（IB-08）。
+## Then
 
-## 术语表
+- The wait is not interrupted by a new message (D-03).
+- Withdrawal acts only on messages not yet intaken; a successful withdrawal leaves no trace; withdrawing again truthfully returns not found (IB-07).
+- The concurrent winner is decided solely by transaction order, and both sides cannot succeed (IB-08).
 
-- **读入**：把收件箱的消息取进上下文；读入之后消息不可撤回。
+## Glossary
+
+- **Intake**: taking the inbox's messages into the context; after intake a message cannot be withdrawn.

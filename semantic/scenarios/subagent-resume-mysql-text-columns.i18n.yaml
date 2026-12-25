@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/subagent-resume-mysql-text-columns.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/subagent-resume-mysql-text-columns.md
+/:
+  en: 9f2db3fdad5511e8
+  zh: 026399d2014570fa
+/given:
+  en: be7d58a6a5830d62
+  zh: a168b25800f269ce
+/when:
+  en: a4ab36b252715687
+  zh: 5db9a46ba6af48db
+/then:
+  en: 222a5f4716191f30
+  zh: 2f0f6304ac1e9580

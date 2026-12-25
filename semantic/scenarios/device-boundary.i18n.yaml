@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-boundary.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-boundary.md
+/:
+  en: dcd1127fa2ddd7f5
+  zh: c5aa24621f864a07
+/given:
+  en: 89cd9287573720d4
+  zh: 8f0756d419a285cb
+/when:
+  en: 1a0be6f265375a33
+  zh: 62b93663cc8fd828
+/then:
+  en: 06cea187450ddc45
+  zh: b2a4683cb45b4db2
+/glossary:
+  en: 7efcc1c21d43df90
+  zh: 29b651d4dcb4f7a4

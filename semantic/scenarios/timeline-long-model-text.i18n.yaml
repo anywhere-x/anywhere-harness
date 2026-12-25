@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/timeline-long-model-text.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/timeline-long-model-text.md
+/:
+  en: 466b82bf37624bbb
+  zh: 8cfee397ca2c3b58
+/given:
+  en: 297b2c38ae20db8a
+  zh: e67b30ee1e6c8198
+/when:
+  en: 1e51daaefd794de6
+  zh: f61c72d54c52cc91
+/then:
+  en: f39b40c0ef67b790
+  zh: 899ea3775e249fde

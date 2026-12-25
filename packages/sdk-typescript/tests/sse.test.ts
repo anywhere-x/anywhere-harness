@@ -1,4 +1,4 @@
-/* @scenario sdk-client@e18b1fd8aadd7c70 */
+/* @scenario sdk-client@b267230c703a849d */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 
@@ -17,7 +17,7 @@ function sseResponse(body: string): Response {
   return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
 }
 
-// @scenario historical-process-logs-and-device-errors@3c325b2678227651
+// @scenario historical-process-logs-and-device-errors@7e5f001a4fbf3887
 // @proves BP-12 DO-13
 test("process log SSE preserves declared byte gaps, file snapshot coordinates and unavailable errors", async () => {
   for (const chunk of [{ data: "tail", base_offset: 100, next_offset: 104 },

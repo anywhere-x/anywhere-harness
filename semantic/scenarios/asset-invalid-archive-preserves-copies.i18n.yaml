@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/asset-invalid-archive-preserves-copies.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/asset-invalid-archive-preserves-copies.md
+/:
+  en: c9205524c478dfc7
+  zh: 6af0852435ecdcce
+/given:
+  en: 996d9f482a1a1658
+  zh: 29ac9129eb548f20
+/when:
+  en: 84291f5c342a6cd9
+  zh: b3c8f835006bce9f
+/then:
+  en: 20d078ebc37313d6
+  zh: 90deec924d8536f1
+/glossary:
+  en: 4fda9bd2487748f3
+  zh: 645217929eb886e5

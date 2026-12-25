@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-entry-transport.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-entry-transport.md
+/:
+  en: 9c98cdc5ae26475e
+  zh: 82ee14614a04921a
+/given:
+  en: afcecaf0dab566d6
+  zh: 5b8d23009bb4c818
+/when:
+  en: ebce6e1aacf8ca01
+  zh: 48180c83f6b51776
+/then:
+  en: 2130a91943f128de
+  zh: eb701b0ae8f4b20f
+/glossary:
+  en: 174ff382cf29d4c0
+  zh: 1c63deafef5cc0b4

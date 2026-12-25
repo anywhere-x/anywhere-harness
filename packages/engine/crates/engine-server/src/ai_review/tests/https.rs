@@ -175,10 +175,10 @@ impl Service {
 }
 
 // @proves RV-03 RV-04 RV-05 RV-06 RV-07 CF-23
-// @scenario ai-review-own-run-requests@dc9be5d2c84db367
-// @scenario ai-review-model-bounded-retry@166695dc1947d60c
+// @scenario ai-review-own-run-requests@91c6d7dad019d207
+// @scenario ai-review-model-bounded-retry@5ba2b3513e693a86
 #[tokio::test]
-// @scenario approval-deny-timeout@39e2ef20c4462573
+// @scenario approval-deny-timeout@cdb92f17990f8cfe
 async fn review_uses_historical_input_and_commits_only_one_typed_verdict() {
     let fixture = Fixture::new().await;
     let mut model = Mock::start(fixture._directory.path()).await;
@@ -235,11 +235,11 @@ async fn review_uses_historical_input_and_commits_only_one_typed_verdict() {
     model.stop().await;
 }
 
-// @scenario ai-review-model-bounded-retry@166695dc1947d60c
-// @scenario ai-review-external-writeback@a09fa025e346287e
+// @scenario ai-review-model-bounded-retry@5ba2b3513e693a86
+// @scenario ai-review-external-writeback@a40a29319a291f60
 // @proves RV-01 RV-04 RV-06
 #[tokio::test]
-// @scenario approval-deny-timeout@39e2ef20c4462573
+// @scenario approval-deny-timeout@cdb92f17990f8cfe
 async fn rejected_missing_invalid_and_late_reviews_cannot_dispatch() {
     for (label, text, expected) in [
         ("rejected", Some(r#"{"decision":"deny","risk":"high","reason":"Not requested"}"#), "rejected"),
@@ -305,7 +305,7 @@ async fn rejected_missing_invalid_and_late_reviews_cannot_dispatch() {
 }
 
 // @proves RV-04 RV-06
-// @scenario ai-review-model-bounded-retry@166695dc1947d60c
+// @scenario ai-review-model-bounded-retry@5ba2b3513e693a86
 #[tokio::test]
 async fn stopping_a_run_closes_its_in_flight_review_without_retrying() {
     let fixture = Fixture::new().await;

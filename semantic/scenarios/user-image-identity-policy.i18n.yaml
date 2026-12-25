@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/user-image-identity-policy.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/user-image-identity-policy.md
+/:
+  en: 53d6a62e0aff53af
+  zh: 6984b8bde838146f
+/given:
+  en: 3b7e21bfcbac9cba
+  zh: d1dc0b694d2b581e
+/when:
+  en: 513730ea5034b3b8
+  zh: 8d69b7e152ae3d33
+/then:
+  en: f79bdc107c7bec04
+  zh: da59756452c54533
+/glossary:
+  en: a42822b4471fc6a2
+  zh: 6a6db9f61b009e46

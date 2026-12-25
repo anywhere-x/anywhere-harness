@@ -1,31 +1,35 @@
-# 推进与唤醒
+# Wake and advance
 
-本章属于[地基规范](./README.md)。约束写法与编号规则见规范总览。
+English | [中文](wake.zh.md)
 
-## 推进与唤醒
+This chapter belongs to the [foundation spec](./README.md). For how constraints are written and numbered, see the spec overview.
 
-- **W-01** 推进者是持有该代理执行租约的节点；一个代理同一时刻至多一个推进者。
-- **W-02** 每次提交和每次写入收件箱之后，提交方或写入方必须按 `view_agent` 和收件箱表判断一次：
+## Wake and advance
 
-  | 视图状态 | 提交方的动作 |
+- **W-01** The advancer is the node holding that agent's execution lease; an agent has at most one advancer at any moment.
+- **W-02** After every commit and every inbox write, the committer or writer MUST decide once, from `view_agent` and the inbox table:
+
+  | View state | What the committer does |
   |---|---|
-  | 有执行在跑、没挂起，租约有效 | 不动作；推进者在步边界自己读收件箱 |
-  | 挂起，且这一步的未决阻塞全部解除 | 抢租约，抢到就恢复这一步 |
-  | 空闲，且收件箱有可唤醒的项（D-07） | 抢租约，抢到就开始新的执行 |
-  | 其他 | 不动作 |
+  | A run is in progress, nothing suspended, the lease is valid | Nothing; the advancer reads the inbox itself at the step boundary |
+  | Suspended, and every pending block of this step has been resolved | Contend for the lease; on winning, resume this step |
+  | Idle, and the inbox holds an item that can wake it (D-07) | Contend for the lease; on winning, start a new run |
+  | Anything else | Nothing |
 
-  空闲时，先在数据库中依据唤醒标记、最后一次执行结局和消息类别筛选，再按到达顺序至多读取一条可唤醒项的身份与标题（D-07、IB-11）。正文和配置等内容留到执行读入时取得（IB-04）。
+  When idle, first filter in the database by wake flag, last run outcome and message kind, then read the identity and title of at most one wakeable item in arrival order (D-07, IB-11). Content such as body text and configuration is left to be fetched when the run intakes it (IB-04).
 
-- **W-03** 推进者自己也遵守 W-02：写完 `run.ended` 后同样判断一次，结束后才到的消息立即开始下一次执行。
-- **W-04** 挂起时必须释放租约，释放之后释放方也按 W-02 判断一次；解除最后一个阻塞的提交方按 W-02 接着推进。
-- **W-05** 同一目标抢租约至多一个成功；抢不到即退出。租约只管执行权互斥，不检查 SA-16 活动上限；已接受任务的推进、挂起恢复和接手照常竞争目标租约，不因入口配额排队。
-- **W-06** 巡检兜底：扫描“需要推进、或空闲且收件箱有可唤醒的消息，但没有有效租约”的代理，以及截止时间已过的未决阻塞（按 D-04 以超时 `resolve`）和收件箱已有可解除等待消息的未决收件箱等待（按 A-06 `resolve`）。
-  收件箱等待的观察方先在数据库中按消息类别、唤醒标记和来源信封筛选，再判断是否存在可解除等待的消息。`wake=false` 且来源声明 `runtime_ended` 的后台进程通知留到正常步边界读入（BP-08）。普通进度消息即使带 `wake=false`，仍可解除当前执行的收件箱等待（A-06、BL-22）。
-- **W-07** `view_agent` 必须维护“需要推进”和“最早截止时间”两列，随提交更新，供 W-02 和巡检使用；“需要推进”只看执行和阻塞。空闲代理有没有可唤醒的消息，直接查收件箱表（D-07）。
-- **W-08** 只有两处会启动推进：提交之后的判断（W-02）和巡检（W-06）。
-- **W-09** 投递、巡检和阻塞解除只交付唤醒提示或数据库查询结果。调度器安排独立的推进任务，公共执行者交付后继续处理其他工作。调度器拥有任务登记与等待，任务从受理起占用在途名额，确认退出后释放名额。排空时停止新派发，等待已受理任务实际结束（EW-06）。排空期间未推进的事实保留在数据库，后继节点按正常规则接手。推进任务失败时，调度器回收该任务的登记并记录失败，执行权仍由原凭证与数据库租约规则裁决。
+- **W-03** The advancer obeys W-02 itself: after writing `run.ended` it decides once more, and a message that arrived after the run ended starts the next run immediately.
+- **W-04** Suspending MUST release the lease, and after releasing, the releaser also decides once by W-02; the committer that resolves the last block goes on to advance by W-02.
+- **W-05** Contending for the same target, at most one succeeds; whoever fails to win exits. The lease governs only mutual exclusion of the execution right and does not check the SA-16 activity cap; advancing an accepted task, resuming from suspension and takeover all contend for the target lease as usual and do not queue behind the entry quota.
+- **W-06** Patrol is the fallback: it scans agents that "need advancing, or are idle with a wakeable message in the inbox, but have no valid lease", pending blocks whose deadline has passed (resolved as a timeout per D-04), and pending inbox waits whose inbox already holds a message that releases the wait (resolved per A-06).
+  The observer of an inbox wait first filters in the database by message kind, wake flag and source envelope, then decides whether a message exists that releases the wait. A background-process notice with `wake=false` whose source declares `runtime_ended` is left for intake at the normal step boundary (BP-08). An ordinary progress message, even with `wake=false`, can still release the current run's inbox wait (A-06, BL-22).
+- **W-07** `view_agent` MUST maintain the two columns "needs advancing" and "earliest deadline", updated on commit, for W-02 and patrol to use; "needs advancing" looks only at runs and blocks. Whether an idle agent has a wakeable message is queried directly from the inbox table (D-07).
+- **W-08** Only two places start an advance: the decision after a commit (W-02) and patrol (W-06).
+- **W-09** Delivery, patrol and block resolution deliver only wake hints or database query results. The scheduler arranges an independent advance task, and the shared executor moves on to other work once it has delivered. The scheduler owns the task registry and the waiting; a task occupies an in-flight slot from acceptance and releases the slot once its exit is confirmed. On drain, new dispatch stops and accepted tasks are awaited until they have actually ended (EW-06). Facts not advanced during the drain stay in the database, and a successor node takes over by the normal rules. When an advance task fails, the scheduler reclaims that task's registry entry and records the failure; the execution right is still adjudicated by the original credential and the database lease rules.
 
 ## 异常和边界场景
+
+> 本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。表上方的章节与下方各节的正文是英文权威。
 
 | 场景 | 结果 | 约束 |
 |---|---|---|
@@ -35,21 +39,21 @@
 | 收件箱积压大量不符合唤醒或解除等待条件的消息 | 空闲时按到达顺序选第一条可唤醒项。已挂起时，只要有可解除等待的消息就结束收件箱等待。其余未读消息照常留给执行读入 | W-02、W-06、D-07、IB-11、A-06 |
 | 投递泵正在投一条创建子代理的投递时，用户按下停止 | 停止主代理只结束主代理；子代理继续执行，结果投递不占住泵、不唤醒被中断主代理 | W-09、O-05、S-06 |
 
-## 关键取舍
+## Key trade-offs
 
-- **挂起释放租约**：选了审批、等待开始后释放租约，谁解除最后一个阻塞谁接着推。否掉：挂起期间继续持有租约——审批和等待可能持续很久，节点要一直续约占着执行权，节点重启还会让代理卡到租约过期。
+- **Releasing the lease on suspension**: chosen — the lease is released once an approval or a wait begins, and whoever resolves the last block goes on to advance. Rejected: holding the lease throughout the suspension — approvals and waits can last a long time, so the node would keep renewing and holding the execution right, and a node restart would leave the agent stuck until the lease expires.
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| 推进者 | 持有执行租约、正在推进代理的节点 | 同一时刻至多一个 |
-| 巡检 | 定期扫描需要推进或已超时的代理 | 兜底丢失的唤醒和崩溃 |
+| advancer | The node that holds the execution lease and is advancing the agent | At most one at any moment |
+| patrol | Periodically scanning agents that need advancing or have timed out | The fallback for lost wakes and crashes |
 
-### 行业术语
+### Industry terms
 
-| 术语 | 定义 | 在本篇的用途 |
+| Term | Definition | Used in this chapter for |
 |---|---|---|
-| 租约 | 有期限的独占执行权 | 同一时刻只有一个节点推进代理（运行设施规范） |
+| lease | Time-bounded exclusive execution right | Only one node advances an agent at any moment (facilities spec) |

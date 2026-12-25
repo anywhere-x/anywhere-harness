@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/blocking-watch-resume.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/blocking-watch-resume.md
+/the-block-observers-fallback-and-the-late-resolve---patrol-fills-in-the-resolve-and-a-second-decision-after-release:
+  en: e09f3e7a1814f5c0
+  zh: b3602c6ef5363a08
+/the-block-observers-fallback-and-the-late-resolve---patrol-fills-in-the-resolve-and-a-second-decision-after-release/given:
+  en: cd8a6776a5b7855c
+  zh: 81e1ef9ab7c9830b
+/the-block-observers-fallback-and-the-late-resolve---patrol-fills-in-the-resolve-and-a-second-decision-after-release/when:
+  en: b9bd8e56a20ad8a7
+  zh: 17f9a4b3fc148219
+/the-block-observers-fallback-and-the-late-resolve---patrol-fills-in-the-resolve-and-a-second-decision-after-release/then:
+  en: f79fe548841203e5
+  zh: d8d606f7746d6cb5
+/the-block-observers-fallback-and-the-late-resolve---patrol-fills-in-the-resolve-and-a-second-decision-after-release/glossary:
+  en: 71698264e5cff988
+  zh: 0e5ffefb10e17f9b

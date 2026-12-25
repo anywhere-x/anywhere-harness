@@ -37,7 +37,7 @@ fn temp_root() -> (tempfile::TempDir, PathBuf) {
     (fixture, root)
 }
 
-// @scenario sandbox-literal-data-root@4cec9c2ad72d1f11
+// @scenario sandbox-literal-data-root@4b4456b50abb5d5f
 #[test]
 fn exec_enforces_seatbelt_paths_and_preserves_the_account_cwd_and_literal_environment() {
     let (_fixture, root) = temp_root();
@@ -94,9 +94,9 @@ fn exec_enforces_seatbelt_paths_and_preserves_the_account_cwd_and_literal_enviro
 // Every check lives in the one launched command, so its exit code and stdout
 // are the conclusion for that single launch, and the side effects are then
 // verified against it on disk.
-// @scenario sandbox-literal-data-root@4cec9c2ad72d1f11
-// @scenario sandbox-background-child-inherits-scope@9b62c28814fb0c92
-// @scenario sandbox-writable-scope@69174a0a08bb2685
+// @scenario sandbox-literal-data-root@4b4456b50abb5d5f
+// @scenario sandbox-background-child-inherits-scope@181e52d5127a8891
+// @scenario sandbox-writable-scope@f4881f4958d33318
 #[test]
 fn seatbelt_profile_is_inherited_by_an_exec_child_and_the_odd_root_is_data() {
     let (_fixture, base) = temp_root();
@@ -143,8 +143,8 @@ fn seatbelt_profile_is_inherited_by_an_exec_child_and_the_odd_root_is_data() {
 // rule and re-running the same sandboxed command on the same device makes
 // the very same file readable again: the sandbox adds no credential denial
 // of its own (DV-10).
-// @scenario sandbox-explicit-deny-and-writable-roots@00e1c44d91e6d47d
-// @scenario sandbox-writable-scope@69174a0a08bb2685
+// @scenario sandbox-explicit-deny-and-writable-roots@545f98662bd3840b
+// @scenario sandbox-writable-scope@f4881f4958d33318
 #[test]
 fn a_synthetic_ssh_key_is_unreadable_only_while_explicitly_read_denied() {
     let (_fixture, base) = temp_root();
@@ -208,8 +208,8 @@ fn a_synthetic_ssh_key_is_unreadable_only_while_explicitly_read_denied() {
 // than being merged into it (DV-10). While the data root itself is not
 // writable (`only-tmp`) the denied sub-directory is refused either way, so
 // that listing does not distinguish the two and is not used for it.
-// @scenario sandbox-explicit-deny-and-writable-roots@00e1c44d91e6d47d
-// @scenario sandbox-writable-scope@69174a0a08bb2685
+// @scenario sandbox-explicit-deny-and-writable-roots@545f98662bd3840b
+// @scenario sandbox-writable-scope@f4881f4958d33318
 #[test]
 fn the_writable_scope_is_exactly_the_listed_data_root_and_temp_directory() {
     let (_fixture, base) = temp_root();
@@ -447,7 +447,7 @@ fn dispatch_exec(proc: &mut Process, params: Value) {
 }
 
 #[test]
-// @scenario device-entry-exec@06a1b0f7345e79f8
+// @scenario device-entry-exec@7ff12d29bae8b99a
 fn foreground_timeout_stops_the_original_group_before_returning() {
     let (_fixture, root) = temp_root();
     let mut process = Process::start();
@@ -466,7 +466,7 @@ fn foreground_timeout_stops_the_original_group_before_returning() {
 }
 
 #[test]
-// @scenario device-endpoint-unknown-copy@ac36ae87e096b530
+// @scenario device-endpoint-unknown-copy@6d4d64b0e29e93e4
 fn host_eof_interrupts_inflight_exec_and_preserves_unknown_result() {
     let (_fixture, root) = temp_root();
     let mut process = Process::start();
@@ -482,7 +482,7 @@ fn host_eof_interrupts_inflight_exec_and_preserves_unknown_result() {
     group_has_stopped(ids);
 }
 
-// @scenario macos-local-terminal-login-shell@7f8937d9ab9d2c19
+// @scenario macos-local-terminal-login-shell@f87c8e6c6f2e7f34
 #[test]
 fn terminal_default_login_shell_uses_the_account_and_stays_in_the_owned_group() {
     let (_fixture, root) = temp_root();

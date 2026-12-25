@@ -1,34 +1,36 @@
 ---
 id: process-summary-unreachable
-title: 等待者取摘要时设备恰好不可达：结局照常通知，正文说明摘要不可得
+title: The device is unreachable just as the waiter fetches the summary: the outcome is notified as usual, and the body states that the summary is unavailable
 proves: [BP-09]
 edge: [执行设备环境：等待者读摘要时设备恰好不可达]
 ---
 
-# 等待者取摘要时设备恰好不可达：结局照常通知，正文说明摘要不可得
+# The device is unreachable just as the waiter fetches the summary: the outcome is notified as usual, and the body states that the summary is unavailable
 
-## 前提
+English | [中文](process-summary-unreachable.zh.md)
 
-代理把一条命令转到后台，引擎登记了这条后台进程并为它起了等待者。
-设备上的进程已经退出；结局（退出码）与完整日志的设备路径都已由设备
-明确交回。等待者还没有向设备读取结局通知要带的日志摘要。
+## Given
 
-## 经过
+The agent moves a command to the background, and the engine registers this background process and starts a waiter for it.
+The process on the device has already exited; the outcome (exit code) and the complete log's device path have both been
+explicitly handed back by the device. The waiter has not yet read from the device the log summary the outcome notification is to carry.
 
-1. 等待者向设备查询进程状态：设备交回已退出。
-2. 等待者向设备读取退出事实：设备交回退出码与完整日志的设备路径。
-3. 等待者随后向设备读取日志摘要时，这一刻设备恰好不可达，摘要读取失败。
-4. 等待者按已拿到的退出事实判定结局并结算：删除登记行，往启动它的代理的
-   收件箱写一条结局通知。
+## When
 
-## 应该看到
+1. The waiter queries the process status on the device: the device hands back exited.
+2. The waiter reads the exit fact from the device: the device hands back the exit code and the complete log's device path.
+3. When the waiter then reads the log summary from the device, at that moment the device is unreachable and the summary read fails.
+4. The waiter decides the outcome by the exit fact already obtained and settles: it deletes the registration row and writes an
+   outcome notification into the inbox of the agent that started it.
 
-- 结局通知照常写入收件箱：结局与退出码仍在，正文明确说明日志摘要不可得。
-- 通知仍带完整日志的设备路径（文件在设备上，恢复后可读）。
-- 登记行已删除；结算只发生一次，不因摘要读失败而重试或保留登记。
-- 结局与退出码只取设备交回的退出事实，不从日志正文推断。
+## Then
 
-## 术语表
+- The outcome notification is written into the inbox as usual: the outcome and exit code are still there, and the body explicitly states that the log summary is unavailable.
+- The notification still carries the complete log's device path (the file is on the device and readable after recovery).
+- The registration row is deleted; settlement happens only once, neither retrying nor keeping the registration because the summary read failed.
+- The outcome and exit code take only the exit fact the device handed back, inferring from neither the log body.
 
-- **日志摘要**：结局通知里带的头尾各 4096 字节；总长不超过 8192 字节时全量带。
-- **等待者**：引擎侧等一个后台进程结局的进程级对象，不落库、不进流水。
+## Glossary
+
+- **Log summary**: the 4096 bytes each at head and tail carried in the outcome notification; carried in full when the total length does not exceed 8192 bytes.
+- **Waiter**: the engine-side process-level object waiting for one background process's outcome, neither persisted nor in the journal.

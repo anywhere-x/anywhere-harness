@@ -1,24 +1,26 @@
 ---
 id: process-late-and-repeat
-title: 放弃后的迟到结局与重复结算都不重复通知
+title: Neither a late outcome after abandonment nor a repeated settlement notifies twice
 proves: [BP-03, BP-05, BP-08]
 edge: [执行设备环境：放弃之后等待者才判定出结局, 执行设备环境：同一次结局被结算两次]
 ---
 
-## 前提
+English | [中文](process-late-and-repeat.zh.md)
 
-后台进程已经登记，启动它的调用事实已经提交。
+## Given
 
-## 经过
+The background process is already registered, and the call fact that started it has been committed.
 
-1. 用户先通过产品入口放弃进程，等待者随后带原启动身份结算迟到结局。
-2. 在另一条登记上，等待者带同一启动身份重复结算相同结局。
+## When
 
-## 应该看到
+1. The user first abandons the process through the product entry; the waiter then settles a late outcome carrying the original start identity.
+2. On another registration, the waiter settles the same outcome twice carrying the same start identity.
 
-- 放弃后的迟到结局按已处理返回，不发通知、不恢复登记行。
-- 首次结算删除登记并产生一条通知；重复结算返回已处理，通知仍恰好一条。
+## Then
 
-## 术语表
+- A late outcome after abandonment returns as already handled, sending no notification and restoring no registration row.
+- The first settlement deletes the registration and produces one notification; a repeated settlement returns already handled, and the notifications are still exactly one.
 
-- **结算**：在同一事务里核对登记身份、写结局通知并删除登记。
+## Glossary
+
+- **Settle**: within the same transaction, check the registration identity, write the outcome notification and delete the registration.

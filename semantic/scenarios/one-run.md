@@ -1,26 +1,28 @@
 ---
 id: one-run
-title: 一次执行：从用户消息到执行结束
+title: One run - from the user message to the end of the run
 proves: [AG-01, AG-02, C-03, C-05, IB-04, IB-11, K-10, M-03, R-01, R-03, T-07, T-24, TS-03]
 edge: [地基：执行开始前，唤起它的消息被撤回]
 ---
 
-# 一次执行：从用户消息到执行结束
+# One run - from the user message to the end of the run
 
-## 前提
+English | [中文](one-run.zh.md)
 
-会话 `s-42` 已建好，主代理编号 `m`。配置里有一个工具源带着静态工具 `Read`。首次模型调用前写 `tools.resolved`（`initial`），来源集合允许为空。
+## Given
 
-## 经过
+Session `s-42` has been created, main agent id `m`. The configuration has one tool source carrying the static tool `Read`. `tools.resolved` (`initial`) is written before the first model call, and an empty source set is allowed.
 
-1. 产品带请求编号 `R-1` 把一条用户消息写进主代理收件箱，带标题「看日志」，可唤醒。
-2. 推进者抢到租约，执行开始：同一事务里读入收件箱、写 `run.started`。执行标题取这条消息的标题。
-3. 执行开始后的工具源准备写出 `tools.resolved`。下一笔就是步边界时，它与步边界注入行同一事务，排在注入行之前。第一步：步边界之后进入 `step.started`，模型调用 `Read`。`Read` 有外部副作用。裁决放行后，`step.started`、`model.call` 与 `tool.dispatched` 同一次提交，然后才把读取交给设备。工具做完，`tool.ended`（带 `ToolMessage`）记入待随行缓冲，步收尾把它与 `step.ended` 合为一次提交。
-4. 第二步：模型给出最终回答，没有工具调用。结束关不要求继续。缓冲中的 `step.started` 与 `model.call`，连同 `step.ended` 和 `run.ended`，按发生顺序合为一次终局提交。收尾不检查或读入收件箱。
+## When
 
-## 应该看到
+1. The product writes a user message with request id `R-1` into the main agent's inbox, with the title "read the logs", wakeable.
+2. The advancer wins the lease and the run starts: in the same transaction it intakes the inbox and writes `run.started`. The run title takes this message's title.
+3. The tool-source preparation after the run starts writes out `tools.resolved`. When the next commit is the step boundary, it is in the same transaction as the step-boundary injection rows, placed before them. First step: after the step boundary it enters `step.started`, and the model calls `Read`. `Read` has external side effects. After adjudication allows, `step.started`, `model.call` and `tool.dispatched` are committed together, and only then is the read handed to the device. When the tool is done, `tool.ended` (with a `ToolMessage`) is recorded in the pending-follow buffer, and the step wind-down merges it with `step.ended` into one commit.
+4. Second step: the model gives a final answer with no tool call. The ending gate does not ask to continue. The buffered `step.started` and `model.call`, together with `step.ended` and `run.ended`, are merged in order of occurrence into one terminal commit. The wind-down neither checks nor intakes the inbox.
 
-- 流水行的先后是：`run.started` 与 `input.received` 同一次提交；`tools.resolved` 与紧随的步边界注入行同一次提交，`tools.resolved` 在前；第一步的 `step.started`、`model.call`、`tool.dispatched` 同一次提交；`tool.ended` 与 `step.ended` 同一次提交；第二步的 `step.started`、`model.call`、`step.ended`、`run.ended` 同一次终局提交。
-- 每个调用编号恰好一条 `ToolMessage`（M-03）。
-- `view_agent` 里这个代理回到空闲，最后一次执行的标题是「看日志」，结局 completed。
-- 执行开始前撤回消息的边角：撤回先提交时读入删不到这一行，执行不开始、不写 `run.started`，释放租约（IB-06）。
+## Then
+
+- The order of journal rows is: `run.started` and `input.received` in one commit; `tools.resolved` and the immediately following step-boundary injection rows in one commit, `tools.resolved` first; the first step's `step.started`, `model.call` and `tool.dispatched` in one commit; `tool.ended` and `step.ended` in one commit; the second step's `step.started`, `model.call`, `step.ended` and `run.ended` in one terminal commit.
+- Exactly one `ToolMessage` per call id (M-03).
+- In `view_agent` this agent returns to idle, the last run's title is "read the logs", and the outcome is completed.
+- Corner case of withdrawing the message before the run starts: when the withdrawal commits first, the intake cannot delete this row, the run does not start, `run.started` is not written, and the lease is released (IB-06).

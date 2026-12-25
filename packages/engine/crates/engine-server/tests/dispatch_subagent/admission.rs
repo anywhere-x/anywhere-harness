@@ -1,8 +1,8 @@
 use super::{Engine, MAIN, Responses, StatusCode, Value, eventually, json};
 
-// @scenario subagent-contract@f62f3fe72393de55
-// @scenario subagent-description-validation@0a3933b56629bfcc
-// @scenario subagent-definition-identity@eb67883fef98d45f
+// @scenario subagent-contract@1f15817c06f546aa
+// @scenario subagent-description-validation@61878357c84f11dd
+// @scenario subagent-definition-identity@274e85ff9d15cc36
 // @proves CF-11 SA-12
 #[tokio::test]
 async fn invalid_definitions_never_enter_the_inbox_and_omitted_labels_fall_back_to_name() {
@@ -100,8 +100,8 @@ async fn invalid_definitions_never_enter_the_inbox_and_omitted_labels_fall_back_
     engine.stop().await;
 }
 
-// @scenario skill-inventory-admission@22522c55db6b507d
-// @scenario skill-loading-boundaries@e3c41ac1ef814b56
+// @scenario skill-inventory-admission@2ad59fecdc6ad2b4
+// @scenario skill-loading-boundaries@9145dd8c2013c730
 // @proves SW-01 SW-06
 #[tokio::test]
 async fn skills_are_validated_against_the_request_device_list_and_declared_path_style() {
@@ -168,7 +168,7 @@ async fn skills_are_validated_against_the_request_device_list_and_declared_path_
     engine.stop().await;
 }
 
-// @scenario subagent-markdown-inheritance@ef8c72e888980428
+// @scenario subagent-markdown-inheritance@6540426781383c99
 // @proves SW-06
 #[tokio::test]
 async fn subagent_skills_all_inherits_the_parent_list_filtered_by_devices() {

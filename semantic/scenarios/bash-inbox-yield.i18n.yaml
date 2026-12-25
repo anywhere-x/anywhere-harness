@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/bash-inbox-yield.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/bash-inbox-yield.md
+/a-message-arrives-in-the-inbox-during-a-bash-run-it-yields-by-moving-to-the-background-and-gives-the-reason:
+  en: 02745d57f924d098
+  zh: 70b71e97dd258514
+/a-message-arrives-in-the-inbox-during-a-bash-run-it-yields-by-moving-to-the-background-and-gives-the-reason/given:
+  en: 3e53504feb0570de
+  zh: 2139c537d097a894
+/a-message-arrives-in-the-inbox-during-a-bash-run-it-yields-by-moving-to-the-background-and-gives-the-reason/when:
+  en: b63af0d86048f854
+  zh: 981409019241f913
+/a-message-arrives-in-the-inbox-during-a-bash-run-it-yields-by-moving-to-the-background-and-gives-the-reason/then:
+  en: 6f23b26fd7dac8b9
+  zh: 4de463b2762c4145
+/a-message-arrives-in-the-inbox-during-a-bash-run-it-yields-by-moving-to-the-background-and-gives-the-reason/glossary:
+  en: c0d7b773671f82ba
+  zh: b08012a339fe7f54

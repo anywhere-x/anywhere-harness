@@ -1,25 +1,27 @@
 ---
 id: mcp-http-fixed-device-pool
-title: 固定设备运行 HTTP MCP，切换工作空间不改变执行点
+title: The fixed device runs HTTP MCP, and switching workspace does not change the execution point
 proves: [TL-28, TL-29, TL-30]
 edge: [工具与权限：HTTP MCP 固定隐藏设备且代理切换空间, 工具与权限：固定设备引用未知、离线、凭证无效或宿主拒绝操作, 工具与权限：固定 HTTP MCP 同参数跨授权域、Runtime 或 binding, 工具与权限：固定 HTTP MCP 长请求、取消、失效与跨 run 发现, 执行设备环境：固定设备 HTTP MCP 显式声明隐藏设备]
 ---
 
-## 前提
+English | [中文](mcp-http-fixed-device-pool.zh.md)
 
-配置声明 HTTP MCP `device: desktop`，`desktop` 是 devices.list 中未列入 workspaces 的设备。URL 使用该设备的 loopback。主代理当前工作空间在另一台设备，MCP 需要完整的 initialize、清单、调用和关闭生命周期。
+## Given
 
-## 经过
+The configuration declares HTTP MCP `device: desktop`, where `desktop` is a device in devices.list not listed in workspaces. The URL uses that device's loopback. The main agent's current workspace is on another device, and the MCP needs the complete initialize, manifest, call and close lifecycle.
 
-1. 引擎准备该工具源后，设备 Runtime 连接 loopback MCP 服务、执行协议握手与本 run 清单发现。
-2. 代理切换工作空间并调用工具；同一会话子代理也调用相同源。另一授权域通过相同 URL 发起工具调用。
-3. 一次调用等待审批期间，已准备调用的设备 Runtime 退出。审批恢复后尝试继续执行。
-4. 对照配置省略 device，以及固定设备离线或宿主明确拒绝操作的情况。
+## When
 
-## 应该看到
+1. After the engine prepares this tool source, the device Runtime connects to the loopback MCP service, performs the protocol handshake and this run's manifest discovery.
+2. The agent switches workspace and calls the tool; a subagent of the same session also calls the same source. Another authorisation domain issues a tool call through the same URL.
+3. While one call waits for approval, the device Runtime that prepared the call exits. After the approval resumes, try to continue executing.
+4. Compare against the configuration omitting device, and against the fixed device being offline or the host explicitly refusing the operation.
 
-- 固定来源的协议生命周期全部发生在指定设备，空间切换不改变执行点，`_meta.workspace` 仍描述调用代理当前位置（TL-28）。
-- 同一 session、真实 binding、Runtime 与授权域、有效参数按池规则复用；不同 binding、Runtime、授权域隔离，stateful 另按 session 隔离（TL-29）。
-- 每 run/source 的清单成功或失败记录不因跨节点连接重建而重探；active 请求不因使用方结束被关闭（TL-29）。
-- 未知、离线、宿主拒绝或授权失败不回退引擎；审批恢复固定原执行设备与来源定义并重新验证当前授权（TL-30）。
-- 省略 device 的 HTTP MCP 保持引擎直连（TL-28）。
+## Then
+
+- The protocol lifecycle of the fixed source all happens on the designated device; switching workspace does not change the execution point, and `_meta.workspace` still describes the calling agent's current location (TL-28).
+- The same session, real binding, Runtime and authorisation domain, and effective parameters reuse by the pool rule; different binding, Runtime and authorisation domain are isolated, and stateful is additionally isolated by session (TL-29).
+- The manifest success or failure record per run/source is not re-probed because the cross-node connection is rebuilt; an active request is not closed because a user ends (TL-29).
+- Unknown, offline, host refusal or authorisation failure does not fall back to the engine; the approval resumption fixes the original execution device and source definition and re-verifies the current authorisation (TL-30).
+- An HTTP MCP that omits device keeps the engine connecting directly (TL-28).

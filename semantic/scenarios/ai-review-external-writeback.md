@@ -1,32 +1,34 @@
 ---
 id: ai-review-external-writeback
-title: AI 审批独立写回结论并恢复原执行
+title: An AI approval writes its conclusion back independently and resumes the original run
 proves: [RV-05, RV-06, D-04, D-05, C-09, L-06, W-02]
 edge: [工具与权限：审查结果在执行租约释放前或释放后到达, 工具与权限：停止已取消审批后结果才回来, 工具与权限：审批结论写回或唤醒抛出异常]
 ---
 
-## 前提
+English | [中文](ai-review-external-writeback.zh.md)
 
-人请求一个需要 AI 审批的动作。引擎已冻结当前动作，开始审批并挂起这一步；后台审批只收到本次人的需求和当前动作，不持有运行中的执行权。
+## Given
 
-## 经过
+A person requests an action that needs AI approval. The engine has frozen the current action, started the approval and suspended this step; the background approval receives only this person's request and the current action, and holds no execution right of the running run.
 
-1. 审查员在原执行权释放之后判允许。结论从与人工审批共用的正式外部入口落地，引擎继续原执行。
-2. 另一份审批快速返回，此时原执行权仍有效。它照常写入结论，不改变原执行权；审批开始仍必须具有有效执行权。
-3. 超时或停止先结束审批，审查员随后才返回。重复的结论与重复的审批请求不能再执行一次动作，也不能再次调用模型；停止重复到达仍只结束一次执行。
-4. 审查中人修改了别处的请求对象，已接受的审批继续使用冻结内容。产品与执行身份作为本次模型调用的元数据保留。
-5. 审批结论写回或唤醒失败时，留下有限的失败诊断。进程重启后仍未决的审批等巡检截止时间，不重新调用模型。
+## When
 
-## 应该看到
+1. The reviewer judges allow after the original execution right has been released. The conclusion lands through the formal external entry shared with human approval, and the engine continues the original run.
+2. Another approval returns quickly, while the original execution right is still valid. It writes its conclusion as usual and does not change the original execution right; starting an approval still MUST hold a valid execution right.
+3. A timeout or stop ends the approval first, and only then does the reviewer return. A duplicate conclusion and a duplicate approval request MUST NOT execute the action a second time, and MUST NOT call the model again; a stop arriving repeatedly still ends the run only once.
+4. While the approval is under review, the person modifies the request object elsewhere; the accepted approval keeps using the frozen content. The product and execution identity are kept as metadata of this model call.
+5. When writing back the approval conclusion or the wake fails, a bounded failure diagnostic is left. After a process restart, an approval still pending waits for the patrol deadline and does not call the model again.
 
-- 允许后有且只有一行审批结束，保留理由与审查信息；同一个执行恢复，动作恰好派发与完成一次。
-- 正式结论写回不依赖原执行权，不能借此创建新审批或执行工具；失去执行权的原推进者仍不能写审批开始。
-- 快速返回不更改原执行权。第一行结束生效，超时、停止或拒绝不能被晚到结论覆盖。
-- 停止后原执行保持空闲且结果为中断，晚到审批不唤起新执行。重复审批请求只调用模型一次。
-- 诊断包含失败阶段和异常类别，不包含异常正文、人类需求或密钥。失败不重试模型，重启也不自动重新审查。
+## Then
 
-## 术语表
+- After allow there is exactly one approval-end row, keeping the reason and the review information; the same run resumes, and the action is dispatched and completed exactly once.
+- The formal conclusion write-back does not depend on the original execution right and cannot be used to create a new approval or execute a tool; the original advancer that lost the execution right still cannot write the approval start.
+- A quick return does not change the original execution right. The first end row to take effect wins, and a timeout, stop or rejection cannot be overridden by a late conclusion.
+- After the stop the original run stays idle with the outcome interrupted, and a late approval wakes no new run. A duplicate approval request calls the model only once.
+- The diagnostic contains the failed stage and the exception category, and contains no exception body, human request or key. A failure does not retry the model, and a restart does not automatically review again.
 
-- **正式外部结论入口**：人或 AI 审查员提交既有审批结论的共用入口，负责先到先得与持久化。
-- **执行权**：推进者运行模型和工具时持有的租约，审批结论写入不依赖它。
-- **冻结内容**：审批被接受时保存的需求与动作，后续对象变动不改变它。
+## Glossary
+
+- **Formal external conclusion entry**: the shared entry through which a person or an AI reviewer submits the conclusion of an existing approval; it is responsible for first-come-first-served and persistence.
+- **Execution right**: the lease held while an advancer runs the model and tools; writing an approval conclusion does not depend on it.
+- **Frozen content**: the request and action saved when the approval is accepted; later changes to the object do not change it.

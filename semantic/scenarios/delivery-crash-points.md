@@ -1,32 +1,31 @@
 ---
 id: delivery-crash-points
-title: 投递的两个崩溃时点：生效后崩溃不重、生效前崩溃恰好一次
+title: Two crash points of a delivery - a crash after taking effect does not repeat, a crash before it takes effect exactly once
 proves: [O-03, O-06, AR-12]
 edge: [运行设施：投递生效的事务提交后、节点崩溃, 运行设施：投递生效前崩溃, 运行设施：会话里还有没生效的投递就请求归档]
 ---
 
-# 投递的两个崩溃时点：生效后崩溃不重、生效前崩溃恰好一次
+# Two crash points of a delivery - a crash after taking effect does not repeat, a crash before it takes effect exactly once
 
-## 前提
+English | [中文](delivery-crash-points.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。子代理 `sub-1` 的
-结果作为一条跨代理投递送往主代理 `m`；处理投递的节点随时可能崩。
+## Given
 
-## 经过
+Reproduce with a real engine process plus a scripted model service. Subagent `sub-1`'s
+result travels to the main agent `m` as one cross-agent delivery; the node handling
+the delivery may crash at any moment.
 
-1. 投递生效的事务提交后、节点崩溃：投递行已删、目标行已写入——重启
-   后不会重复送（O-03）。
-2. 投递生效前崩溃：没人动过它。认领过期之后被重新投递；来源键保证
-   即使送了多次也只生效一次（O-06、O-03）。
-3. 会话里还有没生效的投递就请求归档：拒绝归档——投递的目标不能是已
-   归档的代理（AR-12）。
+## When
 
-## 应该看到
+1. The node crashes after the transaction in which the delivery takes effect has committed: the delivery row is deleted and the target row is written — after the restart it is not delivered again (O-03).
+2. The node crashes before the delivery takes effect: nobody has touched it. It is redelivered after the claim expires; the source key guarantees that even if it is delivered several times it takes effect only once (O-06, O-03).
+3. Archiving is requested while the session still has deliveries that have not taken effect: archiving is refused — the target of a delivery cannot be an archived agent (AR-12).
 
-- 两个崩溃时点之外没有第三种状态：要么已生效（不重）、要么没生效
-  （重投恰好一次生效）（O-03、O-06）。
-- 有在途投递的会话归不了档（AR-12）。
+## Then
 
-## 术语表
+- Beyond the two crash points there is no third state: either it has taken effect (no repeat) or it has not (the redelivery takes effect exactly once) (O-03, O-06).
+- A session with deliveries in flight cannot be archived (AR-12).
 
-- **来源键**：投递行上记的"这笔账从哪条事实来"；重复送达时靠它去重。
+## Glossary
+
+- **Source key**: what is recorded on the delivery row as "which fact this entry comes from"; it is what deduplicates when a delivery arrives more than once.

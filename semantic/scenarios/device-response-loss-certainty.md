@@ -1,23 +1,35 @@
 ---
 id: device-response-loss-certainty
-title: 设备可能执行后的响应丢失按未知汇报
+title: A response lost after the device may have executed is reported as unknown
 proves: [DV-30, EX-04, DC-01]
 edge: [执行设备环境：设备已经执行但响应丢失]
 ---
 
-## 前提
+English | [中文](device-response-loss-certainty.zh.md)
 
-设备不提供执行去重、请求账本或请求状态恢复接口。引擎只能依据发送方声明的阶段和可信设备响应确认结果。
+## Given
 
-## 经过
+The device provides no execution deduplication, request ledger or request-status recovery interface. The engine
+can only confirm a result by the stage the sender declares and a trustworthy device response.
 
-1. 一次请求在连接建立前失败，或在本地请求体校验、执行前能力探测和参数准备阶段失败；发送方明确声明原操作未发送。
-2. 另一次请求到达设备并产生副作用，但设备返回结果前连接断开。
-3. 引擎把错误交给工具结果、历史工具卡和产品；SDK 同时接收网络失败或设备错误。
+## When
 
-## 应该看到
+1. One request fails before the connection is established, or fails during local request-body validation, the
+   pre-execution capability probe or parameter preparation; the sender declares explicitly that the original
+   operation was not sent.
+2. Another request reaches the device and produces a side effect, but the connection drops before the device
+   returns the result.
+3. The engine hands the error to the tool result, the historical tool card and the product; the SDK receives a
+   network failure or device error at the same time.
 
-- 未发送的原操作声明 `dispatch_stage=not_sent`、`result_certainty=not_executed`；不能根据异常正文认定发送阶段。
-- 已发送但没有可信响应的原操作声明 `dispatch_stage=sent`、`result_certainty=unknown`，保留 `DEVICE_UNREACHABLE` 等原连接错误身份。
-- 工具记录 `outcome=interrupted`、`interruption=unknown`，模型结果为 unknown；工具卡和产品保留结构化错误，不伪造后台登记。
-- 引擎与 SDK 不自动重发；提示可能已执行、先核查设备。SDK 不因请求编号或 HTTP 5xx 宣称安全重发，只有请求生产方显式声明重发安全才可标为可重发。
+## Then
+
+- An original operation that was not sent declares `dispatch_stage=not_sent` and `result_certainty=not_executed`;
+  the sending stage MUST NOT be concluded from the exception body.
+- An original operation that was sent but has no trustworthy response declares `dispatch_stage=sent` and
+  `result_certainty=unknown`, keeping the original connection error identity such as `DEVICE_UNREACHABLE`.
+- The tool records `outcome=interrupted` and `interruption=unknown`, and the model result is unknown; the tool
+  card and the product keep the structured error and do not fake a background registration.
+- The engine and the SDK MUST NOT resend automatically; hint that it may have executed and to check the device
+  first. The SDK MUST NOT declare a resend safe because of a request id or an HTTP 5xx; only when the
+  request's producer explicitly declares a resend safe may it be marked resendable.

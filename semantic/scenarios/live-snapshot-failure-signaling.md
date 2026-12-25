@@ -1,28 +1,30 @@
 ---
 id: live-snapshot-failure-signaling
-title: 实时快照读取失败不能伪装成正常空文档
+title: A failed live snapshot read cannot pass itself off as a normal empty document
 proves: [N-13, MB-08, SV-03, SV-13]
 ---
 
-# 实时快照读取失败不能伪装成正常空文档
+# A failed live snapshot read cannot pass itself off as a normal empty document
 
-## 前提
+English | [中文](live-snapshot-failure-signaling.zh.md)
 
-产品已经显示一份非空实时文档。事件管道仍可用，但读取实时存储快照的请求发生组件故障。
+## Given
 
-## 经过
+The product is already displaying a non-empty live document. The event pipe is still available, but the request reading the live storage snapshot has a component fault.
 
-1. 产品打开或恢复事件连接，服务端读取整份实时快照。
-2. 实时存储明确报告读取失败。
-3. 对比读取成功且文档确实为空时的结果。
+## When
 
-## 应该看到
+1. The product opens or resumes an event connection, and the server reads the whole live snapshot.
+2. The live storage explicitly reports a read failure.
+3. Contrast with the result when the read succeeds and the document really is empty.
 
-- 读取失败按组件契约明确报告；按事件流规则发错误并断开，允许客户端正常重连。
-- 正常空文档与读取失败不能产生同一个成功结果。
-- 失败不得让产品将现有内容替换成一份伪造的空快照。
+## Then
 
-## 术语表
+- A failed read is reported explicitly by the component contract; an error is sent and the connection dropped per the event stream rules, allowing the client to reconnect normally.
+- A normal empty document and a failed read cannot produce the same success result.
+- A failure MUST NOT make the product replace the existing content with a forged empty snapshot.
 
-- 空快照：组件成功读取后明确声明没有实时条目的一份文档。
-- 组件故障：组件无法给出读取结果，不声明文档内容。
+## Glossary
+
+- Empty snapshot: a document for which the component, after a successful read, explicitly declares that there are no live entries.
+- Component fault: the component cannot give a read result and declares no document content.

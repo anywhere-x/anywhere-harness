@@ -369,7 +369,7 @@ async fn count(connection: &mut PgConnection, statement: &str) -> i64 {
     query_scalar(statement).fetch_one(connection).await.unwrap()
 }
 
-// @scenario terminal-takeover@8f1edcc33f8037f3
+// @scenario terminal-takeover@15bc5f21cd337292
 #[tokio::test]
 async fn postgres_run_snapshot_recovers_the_exact_active_run_without_writes() {
     isolated(|mut fixture| async move {

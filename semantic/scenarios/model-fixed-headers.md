@@ -1,27 +1,29 @@
 ---
 id: model-fixed-headers
-title: 产品声明固定模型请求头
+title: The product declares fixed model request headers
 proves: [CF-24, PV-06]
 edge: [地基：固定扩展头重名、非法或覆盖保留头, 地基：产品声明固定请求头或移除声明]
 ---
 
-## 前提
+English | [中文](model-fixed-headers.zh.md)
 
-产品为模型声明普通固定头和密文固定头；主模型、子代理、审查和压缩使用各自有效配置。
+## Given
 
-## 经过
+The product declares an ordinary fixed header and a ciphertext fixed header for the model; the main model, subagents, review and compaction each use their own effective configuration.
 
-1. 保存并重载完整配置，通过三个模型协议发请求。
-2. 移除声明后再次发请求。
-3. 分别声明大小写不同的重复名、非法值和保留头覆盖。
+## When
 
-## 应该看到
+1. The complete configuration is saved and reloaded, and requests are sent through the three model protocols.
+2. Requests are sent again after the declaration is removed.
+3. Duplicate names differing in case, illegal values and reserved-header overrides are declared separately.
 
-- 普通头和解密后的固定头送达对应端点，配置与持久记录仍为密文。
-- 模型名称不触发额外头或行为，移除声明后停止发送。
-- 所有调用入口保留字段，非法声明出站前拒绝，报错不含头值。
+## Then
 
-## 术语表
+- The ordinary header and the decrypted fixed header reach the corresponding endpoints, and the configuration and persistent records are still ciphertext.
+- The model name triggers no extra header or behaviour, and sending stops after the declaration is removed.
+- All call entries preserve the reserved fields, an illegal declaration is rejected before going out, and the error contains no header value.
 
-- 固定头：产品当前有效配置直接声明的 HTTP 请求头。
-- 保留头：由引擎或传输层负责、产品不得覆盖的头。
+## Glossary
+
+- Fixed header: an HTTP request header declared directly by the product's current effective configuration.
+- Reserved header: a header the engine or transport layer is responsible for and that the product must not override.

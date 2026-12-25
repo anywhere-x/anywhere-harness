@@ -1,34 +1,35 @@
 ---
 id: approved-rewrite-recovery
-title: 审批恢复使用持久批准参数，回执新鲜期内放行一次发送
+title: Approval recovery uses the persisted approved action, and lets one dispatch through within the receipt's freshness period
 proves: [HK-04, D-06, T-23, M-03, O-01, L-04, L-09]
 ---
 
-# 审批恢复使用持久批准参数，回执新鲜期内放行一次发送
+# Approval recovery uses the persisted approved action, and lets one dispatch through within the receipt's freshness period
 
-## 前提
+English | [中文](approved-rewrite-recovery.zh.md)
 
-模型请求中的工具参数为原始值；调用前钩子改成安全值，审批快照记录改写后的工具名、参数和执行对象事实。
-人工或AI审批通过后，原节点断开，新的存储连接与工具插口从原始模型流水恢复。
+## Given
 
-## 经过
+The tool arguments in the model request are the original values; a pre-tool hook rewrites them to safe values, and the approval snapshot records the rewritten tool name, arguments and execution-subject facts. After a human or AI approval passes, the original node disconnects, and a new storage connection and tool socket recover from the original model journal.
 
-1. 审批通过后在新节点恢复调用，观察准备、派遣投递与实际执行。
-2. 再次恢复同一个已完成调用；另一次尝试缺少完整批准动作快照。
-3. 派发提交已落库、设备尚未发出时收回执行权。
-4. 样本已过新鲜期（或没有回执样本）时收回执行权。
-5. 在审批恢复的慢复核中停止。
-6. 直接尝试用旧凭证执行派发与投递的原子提交，并对照当前凭证的重复提交。
+## When
 
-## 应该看到
+1. Resume the call on a new node after the approval passes; observe preparation, the dispatch delivery and the actual execution.
+2. Resume the same completed call again; another attempt lacks the complete approval-action snapshot.
+3. Reclaim the execution right after the dispatch commit has landed but before the device has sent it.
+4. Reclaim the execution right when the sample has passed its freshness period (or there is no receipt sample).
+5. Stop during the slow re-check of approval recovery.
+6. Directly attempt the atomic commit of dispatch and delivery with the old credential, and compare it with a repeated commit under the current credential.
 
-- 新节点按稳定调用编号读取已批准审批快照的工具名和参数，不再问钩子；准备、实际执行、投递与时间线一致使用安全值（HK-04、D-06、O-01）。
-- 已完成调用直接复用持久结果，不重复执行或增加结局；缺少批准动作快照则失败关闭，不执行原始模型参数（M-03、T-23）。
-- 回执在 1 秒新鲜期内放行这一次发送，不再读租约；失权由下一笔提交拒绝；不写结果行、不释放新持有者的租约（L-04、L-09）。
-- 派发前读库发现失权，不执行工具、不产生效果、不写结果行，不释放新持有者的租约（L-04、L-09）。
-- 冻结的调用不启动，没有 tool.dispatched，以 tool.ended(not_started) 和 run.ended 结束（D-06、T-23）。
-- 当前持有者的派发行与投递同事务提交，重交按同一来源身份幂等（O-01）。
+## Then
 
-## 术语表
+- The new node reads the tool name and arguments of the approved approval snapshot by the stable call id, and does not ask the hooks again; preparation, actual execution, delivery and timeline consistently use the safe values (HK-04, D-06, O-01).
+- A completed call directly reuses the persisted result, and neither executes again nor adds an ending; when the approval-action snapshot is missing it fails closed and does not execute the original model arguments (M-03, T-23).
+- A receipt within the 1-second freshness period lets this one dispatch through, and reads the lease no more; loss of the right is refused by the next commit; it writes no result row and releases no new holder's lease (L-04, L-09).
+- Reading the database before dispatch finds the right lost: it executes no tool, produces no effect, writes no result row, and releases no new holder's lease (L-04, L-09).
+- A frozen call does not start: there is no tool.dispatched, and it ends with tool.ended(not_started) and run.ended (D-06, T-23).
+- The current holder's dispatch row and the delivery are committed in the same transaction, and a repeated commit is idempotent by the same source identity (O-01).
 
-- **批准动作事实**：已持久化的 `approval.started.action`，声明本次待批准工具名、完整参数及执行对象事实。
+## Glossary
+
+- **Approval-action fact**: the persisted `approval.started.action`, declaring the tool name awaiting approval, the complete arguments and the execution-subject facts of this call.

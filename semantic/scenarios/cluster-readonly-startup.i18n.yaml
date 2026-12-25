@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/cluster-readonly-startup.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/cluster-readonly-startup.md
+/:
+  en: 362ea64709ffccf9
+  zh: e211bd6983d5c137
+/given:
+  en: 447b0acdc060f469
+  zh: 59c0cc8925497c0e
+/when:
+  en: 214aee757dce13ae
+  zh: 2986c7722b100546
+/then:
+  en: 10a99e70867110b0
+  zh: 24150fc92e4e86e7
+/glossary:
+  en: 12d444e666b58e1a
+  zh: 6815bf7dc5f06312

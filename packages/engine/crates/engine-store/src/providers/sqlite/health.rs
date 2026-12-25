@@ -134,7 +134,7 @@ mod tests {
 
     use super::*;
 
-    // @scenario readiness-database-isolation@c90a57b1abf41a50
+    // @scenario readiness-database-isolation@fa13afd20e841fad
     #[tokio::test]
     async fn health_is_bounded_and_readiness_has_an_independent_connection() {
         let cwd = tempfile::tempdir().unwrap();

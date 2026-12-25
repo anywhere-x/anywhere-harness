@@ -1,39 +1,41 @@
 ---
 id: inventory-conflicts
-title: 工具清单的三种冲突：配置重名拒整份、自报重名源失败、中途换源下一步生效
+title: Three manifest conflicts — a configuration name collision rejects the whole set, a self-reported colliding source fails, a mid-run source swap takes effect next step
 proves: [TL-01, TL-07, TL-03, TL-05]
 edge: [工具与权限：配置里外部工具与编排工具重名, 工具与权限：MCP 服务器自报的工具与已有工具全名相同, 工具与权限：子代理的清单里出现派遣工具, 工具与权限：执行中途配置换掉一个工具源, 工具与权限：MCP 服务器连不上、握手失败, 工具与权限：已准备过的执行在等待后恢复, 工具与权限：服务器没给 `annotations.readOnlyHint`]
 ---
 
-# 工具清单的三种冲突：配置重名拒整份、自报重名源失败、中途换源下一步生效
+# Three manifest conflicts — a configuration name collision rejects the whole set, a self-reported colliding source fails, a mid-run source swap takes effect next step
 
-## 前提
+English | [中文](inventory-conflicts.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。主代理 `m` 的清单里有编排工具；
-一个产品 MCP 服务器要加入。
+## Given
 
-## 经过
+Reproduce with a real engine process and a scripted model service. The manifest of main agent `m` contains the orchestration tools;
+one product MCP server is to join.
 
-1. 配置里外部工具与编排工具重名：格式校验阶段拒绝整份配置（TL-01）。
-2. MCP 服务器自报的工具与已有工具全名相同：这个源按准备失败处理，它的
-   工具不进清单、不覆盖已有工具（TL-01、TL-07）——后到的让先到的。
-3. 子代理的清单里出现派遣工具：构建时已裁剪，不会出现；万一出现，派发
-   之前拒绝（TL-03）——子代理不能再派子代理。
-4. 执行中途配置换掉一个工具源：下一步起清单变化，本步不变（TL-05）。
-5. MCP 服务器连不上、握手失败：`tools.resolved` 记 failed 与原因；执行
-   照常继续，失败记在 `tools.resolved`，模型从下一个步边界的环境提醒得知清单缺了它（TL-07、CF-19）——一个源失败不拖垮
-   整次执行。
-6. 已准备过的执行在等待后恢复：用记下的清单重建工具，不重新连接
-   服务器（TL-07）。
-7. 服务器没给 `annotations.readOnlyHint`：按有副作用处理，走默认审批
-   （TL-08、DC-04）——没说只读就当会写。
+## When
 
-## 应该看到
+1. An external tool and an orchestration tool have the same name in the configuration: the whole configuration is rejected at the format validation stage (TL-01).
+2. A tool the MCP server self-reports has the same full name as an existing tool: this source is handled as a preparation failure, its
+   tools do not enter the manifest and do not overwrite the existing tool (TL-01, TL-07) — the later arrival yields to the earlier one.
+3. A dispatch tool appears in a subagent's manifest: it is already trimmed at construction and will not appear; should it appear, it is
+   rejected before dispatch (TL-03) — a subagent cannot dispatch further subagents.
+4. The configuration swaps a tool source mid-run: the manifest changes from the next step, and this step is unchanged (TL-05).
+5. The MCP server cannot be connected or the handshake fails: `tools.resolved` records failed with the reason; execution
+   continues as usual, the failure is recorded in `tools.resolved`, and the model learns from the environment reminder at the next step boundary that the manifest lacks it (TL-07, CF-19) — one source failing does not drag down
+   the whole run.
+6. A run that has already been prepared resumes after waiting: the tools are rebuilt from the recorded manifest, without reconnecting to the
+   server (TL-07).
+7. The server gives no `annotations.readOnlyHint`: it is handled as having side effects and goes through default approval
+   (TL-08, DC-04) — not saying read-only is taken as will write.
 
-- 名字是清单的键：配置里撞名拒整份，运行时撞名拒后到者（TL-01、TL-07）。
-- 清单变化以步为生效单位（TL-05）；源失败以源为单位（TL-07）。
-- 缺省注释按保守侧解释（TL-08）。
+## Then
 
-## 术语表
+- Names are the key of the manifest: a collision in the configuration rejects the whole set, and a collision at run time rejects the later arrival (TL-01, TL-07).
+- Manifest changes take the step as the unit of effect (TL-05); a source failure takes the source as the unit (TL-07).
+- A missing annotation is interpreted on the conservative side (TL-08).
 
-- **准备**：执行开始前把各工具源的清单拉齐、写 `tools.resolved` 的一步。
+## Glossary
+
+- **Preparation** means the step before a run starts that aligns the manifests of the tool sources and writes `tools.resolved`.

@@ -1,27 +1,33 @@
 ---
 id: workspace-config-missing
-title: 配置删除空间或激活字段后不沿用旧空间
+title: A configuration that deletes the workspace section or the active field does not reuse the old workspace
 proves: [DV-01, DV-08, CF-01]
 edge: [执行设备环境：`workspaces` 整段被删或 `active` 缺失]
 ---
 
-# 配置删除空间或激活字段后不沿用旧空间
+# A configuration that deletes the workspace section or the active field does not reuse the old workspace
 
-## 前提
+English | [中文](workspace-config-missing.zh.md)
 
-代理已有可用空间，之后读入一份删除空间整段或缺少激活字段的新配置。
+## Given
 
-## 经过
+The agent already has a usable workspace; then a new configuration that deletes the whole workspace section or
+lacks the active field is read in.
 
-1. 读入新配置，读取代理当前空间。
-2. 分别调用文件读取、目录列表与命令工具。
-3. 从流水重建视图后重复读取与调用。
+## When
 
-## 应该看到
+1. Read in the new configuration and read the agent's current workspace.
+2. Call the file read, directory listing and command tools respectively.
+3. Rebuild the views from the journal and repeat the reads and the calls.
 
-- 没有可用空间，不回退到旧记录；重建前后结果相同（CF-01、DV-08）。
-- 文件与命令类工具在派发之前拒绝，没有对应派发行，不碰旧空间或其他默认目录（DV-01）。
+## Then
 
-## 术语表
+- There is no usable workspace, and it does not fall back to the old record; the result is the same before and
+  after the rebuild (CF-01, DV-08).
+- File and command tools are refused before dispatch, with no corresponding dispatch row, and do not touch the
+  old workspace or any other default directory (DV-01).
 
-- **激活字段**：请求配置中的 `workspaces.active`，明确声明当前空间。
+## Glossary
+
+- **Active field**: `workspaces.active` in the request configuration, which declares the current workspace
+  explicitly.

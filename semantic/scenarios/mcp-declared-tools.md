@@ -1,28 +1,31 @@
 ---
 id: mcp-declared-tools
-title: 按产品声明装配 MCP 工具并在首次调用时连接
+title: MCP tools are assembled per the product's declaration and connected on first call
 proves: [TS-02, TS-03, TL-07]
 edge: [地基：产品提交非空或空的 MCP 工具清单]
 ---
 
-# 按产品声明装配 MCP 工具并在首次调用时连接
 
-## 前提
+# MCP tools are assembled per the product's declaration and connected on first call
 
-产品配置 MCP 服务和可用的模型。模型请求、提交的工具清单和 MCP 请求均可观察。
+English | [中文](mcp-declared-tools.zh.md)
 
-## 经过
+## Given
 
-1. 分别提供显式空清单以及非空清单，后者覆盖直连 HTTP、设备 HTTP 和 STDIO。
-2. 在另一个执行中让模型首次调用预解析清单中的直连 HTTP 工具。
-3. 提交省略工具清单的配置作为对照。
+The product configures an MCP service and an available model. Model requests, the submitted tool manifest and MCP requests are all observable.
 
-## 应该看到
+## When
 
-- 显式空清单在流水里为成功且有零个工具。非空清单的工具名称、标题、参数定义和只读标注来自产品配置，模型使用同一份定义。
-- 准备阶段没有 MCP 连接或发现请求。首次调用才握手，随后按 MCP 原名执行 `tools/call`，结果返回模型。
-- 省略清单时引擎握手并运行 `tools/list`，使用服务返回的定义。
+1. Provide an explicit empty manifest and a non-empty manifest respectively, the latter covering direct HTTP, device HTTP and STDIO.
+2. In another run, let the model call a direct-HTTP tool of the pre-resolved manifest for the first time.
+3. Submit a configuration omitting the tool manifest as a control.
 
-## 术语表
+## Then
 
-- **预解析清单**：产品随 MCP 配置提交的完整工具定义。
+- An explicit empty manifest is a success with zero tools in the journal. A non-empty manifest's tool names, titles, parameter definitions and read-only annotations come from the product configuration, and the model uses that same definition.
+- In the preparation stage there is no MCP connection or discovery request. The first call is what handshakes, then `tools/call` is executed under the original MCP name, and the result returns to the model.
+- When the manifest is omitted, the engine handshakes and runs `tools/list`, using the definitions the service returns.
+
+## Glossary
+
+- **Pre-resolved manifest**: the complete tool definitions the product submits with the MCP configuration.

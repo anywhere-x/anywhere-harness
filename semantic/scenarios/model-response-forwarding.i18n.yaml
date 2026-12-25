@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/model-response-forwarding.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/model-response-forwarding.md
+/:
+  en: 21a775f089f8272a
+  zh: d45d44adfd0198be
+/given:
+  en: 02ce3ce0329ca7ca
+  zh: 487a1f250243ad7e
+/when:
+  en: af2d04799903bc57
+  zh: fe199a07fe736587
+/then:
+  en: 1bfbfc12a19e6149
+  zh: 7b518d68937242a0
+/glossary:
+  en: 81c9770c78541b96
+  zh: 8c1f42dfd56b69c3

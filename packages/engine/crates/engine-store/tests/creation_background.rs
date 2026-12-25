@@ -1,6 +1,6 @@
 // @proves F-09 SK-01 SV-14 V-12
-// @scenario sdk-entry@d48d930e8056716e
-// @scenario sdk-request-idempotent@fcd4b59592257efb
+// @scenario sdk-entry@04efaec07c7e23c7
+// @scenario sdk-request-idempotent@cfe6e3c54b2034f7
 
 use std::num::NonZeroU16;
 
@@ -35,7 +35,7 @@ const AGENT: &str = "m";
 const PRIVATE_SENTINEL: &str = "fixture-private-field";
 
 #[tokio::test]
-// @scenario initialize-background-messages@204355e31be35cb0
+// @scenario initialize-background-messages@3dfda39c6ada9208
 async fn sqlite_creation_background_and_archive_restore() {
     let temp = tempfile::tempdir().unwrap();
     let database = temp.path().join("isolated.db");

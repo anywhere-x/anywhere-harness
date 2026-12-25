@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/sdk-agent-edges.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/sdk-agent-edges.md
+/the-boundaries-of-stopping-an-agent-and-session-input:
+  en: 4d7fb832a3c0f660
+  zh: 59b6dea61cf9eaa4
+/the-boundaries-of-stopping-an-agent-and-session-input/given:
+  en: 429652e3ce79b4b6
+  zh: adeeeae740807e03
+/the-boundaries-of-stopping-an-agent-and-session-input/when:
+  en: 302aad07cd976c89
+  zh: 4180fc91cbfe9a04
+/the-boundaries-of-stopping-an-agent-and-session-input/then:
+  en: 5a75ee5422595991
+  zh: 4bad87efa97d7b12
+/the-boundaries-of-stopping-an-agent-and-session-input/glossary:
+  en: c83876e67c86d211
+  zh: 8fc410feaccffbd7

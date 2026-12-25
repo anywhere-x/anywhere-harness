@@ -1,7 +1,7 @@
 //! A synchronous hook's cross-round state through a real Engine, a real Local
 //! Device and real HTTP hooks (HK-15).
 //!
-//! @scenario hook-cross-round-state@c8f8b2ff78850be9
+//! @scenario hook-cross-round-state@732162ebab24977f
 //! @proves HK-02 HK-08 HK-15 HK-10 V-19 C-09
 
 mod pre_compact_support;

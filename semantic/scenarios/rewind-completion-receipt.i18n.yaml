@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/rewind-completion-receipt.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/rewind-completion-receipt.md
+/a-disconnect-after-the-rewind-commit-and-an-exact-retry-restored-to-the-editing-stage-with-the-original-completion-receipt:
+  en: d1b9d08ac0bbe244
+  zh: e3ffe4beec59ea64
+/a-disconnect-after-the-rewind-commit-and-an-exact-retry-restored-to-the-editing-stage-with-the-original-completion-receipt/given:
+  en: e55297bb263a13e2
+  zh: 7b2d33f66ccaa53a
+/a-disconnect-after-the-rewind-commit-and-an-exact-retry-restored-to-the-editing-stage-with-the-original-completion-receipt/when:
+  en: cea1134c182c6d8e
+  zh: b476df1872d7176f
+/a-disconnect-after-the-rewind-commit-and-an-exact-retry-restored-to-the-editing-stage-with-the-original-completion-receipt/then:
+  en: 19357d44616ef305
+  zh: 728874ce008b2eb0
+/a-disconnect-after-the-rewind-commit-and-an-exact-retry-restored-to-the-editing-stage-with-the-original-completion-receipt/glossary:
+  en: ec3f1a6a79be9f14
+  zh: 6b8465b04e033a55

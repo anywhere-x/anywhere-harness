@@ -1,25 +1,27 @@
 ---
 id: list-subagents-committed-directory
-title: 子代理总览按身份分页并复核调用方授权
+title: The subagent overview pages by identity and re-checks the caller's authorisation
 proves: [BL-18, BL-23, BL-27]
 edge: [工具与权限：列表翻页期间子代理状态改变, 工具与权限：查询已派遣尚未创建的子代理]
 ---
 
-## 前提
+English | [中文](list-subagents-committed-directory.zh.md)
 
-主代理派遣多个子代理。部分子代理已开始工作，另有刚派出但尚未创建的身份。
+## Given
 
-## 经过
+The main agent has dispatched several subagents. Some of the subagents have started working; there are also identities just dispatched but not yet created.
 
-1. 主代理通过模型工具读取第一屏，并在部分子代理状态改变后用原游标续读。
-2. 在另一会话尝试使用该游标，由子代理尝试调用主代理的总览工具。
-3. 在调用开始后、读取目录前轮换产品密钥，再发起一次读取。
+## When
 
-## 应该看到
+1. The main agent reads the first screen through the model tool, and after some subagents' status has changed continues reading with the original cursor.
+2. In another session, try to use that cursor; have a subagent try to call the main agent's overview tool.
+3. After the call has started and before the directory is read, rotate the product key, then issue another read.
 
-- 尚未创建的身份显示为 `dispatched`。已有身份按稳定编号分页，状态变化不会让编号重复或丢失。每项只带已提交状态和最近一条工作预览。
-- 跨会话游标及子代理调用明确被拒绝。撤权后返回错误，不把拒绝解释为无子代理。
+## Then
 
-## 术语表
+- Identities not yet created show as `dispatched`. Existing identities page by stable id, and a status change makes no id repeat or go missing. Each item carries only the committed status and the latest work preview.
+- A cross-session cursor and a subagent call are explicitly rejected. After the revocation an error is returned, and the rejection is not interpreted as there being no subagents.
 
-- **子代理总览**是主代理通过 `ListSubagents` 读取的当前子代理身份、状态及最近工作。
+## Glossary
+
+- **Subagent overview** is the current subagent identities, status and latest work that the main agent reads through `ListSubagents`.

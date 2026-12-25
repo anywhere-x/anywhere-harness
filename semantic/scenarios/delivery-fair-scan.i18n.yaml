@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/delivery-fair-scan.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/delivery-fair-scan.md
+/:
+  en: 78950575547d7391
+  zh: aa4268dd8a827c75
+/given:
+  en: 9a212e3763340f4e
+  zh: 8982a343f397a48d
+/when:
+  en: 54b8c60dd6c252cd
+  zh: 5cc2a610a8efec87
+/then:
+  en: 349fa01187b28092
+  zh: 15fe85bc709256f5
+/glossary:
+  en: 84740527819387d4
+  zh: 1aa0156c6b750315

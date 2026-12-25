@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/stop-before-model-persisted.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/stop-before-model-persisted.md
+/stopped-after-the-model-has-answered-but-before-it-is-persisted:
+  en: d4e1470bb283889a
+  zh: 8ce7d0535f7099de
+/stopped-after-the-model-has-answered-but-before-it-is-persisted/given:
+  en: 3028b2b8d4a09e6d
+  zh: 52f2456e3d1f2a19
+/stopped-after-the-model-has-answered-but-before-it-is-persisted/when:
+  en: 7e826e53f12f1484
+  zh: 08bd91a114b6536a
+/stopped-after-the-model-has-answered-but-before-it-is-persisted/then:
+  en: 53484c088ad47410
+  zh: 426dbb8922ff9b5f
+/stopped-after-the-model-has-answered-but-before-it-is-persisted/glossary:
+  en: c319669f4f8b64f0
+  zh: 264281b9da76fcc8

@@ -1,23 +1,25 @@
 ---
 id: process-waiter-resource-capacity
-title: 后台观察饱和与取消后保留底层资源名额
+title: Background observation saturates, and the underlying resource slot is kept after cancellation
 proves: [BP-11]
 ---
 
-## 前提
+English | [中文](process-waiter-resource-capacity.zh.md)
 
-一个引擎节点有超过固定观察容量的后台进程登记；设备读取结果的原生调用可以暂时不返回。
+## Given
 
-## 经过
+An engine node has background-process registrations exceeding the fixed observation capacity; the native calls by which the device reads results may temporarily not return.
 
-1. 节点巡检登记，并在观察容量满时连续五轮巡检尚未获名额的后续登记。
-2. 已观察的一轮结束后，再巡检后面的登记；重复三个观察时间片。
-3. 取消一个正在等待原生调用的本地观察，保持底层调用未返回，多次尝试开始新的原生调用。
-4. 让底层调用真实返回，再尝试新的原生调用。
+## When
 
-## 应该看到
+1. The node patrols the registrations, and while the observation capacity is full patrols the later registrations that have not yet obtained a slot for five consecutive rounds.
+2. After an observed round ends, patrol the later registrations again; repeat three observation time slices.
+3. Cancel a local observation waiting on a native call, keeping the underlying call unreturned, and attempt to start new native calls several times.
+4. Let the underlying call actually return, then attempt a new native call.
 
-- 一个进程中的本地观察同时最多五百一十二个；饱和时不接收新观察，后台登记仍保留，未获名额的位置不因空转巡检而前移或重置；超出容量的登记在重复饱和巡检后仍全部能被观察。
-- 本地取消及时返回，既不终止设备进程，也不结算迟到结果；底层原生调用真实结束前继续占用原生调用名额。
-- 原生调用名额用尽时，多次取消和重试都不产生更多原生工作；真实返回后只归还本次实际借用的名额，不得把容量归还给后续调用方替换的名额管理器。
-- 多节点仍可重复观察同一登记，保留既有数据库幂等结算；N 个节点的观察上界为 N×512。
+## Then
+
+- Local observations in one process are at most five hundred and twelve at the same time; when saturated no new observation is admitted, the background registrations are still kept, positions that have not obtained a slot neither advance nor reset because of idle patrol; registrations beyond the capacity can all still be observed after repeated saturated patrol.
+- A local cancellation returns in time, terminating neither the device process nor settling a late result; the native call slot stays occupied until the underlying native call actually ends.
+- When native call slots are used up, repeated cancellation and retry produce no more native work; after the actual return only the slot actually borrowed this time is given back, and capacity MUST NOT be returned to a slot manager substituted by a later caller.
+- Multiple nodes can still observe the same registration repeatedly, keeping the existing database's idempotent settlement; the observation upper bound of N nodes is N×512.

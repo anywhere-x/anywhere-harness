@@ -1,32 +1,27 @@
 ---
 id: compaction-environment-baseline
-title: 压缩摘要携带环境基线：折叠掉提醒后记忆由摘要承接
+title: The compaction summary carries the environment baseline - after the reminder is folded away, memory is carried by the summary
 proves: [CP-17]
 edge: []
 ---
 
-# 压缩摘要携带环境基线：折叠掉提醒后记忆由摘要承接
+# The compaction summary carries the environment baseline - after the reminder is folded away, memory is carried by the summary
 
-## 前提
+English | [中文](compaction-environment-baseline.zh.md)
 
-会话跑了很久，上下文超过阈值触发压缩（CP-02）。模型上下文里有环境提醒
-（模型、权限说明、当前设备与工作目录、全部可用设备，CF-19）。
+## Given
 
-## 经过
+The session has run for a long time and the context has crossed the threshold, triggering compaction (CP-02). The model context holds the environment reminder (model, permission description, current device and working directory, all available devices, CF-19).
 
-1. 压缩在步边界开始：摘要提示词固定要求把被折叠片段末尾已知的环境基线——
-   用的哪个模型、权限是什么样的、当前在哪台设备与什么工作目录、有哪些可用设备——
-   写进摘要正文的「当前环境」章节。
-2. 摘要完成：切点之前的原文（含当时的环境提醒行）被折叠，模型上下文变成
-   系统提示 + 摘要 + 从切点起保留的原文 + 本次压缩点提醒。
-3. 下一步模型调用：模型从摘要里读到环境基线，行为与折叠前一致（知道自己在
-   哪台设备、能用什么工具）。
-4. 环境真变了（产品换了设备定义）：下一个步边界的环境提醒按快照比较注入
-   差异，不依赖摘要里的旧基线。
+## When
 
-## 应该看到
+1. Compaction begins at a step boundary: the summary prompt fixedly requires that the environment baseline known at the end of the folded segment — which model is in use, what the permissions are, on which device and in which working directory it currently is, and which devices are available — be written into the "Current Environment" section of the summary body.
+2. The summary completes: the original text before the cut point (including the environment reminder row of the time) is folded away, and the model context becomes system prompt + summary + original text kept from the cut point + this compaction-point reminder.
+3. The next step's model call: the model reads the environment baseline from the summary, and behaves as before the fold (knowing which device it is on and which tools it can use).
+4. The environment really changes (the product switches the device definition): the environment reminder at the next step boundary injects the difference by snapshot comparison, not relying on the old baseline in the summary.
 
-- 摘要正文包含环境基线四要素：模型、权限、当前设备与工作目录、可用设备
-  清单（CP-17）。
-- 折叠后模型不因环境提醒被压掉而"失忆"——环境记忆由摘要承接（CP-17）。
-- 环境变化仍走步边界的快照差异注入，摘要基线不挡它（CF-19、CP-17）。
+## Then
+
+- The summary body contains the four elements of the environment baseline: model, permissions, current device and working directory, and the list of available devices (CP-17).
+- After the fold the model does not "lose memory" because the environment reminder was compacted away — environmental memory is carried by the summary (CP-17).
+- An environment change still goes through the snapshot-difference injection at the step boundary, and the summary baseline does not block it (CF-19, CP-17).

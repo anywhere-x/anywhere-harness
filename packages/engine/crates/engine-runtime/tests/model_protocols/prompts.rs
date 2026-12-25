@@ -1,4 +1,4 @@
-// @scenario system-prompt-assembly@7910a8d9942c6787
+// @scenario system-prompt-assembly@325fac7dfde55ed7
 use std::{num::NonZeroU64, sync::OnceLock};
 
 use anywhere_engine_core::ModelFailed;

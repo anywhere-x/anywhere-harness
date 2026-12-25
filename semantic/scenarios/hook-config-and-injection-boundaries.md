@@ -1,25 +1,27 @@
 ---
 id: hook-config-and-injection-boundaries
-title: 钩子编号跨时机唯一，注入长度按声明拒绝
+title: Hook ids are unique across timings, and an injection length over the limit is rejected per declaration
 proves: [HK-01, HK-02, HK-10]
 edge: [工具与权限：两个时机的处理者用了同一个 `id`, 工具与权限：注入正文超过 8000 字符]
 ---
 
-## 前提
+English | [中文](hook-config-and-injection-boundaries.zh.md)
 
-产品为步边界和结束关声明钩子。
+## Given
 
-## 经过
+The product declares hooks for the step boundary and the ending gate.
 
-1. 两个不同时机使用同一个处理者编号，装载配置。
-2. 使用合法配置，让步边界钩子分别注入 8000 和 8001 个字符；超限时分别声明 pass 与 fail。
+## When
 
-## 应该看到
+1. Two different timings use the same handler id; load the configuration.
+2. With a legal configuration, have the step boundary hook inject 8000 and 8001 characters respectively; declare pass and fail for the over-limit cases.
 
-- 重复编号在配置装载时拒绝，尚未执行任何钩子。
-- 8000 字符完整注入，8001 字符按响应非法处理，不能截断后冒充成功。
-- pass 忽略超限注入并继续，fail 使执行失败；两种超限结果都不把正文送进上下文。
+## Then
 
-## 术语表
+- The duplicate id is rejected when the configuration loads, before any hook has run.
+- 8000 characters are injected in full; 8001 characters are handled as an invalid response, and cannot be truncated and passed off as a success.
+- pass ignores the over-limit injection and continues; fail fails the run; neither over-limit outcome sends the body into the context.
 
-- **边界场景**：正常操作之外，需要明确结果且可重复验证的情况。
+## Glossary
+
+- **Boundary scenario** means a situation outside ordinary operation that needs a definite result and can be verified repeatably.

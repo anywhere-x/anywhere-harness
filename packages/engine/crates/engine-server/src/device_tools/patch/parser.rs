@@ -35,6 +35,7 @@ const PARSE_IN_STRICT_MODE: bool = false;
 #[derive(Debug, PartialEq, Clone)]
 pub enum ParseError {
     InvalidPatchError(String),
+    InvalidAddLine { line_number: usize },
     InvalidHunkError { message: String, line_number: usize },
 }
 use ParseError::*;

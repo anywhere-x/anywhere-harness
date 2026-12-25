@@ -1,24 +1,26 @@
 ---
 id: patch-hunk-diagnostics
-title: 区分整批格式错误与单段定位失败
+title: Telling a whole-batch format error apart from a single-section locate failure
 proves: [TL-16]
 ---
 
-## 前提
+English | [中文](patch-hunk-diagnostics.zh.md)
 
-模型使用 `apply_patch`，一次请求中有多个文件段，文件段内有多个修改块。
+## Given
 
-## 经过
+The model uses `apply_patch`; one request has several file sections, and a file section has several modification blocks.
 
-1. 先新增一个文件，再修改另一文件，第二个修改块只引用长行中的一段文字。核对下一轮模型收到的失败结果和设备上的文件。
-2. 分别提交找不到定位行、缺少块正文、非法片段标记和乱序回找的补丁。在首个执行失败的文件段后放一个新增操作。
+## When
 
-## 应该看到
+1. First add a file, then modify another file, where the second modification block quotes only a passage of a long line. Check the failure result the model receives in the next round and the files on the device.
+2. Submit patches that, respectively, cannot find the locator line, lack the block body, carry an illegal fragment marker, and search backwards out of order. Place an add operation after the first file section whose execution fails.
 
-- 格式错误指出输入行号及原因，整批都不写入。错误不得回显原文或补丁正文。
-- 定位错误指出输入路径、文件段和修改块位置。仅按完整行匹配，不把片段用于写入。
-- 执行失败时先前成功写入的文件和回执保留，失败文件段不写入，后续文件段跳过，不把部分成功说成全部未修改。
+## Then
 
-## 术语表
+- A format error points out the input line number and reason, and nothing in the whole batch is written. The error MUST NOT echo the original text or the patch body.
+- A locate error points out the input path, the file section and the modification block position. It matches only whole lines, and does not use a fragment for writing.
+- On an execution failure the files and receipts already successfully written are kept, the failed file section is not written, later file sections are skipped, and partial success is not described as nothing modified at all.
 
-- 修改块：一次 Update 内的一组上下文、删除行和新增行，首块可以省略 `@@`。
+## Glossary
+
+- Modification block: one group of context, deleted lines and added lines within one Update; the first block may omit `@@`.

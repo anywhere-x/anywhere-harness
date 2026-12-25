@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/p0-sealed-model-catalog.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/p0-sealed-model-catalog.md
+/the-first-input-uses-encrypted-catalogue-model-credentials:
+  en: 84766e6c03fc249c
+  zh: 014b88ef7dbc308e
+/the-first-input-uses-encrypted-catalogue-model-credentials/given:
+  en: a02ddf50d07f4b10
+  zh: 8d924a3b97ee7b8b
+/the-first-input-uses-encrypted-catalogue-model-credentials/when:
+  en: 378a4d784d6304ed
+  zh: b9da83140b389436
+/the-first-input-uses-encrypted-catalogue-model-credentials/then:
+  en: 7286228f98225794
+  zh: 097a005f49979ad6
+/the-first-input-uses-encrypted-catalogue-model-credentials/glossary:
+  en: 2d15a03132f00091
+  zh: db5a95904d4f6db5

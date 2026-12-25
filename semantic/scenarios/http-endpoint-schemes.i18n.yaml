@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/http-endpoint-schemes.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/http-endpoint-schemes.md
+/:
+  en: 5f480400f791906e
+  zh: 454681b6f199a65e
+/given:
+  en: 8370e385570ced86
+  zh: b9790cad8ed45077
+/when:
+  en: cb774684e735e3f3
+  zh: 2737699dd76af013
+/then:
+  en: dcb2fda12aa4a29c
+  zh: d1e1fb112c98b108
+/glossary:
+  en: 1b4d0ac5fb724e2f
+  zh: 90aa91771ba6c445

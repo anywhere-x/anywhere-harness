@@ -1,28 +1,29 @@
 ---
 id: config-no-request-config
-title: 没有生效模型配置的输入在读入时拒绝
+title: Input with no effective model configuration is rejected at intake
 proves: [CF-01]
 edge: [地基：请求没带配置（代理从没读入过带配置的消息）]
 ---
 
-## 前提
+English | [中文](config-no-request-config.zh.md)
 
-用一个真实引擎进程复现。部署配置只声明怎么搭起来：存储、总线、监听地址，
-不带任何模型段。
+## Given
 
-## 经过
+Reproduced with a real engine process. The deployment configuration declares only how to assemble things: storage, bus, listen address, with no model section.
 
-1. 产品向一个新会话提交用户消息，省略 `config`，之后按原请求编号查询结果。
-2. 产品向同一个会话提交另一条消息，携带配置但没有模型声明，之后按原请求编号查询结果。
-3. 产品第三次提交，这次带模型目录和主智能体对模型的选择。
+## When
 
-## 应该看到
+1. The product submits a user message to a new session, omitting `config`, and then queries the result by the original request id.
+2. The product submits another message to the same session, carrying a configuration but with no model declaration, and then queries the result by the original request id.
+3. The product submits a third time, this time with the model catalogue and the main agent's model selection.
 
-- 前两条请求均受理入箱。引擎读入时按各自的原请求编号记录 `input.rejected`，错误码为 `INVALID_CONFIG`。
-- 两条被拒的输入都没有触发 Run 或改变生效配置，队列在处理后为空。
-- 第三条请求在同一会话开始执行，实际调用使用产品选择的模型。该请求只读入一次。
+## Then
 
-## 术语表
+- Both of the first two requests are accepted into the inbox. At intake the engine records `input.rejected` under each one's original request id, with error code `INVALID_CONFIG`.
+- Neither rejected input triggers a Run or changes the effective configuration, and the queue is empty after processing.
+- The third request starts a run in the same session, and the actual call uses the model the product selected. That request is intaken only once.
 
-- **兜底模型**：产品没给配置时引擎自己默认选用的模型；本设计没有这一层。
-- **读入**：引擎取出已受理输入并核对生效配置的阶段。
+## Glossary
+
+- **Fallback model**: a model the engine would choose by default when the product gives no configuration; this design has no such layer.
+- **Intake**: the stage where the engine takes accepted input out and verifies the effective configuration.

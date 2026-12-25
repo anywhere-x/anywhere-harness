@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/process-log-rewrite-io-error.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/process-log-rewrite-io-error.md
+/:
+  en: e276449f68711537
+  zh: 4825205ad6b5a935
+/given:
+  en: 7d638e6d6d2c72b3
+  zh: b18225c7f250c21a
+/when:
+  en: 3bcbf83cd72508ad
+  zh: 56068be65233389e
+/then:
+  en: e1f66b61a2da983a
+  zh: 8f9c04d50381d87f
+/glossary:
+  en: f0604ee54abbfc10
+  zh: 006bcc9b091f32d2

@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for semantic/specs/04-device/devices.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/04-device/devices.md
+/devices-and-capabilities:
+  en: b37acefa82a6052b
+  zh: 7b498e8ed21d2503
+/devices-and-capabilities/devices-and-capabilities:
+  en: 610357c1e0e70ab0
+  zh: 0e6e111266f14d03
+/devices-and-capabilities/device-port-and-agent-entry:
+  en: 8841fb3768b95175
+  zh: f972e23d23fba689
+/devices-and-capabilities/resource-locators:
+  en: 9dde9cd7146b3ea5
+  zh: 6b1fcad7bab6fef5
+/devices-and-capabilities/异常和边界场景:
+  en: 6ffb3b30b6ced143
+  zh: 8dbd5a97e851adfd
+/devices-and-capabilities/key-trade-offs:
+  en: b28a791102c55185
+  zh: f0c618bac6e35887
+/devices-and-capabilities/glossary:
+  en: 0beb2912bb341b5c
+  zh: d8d1bed47e027961
+/devices-and-capabilities/glossary/terms-coined-here:
+  en: bd025f15567fba4c
+  zh: 3f2cdff009cfb234

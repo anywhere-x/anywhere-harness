@@ -1,7 +1,7 @@
 use super::*;
 const ROUTE: &str = "/v1/journal";
 
-// @scenario debug-input-config@d52ed9c4e0a0eaa8
+// @scenario debug-input-config@d0361cf90f0d0a46
 #[tokio::test]
 async fn debug_journal_keeps_original_configuration_and_dynamic_tool_declarations() {
     let directory = tempfile::tempdir().unwrap();

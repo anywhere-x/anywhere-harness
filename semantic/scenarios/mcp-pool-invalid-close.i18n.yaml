@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/mcp-pool-invalid-close.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mcp-pool-invalid-close.md
+/:
+  en: 193c73e18fa3f2b6
+  zh: 3b67040ad41d47dc
+/given:
+  en: b2cefc4ec4234fec
+  zh: 2d929a0978228d71
+/when:
+  en: a6aef5b261115b27
+  zh: 0a7c7dc89b29d648
+/then:
+  en: 67d5264d27f6c2d1
+  zh: 1950b7c7e0c5cb48

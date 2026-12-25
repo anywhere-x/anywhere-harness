@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/product-callback-races.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/product-callback-races.md
+/two-closures-of-product-callbacks-the-answer-body-is-the-tool-result-and-an-answer-collides-with-a-stop:
+  en: e5385b3c7646f032
+  zh: 85dd7f7a9b70b049
+/two-closures-of-product-callbacks-the-answer-body-is-the-tool-result-and-an-answer-collides-with-a-stop/given:
+  en: 543b0f76bd0b7c77
+  zh: 6e0f0f5611ea1fd0
+/two-closures-of-product-callbacks-the-answer-body-is-the-tool-result-and-an-answer-collides-with-a-stop/when:
+  en: 6819927e01457a2d
+  zh: 34f1fc13f6d70e49
+/two-closures-of-product-callbacks-the-answer-body-is-the-tool-result-and-an-answer-collides-with-a-stop/then:
+  en: bbc212137aeb9b8e
+  zh: 642a6fcb7bd6d2fe
+/two-closures-of-product-callbacks-the-answer-body-is-the-tool-result-and-an-answer-collides-with-a-stop/glossary:
+  en: 099437af95bd5b9d
+  zh: 263d49d94af89b01

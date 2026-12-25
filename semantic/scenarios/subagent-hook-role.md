@@ -1,24 +1,26 @@
 ---
 id: subagent-hook-role
-title: 子代理的钩子回调携带自己的代理编号
+title: A subagent's hook callback carries its own agent id
 proves: [HK-01, SA-08]
 edge: [工具与权限：子代理也带 hooks 配置]
 ---
 
-## 前提
+English | [中文](subagent-hook-role.zh.md)
 
-子代理的生效配置包含步边界钩子，处理者按会话和代理编号决定是否注入内容。
+## Given
 
-## 经过
+The subagent's effective configuration contains a step boundary hook, and the handler decides whether to inject content by session and agent id.
 
-1. 子代理开始执行并到达模型调用前的步边界。
-2. 钩子收到请求，返回一段给子代理的公告。
+## When
 
-## 应该看到
+1. The subagent starts running and reaches the step boundary before the model call.
+2. The hook receives the request and returns a notice for the subagent.
 
-- 钩子被正常调用，请求的 `session_id` 与主代理相同，`agent_id` 为子代理编号。
-- 公告进入子代理上下文，主代理上下文没有这段公告。
+## Then
 
-## 术语表
+- The hook is called normally; the request's `session_id` is the same as the main agent's, and `agent_id` is the subagent's id.
+- The notice enters the subagent's context, and the main agent's context does not have this notice.
 
-- **钩子**：产品在约定时机接收引擎请求并返回该时刻处理意见的接口。
+## Glossary
+
+- **Hook**: the interface by which the product receives engine requests at agreed moments and returns its handling opinion for that moment.

@@ -6,8 +6,8 @@ use super::*;
 /// publishes an empty `log_path` (not persisted) and the exit notice says the
 /// path is unavailable rather than inventing one (BP-12). An image message is
 /// not admitted when the image cannot be materialized (SK-11).
-// @scenario device-data-root-unwritable@0dd0c380e25f81d4
-// @scenario process-log-archive@2de0fbd22a10729b
+// @scenario device-data-root-unwritable@7ee2fa17e5fba801
+// @scenario process-log-archive@f5e88d2a7b5e12d1
 #[tokio::test]
 async fn unwritable_data_root_publishes_no_log_path_and_rejects_image_materialization() {
     let tmp = tempfile::tempdir().unwrap();
@@ -158,8 +158,8 @@ async fn unwritable_data_root_publishes_no_log_path_and_rejects_image_materializ
 /// After the published log file is changed by something other than the Device,
 /// the Device stops appending to it without reopening by path, and the process,
 /// the original-stream coordinates and the exit notice are unaffected (BP-12, BP-09).
-// @scenario process-log-externally-changed@54d101dddec24878
-// @scenario process-log-rewrite-io-error@741291162ed4b395
+// @scenario process-log-externally-changed@462c6e88700b7a79
+// @scenario process-log-rewrite-io-error@34fac76a28fd3b58
 #[tokio::test]
 async fn externally_changed_log_file_is_abandoned_while_the_process_and_notice_continue() {
     let tmp = tempfile::tempdir().unwrap();

@@ -1,28 +1,30 @@
 ---
 id: stop-one-subagent
-title: 产品停止单个子代理先受理投递，生效时按实际状态收尾
+title: The product stopping a single subagent accepts the delivery first, and winds down by the actual state when it takes effect
 proves: [SK-05, S-06, O-04]
 edge: [服务接口：停止一个子代理, 服务接口：拿主代理编号去停子代理]
 ---
 
-# 产品停止单个子代理先受理投递，生效时按实际状态收尾
+# The product stopping a single subagent accepts the delivery first, and winds down by the actual state when it takes effect
 
-## 前提
+English | [中文](stop-one-subagent.zh.md)
 
-会话包含主代理与一个子代理；子代理可能正在执行，也可能已经空闲。
+## Given
 
-## 经过
+The session contains a main agent and one subagent; the subagent may be executing, or may already be idle.
 
-1. 产品调用停止单个子代理入口，并重复提交同一轮停止。
-2. 驱动停止投递生效，分别观察运行中与空闲目标。
+## When
 
-## 应该看到
+1. The product calls the stop-single-subagent entry, and submits the same round of stop repeatedly.
+2. Drive the stop delivery to take effect, observing a running and an idle target separately.
 
-- 入口只写一条带目标执行身份的停止投递，返回 `stopping`；返回时还没有提前写结束行，重复受理不重复投递（SK-05、S-06）。
-- 运行中目标在投递生效时以被停止结局结束并回空闲（S-06）。
-- 目标已空闲时仍先返回 `stopping`，生效仅删除投递，不编造执行或结束行（O-04）。
-- 主代理编号与不存在的编号按既有封闭错误拒绝（SK-05）。
+## Then
 
-## 术语表
+- The entry writes only one stop delivery carrying the target's run identity and returns `stopping`; no ending row has been written early at the time of the return, and a repeated acceptance does not deliver twice (SK-05, S-06).
+- A running target ends with the stopped outcome when the delivery takes effect and returns to idle (S-06).
+- When the target is already idle, `stopping` is still returned first; taking effect only deletes the delivery, and fabricates no run or ending row (O-04).
+- The main agent id and a nonexistent id are rejected by the existing closed error (SK-05).
 
-- **单目标停止**：产品明确指定一个子代理；停止主代理不会连带停止它。
+## Glossary
+
+- **Single-target stop**: the product explicitly names one subagent; stopping the main agent does not stop it along with.

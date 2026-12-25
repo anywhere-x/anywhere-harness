@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/inbox-read-wake.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/inbox-read-wake.md
+/inbox-intake-and-wake---intake-at-run-start-a-catch-up-read-at-step-boundaries-woken-from-idle-by-a-message:
+  en: 9b10d0b764cab2c2
+  zh: 96a0d4410669f9af
+/inbox-intake-and-wake---intake-at-run-start-a-catch-up-read-at-step-boundaries-woken-from-idle-by-a-message/given:
+  en: 69a303eb93a00401
+  zh: 9114d19ea213e50c
+/inbox-intake-and-wake---intake-at-run-start-a-catch-up-read-at-step-boundaries-woken-from-idle-by-a-message/when:
+  en: 18d6d0b19aa0f6a7
+  zh: a3fc4c020477adfe
+/inbox-intake-and-wake---intake-at-run-start-a-catch-up-read-at-step-boundaries-woken-from-idle-by-a-message/then:
+  en: 62ee95d7e750a8cb
+  zh: fa7ddbbb1e2c1564

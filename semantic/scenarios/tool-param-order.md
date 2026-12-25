@@ -1,29 +1,31 @@
 ---
 id: tool-param-order
-title: 工具参数按声明顺序生成，命令卡片先看到意图
+title: Tool arguments are generated in declaration order, and the command card sees the intent first
 proves: [TL-15]
 edge: [工具与权限：发往模型的参数模式按键名重排, 工具与权限：Bash 调用不带 intent, 工具与权限：intent 里有会命中规则的文字而 command 里没有]
 ---
 
-# 工具参数按声明顺序生成，命令卡片先看到意图
+# Tool arguments are generated in declaration order, and the command card sees the intent first
 
-## 前提
+English | [中文](tool-param-order.zh.md)
 
-模型能调用 `Bash`、`Write`、`Edit`。产品在参数还在生成时就要在命令卡片上显示这条命令是干什么的，文件卡片上显示改的是哪个路径。权限判定只看命令本身（PM-23）。
+## Given
 
-## 经过
+The model can call `Bash`, `Write` and `Edit`. The product wants, while the arguments are still being generated, to show on the command card what this command is for, and on the file card which path is being changed. The permission decision looks only at the command itself (PM-23).
 
-1. 清单交给模型时，`Bash` 的参数按 `intent`、`command`、其余字段的顺序出现；`intent` 是显示在命令卡片上的意图，可以不填。工具说明要求每次都填，并且先于 `command` 写。
-2. 发往模型的请求体保持这份顺序，不按键名重排。`Write` 的路径在内容之前，`Edit` 的路径在原文与新内容之前；工具说明要求先输出路径再输出内容。字段名不变。
-3. 一次 `Bash` 调用不带 `intent`：命令照常执行。另一次带了 `intent`：权限判定与同一条命令不带时相同。
-4. `intent` 里写了会命中规则的文字，`command` 里没有：判定仍只看 `command`。流水里这次派发的参数原样留着 `intent`；发给设备的执行请求里没有名为 `intent` 的参数，命令正文里也没有这段文字。
+## When
 
-## 应该看到
+1. When the manifest is handed to the model, the arguments of `Bash` appear in the order `intent`, `command`, then the remaining fields; `intent` is the intent shown on the command card, and may be left unfilled. The tool description requires it to be filled in every time, and to be written before `command`.
+2. The request body sent to the model keeps this order, with no reordering by key name. The path of `Write` comes before the content, and the path of `Edit` before the original text and the new content; the tool description requires outputting the path first and then the content. The field names are unchanged.
+3. One `Bash` call carries no `intent`: the command executes as usual. Another carries `intent`: the permission decision is the same as the same command without it.
+4. `intent` carries text that would hit a rule, and `command` does not: the decision still looks only at `command`. The arguments of this dispatch in the journal keep `intent` as is; the execution request sent to the device has no argument named `intent`, and the command body does not contain this text either.
 
-- 模型先看到意图，再看到命令；文件工具先看到路径，再看到内容。
-- 不带意图的命令仍能执行，权限判定不因多了意图而改变。
-- 意图不作为名为 `intent` 的参数进设备执行请求，命令正文里也没有它；派发行里仍保留它。
+## Then
 
-## 术语表
+- The model sees the intent first and then the command; the file tools see the path first and then the content.
+- A command without an intent can still execute, and the permission decision does not change because an intent was added.
+- The intent does not enter the device execution request as an argument named `intent`, nor is it in the command body; the dispatch row still keeps it.
 
-- **意图**：`Bash` 参数 `intent`，显示在命令卡片上，说明这条命令是干什么的。
+## Glossary
+
+- **Intent** means the `Bash` argument `intent`, shown on the command card, saying what this command is for.

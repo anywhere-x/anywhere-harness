@@ -1,31 +1,33 @@
 ---
 id: session-history-lazy-runs
-title: 首屏读取最近完整执行，较早执行按需展开
+title: The first screen reads the most recent complete runs; earlier runs expand on demand
 proves: [V-16, SV-02]
 edge: []
 ---
 
-# 首屏读取最近完整执行，较早执行按需展开
+# The first screen reads the most recent complete runs; earlier runs expand on demand
 
-## 前提
+English | [中文](session-history-lazy-runs.zh.md)
 
-一个长会话有多次已结束执行。最近两次分别有完整工具过程和空过程。较早的一次执行在回答后还有工具记录。
+## Given
 
-## 经过
+A long session has several finished runs. The most recent two have a complete tool course and an empty course respectively. An earlier run has tool records after its answer as well.
 
-1. 产品请求首屏，要求最近两次执行直接带完整过程。
-2. 用户向前翻页，再展开较早执行。快速重复点击，并在详情已显示后再次折叠和展开。
-3. 用户回退会话，此时另一份旧详情仍在途中。
+## When
 
-## 应该看到
+1. The product requests the first screen, asking for the most recent two runs to carry their complete course directly.
+2. The user pages forward, then expands an earlier run. Click quickly and repeatedly, and collapse and expand again after the details are already displayed.
+3. The user rewinds the session while another old detail is still in flight.
 
-- 首屏按执行分页，最近两次明确标记为完整，包括空过程的执行。更早的已结束执行显示执行卡和唤醒输入。实际尾条目为正文时显示这段回答。
-- 同一执行的历史页摘要位于同一页。较早执行在展开时显示真实过程，并发点击只发一次详情请求。相同版本的再次展开复用详情。
-- 回退后的页面只应用当前历史代号内的详情。翻页与展开期间，实时订阅仍使用自己的观察位置。
+## Then
 
-## 术语表
+- The first screen pages by run, the most recent two being explicitly marked complete, including the run with an empty course. Earlier finished runs show the run card and the waking input. When the actual tail entry is a body, that answer is displayed.
+- The history-page summary of the same run is on the same page. An earlier run shows its real course when expanded, and concurrent clicks send only one detail request. Expanding again at the same version reuses the details.
+- After the rewind the page applies only details within the current history generation. During paging and expansion, the live subscription still uses its own observation position.
 
-| 术语 | 含义 |
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| 完整执行 | 已读取执行卡及其全部已提交过程 |
-| 执行摘要 | 已结束执行用于折叠显示的执行卡、唤醒输入与符合条件的尾部正文 |
+| Complete run | The run card together with all its committed course having been read |
+| Run summary | The run card, waking input and qualifying tail body of a finished run, for collapsed display |

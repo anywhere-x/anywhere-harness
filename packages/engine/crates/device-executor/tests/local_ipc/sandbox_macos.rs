@@ -67,9 +67,9 @@ fn ordinary_overwrite_preserves_effective_macos_acl_permissions() {
     device.finish(true);
 }
 
-// @scenario sandbox-execution@26fe66b38e542bbf
-// @scenario sandbox-file-primitive-boundary@d595b1c78d5a1a4c
-// @scenario sandbox-writable-scope@69174a0a08bb2685
+// @scenario sandbox-execution@c9e258b5c83de6b7
+// @scenario sandbox-file-primitive-boundary@33f1d84e37bc69f6
+// @scenario sandbox-writable-scope@f4881f4958d33318
 #[test]
 fn explicit_shell_sandbox_preserves_raw_file_access_to_the_same_directory() {
     let temp = tempfile::tempdir().unwrap();

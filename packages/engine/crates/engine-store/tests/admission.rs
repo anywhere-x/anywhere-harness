@@ -387,8 +387,8 @@ async fn pending_compaction_preserves_the_first_request_and_exact_instruction() 
     assert!(rows.next().unwrap().is_none());
 }
 
-// @scenario session-metadata@b86ed77a2086bf04
-// @scenario message-metadata@695c72e1dee9164b
+// @scenario session-metadata@429f1bb77eec946e
+// @scenario message-metadata@2bcd7a2ebb0ad66a
 #[tokio::test]
 async fn reopening_keeps_one_session_one_pending_request_and_the_original_receipt() {
     let directory = tempfile::tempdir().unwrap();
@@ -484,7 +484,7 @@ fn reordered(value: &Map<String, Value>) -> Map<String, Value> {
     }))
 }
 
-// @scenario message-metadata@695c72e1dee9164b
+// @scenario message-metadata@2bcd7a2ebb0ad66a
 #[tokio::test]
 async fn a_used_key_rejects_content_changes_and_the_write_checks_product_ownership() {
     let directory = tempfile::tempdir().unwrap();
@@ -594,8 +594,8 @@ async fn a_view_failure_rolls_back_the_admission_and_receipt_together() {
     assert_eq!(count(&fault, "SELECT count(*) FROM inbox"), 1);
 }
 
-// @scenario source-principal-propagation@239625c66b739ac4
-// @scenario product-tenant-subject-boundary@44b2610503456466
+// @scenario source-principal-propagation@ef4a654e88044b1a
+// @scenario product-tenant-subject-boundary@3cdd957c5378aac2
 #[tokio::test]
 async fn revocation_fences_new_admission_and_preserves_the_original_provenance() {
     let directory = tempfile::tempdir().unwrap();
@@ -662,7 +662,7 @@ async fn revocation_fences_new_admission_and_preserves_the_original_provenance()
     assert!(receipt.received_at.is_finite());
 }
 
-// @scenario purged-session-rejects-reuse@8e7a04c20454805b
+// @scenario purged-session-rejects-reuse@a56e125d6bc3b518
 #[tokio::test]
 async fn authorization_precedes_writing_and_a_purged_session_refuses_reuse() {
     let directory = tempfile::tempdir().unwrap();

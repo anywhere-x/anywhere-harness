@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/mcp-http-transport-negotiation.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mcp-http-transport-negotiation.md
+/a-legacy-httpsse-endpoint-degrades-automatically-to-connect-and-failures-do-not-hit-the-wrong-thing:
+  en: bf958b6ac160ddeb
+  zh: 737e3aea9fd126bc
+/a-legacy-httpsse-endpoint-degrades-automatically-to-connect-and-failures-do-not-hit-the-wrong-thing/given:
+  en: 8ddfb909a78504cb
+  zh: 57cb57621d178997
+/a-legacy-httpsse-endpoint-degrades-automatically-to-connect-and-failures-do-not-hit-the-wrong-thing/when:
+  en: 24cfccd9406a050c
+  zh: e57f0ecb6341f1c0
+/a-legacy-httpsse-endpoint-degrades-automatically-to-connect-and-failures-do-not-hit-the-wrong-thing/then:
+  en: 007ac54450fd01af
+  zh: 6ce9985b72214977
+/a-legacy-httpsse-endpoint-degrades-automatically-to-connect-and-failures-do-not-hit-the-wrong-thing/glossary:
+  en: 02431ea52af08bbb
+  zh: 3ad7f71ddd1a841d

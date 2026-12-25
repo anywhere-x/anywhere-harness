@@ -202,7 +202,7 @@ async fn finish(store: &PostgresProvider, session_id: &str, run_id: &str) -> u64
     version.journal_seq
 }
 
-// @scenario session-fork-full-prefix@d6882080bac76163
+// @scenario session-fork-full-prefix@dfd1d7a1c261aaa8
 #[tokio::test]
 async fn postgres_session_fork_keeps_interleaved_history_and_archived_receipt() {
     isolated(|mut fixture| async move {
@@ -333,7 +333,7 @@ async fn postgres_session_rewind_replays_the_exact_checkpoint_receipt() {
     }).await;
 }
 
-// @scenario rewind-admission-race@ed4b721e2b10b2a7
+// @scenario rewind-admission-race@075c452eed3d5dee
 // @proves RW-02 RW-03 RW-05 RW-06 RW-09 F-01 F-02 F-08 RQ-02 V-03 V-20 IB-09 AR-03 AR-05
 #[tokio::test]
 async fn postgres_rewind_and_fork_preserve_the_committed_prefix_receipts_and_archive_gates() {

@@ -1,24 +1,26 @@
 ---
 id: execution-workers-config
-title: 部署配置拒绝已退役的执行进程数量
+title: The deployment configuration refuses the retired execution-process count
 proves: [EW-01, CF-13]
 edge: [运行设施：部署配置声明已退役的执行进程数量]
 ---
 
-## 前提
+English | [中文](execution-workers-config.zh.md)
 
-一份可启动的本机部署配置，工作目录与监听端口预先隔离。
+## Given
 
-## 经过
+A local deployment configuration that can start, with its working directory and listening port isolated beforehand.
 
-1. 在部署配置中写入 `server.execution_workers: 1`，启动引擎。
-2. 检查退出状态、启动公告及工作目录。
+## When
 
-## 应该看到
+1. Write `server.execution_workers: 1` into the deployment configuration and start the engine.
+2. Check the exit status, the startup announcement and the working directory.
 
-- 进程报告 `server.execution_workers` 已退役，启动失败。
-- 进程未发布监听地址，工作目录中没有引擎数据库或部署锁。
+## Then
 
-## 术语表
+- The process reports that `server.execution_workers` has retired, and startup fails.
+- The process has published no listening address, and the working directory holds no engine database or deployment lock.
 
-- 部署配置：进程启动时选择和配置基础设施的声明。
+## Glossary
+
+- Deployment configuration: the declaration that selects and configures the infrastructure when the process starts.

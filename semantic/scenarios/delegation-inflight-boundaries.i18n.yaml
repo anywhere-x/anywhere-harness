@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/delegation-inflight-boundaries.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/delegation-inflight-boundaries.md
+/:
+  en: 4631f7c8095bbde4
+  zh: ff9cd2afe85632b6
+/given:
+  en: f6ddc817e28d29e4
+  zh: a03fa1e64a03c183
+/when:
+  en: 67f8823415ecd972
+  zh: 65e9e7e51cf980c4
+/then:
+  en: 006e280c18465b1f
+  zh: 13ca5ca43cbef1ac
+/glossary:
+  en: edb640189522a03f
+  zh: 7954714876fde9bb

@@ -633,7 +633,7 @@ async fn cancel_waiting_write<T>(
     assert!(matches!(write.await, Err(StoreError::WriteCancelled)));
 }
 
-// @scenario mysql-inbox-lock-isolation@6e138924683728b4
+// @scenario mysql-inbox-lock-isolation@bf8d84ad91f8b3de
 #[tokio::test]
 async fn claim_reads_the_target_inbox_while_another_session_holds_an_inbox_lock() {
     use anywhere_engine_store::store::{ClaimedRun, RunClaimStore};
@@ -1018,7 +1018,7 @@ async fn read_run_snapshot_checks_the_exact_claim_without_consuming_input() {
     .await;
 }
 
-// @scenario store-port-swap-mysql@200a3676ac47c3d7
+// @scenario store-port-swap-mysql@518de95ef0ff7762
 #[tokio::test]
 async fn snapshot_reload_and_takeover_keep_the_historical_rewind_coordinate() {
     use anywhere_engine_store::store::{ClaimedRun, RewindForkStore, RunClaimStore, SessionRewind};
@@ -1772,7 +1772,7 @@ async fn checkpoint_rolls_back_when_projection_wait_outlasts_the_lease() {
     }
 }
 
-// @scenario run-terminal-boundary@94d467a632bbc237
+// @scenario run-terminal-boundary@7cfd7a5aae8fdc69
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn terminal_retry_replays_after_waiting_with_an_expired_lease() {
     with_mysql(async |mut fixture| {
@@ -2180,7 +2180,7 @@ async fn step_recovery_overflow_preserves_the_previous_closed_step_on_takeover()
     }).await;
 }
 
-// @scenario journal-lease-expired@707f895d78324eec
+// @scenario journal-lease-expired@0e8e02cee55c95d1
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn takeover_reads_open_step_tool_states_and_failed_terminal_release_rolls_back() {
     with_mysql(async |mut fixture| {

@@ -1,38 +1,42 @@
-# MCP 连接池
+# MCP connection pool
 
-没有连接池，同一会话的主代理、子代理与后续执行会反复启动相同服务，且无法延续服务端协议会话。连接池只管理可复用的连接与进程；每次调用的身份、业务上下文和工具清单仍由调用方自己的配置与流水决定。
+English | [中文](mcp-pool.zh.md)
 
-## 配置与匹配
+Without a connection pool, the main agent, subagents and later runs of the same session start the same service again and again and cannot continue the server-side protocol session. The pool manages only reusable connections and processes; the identity, business context and tool manifest of each call are still decided by the caller's own configuration and journal.
 
-机器契约为 [`contracts/mcp-pool.json`](./contracts/mcp-pool.json)，配置装载与原始 McpSource 必须共用配置装载器提供的唯一缺省函数。SDK 的 RequestConfig 由请求配置机器契约生成字段类型并校验入站结构。HTTP `timeout_s` 的范围与缺省按 TL-09，配置装载器和原始 McpSource 共用其规范化函数；等效缺省必须匹配同一池 Key。
+## Configuration and matching
 
-HTTP 的 `stateful` 表示是否在所选执行点与合法授权范围内，继续按引擎会话隔离协议连接，与服务端是否返回 MCP 协议会话编号是两件事。省略 connect_from_device 为引擎直连；显式 connect_from_device 的真实绑定、Runtime 和授权域先按 [固定设备 HTTP MCP](./fixed-device-http-mcp.md) 隔离。STDIO 进程始终有状态，不能声明成全局共享的无状态连接。
+The machine contract is [`contracts/mcp-pool.json`](./contracts/mcp-pool.json); configuration loading and the raw McpSource MUST share the single default function provided by the configuration loader. The SDK's RequestConfig has its field types generated and its inbound structure validated by the request configuration machine contract. The range and default of the HTTP `timeout_s` follow TL-09, and the configuration loader and the raw McpSource share its normalisation function; equivalent defaults MUST match the same pool Key.
 
-- **TL-21** MCP 配置的 `stateful` 必须为布尔值：HTTP 省略时必须规范化为 `false`，显式 `true` 为有状态；STDIO 省略或 `true` 均为有状态，显式 `false` 必须在配置校验阶段拒绝。不得用字符串、数字或 null 代替布尔值，不得由使用方另补缺省值。
-- **TL-22** 省略 connect_from_device 的 HTTP MCP 必须从引擎进程的全局连接池取得连接；显式固定设备时必须按 TL-28、TL-29 从指定设备 Runtime 的池取得，不得混入引擎直连池。HTTP Key 必须由解封后真正生效的 URL、headers、timeout 等连接参数决定：headers 按 HTTP 头名大小写不敏感及对象键顺序无关归一，值保持原义；省略值与等效缺省值匹配同一 Key，密钥重新封存不改变 Key。在各自合法绑定与授权范围内，`stateful=false` 时不得加入 session_id，`stateful=true` 时必须加入 session_id；两种模式不得混池。name、meta、agent_id、run_id、单次工具参数和清单结果不得参与 HTTP Key；真实连接参数改变必须分离连接，Key 与解封明文不得进入日志或普通响应。
-- **TL-23** STDIO MCP 必须按 session_id、真实设备 binding、生效启动参数及设备确认的真实 cwd 取得实例；设备内实例池按运行实例和已验证的授权范围隔离，不使用设备编号作为实例键；启动参数包含完整有序 command、解封后的显式 env，现有源名匹配维度可保留。对象键顺序和密钥重封存不得改变匹配，命令参数顺序与真实生效值变化必须改变匹配；meta、agent_id、run_id 不得参与 Key。同一 session 的主代理、子代理与后续 run 必须共享相同 Key 的存活实例，不同 session 或真实设备 binding 必须隔离，不得因设备显示编号相同而复用旧实例。
+For HTTP, `stateful` says whether, within the selected execution point and the legal authorisation scope, protocol connections continue to be isolated by engine session; it is a different thing from whether the server returns an MCP protocol session id. Omitting connect_from_device means the engine connects directly; for an explicit connect_from_device the real binding, Runtime and authorisation domain are first isolated per [fixed-device HTTP MCP](./fixed-device-http-mcp.md). A STDIO process is always stateful and MUST NOT be declared as a globally shared stateless connection.
 
-## 程序包声明与版本路径
+- **TL-21** The `stateful` of an MCP configuration MUST be a boolean: for HTTP, omitting it MUST be normalised to `false`, and an explicit `true` is stateful; for STDIO, omitting it or `true` are both stateful, and an explicit `false` MUST be rejected at the configuration validation stage. A string, number or null MUST NOT be used in place of a boolean, and consumers MUST NOT fill in default values themselves.
+- **TL-22** An HTTP MCP that omits connect_from_device MUST obtain its connection from the engine process's global connection pool; with an explicit fixed device it MUST obtain it from the designated device Runtime's pool per TL-28 and TL-29, and MUST NOT be mixed into the engine's direct-connection pool. The HTTP Key MUST be decided by the connection parameters that actually take effect after unsealing — URL, headers, timeout and so on: headers are normalised case-insensitively by HTTP header name and independently of object key order, and values keep their original meaning; an omitted value and an equivalent default value match the same Key, and re-sealing a key does not change the Key. Within their respective legal bindings and authorisation scopes, when `stateful=false` session_id MUST NOT be added, and when `stateful=true` session_id MUST be added; the two modes MUST NOT share a pool. name, meta, agent_id, run_id, single-call tool arguments and manifest results MUST NOT take part in the HTTP Key; a change of the real connection parameters MUST separate the connection, and the Key and the unsealed plaintext MUST NOT enter logs or ordinary responses.
+- **TL-23** A STDIO MCP MUST obtain its instance by session_id, real device binding, effective startup arguments and the real cwd confirmed by the device; the in-device instance pool is isolated by running instance and verified authorisation scope, and the device id is not used as the instance key; the startup arguments include the complete ordered command and the unsealed explicit env, and the existing source-name matching dimension MAY be kept. Object key order and key re-sealing MUST NOT change matching; a change in command argument order or in the real effective value MUST change matching; meta, agent_id and run_id MUST NOT take part in the Key. The main agent, subagents and later runs of the same session MUST share the live instance with the same Key; different sessions or real device bindings MUST be isolated, and an old instance MUST NOT be reused because two devices have the same display id.
 
-STDIO MCP 可以用 `source_uri` 声明程序包来源，系统在调用选择的设备上准备版本目录后启动。已有版本直接复用。
+## Package declaration and version path
 
-- **TL-34** STDIO MCP 配置直接声明 `source_uri` 和可选的 `version`，使用 MCP 的 `name` 作为包名。来源支持设备目录与 HTTP(S) ZIP（DV-49、DV-50），version 是可选版本标识，规则与技能版本相同（SW-01：单个路径段，省略或 null 按 `v-default`，空串或非法路径段装载时拒绝）。**同版本必须同内容由产品保证**，产品更新程序内容时负责变更版本号。副本路径固定为运行设备数据根 `assets/mcp/<名字>/<版本>/`（DV-14）。启动前检查该路径：存在且为目录则直接用作 cwd，不打包不传输；明确 `PATH_NOT_FOUND` 时同步一次（设备目录打包或下载 ZIP 转换后使用 `asset_unpack`，同名已存在沿用），仍缺失或其他设备错误按本次调用失败。不保存包同步记录，不按源 Runtime 实例或连接身份区分副本；任何会话与节点按同一路径复用。`mcp.open` 的 `package` 参数携带 `{name, version}`，cwd 由引擎声明完整路径，设备只核验 DV-48 的执行目录安全事实（属主、权限、非符号链接、位于数据根 `assets/` 下），不拼接或推断布局。搬运回执仍带包字节 SHA-256 供引擎核验传输完整。实例匹配沿用 TL-23 的真实 cwd 维度。
+A STDIO MCP may declare the package source with `source_uri`; the system prepares the version directory on the selected device and then starts. An existing version is reused directly.
 
-## 传输协商（HTTP）
+- **TL-34** A STDIO MCP configuration declares `source_uri` and an optional `version` directly, using the MCP `name` as the package name. The source supports a device directory and HTTP(S) ZIP (DV-49, DV-50); version is an optional version identifier with the same rules as a skill version (SW-01: a single path segment, omitted or null treated as `v-default`, an empty string or an illegal path segment rejected at load). **The same version MUST mean the same content; this is guaranteed by the product**; the product is responsible for changing the version number when it updates the package content. The copy path is fixed as the running device data root `assets/mcp/<name>/<version>/` (DV-14). Before starting, that path is checked: if it exists and is a directory it is used directly as cwd, with no packing and no transfer; on an explicit `PATH_NOT_FOUND` it is synced once (a device directory is packed, or a ZIP is downloaded and converted, then `asset_unpack` is used; an existing one with the same name is reused), and if it is still missing or there is another device error the call fails. No package sync record is kept, and copies are not distinguished by source Runtime instance or connection identity; any session and node reuses the same path. The `package` argument of `mcp.open` carries `{name, version}`, the cwd is declared by the engine as the complete path, and the device only verifies the execution-directory safety facts of DV-48 (owner, permissions, not a symbolic link, under the data root `assets/`), without concatenating or inferring a layout. The transfer receipt still carries the package bytes'"'"' SHA-256 for the engine to verify transport integrity. Instance matching follows the real cwd dimension of TL-23.
 
-- **TL-33** `transport: http` 的连接建立必须先按 Streamable HTTP 向配置 URL 发出 initialize，且仅当该请求收到 HTTP 404、405 或 415 时，在同一执行点降级改用旧版 HTTP+SSE 传输完成握手：GET 配置 URL 建立事件流，从首条 `endpoint` 事件取得消息端点（相对路径按配置 URL 解析），initialize 及后续 JSON-RPC 请求 POST 到消息端点，响应与通知从事件流读取。降级判定只依据结构化 HTTP 状态码，不解析错误正文；401、403、5xx、网络失败与超时不得降级，按原错误收口。两种尝试共用同一个 initialize 预算；协商结果不进入池 Key，连接失效或回收后新建连接必须重新从 Streamable HTTP 开始。旧版连接的关闭只断开事件流并完成本地释放，不发送 DELETE；事件流中断或消息端点回应 404 视为连接失效，按 TL-26 移除且不自动重放。
+## Transport negotiation (HTTP)
 
-## 所有权与生命周期
+- **TL-33** Establishing a connection with `transport: http` MUST first send initialize to the configured URL per Streamable HTTP, and only when that request receives HTTP 404, 405 or 415 is it degraded, at the same execution point, to the legacy HTTP+SSE transport to complete the handshake: GET the configured URL to establish the event stream, take the message endpoint from the first `endpoint` event (a relative path is resolved against the configured URL), POST initialize and subsequent JSON-RPC requests to the message endpoint, and read responses and notifications from the event stream. The degradation decision relies only on the structured HTTP status code and does not parse the error body; 401, 403, 5xx, network failure and timeout MUST NOT degrade, and are closed out with the original error. Both attempts share the same initialize budget; the negotiation result does not enter the pool Key, and after a connection is invalidated or reclaimed a new connection MUST start again from Streamable HTTP. Closing a legacy connection only disconnects the event stream and completes the local release, and sends no DELETE; an interrupted event stream or a message endpoint answering 404 is treated as connection invalidation, is removed per TL-26 and is not automatically replayed.
 
-连接池是共享资源的唯一生命周期所有者。工具源准备、普通调用、审批恢复及 SDK 客户端都按相同规则取得连接；结束某个使用方不能断开其他使用方仍会使用的连接。
+## Ownership and lifecycle
 
-- **TL-24** 所有 MCP 使用方必须统一从池取得资源，不得绕过池创建独享副本，也不得在工具源、代理、run 或借用客户端关闭时关闭共享连接或 STDIO 实例。同 Key 的并发首次获取必须汇合为一次创建与握手，JSON-RPC 响应必须按连接与请求身份配对。单请求取消或请求期限耗尽必须释放该请求自己的连接与等待器，不能调用共享客户端关闭、发送协议会话 DELETE 或使其他会话请求失败；best-effort 取消通知仍使用原请求的真实 RPC 身份。池所属引擎或设备 Runtime 整体退出时可释放其拥有的资源，不得关闭借入的其他所有者资源。
-- **TL-25** 池必须在获取资源、协议请求开始、协议请求结束时刷新空闲租约，并在请求期间维护 active 计数（成功、失败和取消均须结束计数）。只有连续空闲达到 120 秒且 active 为零的资源才可回收；持续超过 120 秒的在途请求不得被回收，结束后必须重新获得完整空闲期。回收必须从池移除并释放连接或进程，之后相同 Key 的新获取必须创建并握手新资源，不得返回旧句柄。
-- **TL-26** 连接或实例失效时必须从池移除，当前调用按原失败结束，不得为重建连接自动重放调用；后续显式的新调用可重新取得资源。HTTP 资源关闭时，若已有服务端 MCP 协议会话编号，必须按 MCP 标准向原端点发 DELETE 并携带该协议会话与必要连接头；服务端以 405 声明不支持终止时仍须完成本地释放，不得把 DELETE 当作工具调用重试。
+The connection pool is the sole lifecycle owner of the shared resources. Tool source preparation, ordinary calls, approval resumption and SDK clients all obtain connections by the same rules; ending one user MUST NOT disconnect a connection that other users will still use.
 
-连接共享不改变地基 TS-05、TS-06：清单发现结果仍按代理 run 与源名保存，成功和失败都复用；新的 run 独立发现，即使复用同一协议连接也不能拿另一个 run 的清单充当自己的发现结果。连接失效后 initialize 只恢复协议连接，不重探已保存的本 run 清单。每次调用的 `_meta` 按 TL-09 使用本次调用代理身份与业务 meta，不得使用创建连接的代理上下文。
+- **TL-24** All MCP users MUST obtain resources uniformly from the pool, MUST NOT bypass the pool to create an exclusive copy, and MUST NOT close a shared connection or STDIO instance when a tool source, agent, run or borrowing client closes. Concurrent first acquisition with the same Key MUST converge into one creation and handshake, and JSON-RPC responses MUST be paired by connection and request identity. Cancelling a single request or exhausting a request deadline MUST release that request's own connection and waiter, and MUST NOT call a shared client close, send a protocol session DELETE or make other sessions' requests fail; a best-effort cancellation notification still uses the real RPC identity of the original request. When the engine or device Runtime owning a pool exits as a whole, it may release the resources it owns, and MUST NOT close borrowed resources of other owners.
+- **TL-25** The pool MUST refresh the idle lease on acquiring a resource, at the start of a protocol request and at the end of a protocol request, and MUST maintain the active count during the request (success, failure and cancellation must all end the count). Only a resource continuously idle for 120 seconds with active at zero may be reclaimed; an in-flight request lasting more than 120 seconds MUST NOT be reclaimed, and after it ends it MUST obtain a complete idle period again. Reclamation MUST remove from the pool and release the connection or process; afterwards a new acquisition with the same Key MUST create and handshake a new resource, and MUST NOT return an old handle.
+- **TL-26** When a connection or instance is invalidated it MUST be removed from the pool, the current call ends with the original failure, and the call MUST NOT be replayed automatically to rebuild the connection; a later explicit new call may obtain the resource again. When an HTTP resource is closed, if there is already a server MCP protocol session id, a DELETE MUST be sent to the original endpoint per the MCP standard carrying that protocol session and the necessary connection headers; when the server answers 405 declaring that termination is not supported, the local release MUST still be completed, and the DELETE MUST NOT be treated as a tool call retry.
+
+Connection sharing does not change foundation TS-05 and TS-06: manifest discovery results are still saved per agent run and source name, and both success and failure are reused; a new run discovers independently, and even when the same protocol connection is reused it MUST NOT pass off another run's manifest as its own discovery result. After a connection is invalidated, initialize only restores the protocol connection and does not re-probe the saved manifest of this run. The `_meta` of each call uses the calling agent identity and business meta of this call per TL-09, and MUST NOT use the agent context that created the connection.
 
 ## 异常和边界场景
+
+> 本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。表上方的章节与下方各节的正文是英文权威。
 
 | 场景 | 结果 | 依据的约束编号 |
 |---|---|---|
@@ -50,34 +54,34 @@ STDIO MCP 可以用 `source_uri` 声明程序包来源，系统在调用选择�
 | package 的 version 为空串或非法路径段 | 装载时拒绝，报出字段位置 | TL-34 |
 | 产品换程序包 version | 新路径不存在则同步新副本；旧版本目录保留 | TL-34、DV-14 |
 
-## 关键取舍
+## Key trade-offs
 
-选择引擎直连 HTTP 无状态全局共享、有状态按 session 隔离；固定设备先守真实 binding、Runtime 与授权域，再应用相同的 stateful 会话规则。否掉按源名、代理或 run 拆池；这些维度不会改变实际连接，有状态隔离的单位是整个会话。STDIO 保留进程状态并按真实设备与目录匹配，否掉跨会话共用进程与用显示编号代替设备绑定。
+Chosen: the engine connecting directly with HTTP stateless global sharing, stateful isolated by session; fixed devices first keep the real binding, Runtime and authorisation domain, then apply the same stateful session rule. Rejected splitting pools by source name, agent or run; these dimensions do not change the actual connection, and the unit of stateful isolation is the whole session. STDIO keeps process state and matches by real device and directory; rejected sharing a process across sessions and substituting a display id for the device binding.
 
-选择单一池所有权与 120 秒无 active 的空闲租约，否掉使用方结束即关闭共享连接和仅看创建时间回收。选择失效后仅为新调用重建，否掉自动重放可能已经发生副作用的调用。复用现有连接、设备实例管理和生命周期机制，不增加未使用的配置或抽象。
+Chosen single pool ownership and a 120-second idle lease with no active; rejected closing a shared connection when a user ends, and reclaiming by creation time alone. Chosen rebuilding only for a new call after invalidation; rejected automatically replaying a call that may already have had side effects. Reuse the existing connection, device instance management and lifecycle mechanism; add no unused configuration or abstraction.
 
-程序包选确定性版本路径（TL-34），与技能副本同一规则（SW-04、DV-14）。否掉按源声明、Runtime 实例与连接身份哈希出命名空间再配随机副本编号——同一程序在同一设备上随进程重启和会话增加不断积累重复副本，且引擎要另存内存缓存才能少搬一次；也否掉每次启动都重新打包——程序目录不变时这份传输是纯浪费。代价与技能相同：同版本必须同内容是产品的契约义务，引擎不比对内容。
+The package chooses a deterministic version path (TL-34), the same rule as the skill copy (SW-04, DV-14). Rejected hashing a namespace from the source declaration, Runtime instance and connection identity and then adding a random copy number — the same program on the same device keeps accumulating duplicate copies as processes restart and sessions increase, and the engine would have to keep another in-memory cache to save one transfer; also rejected packing again on every start — when the program directory is unchanged this transfer is pure waste. The cost is the same as for skills: that the same version means the same content is the product's contractual duty, and the engine does not compare content.
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 |
+| Term | Definition |
 |---|---|
-| MCP 连接池 | 按生效连接参数与规定隔离范围复用资源，并唯一管理其创建、续期、失效与回收的进程内设施 |
-| 有状态 MCP | 按引擎 session_id 隔离协议连接的 MCP；STDIO 固定属于此类 |
-| 空闲租约 | 从最近一次获取或协议请求起止计算的 120 秒存活期；active 非零时不得回收 |
-| 程序包 | STDIO MCP 配置 `package` 声明的源设备程序目录，按版本路径搬到运行设备后启动（TL-34） |
+| MCP connection pool | The in-process facility that reuses resources by effective connection parameters and the prescribed isolation scope, and solely manages their creation, renewal, invalidation and reclamation |
+| stateful MCP | An MCP whose protocol connections are isolated by engine session_id; STDIO is fixedly of this kind |
+| idle lease | The 120-second lifetime counted from the most recent acquisition or the start and end of a protocol request; it MUST NOT be reclaimed while active is non-zero |
+| package | The source-device program directory declared by the STDIO MCP configuration `package`, moved to the running device by version path and then started (TL-34) |
 
-选择 404/405/415 三个结构化状态码触发一次降级尝试，判定不读错误正文；否掉无差别回退（认证失败、服务宕机也会白试一次）和按正文文本猜协议（MCP 未规定统一信号，正文为空的服务无法区分）。协商结果不进池 Key：同一 URL 的可用传输是服务端事实，不是调用方参数。旧版 SSE 连接是长驻事件流，池的空闲租约仍按协议请求起止续期。
+Chosen to let the three structured status codes 404/405/415 trigger one degradation attempt, with the decision not reading the error body; rejected indiscriminate fallback (an authentication failure or a service outage would also cost one wasted attempt) and guessing the protocol from body text (MCP specifies no uniform signal, and a service with an empty body cannot be told apart). The negotiation result does not enter the pool Key: which transport is usable for the same URL is a server fact, not a caller parameter. The legacy SSE connection is a long-lived event stream, and the pool's idle lease is still renewed at the start and end of protocol requests.
 
-### 行业术语
+### Industry terms
 
-| 术语 | 在本章的含义 |
+| Term | Meaning in this chapter |
 |---|---|
-| Streamable HTTP | MCP 2025-03-26 起的单端点 JSON-RPC 传输：POST 请求，响应可为 JSON 或事件流 |
-| 旧版 HTTP+SSE | MCP 2024-11-05 传输：GET 配置 URL 建事件流，JSON-RPC POST 到 `endpoint` 事件给出的消息端点 |
-| 降级 | Streamable HTTP 的 initialize 收到 404/405/415 后，同一执行点改用旧版 HTTP+SSE 建立连接的一次性尝试 |
-| 消息端点 | 旧版 HTTP+SSE 的 `endpoint` 事件返回的 POST 地址；相对路径按配置 URL 解析 |
-| active | 共享资源上尚未结束的协议请求计数 |
-| MCP 协议会话编号 | HTTP MCP 服务端返回并用于后续协议请求与 DELETE 的身份，不等于引擎 session_id |
+| Streamable HTTP | The single-endpoint JSON-RPC transport since MCP 2025-03-26: POST requests, with the response as JSON or an event stream |
+| legacy HTTP+SSE | The MCP 2024-11-05 transport: GET the configured URL to establish an event stream, and POST JSON-RPC to the message endpoint given by the `endpoint` event |
+| degradation | The one-time attempt to switch, at the same execution point, to the legacy HTTP+SSE transport after initialize over Streamable HTTP receives 404/405/415 |
+| message endpoint | The POST address returned by the `endpoint` event of the legacy HTTP+SSE; a relative path is resolved against the configured URL |
+| active | The count of protocol requests on a shared resource that have not yet ended |
+| MCP protocol session id | The identity returned by an HTTP MCP server and used for subsequent protocol requests and DELETE; it is not equal to the engine session_id |

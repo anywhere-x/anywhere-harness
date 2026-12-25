@@ -1,26 +1,28 @@
 ---
 id: runtime-installed-path
-title: 安装目录含空格时启动器仍能启动宿主指定的引擎
+title: The engine starts from an installed path
 proves: [RT-02, RT-05, RT-07]
 edge: [服务接口：安装目录路径包含空格]
 ---
 
-## 前提
+English | [中文](runtime-installed-path.zh.md)
 
-宿主在仓库外安装 SDK，并把目标平台的 Rust 引擎放入独立安装目录。目录路径含空格。
+## Given
 
-## 经过
+The host installs the SDK outside the repository and puts the target platform's Rust engine into a separate installation directory. The directory path contains spaces.
 
-1. 宿主从与安装目录不同的工作目录调用启动器，传入引擎的文件路径。
-2. 通过返回的地址读引擎 HTTP 健康状态，再优雅停止。
-3. 检查安装目录和自动创建的数据根。
+## When
 
-## 应该看到
+1. The host calls the launcher from a working directory different from the installation directory, passing in the engine's file path.
+2. Read the engine HTTP health status through the returned address, then stop gracefully.
+3. Check the installation directory and the automatically created data root.
 
-- 启动的程序就是宿主指定的引擎，连接地址来自实际就绪行。
-- 路径中的空格原样解析。启动器没有将 URL 编码当作文件路径。
-- 运行数据写入启动时选定的数据根。停止后自动数据根已清理，安装目录保持原样。
+## Then
 
-## 术语表
+- The program started is exactly the engine the host designated, and the connection address comes from the actual ready line.
+- Spaces in the path are resolved as they are. The launcher has not treated URL encoding as a file path.
+- Run data is written to the data root chosen at startup. The automatic data root is cleaned up after stopping, and the installation directory stays as it was.
 
-- **文件路径**是操作系统用于打开本地文件的路径，空格属于路径本身。
+## Glossary
+
+- A **file path** is the path the operating system uses to open a local file; spaces are part of the path itself.

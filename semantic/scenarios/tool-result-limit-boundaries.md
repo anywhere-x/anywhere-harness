@@ -1,30 +1,32 @@
 ---
 id: tool-result-limit-boundaries
-title: 工具结果限额按本步生效配置解释：固定 token 数与窗口百分比
+title: The tool-result limit is interpreted by this step's effective configuration - a fixed token count and a window percentage
 proves: [TL-19, CF-10]
 edge: [工具与权限：产品用固定 token 数或窗口百分比下发限额]
 ---
 
-## 前提
+English | [中文](tool-result-limit-boundaries.zh.md)
 
-主代理已读入一条子代理交回的长文本记录，产品在对话配置的上下文段声明工具结果限额。
-主代理通过子代理详情读取工具按字符位置回查这条记录；该工具在源头按本次正文额度限制正文，
-不依赖通用的全文留存机制。
+## Given
 
-## 经过
+The main agent has intaken a long text record a subagent handed back, and the product declares the tool-result limit in the context section of the conversation configuration.
+The main agent looks back at this record by character position through the subagent detail reading tool; that tool limits the body at the source by this call's body budget,
+without relying on the general full-text retention mechanism.
 
-1. 分别用固定 token 数和窗口百分比下发限额，每次只回查一段，对比交回的正文字符数与按配置折算的额度。
-2. 更换窗口大小后保持同一百分比再次回查。
-3. 省略限额，使用缺省百分比回查；再把限额设为恰好容纳一整段正文的大小。
+## When
 
-## 应该看到
+1. Deliver the limit as a fixed token count and as a window percentage respectively, reading back only one segment each time, and compare the body character count handed back with the budget converted per the configuration.
+2. Change the window size and read back again keeping the same percentage.
+3. Omit the limit and read back using the default percentage; then set the limit to exactly the size that holds one whole segment of body.
 
-- 固定 token 数按每 token 四个字符折算；百分比按本次生效的窗口计算并向下取整，不是四舍五入。
-- 窗口变化后，同一百分比对应的正文字符数随之变化；每段正文不超过本次额度，且不多于剩余内容。
-- 省略时按窗口的百分之十计算；额度恰好容纳一段正文时，该段完整交回、不被裁剪，不附带任何提醒。
-- 每次结果都声明正文已在源头受限，结局保持为完成。
+## Then
 
-## 术语表
+- A fixed token count is converted at four characters per token; a percentage is computed on this effective window and rounded down, not rounded off.
+- After the window changes, the body character count corresponding to the same percentage changes accordingly; each body segment does not exceed this budget and is not more than the remaining content.
+- When omitted it is computed as ten percent of the window; when the budget holds exactly one body segment, that segment is handed back complete and untrimmed, with no reminder attached.
+- Every result declares that the body has been bounded at the source, and the outcome stays completed.
 
-- **正文额度**：本次工具调用可交回的结果正文字符数。
-- **生效配置**：本次执行实际采用的产品配置。
+## Glossary
+
+- **Body budget**: the number of result-body characters this tool call may hand back.
+- **Effective configuration**: the product configuration this run actually adopts.

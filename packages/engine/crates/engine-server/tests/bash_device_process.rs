@@ -549,7 +549,7 @@ fn open_db(root: &Path) -> Connection {
     Connection::open_with_flags(root.join("fixture.db"), OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap()
 }
 
-// @scenario local-background-process-recovery@a779455764aa8cfb
+// @scenario local-background-process-recovery@803c0a19f6e1e86f
 #[tokio::test]
 async fn device_recovery_settles_unconfirmed_commands_and_registered_background_processes() {
     for registered in [false, true] {
@@ -661,18 +661,18 @@ fn pid(path: &Path) -> Option<rustix::process::Pid> {
     rustix::process::Pid::from_raw(text.trim().parse().ok()?)
 }
 
-// @scenario bash-timeout-contract@9a96cfb59630c678
-// @scenario command-tool-outcome-boundaries@7da483998d9764f2
-// @scenario process-registry-edges@3ed5d2f78cdff28b
-// @scenario permission-redline-env@f87f96668cc7809b
-// @scenario bash-foreground-budget@e5b9f7ce089a5ebc
-// @scenario sandbox-permission-layers@aa729613671af3c7
+// @scenario bash-timeout-contract@23f4930977a6835b
+// @scenario command-tool-outcome-boundaries@72cb0121f0d3e9c7
+// @scenario process-registry-edges@532e2dcdfa75c28b
+// @scenario permission-redline-env@4934dfd602ed5ba0
+// @scenario bash-foreground-budget@807e81353edb10e0
+// @scenario sandbox-permission-layers@1603dec01b4b8412
 // sandbox-permission-layers 经过 1，在真实 Seatbelt 设备上：有边界、设备有沙箱 → 判定可信，命令严格按原策略
 // 在沙箱里跑；`{workspace}` 之外写不出去（`../outside-marker`），`read.deny` 点名的 `private-fixture` 读不到，
 // 两项都由系统拒绝而不是引擎转述。这条绑定原先挂在文件头上，现精确挂到真正证明它的这条用例。
 #[tokio::test]
-// @scenario file-tool-real-paths@5beb7497596320e8
-// @scenario device-execution@e603d3fdeab05c8a
+// @scenario file-tool-real-paths@190b7388373742ed
+// @scenario device-execution@9c74c8f22154aa8d
 async fn model_bash_reports_command_exit_and_registers_the_same_owned_child() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().canonicalize().unwrap();
@@ -817,7 +817,7 @@ async fn model_bash_reports_command_exit_and_registers_the_same_owned_child() {
 }
 
 #[tokio::test]
-// @scenario device-entry-exec@06a1b0f7345e79f8
+// @scenario device-entry-exec@7ff12d29bae8b99a
 async fn product_exec_returns_the_real_foreground_result_and_enforces_host_scope() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().canonicalize().unwrap();
@@ -853,9 +853,9 @@ async fn product_exec_returns_the_real_foreground_result_and_enforces_host_scope
 }
 
 #[tokio::test]
-// @scenario approval-before-dispatch@47b99b24f9a6bbc0
-// @scenario approved-rewrite-recovery@6916df9305bdbb9c
-// @scenario bash-frozen-execution@726b79dbdc86ec0e
+// @scenario approval-before-dispatch@2464a66b9deab261
+// @scenario approved-rewrite-recovery@6e947a3d3737fb70
+// @scenario bash-frozen-execution@08271edeff0f99ea
 async fn named_bash_approval_dispatches_the_frozen_action_only() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().canonicalize().unwrap();
@@ -953,7 +953,7 @@ async fn a_file_only_host_scope_lists_bash_without_dispatching_it() {
     engine.stop().await;
 }
 
-// @scenario device-exec-environment@ac3c8e8ab680522e
+// @scenario device-exec-environment@b99c08038e7416db
 #[tokio::test]
 async fn the_real_local_device_runs_the_script_in_its_declared_script_environment() {
     // CF-28, 经过 1–4 / 应该看到 1 和 3, on the real local Rust Device: the variables

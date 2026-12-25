@@ -1,23 +1,34 @@
 ---
 id: direct-explicit-new-call
-title: 每次明确 Direct 调用都是全新操作
+title: Every explicit Direct call is a brand-new operation
 proves: [DO-11, DV-31]
 ---
 
-## 前提
+English | [中文](direct-explicit-new-call.zh.md)
 
-Direct 调用具有当前产品鉴权、明确设备定义与授权 scope。引擎不为 Direct 保留跨请求执行身份，不提供重连或自动重发路径，设备不提供执行幂等。
+## Given
 
-## 经过
+A Direct call has the current product authentication, an explicit device definition and an authorised scope. The
+engine keeps no cross-request execution identity for Direct, provides no reconnect or automatic-resend path, and
+the device provides no execution idempotence.
 
-1. 调用方明确调用设备文件写入、建目录、删除、移动或执行命令，不携带额外执行意图字段。
-2. 调用方使用相同请求编号再次明确调用，并修改操作参数。
-3. 调用方把相同请求编号交给另一个独立 Engine，明确发起新一次操作。
-4. SDK 收到可能已执行但缺乏可信结果的连接错误；已被撤销权限的调用方再次请求设备操作。
+## When
 
-## 应该看到
+1. The caller explicitly calls the device's file write, directory creation, deletion, move or command execution,
+   carrying no extra execution-intent field.
+2. The caller calls explicitly again with the same request id and modifies the operation arguments.
+3. The caller hands the same request id to another independent Engine and explicitly initiates a new operation.
+4. The SDK receives a connection error where it may have executed but lacks a trustworthy result; a caller whose
+   permission has been revoked requests a device operation again.
 
-- 每次明确 Direct 调用都是全新操作，可以再次执行；不因相同请求编号回放旧结果、拒绝改参或承诺执行去重。
-- 每次操作重新取得本次设备样本并准备新票与新期限，不借 Engine 内存辨认原调用或共享跨节点票据。
-- SDK 不生产额外执行意图字段；保留明确的授权 scope，不因 Direct 没有会话业务身份而绕过当前鉴权。
-- 可能已执行而缺结果时如实 unknown、SDK 不建议盲目重发；引擎不会自动重发，调用方需要明确发起另一次新操作。权限撤销仍拒绝执行。
+## Then
+
+- Every explicit Direct call is a brand-new operation and may execute again; the engine MUST NOT replay an old
+  result, refuse a changed argument or promise execution deduplication because of the same request id.
+- Every operation obtains this device sample again and prepares a new ticket and a new deadline; it MUST NOT use
+  Engine memory to recognise the original call or share tickets across nodes.
+- The SDK MUST NOT produce an extra execution-intent field; it keeps the explicit authorised scope and MUST NOT
+  bypass the current authentication because Direct has no session business identity.
+- When it may have executed but the result is missing, it honestly reports unknown and the SDK does not recommend
+  a blind resend; the engine will not resend automatically, and the caller must explicitly initiate another new
+  operation. A revoked permission still refuses execution.

@@ -1,6 +1,6 @@
 /* @proves RT-01 RT-04 RT-05 RT-06 RT-07 RT-08
- * @scenario runtime-private-config@38e5f4c6f59f9e2f
- * @scenario sdk-runtime-launch@504b79d0f7ba50be
+ * @scenario runtime-private-config@a7d702c6a5bc06f0
+ * @scenario sdk-runtime-launch@44ab679fda5297cb
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -46,7 +46,7 @@ function assertPrivateConfig(file: string): void {
   for (const rule of acl.rules) assert.deepEqual({ allow: rule.allow, full: rule.full, inherited: rule.inherited }, { allow: true, full: true, inherited: false });
 }
 
-// @scenario sdk-runtime-missing-platform@6affde85fafc2f94
+// @scenario sdk-runtime-missing-platform@7c4158249063865e
 test("未指定可执行文件路径时明确报错，且不创建数据根", async () => {
   const dataDir = join(root, "must-not-create");
   await assert.rejects(startEngine({ dataDir, env: { ANYWHERE_ENGINE_BIN: executablePath } }),
@@ -233,7 +233,7 @@ test("硬链接部署配置在截断前拒绝", async () => {
   assert.equal(readFileSync(target, "utf8"), "must remain unchanged");
 });
 
-// @scenario runtime-data-dir-paths@f557df45415aed25
+// @scenario runtime-data-dir-paths@45c26b1056d6544d
 for (const absolute of [false, true]) {
   for (const existing of [true, false]) {
     for (const configured of [true, false]) {
@@ -270,7 +270,7 @@ for (const absolute of [false, true]) {
   }
 }
 
-// @scenario database-offline-upgrade@c2e8af39d22f518f
+// @scenario database-offline-upgrade@68d356cab11cefa7
 test("升级显式调用同一个程序，使用宿主目录，拒绝非零退出", async () => {
   const dataDir = join(root, "upgrade fixture");
   await upgradeEngineDatabase({ executablePath, dataDir, sqlitePath: "local engine.db" });

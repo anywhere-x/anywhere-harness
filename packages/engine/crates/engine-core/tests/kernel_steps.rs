@@ -1,7 +1,7 @@
 //! Kernel-side checks for kernel-edge-steps, tool-result-order and takeover-step-boundary.
 //! The Runtime's persistence, wake scheduler and provider protocols need their own end-to-end evidence.
 //! @proves K-05 K-10 K-11 K-12 K-13 K-14 K-15 K-16 K-17 K-18 M-03 M-04 M-05
-//! @scenario takeover-gap-table@cdc7dec2e32fce10
+//! @scenario takeover-gap-table@958e2f479d8a9c3d
 
 use anywhere_engine_core::{
     AssistantMessage, ContextUpdate, HardLimit, Hooks, INTERRUPTED_TOOL_TEXT, Message, ModelFailed,
@@ -353,7 +353,7 @@ fn record_is_awaited_on_both_boundaries_and_compaction_returns_to_pre_step() {
     );
 }
 
-// @scenario kernel-edge-steps@e0eae49468930634
+// @scenario kernel-edge-steps@e91ca922245df2a4
 #[test]
 fn only_explicit_veto_continues_and_inbox_is_read_at_the_next_normal_boundary() {
     for veto in [false, true] {
@@ -494,7 +494,7 @@ fn only_explicit_veto_continues_and_inbox_is_read_at_the_next_normal_boundary() 
     }
 }
 
-// @scenario kernel-edge-steps@e0eae49468930634
+// @scenario kernel-edge-steps@e91ca922245df2a4
 #[test]
 fn end_gate_distinguishes_engine_fault_product_failure_and_record_failure() {
     for fail in [false, true] {
@@ -568,8 +568,8 @@ fn end_gate_distinguishes_engine_fault_product_failure_and_record_failure() {
     }
 }
 
-// @scenario kernel-edge-steps@e0eae49468930634
-// @scenario tool-result-order@2435f85f63217f6a
+// @scenario kernel-edge-steps@e91ca922245df2a4
+// @scenario tool-result-order@cf25d6894d37b8e4
 // @proves K-15 M-04
 // One dependency algorithm orders every batch (ruling A): the concurrent-safe
 // calls declared before a mutating call form its preceding group, each mutating
@@ -661,8 +661,8 @@ fn mixed_batch_keeps_declared_dispatch_and_projected_order_separate_from_complet
     assert_eq!(model.ordered_ids.lock().unwrap()[1], ["a", "c", "b", "d"]);
 }
 
-// @scenario kernel-edge-steps@e0eae49468930634
-// @scenario tool-result-order@2435f85f63217f6a
+// @scenario kernel-edge-steps@e91ca922245df2a4
+// @scenario tool-result-order@cf25d6894d37b8e4
 // @proves K-15 D-04
 // Ruling A, locked explicitly: the declared grouping is the dispatch order, so
 // a concurrent-safe call declared *before* a mutating call runs before it, and
@@ -1018,7 +1018,7 @@ fn batch_hook_can_settle_or_rewrite_but_cannot_drop_or_reorder_call_identities()
     ]);
 }
 
-// @scenario takeover-step-boundary@b6e94812115d5a87
+// @scenario takeover-step-boundary@61b16cf0bc160b4f
 #[test]
 fn suspension_leaves_step_open_and_resume_finishes_only_missing_calls() {
     let before = Trace::default();
@@ -1084,9 +1084,9 @@ fn suspension_leaves_step_open_and_resume_finishes_only_missing_calls() {
     ]);
 }
 
-// @scenario takeover-step-boundary@b6e94812115d5a87
-// @scenario takeover-resume@9150ba0ea99af196
-// @scenario takeover-live-reask@7814e6c043ddb028
+// @scenario takeover-step-boundary@61b16cf0bc160b4f
+// @scenario takeover-resume@3ac75c8e808a12c5
+// @scenario takeover-live-reask@e126d89157fbc8fc
 #[test]
 fn takeover_closes_a_fully_paired_step_and_obeys_both_hard_limits() {
     for limit in [HardLimit::MaxStepsReached, HardLimit::MaxWallTimeReached] {
@@ -1142,7 +1142,7 @@ fn takeover_closes_a_fully_paired_step_and_obeys_both_hard_limits() {
     }
 }
 
-// @scenario takeover-step-boundary@b6e94812115d5a87
+// @scenario takeover-step-boundary@61b16cf0bc160b4f
 #[test]
 fn resumed_final_answer_uses_the_declared_reply_and_retry_stays_inside_the_open_step() {
     let trace = Trace::default();
@@ -1304,7 +1304,7 @@ fn interrupted_resume_pairs_only_missing_calls_and_leaves_step_closure_to_runtim
     trace.assert(&["dispatch:running"]);
 }
 
-// @scenario compaction-only-boundary@cde8d9285bd562b5
+// @scenario compaction-only-boundary@e5dbcc76d393f508
 #[test]
 fn fresh_and_open_limits_do_not_allow_extra_stop_vetoes_or_model_calls() {
     let trace = Trace::default();
@@ -1418,7 +1418,7 @@ fn model_category_survives_as_original_error_and_usage_preserves_unknowns() {
     );
 }
 
-// @scenario tool-result-order@2435f85f63217f6a
+// @scenario tool-result-order@cf25d6894d37b8e4
 #[test]
 fn tool_projection_reorders_only_the_contiguous_group_and_leaves_strays_stable() {
     let a = declared_call("a", false);

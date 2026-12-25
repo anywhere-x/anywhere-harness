@@ -189,7 +189,7 @@ async fn expect_docs(reader: &mut dyn ObservationReader, after: &Cursor, expecte
     }
 }
 
-// @scenario redis-resource-capacity-budget@4e6c758dc433e202
+// @scenario redis-resource-capacity-budget@7788a7fa588d832a
 #[tokio::test]
 async fn observer_keeps_receiving_after_the_ordinary_command_budget() {
     let fixture = IsolatedRedis::start().await;
@@ -325,7 +325,7 @@ async fn reconnect_rechecks_the_existing_position_and_fallback_covers_a_lost_not
     assert!(matches!(timeout(DEADLINE, reader.next(&after)).await.unwrap().unwrap(), ObservationRead::CheckStore));
 }
 
-// @scenario redis-failure-isolation@1e0733e4e6d887da
+// @scenario redis-failure-isolation@fb9a8b47d45be6d3
 #[tokio::test]
 async fn gates_publications_on_exact_target_and_last_reader() {
     let fixture = IsolatedRedis::start().await;
@@ -414,7 +414,7 @@ async fn expired_reader_cannot_rejoin_even_with_another_active_reader() {
     drop(abandoned);
 }
 
-// @scenario redis-failure-isolation@1e0733e4e6d887da
+// @scenario redis-failure-isolation@fb9a8b47d45be6d3
 #[tokio::test]
 async fn opening_snapshot_precedes_hints_and_sql_recovers_an_unpublished_terminal_commit() {
     let fixture = IsolatedRedis::start().await;
@@ -461,7 +461,7 @@ async fn opening_snapshot_precedes_hints_and_sql_recovers_an_unpublished_termina
     assert_eq!(sql_snapshot(&db), (3, Some("user_stopped".into())));
 }
 
-// @scenario redis-failure-isolation@1e0733e4e6d887da
+// @scenario redis-failure-isolation@fb9a8b47d45be6d3
 #[tokio::test]
 async fn empty_live_activation_uses_one_redis_round_trip() {
     let fixture = IsolatedRedis::start().await;
@@ -1238,7 +1238,7 @@ fn block_read(bus: RedisObservation) -> tokio::task::JoinHandle<Result<Vec<Strin
     block_command(bus, Lane::Read)
 }
 
-// @scenario redis-resource-capacity-budget@4e6c758dc433e202
+// @scenario redis-resource-capacity-budget@7788a7fa588d832a
 #[tokio::test]
 async fn full_redis_factory_rejects_new_work_without_waiting() {
     use std::{
@@ -1288,7 +1288,7 @@ async fn full_redis_factory_rejects_new_work_without_waiting() {
     }
 }
 
-// @scenario redis-resource-capacity-budget@4e6c758dc433e202
+// @scenario redis-resource-capacity-budget@7788a7fa588d832a
 #[tokio::test]
 async fn observation_lanes_reuse_an_idle_connection_without_taking_the_probe() {
     let (_fixture, bus) = IsolatedRedis::start_with_probe().await;
@@ -1307,7 +1307,7 @@ async fn observation_lanes_reuse_an_idle_connection_without_taking_the_probe() {
     assert_eq!(id(Lane::Probe).await.unwrap(), probe);
 }
 
-// @scenario redis-resource-capacity-budget@4e6c758dc433e202
+// @scenario redis-resource-capacity-budget@7788a7fa588d832a
 #[tokio::test]
 async fn saturated_reads_can_borrow_an_idle_observation_socket() {
     let fixture = IsolatedRedis::start().await;
@@ -1422,8 +1422,8 @@ async fn observation_contention_leaves_time_for_queued_work() {
     }
 }
 
-// @scenario redis-failure-isolation@1e0733e4e6d887da
-// @scenario redis-resource-capacity-budget@4e6c758dc433e202
+// @scenario redis-failure-isolation@fb9a8b47d45be6d3
+// @scenario redis-resource-capacity-budget@7788a7fa588d832a
 #[tokio::test]
 async fn control_and_probes_bypass_saturated_reads_and_timeout_releases_sockets() {
     let (_fixture, bus) = IsolatedRedis::start_with_probe().await;
@@ -1482,7 +1482,7 @@ async fn control_and_probes_bypass_saturated_reads_and_timeout_releases_sockets(
     assert_eq!(ping, "PONG");
 }
 
-// @scenario redis-failure-isolation@1e0733e4e6d887da
+// @scenario redis-failure-isolation@fb9a8b47d45be6d3
 #[tokio::test]
 async fn isolated_redis_disconnect_is_reported_and_the_slot_can_reconnect() {
     let fixture = IsolatedRedis::start().await;
@@ -1556,8 +1556,8 @@ async fn redis_observations_isolate_products_with_same_local_ids() {
 }
 
 // @proves SV-03 SV-13
-// @scenario event-pipe-cursor-recovery@1c1e7fb70dfc2dfa
-// @scenario terminal-live-retirement-recovery@76ca872b0be30c57
+// @scenario event-pipe-cursor-recovery@fc2436095399003f
+// @scenario terminal-live-retirement-recovery@440640bd37b091d7
 /// S3 (A-round): a Redis reader whose position the stream had trimmed hit `cursor_expired`
 /// on its renewal. That was reported as an unavailable transport, so the connection was
 /// closed as a generic failure instead of recovering through the catch-up path, and recovery

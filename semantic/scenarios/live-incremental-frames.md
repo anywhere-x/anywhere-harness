@@ -1,31 +1,33 @@
 ---
 id: live-incremental-frames
-title: 实时预览按增量帧交付，重连与缺口以完整快照恢复
+title: Live preview is delivered in incremental frames; reconnect and gaps recover by complete snapshot
 proves: [SV-03, SV-13]
 ---
 
-# 实时预览按增量帧交付，重连与缺口以完整快照恢复
+# Live preview is delivered in incremental frames; reconnect and gaps recover by complete snapshot
 
-## 前提
+English | [中文](live-incremental-frames.zh.md)
 
-产品已通过 SDK 订阅会话观察。模型正文与思考持续输出，前台工具的参数与输出边执行边增长，正文包含中文、表情与组合字符。
+## Given
 
-## 经过
+The product has subscribed to session observation through the SDK. The model's body and thinking keep outputting, the foreground tool's arguments and output grow as it executes, and the body contains Chinese, emoji and combining characters.
 
-1. 模型开始一次长输出：正文条目先以完整条目到达，随后每一小段增量作为同一 `live` 事件到达，带条目身份、字段、Unicode 码点偏移与新增正文。
-2. 工具输出超过保留上限：截尾发生的那一帧携带丢弃数，消费方按丢弃数加尾部长度校验偏移。
-3. 人为注入一条偏移错误的增量帧，随后注入一条重复 `rev` 的帧。
-4. 断开连接并重连：重连以完整 `live_snapshot` 开屏，随后的增量帧继续应用。
-5. 正式条目提交，其 `replaces` 指向流式中的预览条目；迟到的增量帧随后到达。
+## When
 
-## 应该看到
+1. The model begins a long output: the body entry first arrives as a complete entry, then each small increment arrives as the same `live` event, carrying the entry identity, the field, the Unicode code-point offset and the added body.
+2. The tool output exceeds the retention cap: the frame in which the tail trim happens carries the dropped count, and the consumer validates the offset by the dropped count plus the tail length.
+3. Deliberately inject an increment frame with a wrong offset, then inject a frame with a duplicate `rev`.
+4. Disconnect and reconnect: the reconnect opens with a complete `live_snapshot`, and the subsequent increment frames continue to apply.
+5. A formal entry commits, its `replaces` pointing at the streaming preview entry; a late increment frame then arrives.
 
-- 每一帧只携带新增正文或字段修订，线上字节不再随累计长度线性放大；多订阅者共享同一份增量帧编码。
-- 偏移错误的帧被拒绝并要求重开预览，不折叠出撕裂的正文；重复 `rev` 的帧无害丢弃。
-- 重连后的完整快照与随后的增量链无缝衔接；预览事件均不推进观察游标。
-- 已被正式条目取代的预览不再显示，迟到的增量帧按同一规则被拒绝。
+## Then
 
-## 术语表
+- Each frame carries only the added body or field revisions, and the bytes on the wire no longer grow linearly with the cumulative length; multiple subscribers share the same increment-frame encoding.
+- A frame with a wrong offset is rejected and requires reopening the preview, without folding out a torn body; a frame with a duplicate `rev` is harmlessly discarded.
+- The complete snapshot after reconnect and the subsequent increment chain join seamlessly; preview events none of them advance the observation cursor.
+- A preview already superseded by a formal entry is no longer displayed, and a late increment frame is rejected by the same rule.
 
-- 增量帧：对一条已存在的实时预览追加正文或修改指定字段的 `live` 事件。
-- 丢弃数：工具输出截尾时已丢弃的头部码点数，由生产方在该帧明确声明。
+## Glossary
+
+- increment frame: a `live` event that appends a body to an existing live preview or modifies a designated field.
+- dropped count: the number of head code points already dropped when the tool output is tail-trimmed, explicitly declared by the producer in that frame.

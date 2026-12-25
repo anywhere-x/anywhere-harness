@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/fork-long-background.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/fork-long-background.md
+/two-boundaries-of-fork-and-injection---a-very-long-subagent-background-and-subagents-running-in-the-source:
+  en: 814cf94d42868df1
+  zh: 2e7cf5319481f1e5
+/two-boundaries-of-fork-and-injection---a-very-long-subagent-background-and-subagents-running-in-the-source/given:
+  en: 2dd2cd2b9e2594a3
+  zh: 8604d72229b828d8
+/two-boundaries-of-fork-and-injection---a-very-long-subagent-background-and-subagents-running-in-the-source/when:
+  en: 9914b3da55faa068
+  zh: e41dd06e6c1d5a68
+/two-boundaries-of-fork-and-injection---a-very-long-subagent-background-and-subagents-running-in-the-source/then:
+  en: d4434b54bfb5d8ee
+  zh: 274b122bd464adf5
+/two-boundaries-of-fork-and-injection---a-very-long-subagent-background-and-subagents-running-in-the-source/glossary:
+  en: 170ff102ef8368a5
+  zh: 64b4222b8f77afb2

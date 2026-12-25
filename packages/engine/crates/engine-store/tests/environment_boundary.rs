@@ -104,7 +104,7 @@ async fn send(store: &impl ScheduledAdmissionStore, session: &str, id: &str, act
     receipt.received_at
 }
 
-// @scenario workspace-directory-boundaries@87368d1c27de88e9
+// @scenario workspace-directory-boundaries@eacb7ce3405df18b
 // @proves C-02 V-12 DV-08 CF-21
 async fn contract<S>(writer: &S, peer: &S, mut control: Control)
 where

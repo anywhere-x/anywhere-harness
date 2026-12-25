@@ -1,28 +1,30 @@
 ---
 id: model-answered-uncommitted-crash
-title: 模型已回答、下一个提交点之前进程消失
+title: The model has answered, and the process disappears before the next commit point
 proves: [C-05, C-07, R-06, S-07, T-10]
 edge: [地基：模型已回答、下一个提交点之前进程消失]
 ---
 
-# 模型已回答、下一个提交点之前进程消失
+# The model has answered, and the process disappears before the next commit point
 
-## 前提
+English | [中文](model-answered-uncommitted-crash.zh.md)
 
-主代理一次执行已经读入用户消息。模型给出完整回答，其中有一个尚未派发的工具调用。这次回答和本步的 `step.started` 还在待随行缓冲里，下一个提交点尚未落库。实时预览上能看到这次回答。
+## Given
 
-## 经过
+A run of the main agent has already intaken the user message. The model gives a complete answer containing one tool call not yet dispatched. This answer and this step's `step.started` are still in the pending-follow buffer, and the next commit point has not yet landed. The answer is visible on the live preview.
 
-1. 推进节点在派发提交之前消失。
-2. 另一节点接手这次执行。
+## When
 
-## 应该看到
+1. The advancing node disappears before the dispatch commit.
+2. Another node takes over this run.
 
-- 流水里没有这一步的 `step.started` 与 `model.call`，也没有 `tool.dispatched`。
-- 接手不沿用内存中的回答，从上一个提交点重问模型，不写 `run.ended`。
-- 未落库的回答不算「步内已有完成的模型回答」。正式时间线卡片不因消失前的实时预览而留下。
+## Then
 
-## 术语表
+- The journal has neither this step's `step.started` nor `model.call`, and no `tool.dispatched` either.
+- Takeover does not reuse the answer in memory; it asks the model again from the previous commit point and writes no `run.ended`.
+- An unlanded answer does not count as "the step already has a completed model answer". No formal timeline card remains because of the live preview before the disappearance.
 
-- **待随行缓冲**：已受理、随下一个提交点同一事务进流水的行（C-05）。
-- **实时预览**：落库前展示在时间线上的临时输出；正式卡片随 `model.call` 落库出现。
+## Glossary
+
+- **Pending-follow buffer**: rows already accepted, entering the journal with the next commit point in the same transaction (C-05).
+- **Live preview**: temporary output displayed on the timeline before landing; the formal card appears when `model.call` lands.

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/tool-result-batch-budget.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/tool-result-batch-budget.md
+/:
+  en: 9894ff555ea46133
+  zh: bb2b7f027227e20e
+/given:
+  en: 4ba027afc9dca0ed
+  zh: 4c1ac8c58ba3c516
+/when:
+  en: 8750f7e01be923c7
+  zh: 2707e1559c0e813f
+/then:
+  en: 1097acf10c314bf0
+  zh: cc8db2d26666eaff
+/glossary:
+  en: 773fe2378f578014
+  zh: a04da01d401dcb8d

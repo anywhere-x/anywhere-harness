@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/mysql-inbox-lock-isolation.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mysql-inbox-lock-isolation.md
+/:
+  en: 0788ee08496399e2
+  zh: a0a10a30ab956508
+/given:
+  en: c577ebeb5270367f
+  zh: b33771c7f2852d2a
+/when:
+  en: 764b0fc2fe87e368
+  zh: 207a4a6b18e78a8e
+/then:
+  en: 89d61b5571106d29
+  zh: fe23938f64fb4498
+/glossary:
+  en: 15af40a2c8ab5a7a
+  zh: fb87651739d6cd48

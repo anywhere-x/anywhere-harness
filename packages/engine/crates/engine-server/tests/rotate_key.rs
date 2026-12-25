@@ -187,7 +187,7 @@ fn public_pem(key: &RsaPrivateKey) -> String {
 }
 
 // @proves CF-16 SK-09 DI-03
-// @scenario deployment-identity-probe@0c12aadc902f412e
+// @scenario deployment-identity-probe@44dde282816afb5b
 #[tokio::test]
 async fn rotate_key_delivers_the_new_key_once_and_answers_a_repeat_with_its_receipt() {
     let engine = Engine::start().await;

@@ -1,96 +1,98 @@
 ---
-title: 执行设备环境：设备、工具执行、后台进程与沙箱
+title: Execution device environment: devices, tool execution, background processes and the sandbox
 artifact: design
 carrier: markdown
 ---
 
-# 执行设备环境：设备、工具执行、后台进程与沙箱
+# Execution device environment: devices, tool execution, background processes and the sandbox
 
-本篇是“执行设备环境”的权威规范（属编排层），规定工具在哪台机器上真正运行、执行请求怎么送过去、结果怎么回来、后台进程的结局怎么由引擎自己等出来。[工具与权限规范](../03-tools/README.md)（下称“工具篇”）规定了清单、裁决、接口；本篇规定裁决放行之后，执行发生在哪里、怎么送达。
+English | [中文](README.zh.md)
 
-后台进程的引擎登记表（BP-01..11）属本层，与设备侧的进程运行放在一起讲。
+This spec is the authoritative specification of the "execution device environment" (orchestration layer). It governs on which machine a tool really runs, how an execution request is sent there, how the result comes back, and how the engine itself waits out the outcome of a background process. The [tools and permissions spec](../03-tools/README.md) ("the tools spec" below) governs manifests, adjudication and interfaces; this spec governs what happens after adjudication lets a call through: where execution happens and how it is delivered.
 
-约束编号与写法沿用地基：统一写“必须 / 不得”，编号不复用，废除时保留编号并标“已废除”。引用其他规范的约束直接写编号（如 TS-01）。
+The engine's background-process registry (BP-01..11) belongs to this layer and is explained together with process execution on the device side.
 
-## 章节
+Constraint ids and wording follow the foundation: uniformly "MUST / MUST NOT", ids are never reused, and when a constraint is abolished its id is kept and marked "Abolished". A constraint of another spec is referenced by writing its id directly (for example TS-01).
 
-| 文件 | 内容 |
+## Chapters
+
+| File | Content |
 |---|---|
-| [`unified-device.md`](./unified-device.md) | 统一v11操作、授权、指纹、受理时钟、恢复与运行时交付 |
-| [`devices.md`](./devices.md) | 设备与能力 |
-| [`design.md`](./design.md) | 统一设备、隐藏资源与按需 STDIO 实例 |
-| [`copy-paths.md`](./copy-paths.md) | CopyFile 的设备路径声明、审批恢复与至多 16 MiB 的完整复制 |
-| [`execution.md`](./execution.md) | 工具执行 |
-| [`processes.md`](./processes.md) | 后台进程 |
-| [`sandbox.md`](./sandbox.md) | 沙箱 |
-| [`https-listener.md`](./https-listener.md) | 设备执行端的 HTTPS 监听：回环明文、外部地址必须 TLS、证书材料读取、握手资源与证书更换 |
+| [`unified-device.md`](./unified-device.md) | Unified v11 operations, authorisation, fingerprints, the acceptance clock, recovery and runtime delivery |
+| [`devices.md`](./devices.md) | Devices and capabilities |
+| [`design.md`](./design.md) | Unified device, hidden resources and on-demand STDIO instances |
+| [`copy-paths.md`](./copy-paths.md) | CopyFile's device path declaration, approval resumption and bounded complete copies of at most 16 MiB |
+| [`execution.md`](./execution.md) | Tool execution |
+| [`processes.md`](./processes.md) | Background processes |
+| [`sandbox.md`](./sandbox.md) | Sandbox |
+| [`https-listener.md`](./https-listener.md) | The device executor's HTTPS listener: plaintext on loopback, TLS required on external addresses, certificate material reading, handshake resources and certificate replacement |
 
-每章自带本章的异常和边界场景、关键取舍和术语表。约束编号全篇唯一，跨章引用直接写编号。
+Each chapter carries its own edge and boundary scenarios, key trade-offs and glossary. Constraint ids are unique across the whole spec; cross-chapter references write the id directly.
 
-## 层级
+## Layers
 
-本篇各章属**编排层**（仓库 `README.md` 的“规范分层”）；设备适配器协议属**端口**。
+The chapters of this spec belong to the **orchestration layer** (the "spec layering" of the repository `README.md`); the device adapter protocol belongs to the **ports**.
 
-## 问题与目标
+## Problems and goals
 
-工具篇把执行交给了工具源，但工具源不是执行者：跑命令、读写文件发生在**设备**上——用户的笔记本、一台服务器、一个容器。没有本篇会遇到四个问题：
+The tools spec hands execution to the tool source, but the tool source is not the executor: running commands and reading and writing files happen on a **device** — the user's laptop, a server, a container. Without this spec four problems arise:
 
-- 引擎不知道工具在哪台设备上跑，工具源各自为政，同一会话里文件写了 A 机器、命令跑了 B 机器，互相看不见。
-- 执行请求和结果没有统一的送达语义：设备断线时工具调用悬死，重试时同一个命令跑两遍。
-- 后台进程的结局通知没有归属：进程在设备上跑完了，引擎等到了结局，却没有一条登记说明该把它交给谁。
-- 命令跑起来之后能读能写哪里，只有操作系统说了算——权限判据看不见 `cd` 出去之后的写入，也拦不全读凭据的写法。
+- The engine does not know on which device a tool runs; each tool source goes its own way, and within one session a file is written on machine A while a command runs on machine B, neither seeing the other.
+- Execution requests and results have no unified delivery semantics: when the device disconnects the tool call hangs, and on retry the same command runs twice.
+- The outcome notification of a background process has no owner: the process finished on the device and the engine got the outcome, yet no registration says whom to hand it to.
+- What a command can read and write once it runs is decided by the operating system alone — the permission criteria cannot see writes made after a `cd` away, and cannot block every way of reading credentials.
 
-目标：
+Goals:
 
-1. **工作空间是执行的一等单位**：空间由调用所在代理的当前工作空间给出（产品通过请求配置选择位置，每个代理各一份），文件与命令类工具的参数里不再重复声明；当前设备由当前空间内嵌给出。设备能力由设备自报告，引擎不猜。
-2. **执行请求可配对、重发可判定**：请求带调用编号；是否按编号去重由设备在能力报告里声明（`request_dedupe`），结果按编号配对，迟到丢弃。引擎不依赖去重：重复提交由执行权与来源键唯一挡住。
-3. **后台进程有始有终**：启动即登记，结局必由等待者判出或被人放弃；设备不主动写代理事实。反向 WS 的宿主主动建连只建立送达通道，连接生命周期见服务接口 DE-01..DE-06。
-4. **命令进程有操作系统强制的边界**：设备如实报告有无沙箱，但只有请求带沙箱策略时这份报告才参与——设备有沙箱就严格按原策略执行、越界写被系统拒绝，没有沙箱就明确拒绝，不改成审批、不重派。请求不带沙箱策略（没有边界，或这次脱箱已获准）时设备照常执行，不看自己有没有沙箱；外层的宿主授权、显式规则拒绝和命令红线审批照常生效。
+1. **The workspace is a first-class unit of execution**: the workspace is given by the current workspace of the agent making the call (the product chooses the location through the request configuration, one per agent), and the arguments of file and command tools no longer repeat the declaration; the current device is given implicitly by the current workspace. Device capabilities are self-reported by the device; the engine does not guess.
+2. **Execution requests can be paired, and a resend can be decided**: a request carries the call id; whether deduplication is by id is declared by the device in its capability report (`request_dedupe`), results are paired by id, and late ones are dropped. The engine does not depend on deduplication: a duplicate submission is blocked by the execution right and source-key uniqueness.
+3. **Background processes have a start and an end**: registration happens at start, and the outcome is decided by a waiter or abandoned by a person; the device does not proactively write agent facts. The reverse-WS host's proactive connection only establishes a delivery channel; the connection life cycle is governed by the service interface DE-01..DE-06.
+4. **Command processes have an operating-system-enforced boundary**: the device truthfully reports whether it has a sandbox, but this report only takes part when the request carries a sandbox policy — with a sandbox the device executes strictly per the original policy and out-of-bounds writes are rejected by the system; without one it explicitly refuses, never converting to approval and never re-dispatching. When the request carries no sandbox policy (there is no boundary, or the sandbox escape has been approved this time) the device executes as usual and does not look at whether it has a sandbox; the outer host authorisation, explicit rule denials and the command red-line approval remain in effect.
 
-## 范围与非目标
+## Scope and non-goals
 
-覆盖：设备的声明与能力、执行请求与结果的送达、后台进程的登记与结局、命令沙箱的边界与声明。
+Covers: device declaration and capabilities, delivery of execution requests and results, registration and outcome of background processes, the boundary and declaration of the command sandbox.
 
-不覆盖：
+Not covered:
 
-- 工具清单、裁决、编排工具接口（工具篇）。
-- 设备的鉴权、注册、配额（接口层的服务接口一篇）。
-- 传输层安全（TLS、隧道）的具体配置；设备执行端自身监听 TLS 的边界见[设备 HTTPS 监听](./https-listener.md)，调用方校验设备证书见 DV-39。
-- MCP 等具体工具协议的适配（工具源模块的事，TS-04）。
+- Tool manifests, adjudication and the orchestration tool interfaces (the tools spec).
+- Device authentication, registration and quotas (the service interface chapter of the interface layer).
+- The concrete configuration of transport security (TLS, tunnels); for the boundary of the device executor's own TLS listener see [device HTTPS listener](./https-listener.md), and for the caller verifying the device certificate see DV-39.
+- Adaptation of concrete tool protocols such as MCP (the tool source module's business, TS-04).
 
-## 分层归属
+## Layer ownership
 
-按仓库 `README.md` 的规范分层（问题登记 Q-0001）：后台进程整体归本层——引擎登记表（BP-01..08）与设备侧的进程运行、结局由引擎等出来（BP-09..BP-11）放在一起。
+Per the spec layering of the repository `README.md` (issue register Q-0001), background processes as a whole belong to this layer — the engine registry (BP-01..08) and the device side's process execution, with the outcome waited out by the engine (BP-09..BP-11), are explained together.
 
-## 复用与实现约束
+## Reuse and implementation constraints
 
-1. 设备客户端只依赖基础设施端口（N-07）；HTTP 传输是第一个实现。
-2. 协议11的Local/HTTP及WS均为受控执行端，不保存请求账本，明确声明 `request_dedupe: false`（EX-02、DV-30）；引擎内部重复提交仍由执行权 L-06、来源键唯一 C-04 约束。
-3. 后台进程表沿用运行设施的表清单；结局通知走收件箱（消息类别 = 后台进程通知）。
+1. The device client depends only on the infrastructure port (N-07); HTTP transport is the first implementation.
+2. The Local/HTTP and WS executors of protocol 11 are both controlled executors: they keep no request ledger and explicitly declare `request_dedupe: false` (EX-02, DV-30); duplicate submissions inside the engine are still constrained by the execution right L-06 and source-key uniqueness C-04.
+3. The background-process table follows the facilities table list; the outcome notification goes through the inbox (message kind = background-process notification).
 
-## 验收标准
+## Acceptance criteria
 
-1. 每条约束编号都能对应到一个测试、门禁或人工核对项（见不变量清单 [`contracts/invariants.json`](./contracts/invariants.json)）；编号与清单一一对应，由 `.agents/skills/develop-harness/scripts/check.mjs` 检查。
-2. 执行测试：Local/HTTP参数化验证当前授权、真实路径、资源归属和请求响应配对；设备无请求账本，显式再次送达可能再次执行，缺结果不自动重发。工具提交仍由来源键与执行权挡住重复结局。
-3. 断线测试：设备不可达时调用以失败结束并带错误码，不悬死。
-4. 后台进程测试：启动登记、结局判出删行、放弃后通知丢弃、归档被拒列出进程。
-5. 沙箱测试按最终下发的策略分三种验：（一）无沙箱策略——没有边界，或这次脱箱已获准——下发 `apply_sandbox: false`、`outside_sandbox: false` 且不带 `sandbox_paths`，设备有没有沙箱都能照常执行，宿主拒绝时仍拒绝；（二）有沙箱策略、设备没有沙箱（能力报告 `sandbox` 为 `none`）——设备明确拒绝并带原因，引擎按工具与权限规范 PM-23 转述，不得改成审批，也不得重派；（三）有沙箱策略、设备有沙箱——在有沙箱机制的平台上真跑包装器：严格按原策略执行，越界写被系统拒绝、显式 `paths.read.deny` 配置的目录禁读禁写、`paths.write.allow` 展开的路径（含 `{workspace}`、`{tmp}`）读写正常、后台进程同样受限。脱箱申请（`sandbox_escape_reason` 非空）且有边界时判定为拿不准，设备有没有沙箱不参与审批前提；获批后按（一）执行，不带任何路径沙箱。
+1. Every constraint id maps to a test, gate or manual review item (see the invariant list [`contracts/invariants.json`](./contracts/invariants.json)); ids correspond one to one with the list, checked by `.agents/skills/develop-harness/scripts/check.mjs`.
+2. Execution tests: Local/HTTP parameterised verification of the current authorisation, real paths, resource ownership and request-response pairing; the device keeps no request ledger, an explicit second delivery may execute again, and a missing result is not automatically resent. Tool commits are still protected against duplicate outcomes by the source key and the execution right.
+3. Disconnection tests: when the device is unreachable the call ends with a failure and an error code, and does not hang.
+4. Background-process tests: registration at start, the row deleted once the outcome is decided, the notification dropped after abandonment, processes listed when archiving is refused.
+5. Sandbox tests are verified in three cases per the policy finally issued: (1) no sandbox policy — there is no boundary, or the sandbox escape has been approved this time — `apply_sandbox: false` and `outside_sandbox: false` are issued without `sandbox_paths`, and a device executes as usual whether or not it has a sandbox, while a host refusal still refuses; (2) a sandbox policy and a device without a sandbox (capability report `sandbox` is `none`) — the device explicitly refuses with a reason, the engine relays it per the tools and permissions spec PM-23, MUST NOT convert it to approval and MUST NOT re-dispatch; (3) a sandbox policy and a device with a sandbox — the wrapper really runs on platforms that have a sandbox mechanism: it executes strictly per the original policy, out-of-bounds writes are rejected by the system, directories configured by an explicit `paths.read.deny` are forbidden to read and write, paths expanded from `paths.write.allow` (including `{workspace}` and `{tmp}`) read and write normally, and background processes are restricted the same way. A sandbox escape request (non-empty `sandbox_escape_reason`) with a boundary is adjudicated as unsure, and whether the device has a sandbox takes no part in the approval precondition; once approved it executes per (1), without any path sandbox.
 
-## 候选交付结果
+## Candidate deliverables
 
-| 结果 | 依赖 |
+| Result | Depends on |
 |---|---|
-| 设备客户端（能力查询、执行、读输出与停止） | 基础设施端口 |
-| 设备工具源（把执行请求发给设备） | 工具篇工具源接口 |
-| 后台进程模块（登记、结局、放弃、归档前提） | 提交口、收件箱 |
+| Device client (capability query, execution, output reading and stop) | Infrastructure port |
+| Device tool source (sends the execution request to the device) | The tools spec's tool source interface |
+| Background-process module (registration, outcome, abandonment, archive precondition) | Commit port, inbox |
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| 设备 | 工具真正运行的地方：一台机器或容器，有自己的文件系统和进程表 | 执行的定位单位 |
-| 设备能力 | 设备自报告能做什么（shell、文件读写……） | 引擎据此路由工具调用 |
-| 执行请求 | 引擎发给设备的“跑这个工具”的请求，带调用编号 | 恰好一次语义的载体 |
-| 结局 | 后台进程的终态：正常退出、失败、被停止、丢失，由引擎的等待者按设备交回的退出事实判出（BP-10） | 删登记、通知代理 |
+| device | Where a tool really runs: a machine or container with its own file system and process table | The unit of execution location |
+| device capability | What the device self-reports it can do (shell, file read and write, …) | The engine routes tool calls by it |
+| execution request | The engine's "run this tool" request to a device, carrying the call id | The carrier of exactly-once semantics |
+| outcome | The terminal state of a background process: normal exit, failure, stopped, lost; decided by the engine's waiter from the exit facts handed back by the device (BP-10) | Deleting the registration, notifying the agent |

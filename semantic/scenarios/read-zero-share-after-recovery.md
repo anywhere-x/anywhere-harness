@@ -1,25 +1,27 @@
 ---
 id: read-zero-share-after-recovery
-title: 挂起恢复后的 Read 保留原批次的零份额
+title: Read after a suspended recovery keeps the zero share of the original batch
 proves: [TL-19, TL-20]
 edge: [工具与权限：Read 批次份额为零并在持久恢复后继续调用]
 ---
 
-## 前提
+English | [中文](read-zero-share-after-recovery.zh.md)
 
-模型一次声明的工具调用多于本批的正文 token 预算。设备上有一份含多字节字符的原文件。
+## Given
 
-## 经过
+The tool calls the model declares at once are more than this batch's body token budget. On the device there is an original file containing multi-byte characters.
 
-1. 批次内先完成一条 Read，随后挂起等待外部答复，后面的两条 Read 尚未派发。
-2. 重启引擎，交回等待答复，让原批次继续执行。两条 Read 分别从文件开头和末尾读取。
-3. 模型在新批次中按第一条 Read 交回的位置续读。
+## When
 
-## 应该看到
+1. Within the batch one Read completes first; then the run suspends waiting for an external answer, and the two later Reads are not yet dispatched.
+2. Restart the engine, deliver the awaited answer, and let the original batch continue. The two Reads read from the start and the end of the file respectively.
+3. The model continues reading in a new batch from the position the first Read returned.
 
-- 原批次仍按最初的声明顺序分配额度。恢复后，两条 Read 保持零份额，交回空正文，不推进字节位置。文件开头声明未到末尾，文件末尾声明已到末尾，两者都提示预算耗尽。
-- 第一条 Read 的已提交正文和续读位置保留。新批次按该位置读到剩余原文，不丢字节。
+## Then
 
-## 术语表
+- The original batch still allocates quota by the original declaration order. After recovery, the two Reads keep a zero share, return an empty body, and do not advance the byte position. The start of the file declares that the end is not reached, and the end of the file declares that the end is reached; both point out the budget exhaustion.
+- The committed body and continuation position of the first Read are kept. The new batch reads the remaining original text from that position, losing no bytes.
 
-- **零份额**：本次调用分不到正文额度。
+## Glossary
+
+- **Zero share** means this call is allotted no body quota.

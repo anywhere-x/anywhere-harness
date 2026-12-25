@@ -1,37 +1,39 @@
 ---
 id: permission-redline-env
-title: 敏感路径的写入是红线，只有人能放行，AI 审下直接拒绝
+title: A write to a sensitive path is a red line — only a person can release it, and under AI review it is denied directly
 proves: [PM-11, PM-13, PM-21, PM-23, PM-24, RV-02]
 edge: [工具与权限：规则 `allow` 了敏感路径写入, 工具与权限：规则 `deny` 了敏感路径写入, 工具与权限：`proceed` 下写 `.env`, 工具与权限：`ai_review` 下写 `.env`, 工具与权限：`Bash` 里 `echo X >> .env`, 工具与权限：`Bash` 里 `cat .env`, 工具与权限：规则 `deny` 没写 `reason`, 工具与权限：`ai_review` 下的红线写入, 工具与权限：`ai_review` 下的规则 `ask`]
 ---
 
-# 敏感路径的写入是红线，只有人能放行，AI 审下直接拒绝
+# A write to a sensitive path is a red line — only a person can release it, and under AI review it is denied directly
 
-## 前提
+English | [中文](permission-redline-env.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。主代理要写 `.env` 这类敏感路径，
-也要用命令读它或往里追加。权限有边界，当前设备有沙箱。
+## Given
 
-## 经过
+Reproduce with a real engine process and a scripted model service. The main agent is to write a sensitive path such as `.env`,
+and also to read it by command or append into it. The permissions are bounded, and the current device has a sandbox.
 
-1. 规则 `allow` 了敏感路径的写入：仍是点名要问。`allow` 压不过红线。
-2. 规则 `deny` 了敏感路径的写入：拒绝。规则的拒绝比红线严，可以彻底禁止这一类写入。
-3. 态度是放手，仍然去写 `.env`：还是问人。红线只有人能放行。
-4. 态度是 AI 审，去写 `.env`：直接拒绝，不交给 AI 审查员，也不问人。AI 审是智能的无人值守，红线没有人能放行。
-   同样是 AI 审，规则对另一次调用写了 `ask`：交给 AI 审查员，不问人。
-5. 命令里用追加把内容写进 `.env`：命令的写形态同样算红线，仍是点名要问。
-6. 命令只是读 `.env`：不触发红线审批。有沙箱策略时，该命令按下发的沙箱策略执行。
-7. 一条 `deny` 规则没有写理由：模型看到的正文是一句人话，依据里仍记着这条规则的序号。
+## When
 
-## 应该看到
+1. A rule `allow`s the write to the sensitive path: it is still ask by name. `allow` does not override the red line.
+2. A rule `deny`s the write to the sensitive path: deny. The rule's denial is stricter than the red line, and can forbid this class of writes outright.
+3. The attitude is proceed, and it still goes to write `.env`: the person is still asked. Only a person can release a red line.
+4. The attitude is AI review, and it goes to write `.env`: denied directly, handed neither to the AI reviewer nor to a person. AI review is intelligent unattended operation, and for a red line nobody can release it.
+   Also under AI review, a rule writes `ask` for another call: handed to the AI reviewer, not asking a person.
+5. A command appends content into `.env`: the command's write form likewise counts as a red line, and it is still ask by name.
+6. A command only reads `.env`: no red-line approval is triggered. When there is a sandbox policy, that command executes under the sandbox policy sent down.
+7. A `deny` rule has no reason written: the body the model sees is one plain sentence, and the basis still records this rule's number.
 
-- 红线是点名要问，并且只有人能放行。放手、规则 `allow` 都改不了它；AI 审下没有人可问，直接拒绝。
-- AI 审下规则 `ask` 交给审查员，不弹人工审批。
-- 规则 `deny` 可以把它收成直接拒绝。
-- 读敏感路径不是红线。拒绝的正文是人话，不把内部标识直接给模型。
+## Then
 
-## 术语表
+- A red line is ask by name, and only a person can release it. Proceed and a rule `allow` both cannot change it; under AI review there is nobody to ask, and it is denied directly.
+- Under AI review a rule `ask` goes to the reviewer, and no human approval pops up.
+- A rule `deny` can tighten it into a direct denial.
+- Reading a sensitive path is not a red line. The body of a denial is plain language, and internal identifiers are not handed to the model raw.
 
-- **红线**：敏感路径的写入。判定是点名要问，处置上只有人能放行；AI 审下直接拒绝。
-- **写形态**：这次调用真的把内容写进某个路径，包括写文件、重定向、以及 `tee`、`cp`、`mv` 的目标。
-- **敏感路径**：凭据文件、凭据目录和系统目录。读它们不拦，写它们是红线。
+## Glossary
+
+- **Red line** means a write to a sensitive path. The decision is ask by name, and in the disposition only a person can release it; under AI review it is denied directly.
+- **Write form** means this call really writes content into some path, including writing a file, redirection, and the targets of `tee`, `cp`, `mv`.
+- **Sensitive path** means credential files, credential directories and system directories. Reading them is not blocked; writing them is a red line.

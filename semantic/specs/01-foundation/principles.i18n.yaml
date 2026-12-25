@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for semantic/specs/01-foundation/principles.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/01-foundation/principles.md
+/global-principles:
+  en: bdf704d9b0f4042f
+  zh: 7a8790185aa468cb
+/global-principles/global-principles:
+  en: 23e521c16df9218c
+  zh: 8bee5672b89bf1bf
+/global-principles/global-principles/producer-declaration-over-consumer-inference:
+  en: 71808fd7d6ad6b55
+  zh: 0d7b907ab6138b2c
+/global-principles/global-principles/the-message-bus-and-the-event-pipe-only-accelerate-and-notify:
+  en: 22ac13fd5a76b2d1
+  zh: 09f8a38915387dc0
+/global-principles/global-principles/the-engine-does-not-manage-resources:
+  en: 39c016194ce317b7
+  zh: 21f1a7b907766cde
+/global-principles/key-trade-offs:
+  en: 940029a724993dc1
+  zh: 6294811df2d2c8b9
+/global-principles/glossary/terms-coined-here:
+  en: 8a4d55c433bae68e
+  zh: 5876e91493b1e698
+/global-principles/glossary/industry-terms:
+  en: ea84e2634328e654
+  zh: 8bcca09761249ff2

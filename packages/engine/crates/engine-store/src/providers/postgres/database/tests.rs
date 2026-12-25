@@ -44,7 +44,7 @@ async fn postgres_deployment_uses_the_declared_business_budget() {
     }
 }
 
-// @scenario postgres-business-resource-deadlines@4bb7bf9fa1bc8fda
+// @scenario postgres-business-resource-deadlines@61b38291352945e8
 #[tokio::test]
 async fn postgres_multi_host_falls_back_for_startup_pool_warmup_and_probe() {
     let observer = test_provider().await;
@@ -72,7 +72,7 @@ async fn postgres_multi_host_falls_back_for_startup_pool_warmup_and_probe() {
     provider.close().await.unwrap();
 }
 
-// @scenario postgres-business-resource-deadlines@4bb7bf9fa1bc8fda
+// @scenario postgres-business-resource-deadlines@61b38291352945e8
 #[tokio::test]
 async fn postgres_multi_host_stops_after_the_shared_connection_deadline() {
     let first = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
@@ -96,7 +96,7 @@ async fn postgres_multi_host_stops_after_the_shared_connection_deadline() {
         .await.expect("the stalled socket closes after timeout").unwrap();
 }
 
-// @scenario postgres-business-resource-deadlines@4bb7bf9fa1bc8fda
+// @scenario postgres-business-resource-deadlines@61b38291352945e8
 #[tokio::test]
 async fn postgres_bounded_lookup_preserves_verify_full_on_startup_checkout_and_probe() {
     let (options, _) = dsn::parse(
@@ -126,8 +126,8 @@ async fn postgres_bounded_lookup_preserves_verify_full_on_startup_checkout_and_p
     assert!(format!("{handshake:?}").contains("NotValidForName"), "{handshake:?}");
 }
 
-// @scenario postgres-pool-warm-minimum@7daa8b3b08a2c3e8
-// @scenario postgres-business-resource-deadlines@4bb7bf9fa1bc8fda
+// @scenario postgres-pool-warm-minimum@9e9475723e1d2932
+// @scenario postgres-business-resource-deadlines@61b38291352945e8
 #[tokio::test]
 async fn postgres_dsn_pins_explicit_schema_and_defaults_to_public() {
     let provider = test_provider().await;
@@ -253,7 +253,7 @@ async fn check_warm_pool(provider: &PostgresProvider, database: &str, schema: &s
     }
 }
 
-// @scenario postgres-pool-warm-minimum@7daa8b3b08a2c3e8
+// @scenario postgres-pool-warm-minimum@9e9475723e1d2932
 #[tokio::test]
 async fn postgres_warm_pool_releases_capacity_when_its_deadline_expires() {
     let budget = Duration::from_secs(8);
@@ -296,7 +296,7 @@ async fn current_schema_result(provider: &PostgresProvider) -> Result<String, St
         .await
 }
 
-// @scenario postgres-business-resource-deadlines@4bb7bf9fa1bc8fda
+// @scenario postgres-business-resource-deadlines@61b38291352945e8
 #[tokio::test]
 async fn postgres_probe_timeout_closes_its_socket_and_rejects_a_second_in_flight_probe() {
     let mut provider = test_provider().await;
@@ -336,7 +336,7 @@ struct ReplyGate {
     withheld: Notify,
 }
 
-// @scenario postgres-business-resource-deadlines@4bb7bf9fa1bc8fda
+// @scenario postgres-business-resource-deadlines@61b38291352945e8
 #[tokio::test]
 async fn postgres_business_lock_wait_uses_the_transaction_deadline() {
     let observer = test_provider().await;
@@ -385,7 +385,7 @@ async fn postgres_business_lock_wait_uses_the_transaction_deadline() {
     writer.write(Some("fixture-business-lock"), |_| Box::pin(async { Ok(()) })).await.unwrap();
 }
 
-// @scenario postgres-business-resource-deadlines@4bb7bf9fa1bc8fda
+// @scenario postgres-business-resource-deadlines@61b38291352945e8
 #[tokio::test]
 async fn postgres_transaction_deadline_cancels_a_stalled_body_and_releases_its_lock() {
     let observer = test_provider().await;
@@ -408,7 +408,7 @@ async fn postgres_transaction_deadline_cancels_a_stalled_body_and_releases_its_l
     observer.write(Some("fixture-stalled-body"), |_| Box::pin(async { Ok(()) })).await.unwrap();
 }
 
-// @scenario postgres-business-resource-deadlines@4bb7bf9fa1bc8fda
+// @scenario postgres-business-resource-deadlines@61b38291352945e8
 #[tokio::test]
 async fn postgres_nested_transaction_and_long_query_share_the_outer_deadline() {
     let mut writer = test_provider().await;
@@ -474,7 +474,7 @@ async fn provider_with_reply_gate(
     (writer, gate, proxy)
 }
 
-// @scenario postgres-business-resource-deadlines@4bb7bf9fa1bc8fda
+// @scenario postgres-business-resource-deadlines@61b38291352945e8
 #[tokio::test]
 async fn postgres_business_read_times_out_and_discards_its_connection() {
     let observer = test_provider().await;
@@ -496,7 +496,7 @@ async fn postgres_business_read_times_out_and_discards_its_connection() {
     assert_eq!(idle_count(&writer), 1);
 }
 
-// @scenario postgres-business-resource-deadlines@4bb7bf9fa1bc8fda
+// @scenario postgres-business-resource-deadlines@61b38291352945e8
 #[tokio::test]
 async fn postgres_preserves_the_business_error_when_rollback_reply_is_lost() {
     let observer = test_provider().await;
@@ -519,7 +519,7 @@ async fn postgres_preserves_the_business_error_when_rollback_reply_is_lost() {
     assert!(!present);
 }
 
-// @scenario postgres-business-resource-deadlines@4bb7bf9fa1bc8fda
+// @scenario postgres-business-resource-deadlines@61b38291352945e8
 #[tokio::test]
 async fn postgres_committed_write_with_a_lost_reply_is_unknown_and_its_socket_is_discarded() {
     let observer = test_provider().await;
@@ -551,7 +551,7 @@ async fn postgres_committed_write_with_a_lost_reply_is_unknown_and_its_socket_is
     })).await.unwrap();
 }
 
-// @scenario postgres-business-resource-deadlines@4bb7bf9fa1bc8fda
+// @scenario postgres-business-resource-deadlines@61b38291352945e8
 #[tokio::test]
 async fn postgres_close_interrupts_borrowed_connections_and_only_closes_its_own_pool() {
     let observer = test_provider().await;
@@ -575,7 +575,7 @@ async fn postgres_close_interrupts_borrowed_connections_and_only_closes_its_own_
     assert_eq!(current_schema(&observer).await, "public");
 }
 
-// @scenario postgres-business-resource-deadlines@4bb7bf9fa1bc8fda
+// @scenario postgres-business-resource-deadlines@61b38291352945e8
 #[tokio::test]
 async fn postgres_close_reclaims_idle_and_connecting_sockets_during_pool_warmup() {
     let observer = test_provider().await;
@@ -611,7 +611,7 @@ async fn postgres_close_reclaims_idle_and_connecting_sockets_during_pool_warmup(
     assert_eq!(current_schema(&observer).await, "public");
 }
 
-// @scenario postgres-business-resource-deadlines@4bb7bf9fa1bc8fda
+// @scenario postgres-business-resource-deadlines@61b38291352945e8
 // A product rotation serializes on its own product row (`FOR UPDATE`), not on
 // the schema-wide advisory lock that table creation takes. While another
 // session holds that DDL lock, rotations of other products still complete; if
@@ -761,7 +761,7 @@ async fn postgres_product_rotation_does_not_wait_on_the_schema_ddl_lock() {
     query(&format!("DROP SCHEMA {schema} CASCADE")).execute(&mut admin).await.unwrap();
 }
 
-// @scenario postgres-business-resource-deadlines@4bb7bf9fa1bc8fda
+// @scenario postgres-business-resource-deadlines@61b38291352945e8
 #[tokio::test]
 async fn postgres_watermarks_share_capacity_without_waiting_for_the_whole_burst() {
     use std::{future::poll_fn, task::Poll};

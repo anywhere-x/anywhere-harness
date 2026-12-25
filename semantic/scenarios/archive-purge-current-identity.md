@@ -1,27 +1,29 @@
 ---
 id: archive-purge-current-identity
-title: 到期清理只作用于当前到期归档，旧扫描不删新数据
+title: Due cleanup acts only on the currently due archive, and an old scan deletes no new data
 proves: [AR-04, AR-05, AR-08, AR-10, AR-13, N-04]
 edge: [地基：到期扫描后取消归档并重新归档, 地基：同一会话的部分归档块尚未到期, 地基：快速取消后再次归档（数据库时间相同）]
 ---
 
-## 前提
+English | [中文](archive-purge-current-identity.zh.md)
 
-一个会话有多个归档块，旧保留期已经到期；另一个连接可以合法取消归档，再以较长保留期重新归档。
+## Given
 
-## 经过
+One session has several archive blocks whose old retention period has expired; another connection may legitimately cancel the archive and archive again with a longer retention period.
 
-1. 暂停旧扫描，在另一个连接取消并重新归档，再让旧清理继续。
-2. 对照让清理先持会话锁，再请求取消；另做部分块未到期和第二块条件落空的测试。
-3. 数据库记录时间相同时，连续多次归档和取消；在打包或恢复中失败后重试。
+## When
 
-## 应该看到
+1. Pause the old scan, cancel and archive again on another connection, then let the old cleanup continue.
+2. As a control, let cleanup hold the session lock first, then request cancelling; also test partial blocks that are not yet due and a second block whose condition fails.
+3. When the database-recorded time is the same, archive and cancel several times in a row; retry after a failure during packing or restore.
 
-- 旧扫描不授权删除新块，清理锁内重读当前期限；旧观察值不能清除已替换块，未读内容完整保留。
-- 当前整会话真正到期才清成永久记号；部分未到期或任一条件落空，一块都不单独清。
-- 清理先完成后，取消明确报告不存在，不能复活已到期内容。
-- 合法快速周期与失败重试的标记以真实流水序号区分，不依赖等待时间或毫秒精度。
+## Then
 
-## 术语表
+- The old scan does not authorise deleting new blocks, and cleanup re-reads the current retention inside the lock; an old observed value cannot purge a replaced block, and unread content is kept complete.
+- Only when the current whole session is really due is it emptied into a permanent marker; with a part not yet due or any condition failing, not a single block is emptied separately.
+- After cleanup completes first, cancelling explicitly reports not found, and cannot resurrect expired content.
+- The markers of a legitimate fast cycle and of a failure retry are told apart by the real journal sequence numbers, not by waiting time or millisecond precision.
 
-- **旧扫描**：先前观察到的候选，只是提示，不能代表当前块身份或到期事实。
+## Glossary
+
+- **Old scan**: a previously observed candidate; it is only a hint and cannot stand for the current block identity or due facts.

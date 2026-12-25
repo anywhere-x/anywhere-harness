@@ -1,24 +1,26 @@
 ---
 id: hook-stop-pending-timeout
-title: 未读消息不跳过结束钩子，真正的钩子超时按失败收尾
+title: Unread messages do not skip the ending hook, and a real hook timeout winds down as a failure
 proves: [HK-06, HK-14, K-13]
 edge: [工具与权限：收件箱里还有未读消息, 工具与权限：`stop` 钩子超时，声明的 `on_failure` 是 `fail`]
 ---
 
-## 前提
+English | [中文](hook-stop-pending-timeout.zh.md)
 
-代理已有用户问题，模型准备给出最终回答。结束钩子声明失败时令执行失败。
+## Given
 
-## 经过
+The agent already has a user question, and the model is ready to give its final answer. The ending hook declares that a failure fails the run.
 
-1. 模型给出最终回答时仍有未读消息；引擎照常询问结束钩子，钩子放行，当前执行结束，未读消息留在收件箱。
-2. 在独立执行中，同样有未读消息，结束钩子实际收到请求但不在声明的期限内回复。
+## When
 
-## 应该看到
+1. There are still unread messages when the model gives its final answer; the engine asks the ending hook as usual, the hook releases, the current run ends, and the unread messages stay in the inbox.
+2. In an independent run there are likewise unread messages; the ending hook actually receives the request but does not answer within the declared term.
 
-- 未读消息不导致当前执行续跑，也不跳过结束钩子；放行分支只调用一次钩子、只调用一次模型，收尾不读入新消息。
-- 真正的网络超时经结束关交回失败结果，流水中有一条失败终局并给出超时原因，收件箱中没有迟到的否决指令。原有未读消息保留，由上层按既有唤醒规则判断后续执行。
+## Then
 
-## 术语表
+- Unread messages neither make the current run continue nor skip the ending hook; the release branch calls the hook only once and the model only once, and the wind-down intakes no new message.
+- A real network timeout hands a failure result back through the ending gate, the journal has one failed final outcome giving the timeout reason, and there is no late veto instruction in the inbox. The existing unread messages are kept, and the upper layer decides the follow-up execution by the existing wake rules.
 
-- **结束钩子**：产品在可被否决的结束点提供续做理由的同步接口。
+## Glossary
+
+- **Ending hook**: the synchronous interface by which the product gives a reason to continue at an ending that can be vetoed.

@@ -19,7 +19,7 @@ fn listing(directory: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     files
 }
 
-// @scenario device-generic-directory-primitive@38d47ae436085397
+// @scenario device-generic-directory-primitive@500931c7e0a587e2
 // @proves DV-14
 //
 // Steps 1 and 2 of the story: a copy lands on any safe relative path the
@@ -252,7 +252,7 @@ fn an_occupied_destination_is_never_reused_modified_or_renamed_over() {
     device.finish(true);
 }
 
-// @scenario asset-write-interruption-preserves-copies@3d845f05a6e4587a
+// @scenario asset-write-interruption-preserves-copies@9beb9a8e07e03eb5
 #[test]
 fn interrupted_asset_writes_preserve_the_old_copy_and_allow_a_retry() {
     use std::{

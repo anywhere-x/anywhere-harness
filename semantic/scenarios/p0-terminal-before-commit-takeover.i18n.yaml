@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/p0-terminal-before-commit-takeover.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/p0-terminal-before-commit-takeover.md
+/the-node-exits-before-the-closing-commit-and-takeover-continues-the-same-run:
+  en: a8e574676bdb4854
+  zh: ee67df17006cc854
+/the-node-exits-before-the-closing-commit-and-takeover-continues-the-same-run/given:
+  en: a928cc37e3f8af37
+  zh: 7bb047b567a619ce
+/the-node-exits-before-the-closing-commit-and-takeover-continues-the-same-run/when:
+  en: 1264bd2b31711a4d
+  zh: 5bf3ef3af055df34
+/the-node-exits-before-the-closing-commit-and-takeover-continues-the-same-run/then:
+  en: f20f81529a7320e9
+  zh: c34b38ad130fe4ff
+/the-node-exits-before-the-closing-commit-and-takeover-continues-the-same-run/glossary:
+  en: 1181a447048ddf95
+  zh: 242962de6c152afa

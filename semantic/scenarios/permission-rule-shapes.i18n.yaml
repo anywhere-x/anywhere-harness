@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/permission-rule-shapes.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/permission-rule-shapes.md
+/how-rules-are-written-and-when-several-hit-at-once-the-strictest-is-taken:
+  en: 2c044faf953c18bc
+  zh: 47b6b967979e9772
+/how-rules-are-written-and-when-several-hit-at-once-the-strictest-is-taken/given:
+  en: 631271a6ddff2f18
+  zh: fd610e5dfa46eacd
+/how-rules-are-written-and-when-several-hit-at-once-the-strictest-is-taken/when:
+  en: 58adb15cd47e60a6
+  zh: b63dcb7c47548049
+/how-rules-are-written-and-when-several-hit-at-once-the-strictest-is-taken/then:
+  en: 909dfdd81c1b7df1
+  zh: 56a392cf2c487af8
+/how-rules-are-written-and-when-several-hit-at-once-the-strictest-is-taken/glossary:
+  en: 6322f502afdb9193
+  zh: ce4e2155d5295802

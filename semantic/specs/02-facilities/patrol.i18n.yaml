@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/specs/02-facilities/patrol.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/02-facilities/patrol.md
+/patrol:
+  en: acb4bf9a547117c6
+  zh: 7f8a752e86a2b5e5
+/patrol/patrol:
+  en: 672e3341f6b175bb
+  zh: 5b7f9aee9e51c6d2
+/patrol/异常和边界场景:
+  en: 1911ced0889a3016
+  zh: 0529cc91cfdb0ad6
+/patrol/key-trade-offs:
+  en: 8fd38846abf87b2c
+  zh: f1cacb2638e61de8
+/patrol/glossary/terms-coined-here:
+  en: 50a436430cd111ce
+  zh: 6e741de3a6c04a28

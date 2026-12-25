@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-endpoint-config-auth.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-endpoint-config-auth.md
+/:
+  en: 32d8ff5549368885
+  zh: f47241813fbc840b
+/given:
+  en: a103b1a2eeaaa212
+  zh: ebc97a3bde952cc8
+/when:
+  en: e60748b9939a6c56
+  zh: 62a058423b1ffd2e
+/then:
+  en: a9178054409957ad
+  zh: abf1f47e07137b13

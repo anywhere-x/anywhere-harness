@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/redis-resource-capacity-budget.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/redis-resource-capacity-budget.md
+/:
+  en: e4b5a7b5079b8140
+  zh: a46307e080601cd3
+/given:
+  en: 7db47e0f64102fa8
+  zh: b8eeec27bd095566
+/when:
+  en: 5f40678e62b47f3a
+  zh: 232aa00f5555274a
+/then:
+  en: ead537c48482813b
+  zh: 2f8a59fa3490c40f
+/glossary:
+  en: 42ac23f6efeb8ae6
+  zh: 521c7ebbd6338234

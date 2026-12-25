@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/debug-input-config.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/debug-input-config.md
+/checking-the-historical-configuration-of-a-user-input-from-the-public-journal:
+  en: dad161ce794cf251
+  zh: 3d61deda6950951e
+/checking-the-historical-configuration-of-a-user-input-from-the-public-journal/given:
+  en: 43dc737fa447dcd7
+  zh: 85db2892eef3ffeb
+/checking-the-historical-configuration-of-a-user-input-from-the-public-journal/when:
+  en: 4c2b773bb7b1d443
+  zh: 2cd07ec2a96ae9fb
+/checking-the-historical-configuration-of-a-user-input-from-the-public-journal/then:
+  en: 7e1a689c586b3904
+  zh: aebca2fd29bf8936

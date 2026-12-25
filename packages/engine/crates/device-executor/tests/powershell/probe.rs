@@ -142,7 +142,7 @@ fn a_powershell_is_selected_by_a_real_probe() {
 }
 
 #[test]
-// @scenario windows-device-shell@92941aa3e5b5da9e
+// @scenario windows-device-shell@9eccc62aac11e19f
 fn powershell_5_1_is_the_acceptance_baseline() {
     // DV-21: Windows PowerShell 5.1 ships with the system and is the minimum
     // a host must provide.
@@ -177,7 +177,7 @@ fn the_utf8_prefix_leaves_no_bom_and_the_output_is_utf8() {
 }
 
 #[test]
-// @scenario windows-device-shell@92941aa3e5b5da9e
+// @scenario windows-device-shell@9eccc62aac11e19f
 fn the_working_directory_arrives_through_cwd_not_as_a_command() {
     let shell = select_on_host().expect("a PowerShell");
     let env = inherited();

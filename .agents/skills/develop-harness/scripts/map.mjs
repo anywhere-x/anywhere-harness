@@ -19,11 +19,14 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { allFiles, changedConstraintIds, digest, loadConfig, loadMarks, loadResults, loadScenarios, loadSpecs, matchAny, read, scenarioBindingDigest, scenarioResult, scenarioTests, sha } from "./lib.mjs";
-import { buildMap, stateOf } from "./model.mjs";
+import { buildMap, displayNames, stateOf } from "./model.mjs";
 import { messages, resolveLang, withoutLangFlag } from "./i18n.mjs";
 /* Contract lines of the `--changed` gate. People, references/verify.md and AGENTS.md key off these exact
  * spellings ("no blockers" is the release condition), so unlike surrounding prose they never change with
- * --lang: they are fixed English here, the same way --json is fixed. Do not move them into i18n.mjs. */
+ * --lang: they are fixed English here, the same way --json is fixed. Do not move them into i18n.mjs.
+ * For the same reason every name --changed prints (spec, owner, state, edge key) keeps its contract spelling:
+ * a blocker is identified by it. English display names apply to the views people read: --index, the progress
+ * table and the per-constraint output. --json is never translated. */
 const GATE = {
   openIssue: "open issue",
   windowsPending: "Windows native evidence pending",
@@ -39,7 +42,9 @@ const GATE = {
 
 const { root, sem, config } = loadConfig();
 const args = withoutLangFlag(process.argv.slice(2));
-const t = messages(resolveLang(process.argv.slice(2)));
+const lang = resolveLang(process.argv.slice(2));
+const t = messages(lang);
+const names = displayNames(config, lang);
 const flag = (name) => args.includes(name);
 const value = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 const positional = args.filter((a, i) => !a.startsWith("--") && !["--base", "--by"].includes(args[i - 1]));
@@ -139,7 +144,7 @@ if (flag("--json")) {
 
 if (flag("--index")) {
   map.specs.forEach((s) => {
-    console.log(`# ${s.name} (${s.dir})`);
+    console.log(`# ${names.spec(s.name)} (${s.dir})`);
     s.files.forEach((f) => {
       console.log(`\n## ${f.file} "${f.title}"`);
       let section = "";
@@ -262,7 +267,7 @@ function exclusiveClusterBlocks(projectConfig, changed, records) {
 if (positional.length || flag("--all")) {
   const targets = positional.length ? positional.map((id) => byId.get(id) || fail1(`no such constraint ${id}`)) : live;
   targets.forEach((c) => {
-    console.log(`${c.id} (${c.spec} · ${c.owner}) ${c.state ?? t.abolished}`);
+    console.log(`${c.id} (${names.spec(c.spec)} · ${c.owner ? names.module(c.owner) : ""}) ${c.state ?? t.abolished}`);
     if (!positional.length) return;
     console.log(`  ${c.text}`);
     console.log(`  source: ${c.file} "${c.section}"`);
@@ -280,7 +285,7 @@ console.log(`${t.implementationProgress} (${live.length} ${t.activeWord}${note};
 console.log("| module | started | closed | evidence failing | missing evidence | cluster pending |\n|---|---|---|---|---|---|");
 map.modules
   .filter((m) => m.constraints)
-  .forEach((m) => console.log(`| ${m.name} | ${m.started ? "yes" : "no"} | ${m.states.闭环} | ${m.states.有证据未通过} | ${m.states.缺证据} | ${m.states.待集群验证} |`));
+  .forEach((m) => console.log(`| ${names.module(m.name)} | ${m.started ? "yes" : "no"} | ${m.states.闭环} | ${m.states.有证据未通过} | ${m.states.缺证据} | ${m.states.待集群验证} |`));
 console.log(`\n${openIssues.length} ${t.openIssuesWord}`);
 openIssues.forEach((i) => console.log(`- ${i.id} (${i.kind}) ${i.refs.join(" ")}: ${i.file}`));
 printFollowUps(followUps);

@@ -4,7 +4,7 @@
 mod pg_statement_counts;
 
 // @proves N-09
-// @scenario store-error-classification-parity@c6c5f969b3868a14
+// @scenario store-error-classification-parity@faeba4885be84a2e
 //
 // The PostgreSQL provider declares error classification by SQLSTATE only; the
 // caller consumes the `StoreError` variant and never reads server diagnostics.

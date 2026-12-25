@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/execution-workers-startup-barrier.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/execution-workers-startup-barrier.md
+/:
+  en: 16e8fee382b03246
+  zh: fe07f207f063ad85
+/given:
+  en: 2c929ad673527c4e
+  zh: 8486e7d8556cc79d
+/when:
+  en: 5d8bba891dd1b785
+  zh: ee46c4b5183687a8
+/then:
+  en: 3ac536594d5ba2a4
+  zh: 9408e7f06e1adb08
+/glossary:
+  en: bcec1f6fb2b09918
+  zh: 9a79a782ad525a57

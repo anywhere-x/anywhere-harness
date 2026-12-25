@@ -394,7 +394,7 @@ fn duplicate(outcome: Result<RewindCommit, RewindForkError>) -> Option<RewindRec
     receipt
 }
 
-// @scenario session-fork-full-prefix@d6882080bac76163
+// @scenario session-fork-full-prefix@dfd1d7a1c261aaa8
 #[tokio::test]
 async fn session_fork_preserves_interleaved_journal_and_own_request_identity() {
     const CHILD: &str = "historical-child";
@@ -498,13 +498,13 @@ async fn session_fork_preserves_interleaved_journal_and_own_request_identity() {
     assert_eq!(rows_through(&nested, target_tail), rows_through(&session_id, target_tail));
 }
 
-// @scenario fork-session@88bd1676b9502045
-// @scenario session-metadata@b86ed77a2086bf04
-// @scenario persistent-tool-call-identity@d75039b27c67debf
-// @scenario rewind-run@3461cc13e504c27b
-// @scenario rewind-to-seq@9925a844a182ffee
-// @scenario rewind-boundary@d2501db9f953afc9
-// @scenario rewind-admission-race@ed4b721e2b10b2a7
+// @scenario fork-session@e692c12877f4135b
+// @scenario session-metadata@429f1bb77eec946e
+// @scenario persistent-tool-call-identity@94d0c365cbe37d43
+// @scenario rewind-run@c7146713fa2982a7
+// @scenario rewind-to-seq@84f1afe69e83cf7d
+// @scenario rewind-boundary@295c4bca8a2e83ce
+// @scenario rewind-admission-race@075c452eed3d5dee
 // @proves RW-01 RW-02 RW-03 RW-04 RW-05 RW-06 RW-09 RW-12 V-03 V-20 IB-09
 #[tokio::test]
 async fn rewind_folds_live_rows_keeps_inbox_and_receipts_and_fences_leases() {
@@ -665,7 +665,7 @@ async fn rewind_folds_live_rows_keeps_inbox_and_receipts_and_fences_leases() {
 }
 
 #[tokio::test]
-// @scenario rebuilt-views-resume-normal-reads@38df9965e64ac998
+// @scenario rebuilt-views-resume-normal-reads@376a0c0c2e48a825
 async fn rebuilt_history_matches_the_committed_prefix_without_reading_the_journal() {
     use anywhere_engine_store::store::{
         ScheduledAdmissionStore,
@@ -996,12 +996,12 @@ async fn rewind_rolls_back_marker_and_projection_if_publish_or_verification_fail
     assert_eq!(fixture.revisions(&fixture.source), before);
 }
 
-// @scenario fork-session@88bd1676b9502045
+// @scenario fork-session@e692c12877f4135b
 // @proves F-01 F-02 F-07 F-08 RQ-02 IB-09 V-03 J-02 SK-02
-// @scenario journal-row-integrity@9558b2b983836f95
+// @scenario journal-row-integrity@dc9e4295df2a1895
 #[tokio::test]
-async // @scenario fork-timeline@8569ed43ff05deed
-// @scenario fork-long-background@79901933efb8e117
+async // @scenario fork-timeline@e74aab46b966a319
+// @scenario fork-long-background@7b72abb0d46b7433
 fn fork_copies_only_the_verified_prefix_preserves_identity_and_reuses_its_own_marker() {
     let fixture = Fixture::new().await;
     let first = fixture.source_run("first").await;
@@ -1320,13 +1320,13 @@ async fn rewind_rejects_invalid_environment_keys_on_both_sides_of_the_fork_bound
     assert_eq!(provider.rewind_session(rewind).await.unwrap().receipt.seq, new_end + 1);
 }
 
-// @scenario fork-session@88bd1676b9502045
-// @scenario rewind-run@3461cc13e504c27b
-// @scenario rewind-boundary@d2501db9f953afc9
+// @scenario fork-session@e692c12877f4135b
+// @scenario rewind-run@c7146713fa2982a7
+// @scenario rewind-boundary@295c4bca8a2e83ce
 // @proves F-07 F-08 RW-10
 #[tokio::test]
-// @scenario fork-inherited-subagents@51043579f244517c
-// @scenario fork-session-reminder@6e92cfcd101d86c3
+// @scenario fork-inherited-subagents@44f20842baa194e4
+// @scenario fork-session-reminder@8f2212318bcc4a3d
 async fn chained_fork_uses_the_owners_static_dispatch_references_after_rewind() {
     let fixture = Fixture::new().await;
     let provider = fixture.provider().await;
@@ -1485,7 +1485,7 @@ async fn fork_preserves_the_config_writer_generation_and_separately_records_the_
 }
 
 // @proves AR-03 AR-05 SK-09
-// @scenario purged-session-rejects-reuse@8e7a04c20454805b
+// @scenario purged-session-rejects-reuse@a56e125d6bc3b518
 #[tokio::test]
 async fn archived_sources_and_purged_targets_do_not_reenter_history_mutation() {
     let fixture = Fixture::new().await;

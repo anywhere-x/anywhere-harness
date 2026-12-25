@@ -1,26 +1,28 @@
 ---
 id: compaction-product-catalogue
-title: 仅压缩的执行准备与普通请求相同的产品工具声明
+title: A compaction-only run prepares the same product tool declarations as an ordinary request
 proves: [CP-05, CP-12, TS-03, TS-05]
 edge: [地基：仅压缩的执行配置了产品 MCP 工具源]
 ---
 
-## 前提
+English | [中文](compaction-product-catalogue.zh.md)
 
-代理的生效配置含内置工具和一个需鉴权的产品 MCP 工具源。产品工具源返回固定清单。
+## Given
 
-## 经过
+The agent's effective configuration contains built-in tools and one product MCP tool source requiring authentication. The product tool source returns a fixed manifest.
 
-1. 发一条普通消息，记录模型请求中的工具声明，等待执行结束。
-2. 沿用同一配置发一条仅压缩的消息，记录摘要请求与产品 MCP 收到的请求。
+## When
 
-## 应该看到
+1. An ordinary message is sent, the tool declarations in the model request are recorded, and the run is awaited to end.
+2. A compaction-only message is sent with the same configuration, and the summary request and the requests the product MCP receives are recorded.
 
-- 两次执行各得到一份已提交的工具源解析结果。普通请求和摘要请求中的工具声明逐项相同，顺序一致。
-- 产品 MCP 只收到连接初始化和清单发现。摘要协议禁用工具调用。仅压缩的执行结束时没有普通模型调用、工具派发或逻辑步。
+## Then
 
-## 术语表
+- Each of the two runs obtains one committed tool-source resolution. The tool declarations in the ordinary request and in the summary request are identical item by item, in the same order.
+- The product MCP receives only connection initialisation and manifest discovery. The summary protocol disables tool calls. When the compaction-only run ends there is no ordinary model call, tool dispatch or logical step.
 
-| 术语 | 定义 |
+## Glossary
+
+| Term | Definition |
 |---|---|
-| 工具源解析结果 | 一次执行中按源名保存的完整工具清单或发现失败原因 |
+| Tool-source resolution | The complete tool manifest saved by source name within one run, or the discovery failure reason |

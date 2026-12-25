@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/runtime-stop-cleanup.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/runtime-stop-cleanup.md
+/:
+  en: 9c5ee4c6db36f7a6
+  zh: 943fb36c12d438de
+/given:
+  en: 752c6bb33868935a
+  zh: d5a60091a939c4e3
+/when:
+  en: 40db44fced56519c
+  zh: cb8eb44c4a4871af
+/then:
+  en: 8c3ea5b791434c5e
+  zh: 68e716098bdb50ae
+/glossary:
+  en: 41ca713fa3947438
+  zh: f1ecf423298fa5fe

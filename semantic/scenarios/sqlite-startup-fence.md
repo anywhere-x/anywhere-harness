@@ -1,26 +1,28 @@
 ---
 id: sqlite-startup-fence
-title: 本机重启在撤销全量旧租约后报告就绪
+title: A local restart reports readiness only after revoking every old lease
 proves: [L-11, N-10, N-11, N-12, SK-13]
 ---
 
-## 前提
+English | [中文](sqlite-startup-fence.zh.md)
 
-隔离的 SQLite `single` 节点具有可查询的健康与就绪入口。临时数据库中存在超过两页属于此节点的有效旧租约。
+## Given
 
-## 经过
+An isolated SQLite `single` node has queryable health and readiness entries. The temporary database holds more than two pages of valid old leases belonging to this node.
 
-1. 强制终止测试节点并等待进程实际退出。
-2. 暂时持有阻挡撤销的 SQLite 写锁，启动新节点并读取它的就绪状态。
-3. 释放写锁后等待首次就绪，检查各页租约持有者、旧凭证和到期状态。
-4. 在隔离部署中让撤销写入被数据库拒绝。观察进程退出、原有租约和同一部署目录的后续启动。
+## When
 
-## 应该看到
+1. Terminate the test node forcibly and wait for the process to actually exit.
+2. Hold, for now, the SQLite write lock that blocks the revocation, start a new node and read its readiness state.
+3. After the write lock is released, wait for the first readiness, and check the lease holders of each page, the old credentials and the expiry state.
+4. In an isolated deployment, have the revocation write refused by the database. Observe the process exit, the original leases and a later start on the same deployment directory.
 
-- 新节点的 HTTP 已可查询，存储读取正常，就绪检查仍报告恢复未完成，巡检轮数为零。
-- 首次就绪时，全部旧凭证均已被不同凭证替换，新的撤销凭证已到期，持有者与新进程的节点锁编号相同。
-- 撤销写入失败时，引擎排空并以非零退出码报告固定错误，数据库保留受到失败事务保护的旧租约。解除故障后可在同目录取得部署锁并启动。
+## Then
 
-## 术语表
+- The new node's HTTP is already queryable and storage reads work normally, but the readiness check still reports recovery incomplete, and the number of patrol rounds is zero.
+- At the first readiness, every old credential has been replaced by a different one, the new revocation credential has already expired, and the holder is the same as the new process's node-lock id.
+- When the revocation write fails, the engine drains and reports a fixed error with a non-zero exit code, and the database keeps the old leases protected by the failed transaction. Once the fault is removed, the deployment lock can be obtained and the engine started in the same directory.
 
-- 撤销凭证：替换旧租约凭证且立即到期的值，用于撤销旧执行权。
+## Glossary
+
+- Revocation credential: a value that replaces the old lease credential and expires at once, used to revoke the old execution right.

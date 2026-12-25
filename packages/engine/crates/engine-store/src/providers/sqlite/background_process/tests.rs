@@ -1,7 +1,7 @@
 // @proves BP-01 BP-02 BP-03 BP-05 BP-07 BP-08 BP-11 V-20
-// @scenario device-restart-state@87310e5022752a19
-// @scenario process-disconnect-budget@7949ef896850a9d0
-// @scenario process-waiter-inmemory@c712f98a3e537724
+// @scenario device-restart-state@d41bbdbc8863c431
+// @scenario process-disconnect-budget@70ebf36d2f5d3f4d
+// @scenario process-waiter-inmemory@09ecc44b77505a1d
 use std::num::NonZeroU16;
 
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
@@ -732,7 +732,7 @@ async fn same_local_process_key_is_independent_between_products() {
     assert_eq!(revisions, [("other".into(), 4, 0, 1), ("prod".into(), 5, 5, 5)]);
 }
 
-// @scenario process-late-and-repeat@68f6c2eb11d59216
+// @scenario process-late-and-repeat@aad99e5be4fc7a99
 #[tokio::test]
 async fn stale_identity_is_ignored_and_concurrent_settlement_projects_exactly_once() {
     let mut fixture = Fixture::open().await;
@@ -929,7 +929,7 @@ async fn explicit_runtime_ended_is_quiet_and_delete_failure_rolls_back_the_notic
     assert_eq!(fixture.revisions("main"), (5, 5, 5));
 }
 
-// @scenario process-late-and-repeat@68f6c2eb11d59216
+// @scenario process-late-and-repeat@aad99e5be4fc7a99
 #[tokio::test]
 async fn abandoning_named_processes_is_atomic_and_exact_stop_is_lease_fenced() {
     let mut fixture = Fixture::open().await;

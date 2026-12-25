@@ -606,8 +606,8 @@ fn message(completion: ToolCompletion, expected: ToolStatus) -> ToolMessage {
     message
 }
 
-// @scenario http-device-loop-progress@3cccb6e70dfef775
-// @scenario tool-param-order@4b30231b5149004b
+// @scenario http-device-loop-progress@627aef6a18f9ca9f
+// @scenario tool-param-order@c2c31babc3decbe6
 #[tokio::test]
 async fn declared_parameter_orders_lead_with_intent_and_path() {
     let fixture = Fixture::start_shell(WriteReply::Known, "/bin/sh").await;
@@ -663,7 +663,7 @@ async fn declared_parameter_orders_lead_with_intent_and_path() {
 }
 
 #[tokio::test]
-// @scenario initial-tool-allowlist@37a12cd22025a0fc
+// @scenario initial-tool-allowlist@49afd9bfcc366351
 async fn reads_and_lists_over_verified_v11_loopback_only_after_prepare() {
     let fixture = Fixture::start(WriteReply::Known).await;
     let config = fixture.config(&["Read", "List", "Glob", "unconfigured"]);
@@ -724,8 +724,8 @@ async fn reads_and_lists_over_verified_v11_loopback_only_after_prepare() {
     assert_eq!(authority.1.load(Ordering::Relaxed), 4);
 }
 
-// @scenario http-device-loop-progress@3cccb6e70dfef775
-// @scenario http-device-expected-id@7104146fbfae64f3
+// @scenario http-device-loop-progress@627aef6a18f9ca9f
+// @scenario http-device-expected-id@6bc425383b56e108
 #[tokio::test]
 async fn expected_identity_is_checked_before_secrets_and_revocation_before_execution() {
     let fixture = Fixture::start(WriteReply::Known).await;
@@ -755,8 +755,8 @@ async fn expected_identity_is_checked_before_secrets_and_revocation_before_execu
     );
 }
 
-// @scenario permission-rule-shapes@fa139d0b7eb32cc4
-// @scenario tool-adjudication@8cfe6d3da74208e5
+// @scenario permission-rule-shapes@a91f23f3c938f590
+// @scenario tool-adjudication@7d5173dda17c6169
 #[tokio::test]
 async fn configured_rules_and_local_binding_fail_closed() {
     let fixture = Fixture::start(WriteReply::Known).await;
@@ -815,8 +815,8 @@ async fn configured_rules_and_local_binding_fail_closed() {
     ));
 }
 
-// @scenario permission-rule-shapes@fa139d0b7eb32cc4
-// @scenario tool-adjudication@8cfe6d3da74208e5
+// @scenario permission-rule-shapes@a91f23f3c938f590
+// @scenario tool-adjudication@7d5173dda17c6169
 #[tokio::test]
 async fn file_rules_match_the_claimed_agent_role() {
     let fixture = Fixture::start(WriteReply::Known).await;
@@ -850,7 +850,7 @@ async fn file_rules_match_the_claimed_agent_role() {
     assert!(matches!(main.prepare(&config, &write).await.unwrap(), ToolAuthorization::Allow { .. }));
 }
 
-// @scenario permission-rule-shapes@fa139d0b7eb32cc4
+// @scenario permission-rule-shapes@a91f23f3c938f590
 #[tokio::test]
 async fn device_scoped_denies_apply_to_the_real_target_and_scan_children() {
     let fixture = Fixture::start(WriteReply::Known).await;
@@ -927,7 +927,7 @@ fn copy_call(id: &str, source: &str, target: &str) -> ToolCall {
     call
 }
 
-// @scenario windows-shell-profile-redline@0de4d8cbca53f43f
+// @scenario windows-shell-profile-redline@30fd86727adf0e0c
 #[tokio::test]
 async fn windows_powershell_profile_copy_requires_human_approval() {
     let fixture = Fixture::start_for_os(WriteReply::Known, "session", "", "none", "windows").await;
@@ -973,9 +973,9 @@ const RESOLVED_DENIAL: &str = "A path rule denies the resolved Device path.";
 const SOURCE_DENIAL: &str = "A path rule denies reading the resolved source path.";
 const SCAN_DENIAL: &str = "This directory scan could enter a denied path.";
 
-// @scenario permission-rule-shapes@fa139d0b7eb32cc4
-// @scenario agent-credential-directory-reads@f8878c7ad5751229
-// @scenario sandbox-file-primitive-boundary@d595b1c78d5a1a4c
+// @scenario permission-rule-shapes@a91f23f3c938f590
+// @scenario agent-credential-directory-reads@341ac0bf55b9ec29
+// @scenario sandbox-file-primitive-boundary@33f1d84e37bc69f6
 #[tokio::test]
 async fn read_and_list_follow_explicit_read_denies() {
     let fixture = Fixture::start(WriteReply::Known).await;
@@ -1024,8 +1024,8 @@ async fn read_and_list_follow_explicit_read_denies() {
     ).await;
 }
 
-// @scenario permission-rule-shapes@fa139d0b7eb32cc4
-// @scenario agent-credential-directory-reads@f8878c7ad5751229
+// @scenario permission-rule-shapes@a91f23f3c938f590
+// @scenario agent-credential-directory-reads@341ac0bf55b9ec29
 #[tokio::test]
 async fn copy_file_follows_explicit_source_and_target_denies() {
     let fixture = Fixture::start(WriteReply::Known).await;
@@ -1077,7 +1077,7 @@ async fn copy_file_follows_explicit_source_and_target_denies() {
     assert!(!fixture.disk.path().join("blocked.txt").exists());
 }
 
-// @scenario execution-outcome-edges@07a51664c29b33f8
+// @scenario execution-outcome-edges@e2b51916ca5de7d8
 #[tokio::test]
 async fn write_requires_bound_plan_and_never_replays_an_unknown_publication() {
     for reply in [
@@ -1298,7 +1298,7 @@ async fn a_persisted_source_authorizes_http_and_a_key_rotation_closes_the_prepar
     assert_eq!(opener.0.load(Ordering::Relaxed), 2);
 }
 
-// @scenario execution-outcome-edges@07a51664c29b33f8
+// @scenario execution-outcome-edges@e2b51916ca5de7d8
 #[tokio::test]
 async fn attachments_use_the_named_device_and_verify_every_http_page() {
     let fixture = Fixture::start(WriteReply::Known).await;
@@ -1455,7 +1455,7 @@ async fn attachment_rechecks_the_accepted_principal_before_reading_file_bytes() 
     );
 }
 
-// @scenario http-device-loop-progress@3cccb6e70dfef775
+// @scenario http-device-loop-progress@627aef6a18f9ca9f
 #[tokio::test]
 async fn immutable_archives_verify_conflicts_and_never_repeat_an_uncertain_write() {
     let opener = Opener::default();

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/stream-control-recovery-boundaries.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/stream-control-recovery-boundaries.md
+/:
+  en: 0ca8e628490b5b8e
+  zh: 5a5cf400cd3c2237
+/given:
+  en: 06c6caea011642c9
+  zh: b2138fb82a53fb9c
+/when:
+  en: 9dd65827e19f08e0
+  zh: 1d7d39d4f750e42d
+/then:
+  en: f2da9301521a8f33
+  zh: 3168eba1070cf639
+/glossary:
+  en: 111986aa8cd0a850
+  zh: b0d983d67a58d091

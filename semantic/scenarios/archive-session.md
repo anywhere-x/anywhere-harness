@@ -1,31 +1,30 @@
 ---
 id: archive-session
-title: 归档一个会话，再取消归档
+title: Archive a session, then unarchive it
 proves: [AR-01, AR-02, AR-03, AR-04, AR-08, AR-10, AR-12]
 edge: [地基：归档时子代理还在跑, 地基：取消归档时归档块已被清理]
 ---
 
-# 归档一个会话，再取消归档
+# Archive a session, then unarchive it
 
-## 前提
+English | [中文](archive-session.zh.md)
 
-会话 `s-1`：主代理 `m` 与子代理 `c-1`，都已空闲；没有未生效的跨代理投递，
-没有后台进程行，对外通知都已送达。
+## Given
 
-## 经过
+Session `s-1`: main agent `m` and subagent `c-1`, both idle; no cross-agent delivery pending effect, no background-process rows, and all external notifications delivered.
 
-1. 产品请求归档，不带清理期限，采用部署默认 7 天。
-2. 引擎检查前提：全部满足 → 一个事务里为每个代理追加 `session.archived`，
-   把流水与收件箱行打包成归档块，删掉热表里的流水、收件箱与视图行。
-3. 归档期间产品又发来一条消息：收件箱拒绝写入。
-4. 产品请求取消归档：块里的行原样放回（序号、到达顺序不变）→ 追加
-   各代理的 `session.restored` → 从第 1 行重算四张视图 → 删除归档块。
-5. 之后再归档一次，期限以本次归档时刻重新计算。
+## When
 
-## 应该看到
+1. The product requests archiving, without a cleanup retention, using the deployment default of 7 days.
+2. The engine checks the preconditions: all satisfied → in one transaction it appends `session.archived` for each agent, packs the journal and inbox rows into archive blocks, and deletes the journal, inbox and view rows from the hot tables.
+3. During archiving the product sends another message: the inbox rejects the write.
+4. The product requests unarchiving: the rows in the blocks are put back as-is (sequence numbers and arrival order unchanged) → each agent's `session.restored` is appended → the four views are recomputed from row 1 → the archive blocks are deleted.
+5. Afterwards it is archived once more, with the retention recomputed from this archiving moment.
 
-- 归档不删数据：块里的流水行数 = 热表原有行数 + 该主体的一条归档标记（AR-02）。
-- 归档期间一切写入被拒（AR-03）。
-- 取消归档后行序号与归档前完全一致，视图与归档前一致（AR-08）。
-- 清理期限到期后块的内容被清空；此时取消归档按"会话不存在"拒绝（AR-04、AR-10）。
-- 有代理在跑、有在途投递、有后台进程行时归档被拒，并返回活动状态、待答复数和排队输入数（AR-01、AR-12）。
+## Then
+
+- Archiving deletes no data: the journal row count in the blocks = the hot tables' original row count + one archive marker for that principal (AR-02).
+- During archiving every write is rejected (AR-03).
+- After unarchiving the row sequence numbers are exactly as before archiving, and the views match the pre-archive state (AR-08).
+- When the cleanup retention is due, the block content is emptied; unarchiving at that point is rejected as "session does not exist" (AR-04, AR-10).
+- With an agent running, a delivery in flight or background-process rows, archiving is rejected, returning the activity state, the pending-answer count and the queued-input count (AR-01, AR-12).

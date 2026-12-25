@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/takeover-live-reask.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/takeover-live-reask.md
+/a-crash-takeover-clears-the-original-attempts-live-entries-before-asking-the-model-again:
+  en: ef3d9ad31bc5aa3a
+  zh: 021a029c366b4aa1
+/a-crash-takeover-clears-the-original-attempts-live-entries-before-asking-the-model-again/given:
+  en: 1922f72ac55b2262
+  zh: abbd38f6c3920bd2
+/a-crash-takeover-clears-the-original-attempts-live-entries-before-asking-the-model-again/when:
+  en: 9714b1103343ec7f
+  zh: 9a5e9ac3178e200a
+/a-crash-takeover-clears-the-original-attempts-live-entries-before-asking-the-model-again/then:
+  en: 97fd1a9ff287dd46
+  zh: 6abbe2c7e38da533
+/a-crash-takeover-clears-the-original-attempts-live-entries-before-asking-the-model-again/glossary:
+  en: 8d149ce54c47f5e6
+  zh: 19d9345ad691bcf7

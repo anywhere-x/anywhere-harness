@@ -2,45 +2,45 @@
 // One channel per process, so the TL-27 byte boundary is exercised at its
 // full size without sharing a process — or a queue slot — with another
 // large transfer.
-// @scenario fixed-mcp-unavailable-device@dcde130b6c853f0e
-// @scenario fixed-mcp-invalid-tool-receipt@83ec135894589076
-// @scenario mcp-image-transport-bounds@85fdb71b3fa3f514
-// @scenario mcp-http-fixed-hidden-device-switch@20bfd88e6e39f612
-// @scenario mcp-http-fixed-device-pool@8de28154dba8ca1b
-// @scenario mcp-http-fixed-lifecycle-cancel@95f0e55519b769f6
-// @scenario mcp-http-fixed-pool-isolation@433841ec319e37db
-// @scenario mcp-model-device-selection@7bcea541a15fe6cf
+// @scenario fixed-mcp-unavailable-device@d5b4c6cda502d9aa
+// @scenario fixed-mcp-invalid-tool-receipt@890e1bac67ae4454
+// @scenario mcp-image-transport-bounds@7af5d4f789928a1e
+// @scenario mcp-http-fixed-hidden-device-switch@2c3be12eae10a9ad
+// @scenario mcp-http-fixed-device-pool@f69ca628ce14f6a1
+// @scenario mcp-http-fixed-lifecycle-cancel@2872bfa8c7471aa2
+// @scenario mcp-http-fixed-pool-isolation@69ff4218e72518c7
+// @scenario mcp-model-device-selection@a5cffc398ced64ff
 // @proves TL-28 TL-29 TL-30 DV-24 DV-25
-// @scenario fixed-mcp-unavailable-device@dcde130b6c853f0e
-// @scenario fixed-mcp-invalid-tool-receipt@83ec135894589076
-// @scenario mcp-image-transport-bounds@85fdb71b3fa3f514
-// @scenario mcp-http-fixed-hidden-device-switch@20bfd88e6e39f612
-// @scenario mcp-http-fixed-device-pool@8de28154dba8ca1b
-// @scenario mcp-http-fixed-lifecycle-cancel@95f0e55519b769f6
-// @scenario mcp-http-fixed-pool-isolation@433841ec319e37db
-// @scenario mcp-model-device-selection@7bcea541a15fe6cf
+// @scenario fixed-mcp-unavailable-device@d5b4c6cda502d9aa
+// @scenario fixed-mcp-invalid-tool-receipt@890e1bac67ae4454
+// @scenario mcp-image-transport-bounds@7af5d4f789928a1e
+// @scenario mcp-http-fixed-hidden-device-switch@2c3be12eae10a9ad
+// @scenario mcp-http-fixed-device-pool@f69ca628ce14f6a1
+// @scenario mcp-http-fixed-lifecycle-cancel@2872bfa8c7471aa2
+// @scenario mcp-http-fixed-pool-isolation@69ff4218e72518c7
+// @scenario mcp-model-device-selection@a5cffc398ced64ff
 // @proves TL-28 TL-29 TL-30 DV-24 DV-25
 
 // Shard of fixed_http_mcp_reverse.test.mjs: the three payload cases, kept in
 // one process so their real byte boundaries stay exactly what they were.
-// @scenario fixed-mcp-unavailable-device@dcde130b6c853f0e
-// @scenario fixed-mcp-invalid-tool-receipt@83ec135894589076
-// @scenario mcp-image-transport-bounds@85fdb71b3fa3f514
-// @scenario mcp-http-fixed-hidden-device-switch@20bfd88e6e39f612
-// @scenario mcp-http-fixed-device-pool@8de28154dba8ca1b
-// @scenario mcp-http-fixed-lifecycle-cancel@95f0e55519b769f6
-// @scenario mcp-http-fixed-pool-isolation@433841ec319e37db
-// @scenario mcp-model-device-selection@7bcea541a15fe6cf
+// @scenario fixed-mcp-unavailable-device@d5b4c6cda502d9aa
+// @scenario fixed-mcp-invalid-tool-receipt@890e1bac67ae4454
+// @scenario mcp-image-transport-bounds@7af5d4f789928a1e
+// @scenario mcp-http-fixed-hidden-device-switch@2c3be12eae10a9ad
+// @scenario mcp-http-fixed-device-pool@f69ca628ce14f6a1
+// @scenario mcp-http-fixed-lifecycle-cancel@2872bfa8c7471aa2
+// @scenario mcp-http-fixed-pool-isolation@69ff4218e72518c7
+// @scenario mcp-model-device-selection@a5cffc398ced64ff
 // @proves TL-28 TL-29 TL-30 DV-24 DV-25
 
-// @scenario fixed-mcp-unavailable-device@dcde130b6c853f0e
-// @scenario fixed-mcp-invalid-tool-receipt@83ec135894589076
-// @scenario mcp-image-transport-bounds@85fdb71b3fa3f514
-// @scenario mcp-http-fixed-hidden-device-switch@20bfd88e6e39f612
-// @scenario mcp-http-fixed-device-pool@8de28154dba8ca1b
-// @scenario mcp-http-fixed-lifecycle-cancel@95f0e55519b769f6
-// @scenario mcp-http-fixed-pool-isolation@433841ec319e37db
-// @scenario mcp-model-device-selection@7bcea541a15fe6cf
+// @scenario fixed-mcp-unavailable-device@d5b4c6cda502d9aa
+// @scenario fixed-mcp-invalid-tool-receipt@890e1bac67ae4454
+// @scenario mcp-image-transport-bounds@7af5d4f789928a1e
+// @scenario mcp-http-fixed-hidden-device-switch@2c3be12eae10a9ad
+// @scenario mcp-http-fixed-device-pool@f69ca628ce14f6a1
+// @scenario mcp-http-fixed-lifecycle-cancel@2872bfa8c7471aa2
+// @scenario mcp-http-fixed-pool-isolation@69ff4218e72518c7
+// @scenario mcp-model-device-selection@a5cffc398ced64ff
 // @proves TL-28 TL-29 TL-30 DV-24 DV-25
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/windows-shell-profile-redline.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/windows-shell-profile-redline.md
+/:
+  en: 67eb25761bd2e1f1
+  zh: 4c22aea0a43ea2f4
+/given:
+  en: 3b6ddca99d578c94
+  zh: f458529c2da325cd
+/when:
+  en: 9cbe193730ac3f6f
+  zh: 39282418b8e4a047
+/then:
+  en: 41a209f0ec7ce90f
+  zh: 06b451be193d8b6c
+/glossary:
+  en: 561cc9674be73bf0
+  zh: 564aacf1baeb4ca8

@@ -184,9 +184,9 @@ async fn directory_event_with_size(response: &mut reqwest::Response, event: &str
     }).await.expect("directory observation did not deliver the expected event")
 }
 
-// @scenario engine-no-resource-catalog@413de939f162234c
-// @scenario process-late-and-repeat@68f6c2eb11d59216
-// @scenario process-outcome-abandon-identity@8f038031f5b69467
+// @scenario engine-no-resource-catalog@c13c2b66c1a1deae
+// @scenario process-late-and-repeat@aad99e5be4fc7a99
+// @scenario process-outcome-abandon-identity@0344c28955f5bcd7
 #[tokio::test]
 async fn product_abandon_cancels_the_inflight_device_observation_and_is_idempotent() {
     let directory = tempfile::tempdir().unwrap();

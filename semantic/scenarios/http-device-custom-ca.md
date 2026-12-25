@@ -1,22 +1,24 @@
 ---
 id: http-device-custom-ca
-title: HTTP 设备按自己的 CA 证书连接
+title: An HTTP device connects by its own CA certificate
 proves: [DV-39]
 edge: [执行设备环境：HTTP 设备的 CA、握手或重定向不符合声明]
 ---
 
-## 前提
+English | [中文](http-device-custom-ca.zh.md)
 
-产品有独立 HTTPS 设备。设备的签发 CA 不在调用方的系统根池。另一个 HTTPS 设备使用调用方的系统根池可验证的证书。
+## Given
 
-## 经过
+The product has a standalone HTTPS device. The device's issuing CA is not in the caller's system root pool. Another HTTPS device uses a certificate verifiable by the caller's system root pool.
 
-1. 产品使用第一台设备的公开 CA bundle 请求身份探测、能力查询和文件操作。
-2. 分别改用另一台设备的证书、错误的主机名、过期的服务器证书和缺失的 CA bundle。
-3. 分别请求错误类型、空值、混入私钥和超长的 CA bundle。设备也尝试用重定向让调用方访问其它地址。
+## When
 
-## 应该看到
+1. The product requests identity probing, a capability query and a file operation using the first device's public CA bundle.
+2. Switch in turn to the other device's certificate, a wrong host name, an expired server certificate and a missing CA bundle.
+3. Request a wrong type, an empty value, a private key mixed in, and an over-long CA bundle, each in turn. The device also tries to use a redirect to make the caller access other addresses.
 
-- 只有指定 CA 能验证第一台设备的 TLS 连接。它的根池不影响其它设备。省略 CA 字段时仍能访问系统信任的 HTTPS 设备和明确配置的 HTTP 设备。
-- 首次 TLS 握手失败时不发送请求。身份探测或能力查询重定向时不发送实际操作。实际操作发出后收到重定向时，保留结果未知且不重发。
-- 错误配置在发起网络请求之前拒绝。没有重定向请求、明文重试或凭据回显。
+## Then
+
+- Only the specified CA can verify the first device's TLS connection. Its root pool affects no other device. When the CA field is omitted, a system-trusted HTTPS device and an explicitly configured HTTP device are still accessible.
+- No request is sent when the first TLS handshake fails. No actual operation is sent when identity probing or the capability query is redirected. When a redirect is received after an actual operation has been sent, result unknown is kept and nothing is resent.
+- A wrong configuration is refused before any network request is initiated. There is no redirect request, plaintext retry or credential echo.

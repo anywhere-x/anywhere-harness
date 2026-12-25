@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/adjudicate-hook-fallback.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/adjudicate-hook-fallback.md
+/combining-synchronous-hooks-and-their-failures--deny-wins-failure-is-handled-per-declaration:
+  en: 713f38af1c2754c4
+  zh: b278bedb4384a16d
+/combining-synchronous-hooks-and-their-failures--deny-wins-failure-is-handled-per-declaration/given:
+  en: d4ce777d9b538dd5
+  zh: aa636bdae2a9dfe0
+/combining-synchronous-hooks-and-their-failures--deny-wins-failure-is-handled-per-declaration/when:
+  en: 3dc41488cb76a2e6
+  zh: 3ad4c933132302b1
+/combining-synchronous-hooks-and-their-failures--deny-wins-failure-is-handled-per-declaration/then:
+  en: 6301408ac823c130
+  zh: 83daed4fc1849728
+/combining-synchronous-hooks-and-their-failures--deny-wins-failure-is-handled-per-declaration/glossary:
+  en: 67f782e057feac3e
+  zh: 7bf936a6a44b6a38

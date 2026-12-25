@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/auth-failures.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/auth-failures.md
+/authentication-failures-no-key-401-a-product-key-calling-the-device-surface-a-forged-caller-is-invalid:
+  en: 4c96618324c325fa
+  zh: 6614a43071205921
+/authentication-failures-no-key-401-a-product-key-calling-the-device-surface-a-forged-caller-is-invalid/given:
+  en: 6625d8b8059490c0
+  zh: 1bb60d619ad05799
+/authentication-failures-no-key-401-a-product-key-calling-the-device-surface-a-forged-caller-is-invalid/when:
+  en: c46aa8a3d8a823bc
+  zh: caaef8170ab13216
+/authentication-failures-no-key-401-a-product-key-calling-the-device-surface-a-forged-caller-is-invalid/then:
+  en: b17f30e9b4d49d28
+  zh: de73f77c45479e47
+/authentication-failures-no-key-401-a-product-key-calling-the-device-surface-a-forged-caller-is-invalid/glossary:
+  en: 05f87c37e834725c
+  zh: be91fee05c87a07d

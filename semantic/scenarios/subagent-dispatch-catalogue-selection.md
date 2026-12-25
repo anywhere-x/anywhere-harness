@@ -1,30 +1,32 @@
 ---
 id: subagent-dispatch-catalogue-selection
-title: 派遣冻结子代理的模型和档位，续发沿用原选择
+title: Dispatching freezes the subagent's model and tier, and a follow-up reuses the original choice
 proves: [CF-11, CF-19, CF-22, CF-23, SA-02, SA-04]
 ---
 
-## 前提
+English | [中文](subagent-dispatch-catalogue-selection.zh.md)
 
-主代理提交一个模型目录，其中有主模型和支持两种档位的子代理模型。子代理定义指定其中一种档位。
+## Given
 
-## 经过
+The main agent submits a model catalogue containing the main model and a subagent model supporting two tiers. The subagent definition designates one of the tiers.
 
-1. 主代理从初始化模型提醒读取模型目录，用子代理定义派遣任务并从目录复制一个模型和档位组合。也尝试只传模型编号。产品读取同一份上下文详情。
-2. 等子代理完成任务，读取子代理状态。主代理读入子代理的结果。
-3. 主代理提交新目录和定义，移除原子代理模型，再对原子代理续发任务。
+## When
 
-## 应该看到
+1. The main agent reads the model catalogue from the initialisation model reminder, dispatches the task with the subagent definition and copies a model-and-tier combination from the catalogue. Passing only the model id is also attempted. The product reads the same context detail.
+2. The subagent is awaited to complete the task, and the subagent state is read. The main agent intakes the subagent's result.
+3. The main agent submits a new catalogue and definitions, removing the original subagent model, then sends a follow-up task to the original subagent.
 
-- 主代理的 `model_init` 提醒以 Markdown 列出名称、用途和可直接传入 `model` 的组合，上下文详情展示同一提醒。派遣工具声明只公开参数形状，模型端点、凭证及请求参数保留在执行层。
-- 子代理使用自己的系统提示和模型提醒。主代理应用新目录后，`model_switch` 提醒列出当时的可选项，即使主代理仍调用原模型。
-- 只传模型编号时按参数错误拒绝。有效派遣使用组合指定的模型和档位。回显保留对应模型身份和档位。
-- 子代理提交完成结局，主代理恰读入一次结果。
-- 续发仍使用原子代理的模型、档位和上下文窗口，第二项任务也完成。
+## Then
 
-## 术语表
+- The main agent's `model_init` reminder lists in Markdown the names, purposes and the combinations that can be passed directly as `model`, and the context detail shows the same reminder. The dispatch tool declaration publishes only the parameter shape; model endpoints, credentials and request parameters stay in the execution layer.
+- The subagent uses its own system prompt and model reminder. After the main agent applies the new catalogue, the `model_switch` reminder lists the options available at the time, even if the main agent still calls the original model.
+- Passing only the model id is rejected as a parameter error. A valid dispatch uses the model and tier the combination designates. The echo keeps the corresponding model identity and tier.
+- The subagent submits a completed outcome, and the main agent intakes the result exactly once.
+- The follow-up still uses the original subagent's model, tier and context window, and the second task also completes.
 
-| 术语 | 含义 |
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| 模型目录 | 父会话已提交、供派遣时选择的模型定义 |
-| 续发 | 向已派遣的子代理发送后续任务 |
+| Model catalogue | The model definitions the parent session has committed, for selection at dispatch |
+| Follow-up | Sending a subsequent task to an already dispatched subagent |

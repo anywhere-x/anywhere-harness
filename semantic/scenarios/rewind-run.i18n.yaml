@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/rewind-run.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/rewind-run.md
+/rewind---append-one-row-draw-the-dead-zone-views-recomputed-from-scratch-match:
+  en: 551bd640c6c54b3b
+  zh: 1365b4714f1a604e
+/rewind---append-one-row-draw-the-dead-zone-views-recomputed-from-scratch-match/given:
+  en: 43f989f8fdc991f6
+  zh: 9f43d2c6decc3f19
+/rewind---append-one-row-draw-the-dead-zone-views-recomputed-from-scratch-match/when:
+  en: c12fc38599596b84
+  zh: f98e98935362b46f
+/rewind---append-one-row-draw-the-dead-zone-views-recomputed-from-scratch-match/then:
+  en: 7d4621e521bbb74b
+  zh: 673a447051c2cd00

@@ -3,7 +3,7 @@ use super::*;
 // TL-33: the streamable initialize falling back to the legacy HTTP+SSE
 // transport, and the failures that must NOT fall back.
 
-// @scenario mcp-http-transport-negotiation@966ff2eba5fcd9e4
+// @scenario mcp-http-transport-negotiation@c6e251d9b81aeef9
 #[tokio::test]
 async fn legacy_sse_endpoint_falls_back_and_completes_discovery() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -187,7 +187,7 @@ async fn legacy_sse_endpoint_falls_back_and_completes_discovery() {
     engine.stop().await;
 }
 
-// @scenario mcp-http-transport-negotiation@966ff2eba5fcd9e4
+// @scenario mcp-http-transport-negotiation@c6e251d9b81aeef9
 #[tokio::test]
 async fn legacy_sse_large_catalogue_parses_lf_separated_stream() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -356,7 +356,7 @@ async fn legacy_sse_large_catalogue_parses_lf_separated_stream() {
     engine.stop().await;
 }
 
-// @scenario mcp-http-transport-negotiation@966ff2eba5fcd9e4
+// @scenario mcp-http-transport-negotiation@c6e251d9b81aeef9
 #[tokio::test]
 async fn streamable_auth_and_server_errors_do_not_fall_back() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

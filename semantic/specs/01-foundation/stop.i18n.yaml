@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/specs/01-foundation/stop.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/01-foundation/stop.md
+/stop-and-takeover:
+  en: 1300e3238b1d595f
+  zh: 9cd5b6901ed7cd51
+/stop-and-takeover/stop-and-takeover:
+  en: 29345f72a65036d6
+  zh: 1e45ec8f6bbbb68d
+/stop-and-takeover/异常和边界场景:
+  en: d8091c57009db36c
+  zh: a9d96c5a3406c072
+/stop-and-takeover/key-trade-offs:
+  en: 2a573bcbff385535
+  zh: 453c25fd5543fb9a
+/stop-and-takeover/glossary/terms-coined-here:
+  en: aa4f2b96e123ed94
+  zh: 00587ccbbb6bfc8f

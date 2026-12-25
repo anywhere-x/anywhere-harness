@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/async-notify.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/async-notify.md
+/notify-after-a-session-goes-idle-handling-slow-callbacks-and-failures-independently:
+  en: 36c448636ded0457
+  zh: f380cd6727d3ccb7
+/notify-after-a-session-goes-idle-handling-slow-callbacks-and-failures-independently/given:
+  en: 7eb806f473d5b1e4
+  zh: 8ef5678f037b533a
+/notify-after-a-session-goes-idle-handling-slow-callbacks-and-failures-independently/when:
+  en: 4649cedbbaa0147b
+  zh: 2d98f647ad2ced34
+/notify-after-a-session-goes-idle-handling-slow-callbacks-and-failures-independently/then:
+  en: 2f1689da0ade6059
+  zh: 9ddba4fad5fcb9c2

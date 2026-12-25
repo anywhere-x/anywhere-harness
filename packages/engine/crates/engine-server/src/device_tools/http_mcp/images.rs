@@ -115,7 +115,7 @@ mod tests {
         json!({"type":"image", "data":data, "mimeType":mime})
     }
 
-    // @scenario mcp-image-attachments@013499e73997385f
+    // @scenario mcp-image-attachments@0d54fcdcc746eda9
     // @proves TL-27
     #[test]
     fn validates_the_entire_image_batch_before_publication() {
@@ -140,7 +140,7 @@ mod tests {
         ));
     }
 
-    // @scenario mcp-image-attachments@013499e73997385f
+    // @scenario mcp-image-attachments@0d54fcdcc746eda9
     // @proves TL-27
     #[test]
     fn rejects_per_image_and_batch_byte_limits() {

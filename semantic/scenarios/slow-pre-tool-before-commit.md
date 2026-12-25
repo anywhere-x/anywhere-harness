@@ -1,29 +1,31 @@
 ---
 id: slow-pre-tool-before-commit
-title: 模型回答后调用前钩子尚未返回
+title: The model has answered and the pre-call hook has not yet returned
 proves: [C-05, T-11]
 edge: [地基：模型回答后、调用前钩子尚未返回]
 ---
 
-# 模型回答后调用前钩子尚未返回
+# The model has answered and the pre-call hook has not yet returned
 
-## 前提
+English | [中文](slow-pre-tool-before-commit.zh.md)
 
-主代理这一步的模型已经给出完整回答，并声明一个有外部副作用的工具调用。调用前钩子会在返回前停留一段时间。回答与 `step.started` 还在待随行缓冲里。
+## Given
 
-## 经过
+In the main agent's step the model has already given a complete answer declaring one tool call with external side effects. The pre-call hook will pause for a while before returning. The answer and `step.started` are still in the pending-follow buffer.
 
-1. 调用前钩子尚未返回。观察流水、正式时间线卡片和实时预览。
-2. 钩子返回并放行。引擎提交派发，然后才把工具交给执行方。
-3. 另一次执行里，同样在回答之后调用钩子，钩子返回拒绝。
+## When
 
-## 应该看到
+1. The pre-call hook has not yet returned. The journal, the formal timeline cards and the live preview are observed.
+2. The hook returns and allows. The engine commits the dispatch, and only then hands the tool to the executor.
+3. In another run, the hook is called at the same point after the answer, and it returns reject.
 
-- 钩子返回前：流水里没有这一步的 `step.started` 与 `model.call`；正式时间线卡片还没有；实时预览展示这次回答。
-- 放行之后：`step.started`、`model.call` 与 `tool.dispatched` 同一次提交，然后执行方才收到这次调用。
-- 拒绝之后：完成态 `model.call` 保留工具调用，与对应的 `tool.ended(denied)` 同一提交落库，不写 `tool.dispatched`。
+## Then
 
-## 术语表
+- Before the hook returns: the journal has neither this step's `step.started` nor `model.call`; the formal timeline cards are not there yet; the live preview displays this answer.
+- After allow: `step.started`, `model.call` and `tool.dispatched` are committed together, and only then does the executor receive this call.
+- After reject: the completed `model.call` keeps the tool call and lands in the same commit as the corresponding `tool.ended(denied)`, writing no `tool.dispatched`.
 
-- **调用前钩子**：派发前同步调用的产品端点；可以拒绝或改写参数。
-- **实时预览**：落库前的临时展示。
+## Glossary
+
+- **Pre-call hook**: a product endpoint called synchronously before dispatch; it may reject or rewrite arguments.
+- **Live preview**: the temporary display before landing.

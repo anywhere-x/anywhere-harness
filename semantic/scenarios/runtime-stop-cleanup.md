@@ -1,27 +1,29 @@
 ---
 id: runtime-stop-cleanup
-title: 进程已退出或并发停止时仍清理私密临时配置
+title: Stop and cleanup in the runtime
 proves: [RT-06, RT-07]
 edge: [服务接口：并发调用 `stopEngine`, 服务接口：子进程在 `stopEngine` 前已退出]
 ---
 
-## 前提
+English | [中文](runtime-stop-cleanup.zh.md)
 
-启动器已启动自己的子进程。未提供数据目录时，临时目录中可能保存含部署凭证的配置；目录由启动器负责清理。
+## Given
 
-## 经过
+The launcher has started its own child process. When no data directory is provided, a temporary directory may hold a configuration containing deployment credentials; the directory is the launcher's responsibility to clean up.
 
-1. 子进程先正常退出或被强制终止，再调用停止入口。
-2. 另一次启动同时发起两个停止调用，再重复调用停止入口。
-3. 另一次启动的进程忽略正常停止信号，等停止预算到期后由启动器强制终止。
+## When
 
-## 应该看到
+1. The child process first exits normally or is forcibly terminated, then the stop entry is called.
+2. Another start launches two stop calls at the same time, then calls the stop entry again.
+3. Another start's process ignores the normal stop signal, and after the stop budget expires the launcher terminates it forcibly.
 
-- 已退出的进程不再等待已经发生的退出事件，停止入口返回真实退出方式，并清理自动创建的配置目录。
-- 并发调用都等待同一次实际停止完成，返回同一个退出码；重复调用不会把强制终止改报成正常终止。
-- 正常停止优先，超时才强制终止；调用方自己提供的数据目录仍由调用方保留和清理。
+## Then
 
-## 术语表
+- An already-exited process no longer waits for an exit event that has already happened; the stop entry returns the real exit mode and cleans up the automatically created configuration directory.
+- Concurrent calls all wait for the same actual stop to complete, returning the same exit code; a repeated call does not re-report a forced termination as a normal termination.
+- A normal stop takes precedence, and only on timeout is the process forcibly terminated; a data directory the caller provided itself is still kept and cleaned up by the caller.
 
-- **私密临时配置**：启动器在自动数据目录中写入、仅当前账户可读写的部署配置。
-- **停止预算**：从正常停止信号发出到允许强制终止之间的有限等待时长。
+## Glossary
+
+- **private temporary configuration**: the deployment configuration the launcher writes in the automatic data directory, readable and writable only by the current account.
+- **stop budget**: the bounded wait from the normal stop signal being sent until a forced termination is allowed.

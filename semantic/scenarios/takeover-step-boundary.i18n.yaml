@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/takeover-step-boundary.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/takeover-step-boundary.md
+/after-finishing-the-old-step-takeover-decides-the-next-step-from-a-normal-boundary:
+  en: b7ced9820760bd51
+  zh: 8d555974036c0136
+/after-finishing-the-old-step-takeover-decides-the-next-step-from-a-normal-boundary/given:
+  en: 000c7526965e4e6b
+  zh: 754f57b80710aaec
+/after-finishing-the-old-step-takeover-decides-the-next-step-from-a-normal-boundary/when:
+  en: fcd6f6784b4a874d
+  zh: dcea2bcb4c339cb5
+/after-finishing-the-old-step-takeover-decides-the-next-step-from-a-normal-boundary/then:
+  en: a0d22d4870fc9698
+  zh: cb9c0059316db316
+/after-finishing-the-old-step-takeover-decides-the-next-step-from-a-normal-boundary/glossary:
+  en: ef74a47428279992
+  zh: b2fee9742fa9eacf

@@ -147,7 +147,7 @@ fn read_request(stream: &mut TcpStream) -> Headers {
 }
 
 // @proves CF-23 R-02
-// @scenario model-all-failures-bounded-retry@e26c093beae93f0a
+// @scenario model-all-failures-bounded-retry@43581975ea845828
 #[tokio::test]
 async fn zero_retries_returns_safe_identity_and_final_fatal_failure() {
     let mock = Mock::start(vec![response(
@@ -177,7 +177,7 @@ async fn zero_retries_returns_safe_identity_and_final_fatal_failure() {
 }
 
 // @proves R-02
-// @scenario model-all-failures-bounded-retry@e26c093beae93f0a
+// @scenario model-all-failures-bounded-retry@43581975ea845828
 #[tokio::test]
 async fn default_budget_runs_eleven_attempts_and_preserves_the_original_categories() {
     let mut replies = vec![response("429 Too Many Requests", "Retry-After: 0\r\n", ""); 10];
@@ -199,8 +199,8 @@ async fn default_budget_runs_eleven_attempts_and_preserves_the_original_categori
     assert_eq!(mock.requests().len(), 11);
 }
 
-// @scenario provider-all-server-errors-retry@d133b5ff0152cefe
-// @scenario model-all-failures-bounded-retry@e26c093beae93f0a
+// @scenario provider-all-server-errors-retry@2d9f715f7c8e1929
+// @scenario model-all-failures-bounded-retry@43581975ea845828
 // @proves PV-05
 #[tokio::test]
 async fn every_server_error_status_shares_the_retry_budget_and_the_safe_classification() {
@@ -260,8 +260,8 @@ async fn every_server_error_status_shares_the_retry_budget_and_the_safe_classifi
 }
 
 // @proves CF-24 R-02
-// @scenario model-all-failures-bounded-retry@e26c093beae93f0a
-// @scenario model-fixed-headers@ab97ac4d20789dff
+// @scenario model-all-failures-bounded-retry@43581975ea845828
+// @scenario model-fixed-headers@0e7ade8d4f5306bb
 #[tokio::test]
 async fn transient_secret_preparation_is_retried_and_the_resolved_values_only_go_on_the_wire() {
     let mock = Mock::start(vec![sse(COMPLETED, "")]);
@@ -311,7 +311,7 @@ async fn transient_secret_preparation_is_retried_and_the_resolved_values_only_go
 }
 
 // @proves R-02
-// @scenario model-all-failures-bounded-retry@e26c093beae93f0a
+// @scenario model-all-failures-bounded-retry@43581975ea845828
 #[tokio::test]
 async fn a_tool_declaration_failure_consumes_a_retry_without_leaking_its_detail() {
     let mock = Mock::start(vec![sse(COMPLETED, "")]);
@@ -350,7 +350,7 @@ async fn a_tool_declaration_failure_consumes_a_retry_without_leaking_its_detail(
 }
 
 // @proves CF-25 PV-03 PV-07 R-02
-// @scenario model-all-failures-bounded-retry@e26c093beae93f0a
+// @scenario model-all-failures-bounded-retry@43581975ea845828
 #[tokio::test]
 async fn retries_use_valid_error_response_headers_and_eof_never_becomes_a_reply() {
     let mock = Mock::start(vec![
@@ -416,7 +416,7 @@ async fn retries_use_valid_error_response_headers_and_eof_never_becomes_a_reply(
     }
 }
 
-// @scenario model-response-forwarding@a95bc17c688bb698
+// @scenario model-response-forwarding@28a32f56d7cb23ae
 // @proves CF-23 CF-25 PV-07
 #[tokio::test]
 async fn forwarding_is_bound_to_every_scope_component_source_and_rule() {
@@ -517,7 +517,7 @@ async fn forwarding_is_bound_to_every_scope_component_source_and_rule() {
 }
 
 // @proves CF-25 PV-01 R-02
-// @scenario provider-stream-malformed@6837dc680f74990d
+// @scenario provider-stream-malformed@b8923cef7f195a69
 #[tokio::test]
 async fn durable_forwarding_without_sealing_and_unknown_protocols_fail_before_connecting() {
     let socket = listener();
@@ -549,8 +549,8 @@ async fn durable_forwarding_without_sealing_and_unknown_protocols_fail_before_co
 }
 
 // @proves R-02
-// @scenario model-all-failures-bounded-retry@e26c093beae93f0a
-// @scenario stop-during-model-backoff@9a28d38fded9c358
+// @scenario model-all-failures-bounded-retry@43581975ea845828
+// @scenario stop-during-model-backoff@9ae52f5bc9fa4f66
 #[tokio::test]
 async fn overflow_exits_directly_and_dropping_during_a_capped_backoff_never_resends() {
     let overflow = Mock::start(vec![response(
@@ -700,7 +700,7 @@ impl ForwardingEnvelope for FixtureEnvelope {
     }
 }
 
-// @scenario model-response-forwarding@a95bc17c688bb698
+// @scenario model-response-forwarding@28a32f56d7cb23ae
 // @proves CF-25 PV-07 R-02
 #[tokio::test]
 async fn sealed_retry_receipts_and_the_latest_marker_survive_reopen_and_key_rotation() {
@@ -798,7 +798,7 @@ async fn sealed_retry_receipts_and_the_latest_marker_survive_reopen_and_key_rota
     assert_eq!(requests[3]["x-resume"], "private-marker-b");
 }
 
-// @scenario model-response-forwarding@a95bc17c688bb698
+// @scenario model-response-forwarding@28a32f56d7cb23ae
 // @proves CF-25 PV-07
 #[tokio::test]
 async fn committed_markers_cannot_cross_run_source_or_forwarding_rules() {
@@ -902,7 +902,7 @@ async fn committed_markers_cannot_cross_run_source_or_forwarding_rules() {
     }
 }
 
-// @scenario model-response-forwarding@a95bc17c688bb698
+// @scenario model-response-forwarding@28a32f56d7cb23ae
 // @proves CF-25 PV-07 R-02
 #[tokio::test]
 async fn missing_master_key_and_seal_failure_close_the_durable_call() {

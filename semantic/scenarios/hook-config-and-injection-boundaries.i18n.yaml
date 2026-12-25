@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/hook-config-and-injection-boundaries.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/hook-config-and-injection-boundaries.md
+/:
+  en: a0a0e2b11396d445
+  zh: 45dbfb7874a3baca
+/given:
+  en: b25abfeedb155f5b
+  zh: c5aa42b3a316dfa4
+/when:
+  en: 83fc84879ed22eb2
+  zh: 41f86025e0c0f6e5
+/then:
+  en: d9535f413fe6a029
+  zh: 57147f93dc377a3c
+/glossary:
+  en: c16ef6a1a4df4149
+  zh: bf3172e87a863158

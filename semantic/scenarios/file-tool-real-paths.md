@@ -1,31 +1,33 @@
 ---
 id: file-tool-real-paths
-title: 六类文件工具共用真实设备路径判权并恢复原批准对象
+title: The six file tools share the real device path for the permission decision and restore the originally approved object
 proves: [PM-02, PM-13, PM-21, PM-22, HK-04, D-06, T-23, DV-01, DV-02, DV-08, DV-16, EX-01, EX-02, EX-04, L-06, TL-13, TL-16]
 edge: [工具与权限：Write 或 Edit 的普通参数经链接指向敏感目录, 工具与权限：Read 的普通参数经链接指向读拒绝目录, 工具与权限：List、Glob 或 Grep 的起点经链接指向读拒绝目录, 工具与权限：目标文件或父目录不存在, 工具与权限：目录工具没有填写可选 path, 工具与权限：工作目录本身是设备侧链接且规则使用工作目录边界, 工具与权限：宿主存在同名链接，远端路径并非该链接, 工具与权限：Windows 盘符、UNC、大小写或分隔符变化, 工具与权限：调用前钩子改写 path 或规则按相对参数匹配, 工具与权限：审批挂起后重建存储或更换当前空间与最新同名设备定义, 工具与权限：声明缺失、生产者或模式不匹配、历史设备缺失, 工具与权限：路径查询期间停止、失权或设备不可达]
 ---
 
-## 前提
+English | [中文](file-tool-real-paths.zh.md)
 
-Read、Write、Edit、List、Glob、Grep 直接使用当前空间所引用的本机设备；远端与 Windows 路径解释用声明真实路径的设备端口替身验证，不启动设备 HTTP 服务。工作目录和拒绝目录均是临时资料，其中有普通名字的链接指向拒绝目录或合成的敏感目录。当前配置明确声明设备与空间，没有真实凭证、业务库或模型。
+## Given
 
-## 经过
+Read, Write, Edit, List, Glob and Grep directly use the local device referenced by the current workspace; remote and Windows path interpretation is verified with a device port stand-in that declares real paths, and the device HTTP service is not started. The working directory and the deny directory are both temporary material, containing links with ordinary names that point to the deny directory or to a synthesised sensitive directory. The current configuration explicitly declares the device and the workspace; there is no real credential, business database or model.
 
-1. 对链接路径执行写入和编辑，再对链接指向的读拒绝文件或目录执行读取、列举、通配查找和内容搜索；另执行合法路径、缺省目录起点和未存在目标。
-2. 对使用工作目录边界的权限，分别使用设备上的工作目录链接、远端普通目录与宿主同名链接、Windows 盘符及 UNC 路径；再使用不需要工作目录边界的权限并记录设备查询。
-3. 改写调用前钩子的路径，检查规则仍匹配生效参数，执行对象与设备声明一致；检查正文、附件设备和文件变更引用。
-4. 分别直接放行、人工批准和 AI 审查；审批挂起后重建临时存储与执行者，改变最新空间和同编号设备定义，再恢复已批准调用。
-5. 分别移除或破坏单路径事实的生产者、模式、参数、必要工作目录和历史设备定义；另在查询期间取消、夺走执行权或让设备失败。
+## When
 
-## 应该看到
+1. Execute a write and an edit on a link path, then execute a read, a listing, a glob search and a content search on the read-denied file or directory the link points to; separately execute a legal path, a default directory starting point and a target that does not exist.
+2. For a permission that uses the working directory boundary, use respectively the working-directory link on the device, an ordinary remote directory and a same-named link on the host, and a Windows drive letter and UNC path; then use a permission that does not need the working directory boundary and record the device queries.
+3. Rewrite the path with the pre-call hook, and check that the rule still matches the effective arguments and that the object of execution agrees with the device declaration; check the body, the attachment device and the file-change reference.
+4. Release directly, approve by a person and review by AI respectively; after the approval suspends, rebuild the temporary store and the executor, change the latest workspace and the same-numbered device definition, then resume the approved call.
+5. Remove or corrupt respectively the producer, the mode, the arguments, the needed working directory and the historical device definition of the single-path fact; separately cancel during the query, take away the execution right, or make the device fail.
 
-- 六类工具的参数对象与实际对象始终对应同一份设备声明。写入敏感真实目标命中红线，读拒绝检查真实文件或搜索起点；只读表态和允许规则不能覆盖更严限制。
-- 单路径事实明确生产者、原读写模式、path 参数、设备、真实路径以及工作目录字段。工作目录边界确有需要时才查询同一设备；没有需要时显式为 null，不产生额外查询或无关设备依赖。
-- 合法文件、未存在目标和目录缺省行为保持；设备链接与 Windows 路径按设备解释，宿主同名链接不改变远端。生效参数不被真实路径反向改写，Edit 不新增读轴，目录起点对齐不冒充递归过滤。
-- 人工和 AI 审批都保存并恢复原事实，使用派发行之前的历史设备定义；不重跑钩子、判权、路径查询或派发。附件和差异引用同一冻结设备及真实对象，CopyFile 双端契约和稳定子请求身份保持。
-- 缺失或非法事实、缺历史设备、取消与失权均明确停止，不回退当前目录或最新设备，不操作目标或补晚结局。设备错误保留原身份。
+## Then
 
-## 术语表
+- The argument object and the real object of the six tools always correspond to the same device declaration. A write to a sensitive real target hits the red line, and the read-denial check looks at the real file or the search starting point; a read-only annotation and an allow rule cannot override a stricter restriction.
+- A single-path fact explicitly states the producer, the original read-write mode, the path argument, the device, the real path and the working-directory field. The same device is queried only when the working directory boundary is genuinely needed; when it is not needed the field is explicitly null, producing no extra query and no unrelated device dependency.
+- A legal file, a target that does not exist and the default directory behaviour are kept; device links and Windows paths are interpreted by the device, and a same-named link on the host does not change the remote. The effective arguments are not rewritten backwards from the real path, Edit adds no read axis, and aligning a directory starting point does not pass itself off as recursive filtering.
+- Human and AI approval both save and restore the original facts, using the historical device definition from before the dispatch row; the hook, the decision, the path query and the dispatch are not re-run. The attachment and the diff reference the same frozen device and real object, and CopyFile's two-end contract and the stable sub-request identity are kept.
+- A missing or illegal fact, a missing historical device, cancellation and loss of the execution right all stop explicitly, do not fall back to the current directory or the latest device, and neither operate on the target nor fill in a late outcome. A device error keeps the original identity.
 
-- 单路径事实：FileTool 明确生产并保存的参数、模式、设备与真实路径，定义见文件工具路径设计章。
-- 生效参数：经过调用前钩子处理并校验的参数，沿用 HK-04。
+## Glossary
+
+- **Single-path fact**: the arguments, mode, device and real path that FileTool explicitly produces and saves; for the definition see the file tool path design chapter.
+- **Effective arguments**: the arguments after the pre-call hook has processed them and they have been validated, per HK-04.

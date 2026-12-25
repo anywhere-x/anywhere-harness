@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/store-error-classification-parity.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/store-error-classification-parity.md
+/real-storage-errors-and-transient-contention-keep-different-handling:
+  en: 8f5cac65de952d88
+  zh: a01845ef4f33da9a
+/real-storage-errors-and-transient-contention-keep-different-handling/given:
+  en: 70f9abbba43b0c08
+  zh: aec0b2e80ada52e3
+/real-storage-errors-and-transient-contention-keep-different-handling/when:
+  en: 270d9d9cfdbc2981
+  zh: 08f18bd94762cc1c
+/real-storage-errors-and-transient-contention-keep-different-handling/then:
+  en: d405ddac04047583
+  zh: 609d9a6a8736fb51
+/real-storage-errors-and-transient-contention-keep-different-handling/glossary:
+  en: c2d0dff1c561a16b
+  zh: eaed94d44559b76f

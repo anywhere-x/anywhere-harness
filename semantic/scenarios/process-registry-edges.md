@@ -1,46 +1,53 @@
 ---
 id: process-registry-edges
-title: 进程登记的五个边界：归档挡在跑的、回退不撤登记、转后台同登记、无设备行、编号在别台也存在
+title: Five boundaries of the process registry: archiving blocks on running processes, rewind does not withdraw a registration, a move to background shares the registration, rows without a workspace, an id that also exists on another device
 proves: [BP-06, BP-04, BP-02, BP-01, BP-07, RW-07]
 edge: [执行设备环境：归档时还有后台进程在跑, 执行设备环境：回退掉了启动后台进程的那一步, 执行设备环境：前台运行的命令中途转到后台, 执行设备环境：升级前登记的行没有空间, 执行设备环境：进程编号在登记的设备上不存在（读输出或停止时）, 执行设备环境：同一进程编号在另一台设备上也存在, 执行设备环境：后台进程持续输出（构建、dev server、`tail -f`）, 执行设备环境：设备损坏，后台进程的结局永远等不回来]
 ---
 
-# 进程登记的五个边界：归档挡在跑的、回退不撤登记、转后台同登记、无设备行、编号在别台也存在
+# Five boundaries of the process registry: archiving blocks on running processes, rewind does not withdraw a registration, a move to background shares the registration, rows without a workspace, an id that also exists on another device
 
-## 前提
+English | [中文](process-registry-edges.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。
-主代理 `m` 在请求配置声明的设备 `dev-a` 上启动过后台进程 `p-52`。
+## Given
 
-## 经过
+Reproduce with a real engine process plus a scripted model service.
+The main agent `m` has started a background process `p-52` on the device `dev-a` declared in the request
+configuration.
 
-1. 归档时还有后台进程在跑：拒绝归档，列出代理编号、进程编号与说明
-   （BP-06）。
-2. 回退掉了启动后台进程的那一步：登记不变；进程结束后等待者照常判出结局、
-   通知照常进收件箱（BP-04、RW-07）——回退撤的是上下文，不是外部事实。
-3. 前台运行的命令中途转到后台：在这次调用的结局行里声明，登记方式相同
-   （BP-02）。
-4. 升级前登记的行没有空间：读输出、停止在派发之前按"无法确定设备"拒绝；
-   用户放弃后重新启动（BP-01）。
-5. 进程编号在登记的设备上不存在（读输出或停止时）：设备按它自己的原语
-   报错，错误交回模型；引擎不改登记、不猜别的设备（BP-01、BP-07）。
-6. 同一进程编号在另一台设备上也存在：不会被误操作——读输出、停止只去
-   登记行声明的那台设备（BP-01）。
-7. 后台进程持续输出（构建、dev server、`tail -f`）：读输出按总量与总时长
-   上界返回已有部分，不等到进程结束（BP-07）。
-8. 设备损坏、结局永远等不回来：等待者按退避一直等，累计 300 秒后放弃；
-   用户经放弃端点放弃这些进程后即可归档，设备上的进程不被停止（BP-05、
-   BP-07）。
+## When
 
-## 应该看到
+1. Background processes are still running at archive time: the archive is refused, listing the agent id, the
+   process id and an explanation (BP-06).
+2. The step that started the background process is rewound away: the registration is unchanged; after the process
+   ends the waiter decides the outcome as usual, and the notice goes into the inbox as usual (BP-04, RW-07) —
+   what a rewind withdraws is the context, not the external fact.
+3. A command running in the foreground moves to the background midway: it is declared in this call's outcome row,
+   and the registration method is the same (BP-02).
+4. Rows registered before the upgrade have no workspace: reading output and stopping are refused before dispatch
+   as "device cannot be determined"; the user abandons and starts again (BP-01).
+5. The process id does not exist on the registered device (when reading output or stopping): the device reports
+   the error by its own primitive, and the error is handed back to the model; the engine does not change the
+   registration or guess another device (BP-01, BP-07).
+6. The same process id also exists on another device: it is not operated on by mistake — reading output and
+   stopping go only to the device the registration row declares (BP-01).
+7. A background process keeps producing output (a build, a dev server, `tail -f`): reading output returns what
+   exists within the total-volume and total-duration upper bounds, without waiting for the process to end
+   (BP-07).
+8. The device is broken and the outcome can never be waited back: the waiter keeps waiting with backoff and
+   gives up after a cumulative 300 seconds; after the user abandons these processes through the abandon endpoint
+   the session can be archived, and the processes on the device are not stopped (BP-05, BP-07).
 
-- 登记行是进程的权威归属：设备、编号、说明都在它上面，别处同名不混淆
-  （BP-01）。
-- 有活进程的会话归不了档；放弃是出口（BP-06、BP-05）。
-- 回退不撤外部事实（BP-04、RW-07）；持续输出有界可读（BP-07）。
-- 结局由引擎等出来：设备坏了不会"送一条结局来"，只会让等待者一直等下去，
-  最后由放弃收口（BP-07、BP-05）。
+## Then
 
-## 术语表
+- The registration row is the process's authoritative ownership: device, id and explanation are all on it, and
+  same names elsewhere are not confused (BP-01).
+- A session with a live process cannot be archived; abandoning is the way out (BP-06, BP-05).
+- Rewind does not withdraw external facts (BP-04, RW-07); continuous output is readable within bounds (BP-07).
+- The outcome is waited out by the engine: a broken device does not "send an outcome over", it only leaves the
+  waiter waiting on, until abandoning closes it out at the end (BP-07, BP-05).
 
-- **登记行**：后台进程表里的一行：编号、所属设备、说明与登记时间。
+## Glossary
+
+- **Registration row**: a row in the background-process table: id, owning device, explanation and registration
+  time.

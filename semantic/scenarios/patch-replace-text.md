@@ -1,25 +1,27 @@
 ---
 id: patch-replace-text
-title: 修改长行中的文字必须提供整行补丁
+title: Changing text in a long line requires a whole-line patch
 proves: [TL-05, TL-16, PV-03]
 ---
 
-## 前提
+English | [中文](patch-replace-text.zh.md)
 
-模型只获得 `apply_patch` 这一种写入工具，文件中有带缩进的中文长行。
+## Given
 
-## 经过
+The model gets only `apply_patch` as its write tool, and the file has long indented lines of Chinese text.
 
-1. 分别使用 `*** Replace` / `*** With`、`==` 和只含部分原文的删除行尝试改字，在错误文件段前放置新增操作。
-2. 用完整的删除行和新增行修改同一段文字，再用带行前缀的补丁写入与这些标记同名的正文。
-3. 检查设备文件、变更回执、模型收到的工具定义和下一轮调用记录。
+## When
 
-## 应该看到
+1. Try to change text using `*** Replace` / `*** With`, `==` and a deleted line containing only part of the original, placing an add operation before the erroneous file section.
+2. Modify the same passage with a complete deleted line and added line, then use a patch with line prefixes to write body text having the same names as these markers.
+3. Check the device file, the change receipt, the tool definition the model receives and the next turn's call record.
 
-- 非整行表达均被拒绝。非法语法整批不写入；语法正确但原文不匹配时保留已确认的前段，当前文件不变。
-- 完整行修改保留缩进和文件换行。带行前缀的标记按正文处理。
-- 模型只收到行级补丁语法，原补丁及结果与调用编号配对，不增加其他写入工具。
+## Then
 
-## 术语表
+- Non-whole-line expressions are all rejected. Illegal syntax writes nothing in the whole batch; when the syntax is legal but the original text does not match, the already confirmed earlier sections are kept and the current file is unchanged.
+- A whole-line modification keeps the indentation and the file's line breaks. Markers with a line prefix are treated as body text.
+- The model receives only the line-level patch syntax; the original patch and its result are paired with the call id, and no other write tool is added.
 
-- 整行补丁：使用空格表示上下文、减号表示删除行、加号表示新增行的修改说明。
+## Glossary
+
+- Whole-line patch: a modification description using a space for context, a minus sign for a deleted line and a plus sign for an added line.

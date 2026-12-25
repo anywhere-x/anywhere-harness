@@ -1,31 +1,31 @@
 ---
 id: provider-stream-malformed
-title: 供应商流的三种残缺：无终止事件、参数拼接不是合法 JSON、未知类型
+title: Three kinds of truncated provider stream - no terminal event, argument concatenation not legal JSON, unknown type
 proves: [PV-03, PV-01]
 edge: [地基：流结束但没有终止事件, 地基：工具参数的增量拼接不是合法 JSON, 地基：`model.provider` 写了未知取值, 地基：同一场景在三种协议下回放]
 ---
 
-# 供应商流的三种残缺：无终止事件、参数拼接不是合法 JSON、未知类型
+# Three kinds of truncated provider stream - no terminal event, argument concatenation not legal JSON, unknown type
 
-## 前提
+English | [中文](provider-stream-malformed.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。
+## Given
 
-## 经过
+Reproduced with a real engine process and a scripted model service.
 
-1. Responses 流在完整事件边界正常结束。已收到明确完成的正文和思考条目，或完整的工具调用，但供应商没有发送整次响应的终止事件。另有只发增量、仍有未完成条目或工具调用、收到显式错误事件及 HTTP 读取中断的对照（PV-03、PV-05）。
-2. 工具参数的增量拼接不是合法 JSON，或者得到合法 JSON 但不是对象：适配器保留工具调用的身份并声明解码错误（PV-03）。
-3. `model.provider` 写了未知取值：请求配置装载报错并点名字段，这次执行不
-   开始——用哪个协议实现由请求配置声明，部署配置里没有 `provider` 段可以
-   兜底（PV-01、CF-13）。
-4. 同一场景在三种协议下回放：除模型名与用量数值外，流水一致（PV-01）。
+## When
 
-## 应该看到
+1. The Responses stream ends normally at a complete event boundary. Body and reasoning entries explicitly completed have been received, or a complete tool call, but the provider has not sent the terminal event for the whole response. There are also controls that send only deltas, still have an unfinished entry or tool call, receive an explicit error event, or have the HTTP read interrupted (PV-03, PV-05).
+2. The concatenated tool-argument deltas are not legal JSON, or yield legal JSON that is not an object: the adapter keeps the tool call's identity and declares a decode error (PV-03).
+3. `model.provider` is written with an unknown value: request-configuration loading errors and names the field, and this run does not start — which protocol implementation is used is declared by the request configuration, and there is no `provider` section in the deployment configuration to fall back on (PV-01, CF-13).
+4. The same scenario is replayed under the three protocols: apart from the model name and the usage numbers, the journal is identical (PV-01).
 
-- 明确完成的正文、思考及工具调用完整收口，未收到用量则保持未知。空流、半截输出和未完成条目可重试。显式错误和 HTTP 读取中断保持原分类（PV-03、PV-05）。
-- 坏参数的调用身份与解码错误可以从流水恢复。模型收到修正提示，原文不作为工具参数（PV-03）。
-- 协议差异不渗进流水：换协议不改变事实的形状（PV-01）。
+## Then
 
-## 术语表
+- Explicitly completed body, reasoning and tool calls are closed out completely, and usage not received stays unknown. An empty stream, half-finished output and unfinished entries are retryable. An explicit error and an HTTP read interruption keep their original classification (PV-03, PV-05).
+- The identity and decode error of a call with bad arguments can be recovered from the journal. The model receives a correction prompt, and the original text is not used as tool arguments (PV-03).
+- Protocol differences do not leak into the journal: switching protocol does not change the shape of the facts (PV-01).
 
-- **空流**：一次模型调用结束时没有任何产出；按可重试失败处理。
+## Glossary
+
+- **Empty stream**: a model call ends without any output at all; handled as a retryable failure.

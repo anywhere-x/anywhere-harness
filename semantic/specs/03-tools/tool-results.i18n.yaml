@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/specs/03-tools/tool-results.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/03-tools/tool-results.md
+/keeping-the-full-text-of-large-tool-results:
+  en: 94f28076697bd02a
+  zh: b056ba6ecbfe2511
+/keeping-the-full-text-of-large-tool-results/constraints:
+  en: c9b63edbe6b8e500
+  zh: 25ece9704fc1e909
+/keeping-the-full-text-of-large-tool-results/异常和边界场景:
+  en: edf614d4f413845a
+  zh: 322c16564e848a7e
+/keeping-the-full-text-of-large-tool-results/key-trade-offs:
+  en: 11171ef1cd8aba56
+  zh: 9c6fbfbd9c6aa259
+/keeping-the-full-text-of-large-tool-results/glossary:
+  en: 58365bcc8ecf5c36
+  zh: f0b2cd14c4a3f25a

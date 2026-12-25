@@ -1,34 +1,50 @@
 ---
 id: windows-sandbox-policy
-title: Windows 命令明确放开读取，支持多个写根并拒绝写排除
+title: Windows commands explicitly allow reads, support several write roots and refuse write exclusions
 proves: [DV-09, DV-10, DV-12, DV-41, PM-23]
 edge: [执行设备环境：Windows 设备, 执行设备环境：Windows 多个可写目录及后续收窄, 执行设备环境：Windows 配置写拒绝子目录]
 ---
 
-## 前提
+English | [中文](windows-sandbox-policy.zh.md)
 
-调用者明确选择 Windows 写限制沙箱：命令不额外隔离读取，只允许本次配置的多个可写目录，不支持在可写目录内部排除子目录。文件工具仍执行原来的读取与敏感写判定。
+## Given
 
-## 经过
+The caller explicitly chooses the Windows write-restriction sandbox: commands get no extra read isolation, may
+write only the several writable directories configured this time, and excluding a subdirectory inside a writable
+directory is not supported. The file tools still apply the original read and sensitive-write decisions.
 
-1. 设备报告写限制机制及完整降级能力，代理把两个设备目录配置为可写；同时配置读取拒绝目录。
-2. 代理执行普通命令，然后申请解除写范围限制。
-3. 把写允许改为全盘，只保留读取拒绝，再执行命令。
-4. 加入一个写拒绝子目录，分别执行带沙箱策略的请求和另一次明确申请脱箱的请求。权限规则允许命令。
-5. 设备声明 `windows-acl-write`，分别省略能力字段或报告相互矛盾的能力。
-6. 保存审批快照后切换设备的当前能力，恢复原调用。
+## When
 
-## 应该看到
+1. The device reports the write-restriction mechanism and the complete downgrade capabilities; the agent
+   configures two device directories as writable, and at the same time configures a read-deny directory.
+2. The agent executes an ordinary command, then requests lifting the write-scope restriction.
+3. Change the write allowance to the whole disk, keeping only the read denial, then execute the command.
+4. Add a write-denied subdirectory, and execute a request carrying a sandbox policy and another request that
+   explicitly requests a sandbox escape respectively. The permission rules allow the command.
+5. The device declares `windows-acl-write`, omitting the capability field or reporting contradictory capabilities
+   respectively.
+6. Save the approval snapshot, switch the device's current capabilities, and resume the original call.
 
-- 多个写根进入同一份调用计划，普通命令在写限制沙箱里运行；调用依据保留设备声明的读取行为和部分写限制。
-- 读取拒绝不构成 Windows 命令的额外限制，也不触发无意义的目录事实补值；文件工具不受该降级影响。
-- 显式脱箱按原审批规则处置。获准后命令使用宿主账户权限执行，请求携带无沙箱策略。
-- 全盘写且只有读取拒绝时，Windows 命令不套写限制沙箱。
-- 带写排除的受限请求在目标命令启动前明确返回 `DEVICE_UNSUPPORTED`。规则允许命令时仍遵守这条限制。另一次明确获准无沙箱的请求只携带无沙箱策略。
-- Windows 能力字段缺失或自相矛盾必须拒绝；不能按操作系统或说明文字补出能力。
-- 审批恢复保留原设备能力声明和已批准的沙箱策略。设备按当前能力执行该策略并返回结果。
+## Then
 
-## 术语表
+- The several write roots enter the same call plan, and the ordinary command runs in the write-restriction
+  sandbox; the call basis keeps the read behaviour and the partial write restriction the device declares.
+- The read denial forms no extra restriction for Windows commands and triggers no meaningless filling-in of
+  directory facts; the file tools are not affected by this downgrade.
+- An explicit sandbox escape is disposed of by the original approval rules. Once approved, the command executes
+  with the host account's permissions, and the request carries a no-sandbox policy.
+- With whole-disk writes and only a read denial, a Windows command does not put on the write-restriction sandbox.
+- A restricted request with a write exclusion explicitly returns `DEVICE_UNSUPPORTED` before the target command
+  starts. This limit still holds when the rules allow the command. Another request explicitly approved for no
+  sandbox carries only the no-sandbox policy.
+- A missing or self-contradictory Windows capability field MUST be refused; capabilities MUST NOT be filled in
+  from the operating system or the description text.
+- Approval recovery keeps the original device capability declaration and the approved sandbox policy. The device
+  executes that policy by its current capabilities and returns the result.
 
-- 写根：一次命令明确获准写入的目录，不等于当前工作目录或设备数据根。
-- 降级能力：设备明确声明某些命令限制不成立，不能用于取消文件工具的权限。
+## Glossary
+
+- Write roots: the directories a command is explicitly approved to write this time; not the same as the current
+  working directory or the device data root.
+- Downgrade capabilities: the device explicitly declares that certain command restrictions do not hold; they MUST
+  NOT be used to cancel the file tools' permissions.

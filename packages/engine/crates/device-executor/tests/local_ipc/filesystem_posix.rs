@@ -1,6 +1,6 @@
 use super::*;
 
-// @scenario device-protected-edit@86405fd7335361f1
+// @scenario device-protected-edit@1b41637b709ecc4e
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn root_resolves_paths_under_the_actual_os_account() {
@@ -286,7 +286,7 @@ fn mkdir_reports_permission_denial_before_any_directory_is_created() {
     device.finish(true);
 }
 
-// @scenario device-protected-edit@86405fd7335361f1
+// @scenario device-protected-edit@1b41637b709ecc4e
 #[cfg(unix)]
 #[test]
 fn concurrent_devices_publish_complete_overwrites_and_one_exclusive_creation() {

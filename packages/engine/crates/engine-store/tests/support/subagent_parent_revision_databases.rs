@@ -49,13 +49,13 @@ where
 }
 
 #[tokio::test]
-// @scenario subagent-pending-in-main-chat@1b37d5390906c9db
+// @scenario subagent-pending-in-main-chat@34923d617c0ed27f
 async fn postgres_subagent_commits_raise_the_main_agent_revision_once_per_transaction() {
     isolated_postgres(|store, _| async move { Box::pin(super::contract(&store.with_output_mask_factory(super::test_output_mask()))).await }).await;
 }
 
 #[tokio::test]
-// @scenario subagent-pending-in-main-chat@1b37d5390906c9db
+// @scenario subagent-pending-in-main-chat@34923d617c0ed27f
 async fn postgres_stopped_child_removes_pending_from_main_subscription() {
     for queued in [false, true] {
         isolated_postgres(move |store, _| async move {
@@ -64,7 +64,7 @@ async fn postgres_stopped_child_removes_pending_from_main_subscription() {
     }
 }
 
-// @scenario session-journal-shared-sequence@50544106a5c16202
+// @scenario session-journal-shared-sequence@55d2f331de11f4fd
 #[tokio::test]
 async fn postgres_main_and_child_share_a_sequence_without_moving_each_others_position() {
     isolated_postgres(|store, options| async move {
@@ -125,13 +125,13 @@ where
 }
 
 #[tokio::test]
-// @scenario subagent-pending-in-main-chat@1b37d5390906c9db
+// @scenario subagent-pending-in-main-chat@34923d617c0ed27f
 async fn mysql_subagent_commits_raise_the_main_agent_revision_once_per_transaction() {
     isolated_mysql(|store| async move { Box::pin(super::contract(&store.with_output_mask_factory(super::test_output_mask()))).await }).await;
 }
 
 #[tokio::test]
-// @scenario subagent-pending-in-main-chat@1b37d5390906c9db
+// @scenario subagent-pending-in-main-chat@34923d617c0ed27f
 async fn mysql_stopped_child_removes_pending_from_main_subscription() {
     for queued in [false, true] {
         isolated_mysql(move |store| async move {
@@ -235,7 +235,7 @@ async fn mysql_claim_rolls_back_the_parent_raise_on_final_lease_failure() {
     result.unwrap();
 }
 
-// @scenario session-journal-shared-sequence@50544106a5c16202
+// @scenario session-journal-shared-sequence@55d2f331de11f4fd
 #[tokio::test]
 async fn mysql_main_and_child_share_a_sequence_without_moving_each_others_position() {
     let options: MySqlConnectOptions = env::var("ANYWHERE_TEST_MYSQL_URL")

@@ -1,6 +1,6 @@
 /* @proves RT-03 RT-05 RT-07
- * @scenario runtime-spawn-error@59bc752a65ddda20
- * @scenario sdk-runtime-missing-platform@6affde85fafc2f94
+ * @scenario runtime-spawn-error@09c30cdfe47fa74a
+ * @scenario sdk-runtime-missing-platform@7c4158249063865e
  */
 import test from "node:test";
 import assert from "node:assert/strict";

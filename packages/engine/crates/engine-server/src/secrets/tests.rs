@@ -1,4 +1,4 @@
-// @scenario config-secrets@7e4315cd85c9d997
+// @scenario config-secrets@ae7e0b5fa0de2016
 use std::{
     path::Path,
     process::{Command, Stdio},
@@ -209,12 +209,12 @@ fn sdk_ciphertext_reaches_all_declared_consumers_through_model_secret_opener() {
 
 // @proves CF-17
 #[test]
-// @scenario config-no-keyring@cd254760b9f13a47
-// @scenario config-invalid@bafe888cb1674e68
+// @scenario config-no-keyring@0b0d74215458eb1d
+// @scenario config-invalid@87281c2701f0be3e
 // This test covers step 5 of the story — the intake half: a `$enc` variable with no
 // master keyring, a NUL in an encrypted value, a reserved envelope name. The injection
 // itself (steps 1–4) is proved by `device_tools::tests::exec_env`.
-// @scenario device-exec-environment@ac3c8e8ab680522e
+// @scenario device-exec-environment@b99c08038e7416db
 fn intake_rejects_closed_plaintext_reserves_envelopes_and_fails_closed_without_ring() {
     let codec = codec("next", true);
     for (incoming, path) in [
@@ -416,7 +416,7 @@ fn forwarding_ciphertext_authenticates_scope_and_domain_and_survives_rotation() 
     assert!(no_ring.open_forwarding(&scope, &sealed).is_err());
 }
 
-// @scenario config-secret-delta@dcb89822f5e2ed69
+// @scenario config-secret-delta@c605748bbe2e1ed5
 #[tokio::test]
 async fn sdk_secrets_keep_the_first_pending_input_and_preserve_effective_values() {
     use std::num::NonZeroU16;

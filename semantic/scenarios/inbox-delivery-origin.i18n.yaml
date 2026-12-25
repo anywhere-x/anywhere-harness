@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/inbox-delivery-origin.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/inbox-delivery-origin.md
+/:
+  en: 08c9afe4f8b52827
+  zh: a3eb8fa648cac50e
+/given:
+  en: 613a071b66d42055
+  zh: c5f41c5fde354587
+/when:
+  en: 90fcb8bbbfc57e85
+  zh: 8a833be5b14ca7d9
+/then:
+  en: 4f6dfe46989d60d2
+  zh: 9c4f6ec34228b4fb

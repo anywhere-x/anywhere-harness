@@ -56,9 +56,9 @@ const ESCAPE_REASON: &str = "the marker must land outside the writable scope";
 /// is decided by the approval alone (its twin in the run names a `deny` rule and is refused by it).
 const ESCAPED_COMMAND: &str = "printf escaped > ../escape-marker; /bin/cat private-fixture > ../read-marker 2>/dev/null; printf done";
 
-// @scenario sandbox-capability-none@3bce0e094176ddb4
-// @scenario sandbox-permission-layers@aa729613671af3c7
-// @scenario sandbox-writable-scope@69174a0a08bb2685
+// @scenario sandbox-capability-none@1540a643515bf0e2
+// @scenario sandbox-permission-layers@1603dec01b4b8412
+// @scenario sandbox-writable-scope@f4881f4958d33318
 // @proves DV-12
 // DV-12 here, on the installed Seatbelt device: a non-empty `sandbox_escape_reason` is "unsure" and
 // parks on an approval that shows the model's reason; the approval sends no sandbox policy and no

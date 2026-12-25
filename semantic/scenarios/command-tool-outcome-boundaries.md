@@ -1,27 +1,35 @@
 ---
 id: command-tool-outcome-boundaries
-title: 命令非零、未交出与前台预算到期的工具结局
+title: Tool outcomes when a command exits non-zero, is not handed over, or reaches the foreground budget
 proves: [TL-17, DV-18, BP-02]
 edge: [工具与权限：命令返回非零退出码, 工具与权限：命令没交出去（设备不可用、起进程失败）, 工具与权限：命令到前台预算还没退出]
 ---
 
-# 命令非零、未交出与前台预算到期的工具结局
+# Tool outcomes when a command exits non-zero, is not handed over, or reaches the foreground budget
 
-## 前提
+English | [中文](command-tool-outcome-boundaries.zh.md)
 
-代理通过命令工具执行三种任务：命令自行返回非零、设备无法接收命令，以及超过前台等待预算的长进程。
+## Given
 
-## 经过
+The agent executes three kinds of task through the command tool: the command returns non-zero by itself, the
+device cannot receive the command, and a long process exceeds the foreground wait budget.
 
-1. 经实际工具插口执行非零结果与设备故障两种调用，读取同一调用的工具结束行。
-2. 给长进程一个短前台预算，读取结果声明、后台登记与设备进程状态。
+## When
 
-## 应该看到
+1. Execute both the non-zero-result call and the device-failure call through the actual tool socket, and read the
+   tool-ended row of the same call.
+2. Give the long process a short foreground budget, and read the result declaration, the background registration
+   and the device process status.
 
-- 命令确实交出并返回非零时，工具结果和结束行仍为 `completed`，输出照原样交回（TL-17）。
-- 设备没接到命令时，实际插口写唯一 `tool.ended(failed)` 并带原因，不伪造成功（TL-17）。
-- 前台预算到期不杀进程，工具以 `completed` 收尾并声明进程编号；设备仍在运行，登记行引用同一个进程（DV-18、BP-02）。
+## Then
 
-## 术语表
+- When the command really was handed over and returned non-zero, the tool result and the ended row are still
+  `completed`, and the output is handed back as is (TL-17).
+- When the device did not receive the command, the actual socket writes a single `tool.ended(failed)` with the
+  reason and does not fake success (TL-17).
+- The foreground budget expiring does not kill the process; the tool ends as `completed` and declares the process
+  id; the device is still running it, and the registration row references the same process (DV-18, BP-02).
 
-- **工具结局**：工具是否完成执行，与命令本身的退出码分属两件事。
+## Glossary
+
+- **Tool outcome**: whether the tool finished executing, a separate matter from the command's own exit code.

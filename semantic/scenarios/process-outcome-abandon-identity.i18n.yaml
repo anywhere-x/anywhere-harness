@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/process-outcome-abandon-identity.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/process-outcome-abandon-identity.md
+/:
+  en: 1ecc2b218c3cfe5f
+  zh: 4dbaad9d132f2bbf
+/given:
+  en: 41ff6ee064acdf1a
+  zh: 531779366770e9e4
+/when:
+  en: 3f19154262f8472c
+  zh: 5bc17685af009dcc
+/then:
+  en: d3706f5ba22061f8
+  zh: 688d98aa68b2a657
+/glossary:
+  en: 6b5129ca9c1830af
+  zh: d69f38ca6a936bad

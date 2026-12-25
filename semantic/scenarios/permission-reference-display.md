@@ -1,29 +1,31 @@
 ---
 id: permission-reference-display
-title: 子代理预设展开通过父上限校验并保留回显字段
+title: A subagent's preset expansion passes the parent-ceiling check and keeps the echo fields
 proves: [PM-25, PM-26, PM-28, CF-11, SV-09]
 edge: [工具与权限：子代理引用已定义预设，展开并合并显式片段后的范围超出父权限, 工具与权限：只更换 `name`、不更换预设或规则, 工具与权限：权限配置持久化后重载或经公开读面返回]
 ---
 
-# 子代理预设展开通过父上限校验并保留回显字段
+# A subagent's preset expansion passes the parent-ceiling check and keeps the echo fields
 
-## 前提
+English | [中文](permission-reference-display.zh.md)
 
-父代理拥有明确写范围与拒绝规则。产品给子代理选择已定义预设，必要时通过显式片段收窄到父范围，并提供自己的权限显示名。
+## Given
 
-## 经过
+The parent agent has an explicit write scope and deny rules. The product selects a defined preset for the subagent, narrows it to the parent's scope with explicit fragments where necessary, and provides its own permission display name.
 
-1. 装载含子代理定义的请求配置，再派遣一次子代理。
-2. 读取配置、代理状态快照，再对父范围内外及父拒绝命中的同一组操作判定；另提交展开并合并后仍超过父范围的候选。
-3. 仅修改权限显示名并重复比较，将配置保存、重载后再次读取。
+## When
 
-## 应该看到
+1. Load the request configuration containing the subagent definition, then dispatch a subagent once.
+2. Read the configuration and the agent status snapshot, then decide the same set of operations inside and outside the parent's scope and hitting the parent's deny; separately submit a candidate that still exceeds the parent's scope after expansion and merging.
+3. Modify only the permission display name and repeat the comparison; save the configuration and read it again after a reload.
 
-- 预设引用合法且完整展开，父拒绝与处置开关仍有效；合法收窄配置被接受，扩权配置指出实际字段被拒，而不是因为 preset 字段被拒（PM-25、PM-26）。
-- 配置与公开读面保留产品声明的预设引用和权限显示名，显示名可与引擎预设完全无关；它不能赋权或改变决策（PM-28、SV-09）。
-- 归一化、持久化和重载不丢掉这两个字段，也不为此新增第二份权限持久结构（CF-11、PM-28）。
+## Then
 
-## 术语表
+- The preset reference is legal and expanded in full, and the parent's deny and the disposition switches are still effective; a legal narrowed configuration is accepted, and a widened configuration is rejected pointing at the actual field, not because a preset field is present (PM-25, PM-26).
+- The configuration and the public read surface keep the preset reference and the permission display name the product declared; the display name may be entirely unrelated to any engine preset; it cannot grant permissions or change the decision (PM-28, SV-09).
+- Normalisation, persistence and reloading lose neither field, and add no second persisted permission structure for this (CF-11, PM-28).
 
-- **权限显示名**：产品识别和回显模式的元数据，不参与权限计算。
-- **父权限上限**：派遣时父代理对有效结构的限制，子候选必须同时满足。
+## Glossary
+
+- **Permission display name**: metadata by which the product identifies and echoes a mode; it takes no part in the permission calculation.
+- **Parent ceiling**: the restriction the parent agent's effective structure imposes at dispatch; a child candidate MUST satisfy it at the same time.

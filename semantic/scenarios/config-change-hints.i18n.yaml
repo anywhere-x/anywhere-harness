@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/config-change-hints.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/config-change-hints.md
+/environment-reminders---snapshot-comparison-injected-at-step-boundaries:
+  en: c582a323e3564e48
+  zh: e0d0d40101a78304
+/environment-reminders---snapshot-comparison-injected-at-step-boundaries/given:
+  en: 8214196873c98527
+  zh: f2a70fa9d3f6d9df
+/environment-reminders---snapshot-comparison-injected-at-step-boundaries/when:
+  en: 2459e58ca08c2c2f
+  zh: f971c55e7c504c73
+/environment-reminders---snapshot-comparison-injected-at-step-boundaries/then:
+  en: ff11ce29f651ff45
+  zh: f24137765f7f4ea3
+/environment-reminders---snapshot-comparison-injected-at-step-boundaries/glossary:
+  en: 15059a2a0fdc6d52
+  zh: 5f78bdd22e99d54a

@@ -1,5 +1,5 @@
 /* @proves SV-03 SK-09 DI-04
- * @scenario stream-auth-expiry-renewal@01248657ed6def00
+ * @scenario stream-auth-expiry-renewal@b493d876c046b663
  */
 import test from "node:test";
 import assert from "node:assert/strict";

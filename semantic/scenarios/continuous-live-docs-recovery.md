@@ -1,32 +1,34 @@
 ---
 id: continuous-live-docs-recovery
-title: 实时输出持续到达时仍按时间边界补齐丢失的文档通知
+title: Lost document notifications are still caught up on a time boundary while live output keeps arriving
 proves: [SV-03, MB-02, N-13]
 edge: [服务接口：文档通知丢失但实时输出持续到达]
 ---
 
-# 实时输出持续到达时仍按时间边界补齐丢失的文档通知
+# Lost document notifications are still caught up on a time boundary while live output keeps arriving
 
-## 前提
+English | [中文](continuous-live-docs-recovery.zh.md)
 
-产品已建立代理的事件连接，数据库已提交新事实，但对应文档通知丢失；实时输出持续到达。
+## Given
 
-## 经过
+The product has established an agent's event connection; the database has committed a new fact, but the corresponding document notification is lost; live output keeps arriving.
 
-1. 产品保持连接，持续收到非空实时输出批次，没有收到文档通知。
-2. 服务端按独立于输出流量的心跳间隔核对数据库版本。
-3. 连续两次核对都发现已写出的文档落后，服务端补齐；此后继续读取实时输出。
-4. 对比数据库未更新、快照读取失败、鉴权失效与客户端断开的结果。
+## When
 
-## 应该看到
+1. The product keeps the connection, continuously receiving non-empty live output batches and no document notification.
+2. The server checks the database version on a heartbeat interval independent of the output traffic.
+3. Two consecutive checks both find the written document behind; the server catches up, and live output is read on afterwards.
+4. Compare the results when the database is not updated, the snapshot read fails, authorisation lapses and the client disconnects.
 
-- 即使没有空批次，丢失文档通知对应的持久事实仍在两次定时核对后送达，默认间隔为十五秒。
-- 核对不随实时输出批次数增加，不在每个批次查询数据库。
-- 补齐携带完整状态与实时快照，保留原管道位置；不大于快照版本的实时事件被过滤，后续事件正常续读。
-- 读取失败只发封闭错误码并断开，不泄露组件错误内容，也不发送伪造空快照。
-- 鉴权照常重验；鉴权失效或客户端断开后停止读取，不再占用连接读取资源。
+## Then
 
-## 术语表
+- Even without an empty batch, the persistent fact whose document notification was lost is still delivered after the two timed checks; the default interval is fifteen seconds.
+- The check does not grow with the number of live output batches, and does not query the database on every batch.
+- The catch-up carries the complete state and the live snapshot, keeping the original pipe position; live events not greater than the snapshot version are filtered, and later events continue to be read normally.
+- A failed read sends only the closed error code and disconnects, leaking no component error content and sending no forged empty snapshot.
+- Authorisation is re-verified as usual; after authorisation lapses or the client disconnects, reading stops and no longer occupies connection read resources.
 
-- 定时核对：按单调时间检查已发送文档是否落后于数据库，不受实时输出频率影响。
-- 文档通知：提示产品有已提交文档更新的 docs 事件。
+## Glossary
+
+- Timed check: checks by monotonic time whether the sent documents lag the database; unaffected by live output frequency.
+- Document notification: a docs event telling the product that a committed document has been updated.

@@ -208,7 +208,7 @@ async fn assert_directory(
     assert_eq!(work.text, "Read: completed");
 }
 
-// @scenario subagent-resume-mysql-text-columns@620c3b9f96d8b809
+// @scenario subagent-resume-mysql-text-columns@bd93af862abc66bd
 // @proves SA-05
 async fn assert_resume_snapshot(store: &impl SubagentDirectoryStore, token: &LeaseToken) {
     let snapshot = store.child_resume_snapshot(CALLER, token, "c-10").await.unwrap();

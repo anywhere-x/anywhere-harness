@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/permission-three-layers.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/permission-three-layers.md
+/a-preset-expands-into-the-same-set-of-keys-and-a-subagent-can-only-tighten:
+  en: 402bd03a2f05f06c
+  zh: fbf5b46de812fdec
+/a-preset-expands-into-the-same-set-of-keys-and-a-subagent-can-only-tighten/given:
+  en: 21252985ebdb2979
+  zh: 66d7961c4fb0277a
+/a-preset-expands-into-the-same-set-of-keys-and-a-subagent-can-only-tighten/when:
+  en: 2cb887f333497418
+  zh: aa8fec28fa365f12
+/a-preset-expands-into-the-same-set-of-keys-and-a-subagent-can-only-tighten/then:
+  en: 0d79b2e5c595178a
+  zh: 4e9e86a71d326afc
+/a-preset-expands-into-the-same-set-of-keys-and-a-subagent-can-only-tighten/glossary:
+  en: 9ad916533e20ed7b
+  zh: 605a46da9786d74d

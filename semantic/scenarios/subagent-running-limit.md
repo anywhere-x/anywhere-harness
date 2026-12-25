@@ -1,34 +1,36 @@
 ---
 id: subagent-running-limit
-title: 活动子代理满额时拒绝新增任务，已有活动继续
+title: When active subagents are at the cap, new tasks are rejected and existing activity continues
 proves: [SA-16]
 edge: [地基：运行名额已满时首次派遣与续发, 地基：子代理挂起与恢复竞争名额, 地基：多个节点与启动恢复竞争同一会话名额]
 ---
 
-# 活动子代理满额时拒绝新增任务，已有活动继续
+# When active subagents are at the cap, new tasks are rejected and existing activity continues
 
-## 前提
+English | [中文](subagent-running-limit.zh.md)
 
-主代理已读完整配置，顶层 `max_running_subagents` 为 1。会话中有空闲、运行及等待中的子代理，消息可能尚在投递或收件箱中。
+## Given
 
-## 经过
+The main agent has already read the complete configuration, with top-level `max_running_subagents` being 1. The session has idle, running and waiting subagents, and messages may still be in delivery or in the inbox.
 
-1. 主代理连续派遣多个任务，第一条投递尚未送达时继续派遣；满额时给空闲子代理续发，并给活动子代理追加多条消息。
-2. 子代理等待收件箱、审批或外部工具结果，释放执行租约；主代理再次派遣。子代理完成、失败或被停止且没有新的已接受任务后，主代理再派遣。
-3. 同一子代理的多条消息先后进入投递、收件箱和执行；已完成的空闲子代理保留在列表中。主代理降低上限，再给已有活动子代理追加消息及派遣新子代理。
-4. 多个执行者竞争同一个执行租约，分别推进已接受的不同子代理；挂起恢复、巡检和 single 启动恢复继续原执行。
-5. 省略字段或写 null，并修改子代理历史配置、其他会话配置，核对新任务是否受理。
+## When
 
-## 应该看到
+1. The main agent dispatches several tasks in a row, continuing to dispatch before the first delivery has arrived; when at the cap it sends a follow-up to an idle subagent and appends several messages to an active subagent.
+2. A subagent waits for the inbox, an approval or an external tool result and releases the execution lease; the main agent dispatches again. After the subagent completes, fails or is stopped and has no newly accepted task, the main agent dispatches again.
+3. Several messages for the same subagent enter delivery, the inbox and execution one after another; the completed idle subagent remains in the list. The main agent lowers the cap, then appends messages to an existing active subagent and dispatches a new subagent.
+4. Several executors contend for the same execution lease, each advancing a different accepted subagent; suspension resumption, patrol and single startup recovery continue the original runs.
+5. The field is omitted or written as null, and the subagent's historical configuration and other sessions' configurations are modified, checking whether a new task is accepted.
 
-- 上限为正安全整数或 null，省略表示不限；主代理当前已读配置为权威，主代理和其他会话不计入本会话活动数。
-- 运行包括等待和挂起，尚未送达的创建/续发与未读唤醒用户任务也属于已接受工作，同一子代理只计一次；已完成空闲且无新任务的子代理不计数。
-- 活动数大于或等于上限时，新派遣及非活动子代理续发收到可重试的 subagent_capacity_exceeded，错误含 current、limit、retryable 和稍后再试说明；拒绝不产生子代理、收件箱或投递副作用。活动子代理追加消息始终允许。
-- 成功、失败或停止终局后无新任务的子代理释放活动名额；调低上限不终止已接受工作。租约只有同目标互斥，不限制不同子代理；挂起恢复、巡检和 single 恢复不再因活动上限排队。
+## Then
 
-## 术语表
+- The cap is a positive safe integer or null, and omitted means unlimited; the main agent's currently read configuration is authoritative, and the main agent and other sessions are not counted in this session's activity count.
+- Running includes waiting and suspension; a create/follow-up not yet delivered and an unread waking user task also count as accepted work, each subagent counted once; a completed, idle subagent with no new task is not counted.
+- When the active count is greater than or equal to the cap, a new dispatch and a follow-up to an inactive subagent receive a retryable subagent_capacity_exceeded, the error containing current, limit, retryable and a try-again-later explanation; the rejection produces no subagent, inbox or delivery side effect. Appending messages to an active subagent is always allowed.
+- A subagent with no new task after a successful, failed or stopped terminal releases its activity slot; lowering the cap does not terminate accepted work. The lease provides mutual exclusion only on the same target and does not restrict different subagents; suspension resumption, patrol and single recovery no longer queue because of the activity cap.
 
-| 术语 | 含义 |
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| 活动子代理 | 有未终局执行，或有已接受的在途、未读用户任务的子代理 |
-| 活动上限 | 只在新派遣或给非活动子代理续发时检查的会话入口限制 |
+| Active subagent | A subagent with a run not yet terminal, or with an accepted in-flight or unread user task |
+| Activity cap | The session entry limit checked only on a new dispatch or a follow-up to an inactive subagent |

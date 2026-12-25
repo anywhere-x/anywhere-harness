@@ -1,29 +1,32 @@
 ---
 id: rewind-completion-receipt
-title: 回退提交后断连，精确重试用原完成凭证恢复编辑阶段
+title: A disconnect after the rewind commit, and an exact retry restored to the editing stage with the original completion receipt
 proves: [RW-05, RW-09, SK-09]
 edge: [地基：回退已提交但首次响应丢失]
 ---
 
-# 回退提交后断连，精确重试用原完成凭证恢复编辑阶段
 
-## 前提
+# A disconnect after the rewind commit, and an exact retry restored to the editing stage with the original completion receipt
 
-产品使用已认证身份编辑主代理对话，回退和普通发送各有稳定且互不相同的请求编号。
+English | [中文](rewind-completion-receipt.zh.md)
 
-## 经过
+## Given
 
-1. 引擎完成回退，但产品没有收到第一次响应；产品原样重试。
-2. 另一路在原回退后继续产生历史、再次回退，使原回退行进入死区，再重试原请求。
-3. 改变原请求目标、换认证调用方或不带认证，再请求原回退身份；另测新请求遇到忙碌代理。
+The product edits the main agent's conversation with an authenticated identity; the rewind and the ordinary send each have a stable, mutually different request id.
 
-## 应该看到
+## When
 
-- 首次提交及同号同检查点重试都返回 `{session_id, request_id, status:"rewound"}`，原请求只写入一条回退流水（RW-05、RW-09）。
-- 原回退进入死区或会话再次活动时，精确重试仍返回相同回执，后续历史保留。产品核对回执后以独立请求编号进入发送阶段（RW-05、RW-09）。
-- 同号异目标返回 `REQUEST_CONFLICT`，忙碌会话的新回退返回 `AGENT_BUSY`。其他产品或未认证请求不能取得原回执（RW-09、SK-09）。
-- SDK 核对回执的会话、原请求编号、成功状态和字段形状（RW-09）。
+1. The engine completes the rewind, but the product does not receive the first response; the product retries as-is.
+2. Another path goes on producing history after the original rewind and rewinds again, putting the original rewind row into the dead zone, then retries the original request.
+3. Change the original request's target, switch the authenticated caller or drop authentication, then request the original rewind identity again; also test a new request meeting a busy agent.
 
-## 术语表
+## Then
 
-- **回退完成凭证**：生产方对某个已提交回退的明确证明，只描述过去事实，不表示再次执行回退。
+- The first commit and a retry under the same number and the same checkpoint both return `{session_id, request_id, status:"rewound"}`, and the original request writes only one rewind journal row (RW-05, RW-09).
+- When the original rewind has entered the dead zone or the session is active again, the exact retry still returns the same receipt and the later history is kept. After checking the receipt, the product enters the sending stage with an independent request id (RW-05, RW-09).
+- The same number with a different target returns `REQUEST_CONFLICT`, and a new rewind of a busy session returns `AGENT_BUSY`. Another product's request or an unauthenticated request cannot obtain the original receipt (RW-09, SK-09).
+- The SDK checks the receipt's session, original request id, success status and field shape (RW-09).
+
+## Glossary
+
+- **Rewind completion receipt**: the producer's explicit proof of a committed rewind; it describes past facts only and does not mean the rewind is executed again.

@@ -38,17 +38,17 @@ function sceneList(ids, byScenario, t) {
     .join("");
 }
 
-export function render({ map, t }) {
+export function render({ map, t, names }) {
   const started = ownerStarted(map);
   const byId = new Map(map.constraints.map((c) => [c.id, c]));
   const byScenario = new Map(map.scenarios.map((s) => [s.id, s]));
   const total = map.edges.length;
   const covered = map.edges.filter((e) => e.scenarios.length).length;
   const blocking = map.edges.filter((e) => blocks(e, started)).length;
-  const names = [];
-  for (const s of map.specs) if (!names.includes(s.name)) names.push(s.name);
-  for (const e of map.edges) if (!names.includes(e.spec)) names.push(e.spec);
-  const groups = names.map((name) => ({ name, rows: map.edges.filter((e) => e.spec === name) })).filter((g) => g.rows.length);
+  const specNames = [];
+  for (const s of map.specs) if (!specNames.includes(s.name)) specNames.push(s.name);
+  for (const e of map.edges) if (!specNames.includes(e.spec)) specNames.push(e.spec);
+  const groups = specNames.map((name) => ({ name, rows: map.edges.filter((e) => e.spec === name) })).filter((g) => g.rows.length);
 
   return `
     <div class="v-edges">
@@ -65,7 +65,7 @@ export function render({ map, t }) {
           <label>${t.spec}
             <select class="by-spec">
               <option value="">${t.all}</option>
-              ${groups.map((g) => `<option value="${esc(g.name)}">${esc(g.name)}</option>`).join("")}
+              ${groups.map((g) => `<option value="${esc(g.name)}">${esc(names.spec(g.name))}</option>`).join("")}
             </select>
           </label>
         </div>
@@ -75,7 +75,7 @@ export function render({ map, t }) {
           const proved = g.rows.filter((e) => e.scenarios.length).length;
           const width = g.rows.length ? (proved / g.rows.length) * 100 : 0;
           return `<section data-group data-spec="${esc(g.name)}">
-            <h2>${esc(g.name)}<span class="count">${t.proved} ${proved} / ${g.rows.length}</span></h2>
+            <h2>${esc(names.spec(g.name))}<span class="count">${t.proved} ${proved} / ${g.rows.length}</span></h2>
             <div class="proof" title="${t.proved} ${proved} / ${g.rows.length}"><i style="width:${width}%"></i></div>
             <table>
               <tr><th>${t.edgeScenarios}</th><th>${t.file}</th><th>${t.constraints}</th><th>${t.scenario}</th></tr>

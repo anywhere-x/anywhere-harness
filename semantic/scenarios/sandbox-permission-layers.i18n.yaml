@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/sandbox-permission-layers.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/sandbox-permission-layers.md
+/the-decision-for-a-command--whether-this-call-has-a-sandbox-policy-to-execute:
+  en: 683b7bb8cbf23fdc
+  zh: 3fee634a8cf39483
+/the-decision-for-a-command--whether-this-call-has-a-sandbox-policy-to-execute/given:
+  en: a61985a956082da8
+  zh: c7e1f87f340cc660
+/the-decision-for-a-command--whether-this-call-has-a-sandbox-policy-to-execute/when:
+  en: f106825011b8e4d3
+  zh: 4a5db10249959a98
+/the-decision-for-a-command--whether-this-call-has-a-sandbox-policy-to-execute/then:
+  en: 13f4f25a850ac31b
+  zh: 45c2c792d9a5d5d4
+/the-decision-for-a-command--whether-this-call-has-a-sandbox-policy-to-execute/glossary:
+  en: 089265e31fc8b898
+  zh: 8acbc4a59dae09a3

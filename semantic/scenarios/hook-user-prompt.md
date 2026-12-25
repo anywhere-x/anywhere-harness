@@ -1,47 +1,48 @@
 ---
 id: hook-user-prompt
-title: 步边界钩子认出用户消息：只能往后追加，不能改写或作废
+title: The step boundary hook recognises a user message — it can only append, and cannot rewrite or void
 proves: [HK-02, HK-10]
 edge: [工具与权限：执行开始那次 `step_boundary`, 工具与权限：钩子往返期间新到一条用户消息, 工具与权限：`step_boundary` 想改写或作废待读消息, 工具与权限：同步处理者没写 `on_failure`]
 ---
 
-# 步边界钩子认出用户消息：只能往后追加，不能改写或作废
+# The step boundary hook recognises a user message — it can only append, and cannot rewrite or void
 
-## 前提
+English | [中文](hook-user-prompt.zh.md)
 
-会话 `s-72`，主代理 `m`。配置的 `hooks` 数组有一个同步的 `step_boundary` 处理者 `context`
-（`on_failure: pass`）：请求的待读消息清单里有 `kind: message` 时回 `inject`
-（标题"项目状态"、正文一段环境说明），否则回 `pass`。产品通过 `/sessions/inputs/submit` 发来
-一条用户消息"把这个接口改成流式"，产品请求编号是 `req-7`。模型按脚本推进。
+## Given
 
-## 经过
+Session `s-72`, main agent `m`. The configured `hooks` array has one synchronous `step_boundary` handler `context`
+(`on_failure: pass`): when the request's pending message list has `kind: message` it answers `inject`
+(title "Project status", one paragraph of environment notes), otherwise `pass`. The product sends
+a user message "Change this interface to streaming" through `/sessions/inputs/submit`, with product request id `req-7`. The model advances by script.
 
-1. 消息先进收件箱（IB-01），此时流水里还没有它的任何行。
-2. 执行开始这次读入之前，引擎调 `step_boundary`：载荷的 `phase` 为 `initial`，
-   `pending_inputs` 含 `kind: message`、`request_id: req-7`、标题与正文，
-   `context_compacted` 为 `false`。
-   这次调用锚定唤起这次执行的那条消息：用的配置就是本次读入将生效的那份（CF-03 的例外），
-   执行编号在调用前先生成，与随后 `run.started` 用同一个。
-3. `context` 从清单认出这是用户消息，回 `inject`（标题"项目状态"、正文那段说明）：
-   注入行**不单独提交**，并入 `run.started` 与读入的同一事务；来源键
-   `hook:context:{执行编号}:exec_start`。
-4. 同一事务里的读入一次取走两行（先用户消息、后注入行，按到达顺序），同样在这个事务里
-   写成两行 `input.received`；于是问模型时，上下文里先有用户那句话，紧跟那条环境说明。
+## When
 
-## 应该看到
+1. The message first enters the inbox (IB-01); at this point the journal has no row of it yet.
+2. Before the intake at run start the engine calls `step_boundary`: the payload's `phase` is `initial`,
+   `pending_inputs` contains `kind: message`, `request_id: req-7`, the title and the body,
+   and `context_compacted` is `false`.
+   This call is anchored to the message that woke this run: the configuration used is the very one this intake will make effective (the exception of CF-03),
+   and the run id is generated before the call, the same one later used by `run.started`.
+3. `context` recognises from the list that this is a user message, and answers `inject` (title "Project status", that paragraph of notes):
+   the injection row is **not committed separately**, but merged into the same transaction as `run.started` and the intake; the source key is
+   `hook:context:{run id}:exec_start`.
+4. The intake in the same transaction takes both rows away at once (the user message first, the injection row after, in arrival order), and in this same transaction
+   writes them as two rows of `input.received`; so when the model is asked, the context has the user's sentence first, immediately followed by that environment note.
 
-- 用户消息原样读入：正文、来源键、配置、压缩意图、是否进模型输入都没被钩子改动
-  （D-03、CF-02、CP-11）；注入行排在它后面（到达顺序）。
-- 注入行是 `input.received`（`source=inbox`、`kind=system_notice`、`wake=false`），
-  来源键 `hook:context:{执行编号}:exec_start`，不出时间线卡片；写入不做唤醒判断（W-02）——
-  它发生在已持有执行权的推进路径上。
-- 崩在这次事务之前：什么都没发生；崩在之后：执行已存在，接手按来源键查一次就跳过，
-  不重复调用、不重复注入。
-- 下一个读入点（第一个步边界，`phase` 为 `before_step`）的待读清单为空：`context` 回 `pass`，
-  不注入。两个读入点各有自己的事件编号和注入来源键。
-- 钩子往返期间新到一条用户消息：它不在本次清单里，本次也不读它，留给下一个读入点的
-  清单带出。
-- 处理者想改写或作废待读消息：做不到，只能追加系统通知，待读消息原样读入（D-03）。
-- 处理者想回 `deny` 之类的取值：响应非法按失败处理，按 `on_failure: pass` 放过——
-  用户消息照常读入，只是没有注入；诊断里留一笔（HK-06）。
-- 处理者声明缺少 `on_failure` 时，配置校验拒绝（HK-01）。
+## Then
+
+- The user message is intaken as is: its body, source key, configuration, compaction intent and whether it enters the model input are all unchanged by the hook
+  (D-03, CF-02, CP-11); the injection row is placed after it (arrival order).
+- The injection row is `input.received` (`source=inbox`, `kind=system_notice`, `wake=false`),
+  with source key `hook:context:{run id}:exec_start`, and produces no timeline card; the write does no wake judgement (W-02) —
+  it happens on the advancing path that already holds the execution right.
+- A crash before this transaction: nothing happened; a crash after it: the run already exists, the takeover checks once by source key and skips,
+  neither calling again nor injecting again.
+- The pending list of the next intake point (the first step boundary, `phase` is `before_step`) is empty: `context` answers `pass`
+  and does not inject. The two intake points each have their own event id and injection source key.
+- A new user message arrives during the hook round trip: it is not in this list and is not read this time, and is left for the list of the next intake point.
+- A handler wants to rewrite or void a pending message: it cannot; it can only append a system notice, and the pending message is intaken as is (D-03).
+- A handler wants to answer a value such as `deny`: an invalid response is handled as a failure, and let through per `on_failure: pass` —
+  the user message is intaken as usual, only without injection; a note is left in diagnostics (HK-06).
+- When a handler declaration lacks `on_failure`, configuration validation rejects it (HK-01).

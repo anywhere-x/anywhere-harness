@@ -1,26 +1,35 @@
 ---
 id: device-tool-inventory-stability
-title: 内置设备工具的清单在空间和能力变化后保持一致
+title: The built-in device tools' manifest stays the same after the workspace and capabilities change
 proves: [TL-05, DV-01, DV-02]
 edge: [工具与权限：同一 `tools` 与角色下切换工作空间、换设备、设备改为 Local/HTTP/WS, 工具与权限：同一 `tools` 与角色下没有可用空间、设备不可达或设备不支持所需能力, 工具与权限：公开读面与模型请求对照同一份配置]
 ---
 
-## 前提
+English | [中文](device-tool-inventory-stability.zh.md)
 
-同一代理使用固定的内置工具白名单。其中包括 `Bash`、文件工具和空间工具。存在一台能执行命令的 HTTP 设备。
+## Given
 
-## 经过
+The same agent uses a fixed built-in tool allowlist. It includes `Bash`, the file tools and the workspace tools.
+There is an HTTP device that can execute commands.
 
-1. 查看公开工具清单和发给模型的工具清单。通过 `Bash` 在可执行的设备上运行一条无害命令。
-2. 保持白名单和代理角色，分别切换工作空间和设备连接方式，并比较无当前工作空间、设备不可达、缺少命令能力和无所需沙箱的情况。
-3. 在上述不能执行的情况下调用 `Bash`。
+## When
 
-## 应该看到
+1. Look at the public tool manifest and the tool manifest sent to the model. Run a harmless command on the
+   executable device through `Bash`.
+2. Keeping the allowlist and the agent role, switch the workspace and the device connection method respectively,
+   and compare the cases of no current workspace, an unreachable device, a missing command capability and no
+   required sandbox.
+3. Call `Bash` in the above cases where execution is not possible.
 
-- 两条路径都列出 `Bash`。切换空间或设备以及能力不足时，工具名字、顺序、参数模式和说明逐项相同。
-- 能执行的设备收到授权的命令，模型收到命令输出。
-- 无空间或能力不足时，只拒绝该工具调用，并说明原因。没有命令请求发往设备或宿主机，也没有产生命令的副作用。
+## Then
 
-## 术语表
+- Both paths list `Bash`. When switching the workspace or the device, and when a capability is insufficient, the
+  tool names, order, parameter schema and descriptions are identical item by item.
+- The executable device receives the authorised command, and the model receives the command output.
+- With no workspace or an insufficient capability, only that tool call is refused, with the reason given. No
+  command request is sent to the device or the host, and no command side effect is produced.
 
-- **内置工具清单**：引擎从显式工具配置与代理角色构建的声明列表。
+## Glossary
+
+- **Built-in tool manifest**: the declared list the engine builds from the explicit tool configuration and the
+  agent role.

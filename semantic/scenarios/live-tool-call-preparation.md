@@ -1,23 +1,26 @@
 ---
 id: live-tool-call-preparation
-title: 模型还在生成参数时看到准备中的工具调用
+title: A tool call in preparation is visible while the model is still generating arguments
 proves: [PV-03, R-09, SV-03, SV-13, S-05, TL-04]
 ---
 
-# 模型还在生成参数时看到准备中的工具调用
 
-## 前提
+# A tool call in preparation is visible while the model is still generating arguments
 
-产品已订阅代理的事件流，模型正在生成工具调用。
+English | [中文](live-tool-call-preparation.zh.md)
 
-## 经过
+## Given
 
-1. 模型先送出一段参数，再送出调用编号和工具名，此时模型响应仍未结束。
-2. 模型继续送出带非 ASCII 字符的参数。其中一个片段超过 32 KiB，累计参数越过 64 KiB。产品随后新开一条观察连接。
-3. 参数仍不完整时，用户停止执行。
+The product has subscribed to the agent's event stream, and the model is generating a tool call.
 
-## 应该看到
+## When
 
-- 调用编号和工具名齐备时，事件流送出 `tool_call` 条目，带上已收到的参数前缀和本步工具声明的 `title`。内置工具与 MCP 工具共用这条路径。后续片段按原条目键和追加位置接续，重新订阅时同一条目仍携带该标题。
-- 实时预览保留不超过 64 KiB 的完整 UTF-8 参数前缀，越过上限后不再追加。新观察连接的 live 快照与现有连接接收的参数前缀一致，此时没有已提交的工具调用卡。
-- 停止后准备中的条目退场。流水记录模型调用被打断，半截参数不形成持久工具调用。
+1. The model sends a segment of arguments first, then the call id and the tool name; the model response has not ended yet.
+2. The model goes on sending arguments containing non-ASCII characters. One fragment exceeds 32 KiB, and the accumulated arguments pass 64 KiB. The product then opens a new observation connection.
+3. While the arguments are still incomplete, the user stops the run.
+
+## Then
+
+- Once the call id and tool name are complete, the event stream sends a `tool_call` entry, carrying the argument prefix received so far and the `title` of this step's tool declaration. Built-in tools and MCP tools share this path. Later fragments continue on the original entry key and append position, and on re-subscribing the same entry still carries that title.
+- The live preview keeps a complete UTF-8 argument prefix of no more than 64 KiB, and appends nothing more past the cap. The live snapshot of the new observation connection matches the argument prefix the existing connection receives, and at this point there is no committed tool-call card.
+- After the stop the entry in preparation leaves the stage. The journal records that the model call was interrupted, and the half argument forms no persistent tool call.

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/archive-pending.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/archive-pending.md
+/pending-business-before-archiving---unread-messages-running-subagents-results-in-transit:
+  en: 4fc4aff384ad7001
+  zh: 3bd1cb06fc13c4a2
+/pending-business-before-archiving---unread-messages-running-subagents-results-in-transit/given:
+  en: 110902e193e8fc80
+  zh: 7c74846257ce8880
+/pending-business-before-archiving---unread-messages-running-subagents-results-in-transit/when:
+  en: 31fc48b2f746d385
+  zh: 784427466272836c
+/pending-business-before-archiving---unread-messages-running-subagents-results-in-transit/then:
+  en: 37fb507abb8bda8b
+  zh: 7aad113e21866bef
+/pending-business-before-archiving---unread-messages-running-subagents-results-in-transit/glossary:
+  en: 5d31ec31b79c2340
+  zh: 6536e10d4657f8b6

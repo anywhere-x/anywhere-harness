@@ -1,29 +1,31 @@
 ---
 id: shutdown-handoff
-title: 节点关闭交接未结束执行，不生成业务失败或用户停止
+title: A node shutdown hands off unfinished runs without producing a business failure or a user stop
 proves: [L-05, R-12, S-07]
 edge: [地基：节点关闭时模型仍在调用或推进尚未退出]
 ---
 
-## 前提
+English | [中文](shutdown-handoff.zh.md)
 
-节点正在推进尚未结束的执行，模型调用仍在进行；另外有恢复工作可能等待派发。没有用户或主代理的停止请求。
+## Given
 
-## 经过
+The node is advancing runs that have not ended and a model call is still in progress; there is also recovery work possibly waiting to be dispatched. There is no stop request from a user or the main agent.
 
-1. 请求关闭节点，在模型取消与推进线程退出之间建立可控交接点，观察关闭中的新工作准入和旧执行权。
-2. 放行模型取消及推进退出，再让后继节点取得执行权并恢复原执行。
-3. 另一路径使旧推进者未能在关闭等待期限内退出，随后才返回；观察等待超时报告和迟到清理。
-4. 另覆盖关闭清理前凭证已经换主，以及没有节点关闭、执行权仍有效时发生的意外取消。
+## When
 
-## 应该看到
+1. Request the node's shutdown, establish a controllable hand-off point between cancelling the model and the advancing thread exiting, and observe the admission of new work and the old execution right during the shutdown.
+2. Release the model cancellation and the advancer's exit, then let a successor node obtain the execution right and resume the original runs.
+3. Another path leaves the old advancer unable to exit within the shutdown wait deadline, returning only afterwards; observe the wait-timeout report and the late cleanup.
+4. Also cover the credential having already changed hands before the shutdown cleanup, and an unexpected cancellation that happens with no node shutdown and the execution right still valid.
 
-- 关闭状态由节点明确声明；新恢复工作不再派发，旧推进者取消模型且不派发新工具。关闭不会写 failed 或 interrupted 的执行终局，也不产生失败或停止提醒。
-- 只有确认旧推进者已停手、草稿不会再提交后才按原凭证释放未结束执行权；未确认退出时，不把关闭返回视作线程已退出，不提前解除互斥保护，并明确报告等待未完成。
-- 后继节点从原持久提交点续做同一次执行，不要求用户重发；最后只产生一个真实终局。
-- 迟到的关闭清理不能删除新节点凭证，也不能给已经换主或结束的执行补写终局。
-- 非节点关闭、执行权仍有效且没有停止发起者的意外取消仍按 failed 收尾，并保留既有失败提醒；不能把真正失败吞成关闭交接。
+## Then
 
-## 术语表
+- The shutdown state is declared explicitly by the node; new recovery work is no longer dispatched, and the old advancer cancels the model and dispatches no new tool. The shutdown writes no failed or interrupted run final state and produces no failure or stop reminder.
+- Only after confirming that the old advancer has stopped and its drafts will not be committed again is the unfinished execution right released under the original credential; when the exit is not confirmed, the shutdown returning is not treated as the thread having exited, the mutual-exclusion protection is not lifted early, and the wait is reported explicitly as incomplete.
+- The successor node continues the same run from the original persistent commit point without requiring the user to resend; in the end only one real final state is produced.
+- A late shutdown cleanup can neither delete the new node's credential nor write a final state onto a run that has already changed hands or ended.
+- An unexpected cancellation that is not a node shutdown, with the execution right still valid and no stop initiator, still ends as failed and keeps the existing failure reminder; a real failure MUST NOT be swallowed into a shutdown hand-off.
 
-- 关闭交接：节点退出时把尚未结束的执行留给后继持有者续做。
+## Glossary
+
+- Shutdown hand-off: when a node exits, the runs that have not ended are left for a successor holder to continue.

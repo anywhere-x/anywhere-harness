@@ -1,4 +1,4 @@
-// @scenario compact-submission-burst@e372d7574dd6d5ab
+// @scenario compact-submission-burst@06a09ed92b220ebd
 // @proves N-14
 
 use std::{

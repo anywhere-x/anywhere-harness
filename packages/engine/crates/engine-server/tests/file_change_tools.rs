@@ -4,7 +4,7 @@
 //! result text the model sees. The public timeline card reads the same field and
 //! keeps internal path and permission facts out.
 //!
-//! @scenario file-change-declared@4b858da41050509a
+//! @scenario file-change-declared@e28b2bd93dc3a863
 //! @proves TL-16
 
 #[path = "engine_fixture_support/transport_key.rs"]
@@ -334,8 +334,8 @@ fn file_locator(device_id: &str, path: &Path) -> String {
 }
 
 #[tokio::test]
-// @scenario copy-file-resolved-paths@14332868a6da7c54
-// @scenario file-tool-real-paths@5beb7497596320e8
+// @scenario copy-file-resolved-paths@0a40997eb6713065
+// @scenario file-tool-real-paths@190b7388373742ed
 async fn write_edit_and_copy_file_declare_the_file_change() {
     let directory = tempfile::tempdir().unwrap();
     let root = Path::new(&device_path(&fs::canonicalize(directory.path()).unwrap())).to_owned();
@@ -655,10 +655,11 @@ async fn write_edit_and_copy_file_declare_the_file_change() {
     engine.stop().await;
 }
 
-// @scenario patch-context-matching@d643a67161c75f17
-// @scenario patch-replace-text@3b0a45388abdeb56
-// @scenario patch-hunk-diagnostics@270dfdcf294c363c
-// @scenario write-custom-patch@ef3452a72ad61852
+// @scenario patch-context-matching@c6d2f58667850e2e
+// @scenario patch-replace-text@c97a9b2bbdd93db2
+// @scenario patch-add-marker@ad22d4f64b3d57f0
+// @scenario patch-hunk-diagnostics@3f704ac573528dc2
+// @scenario write-custom-patch@b3695c1100df2e0d
 #[tokio::test]
 async fn custom_patch_round_trip() {
     #[cfg(target_os = "macos")]
@@ -699,6 +700,12 @@ async fn custom_patch_round_trip() {
     fs::write(work.join("long"), "  前缀：原文，末尾。\r\n").unwrap();
     fs::write(work.join("rename"), "before\n").unwrap();
     fs::write(work.join("renamed"), "occupied\n").unwrap();
+    let extra_marker = "*** Add File: marker-a\n@@\n+@@\n+\n*** Add File: marker-b\n@@\n+hello";
+    let invalid_markers = [
+        ("*** Add File: no-first\n+safe\n*** Add File: no-double\n@@\n@@\n+bad", 6),
+        ("*** Add File: no-first\n+safe\n*** Add File: no-anchor\n@@ private-anchor\n+bad", 5),
+        ("*** Add File: no-first\n+safe\n*** Add File: no-late\n+bad\n@@", 6),
+    ];
     let inputs = [
         "*** Add File: new\n+hello",
         "*** Update File: old\n@@\n-one\n+first\n@@\n-three\n+last",
@@ -726,6 +733,10 @@ async fn custom_patch_round_trip() {
         "*** Update File: alias-dir/link\n*** Move to: stolen\n@@\n-safe\n+wrong",
         #[cfg(target_os = "macos")]
         tmp_delete.as_str(),
+        extra_marker,
+        invalid_markers[0].0,
+        invalid_markers[1].0,
+        invalid_markers[2].0,
     ];
     let mut calls: Vec<_> = inputs.iter().map(|s| ("apply_patch",json!(format!("*** Begin Patch\n{s}\n*** End Patch")))).collect();
     for case in CODEX_CASES {
@@ -812,6 +823,23 @@ async fn custom_patch_round_trip() {
         } else if matches!(i,12..=15) {
             assert_eq!(row["outcome"], "completed", "{row}");
             if i != 15 { assert_eq!(row["file_change"]["added"], 1); assert_eq!(row["file_change"]["removed"], 1); }
+        } else if *patch == extra_marker {
+            assert_eq!(row["outcome"], "completed", "{row}");
+            assert_eq!(changes[0]["added"], 2);
+            assert_eq!(changes[1]["added"], 1);
+            assert_eq!(fs::read_to_string(work.join("marker-a")).unwrap(), "@@\n\n");
+            assert_eq!(fs::read_to_string(work.join("marker-b")).unwrap(), "hello\n");
+        } else if let Some((_, line)) = invalid_markers.iter().find(|(input, _)| input == patch) {
+            assert_eq!(row["outcome"], "failed");
+            assert!(row.get("file_changes").is_none() && row.get("file_change").is_none());
+            let message = row["message"]["content"].as_str().unwrap();
+            assert!(message.contains(&format!("patch line {line}:")) && message.contains("+@@"));
+            assert!(!message.contains("private-anchor"));
+            assert!(history.iter().any(|entry| entry["type"] == "custom_tool_call_output" && entry["call_id"] == id
+                && entry["output"].as_str().is_some_and(|output| output.contains("+@@"))));
+            for path in ["no-first", "no-double", "no-anchor", "no-late"] {
+                assert!(!work.join(path).exists(), "{path}");
+            }
         } else if patch.starts_with("*** Delete File: alias-dir/delete-me") {
             assert_eq!(row["outcome"], "completed", "{row}");
             assert_eq!(changes[0]["path"], json!(work.join("keep/delete-me")));

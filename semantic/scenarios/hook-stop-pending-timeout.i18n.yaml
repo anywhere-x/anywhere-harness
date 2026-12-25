@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/hook-stop-pending-timeout.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/hook-stop-pending-timeout.md
+/:
+  en: 8b876774b0598b1b
+  zh: 7b745f30a7484714
+/given:
+  en: f7ca98688ca79a41
+  zh: a55d26d4015418f6
+/when:
+  en: 1394afe5ff7f56d8
+  zh: 5405af2f851743c7
+/then:
+  en: 72c22168550df7ff
+  zh: 53a9b08be7a5453a
+/glossary:
+  en: 7fbcd03fb5e79bff
+  zh: 225c303df49e3793

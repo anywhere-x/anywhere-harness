@@ -1,32 +1,34 @@
 ---
 id: store-error-classification-parity
-title: 存储真实错误与临时竞争保持不同处理
+title: Real storage errors and transient contention keep different handling
 proves: [N-09, N-13, DC-01]
 edge: [运行设施：数据库返回永久或未知错误]
 ---
 
-# 存储真实错误与临时竞争保持不同处理
+# Real storage errors and transient contention keep different handling
 
-## 前提
+English | [中文](store-error-classification-parity.zh.md)
 
-存储组件可能发生临时锁竞争，也可能发生缺少数据表等无法靠立即重试消除的错误。执行核心只能消费组件声明的分类。
+## Given
 
-## 经过
+A storage component may run into a transient lock contention, and it may also run into errors that immediate retry cannot eliminate, such as a missing table. The execution core can consume only the classification the component declares.
 
-1. 对两种数据库分别制造临时锁竞争，并在竞争解除后继续。
-2. 分别触发缺少数据表等真实错误，观察提交入口是否重试及最终失败。
-3. 核对组件的重试声明是否属于完整端口契约。
+## When
 
-## 应该看到
+1. Bring about a transient lock contention on each of the two databases separately, and continue once the contention is released.
+2. Trigger a real error such as a missing table on each separately, and observe whether the commit entry retries and how it finally fails.
+3. Check whether the component's retry declaration belongs to the complete port contract.
 
-- 临时竞争可按统一策略重试；真实错误不作为数据库繁忙反复重试，也不被替换成重试耗尽断言。
-- 分类由组件明确声明，不依靠执行核心解释错误正文或推断实现类型。
-- 端口明确规定重试分类能力；缺失声明不能被调用方自行解释成某种默认策略。
-- 未知或缺失的数据库错误码明确不可重试；不按错误文案或整个异常大类推断。
-- 所有提交入口和派生入口都消费同一分类；重试次数有限，耗尽保留最后一次数据库原始异常。
-- 仅拥有外层原子事务的一方可重试整批；嵌套事务不重试局部，失败后清除虚假写入结果并保留待提交缓冲。事务归属按当前调用线程判断，其他线程的活动事务不能使普通提交或缓冲刷新跳过整批重试。
+## Then
 
-## 术语表
+- A transient contention may be retried by the unified policy; a real error is not repeatedly retried as database busy, nor replaced by a retry-exhausted assertion.
+- The classification is explicitly declared by the component, without the execution core interpreting the error body or inferring the implementation type.
+- The port explicitly specifies the retry classification capability; a missing declaration MUST NOT be interpreted by the caller into some default policy.
+- An unknown or missing database error code is explicitly not retryable; it is not inferred from the error text or from the whole exception class.
+- Every commit entry and derived entry consumes the same classification; the number of retries is bounded, and on exhaustion the last original database exception is kept.
+- Only the party owning the outermost atomic transaction may retry the whole batch; a nested transaction retries no part, and after a failure it clears the fake write result and keeps the to-be-committed buffer. Transaction ownership is judged by the current calling thread; an active transaction on another thread cannot make an ordinary commit or a buffer flush skip the whole-batch retry.
 
-- 错误分类：组件声明一次失败是否属于允许重试的临时竞争。
-- 真实错误：重复相同操作不能消除的结构、输入或执行错误。
+## Glossary
+
+- Error classification: the component's declaration of whether a failure is a transient contention that retrying is allowed for.
+- Real error: a structural, input or execution error that repeating the same operation cannot eliminate.

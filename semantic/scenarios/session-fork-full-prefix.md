@@ -1,30 +1,32 @@
 ---
 id: session-fork-full-prefix
-title: 分叉保留完整的会话流水前缀
+title: A fork keeps the complete session journal prefix
 proves: [F-10, F-11, F-12, F-13]
 edge: [地基：会话分叉的前缀包含交错的子代理流水]
 ---
 
-# 分叉保留完整的会话流水前缀
+# A fork keeps the complete session journal prefix
 
-## 前提
+English | [中文](session-fork-full-prefix.zh.md)
 
-产品的主代理派遣子代理并结束一次执行。子代理在这个检查点之前已经写入流水，检查点之后仍能继续执行。
+## Given
 
-## 经过
+The product's main agent dispatches a subagent and ends one run. The subagent has already written journal before this checkpoint and can keep running after the checkpoint.
 
-1. 产品选择时间线给出的可分叉检查点并提交分叉。另一产品也用这个来源编号请求分叉。
-2. 产品重试分叉请求，并用同一个请求编号提交不同检查点。来源和目标继续执行各自的新消息。
-3. 产品归档目标并重试原分叉请求，然后恢复目标。产品用目标新增执行的检查点再次分叉。
+## When
 
-## 应该看到
+1. The product selects the forkable checkpoint given by the timeline and submits a fork. Another product also requests a fork using this source id.
+2. The product retries the fork request, and submits a different checkpoint with the same request id. The source and the target each keep running their own new messages.
+3. The product archives the target and retries the original fork request, then restores the target. The product forks again using a checkpoint of the target's newly added run.
 
-- 来源产品的分叉成功，另一产品读不到该来源。目标复制截至检查点的全部行，除外层会话编号外每个字段都与来源一致。紧随其后的分叉分割线指向来源检查点。
-- 新会话的主代理沿用原编号，开始时空闲。历史子代理的流水可以保留，其执行、租约、收件箱内容和待答复事项留在来源。两边的新历史分别追加。
-- 原请求在目标归档前后都返回同一会话，同号异内容被拒绝。恢复后复制的每一行仍然存在，再次分叉继续保留已有的前缀和分割线。
+## Then
 
-## 术语表
+- The source product's fork succeeds, and the other product cannot read that source. The target copies all rows up to the checkpoint, and every field except the outer session id is identical to the source. The fork divider immediately following points to the source checkpoint.
+- The new session's main agent keeps the original id and is idle at the start. The historical subagent's journal may be kept, while its runs, leases, inbox content and pending items stay with the source. The new history on both sides is appended separately.
+- The original request returns the same session both before and after the target is archived, and the same id with different content is rejected. After restoration every copied row still exists, and forking again keeps the existing prefix and dividers.
 
-| 术语 | 含义 |
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| 检查点 | 引擎公开的可分叉或回退的历史边界 |
+| Checkpoint | A history boundary made public by the engine, at which a fork or rewind is possible |

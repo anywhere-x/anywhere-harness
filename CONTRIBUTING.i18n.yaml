@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write CONTRIBUTING.md
 /contributing:
-  en: d41ead601ea98ca9
-  zh: 9302cad2696f38c6
+  en: 52b1d8850b3e3ac2
+  zh: 3318adddc00f7129
 /contributing/first-understand-how-this-repository-works:
   en: 73cfb5a5a834b32a
-  zh: 6906eca298f032e4
+  zh: 8832298b882f4ea3
 /contributing/setting-up:
   en: 9abb5e74d596dc44
   zh: 2acb5851feaaacf2

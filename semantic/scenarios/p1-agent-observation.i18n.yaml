@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/p1-agent-observation.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/p1-agent-observation.md
+/the-main-agent-and-subagents-of-the-same-session-continue-reading-independently:
+  en: ca5911de56cbb7ac
+  zh: 8b7f9c0f7e932b4b
+/the-main-agent-and-subagents-of-the-same-session-continue-reading-independently/given:
+  en: e7505bf54e180bc7
+  zh: ab2d9e55cbc9d7eb
+/the-main-agent-and-subagents-of-the-same-session-continue-reading-independently/when:
+  en: e1c3e2234bb80a8d
+  zh: 4299a799f0d01909
+/the-main-agent-and-subagents-of-the-same-session-continue-reading-independently/then:
+  en: de3a3867ecc2e6ca
+  zh: 5f23eb230ed63057
+/the-main-agent-and-subagents-of-the-same-session-continue-reading-independently/glossary:
+  en: 0c74a7f26aa673cc
+  zh: 8f3df4b8d3ca4a99

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/specs/04-device/sandbox.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/04-device/sandbox.md
+/sandbox:
+  en: 18dd4ba1a6fd7b53
+  zh: 94361f6433dd7993
+/sandbox/sandbox:
+  en: 329bda0cb6d9976e
+  zh: bda0629b21221468
+/sandbox/异常和边界场景:
+  en: 40e1da69b72b1e7f
+  zh: db0b145efd316227
+/sandbox/key-trade-offs:
+  en: 3f0882153eb7a46a
+  zh: 2abbc61ce0e5632c
+/sandbox/glossary:
+  en: b30ccf781a7ffbc9
+  zh: e64d72e67fcd0271

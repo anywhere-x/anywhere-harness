@@ -1,31 +1,33 @@
 ---
 id: store-commit-failure-recovery
-title: 提交遇到读锁失败后存储连接仍可恢复使用
+title: After a commit hits a read-lock failure, the storage connection can still be recovered and used
 proves: [N-08, N-13, C-01, C-02]
 edge: [运行设施：事务最终提交失败]
 ---
 
-# 提交遇到读锁失败后存储连接仍可恢复使用
+# After a commit hits a read-lock failure, the storage connection can still be recovered and used
 
-## 前提
+English | [中文](store-commit-failure-recovery.zh.md)
 
-一个隔离数据库里，读者保持已建立的读快照；写者准备提交一批新事实。测试以数据库原生锁制造提交失败，不注入伪造的成功结果。
+## Given
 
-## 经过
+In an isolated database a reader keeps an established read snapshot open, and a writer is about to commit a batch of new facts. The test brings about the commit failure with the database's native lock, injecting no forged success result.
 
-1. 写者执行一批写入，在提交时遇到读者持有的锁，数据库拒绝本次提交。
-2. 调用方观察失败；读者随后释放锁。另一次事务在保存点释放时遭数据库拒绝，或事务体失败后数据库拒绝回滚，或数据库已自动撤销整个事务。
-3. 使用原写者连接发起新的执行权操作，并从独立连接读取此前的事实；无法安全回滚的连接必须弃用。外层捕获内层自动回滚的失败后再次尝试写入。
+## When
 
-## 应该看到
+1. The writer performs a batch of writes and, at commit, meets the lock held by the reader; the database refuses this commit.
+2. The caller observes the failure; the reader then releases the lock. Another time the database refuses the transaction at savepoint release, or refuses the rollback after the transaction body fails, or has already rolled back the whole transaction itself.
+3. Use the original writer connection to initiate a new execution-right operation, and read the earlier facts from an independent connection; a connection that cannot be safely rolled back MUST be discarded. After the outer layer catches the failure of an inner automatic rollback, try writing again.
 
-- 提交失败不遗留活动写事务；逻辑事务层级与数据库真实状态一致。回滚失败或数据库已自动回滚时保留事务体的原始异常；内层自动回滚使外层失效后，外层后续写入也必须拒绝，不能进入自动提交。
-- 本批写入全成或全不生效；未成功提交的事实不能由后续无关操作意外提交。
-- 读锁释放后原连接可继续按端口契约工作，不持续报嵌套事务错误。
-- 失败批次不发送流水、状态、文档或投递通知；释放竞争并重试成功时只产生一次事实和对应通知。
-- 重试只针对组件明确归类的临时竞争，不掩盖失败事务未清理的问题。
+## Then
 
-## 术语表
+- A failed commit leaves no active write transaction behind; the logical transaction level agrees with the real database state. When the rollback fails or the database has already rolled back, the transaction body's original exception is kept; once an inner automatic rollback has invalidated the outer layer, the outer layer's subsequent writes MUST be refused as well, and MUST NOT enter autocommit.
+- The writes of this batch all take effect or none does; facts that were not successfully committed cannot be committed by accident through some later unrelated operation.
+- Once the read lock is released, the original connection can keep working by the port contract, without continually reporting nested-transaction errors.
+- A failed batch sends no journal, state, document or delivery notification; when the contention is released and the retry succeeds, exactly one fact and the corresponding notification are produced.
+- The retry targets only the transient contention a component has explicitly classified, and does not cover up a failed transaction that was not cleaned up.
 
-- 读快照：读者在一次事务中看到的一致数据库内容。
-- 活动写事务：已经开始但尚未提交或回滚的一批写入。
+## Glossary
+
+- Read snapshot: the consistent database content a reader sees within one transaction.
+- Active write transaction: a batch of writes that has begun but has been neither committed nor rolled back.

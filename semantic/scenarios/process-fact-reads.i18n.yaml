@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/process-fact-reads.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/process-fact-reads.md
+/:
+  en: a8ac1f3644f2e03a
+  zh: 831c20befd06fed3
+/given:
+  en: f7787a35f05a6f1d
+  zh: cb24bcb90bb75a32
+/when:
+  en: bffaeddee2635c0e
+  zh: 6bd9cf377d1f900c
+/then:
+  en: d7932774c4195efd
+  zh: 1974db7db1be3943

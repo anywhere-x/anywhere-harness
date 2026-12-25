@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/locator-background-registration.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/locator-background-registration.md
+/a-background-process-started-through-a-locator-is-registered-under-the-referenced-devices-workspace:
+  en: c3d4800fc04b50d8
+  zh: 87c1e90fc5c4a28f
+/a-background-process-started-through-a-locator-is-registered-under-the-referenced-devices-workspace/given:
+  en: c8c43ce712390bef
+  zh: aa77af726d577a21
+/a-background-process-started-through-a-locator-is-registered-under-the-referenced-devices-workspace/when:
+  en: a95d3b06aaf47df4
+  zh: f6e6de93e2fc0f51
+/a-background-process-started-through-a-locator-is-registered-under-the-referenced-devices-workspace/then:
+  en: a96aac0c7a0c4bee
+  zh: 230dd5c2b4eae65c
+/a-background-process-started-through-a-locator-is-registered-under-the-referenced-devices-workspace/glossary:
+  en: 6248d2848a6245d7
+  zh: d888107cade7f56a

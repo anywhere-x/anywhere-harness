@@ -1,28 +1,30 @@
 ---
 id: agent-directory
-title: 派遣登记与分叉隔离的代理目录
+title: The agent directory of dispatch registration and fork isolation
 proves: [SA-02, SA-06, F-07, V-03, V-20]
 ---
 
-## 前提
+English | [中文](agent-directory.zh.md)
 
-会话中有一个主代理；子代理异步创建。主子关系保存在子代理自己的 view_agent 行，主代理不保存清单数组。
+## Given
 
-## 经过
+The session has one main agent; subagents are created asynchronously. The parent-child relation is kept on the subagent's own view_agent row, and the main agent keeps no list array.
 
-1. 主代理提交带 child_agent_id 的派遣事实，创建投递尚未生效。
-2. 查询主子关系和派遣清单，禁止查询流水和时间线。
-3. 创建投递生效，再次查询；重复生效和事务回滚不改变稳定身份。
-4. 子代理开始执行时重建主代理，再重建子代理。
-5. 分叉主代理到新会话，重建新会话；随后实际派遣自己的子代理。
-6. 回退一个尚未创建子代理的派遣，再重建；归档恢复已结束代理。
+## When
 
-## 应该看到
+1. The main agent commits a dispatch fact carrying child_agent_id, and the creation delivery has not yet taken effect.
+2. The parent-child relation and the dispatch list are queried, with querying the journal and timeline forbidden.
+3. The creation delivery takes effect and the query is repeated; a duplicate effect and a transaction rollback do not change the stable identity.
+4. When the subagent starts running, the main agent is rebuilt, then the subagent.
+5. The main agent is forked into a new session, and the new session is rebuilt; it then actually dispatches its own subagent.
+6. A dispatch whose subagent has not yet been created is rewound, then rebuilt again; archive restore is done for a finished agent.
 
-- 派遣提交后直接查到 dispatched 关系，实际创建后同一行变为 created。
-- 创建阶段与 idle/running 分开；已派遣目录行不会阻止真实创建。
-- 关系查询只读 view_agent，未知代理查询不创建行；会话和父代理隔离。
-- 重建主代理不覆盖子代理执行状态，重建子代理保留明确父关系。
-- 新会话不继承历史子代理，新派遣正常登记；再次重建结果相同。
-- 回滚无幽灵关系，回退移除已失效的 provisional 关系；已创建子代理的独立事实不被父代理重建删除。
-- SQLite 和 PostgreSQL 行为一致；关系变化推进对应主代理文档版本。
+## Then
+
+- After the dispatch commits, the dispatched relation is found directly, and after the actual creation the same row becomes created.
+- The creation stage is separate from idle/running; a dispatched directory row does not prevent the real creation.
+- Relation queries read only view_agent, querying an unknown agent creates no row, and sessions and parent agents are isolated.
+- Rebuilding the main agent does not override the subagent's run state, and rebuilding the subagent keeps the explicit parent relation.
+- The new session does not inherit historical subagents, a new dispatch registers normally, and rebuilding again gives the same result.
+- A rollback leaves no ghost relation, a rewind removes an invalidated provisional relation, and the independent facts of a created subagent are not deleted by the parent agent's rebuild.
+- SQLite and PostgreSQL behave the same; a relation change advances the corresponding main agent's document revision.

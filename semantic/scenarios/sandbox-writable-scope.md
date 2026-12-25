@@ -1,35 +1,37 @@
 ---
 id: sandbox-writable-scope
-title: 沙箱的可写范围与禁区：可写范围来自权限、禁读禁写只来自显式 deny、子进程继承、脱箱获批即无沙箱策略
+title: The sandbox's writable scope and forbidden zones: the writable scope comes from permissions, read and write bans come only from an explicit deny, child processes inherit, an approved sandbox escape means no sandbox policy
 proves: [DV-10, DV-11, DV-12]
 edge: [执行设备环境：命令里 `sh -c "… &"` 再起子进程, 执行设备环境：脱箱获批后的命令写凭据目录, 执行设备环境：文件原语的边界, 执行设备环境：路径里带引号或反斜杠的数据根]
 ---
 
-# 沙箱的可写范围与禁区：可写范围来自权限、禁读禁写只来自显式 deny、子进程继承、脱箱获批即无沙箱策略
+# The sandbox's writable scope and forbidden zones: the writable scope comes from permissions, read and write bans come only from an explicit deny, child processes inherit, an approved sandbox escape means no sandbox policy
 
-## 前提
+English | [中文](sandbox-writable-scope.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。命令在支持读写拒绝的沙箱设备上跑。
-产品将测试数据根、临时目录列入 `paths.write.allow`，将数据根下的一个测试子目录列入 `paths.write.deny`，并将隔离测试家目录下的 `~/.ssh` 列入 `paths.read.deny`。`~/.ssh/id_rsa` 是系统账户可读的普通测试文件。
+## Given
 
-## 经过
+Reproduce with one real engine process plus a scripted model service. Commands run on a sandbox device supporting read and write denials.
+The product lists the test data root and the temporary directory in `paths.write.allow`, lists a test subdirectory under the data root in `paths.write.deny`, and lists `~/.ssh` under the isolated test home directory in `paths.read.deny`. `~/.ssh/id_rsa` is an ordinary test file readable by the system account.
 
-1. 沙箱内读取 `~/.ssh/id_rsa`。显式读拒绝生效时，系统拒绝读取。只移除 `paths.read.deny` 里的这条规则，再用同一台设备执行仍带沙箱策略的命令，测试文件按操作系统权限可读（DV-10）。
-2. 沙箱内读写测试数据根、写临时目录。写允许范围内且未命中显式拒绝的位置写入成功。写允许范围外的位置，或同时被 `paths.write.deny` 点名的子目录，均由系统拒绝（DV-10）。
-3. 命令里 `sh -c "… &"` 再起子进程，子进程继承相同的沙箱约束（DV-11）。
-4. 模型申请脱箱并获批。命令执行时不带沙箱策略或沙箱路径，可按操作系统权限写原范围外的测试文件。写测试家目录下的敏感路径仍须遵守 PM-13 红线审批、显式规则 `deny` 和宿主授权（DV-12）。
-5. 带引号或反斜杠的数据根作为字面路径进入沙箱配置，特殊字符不会被解释为配置语法（DV-13）。
-6. 文件原语在命令沙箱之外执行，文件工具继续按自己的路径策略和设备当前授权判定（DV-11）。
+## When
 
-## 应该看到
+1. Read `~/.ssh/id_rsa` inside the sandbox. When the explicit read denial is in effect, the system refuses the read. Remove only this rule from `paths.read.deny`, then execute with the same device a command still carrying a sandbox policy; the test file is readable by the operating-system permissions (DV-10).
+2. Read and write the test data root and write the temporary directory inside the sandbox. Writes at positions within the write-allow scope and not hitting an explicit denial succeed. Positions outside the write-allow scope, or the subdirectory named by `paths.write.deny` at the same time, are refused by the system (DV-10).
+3. `sh -c "… &"` in the command starts another child process, and the child process inherits the same sandbox constraints (DV-11).
+4. The model applies for a sandbox escape and it is approved. The command executes without a sandbox policy or sandbox paths and can write the test file outside the original scope by the operating-system permissions. Writing a sensitive path under the test home directory still MUST obey the PM-13 red-line approval, the explicit rule `deny` and the host authorisation (DV-12).
+5. A data root with quotes or backslashes enters the sandbox configuration as a literal path, and the special characters are not interpreted as configuration syntax (DV-13).
+6. The file primitives execute outside the command sandbox, and the file tool keeps deciding by its own path policy and the device's current authorisation (DV-11).
 
-- 可写范围来自本次权限的 `paths.write.allow`，不是写死的设备根加临时目录（DV-10）。
-- 显式读拒绝来自 `paths.read.deny`。显式写拒绝来自 `paths.write.deny`，并且优先于写允许（DV-10）。
-- 脱箱获批即本次无沙箱策略：不带沙箱路径，也不把沙箱装回这次调用。沙箱只保留给
-  没有获准脱箱的那次执行（DV-12）。
-- 继承让"再起一个进程"逃不出沙箱（DV-11）；转义让特殊字符进不了配置
-  （DV-13）。
+## Then
 
-## 术语表
+- The writable scope comes from this call's `paths.write.allow`, not a hard-coded device root plus temporary directory (DV-10).
+- The explicit read denial comes from `paths.read.deny`. The explicit write denial comes from `paths.write.deny` and takes priority over a write allow (DV-10).
+- An approved sandbox escape means no sandbox policy this time: no sandbox paths are carried, and the sandbox is not put back onto this call. The sandbox is kept only for
+  an execution that has not been approved for a sandbox escape (DV-12).
+- Inheritance makes "starting one more process" unable to escape the sandbox (DV-11); escaping keeps special characters out of the configuration
+  (DV-13).
 
-- **脱箱**：非空理由申请本次不带沙箱限制；获批后不带沙箱策略执行。
+## Glossary
+
+- **Sandbox escape**: a non-empty reason applies for no sandbox restrictions this time; once approved it executes without a sandbox policy.

@@ -1,42 +1,44 @@
 ---
 id: approval-deny-timeout
-title: 人拒绝、审批超时或 AI 审查结束之后，调用不再执行
+title: After a person denies, an approval times out or AI review ends, the call is no longer executed
 proves: [A-02, A-03, A-08, D-04, D-05, PM-04, PM-11, RV-02, RV-03, RV-04, RV-05, RV-06, RV-07]
 edge: [工具与权限：审批被拒, 地基：用户批准和停止同时到达, 地基：工具等待超时（产品给了截止时间）, 工具与权限：审查员判允许, 工具与权限：审查员判拒绝, 工具与权限：审查员输出不是约定的结构, 工具与权限：审查员超时, 工具与权限：审查中发起审查的节点崩溃, 工具与权限：巡检已写超时，审查结果才回来, 工具与权限：`ai_review` 且人在场，拿不准的写入, 工具与权限：`ai_review` 下的规则 `ask`, 工具与权限：审查员的用量]
 ---
 
-# 人拒绝、审批超时或 AI 审查结束之后，调用不再执行
+# After a person denies, an approval times out or AI review ends, the call is no longer executed
 
-## 前提
+English | [中文](approval-deny-timeout.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。
+## Given
 
-这次调用的处置结论是问人：调用尚未派发，先冻结完整动作，再挂起等批准，并留下当初为什么要问。另一组调用的态度是 AI 审，判定是拿不准或点名要问（规则 `ask`），审批钩子不表态。
+Reproduce with a real engine process plus a scripted model service.
 
-## 经过
+The disposition conclusion of this call is to ask a person: the call has not been dispatched; the complete action is frozen first, then the run suspends waiting for approval, and the reason it was asked about in the first place is left behind. Another group of calls has the attitude AI review; the decision is unsure or ask by name (a rule `ask`), and the approval hook does not speak.
 
-1. 人拒绝了，并给了一句理由。工具不再执行。模型看到 `The user denied this operation: ` 后接原始理由。无理由时看到 `The user denied this operation.`。
-2. 到了截止时间还没有人答复：记为审批超时，工具不再执行。模型看到「审批超时，这次操作被拒绝」，后面接上当初要审批的理由。
-3. 人的批准和停止同时到达：先落进流水的那一条结束生效，后到的不再写第二行。停止则按取消收尾。
-4. 同一次审批重复答复：第二次不写第二行结束。
-5. 产品工具自己开了带截止时间的等待，到期没有答复：等待按超时结束，这次调用以失败收场，正文不是审批拒绝那一句。
-6. 态度是 AI 审，人在不在场都一样：拿不准的写入、规则写了 `ask` 的调用都交给审查员，不弹人工审批。时间线上这张工具卡先带上审批请求，能看到 AI 正在审批。审查员只看到人发过的消息，以及这次要做的事：工具、生效参数、哪个代理、为什么要审（判定理由）、是否在沙箱里。它看不到助手回复、工具结果和子代理消息。只问它一次，不给它工具。
-7. 审查员判允许：同一张工具卡上的审批结果是已允许，然后照常执行。审查员判拒绝：模型看到「AI 审查拒绝了这次操作：」接上它给的理由，不再转给人。
-8. 审查员的回答不是约定的「允许或拒绝、风险高低、一句理由」：审批以不可用结束，模型看到「AI 审查不可用，这次操作被拒绝：」接上失败原因。
-9. 审查员超时，或发起审查的节点在截止时间前崩溃：到点由巡检把审批记为超时，按 AI 审查不可用拒绝，不重新审查，也不转给人。巡检已经写下超时之后结果才回来：丢弃，以先提交的那一行结束为准。
-10. 审查员这次调用的用量不进模型调用记录，也不算这一步的步数，只记在审批结束时带上的审查信息里。
+## When
 
-## 应该看到
+1. The person denies and gives a reason. The tool is no longer executed. The model sees `The user denied this operation: ` followed by the original reason; with no reason it sees `The user denied this operation.`.
+2. The deadline arrives and nobody has answered: it is recorded as an approval timeout, and the tool is no longer executed. The model sees "Approval timed out, and this operation was denied", followed by the reason approval was originally needed.
+3. The person's approval and a stop arrive at the same time: whichever lands in the journal first ends the effect, and the later one writes no second row. A stop winds down as a cancellation.
+4. The same approval is answered twice: the second answer writes no second ending row.
+5. A product tool opens a wait with a deadline of its own, and the deadline passes with no answer: the wait ends as a timeout, the call ends in failure, and the body is not the approval-denied sentence.
+6. The attitude is AI review, and it is the same whether the person is present or not: an unsure write and a call whose rule says `ask` are both handed to the reviewer, and no human approval is raised. On the timeline the tool card first carries the approval request, so "AI is approving" can be seen. The reviewer sees only the messages the person has sent and what is about to be done: the tool, the effective arguments, which agent, why it is being reviewed (the decision reason), and whether it is in the sandbox. It does not see assistant replies, tool results or subagent messages. It is asked exactly once and given no tools.
+7. The reviewer decides allow: the approval result on the same tool card is allowed, and then the call executes as usual. The reviewer decides deny: the model sees "AI review denied this operation: " followed by the reason it gave, and the call is not passed on to a person.
+8. The reviewer's answer is not the agreed "allow or deny, high or low risk, one-sentence reason": the approval ends as unavailable, and the model sees "AI review is unavailable, and this operation was denied: " followed by the failure reason.
+9. The reviewer times out, or the node that initiated the review crashes before the deadline: at the deadline patrol records the approval as timed out and denies it as AI review unavailable, without reviewing again and without passing it to a person. A result that comes back after patrol has already written the timeout is discarded; the row committed first ends it.
+10. The usage of the reviewer's call this time enters neither the model call record nor this step's step count; it is recorded only in the review information carried when the approval ends.
 
-- 问人之后的拒绝和审批超时同形：先有一行审批结束，再是调用结束且不再执行。
-- 人拒的、超时拒的、AI 拒的、AI 不可用的，各是一句人话，模型分得清。
-- 一次阻塞恰好一行结束。先提交的结束行生效。
-- 产品工具自己的等待超时，走的是等待结束，调用以失败结束。
-- AI 审是智能的无人值守：拿不准和点名要问都交审查员，没有人工审批。审查员的结论就是最终结论。
+## Then
 
-## 术语表
+- A denial after asking a person and an approval timeout have the same shape: first one approval-ending row, then the call ends and is no longer executed.
+- Denied by a person, denied by timeout, denied by AI and AI unavailable are each one plain sentence, and the model can tell them apart.
+- One blocking has exactly one ending row. The ending row committed first takes effect.
+- A product tool's own wait timing out goes through the wait ending, and the call ends in failure.
+- AI review is intelligent unattended operation: unsure and ask by name are both handed to the reviewer, and there is no human approval. The reviewer's conclusion is the final conclusion.
 
-- **审批挂起**：处置结论是问人或交给 AI 审查员之后，调用尚未派发、结论还没回来时的等待。
-- **工具等待**：工具执行起来之后自己开的等待，例如产品工具的提问。它超时是失败，不是审批拒绝。
-- **AI 审查员**：态度是 AI 审时，替人看一眼拿不准或点名要问的操作的另一次模型调用。
-- **AI 审查不可用**：审查失败或超时。按拒绝处理，不转给人。
+## Glossary
+
+- **Approval suspension**: the wait after the disposition conclusion is to ask a person or hand to the AI reviewer, while the call has not been dispatched and the conclusion has not come back.
+- **Tool wait**: a wait the tool opens on its own once it is executing, for example a question from a product tool. Its timeout is a failure, not an approval denial.
+- **AI reviewer**: when the attitude is AI review, the separate model call that looks on a person's behalf at an operation that is unsure or asks by name.
+- **AI review unavailable**: the review failed or timed out. Handled as a denial, not passed to a person.

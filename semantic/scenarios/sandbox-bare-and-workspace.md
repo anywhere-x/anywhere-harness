@@ -1,26 +1,37 @@
 ---
 id: sandbox-bare-and-workspace
-title: 无权限边界时不套沙箱，产品换空间后命令使用新目录
+title: No sandbox when permissions have no boundaries, and a command uses the new directory after the product switches workspace
 proves: [DV-08, DV-09, DV-10, PM-23]
 edge: [执行设备环境：没有边界且设备没有沙箱, 执行设备环境：产品配置更新工作目录后再跑命令]
 ---
 
-## 前提
+English | [中文](sandbox-bare-and-workspace.zh.md)
 
-设备可声明没有沙箱。产品可以声明无路径边界的权限，也可以用 `{workspace}` 限定可写目录。两个空间有不同工作目录，各有一份可区分的标记文件。
+## Given
 
-## 经过
+The device can declare that it has no sandbox. The product can declare permissions with no path boundaries, or
+use `{workspace}` to limit the writable directory. Two workspaces have different working directories, each with
+a distinguishable marker file.
 
-1. 分别为没有沙箱的设备准备无路径边界和带 `{workspace}` 写边界的命令。
-2. 产品在第一条消息选择 A，随后提交配置更新选择 B。在两处分别运行读取相对路径标记的命令。
+## When
 
-## 应该看到
+1. Prepare commands with no path boundaries and with a `{workspace}` write boundary for the device that has no
+   sandbox.
+2. The product selects A in the first message, then submits a configuration update selecting B. In both places run
+   a command that reads the relative-path marker.
 
-- 宿主允许无沙箱执行且权限没有路径边界时，普通命令获得无沙箱策略。
-- 有写边界时，`{workspace}` 展开为执行设备的全部配置空间根。设备报告没有沙箱时，引擎仍交出受限策略，由设备负责执行策略。
-- 产品配置生效后，命令能读取新空间的标记。两次命令都在各自选中的工作目录执行。
+## Then
 
-## 术语表
+- When the host allows execution without a sandbox and the permissions have no path boundaries, an ordinary
+  command gets a no-sandbox policy.
+- When there is a write boundary, `{workspace}` expands to all the configured workspace roots on the executing
+  device. When the device reports that it has no sandbox, the engine still hands over the restricted policy, and
+  the device is responsible for enforcing the policy.
+- After the product configuration takes effect, the command can read the new workspace's marker. Both commands
+  execute in their own selected working directory.
 
-- **没有边界**指写范围为全盘且无拒绝名单。
-- **`{workspace}`** 展开为调用代理生效配置中执行设备的空间声明根集合。
+## Glossary
+
+- **No boundaries** means the write scope is the whole disk and there is no deny list.
+- **`{workspace}`** expands to the set of workspace declaration roots of the executing device in the calling
+  agent's effective configuration.

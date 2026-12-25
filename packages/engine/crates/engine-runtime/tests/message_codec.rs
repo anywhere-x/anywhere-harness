@@ -327,10 +327,10 @@ fn rejects_unknown_fields_invalid_types_and_missing_producer_declarations() {
     }
 }
 
-// @scenario persistent-tool-call-identity@d75039b27c67debf
+// @scenario persistent-tool-call-identity@94d0c365cbe37d43
 // @proves M-03 M-06
 #[test]
-// @scenario image-read-policy@fe0a5081b51234e9
+// @scenario image-read-policy@9b520b2ee32e64a0
 fn recovers_historical_tool_outcomes_and_attachment_references_without_reclassification() {
     for outcome in ["invalid_params", "unknown"] {
         let mut wire = tool();

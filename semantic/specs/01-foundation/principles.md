@@ -1,68 +1,70 @@
-# 全局原则
+# Global principles
 
-本章属于[地基规范](./README.md)。约束写法与编号规则见规范总览。
+English | [中文](principles.zh.md)
 
-## 全局原则
+This chapter belongs to the [foundation spec](./README.md). For how constraints are written and numbered, see the spec overview.
 
-两条原则适用于整个引擎，包括本篇之外的运行设施与接入层。
+## Global principles
 
-### 生产方声明大于消费方推理
+Two principles apply to the whole engine, including the facilities and the integration layer outside this chapter.
 
-一件事是什么，由产生它的一方明确写出来；使用它的一方只按写出来的字段处理。没有这条，同一件事会被不同的消费方各猜一遍，猜法一变，行为就悄悄变了。
+### Producer declaration over consumer inference
 
-- **DC-01** 消费方只能依据声明了的字段做确定性推导；不得依据名称、文本内容、报错字符串、时机或字段缺失去推断一件事是什么。
-- **DC-02** 必填的声明缺失时，提交口按类型注册表拒绝写入；缺省值只在类型注册表里定义，消费方不得各自补默认值。
-- **DC-03** 模型插口的供应商适配器必须把每次失败归类声明为：上下文超长（`context_overflow`）、暂时失败（`retryable`，可带建议等待时间）、其他失败（`fatal`）。Runtime 和内核只看类别（R-02、R-05），不解析供应商的报错文本；`retryable` 与 `fatal` 都按统一预算重试，类别仅保留失败性质，未知异常归为 `fatal`。
-- **DC-04** 工具有没有副作用由工具源在给出工具清单时声明；没声明的按有副作用处理（K-15）。**只读指的是这次调用改不到外部世界**：不写设备上的文件、不执行命令、不改用户的凭据与外部服务。下面这几类**改不到外部世界，算只读**：①只写本代理自己的记录（待办清单、自己的工具状态）；②只读自己的收件箱、只挂起自己（收件箱等待）；③只编排本会话自己的代理——派遣、续发、停止、给主代理回消息，投递写在本会话自己的流水里，被编排的那些代理的每一次调用各自另过判定；④结束本代理自己登记的后台进程（登记行按会话与代理过滤，碰不到别人的进程）。历史工具声明中，`SwitchWorkspace` 为只读且标有 `batch_serial`，`ChangeDirectory` 不声明只读，因为历史行为允许改变目录并影响当时的路径判定。两者均为实验性工具，不装载给代理（TL-05）。只读声明同时是判定里的一类表态（可信，PM-22）与并发分组的依据（K-15）：产品要给只读工具加审批，写一条 `ask` 规则就行（PM-21 取最严），声明的含义不受影响。**只读不等于能与同批并发**：写投递的工具（派遣、续发、停止、回消息）另声明 `batch_serial`——先后决定结果，同一步里仍按声明顺序逐个执行（K-15）。
-- **DC-05** 进上下文的投递由生产方在送进收件箱时声明消息类别和标题（D-02）；消费方按消息类别的固定对应处理，不得按正文内容或生产方是谁去推断。
-- **DC-06** 消息时间线的条目只给出标准结构（条目类别、调用编号、工具名、参数、结构化结果、状态等，字段以类型注册表为准）；怎么显示由产品决定，引擎不输出样式，折叠函数不按工具名或结果正文区分条目。引擎自有的运行文案和内置模型提示词使用英文。产品按明确声明的状态、错误码或登记的本地化键翻译界面文案。用户、产品、模型和外部工具提供的文本按各自契约保留原文。
-- **DC-07** `run.ended(interrupted)` 只由停止（S-05）产生。停止发起者按实际请求声明：产品用户停止主代理或子代理为 `user`，主代理工具停止子代理为 `parent`。SA-08 的用户消息角色不替代停止发起者。
+What a thing is, is written out explicitly by the party that produces it; the party using it handles it only by the fields written out. Without this, the same thing would be guessed at separately by different consumers, and the moment a guess changes, behaviour silently changes.
 
-### 消息总线与事件管道只做加速和通知
+- **DC-01** A consumer can make deterministic inferences only from declared fields; it MUST NOT infer what a thing is from names, text content, error strings, timing or the absence of a field.
+- **DC-02** When a required declaration is missing, the commit port rejects the write per the type registry; default values are defined only in the type registry, and consumers MUST NOT each fill in their own defaults.
+- **DC-03** The model socket's provider adapter MUST classify and declare every failure as: context overflow (`context_overflow`), transient failure (`retryable`, may carry a suggested wait), other failure (`fatal`). The Runtime and the kernel look only at the category (R-02, R-05) and do not parse the provider's error text; both `retryable` and `fatal` are retried under the unified budget, the category only preserves the nature of the failure, and unknown exceptions are classified `fatal`.
+- **DC-04** Whether a tool has side effects is declared by the tool source when it gives the tool manifest; an undeclared one is handled as having side effects (K-15). **Read-only means this call cannot change the external world**: it writes no files on the device, executes no commands, and changes no user credentials or external services. The following kinds **cannot change the external world and count as read-only**: ① writing only this agent's own records (the to-do list, its own tool state); ② only reading its own inbox, only suspending itself (inbox wait); ③ only orchestrating this session's own agents — dispatch, follow-up send, stop, replying to the main agent, with deliveries written in this session's own journal, and every call of the orchestrated agents passing adjudication separately on its own; ④ ending background processes this agent itself registered (the registry row is filtered by session and agent, and cannot touch anyone else's processes). Among historical tool declarations, `SwitchWorkspace` is read-only and marked `batch_serial`, while `ChangeDirectory` does not declare read-only, because its historical behaviour allowed changing the directory and affecting the path adjudication of the time. Both are experimental tools and are not loaded for agents (TL-05). The read-only declaration is at once a kind of stance in adjudication (trusted, PM-22) and the basis of concurrency grouping (K-15): for the product to add approval to a read-only tool, writing one `ask` rule suffices (PM-21 takes the strictest), and the meaning of the declaration is unaffected. **Read-only is not the same as being able to run concurrently with the same batch**: tools that write deliveries (dispatch, follow-up send, stop, reply) additionally declare `batch_serial` — order decides the result, and within the same step they are still executed one by one in declared order (K-15).
+- **DC-05** For a delivery into context, the producer declares the message kind and title when it is sent into the inbox (D-02); the consumer handles it by the fixed correspondence of the message kind, and MUST NOT infer from body content or from who the producer is.
+- **DC-06** Message timeline entries give only the standard structure (entry category, call id, tool name, arguments, structured result, state and so on; fields follow the type registry); how to display is decided by the product, the engine outputs no styling, and the fold function does not distinguish entries by tool name or result body. The engine's own run wording and built-in model prompts use English. The product translates interface wording by explicitly declared state, error codes or registered localisation keys. Text provided by the user, the product, the model and external tools keeps its original text under each one's own contract.
+- **DC-07** `run.ended(interrupted)` is produced only by a stop (S-05). The stop initiator is declared by the actual request: `user` when the product user stops the main agent or a subagent, `parent` when the main agent's tool stops a subagent. The user-message role of SA-08 does not replace the stop initiator.
 
-消息总线、事件管道（以及 Redis 这类缓存）快，但会丢、会重、会乱序。事实放在那里，一丢就错；只拿它“提醒去看看”或“把已经提交的东西抄送给界面”，丢了只是慢一点。
+### The message bus and the event pipe only accelerate and notify
 
-- **MB-01** 数据库表是事实的唯一权威（表清单见“表”一节）。消息总线传递调度提示，例如有可唤醒的消息、有投递到期、代理被停止。调度提示与停止提示都由生产方显式声明产品、会话与代理，产品取自生产时已验证的行，不从编号反查，没有缺省产品；调度器按这三元组去重与占位。每个代理的事件管道传递两类界面内容。文档变化是带明确版本范围的已提交公开投影，当前授权成立且范围覆盖连接水位时可直接交付（服务接口 SV-03、V-20）。实时进展包括模型逐字输出和工具实时输出（R-09）。授权、执行和变更仍以数据库事实为准。
-- **MB-02** 总线消息丢失、重复、乱序、延迟都不得影响正确性；丢失最多让动作推迟到下一轮巡检，或客户端下一次重读视图。
-- **MB-03** 收到提示的一方必须回数据库重读，再经由正常入口行动（抢租约、`resolve`、提交、投递）；提示只带编号、类型和行号，不得作为决策依据。
-- **MB-04** 租约、来源键去重、投递认领、唤醒判断一律只在数据库里完成，不得使用总线或缓存实现锁、去重或计数。
-- **MB-05** 缓存视图或配置时保留与内容一致的流水折叠水位和适用的视图版本（V-15、V-20）。正常执行按 R-06 消费已确认的内存视图。提交时执行权、目标状态、请求身份和提交前版本以同一事务取得的数据库事实核验。缓存的数据只参与备料与计算，不能授予写入权。
-- **MB-06** 实时进展（live）不落库：引擎为每个代理维护一份易失的 live 文档 `{rev, items}`（服务接口规范 SV-13），事件流上的 `live` 事件只是对这份文档的幂等操作。取代它的权威内容落库时，提交方在把 `docs` 追加进管道之后按条目的 `replaces` 发一次 `remove`；这次执行的 `run.ended` 提交后，该执行的全部 live 条目一并删除。事件管道有界、只做传输（不删改已追加的事件）；断线重连按事件编号从管道续读，续不上（被截掉、管道重启）时走开屏：从数据库补读文档、从 live 存读取整份快照（V-20、服务接口规范 SV-03）——事实永远以流水与视图为准，管道只影响"打字机能否续上"与"多快看到"，不影响看到的是否正确。
-- **MB-07** 停止节点强行收回执行权后广播停止提示；提示按运行设施机器契约 `stop-hint.json` 带产品、会话、代理、生产时明确的执行身份与投递身份，不带执行凭证。产品由生产方从已验证的目标行显式声明，没有缺省产品；调度器按产品、会话、代理三元组定位推进任务与去重，同一会话与代理编号在不同产品下的调度状态互不相干。原推进者必须回读执行权；只有凭证已失效，或同一执行的持久停止投递已成立时，才按运行设施规范 L-09 停手（中止模型调用和后续派发，一行不写）。正确性仍由租约凭证保证（运行设施规范 L-04、L-06），提示只让停止更快生效。
-- **MB-08** 调度提示、公开文档增量与易失进展通过同一套 MessageBus 端口交付。本机装配 SQLite 与进程内存总线，HTTP 和 Runtime 共用同一个总线实例。云端装配 PostgreSQL 或 MySQL 与 Redis 总线，各节点使用同一部署命名空间，事件管道按会话与代理隔离。装配层选择实现，调度、执行、公开读面及 SSE 共用业务路径。云端对应观察范围没有有效订阅时，`docs` 和 `live` 发布数为零。Redis 是集群形态的必需组件，与数据库同级，不设计“Redis 不可用时改查库”之类的降级；Redis 断开或接受连接后不响应时执行照常进行：普通命令有有限连接与读超时，不做隐式多次重试；所有 Redis 使用同一资源工厂，进程内至多 8 条物理连接，普通命令从 DNS、建立连接至读完响应共用 2 秒累计单调预算。DNS 解析子进程总数至多 8，超时或取消后实际终止并回收；只传主机与端口并继承最小环境。空闲连接正常复用，跨池压力时只回收空闲连接；全部繁忙时明确失败，不建立超额连接，关闭或建连失败不能提前释放仍在工作中的资源名额。阻塞读取保留请求等待时长并增加有限网络余量，生产方明确给出独立总预算，不用普通 2 秒期限截断合法长轮询；live 写入异常只计数；异步推进不得在事件循环内同步等待 live 网络操作，同一 writer 的操作保持串行，取消后除已发出的单次命令外不再继续发送批次内操作。事件流按服务接口规范 SV-03 以错误断开。
+The message bus, the event pipe (and caches such as Redis) are fast, but they can lose, duplicate and reorder. Put facts there and one loss makes things wrong; use them only to "remind to go and look" or "copy what has already been committed to the UI", and a loss only means a little slower.
 
-### 引擎不管理资源
+- **MB-01** The database tables are the sole authority for facts (the table list is in the "Tables" section). The message bus carries scheduling hints, for example that there is a wakeable message, that a delivery is due, that an agent was stopped. Scheduling hints and stop hints are both explicitly declared by the producer with product, session and agent, the product taken from the row already verified at production, not looked up backwards from an id, with no default product; the scheduler deduplicates and holds place by this triple. Each agent's event pipe carries two kinds of UI content. A document change is a committed public projection with an explicit revision range, deliverable directly when the current authorisation holds and the range covers the connection watermark (service interface SV-03, V-20). Live progress includes the model's verbatim output and live tool output (R-09). Authorisation, execution and change are still governed by database facts.
+- **MB-02** Loss, duplication, reordering and delay of bus messages MUST NOT affect correctness; a loss at most postpones an action to the next patrol round, or to the client's next re-read of the views.
+- **MB-03** The party receiving a hint MUST go back to the database to re-read, and then act through the normal entry (contending for a lease, `resolve`, commit, delivery); a hint carries only ids, types and row numbers, and MUST NOT serve as a basis for decisions.
+- **MB-04** Leases, source-key deduplication, delivery claiming and wake decisions are all completed only in the database; a bus or cache MUST NOT be used to implement locks, deduplication or counting.
+- **MB-05** When caching a view or configuration, keep the journal fold watermark consistent with the content and the applicable view revision (V-15, V-20). Normal execution consumes the confirmed in-memory view per R-06. At commit time, the execution right, the target state, the request identity and the pre-commit revision are verified against database facts obtained in the same transaction. Cached data only takes part in preparation and computation, and cannot grant the write right.
+- **MB-06** Live progress (`live`) is not landed: the engine maintains one volatile live document per agent `{rev, items}` (service interface spec SV-13), and the `live` event on the event stream is only an idempotent operation on this document. When the authoritative content that supersedes it lands, the committer sends one `remove` per entry's `replaces` after appending `docs` to the pipe; after this run's `run.ended` commits, all of that run's live entries are deleted together. The event pipe is bounded and only transports (it does not delete or alter appended events); on reconnecting after a disconnect, reading continues from the pipe by event id, and when it cannot continue (truncated, pipe restarted) it goes through the opening screen: re-read the documents from the database, read the whole snapshot from the live store (V-20, service interface spec SV-03) — facts are always governed by the journal and the views; the pipe only affects "whether the typewriter can continue" and "how quickly one sees", not whether what is seen is correct.
+- **MB-07** After the stop node forcibly reclaims the execution right it broadcasts a stop hint; the hint carries, per the facilities machine contract `stop-hint.json`, product, session, agent, the run identity and delivery identity made explicit at production, and no execution credential. The product is explicitly declared by the producer from the verified target row, with no default product; the scheduler locates the advance task and deduplicates by the product, session, agent triple, and the scheduling states of the same session and agent id under different products have nothing to do with each other. The original advancer MUST read back the execution right; only when the credential has expired, or the persistent stop delivery of the same run has been established, does it stop per facilities spec L-09 (aborting the model call and later dispatches, writing not a single row). Correctness is still guaranteed by the lease credential (facilities spec L-04, L-06); the hint only makes the stop take effect faster.
+- **MB-08** Scheduling hints, public document deltas and volatile progress are delivered through the same set of MessageBus ports. The local assembly uses SQLite with the in-process memory bus, HTTP and the Runtime sharing one bus instance. The cloud assembly uses PostgreSQL or MySQL with the Redis bus, each node using the same deployment namespace, and the event pipe isolated by session and agent. The assembly layer selects the implementation; scheduling, execution, the public read surface and SSE share the business path. When there is no valid subscription for the corresponding observation scope in the cloud, the number of `docs` and `live` publications is zero. Redis is a required component of the cluster deployment, on a par with the database, and no degradation such as "query the database instead when Redis is unavailable" is designed; when Redis is disconnected or does not respond after accepting a connection, execution proceeds as usual: ordinary commands have bounded connection and read timeouts, with no implicit multiple retries; all Redis use goes through one resource factory, with at most 8 physical connections in a process, and ordinary commands share a 2-second cumulative monotonic budget from DNS, establishing the connection to finishing reading the response. The total number of DNS resolver subprocesses is at most 8; after a timeout or cancellation they actually terminate and are reclaimed; only host and port are passed and a minimal environment is inherited. Idle connections are reused normally, and only idle connections are reclaimed under cross-pool pressure; when all are busy it fails explicitly, establishing no excess connections, and a shutdown or connection failure cannot prematurely release a resource slot still in work. A blocking read keeps the request's wait duration plus a bounded network margin, the producer explicitly gives an independent total budget, and legitimate long polling is not truncated by the ordinary 2-second limit; live write exceptions are only counted; asynchronous advancing MUST NOT synchronously wait for live network operations inside the event loop, operations of the same writer stay serial, and after cancellation no further in-batch operations are sent apart from the single command already issued. The event stream disconnects with an error per service interface spec SV-03.
 
-引擎是一个"被动执行器"：它不会自己去发现、登记、安装或升级任何东西。模型、设备、技能、
-MCP 服务器（以及它们背后的工具）、钩子、权限规则——这些**资源的定义只来自请求配置**
-（CF-01）。引擎读到什么用什么，读不到就没有，不去别处找。
+### The engine does not manage resources
 
-- **RS-01** 引擎不持有资源目录：模型、设备、技能、MCP 服务器、钩子、权限规则的定义**只来自请求配置**（CF-01）。引擎不存副本、不扫目录、不发现、不安装、不升级、不提供默认清单；部署配置只声明基础设施（存储、总线、监听与节点、主密钥环、`local_devices` 开关），不携带任何资源（CF-13）。内置工具是代码能力、不是资源：引擎当前清单只从可装载内置工具中按请求配置的 `tools` 白名单和代理角色裁剪（TL-05）。
-- **RS-02** 引擎不预先探测资源是否存在：技能目录在 Skill 工具读到它的时候才知道（SW-01 的取舍），设备在调用时连上才知道（DV-02），MCP 服务器在 `tools/list` 时才知道它有哪些工具（TL-07）。装载配置时不探盘、不探活、不握手——否则"设备此刻在不在"会变成配置校验的输入。
-- **RS-03** 引擎不按名字推断资源内容：资源交回什么就用什么（工具清单、能力报告、SKILL.md 的 front matter），不得凭名字查内置表、不得把"引擎认识的某个名字"当成默认行为（DC-01 的同一口径）。
-- **RS-04** 使用中产生的派生事实可以留，但不得当成资源定义的权威副本：工具状态（TS-09）、后台进程登记行（BP-01）、技能描述索引（SW-02）都是从"用过"里长出来的，清掉它们只丢缓存，不丢资源的定义——定义永远在请求配置里。
+The engine is a "passive executor": it does not go and discover, register, install or upgrade anything on its own. Models, devices, skills,
+MCP servers (and the tools behind them), hooks, permission rules — the **definitions of these resources come only from the request configuration**
+(CF-01). The engine uses what it reads, and what it cannot read it does not have, and it does not go looking elsewhere.
 
-## 关键取舍
+- **RS-01** The engine holds no resource directory: the definitions of models, devices, skills, MCP servers, hooks and permission rules **come only from the request configuration** (CF-01). The engine keeps no copy, scans no directory, does not discover, install or upgrade, and provides no default manifest; the deployment configuration only declares infrastructure (storage, bus, listening and nodes, the master key ring, the `local_devices` switch) and carries no resource (CF-13). Built-in tools are a code capability, not a resource: the engine's current manifest is trimmed only from the loadable built-in tools by the request configuration's `tools` whitelist and the agent role (TL-05).
+- **RS-02** The engine does not probe in advance whether a resource exists: a skill directory is known only when the Skill tool reads it (the trade-off of SW-01), a device only when connected at call time (DV-02), and an MCP server's tools only at `tools/list` (TL-07). Loading the configuration probes no disk, no liveness, no handshake — otherwise "whether the device is there right now" would become an input to configuration validation.
+- **RS-03** The engine does not infer a resource's content from its name: whatever a resource hands back is used as-is (tool manifest, capability report, a SKILL.md's front matter); it MUST NOT look up a built-in table by name, and MUST NOT treat "some name the engine knows" as default behaviour (the same principle as DC-01).
+- **RS-04** Derived facts produced in use may stay, but MUST NOT serve as the authoritative copy of a resource's definition: tool state (TS-09), background-process registry rows (BP-01) and the skill description index (SW-02) all grow out of "having been used"; clearing them loses only a cache, not the resource's definition — the definition is always in the request configuration.
 
-- **生产方声明、消费方不猜**：选了一件事是什么只认生产方写下的字段。否掉：消费方按名称、正文、报错文本、时机或字段缺失去推断——每个消费方各猜一遍，猜法一变行为就悄悄变了，换一个消费方可能理解出另一种意思。
-- **引擎不管理资源**：选了资源定义只随请求走，引擎不存、不发现、不探测。否掉：在部署侧维护模型/设备/技能/工具目录——目录与产品实际想用的东西必然漂移，"服务端配置里没有这台机器"会挡住一个完全合法的会话，而且每加一样东西都要改部署重启。代价是每次请求都带全（CF-01 的体积成本），以及引擎不再替产品记白名单（风险由部署开关与凭证发放范围兜住）。
-- **总线与管道不承载事实**：事实只在数据库。调度提示用来催促执行方回查，事件管道用来显示已提交的文档与实时进展。丢失或乱序时按数据库事实恢复，租约、去重和投递认领也由数据库裁决。
+## Key trade-offs
 
-## 术语表
+- **Producer declares, consumer does not guess**: chosen — what a thing is recognises only the fields the producer wrote. Rejected: consumers inferring from name, body, error text, timing or the absence of a field — each consumer guesses separately, the moment a guess changes behaviour silently changes, and a different consumer may read a different meaning.
+- **The engine does not manage resources**: chosen — resource definitions travel only with the request; the engine neither keeps, discovers nor probes. Rejected: maintaining a model/device/skill/tool directory on the deployment side — the directory inevitably drifts from what the product actually wants to use, "this machine is not in the server configuration" would block a perfectly legitimate session, and adding anything requires a deployment change and restart. The cost is that every request carries everything (the size cost of CF-01), and that the engine no longer keeps a whitelist on the product's behalf (the risk is bounded by deployment switches and the scope of credential issuance).
+- **The bus and the pipe carry no facts**: facts live only in the database. Scheduling hints are for urging the executor to go back and check; the event pipe is for displaying committed documents and live progress. On loss or reordering, recovery follows database facts, and leases, deduplication and delivery claiming are also adjudicated by the database.
 
-### 自造术语
+## Glossary
 
-| 术语 | 定义 | 用途 |
+### Terms coined here
+
+| Term | Definition | Used for |
 |---|---|---|
-| 生产方声明 | 一件事是什么由产生它的一方写成字段 | 消费方不猜 |
-| 水位 | 视图“已折叠到第 N 行”的位置 | 判断缓存是否过时 |
-| 资源 | 引擎执行时需要的东西：模型、设备、技能、MCP 服务器与其工具、钩子、权限规则；定义只在请求配置里 | 引擎不管理资源（RS-01） |
-| 事件管道 | 每个代理一条、有界、按事件编号续读的事件序列，承载文档变化与实时进展；单机在主进程内存、执行进程经私有 IPC 使用，集群在 Redis | 把提交与进展送到界面 |
+| producer declaration | What a thing is, written as fields by the party that produces it | Consumers do not guess |
+| watermark | The position of a view's "folded up to row N" | Judging whether a cache is stale |
+| resource | What the engine needs to execute: models, devices, skills, MCP servers and their tools, hooks, permission rules; defined only in the request configuration | The engine does not manage resources (RS-01) |
+| event pipe | One per agent, bounded, resumable by event id: the event sequence carrying document changes and live progress; in the main process memory on a single machine, used by execution processes over private IPC, in Redis in a cluster | Delivering commits and progress to the UI |
 
-### 行业术语
+### Industry terms
 
-| 术语 | 定义 | 在本篇的用途 |
+| Term | Definition | Used in this chapter for |
 |---|---|---|
-| 消息总线 | 进程间或进程内传递消息的通道，可能丢失、重复、乱序 | 提示 |
-| Redis 流 | Redis 的追加式日志结构：每条有递增编号，可从某个编号之后续读，可按长度截掉最老的 | 集群形态的事件管道 |
-| 缓存 | 为加快读取保存的数据副本，可能过时 | 加速读取视图或配置 |
+| message bus | A channel passing messages between or within processes, which may lose, duplicate and reorder | Hints |
+| Redis stream | Redis's append-only log structure: each entry has an increasing id, reading can continue after a given id, and the oldest can be trimmed by length | The event pipe of the cluster deployment |
+| cache | A copy of data saved to speed up reads, which may be stale | Speeding up reads of views or configuration |

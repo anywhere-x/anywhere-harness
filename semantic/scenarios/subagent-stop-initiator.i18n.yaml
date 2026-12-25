@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/subagent-stop-initiator.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/subagent-stop-initiator.md
+/:
+  en: b0bf41d01e452c18
+  zh: a24119a1fdc0ee77
+/given:
+  en: a63d847576310a82
+  zh: fbb53f593fc47351
+/when:
+  en: 32e0f80dcbec4163
+  zh: 13f7403a05982459
+/then:
+  en: eccc0e88dd7f4f6a
+  zh: a19d1bffef4c3c80
+/glossary:
+  en: a6d26a3fc2324b61
+  zh: b18fcabdc2fa2ac1

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/process-outcome-idempotent.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/process-outcome-idempotent.md
+/idempotence-of-outcome-closing-the-waiter-settles-only-once-a-missing-registration-row-counts-as-already-handled-abandonment-and-takeover-re-run:
+  en: 5e78c84de3af30bf
+  zh: 30e33de84c62a575
+/idempotence-of-outcome-closing-the-waiter-settles-only-once-a-missing-registration-row-counts-as-already-handled-abandonment-and-takeover-re-run/given:
+  en: cb55b211b60bbc8d
+  zh: 8b36cd715982598b
+/idempotence-of-outcome-closing-the-waiter-settles-only-once-a-missing-registration-row-counts-as-already-handled-abandonment-and-takeover-re-run/when:
+  en: f18f0364df03d4a4
+  zh: ecdf7eabbb19b5b6
+/idempotence-of-outcome-closing-the-waiter-settles-only-once-a-missing-registration-row-counts-as-already-handled-abandonment-and-takeover-re-run/then:
+  en: 296a78542aea42b8
+  zh: 8144dc35c3d0bb6d
+/idempotence-of-outcome-closing-the-waiter-settles-only-once-a-missing-registration-row-counts-as-already-handled-abandonment-and-takeover-re-run/glossary:
+  en: b066fbd5308cec1c
+  zh: 246750712dba3ed6

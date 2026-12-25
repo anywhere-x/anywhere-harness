@@ -1,26 +1,28 @@
 ---
 id: product-tenant-subject-boundary
-title: 无用户subject的产品租户边界
+title: The product tenant and subject boundary
 proves: [DI-03]
 edge: [服务接口：产品JWT不携带用户sub]
 ---
 
-## 前提
+English | [中文](product-tenant-subject-boundary.zh.md)
 
-隔离 Store 已登记两个产品，各自持有私钥。产品 JWT 身份只有 issuer，不声明用户 sub 或部署身份。
+## Given
 
-## 经过
+The isolated Store has registered two products, each holding its own private key. The product JWT identity has only the issuer, declaring no user sub or deployment identity.
 
-1. 同一产品用当前版本与 anywhere-engine audience 创建会话并向该产品原会话发送消息。
-2. 另一产品向原会话发送消息；尝试向合法 JWT 添加 sub。
-3. 不提供 principal，或把持久来源字典冒充已认证主体，访问认证创建者会话。
+## When
 
-## 应该看到
+1. The same product uses the current version and the anywhere-engine audience to create a session and sends a message to that product's original session.
+2. The other product sends a message to the original session; attempt to add a sub to a legitimate JWT.
+3. Provide no principal, or pass a persistent source dictionary off as an authenticated subject, to access the authenticated-creator session.
 
-- 同产品合法认证可访问自己的会话；另一产品不能越过产品创建归属。
-- JWT 包含用户 sub 时拒绝；引擎不通过用户声明提供隔离或授信。
-- 缺失认证主体或普通字典均不能访问已有认证创建者，拒绝不伪写来源或历史。
+## Then
 
-## 术语表
+- Legitimate authentication of the same product can access its own session; the other product cannot cross the product's creation ownership.
+- A JWT containing a user sub is rejected; the engine provides neither isolation nor trust through a user claim.
+- Neither a missing authentication subject nor an ordinary dictionary can access an existing authenticated creator, and the rejection forges no source or history.
 
-- 产品租户边界：按验签得到的 product_id 比较会话明确归属。
+## Glossary
+
+- Product tenant boundary: comparing a session's explicit ownership by the product_id obtained from signature verification.

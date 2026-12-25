@@ -1,25 +1,27 @@
 ---
 id: config-load-rejects
-title: 请求配置装载时拒绝无效的工具选择与服务选择
+title: Invalid tool selections and service selections are rejected when the request configuration is loaded
 proves: [CF-01, TL-37, TL-38]
 edge: [地基：`tools` 白名单里写了不存在的内置工具名, 工具与权限：`tools` 数组混用正项与排除项, 工具与权限：`tools` 排除项写引擎不认识的内置工具名, 工具与权限：子代理定义的 `mcps` 引用会话里不存在的服务名, 工具与权限：子代理定义的 skills 是 "all" 之外的字符串]
 ---
 
-## 前提
+English | [中文](config-load-rejects.zh.md)
 
-产品已经创建会话，准备投递第一条带配置的消息。
+## Given
 
-## 经过
+The product has created the session and is ready to deliver the first message carrying configuration.
 
-1. 在主代理的 `tools` 和子代理定义的 `tools` 中分别加入 `Read` 和拼错的 `Reed`，各提交一次消息。
-2. 分别提交混用正项与排除项的 `tools`、排除项写未知内置工具名的 `tools`、引用会话里不存在服务名的子代理 `mcps`，以及 `"all"` 之外字符串的子代理 `skills`。
-3. 用同一个请求编号重试，两份选择都只保留登记过的内置工具名。
+## When
 
-## 应该看到
+1. Add `Read` and the misspelled `Reed` to the main agent's `tools` and to the subagent definition's `tools` respectively, submitting a message each time.
+2. Submit respectively a `tools` mixing positive entries and exclusions, a `tools` whose exclusions name a built-in tool the engine does not know, a subagent `mcps` referring to a service name that does not exist in the session, and a subagent `skills` that is a string other than `"all"`.
+3. Retry with the same request id, with both selections keeping only registered built-in tool names.
 
-- 每次无效请求都在配置装载时返回 `INVALID_CONFIG`。错误分别指出 `tools[1]` 和 `subagents[0].tools[1]` 以及错名 `Reed`；混用数组、未知排除名、未知服务名和非法字符串各自报出对应字段，收件箱与会话流水均不增加。
-- 修正后消息成功投递，模型请求仍包含 `Read`。
+## Then
 
-## 术语表
+- Every invalid request returns `INVALID_CONFIG` when the configuration is loaded. The errors respectively point at `tools[1]` and `subagents[0].tools[1]` and the wrong name `Reed`; the mixed array, the unknown exclusion name, the unknown service name and the illegal string each report the corresponding field, and neither the inbox nor the session journal grows.
+- After the fix the message is delivered successfully, and the model request still contains `Read`.
 
-- **内置工具选择**：请求配置的 `tools` 字段，按登记的全名或 `!` 排除项指定可供装配的内置工具（TL-37）。
+## Glossary
+
+- **Built-in tool selection**: the `tools` field of the request configuration, specifying by registered full name or `!` exclusions the built-in tools available for assembly (TL-37).

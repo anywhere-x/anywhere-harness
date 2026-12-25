@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/execution-workers-shutdown.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/execution-workers-shutdown.md
+/:
+  en: 6c4ac1a3b4f2004e
+  zh: 40b40a013acc588b
+/given:
+  en: 9c6735282193d399
+  zh: fe5ff16b971479f3
+/when:
+  en: 27b70ccf4d34e168
+  zh: aafbd6166ca0e777
+/then:
+  en: 279dd4973c9057a4
+  zh: 1d5ca042ebbd4a23
+/glossary:
+  en: 171963fd52eccfd1
+  zh: 6495b5b407903282

@@ -303,7 +303,7 @@ async fn assert_resumed_without_patrol(
 // Verified by disabling all four: the result path then resumes after the
 // delivery pump's own 5 s repair interval, and the report path follows the
 // scheduler's patrol instead of the cue.
-// @scenario subagent-result-immediate-resume@39497098a8940ec4
+// @scenario subagent-result-immediate-resume@a0caa511acd41dd2
 // @proves O-05 A-06 W-04 SA-04 D-07
 #[tokio::test]
 async fn child_result_ends_the_wait_without_patrol_and_is_read_exactly_once() {
@@ -356,7 +356,7 @@ async fn child_result_ends_the_wait_without_patrol_and_is_read_exactly_once() {
     engine.stop().await;
 }
 
-// @scenario subagent-result-immediate-resume@39497098a8940ec4
+// @scenario subagent-result-immediate-resume@a0caa511acd41dd2
 // @proves O-03 O-05 SA-04 W-09
 #[tokio::test]
 async fn a_rolled_back_terminal_commit_sends_nothing_and_the_retried_one_sends_once() {
@@ -484,7 +484,7 @@ async fn a_rolled_back_terminal_commit_sends_nothing_and_the_retried_one_sends_o
     engine.stop().await;
 }
 
-// @scenario subagent-result-immediate-resume@39497098a8940ec4
+// @scenario subagent-result-immediate-resume@a0caa511acd41dd2
 // @proves A-06 D-07 W-06
 #[tokio::test]
 async fn a_quiet_progress_report_ends_an_open_wait_but_does_not_wake_an_idle_agent() {
@@ -642,7 +642,7 @@ async fn a_quiet_progress_report_ends_an_open_wait_but_does_not_wake_an_idle_age
     engine.stop().await;
 }
 
-// @scenario subagent-result-immediate-resume@39497098a8940ec4
+// @scenario subagent-result-immediate-resume@a0caa511acd41dd2
 // @proves D-07 S-06
 #[tokio::test]
 async fn a_late_result_after_the_main_agent_is_stopped_does_not_restart_it() {
@@ -714,7 +714,7 @@ async fn a_late_result_after_the_main_agent_is_stopped_does_not_restart_it() {
     engine.stop().await;
 }
 
-// @scenario subagent-result-immediate-resume@39497098a8940ec4
+// @scenario subagent-result-immediate-resume@a0caa511acd41dd2
 // @proves O-05 P-02 W-06
 #[tokio::test]
 async fn a_delivery_whose_effect_failed_is_retried_by_patrol_and_applies_once() {

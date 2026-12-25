@@ -1,48 +1,34 @@
 ---
 id: config-change-hints
-title: 环境提醒：快照比较，步边界注入
+title: Environment reminders - snapshot comparison, injected at step boundaries
 proves: [CF-19]
 edge: []
 ---
 
-# 环境提醒：快照比较，步边界注入
+# Environment reminders - snapshot comparison, injected at step boundaries
 
-## 前提
+English | [中文](config-change-hints.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。两次请求换
-模型，并给设备补上名称；另有一次成功的空间切换。
+## Given
 
-## 经过
+Reproduced with a real engine process and a scripted model service. Two requests switch the model and add names to the devices; there is also one successful workspace switch.
 
-1. 首个步边界（工具状态里还没有 `environment` 键）：注入**基线**——当前
-   模型、当前权限，以及 Markdown 格式的当前工作空间与全部可用空间清单。
-   当前空间带稳定 ID、设备说明、已声明的系统与 Shell、实际工作目录；
-   分别使用单工作空间、同设备多空间与跨设备空间，包含当前目录不同于配置工作根的情形。未声明的环境字段不推断。
-   当前设备与工作目录按
-   `facts.device_state.resolve` 算。同时把这份环境快照写进工具状态
-   `environment` 键。
-2. 下一条用户消息换了模型身份、改了空间清单里的名称：读入生效后，下一
-   个步边界比较快照——模型域一条（`model_switch`）、空间清单一条
-   （`workspace_list_change`，按设备分组），只注入有差异的项，并把新快照写回。
-3. 产品提交选择另一空间的配置。配置读入后，步边界的快照比较发现当前活跃空间变了，
-   注入 Markdown 格式的 `workspace_switch`，说明
-   已生效的空间 ID、名称、设备说明、已声明的系统与 Shell 和当前工作目录。
-   不重复完整空间清单；位置在全部工具结果之后。
-4. 只改 `temperature`，保持模型身份、权限和位置不变。
+## When
 
-## 应该看到
+1. The first step boundary (no `environment` key in tool state yet): inject the **baseline** — the current model, the current permissions, and the current workspace and the list of all available workspaces in Markdown format. The current workspace carries a stable ID, the device description, the declared system and shell, and the actual working directory; a single workspace, several workspaces on one device, and workspaces across devices are used separately, including the case where the current directory differs from the configured work root. Undeclared environment fields are not inferred. The current device and working directory are computed by `facts.device_state.resolve`. This environment snapshot is written into the tool-state `environment` key at the same time.
+2. The next user message switches the model identity and changes the names in the workspace list: after the intake takes effect, the next step boundary compares snapshots — one entry for the model domain (`model_switch`), one for the workspace list (`workspace_list_change`, grouped by device) — injecting only the items with differences, and writing the new snapshot back.
+3. The product submits a configuration selecting another workspace. After the configuration is intaken, the snapshot comparison at the step boundary finds that the current active workspace has changed, and injects a Markdown-format `workspace_switch` stating the workspace ID, name, device description, declared system and shell, and the current working directory that have taken effect. The complete workspace list is not repeated; the position is after all tool results.
+4. Only `temperature` is changed, keeping the model identity, permissions and position unchanged.
 
-- 提醒都是 `input.received`（kind=system_notice、source=environment），
-  落流水、进上下文，接手重建不重复（来源键幂等）。
-- kind 序列：`model_init/permission_init/workspace_init` →
-  `model_switch/workspace_list_change` → `workspace_switch`。
-- 只改 `temperature` 不产生环境提醒。已提交的基线在执行接手时恢复，不重复注入。
-- 模型与权限提醒使用 Markdown 标题；模型切换保留原模型、当前模型和输入能力，权限说明保留产品原文。
-- 基线与清单变化按设备编号分组，同一设备信息只出现一次，每个空间仍有自己的名称、编号和根目录。单空间不重复列清单；工作根与当前目录相同时合并，不同时均可区分。
-- 初始化和切换都说明相对路径以实际当前工作目录为基准、命令在该目录执行；
-  不把配置工作根当成工具调整后的当前目录，不把提醒正文当成新的机器协议。
+## Then
 
-## 术语表
+- The reminders are all `input.received` (kind=system_notice, source=environment), landing in the journal and entering the context, and takeover rebuild does not repeat them (source-key idempotency).
+- The kind sequence: `model_init/permission_init/workspace_init` → `model_switch/workspace_list_change` → `workspace_switch`.
+- Changing only `temperature` produces no environment reminder. The committed baseline is restored when a run is taken over, and not injected again.
+- The model and permission reminders use Markdown headings; a model switch keeps the original model, the current model and the input capabilities, and the permission description keeps the product's original text.
+- The baseline and list changes are grouped by device id, the same device's information appears only once, and each workspace still has its own name, id and root directory. A single workspace does not repeat the list; when the work root and the current directory are the same they are merged, and when different both can be told apart.
+- Both initialisation and switching state that relative paths are based on the actual current working directory and that commands execute in that directory; the configured work root is not treated as the current directory after a tool adjusted it, and the reminder body is not treated as a new machine protocol.
 
-- **环境快照**：环境提醒生产方从只读视图拼出的、模型需要知道的环境字段
-  集合，带格式版本号；比较前后两份得出基线或差异。
+## Glossary
+
+- **Environment snapshot**: the set of environment fields the model needs to know, assembled by the environment-reminder producer from the read-only view, with a format version; comparing the previous and the next one yields the baseline or the differences.

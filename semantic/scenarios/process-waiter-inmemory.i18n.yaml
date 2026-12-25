@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/process-waiter-inmemory.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/process-waiter-inmemory.md
+/the-waiter-is-a-process-level-object-neither-persisted-nor-in-the-journal-rebuilt-from-the-registration-table-on-restart:
+  en: 698c0ded99d14660
+  zh: f62159aa6b629a99
+/the-waiter-is-a-process-level-object-neither-persisted-nor-in-the-journal-rebuilt-from-the-registration-table-on-restart/given:
+  en: 8d2450638ff7fd12
+  zh: ec719f8987d5580a
+/the-waiter-is-a-process-level-object-neither-persisted-nor-in-the-journal-rebuilt-from-the-registration-table-on-restart/when:
+  en: f086c04e03f0fbad
+  zh: e347b76114089538
+/the-waiter-is-a-process-level-object-neither-persisted-nor-in-the-journal-rebuilt-from-the-registration-table-on-restart/then:
+  en: 25594ff4e863f97b
+  zh: 00d754ccfa9f4a1d

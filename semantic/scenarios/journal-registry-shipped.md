@@ -1,26 +1,28 @@
 ---
 id: journal-registry-shipped
-title: 类型注册表随 Rust 引擎交付，缺失或非法时拒绝运行
+title: The type registry ships with the Rust engine, and a missing or illegal one refuses to run
 proves: [J-07, RT-09, C-10]
 edge: [地基：引擎包里没有类型注册表，或注册表解析不合法, 服务接口：权威类型注册表缺失, 服务接口：引擎发布物中类型注册表缺失或不合法]
 ---
 
-## 前提
+English | [中文](journal-registry-shipped.zh.md)
 
-唯一权威为 `semantic/specs/01-foundation/contracts/journal-types.json`。在隔离目录准备宿主交付的 Rust 引擎，并保留一份有效发布物作为对照。
+## Given
 
-## 经过
+The only authority is `semantic/specs/01-foundation/contracts/journal-types.json`. Prepare the host-delivered Rust engine in an isolated directory, and keep one valid distribution as a control.
 
-1. 按权威类型注册表生成并校验发布物。移到无法访问开发仓库的目录后启动引擎。
-2. 检查合法流水的提交顺序与步号。分别提交包含未知类型、缺失必填字段、非法枚举或缺失条件字段的批次。
-3. 在隔离输入中移除注册表，或分别写入非法 JSON、空类型列表、重复类型名、不合法的作用域、提交方式和字段声明，尝试交付和运行。
+## When
 
-## 应该看到
+1. Generate and validate the distribution per the authoritative type registry. Move to a directory that cannot reach the development repository, then start the engine.
+2. Check the commit order and step numbers of a legitimate journal. Submit batches containing an unknown type, a missing required field, an illegal enum or a missing conditional field, respectively.
+3. Remove the registry from the isolated input, or write illegal JSON, an empty type list, a duplicate type name, an illegal scope, commit mode or field declaration respectively, and try to deliver and run.
 
-- 发布物所用的注册表来自唯一权威且可核对。合法流水中开始行随提交点提交，连续两步的步号正确递增，非步级行没有步号。非法批次整体拒绝。
-- 权威文件缺失或畸形时，交付检查报错并保留已有有效发布物。
-- 若交付后所需契约缺失或不合法，引擎必须在接收请求前拒绝运行并说明原因。无法借开发路径上的副本或空注册表继续启动。
+## Then
 
-## 术语表
+- The registry the distribution uses comes from the only authority and can be checked. In a legitimate journal the start row commits with the commit point, the step numbers of two consecutive steps increment correctly, and non-step-level rows have no step number. An illegal batch is rejected as a whole.
+- When the authoritative file is missing or malformed, the delivery check reports an error and keeps the existing valid distribution.
+- If a required contract is missing or illegal after delivery, the engine MUST refuse to run before accepting requests and state the reason. It cannot keep starting by way of a copy on the development path or an empty registry.
 
-- **类型注册表**是定义流水类型、作用域和字段的机器契约。
+## Glossary
+
+- **Type registry** is the machine contract defining the journal types, scopes and fields.

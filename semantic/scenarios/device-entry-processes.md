@@ -1,58 +1,66 @@
 ---
 id: device-entry-processes
-title: 进程的列表、日志流与停止：登记行是唯一权威，结局由引擎等到
+title: Process listing, log stream and stop: the registration row is the only authority, and the engine's waiter waits for the outcome
 proves: [DO-12, DO-13, DO-14, DV-17, BP-07]
 edge: [服务接口：看日志时进程已经结束、结局已判出, 服务接口：看日志途中设备断线, 服务接口：停止一个已经退出、结局还没判出的进程, 服务接口：停止成功, 服务接口：看日志时进程还在跑、暂时没有输出, 服务接口：进程输出很多、一直没人看日志]
 ---
 
-# 进程的列表、日志流与停止：登记行是唯一权威，结局由引擎等到
+# Process listing, log stream and stop: the registration row is the only authority, and the engine's waiter waits for the outcome
 
-## 前提
+English | [中文](device-entry-processes.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。会话 `s-91` 里代理 `m`
-在请求配置声明的设备上启动了后台进程 `p-1`（`while true; do echo tick; sleep 1;
-done`，说明"心跳脚本"），登记行在后台进程表里；`p-0` 的结局已经判出、登记行
-已删。设备的连接定义不在登记行里：读输出与停止按该代理当前生效配置里同名的
-设备定义现连（BP-02）。
+## Given
 
-## 经过
+Reproduce with a real engine process plus a scripted model service. In session `s-91` agent `m`
+has started background process `p-1` on a device declared in the request configuration
+(`while true; do echo tick; sleep 1; done`, described as "heartbeat script"), with its
+registration row in the background-process table; `p-0`'s outcome has already been determined and
+its registration row deleted. The device's connection definition is not in the registration row:
+reading output and stopping connect on the spot to the device definition of the same name in that
+agent's current effective configuration (BP-02).
 
-1. `POST /v1/sessions/processes/directory`（body 带 `session_id`）：当前登记页交回 `p-1` 的代理编号、进程编号、设备、说明、登记时间和设备确认的运行状态。已结案启动保留在历史页。
-2. `POST /v1/sessions/processes/log`（body 带 `session_id`、`agent_id`、
-   `process_id`、`offset`）：事件流（SSE，格式同 SV-03）。每段输出一条 `log`
-   事件 `{data, next_offset}`；断开后带最后一个 `next_offset` 续读，拿到的是
-   后续内容。`p-1` 还在跑：流不结束，每次 `tick` 一输出就推一条 `log`，中间
-   没有输出时保持打开（引擎用带等待的读日志向设备要下一段，不按固定间隔
-   重读，DV-17）。
-3. 看日志途中设备断线：发 `end` 事件（`reason: "device_unreachable"`）后
-   关流——产品带 `next_offset` 重连续读。断线不是结局：登记行不动，引擎的
-   等待者按退避继续等（BP-07）。
-4. `POST /v1/sessions/processes/log` 指向 `p-0`：登记行不在，按
-   `PROCESS_NOT_FOUND` 以 JSON 400 拒绝——不变成事件流。
-5. `POST /v1/sessions/processes/stop`（body 带 `session_id`、`agent_id`、
-   `process_id`）：按登记行的设备停止设备上的进程，交回 `stopped`。登记行不
-   动、不写流水：引擎的等待者随后读到进程已退出，判出"被停止"结局，按
-   BP-03 删行，代理照常收到通知。
-6. 停止一个已经退出、结局还没判出的进程：交回 `already_ended`；登记行留到
-   结局判出或用户放弃。
-7. 停止不在登记行里的进程：交回 `not_found`；设备连不上：按
-   `DEVICE_UNAVAILABLE` 拒绝。
-8. 日志流读到末尾、设备交回 `exited`：发 `end`（`reason: "exited"`）后关流。
-   日志流只跟输出，判定结局与删登记行的仍是等待者（DO-13、BP-03）。
-9. 另一个进程在可达的 HTTP 运行设备上启动。产品从列表取得它的启动调用编号，打开日志。
-   进程在观察期间退出，等待者结案后，产品从原流的非零字节位置回读同一个启动调用。
-   产品在该设备的配置里为后续命令增加执行环境变量，再次回读同一个启动调用。
+## When
 
-## 应该看到
+1. `POST /v1/sessions/processes/directory` (body carrying `session_id`): the current registrations page
+   hands back `p-1`'s agent id, process id, device, note, registration time and the run status
+   confirmed by the device. Closed-out starts remain in the history page.
+2. `POST /v1/sessions/processes/log` (body carrying `session_id`, `agent_id`,
+   `process_id`, `offset`): an event stream (SSE, same format as SV-03). One `log`
+   event per output segment `{data, next_offset}`; after a disconnect, continue reading with the
+   last `next_offset` and what is obtained is the subsequent content. `p-1` is still running: the
+   stream does not end, one `log` is pushed as soon as each `tick` is output, and it stays open
+   while there is no output in between (the engine asks the device for the next segment with a
+   log read that waits, not re-reading at a fixed interval, DV-17).
+3. The device disconnects midway through viewing logs: after sending the `end` event
+   (`reason: "device_unreachable"`) it closes the stream — the product reconnects and continues
+   reading with `next_offset`. A disconnect is not an outcome: the registration row does not move,
+   and the engine's waiter goes on waiting with backoff (BP-07).
+4. `POST /v1/sessions/processes/log` pointing at `p-0`: the registration row is absent, rejected
+   as `PROCESS_NOT_FOUND` with JSON 400 — it does not become an event stream.
+5. `POST /v1/sessions/processes/stop` (body carrying `session_id`, `agent_id`,
+   `process_id`): the process is stopped on the device per the registration row's device, handing
+   back `stopped`. The registration row does not move and no journal is written: the engine's
+   waiter then reads that the process has exited, determines the "stopped" outcome, deletes the
+   row per BP-03, and the agent receives the notification as usual.
+6. Stop a process that has already exited but whose outcome is not yet determined: hands back
+   `already_ended`; the registration row stays until the outcome is determined or the user gives up.
+7. Stop a process not in the registration rows: hands back `not_found`; the device cannot be
+   connected to: rejected as `DEVICE_UNAVAILABLE`.
+8. The log stream reads to the end and the device hands back `exited`: after sending `end`
+   (`reason: "exited"`) it closes the stream. The log stream only follows output; determining the
+   outcome and deleting the registration row are still the waiter's (DO-13, BP-03).
+9. Another process is started on a reachable HTTP running device. The product takes its start call
+   id from the list and opens the log. The process exits during observation; after the waiter has
+   closed it out, the product reads the same start call back from a non-zero byte position of the
+   original stream. The product adds an execution environment variable for later commands in its
+   configuration for that device, and reads the same start call back once more.
 
-- 产品从目录的登记页或历史页取得启动身份（DO-12）。
-- 日志按字节位置续读：`offset` 与 `next_offset` 都是设备给的位置（DO-13）。
-- 日志流跟随到进程退出：进程还在跑时流不结束，新输出一产生就推到（DO-13）。
-- 一个输出超过 64KB、一直没人读日志的进程照常走到退出，结局照常判出；之后
-  带累计字节位置读日志，位置不错乱（DV-17）。
-- 停止只停进程：不删登记行、不写流水；结局由等待者按设备交回的事实判出，
-  再删行（DO-14、BP-03、BP-07）。
-- 断线与退出在日志流里分得清：`device_unreachable` 与 `exited` 两个 `end`
-  理由，都不代替等待者判定结局（DO-13、BP-07）。
-- HTTP 运行设备上的原流输出和字节位置与本机遵守同一契约。原 Runtime 仍持有进程句柄时，
-  登记中的读取和结案后的续读都使用 `process.log`，无需普通文件读取权限（DO-13）。
+## Then
+
+- The product takes the start identity from the directory's registrations page or history page (DO-12).
+- The log continues by byte position: `offset` and `next_offset` are both positions given by the device (DO-13).
+- The log stream follows until the process exits: while the process is still running the stream does not end, and new output is pushed as soon as it is produced (DO-13).
+- A process whose output exceeds 64KB with nobody reading the log goes on to exit as usual, and the outcome is determined as usual; reading the log afterwards with the cumulative byte position, the positions are not scrambled (DV-17).
+- Stop only stops the process: it deletes no registration row and writes no journal; the outcome is determined by the waiter from the facts the device hands back, and only then is the row deleted (DO-14, BP-03, BP-07).
+- Disconnect and exit are told apart in the log stream: the two `end` reasons `device_unreachable` and `exited`, neither substituting for the waiter determining the outcome (DO-13, BP-07).
+- Output and byte positions of the original stream on an HTTP running device obey the same contract as local ones. While the original Runtime still holds the process handle, both the read while registered and the continued read after close-out use `process.log`, with no need for ordinary file read permission (DO-13).

@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for semantic/specs/01-foundation/views.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/01-foundation/views.md
+/views:
+  en: 9046cc4310ccd7bb
+  zh: 6b3ea917c7b2f061
+/views/views/four-tables-eight-views:
+  en: bfc74b8a2d1bbf1c
+  zh: d9e5caa1819c0df3
+/views/views/agent-directory:
+  en: 051f1c2313449596
+  zh: 0d77b037fb020c3e
+/views/views/accepted-call-source:
+  en: 6c9af1f570de0a75
+  zh: 7df7c17a2bc663eb
+/views/views/entry-coordinates:
+  en: 3d50f6b8e863312b
+  zh: db583b56a2bc553d
+/views/异常和边界场景:
+  en: c8174af9bc79064a
+  zh: 21d174ee0f24c44a
+/views/key-trade-offs:
+  en: 144819b85e5e4db9
+  zh: e3c9ffa8e9d2e4b5
+/views/glossary/terms-coined-here:
+  en: 8207d8007e147a90
+  zh: f498bd0bda3d4d4f
+/views/glossary/industry-terms:
+  en: 107501375585e268
+  zh: 4dfc38a6b40e2fc3

@@ -1,5 +1,5 @@
 /* 关系图：有效约束按归属模块汇总成带权有向图，固定种子的力导向布局。界面文字取自 ctx.t。 */
-import { esc, href, moduleLink } from "../lib.js";
+import { esc, href } from "../lib.js";
 
 const SEED = 20261024;
 const ITERS = 360;
@@ -12,14 +12,15 @@ const NONE = [0xc9, 0xcc, 0xd1];
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-export function render({ map, t }) {
-  const graph = buildGraph(map);
+export function render({ map, t, names }) {
+  const graph = buildGraph(map, names);
   if (!graph.nodes.length) {
     return `<section class="v-graph"><h2>${esc(t.moduleGraph)}</h2><p class="empty">${esc(t.noModulesWithConstraints)}</p></section>`;
   }
   const shown = graph.edges.filter((e) => e.w >= MIN_W);
   layout(graph.nodes, shown, graph.specs);
-  return view({ nodes: graph.nodes, edges: shown, all: graph.edges, specs: graph.specs }, t);
+  /* label / specLabel：给人看的模块名和规范名；节点身份、排序和分区仍用契约名。 */
+  return view({ nodes: graph.nodes, edges: shown, all: graph.edges, specs: graph.specs, label: names.module, specLabel: names.spec }, t);
 }
 
 export function mount(el) {
@@ -66,7 +67,7 @@ export function mount(el) {
     svg.classList.add("is-focus");
     for (const n of nodeEls) n.classList.toggle("is-on", n === node || rel.has(n.dataset.name));
     for (const e of edgeEls) e.classList.toggle("is-on", e.dataset.from === name || e.dataset.to === name);
-    tip.innerHTML = `<b>${esc(name)}</b><span>${esc(t.constraints)} ${esc(node.dataset.count)} · ${esc(t.closed)} ${esc(node.dataset.closed)}</span><span>→ ${esc(node.dataset.out)} · ← ${esc(node.dataset.in)}</span>`;
+    tip.innerHTML = `<b>${esc(node.dataset.label || name)}</b><span>${esc(t.constraints)} ${esc(node.dataset.count)} · ${esc(t.closed)} ${esc(node.dataset.closed)}</span><span>→ ${esc(node.dataset.out)} · ← ${esc(node.dataset.in)}</span>`;
     tip.classList.add("is-on");
     placeTip(ev);
   };
@@ -88,17 +89,17 @@ export function mount(el) {
   });
 }
 
-function buildGraph(map) {
+function buildGraph(map, names) {
   const modules = (map.modules || []).filter((m) => m.constraints > 0);
   const valid = (map.constraints || []).filter((c) => c.status === "有效");
   const byId = new Map(valid.map((c) => [c.id, c]));
-  const names = new Set(modules.map((m) => m.name));
+  const moduleNames = new Set(modules.map((m) => m.name));
   const weight = new Map();
   for (const c of valid) {
-    if (!names.has(c.owner)) continue;
+    if (!moduleNames.has(c.owner)) continue;
     for (const r of c.refs || []) {
       const target = byId.get(r);
-      if (!target || target.status !== "有效" || !names.has(target.owner) || target.owner === c.owner) continue;
+      if (!target || target.status !== "有效" || !moduleNames.has(target.owner) || target.owner === c.owner) continue;
       const key = `${c.owner}\0${target.owner}`;
       weight.set(key, (weight.get(key) || 0) + 1);
     }
@@ -127,7 +128,8 @@ function buildGraph(map) {
     closed: m.states["闭环"],
     failed: m.states["有证据未通过"],
     r: 6 + Math.sqrt(m.constraints) * 2,
-    labelW: textWidth(m.name),
+    label: names.module(m.name),
+    labelW: textWidth(names.module(m.name)),
     in: incoming.get(m.name) || 0,
     out: outgoing.get(m.name) || 0,
     x: 0,
@@ -587,7 +589,7 @@ function mulberry32(seed) {
   };
 }
 
-function view({ nodes, edges, all, specs }, t) {
+function view({ nodes, edges, all, specs, label, specLabel }, t) {
   const byName = new Map(nodes.map((n) => [n.name, n]));
   const drawn = [...edges].sort((a, b) => a.w - b.w || cmp(a.from, b.from) || cmp(a.to, b.to));
   let minX = Infinity;
@@ -640,15 +642,15 @@ function view({ nodes, edges, all, specs }, t) {
       const rect = placedRect(n);
       const ratio = n.count > 0 ? n.closed / n.count : 0;
       const bad = n.failed > 0 ? " bad" : "";
-      return `<a class="node" href="${esc(href.module(n.name))}" data-name="${esc(n.name)}" data-count="${n.count}" data-closed="${n.closed}" data-out="${n.out}" data-in="${n.in}"><rect class="hit" x="${f(Math.min(rect.l, n.x - n.r))}" y="${f(Math.min(rect.t, n.y - n.r))}" width="${f(Math.max(rect.r, n.x + n.r) - Math.min(rect.l, n.x - n.r))}" height="${f(Math.max(rect.b, n.y + n.r) - Math.min(rect.t, n.y - n.r))}" fill="transparent"/><circle cx="${f(n.x)}" cy="${f(n.y)}" r="${f(n.r)}" fill="${mix(ratio)}" class="${bad.trim()}"/><rect class="chip" x="${f(rect.l - 2)}" y="${f(rect.t - 1)}" width="${f(rect.r - rect.l + 4)}" height="${f(rect.b - rect.t + 2)}" rx="3"/><text x="${f(n.lx)}" y="${f(n.ly)}" text-anchor="${n.anchor}" dominant-baseline="central" font-size="12" paint-order="stroke fill" stroke="#fff" stroke-width="3">${esc(n.name)}</text></a>`;
+      return `<a class="node" href="${esc(href.module(n.name))}" data-name="${esc(n.name)}" data-label="${esc(n.label)}" data-count="${n.count}" data-closed="${n.closed}" data-out="${n.out}" data-in="${n.in}"><rect class="hit" x="${f(Math.min(rect.l, n.x - n.r))}" y="${f(Math.min(rect.t, n.y - n.r))}" width="${f(Math.max(rect.r, n.x + n.r) - Math.min(rect.l, n.x - n.r))}" height="${f(Math.max(rect.b, n.y + n.r) - Math.min(rect.t, n.y - n.r))}" fill="transparent"/><circle cx="${f(n.x)}" cy="${f(n.y)}" r="${f(n.r)}" fill="${mix(ratio)}" class="${bad.trim()}"/><rect class="chip" x="${f(rect.l - 2)}" y="${f(rect.t - 1)}" width="${f(rect.r - rect.l + 4)}" height="${f(rect.b - rect.t + 2)}" rx="3"/><text x="${f(n.lx)}" y="${f(n.ly)}" text-anchor="${n.anchor}" dominant-baseline="central" font-size="12" paint-order="stroke fill" stroke="#fff" stroke-width="3">${esc(n.label)}</text></a>`;
     })
     .join("");
   const groupHtml = groups
-    .map(({ s, region: g }) => `<rect class="region" x="${f(g.x + 3)}" y="${f(g.y + 3)}" width="${f(g.w - 6)}" height="${f(g.h - 6)}" rx="10"/><text class="group" x="${f(g.x + 14)}" y="${f(g.y + 22)}" font-size="13">${esc(s)}</text>`)
+    .map(({ s, region: g }) => `<rect class="region" x="${f(g.x + 3)}" y="${f(g.y + 3)}" width="${f(g.w - 6)}" height="${f(g.h - 6)}" rx="10"/><text class="group" x="${f(g.x + 14)}" y="${f(g.y + 22)}" font-size="13">${esc(specLabel(s))}</text>`)
     .join("");
   const top = [...all].sort((a, b) => b.w - a.w || cmp(a.from, b.from) || cmp(a.to, b.to)).slice(0, 10);
   const table = top.length
-    ? `<table><tr><th>${t.from}</th><th>${t.to}</th><th>${t.count}</th></tr>${top.map((e) => `<tr><td>${moduleLink(e.from)}</td><td>${moduleLink(e.to)}</td><td>${e.w}</td></tr>`).join("")}</table>`
+    ? `<table><tr><th>${t.from}</th><th>${t.to}</th><th>${t.count}</th></tr>${top.map((e) => `<tr><td><a href="${href.module(e.from)}">${esc(label(e.from))}</a></td><td><a href="${href.module(e.to)}">${esc(label(e.to))}</a></td><td>${e.w}</td></tr>`).join("")}</table>`
     : `<p class="empty">${t.noCrossModuleRefs}</p>`;
   return `<style>
 .v-graph .meta { margin: -6px 0 12px; color: var(--mute); font-size: 12px; }

@@ -151,8 +151,8 @@ fn read_copy_with_note(
     manifest
 }
 
-// @scenario asset-atomic-publication@6931a13754117011
-// @scenario asset-invalid-archive-preserves-copies@e4ba690a5ddf5beb
+// @scenario asset-atomic-publication@35ea79901752d0e7
+// @scenario asset-invalid-archive-preserves-copies@79d8fa6c6ec5405b
 #[test]
 fn invalid_asset_archives_preserve_existing_copies_and_allow_later_publication() {
     let directory = tempfile::tempdir().unwrap();
@@ -278,7 +278,7 @@ fn invalid_asset_archives_preserve_existing_copies_and_allow_later_publication()
     device.finish(true);
 }
 
-// @scenario asset-concurrent-independent-copies@0e4960f6c4abf615
+// @scenario asset-concurrent-independent-copies@8e360897a8499e56
 #[test]
 fn independent_devices_publish_complete_copies_of_the_same_asset_concurrently() {
     let directory = tempfile::tempdir().unwrap();

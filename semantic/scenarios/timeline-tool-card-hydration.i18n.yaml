@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/timeline-tool-card-hydration.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/timeline-tool-card-hydration.md
+/:
+  en: 771642b020ec5ef8
+  zh: b0083eb5d2a0464f
+/given:
+  en: 7673db462ff946c5
+  zh: e19808c64fc9ab0a
+/when:
+  en: aa3246931c160002
+  zh: d6a61ebdb949a0e9
+/then:
+  en: 6f53907619563359
+  zh: b1326a2ee93d285b
+/glossary:
+  en: 73420c3d5f7acb29
+  zh: 7ba782a1e423052d

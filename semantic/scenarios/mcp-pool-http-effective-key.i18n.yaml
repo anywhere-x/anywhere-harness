@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/mcp-pool-http-effective-key.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mcp-pool-http-effective-key.md
+/:
+  en: 183647c9c5778f03
+  zh: d8208084e3be3cd7
+/given:
+  en: 24f9cdc9d1d99d87
+  zh: f302b0a306628c21
+/when:
+  en: 0a6c9bbe123c9d9d
+  zh: 946cd57f12497c37
+/then:
+  en: 06b941eb0c01fb31
+  zh: c980144c0b595b9b

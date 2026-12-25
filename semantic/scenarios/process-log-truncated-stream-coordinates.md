@@ -1,29 +1,31 @@
 ---
 id: process-log-truncated-stream-coordinates
-title: 进程日志达到单文件上限后仍按原输出字节位置读取
+title: After the process log reaches the per-file cap, reading still goes by the original output byte positions
 proves: [BP-12]
 edge: [执行设备环境：进程日志达到单文件上限]
 ---
 
-## 前提
+English | [中文](process-log-truncated-stream-coordinates.zh.md)
 
-本机 Rust 设备启动一个后台进程。输出的开头、中间和结尾可逐字节区分，进程分段输出并在段间等待。
+## Given
 
-## 经过
+A local Rust device starts a background process. The beginning, middle and end of the output are byte-by-byte distinguishable, and the process outputs in segments, waiting between segments.
 
-1. 让进程输出到离 2 MiB 还差 1 字节，读取落盘文件、进程状态，并从原输出位置 0 请求一小段进程日志。
-2. 让进程再输出 1 字节，在进程仍运行时重复这三项读取。
-3. 让进程追加另一段输出，使落盘文件第二次达到 2 MiB。读取第二次改写后的文件和进程状态。
-4. 让进程追加一段结尾并退出。查看文件和进程状态，从原输出末尾附近读取结尾。等进程退休后，用相同游标重读，并读取整段保留开头。再请求一段跨过头部边界的日志，从返回的游标逐段续读直到原输出末尾，并在末尾再读一次。
+## When
 
-## 应该看到
+1. Let the process output until 1 byte short of 2 MiB; read the on-disk file, the process status, and request a small segment of the process log from original output position 0.
+2. Let the process output 1 more byte, and repeat the three reads while the process is still running.
+3. Let the process append another segment of output so that the on-disk file reaches 2 MiB a second time. Read the file after the second rewrite and the process status.
+4. Let the process append an ending and exit. View the file and the process status, and read the ending from near the end of the original output. After the process retires, re-read with the same cursor and read the whole kept head. Then request a segment of log crossing the head's boundary, continue reading segment by segment from the returned cursor up to the end of the original output, and read once more at the end.
 
-- 初次触顶前，文件原样保存已输出的全部字节，设备声明 `log_complete=true`。恰好达到 2 MiB 时，文件只包含原样的 256 KiB 开头、一行写明本次丢弃 786432 字节的说明，以及触顶时原样的最后 1 MiB。第二次触顶时，文件保留同一开头、当前最后 1 MiB 与写明此次新增丢弃量 786400 字节的说明。继续输出的结尾追加在它们之后。各时点读取到的文件均不超过 2 MiB。
-- 截断前后，活动进程都可从最近 1 MiB 的内存窗口读取。请求位置 0 时，`base_offset` 跳到该窗口的起点，返回与该原输出位置相符的字节。截断后，进程状态及进程日志读取在退休前后都声明 `log_complete=false`。
-- 进程状态的 `next_offset` 在退休前后都是原输出累计长度，同一个非零游标返回相同的结尾和字节位置。跨过 256 KiB 头部末尾的读取先交回头部余下的字节，下一次从头部末尾续读时用更大的 `base_offset` 跳到落盘保留的尾部起点。逐段读到的头尾是原输出的字节，说明只出现在文件中。在原输出末尾再读一次，返回空正文，`base_offset` 和 `next_offset` 都等于原输出累计长度，并声明 `exited=true`。
+## Then
 
-## 术语表
+- Before first reaching the cap, the file keeps all the bytes output so far as they are, and the device declares `log_complete=true`. At exactly 2 MiB, the file contains only the 256 KiB beginning as it was, one line stating that 786432 bytes were discarded this time, and the last 1 MiB as it was at the cap. When the cap is reached the second time, the file keeps the same beginning, the current last 1 MiB and a note stating the newly discarded amount this time of 786400 bytes. The ending of the continued output is appended after them. The file read at each point in time does not exceed 2 MiB.
+- Before and after truncation, the active process can be read from the most recent 1 MiB memory window. When position 0 is requested, `base_offset` jumps to that window's start, returning the bytes matching that original output position. After truncation, both the process status and the process-log read declare `log_complete=false` before and after retirement.
+- The process status's `next_offset` is the original output's cumulative length before and after retirement, and the same non-zero cursor returns the same ending and byte position. A read crossing the end of the 256 KiB head hands back the head's remaining bytes first, and the next read continuing from the head's end uses a larger `base_offset` to jump to the start of the kept tail on disk. The head and tail read segment by segment are bytes of the original output, and the note appears only in the file. Reading once more at the end of the original output returns an empty body, `base_offset` and `next_offset` both equal to the original output's cumulative length, and declares `exited=true`.
 
-- **内存窗口**：设备在进程退休前提供的最近一段原输出。
-- **原输出字节位置**：从进程启动起累计的字节位置。`base_offset` 是本次返回片段的起点，`next_offset` 是该片段的续读位置。进程状态的 `next_offset` 表示当前原输出末尾。
-- **退休**：设备释放进程的内存窗口，同一 Runtime 可以按原进程编号读取落盘保留的区间。
+## Glossary
+
+- **Memory window**: the most recent segment of the original output the device provides before the process retires.
+- **Original output byte position**: the byte position cumulative from the process's start. `base_offset` is the start of this returned fragment, and `next_offset` is the position to continue reading from that fragment. The process status's `next_offset` indicates the current end of the original output.
+- **Retire**: the device releases the process's memory window, and the same Runtime can read the kept on-disk intervals by the original process id.

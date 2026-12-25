@@ -1,5 +1,5 @@
 /* 单个模块：代码路径、名下约束、未解决问题和关联模块。界面文字取自 ctx.t；状态值来自地图。 */
-import { STATES, bar, esc, idLink, moduleLink, num, stateTag } from "../lib.js";
+import { STATES, bar, esc, href, idLink, num, stateTag } from "../lib.js";
 
 function brief(text) {
   const head = text.split(/[。；]/)[0];
@@ -12,15 +12,15 @@ function compareConstraints(a, b) {
   return ao - bo || a.id.localeCompare(b.id);
 }
 
-function relationTable(counts, t) {
+function relationTable(counts, t, names) {
   const rows = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh"));
   if (!rows.length) return `<p class="empty">${t.none}</p>`;
   return `<table><tr><th>${t.module}</th><th>${t.count}</th></tr>${rows
-    .map(([name, n]) => `<tr><td>${moduleLink(name)}</td><td>${n}</td></tr>`)
+    .map(([name, n]) => `<tr><td><a href="${href.module(name)}">${esc(names.module(name))}</a></td><td>${n}</td></tr>`)
     .join("")}</table>`;
 }
 
-export function render({ map, params, t }) {
+export function render({ map, params, t, names }) {
   const name = params[0];
   const mod = map.modules.find((m) => m.name === name);
   if (!mod) return `<p class="empty">${esc(t.noSuchModule)}${esc(name)}</p>`;
@@ -53,7 +53,7 @@ export function render({ map, params, t }) {
       .v-module td:nth-child(3), .v-module td:nth-child(4) { white-space: nowrap; }
     </style>
     <section class="v-module">
-      <h2>${esc(mod.name)}</h2>
+      <h2>${esc(names.module(mod.name))}</h2>
       <div class="hero">
         ${num(mod.started ? t.yes : t.no, t.started)}
         ${num(mod.constraints, t.constraints)}
@@ -76,7 +76,7 @@ export function render({ map, params, t }) {
                   (c) => `<tr>
                     <td>${idLink(c.id)}</td>
                     <td>${stateTag(c.state)}</td>
-                    <td>${esc(c.spec)}</td>
+                    <td>${esc(names.spec(c.spec))}</td>
                     <td>${esc(c.section)}</td>
                     <td>${esc(brief(c.text))}</td>
                   </tr>`,
@@ -102,11 +102,11 @@ export function render({ map, params, t }) {
     <div class="grid2">
       <section class="v-module">
         <h2>${esc(t.outgoing)}</h2>
-        ${relationTable(out, t)}
+        ${relationTable(out, t, names)}
       </section>
       <section class="v-module">
         <h2>${esc(t.incoming)}</h2>
-        ${relationTable(incoming, t)}
+        ${relationTable(incoming, t, names)}
       </section>
     </div>`;
 }

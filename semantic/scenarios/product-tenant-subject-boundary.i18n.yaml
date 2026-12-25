@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/product-tenant-subject-boundary.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/product-tenant-subject-boundary.md
+/:
+  en: 1796877c352669f0
+  zh: f5778cb8c16bced9
+/given:
+  en: e1e0d9d39adea469
+  zh: 96c7dc6b8278faee
+/when:
+  en: d06112f9a99cf0ee
+  zh: ae32b1920aac51e2
+/then:
+  en: ddbd3e8d43a590b5
+  zh: cd575b770b73a651
+/glossary:
+  en: d6d7263745d9944c
+  zh: 3c6593e2035ba280

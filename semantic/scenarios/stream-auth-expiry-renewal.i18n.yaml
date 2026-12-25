@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/stream-auth-expiry-renewal.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/stream-auth-expiry-renewal.md
+/:
+  en: 82a3fb84a99b2212
+  zh: 6030450c5e86a503
+/given:
+  en: 65e14f855ffdd62c
+  zh: 57f4bd45bf961b2b
+/when:
+  en: 7662d39948a499b4
+  zh: 770d3ad3eb5d89a4
+/then:
+  en: ed6b900215f87bdc
+  zh: 06e1f4dbb9e01a7e
+/glossary:
+  en: 029de60b16ca20b1
+  zh: 8360058d1aa086b0

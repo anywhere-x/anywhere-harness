@@ -1,32 +1,34 @@
 ---
 id: read-result-source-budget
-title: Read 按交付预算分页原文件并保留准确续读位置
+title: Read pages over the original file by the delivery budget and keeps the exact position to continue from
 proves: [TL-19, TL-20]
 edge: [工具与权限：Read 省略长度或给超大长度并逐页读取 Unicode 原文件, 工具与权限：Read 批次份额为零并在持久恢复后继续调用, 工具与权限：非 Read 工具显式声明源头已限制正文]
 ---
 
-## 前提
+English | [中文](read-result-source-budget.zh.md)
 
-产品声明单条与整批工具结果预算，当前设备上有包含中文、表情和其他 UTF-8 字符的原文件。
-同一模型回答可以声明多次 Read，设备既可以本地调用，也可以通过远端 HTTP 调用。
+## Given
 
-## 经过
+The product declares a single-result and a whole-batch tool result budget, and on the current device there is an original file containing Chinese characters, emoji and other UTF-8 characters.
+One model answer may declare several Reads, and the device can be called locally or through remote HTTP.
 
-1. 省略读取长度或给出远超预算的长度，按每页交回的下一字节位置持续读取原文件。
-2. 分别使用固定预算、窗口百分比预算与小于一个字符的字节目标，检查字符与字节两种限制。
-3. 让一次回答的 Read 数量多于批次 token 预算，完成部分调用后重开持久存储，再逆序完成剩余调用。
-4. 对空文件、非空文件开头及文件末尾使用零正文预算；直接调用时分别不给运行时预算和给正字符预算。
-5. 从本地和远端 HTTP 设备重复分页，观察请求的读取长度、返回正文及是否产生副本。
-6. 查看 Read 的持久结果声明；让另一种工具显式声明正文已经在源头限制，检查运行时消费声明的行为。
+## When
 
-## 应该看到
+1. Omit the read length or give a length far beyond the budget, and keep reading the original file by the next byte position each page returns.
+2. Use a fixed budget, a window-percentage budget and a byte target smaller than one character respectively, checking both the character and the byte limits.
+3. Make the number of Reads in one answer exceed the batch token budget, complete some of the calls, reopen the persistent store, and then complete the remaining calls in reverse order.
+4. Use a zero-body budget on an empty file, the start of a non-empty file and the end of a file; on a direct call, give no runtime budget and give a positive character budget respectively.
+5. Repeat the paging from a local and from a remote HTTP device, observing the read length of the requests, the returned body and whether a copy is produced.
+6. Inspect Read's persisted result declaration; have another kind of tool explicitly declare that the body is already limited at the source, and check how the runtime consumes the declaration.
 
-- Read 正文最多包含本次字符额度，字节目标仍约束分段，UTF-8 字符始终完整；按实际交回正文的字节数续读后可完整拼回原文，没有遗漏或重复。
-- 每页准确声明本页字节数、下一字节位置和是否到达文件末尾；还有内容时给出剩余内容和续读指引。Read 不生成卸载副本或卸载失败提醒。
-- 零份额交回空正文、不推进位置，准确声明 EOF 并提醒预算耗尽；持久恢复与完成顺序不改变原声明顺序决定的各调用份额。
-- 本地和远端设备只读取与本页额度相称的有限片段，不因省略长度或超大长度先读取全文；直接调用没有运行时预算时仍可读取完整原文。
-- Read 显式声明源头限制策略，声明随结果持久保存。其他工具声明同一策略后，运行时也跳过通用裁剪与卸载；消费者只按声明处理，不按工具名识别。
+## Then
 
-## 术语表
+- The Read body contains at most this call's character quota, the byte target still constrains the segmentation, and UTF-8 characters are always complete; continuing from the byte count of the body actually returned, the original text can be assembled back completely, with nothing missing or repeated.
+- Each page accurately declares this page's byte count, the next byte position and whether the end of the file is reached; when there is still content, the remaining content and continuation guidance are given. Read generates no offloaded copy and no offload-failure reminder.
+- A zero share returns an empty body, does not advance the position, accurately declares EOF and points out the budget exhaustion; persistent recovery and completion order do not change each call's share decided by the original declaration order.
+- The local and the remote device read only a finite segment commensurate with this page's quota, and do not read the whole text first because the length is omitted or very large; a direct call with no runtime budget can still read the complete original text.
+- Read explicitly declares the source-bounded policy, and the declaration is persisted with the result. After another tool declares the same policy, the runtime likewise skips the generic trimming and offloading; consumers handle by the declaration only, and do not recognise by tool name.
 
-- **下一字节位置**：原文件中实际交回正文之后的位置，对应结果声明的 `next_offset`。
+## Glossary
+
+- **Next byte position** means the position after the body actually returned in the original file, corresponding to the `next_offset` the result declares.

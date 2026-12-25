@@ -55,7 +55,7 @@ async fn read_setinfo(stream: &mut TcpStream) {
     read_through(stream, b"\r\n").await;
 }
 
-// @scenario redis-resource-capacity-budget@4e6c758dc433e202
+// @scenario redis-resource-capacity-budget@7788a7fa588d832a
 #[tokio::test]
 async fn close_cancels_dns_before_any_redis_socket_is_opened() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -130,7 +130,7 @@ async fn close_cancels_dns_before_any_redis_socket_is_opened() {
     );
 }
 
-// @scenario redis-resource-capacity-budget@4e6c758dc433e202
+// @scenario redis-resource-capacity-budget@7788a7fa588d832a
 #[tokio::test]
 async fn close_reclaims_tcp_connected_before_the_redis_handshake() {
     let (listener, bus) = fixture().await;
@@ -158,7 +158,7 @@ async fn close_reclaims_tcp_connected_before_the_redis_handshake() {
     assert!(!bus.ready().await.unwrap());
 }
 
-// @scenario redis-resource-capacity-budget@4e6c758dc433e202
+// @scenario redis-resource-capacity-budget@7788a7fa588d832a
 #[tokio::test]
 async fn close_invalidates_the_in_flight_redis_handshake() {
     let (listener, bus) = fixture().await;
@@ -186,7 +186,7 @@ async fn close_invalidates_the_in_flight_redis_handshake() {
     assert!(!bus.ready().await.unwrap());
 }
 
-// @scenario redis-resource-capacity-budget@4e6c758dc433e202
+// @scenario redis-resource-capacity-budget@7788a7fa588d832a
 #[tokio::test]
 async fn close_reclaims_the_hint_socket_without_polling_its_reader() {
     let fixture = IsolatedRedis::start().await;
@@ -216,7 +216,7 @@ async fn close_reclaims_the_hint_socket_without_polling_its_reader() {
     assert!(reader.next().await.unwrap().is_none());
 }
 
-// @scenario redis-resource-capacity-budget@4e6c758dc433e202
+// @scenario redis-resource-capacity-budget@7788a7fa588d832a
 #[tokio::test]
 async fn close_reclaims_idle_redis_sockets_while_the_bus_is_referenced() {
     let (listener, bus) = fixture().await;
@@ -239,7 +239,7 @@ async fn close_reclaims_idle_redis_sockets_while_the_bus_is_referenced() {
     assert!(!bus.ready().await.unwrap());
 }
 
-// @scenario redis-resource-capacity-budget@4e6c758dc433e202
+// @scenario redis-resource-capacity-budget@7788a7fa588d832a
 #[tokio::test]
 async fn split_reply_uses_the_original_command_deadline() {
     let (listener, bus) = fixture().await;

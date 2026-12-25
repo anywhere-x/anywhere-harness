@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/rust-windows-sandbox-process-tree.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/rust-windows-sandbox-process-tree.md
+/:
+  en: 6139273877a6f49b
+  zh: 58033484f59d32e7
+/given:
+  en: d853a9029281de94
+  zh: f2000b79b15adcfa
+/when:
+  en: ba59dadb1c55b1d2
+  zh: 273c484e4f782ac7
+/then:
+  en: bc493685fac930ab
+  zh: 80c6c32673a325f0

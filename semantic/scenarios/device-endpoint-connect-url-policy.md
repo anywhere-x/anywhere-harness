@@ -1,22 +1,24 @@
 ---
 id: device-endpoint-connect-url-policy
-title: 非回环明文反向连接需要宿主明确允许
+title: The connect URL policy for device endpoints
 proves: [DE-01]
 edge: [服务接口：反向连接 URL 为非回环明文或含禁止成分]
 ---
 
-## 前提
+English | [中文](device-endpoint-connect-url-policy.zh.md)
 
-产品宿主可创建自管设备，也可为自己管理的设备 Runtime 建立桥接。目标引擎的 URL 可以带部署前缀。
+## Given
 
-## 经过
+The product host can create self-managed devices and can also establish a bridge for a device Runtime it manages itself. The target engine's URL may carry a deployment prefix.
 
-1. 宿主为两种接入方式分别提交规范的 `wss://`、回环 `ws://` 和非回环 `ws://` 连接 URL，省略明文配置或传 `false`。
-2. 宿主为同一个非回环 `ws://` 显式选择明文传输。
-3. 宿主选择明文传输后提交错误的协议或路由，以及含 URI 凭据、查询串或片段的连接 URL。
+## When
 
-## 应该看到
+1. For each of the two access modes the host submits a canonical `wss://`, a loopback `ws://` and a non-loopback `ws://` connection URL, omitting the plaintext configuration or passing `false`.
+2. The host explicitly chooses plaintext transport for the same non-loopback `ws://`.
+3. After choosing plaintext transport, the host submits a wrong protocol or route, and connection URLs containing URI credentials, a query string or a fragment.
 
-- 默认接受 `wss://` 和回环 `ws://`，拒绝非回环 `ws://`。
-- 两种接入方式都接受已明确选择明文传输、路由正确的非回环 `ws://`，可带部署前缀。
-- 两种接入方式都拒绝含有禁止成分的 URL，即使宿主明确选择了明文传输。
+## Then
+
+- By default `wss://` and loopback `ws://` are accepted, and non-loopback `ws://` is rejected.
+- Both access modes accept a non-loopback `ws://` that has explicitly chosen plaintext transport and has the correct route, and a deployment prefix may be carried.
+- Both access modes reject a URL containing a forbidden component, even when the host has explicitly chosen plaintext transport.

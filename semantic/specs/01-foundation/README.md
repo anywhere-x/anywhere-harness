@@ -1,84 +1,86 @@
 ---
-title: 引擎地基：内核、Runtime 与流水
+title: Engine foundation: kernel, Runtime and journal
 artifact: design
 carrier: markdown
 ---
 
-# 引擎地基：内核、Runtime 与流水
+# Engine foundation: kernel, Runtime and journal
 
-本篇是引擎地基的权威规范。
+English | [中文](README.zh.md)
 
-约束用编号标识，写法统一为“必须 / 不得”。编号一经发布不复用；约束被废除时保留编号并标“已废除”。
+This spec is the authoritative specification of the engine foundation.
 
-## 章节
+Constraints are identified by id, written uniformly as "MUST / MUST NOT". Once published, an id is never reused; when a constraint is abolished its id is kept and marked "Abolished".
 
-| 文件 | 内容 |
+## Chapters
+
+| File | Content |
 |---|---|
-| [`principles.md`](./principles.md) | 全局原则 |
-| [`journal.md`](./journal.md) | 流水 |
-| [`journal-types.md`](./journal-types.md) | 流水类型 |
-| [`kernel.md`](./kernel.md) | 内核、内核消息 |
-| [`providers.md`](./providers.md) | 模型供应商协议 |
+| [`principles.md`](./principles.md) | Global principles |
+| [`journal.md`](./journal.md) | Journal |
+| [`journal-types.md`](./journal-types.md) | Journal types |
+| [`kernel.md`](./kernel.md) | Kernel, kernel messages |
+| [`providers.md`](./providers.md) | Model provider protocols |
 | [`runtime.md`](./runtime.md) | Runtime |
-| [`views.md`](./views.md) | 视图 |
-| [`config.md`](./config.md) | 配置 |
-| [`tool-sources.md`](./tool-sources.md) | 工具源 |
-| [`blocking.md`](./blocking.md) | 审批与等待 |
-| [`delivery.md`](./delivery.md) | 投递 |
-| [`wake.md`](./wake.md) | 推进与唤醒 |
-| [`stop.md`](./stop.md) | 停止与接手 |
-| [`compaction.md`](./compaction.md) | 压缩 |
-| [`rewind.md`](./rewind.md) | 回退 |
-| [`fork.md`](./fork.md) | 分叉与注入背景 |
-| [`subagent.md`](./subagent.md) | 子代理 |
-| [`archive.md`](./archive.md) | 归档 |
-| [`telemetry.md`](./telemetry.md) | 遥测与诊断边界 |
+| [`views.md`](./views.md) | Views |
+| [`config.md`](./config.md) | Configuration |
+| [`tool-sources.md`](./tool-sources.md) | Tool sources |
+| [`blocking.md`](./blocking.md) | Approval and wait |
+| [`delivery.md`](./delivery.md) | Delivery |
+| [`wake.md`](./wake.md) | Wake and advance |
+| [`stop.md`](./stop.md) | Stop and takeover |
+| [`compaction.md`](./compaction.md) | Compaction |
+| [`rewind.md`](./rewind.md) | Rewind |
+| [`fork.md`](./fork.md) | Fork and background injection |
+| [`subagent.md`](./subagent.md) | Subagents |
+| [`archive.md`](./archive.md) | Archive |
+| [`telemetry.md`](./telemetry.md) | Telemetry and diagnostics boundary |
 
-每章自带本章的异常和边界场景、关键取舍和术语表。约束编号全篇唯一，跨章引用直接写编号。
+Each chapter carries its own edge and boundary scenarios, key trade-offs and glossary. Constraint ids are unique across the whole spec; cross-chapter references write the id directly.
 
-## 层级
+## Layers
 
-本篇各章分属三层与内核（仓库 `README.md` 的“规范分层”）：
+The chapters of this spec belong to the three layers and the kernel (the "spec layering" of the repository `README.md`):
 
-| 层 | 章节 |
+| Layer | Chapters |
 |---|---|
-| 事实层 | 原则、流水、流水类型、视图、配置、归档、投递、收件箱读入 |
-| 编排层 | Runtime、审批与等待、推进与唤醒的推进侧、停止与接手、压缩、回退、分叉与注入背景、子代理、工具源 |
-| 内核 | 内核、内核消息 |
+| Facts layer | Principles, journal, journal types, views, configuration, archive, delivery, inbox intake |
+| Orchestration layer | Runtime, approval and wait, the advancing side of wake and advance, stop and takeover, compaction, rewind, fork and background injection, subagents, tool sources |
+| Kernel | Kernel, kernel messages |
 
-唤醒判断（W-02 的四行判断）属事实层，推进（抢租约、跑起来）属编排层。
+The wake decision (the four-row decision of W-02) belongs to the facts layer; advancing (contending for the lease, getting running) belongs to the orchestration layer.
 
-## 问题与目标
+## Problems and goals
 
-没有统一地基时，同一件事会散落在多张状态表里：执行状态、进行中的活动、外部动作台账、投递台账各有一份，恢复和接手要把它们拼起来，任何一张写漏都会让结果不一致。
+Without a unified foundation, the same thing ends up scattered across several state tables: run state, activity in progress, an external-action ledger and a delivery ledger each have a copy, recovery and takeover have to stitch them together, and one table written wrong makes the result inconsistent.
 
-目标：
+Goals:
 
-1. **一个事实来源**：每个代理身上发生过的每件事都只记在它的流水里，其余一切从流水算出来。
-2. **内核可替换、可测试**：内核只做“一步步调模型、调工具”，不碰数据库、不持有跨调用的状态。
-3. **任何时刻可接手**：节点崩溃后，新节点只读流水和视图就能继续，不依赖旧节点内存。
-4. **规则可检查**：每条约束都能落成测试或门禁。
+1. **One source of truth**: everything that happens to an agent is recorded only in its journal, and everything else is computed from the journal.
+2. **A replaceable, testable kernel**: the kernel only does "call the model and call tools step by step", touching no database and holding no state across calls.
+3. **Takeover at any moment**: after a node crashes, a new node continues by reading only the journal and the views, depending on no old node's memory.
+4. **Checkable rules**: every constraint can be turned into a test or a gate.
 
-## 范围与非目标
+## Scope and non-goals
 
-覆盖：会话与代理、全局原则、流水与提交口、流水类型、内核接口与主循环、Runtime 职责、内核消息、视图与重建、配置、工具源、审批与等待、投递归属、收件箱、推进与唤醒规则、停止与接手、压缩、回退、分叉与注入背景、子代理、归档、表清单。
+Covers: sessions and agents, global principles, journal and commit port, journal types, kernel interface and main loop, Runtime responsibilities, kernel messages, views and rebuilds, configuration, tool sources, approval and wait, delivery ownership, inbox, wake and advance rules, stop and takeover, compaction, rewind, fork and background injection, subagents, archive, table list.
 
-不覆盖：
+Not covered:
 
-- 租约的具体机制（抢占、续期、过期判定、凭证校验）、巡检、跨代理投递、对外异步通知、请求去重、后台进程登记：见[运行设施规范](../02-facilities/README.md)。本篇只规定谁来推进、何时触发。
-- 对外接入层、鉴权、产品协议（接入层设计）。
-- 超大工具结果等“大内容”的存放与引用。
-- 现有引擎代码的迁移步骤。
+- The concrete mechanism of leases (preemption, renewal, expiry decision, credential verification), patrol, cross-agent delivery, out-of-band notification, request deduplication, background-process registration: see the [facilities spec](../02-facilities/README.md). This spec fixes only who advances and when it is triggered.
+- The external integration layer, authentication and the product protocol (integration layer design).
+- Storage of and references to "large content" such as oversized tool results.
+- Migration steps for the existing engine code.
 
-## 会话与代理
+## Sessions and agents
 
-一个会话里有一个主代理，主代理可以派出子代理去做事。它们共用会话编号，但各干各的：每个代理有自己的流水、执行权、收件箱和状态，彼此只靠消息联系。这样子代理和主代理可以同时跑，一个代理出问题也不会把另一个的记录搅乱。
+A session has one main agent, and the main agent can dispatch subagents to do things. They share the session id but each works on its own: each agent has its own journal, execution right, inbox and state, and they are connected only by messages. This lets subagents and the main agent run at the same time, and one agent's problem does not scramble another's records.
 
-- **AG-01** 会话 = 一个主代理加上它派出的全部子代理；一个会话恰好一个主代理。会话编号在新建会话时确定（运行设施规范 RQ-02），会话里的代理共用它。
-- **AG-02** 代理是流水、执行权、收件箱和四张视图的单位，用（产品编号，会话编号，代理编号）标识，代理编号在会话内唯一。主代理的代理编号由产品在新建会话时给出；子代理的代理编号由派遣它的调用编号确定性推出（SA-03）。
-- **AG-03** 每个代理拥有自己的流水。主代理的创建事实从 1 开始，之后同一会话的主代理和子代理共用发号位置（J-03）。普通执行只写本代理的流水，通过跨代理投递联系其他代理。会话归档、取消归档及分叉按各自约束统一处理会话范围的流水。
+- **AG-01** Session = one main agent plus all the subagents it has dispatched; a session has exactly one main agent. The session id is fixed when the session is created (facilities spec RQ-02), and the agents in the session share it.
+- **AG-02** An agent is the unit of journal, execution right, inbox and the four views, identified by (product id, session id, agent id), the agent id being unique within the session. The main agent's agent id is given by the product when the session is created; a subagent's agent id is derived deterministically from the call id that dispatched it (SA-03).
+- **AG-03** Every agent owns its own journal. The main agent's creation fact starts from 1, and afterwards the main agent and subagents of the same session share the numbering position (J-03). Ordinary execution writes only this agent's journal, contacting other agents through cross-agent delivery. Session archiving, unarchiving and fork handle session-wide journal uniformly per their own constraints.
 
-## 系统边界
+## System boundary
 
 ```text
 上层（受理 · 调度 · 接手）
@@ -92,15 +94,17 @@ Runtime（备料 · 包插口 · 记草稿）────────┘
 Runtime ── 草稿（到提交点）──► 提交口 ──► 流水 + 受影响的视图（同一事务）
 ```
 
-- **ARC-01** 依赖方向必须只有一条：上层 → Runtime → 内核。内核不得引用 Runtime、上层或任何存储。
-- **ARC-02** 正常 Run 的草稿通过 Store 的 Run 提交口写入。准入、读入、压缩、投递、停止、归档和历史操作使用各自的 Store 事务端口。流水 SQL 由登记的数据库实现负责，内核和 Runtime 只使用端口。
-- **ARC-03** 代理事实范围内不进流水、单独存表的只有：收件箱；租约、跨代理投递、后台进程三类运行设施；以及归档块。其他代理持久状态都必须能从流水算出。产品认证、管理认证、endpoint 绑定与当前连接属于接入事实；这些均不属于代理事实或设备目录，按 DB-03 与表清单的接入层登记管理。引擎不分配或保存部署身份。
-- **ARC-04** 执行状态、开放步恢复和已结案的历史由流水及其已提交视图承担。待投递动作和活动进程使用表清单登记的运行设施。禁止另建执行状态表、活动快照表、外部动作历史或投递历史台账。
-- **ARC-05** 新增一条写流水或写视图的路径，必须先登记到模块注册表；门禁据注册表检查哪个模块拥有哪些表、哪些文件有权写。
+- **ARC-01** The dependency direction MUST be exactly one: upper layers → Runtime → kernel. The kernel MUST NOT reference Runtime, any upper layer or any storage.
+- **ARC-02** Drafts of an ordinary Run are written through the Store's Run commit port. Admission, intake, compaction, delivery, stop, archive and history operations use their own Store transaction ports. Journal SQL is the responsibility of the registered database implementation; the kernel and the Runtime use only the ports.
+- **ARC-03** Within the scope of agent facts, the only things not entering the journal and stored in separate tables are: the inbox; the three facilities lease, cross-agent delivery and background process; and the archive block. All other agent persistent state MUST be computable from the journal. Product authentication, admin authentication, endpoint bindings and current connections belong to integration facts; none of these belong to agent facts or the device directory, and are managed by the integration layer's registration in DB-03 and the table list. The engine allocates or stores no deployment identity.
+- **ARC-04** Run state, open-step recovery and closed history are carried by the journal and its committed views. Actions pending delivery and active processes use the facilities registered in the table list. Building a separate run-state table, activity snapshot table, external-action history or delivery-history ledger is forbidden.
+- **ARC-05** Before adding a path that writes the journal or a view, it MUST first be registered in the module registry; the gate checks by the registry which module owns which tables and which files have the right to write.
 
-## 表
+## Tables
 
-三库各自的 `schema.sql` 定义列、索引和约束。以下清单登记物理表及其职责。
+> 本节的 `<!-- engine-tables -->` 标记块为机器契约值（`semantic/checks/database-tables.mjs` 读取它），在表清单契约迁入 `contracts/database-tables.json` 之前保持中文。块上方的说明与块下方的约束正文是英文权威。
+
+Each of the three databases' `schema.sql` defines columns, indexes and constraints. The list below registers the physical tables and their responsibilities.
 
 <!-- engine-tables:begin -->
 | 表 | 适用库 | 类别 | 作用 |
@@ -141,59 +145,59 @@ Runtime ── 草稿（到提交点）──► 提交口 ──► 流水 + �
 | `admin_audit` | 三库 | 接入 | 管理操作的非秘密审计事件 |
 <!-- engine-tables:end -->
 
-- **DB-01** 新增表必须先修订本节；不得为执行状态、活动快照、统一投递台账、子代理或调度另建表，也不得为序号计数（J-03）、折叠进度（V-15）、会话归档状态（AR-03）或流水格式版本另建表。本节登记三库的表名、适用范围和职责。
-- **DB-02** 折叠失败让整个提交事务失败，不另设失败记录表。
-- **DB-04** 三库的 `schema.sql` 各自是完整建库基线，结构版本从 v1 起（SQLite 使用 `user_version`），与 J-02 流水格式无关。正常启动只初始化空库或核验当前库，非空未知库、版本不符或缺少必要对象须拒绝，不补表、不升级。每次结构变动同步完整基线和连续的逐版增量 SQL。独立部署由运维停全部节点、备份后显式执行 `anywhere-engine db upgrade --config <部署文件>`，`db status` 检查版本。PostgreSQL 使用事务，MySQL 的建表操作会单独提交，失败后保持停机并由运维用备份恢复。内嵌 SQLite 由宿主按 SDK 规范 RT-10 组织升级。
-- **DB-03** 接入层及设备侧各自拥有自己的事实。接入层表在本节表清单登记，设备侧的 PID 与日志由设备拥有。产品认证以 DI-02..DI-04 的产品编号、公钥、状态与版本为准。引擎不分配或保存部署身份。三库通过同一 Store 端口实现端点唯一绑定、原子连接替换和代次条件更新，遵守 DE-02..DE-06。接入表不得作为代理流水、设备定义目录、执行台账或设备请求结果缓存。
+- **DB-01** Before adding a table, this section MUST be revised first; a separate table MUST NOT be built for run state, activity snapshots, a unified delivery ledger, subagents or scheduling, and a separate table for sequence counting (J-03), folding progress (V-15), session archive state (AR-03) or journal format version MUST NOT be built either. This section registers the table names, applicability and responsibilities of the three databases.
+- **DB-02** A fold failure fails the whole commit transaction; no separate failure-record table is set up.
+- **DB-04** Each of the three databases' `schema.sql` is a complete database-creation baseline, with the schema version starting from v1 (SQLite uses `user_version`), unrelated to the J-02 journal format. A normal startup only initialises an empty database or verifies the current one; a non-empty unknown database, a version mismatch or a missing required object MUST be rejected, filling in no tables and upgrading nothing. Every structural change syncs the complete baseline and the continuous per-version incremental SQL. A standalone deployment has operations stop all nodes and, after a backup, explicitly run `anywhere-engine db upgrade --config <deployment file>`; `db status` checks the version. PostgreSQL uses transactions; MySQL's table-creation operations commit separately, and after a failure it stays down and operations restore from the backup. Embedded SQLite has the host organise upgrades per SDK spec RT-10.
+- **DB-03** The integration layer and the device side each own their own facts. Integration-layer tables are registered in this section's table list; the device side's PIDs and logs are owned by the device. Product authentication follows the product ids, public keys, status and versions of DI-02..DI-04. The engine allocates or stores no deployment identity. The three databases, through the same Store port implementation, implement unique endpoint binding, atomic connection replacement and generation-conditional updates, obeying DE-02..DE-06. Integration tables MUST NOT serve as agent journal, device definition directory, execution ledger or device request-result cache.
 
-## 复用与实现约束
+## Reuse and implementation constraints
 
-1. 本篇描述目标形态；与现有引擎代码的差异和迁移路径另立设计，不在本篇。
-2. 事务、唯一约束、排序由数据库原生能力保证，不自建锁或序号服务。
-3. 内核只依赖标准库（K-01），异步并发使用标准库能力。
-4. 不新增依赖。
-5. 最小自定义实现：提交口、折叠函数注册、类型注册表、“增量 ≡ 重算”测试辅助。
+1. This spec describes the target form; the differences from and migration path for the existing engine code are a separate design, not in this spec.
+2. Transactions, unique constraints and ordering are guaranteed by native database capabilities; no self-built locks or sequence service.
+3. The kernel depends only on the standard library (K-01); asynchronous concurrency uses standard-library capabilities.
+4. No new dependencies.
+5. Minimal custom implementation: the commit port, the fold-function registry, the type registry, the "incremental ≡ recomputed" test helper.
 
-## 机器可读文件
+## Machine-readable files
 
-| 文件 | 内容 |
+| File | Content |
 |---|---|
-| [`contracts/journal-types.json`](./contracts/journal-types.json) | 类型注册表：行的公共字段；20 种类型各自的组、层级、所属范围、提交时机、写权、成对关系、内容字段和相关约束 |
-| [`contracts/invariants.json`](./contracts/invariants.json) | 不变量清单：每条约束的归属模块、检查方式（测试 / 门禁 / 注册表 / 人工）和状态；约束原文只在本篇各章 |
-| [`../../checks/journal-types.mjs`](../../checks/journal-types.mjs) | 类型注册表的一致性检查：注册表自洽；本篇类型目录、C-03、C-09 与注册表一致；注册表引用的编号都已定义；本篇写到的类型名都在注册表里 |
+| [`contracts/journal-types.json`](./contracts/journal-types.json) | Type registry: the common fields of rows; each of the 20 types' group, level, owning scope, commit timing, write right, pairing, content fields and related constraints |
+| [`contracts/invariants.json`](./contracts/invariants.json) | Invariant list: each constraint's owning module, check method (test / gate / registry / manual) and status; the constraint text lives only in this spec's chapters |
+| [`../../checks/journal-types.mjs`](../../checks/journal-types.mjs) | Consistency check of the type registry: the registry is self-consistent; this spec's type catalogue, C-03 and C-09 agree with the registry; the ids the registry references are all defined; the type names written in this spec are all in the registry |
 
-- 改本篇的类型目录或约束编号时，必须同步注册表和清单，并让检查脚本通过。
+- When changing this spec's type catalogue or constraint ids, the registry and the list MUST be synced and the check script made to pass.
 
-## 验收标准
+## Acceptance criteria
 
-1. 每条约束编号都能对应到一个测试、门禁或类型注册表条目；没有对应的约束必须标明理由。
-2. 类型注册表覆盖 20 种类型的组、层级、提交时机、成对规则和内容格式，与本篇“流水类型”一节一致。
-3. 每张视图都有“增量 ≡ 重算”测试，覆盖回退、压缩、分叉和注入背景场景。
+1. Every constraint id corresponds to a test, gate or type-registry entry; a constraint without one MUST state the reason.
+2. The type registry covers the group, level, commit timing, pairing rules and content format of the 20 types, consistent with the "Journal types" chapter of this spec.
+3. Every view has an "incremental ≡ recomputed" test, covering rewind, compaction, fork and background-injection scenarios.
 
-## 候选交付结果
+## Candidate deliverables
 
-| 结果 | 依赖 |
+| Result | Depends on |
 |---|---|
-| 提交口与流水表（含来源键、事务、视图增量更新框架） | 类型注册表 |
-| 已提交视图与折叠函数（含两列坐标、回退校准、“增量 ≡ 重算”测试） | 提交口 |
-| 内核主循环（`run_steps`、结束关、工具分组执行） | 无 |
-| Runtime（备料、插口、草稿、工具源扩展点、超长处理） | 内核、提交口 |
-| 阻塞模块与推进唤醒（`open` / `resolve`、W-02 判断、巡检） | 提交口、视图、租约 |
-| 收件箱（写入、读入、撤回、归档打包） | 提交口 |
-| 跨代理投递与子代理（创建、交回结果、停止子代理） | 提交口、收件箱 |
+| Commit port and journal table (with source keys, transactions, the view incremental-update framework) | Type registry |
+| Committed views and fold functions (with two-column coordinates, rewind calibration, the "incremental ≡ recomputed" test) | Commit port |
+| Kernel main loop (`run_steps`, ending gate, grouped tool execution) | None |
+| Runtime (preparation, sockets, drafts, tool-source extension points, overflow handling) | Kernel, commit port |
+| Blocking module and wake/advance (`open` / `resolve`, the W-02 decision, patrol) | Commit port, views, lease |
+| Inbox (write, intake, withdrawal, archive packing) | Commit port |
+| Cross-agent delivery and subagents (creation, returning results, stopping subagents) | Commit port, inbox |
 
-## 关键取舍
+## Key trade-offs
 
-- **表越少越好**：选了子代理和调度不建表，状态全部从流水和视图得出；跨代理动作交给跨代理投递。对外通知不另存进度：它不保证送到，对方有没有收到不是引擎要留的事实。否掉：为执行状态、活动快照、投递台账、子代理、调度各建一张表——每多一张表就多一份要和流水保持一致的状态，恢复和接手时要把它们拼起来，写漏一张结果就不一致；也否掉过“对方是否收到”另存一张通知进度——接收方一下线，进度就永远追不上流水。
-- **会话标题不进引擎**：选了会话标题是产品层的概念，引擎既不存也不生成；界面要显示“最后一次在做什么”时用执行标题（IB-11、V-05），它是唤醒这次执行的那条消息的标题，不是会话标题。否掉：引擎为每个会话存标题（单独建表，或为改名加一种流水类型）；也否掉引擎自己调用模型给会话起标题——起不起、怎么起是产品的选择，产品读历史后自己调用模型即可。子代理同理：派遣任务的标题是派遣调用的参数，已经在主代理的流水里，引擎不另存（SA-09、SA-10 因此废除）。子代理的模板名（template）和显示名（label）不是标题：template 定位配置模板，派遣时写进子代理的 `session.created`；label 随配置整体下发（CF-11）。代理名称（name）是派遣时给这个子代理起的名字，随创建事实固定（BL-30）。
+- **The fewer tables the better**: chosen — no tables for subagents and scheduling; all state is derived from the journal and the views; cross-agent actions are handed to cross-agent delivery. External notification stores no separate progress: it does not guarantee delivery, and whether the other party received is not a fact the engine needs to keep. Rejected: one table each for run state, activity snapshots, delivery ledger, subagents and scheduling — every extra table is one more state to keep consistent with the journal, recovery and takeover have to stitch them together, and one table written wrong makes the result inconsistent; also once rejected: a separate notification-progress table for "whether the other party received" — the moment the receiver goes offline, the progress can never catch up with the journal.
+- **Session titles do not enter the engine**: chosen — a session title is a product-layer concept; the engine neither stores nor generates it; when the UI wants to show "what it was last doing" it uses the run title (IB-11, V-05), which is the title of the message that woke this run, not a session title. Rejected: the engine storing a title for each session (a separate table, or a new journal type for renaming); also rejected: the engine itself calling the model to name the session — whether and how to name is the product's choice, and the product can call the model itself after reading history. The same for subagents: the dispatch task's title is an argument of the dispatch call, already in the main agent's journal, and the engine stores no separate copy (which is why SA-09 and SA-10 were abolished). A subagent's template name (template) and display name (label) are not titles: template locates the configuration template and is written into the subagent's `session.created` at dispatch; label is delivered with the configuration as a whole (CF-11). The agent name (name) is the name given to this subagent at dispatch, fixed with the creation fact (BL-30).
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| 会话 | 一个主代理加上它派出的全部子代理，共用会话编号 | 归档、分叉的单位 |
-| 代理 | 会话里的一个执行者，有自己的流水、执行权、收件箱和状态 | 推进、视图、租约的单位 |
-| 对外异步通知 | 一行提交成功后告诉外部 URL 的信号；不保证送到，也不保证顺序 | 埋点和触发；可靠状态在时间线 |
-| 不变量清单 | 机器可读的约束编号列表，记归属模块、检查方式和状态 | 追踪每条约束是否已有测试或门禁 |
+| session | One main agent plus all the subagents it has dispatched, sharing the session id | The unit of archive and fork |
+| agent | An executor in a session, with its own journal, execution right, inbox and state | The unit of advancing, views and lease |
+| out-of-band notification | A signal telling an external URL after a row commits successfully; neither delivery nor order is guaranteed | Tracking and triggering; reliable state is in the timeline |
+| invariant list | A machine-readable list of constraint ids, recording the owning module, check method and status | Tracking whether each constraint has a test or gate |

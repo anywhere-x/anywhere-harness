@@ -1,25 +1,37 @@
 ---
 id: standalone-device-lifecycle
-title: 独立安装设备并用原地址重启
+title: Installing a standalone device and restarting it on the original address
 proves: [DV-02, DV-03, DV-28, DV-48, DV-51, DE-01, DE-02, DE-03, DE-04, DE-06]
 ---
 
-## 前提
+English | [中文](standalone-device-lifecycle.zh.md)
 
-独立设备安装在没有产品登录信息的机器上。引擎可接收反向连接。设备使用私有目录。
+## Given
 
-## 经过
+The standalone device is installed on a machine with no product login information. The engine can accept reverse
+connections. The device uses a private directory.
 
-1. 通过命令行配置并启动设备，查看状态、重启、停止，再重复停止。
-2. 以独立 WS 方式连接引擎，重启设备并使用原目录重新连接。用另一份凭证尝试确认原地址。
-3. 通过 Node 接口启动直连设备并核验实际可用的地址。
-4. 配置非回环明文 WS，分别拒绝、确认并重启，再尝试切换地址。非交互调用分别省略和显式给出明文许可。
-5. 用设备操作令牌读文件、执行命令并调用 MCP。重启后继续使用原令牌，再用错误令牌尝试操作。
+## When
 
-## 应该看到
+1. Configure and start the device through the command line, check the status, restart, stop, then stop again.
+2. Connect to the engine as a standalone WS, restart the device and reconnect using the original directory. Try
+   to confirm the original address with another set of credentials.
+3. Start a direct-connect device through the Node interface and verify the actually usable address.
+4. Configure non-loopback plaintext WS: refuse, confirm and restart respectively, then try to switch the address.
+   Non-interactive calls omit and explicitly give the plaintext permission respectively.
+5. Read a file, execute a command and call MCP with a device operation token. After a restart keep using the
+   original token, then try an operation with a wrong token.
 
-- 配置和状态查询不会启动设备，重复启动不产生第二个活动进程，停止后状态可核实。
-- 独立设备不需要产品 JWT，重启获得原 endpoint 和不同的运行实例。错误凭证不能接管原地址。
-- 普通输出没有凭证。显式获取的操作令牌可用于设备操作，不授予重连权。
-- 非回环明文 WS 先提示凭证和数据风险。只有明确同意后才保存并使用该地址，重启不重复询问。拒绝、未确认或地址无效时原配置不变；错误说明原因且不回显凭证。
-- 无需单独启用执行能力或重新发令牌；命令和 MCP 在目标设备实际运行，错误令牌在执行前被拒绝。
+## Then
+
+- Configuration and status queries do not start the device; repeated starts produce no second active process;
+  after stopping, the status can be verified.
+- The standalone device needs no product JWT; a restart obtains the original endpoint and a different run
+  instance. Wrong credentials cannot take over the original address.
+- Ordinary output contains no credentials. An explicitly obtained operation token can be used for device
+  operations and grants no reconnect right.
+- A non-loopback plaintext WS first warns of the credential and data risks. Only after explicit consent is that
+  address saved and used, and a restart does not ask again. On refusal, non-confirmation or an invalid address the
+  original configuration is unchanged; the error explains the reason and does not echo credentials.
+- There is no need to enable the execution capability separately or issue a new token; commands and MCP actually
+  run on the target device, and a wrong token is refused before execution.

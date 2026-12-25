@@ -1,26 +1,28 @@
 ---
 id: patch-context-matching
-title: 补丁按分级定位和上下文匹配精确修改
+title: A patch modifies exactly by graded locating and context matching
 edge: [工具与权限：补丁定位或上下文需要容错]
 proves: [TL-16, PV-03]
 ---
 
-## 前提
+English | [中文](patch-context-matching.zh.md)
 
-文件有重复段落、不同缩进和标点的定位行，以及含空白差异的上下文。
+## Given
 
-## 经过
+The file has repeated passages, locator lines with different indentation and punctuation, and context with whitespace differences.
 
-1. 用纯上下文块跳过第一个重复段落，再用 `@@` 修改第二处。尝试乱序回找、纯新增行追加、末尾标记和多余的末尾空行。
-2. 用精确、行尾空白差异、首尾空白差异及 Unicode 标点差异定位，保留行和删除行分别使用这四级匹配。
-3. 提交有多个同等级命中、删除行缩进或标点不同、非法片段替换标记、缺少修改内容的补丁。
+## When
 
-## 应该看到
+1. Use a pure context block to skip the first repeated passage, then use `@@` to modify the second one. Try searching backwards out of order, appending pure added lines, an end-of-file marker and superfluous trailing blank lines.
+2. Locate with exact, trailing-whitespace-different, leading-and-trailing-whitespace-different and Unicode-punctuation-different text, using these four grades of matching for kept lines and deleted lines respectively.
+3. Submit patches with several hits of the same grade, a deleted line whose indentation or punctuation differs, an illegal fragment-replacement marker, and a patch lacking the content to change.
 
-- 从上一个块之后查找，最严格的可匹配等级取第一处；纯上下文块推进位置，相同替换允许。纯新增追加，末尾定位只匹配文件尾。
-- 上下文内容与换行保持文件原样，新增行保持模型提供的文字，删除行允许分级匹配。新增行沿用首个换行，最后一行补齐换行。
-- 向前回找和非整行片段匹配失败，该文件段不写入，模型收到对应错误。
+## Then
 
-## 术语表
+- Search from after the previous block, and the first hit of the strictest grade that can match is taken; a pure context block advances the position, and an identical replacement is allowed. Pure additions append, and an end-of-file locator matches only the end of the file.
+- Context content and line breaks keep the file's original form, added lines keep the text the model provided, and deleted lines allow graded matching. Added lines follow the first line break, and the last line gets a line break filled in.
+- Searching backwards and matching a non-whole-line fragment fail; that file section is not written, and the model receives the corresponding error.
 
-- 定位行：在文件中确定后续搜索起点的整行文字。
+## Glossary
+
+- Locator line: the whole line of text that determines the starting point of the subsequent search in the file.

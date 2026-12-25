@@ -390,7 +390,7 @@ async fn assert_refused_without_effect(
     assert_eq!(snapshot.revision, before.agent.3 as u64);
 }
 
-// @scenario step-close-batch@810e5b7adcd994bc
+// @scenario step-close-batch@8d444be358451b7e
 // @proves CP-13 C-03 C-02
 #[tokio::test]
 async fn postgres_text_close_refuses_a_durably_admitted_manual_compaction() {

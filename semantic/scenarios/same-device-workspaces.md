@@ -1,24 +1,26 @@
 ---
 id: same-device-workspaces
-title: 多个工作空间引用同一设备时共享运行数据与进程身份
+title: When several workspaces reference the same device, they share run data and process identity
 proves: [DV-08, DV-20, BP-02, BP-05]
 edge: [执行设备环境：同一台设备被多个空间引用]
 ---
 
-## 前提
+English | [中文](same-device-workspaces.zh.md)
 
-两个不同工作目录的空间引用同一个设备条目，数据根由该设备声明。
+## Given
 
-## 经过
+Two workspaces with different working directories reference the same device entry, and the data root is declared by that device.
 
-1. 在第一个空间运行会转到后台的命令，记录进程身份和完整日志位置。
-2. 切到第二个空间，再通过后台进程登记停止该进程。
+## When
 
-## 应该看到
+1. In the first workspace run a command that will move to the background, recording the process identity and the complete log location.
+2. Switch to the second workspace, then stop that process through the background-process registration.
 
-- 切换只改变空间和工作目录，引用设备不变；原进程仍能按登记身份停止。
-- 运行数据仍在同一设备的数据根，第二个工作目录没有生成另一份进程日志目录。
+## Then
 
-## 术语表
+- The switch changes only the workspace and working directory, and the referenced device is unchanged; the original process can still be stopped by its registered identity.
+- The run data is still in the same device's data root, and the second working directory has produced no second process-log directory.
 
-- **设备引用**：空间中的 device 字段指向设备条目身份。
+## Glossary
+
+- **Device reference**: the device field in a workspace points at the device entry's identity.

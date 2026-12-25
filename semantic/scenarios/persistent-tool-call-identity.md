@@ -1,27 +1,29 @@
 ---
 id: persistent-tool-call-identity
-title: 新回答避开全部持久调用身份，恢复沿用原调用
+title: A new answer avoids every persistent call identity, and resumption reuses the original call
 proves: [T-14, T-23, M-03, RW-05]
 ---
 
-# 新回答避开全部持久调用身份，恢复沿用原调用
+# A new answer avoids every persistent call identity, and resumption reuses the original call
 
-## 前提
+English | [中文](persistent-tool-call-identity.zh.md)
 
-主代理已经完成一次工具调用，模型后续还可能再次给出相同的调用编号。旧调用可能被回退隐藏、被压缩替换，或已随流水复制到分叉会话。
+## Given
 
-## 经过
+The main agent has already completed one tool call, and the model may later give the same call id again. The old call may be hidden by a rewind, replaced by compaction, or already copied into a forked session along with the journal.
 
-1. 回退到开头后关闭并重新打开存储，再让模型给出相同调用编号；另一路先压缩旧历史、分叉会话，再让模型给出旧调用编号。
-2. 分别通过简化模型插口和供应商模型插口推进新回答并执行工具。
-3. 对已记录且等待批准的调用恢复并重放，观察身份与外部动作次数。
+## When
 
-## 应该看到
+1. After rewinding to the beginning, the storage is closed and reopened and the model is made to give the same call id; in another path the old history is compacted first and the session forked, and then the model is made to give the old call id.
+2. The new answer is advanced and the tool executed through the simplified model socket and through the provider model socket separately.
+3. A recorded call awaiting approval is resumed and replayed, observing the identity and the number of external actions.
 
-- 新回答的调用使用未被本代理持久流水占用的编号，回答、派发与结果用同一个编号，且新动作正常完成（T-14、T-23、M-03）。
-- 回退死区仍占用原身份，压缩与分叉复制也不会使旧身份重新可用（RW-05、T-14）。
-- 已记录调用的恢复沿用原身份，只保留一次派发与结果，外部动作不因恢复重放而重复（T-14、T-23）。
+## Then
 
-## 术语表
+- The call of a new answer uses an id not occupied in this agent's persistent journal; the answer, dispatch and result use the same id, and the new action completes normally (T-14, T-23, M-03).
+- A rewind dead zone still occupies the original identity, and compaction and fork copying likewise do not make an old identity available again (RW-05, T-14).
+- Resuming a recorded call reuses the original identity, keeping only one dispatch and result, and the external action is not repeated by resumption replay (T-14, T-23).
 
-- **持久调用身份**：原始流水里已经记录的工具调用编号，与当前模型能否看到那段历史无关。
+## Glossary
+
+- **Persistent call identity**: a tool call id already recorded in the original journal, regardless of whether the current model can see that stretch of history.

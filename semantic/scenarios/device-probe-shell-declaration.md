@@ -1,24 +1,26 @@
 ---
 id: device-probe-shell-declaration
-title: 探活原样呈现设备声明的命令解释程序
+title: The liveness probe presents the device's declared command interpreter as it is
 proves: [DV-02, DV-21, DO-05, DO-09]
 edge: [执行设备环境：探活一台有 shell 能力的设备, 执行设备环境：探活一台没有 shell 能力的设备]
 ---
 
-## 前提
+English | [中文](device-probe-shell-declaration.zh.md)
 
-产品分别持有一台有可用 Shell 的设备定义，以及一台明确报告 Shell 不可用的 HTTP 设备定义。
+## Given
 
-## 经过
+The product holds a device definition with a usable Shell, and an HTTP device definition that explicitly reports the Shell as unavailable.
 
-1. 分别通过产品设备探活入口查询能力和系统信息。
-2. 对没有可用 Shell 的设备请求执行命令。
+## When
 
-## 应该看到
+1. Query the capabilities and system information through the product's device liveness-probe entry, for each device.
+2. Request command execution against the device without a usable Shell.
 
-- 有能力的设备返回实际解释程序，例如 /bin/sh；无能力设备的 shell 原样为空串，其余系统信息仍正常返回。
-- 无能力设备的命令请求以 DEVICE_UNSUPPORTED 拒绝，不向设备发送执行请求。
+## Then
 
-## 术语表
+- The capable device returns the actual interpreter, for example /bin/sh; for the incapable device `shell` is as-is the empty string, and the rest of the system information is still returned normally.
+- The incapable device's command request is rejected as DEVICE_UNSUPPORTED, and no execution request is sent to the device.
 
-- **系统信息**：设备自己报告的操作系统、架构和命令解释程序。
+## Glossary
+
+- **System information**: the operating system, architecture and command interpreter reported by the device itself.

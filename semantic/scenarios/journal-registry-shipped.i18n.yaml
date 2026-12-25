@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/journal-registry-shipped.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/journal-registry-shipped.md
+/:
+  en: 3931d5d844fdd056
+  zh: cf4dd100214aa215
+/given:
+  en: 3b5c0c6a22f7a3a1
+  zh: 17c1b015e3b19adc
+/when:
+  en: 03210ebbd3a82c48
+  zh: cf9c499edaeeb4e0
+/then:
+  en: ad4d5f2274ae303c
+  zh: 912eda27ce3b3ded
+/glossary:
+  en: be9087d3450e9b16
+  zh: 2a355134075e62dd

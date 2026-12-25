@@ -1,26 +1,30 @@
-# 工具源
+# Tool sources
 
-本章属于[地基规范](./README.md)。约束写法与编号规则见规范总览。
+English | [中文](tool-sources.zh.md)
 
-## 工具源
+This chapter belongs to the [foundation spec](./README.md). For how constraints are written and numbered, see the spec overview.
 
-- **TS-01** 工具源是 Runtime 的扩展点，只有两个方法：`prepare()` 交出可用工具和失败原因；`execute(call, 工具状态)` 执行一次调用，执行期间可以交出实时输出（R-09），结束时交出结果和可选的工具状态更新（TS-09）。
-- **TS-02** 内置工具按 TL-05 装配。MCP 工具源自带工具清单时，按配置定义进行装配，首次实际调用才建立连接。
-- **TS-03** Runtime 在首次模型调用前提交 `tools.resolved`，以 `initial` 建立执行的初始工具清单，允许空的来源集合。每项来源记录种类、名字及装配状态。MCP 未提供清单时连接工具源发现定义，显式空清单记为 `ok`，工具数为零。成功来源的定义含工具全名、标题、说明、参数模式和只读标注。失败来源记录原因。恢复时按已提交的记录与 TL-05 还原当前可装载的清单。历史查询仍读取已提交的声明（TS-05、SV-15）。
-- **TS-04** 地基只规定 `tools.resolved` 的外层格式；记录里的细节归各工具源模块定义。流水和内核不得出现任何工具源种类的专有概念。
-- **TS-05** 每个工具源名字在一次执行里只保存一个已完成的清单发现结果，成功和失败都必须复用：等待后恢复、换节点接手时，已有 `tools.resolved` 就直接用记下的清单或失败；切换设备或目录不重新发现清单，真要调用时才按需建立实例与握手，实例 initialize 不等于清单发现。
-- **TS-06** 工具清单只在步边界变化。有变化时提交 `delta`，按来源新增或替换，使用 `removed` 移除原来源。MCP 来源需要发现时，必须复用同一次执行内该来源已提交的成功或失败发现结果，包括移除后重加。内部启动参数变化只改变实例匹配。
-- **TS-07** 准备失败不致命：那个工具源的工具不进清单，失败事实记在 `tools.resolved`（status=failed）。有失败的 MCP 工具源时，从该行派生一张时间线通知（SV-01）。模型从下一个步边界的环境提醒得知（CF-19 的 `tool_unavailable`），执行照常继续。
-- **TS-08** 准备期间被停止：直接 `run.ended(interrupted)`。崩溃时还没有 `tools.resolved`：接手后重新准备。
-- **TS-09** 工具源可以有**工具状态**：只保留最新值，按键组织（如待办工具的清单、文件工具每个路径读到时的修改时间）。工具源在调用结束时随结果声明状态更新（若干“键 → 新值”，新值为空表示删除这个键），随 `tool.ended` 进流水；没有声明就不改。
-- **TS-10** Runtime 调用 `execute` 时，把这个工具源当前的工具状态交给它；工具源不得在流水以外保存跨调用的状态（R-06、ARC-04）。
-- **TS-11** 工具状态怎么用由工具源自己决定（如写文件前对比磁盘上的修改时间与记下的值，不一致就要求先重新读）；Runtime 和内核不解读状态内容。
+## Tool sources
 
-工具源根据调用声明判断状态依赖。执行编排沿模型的调用顺序等待依赖的前项结案。后项派发读入已提交状态。没有状态依赖的调用沿用工具的并行与副作用规则。
+- **TS-01** A tool source is a Runtime extension point with only two methods: `prepare()` hands over the available tools and the reasons for failure; `execute(call, tool state)` executes one call, may hand over live output while executing (R-09), and hands over the result and an optional tool-state update when it ends (TS-09).
+- **TS-02** Built-in tools are assembled per TL-05. When an MCP tool source brings its own tool manifest, it is assembled per the configuration definition, and the connection is established only on the first actual call.
+- **TS-03** The Runtime commits `tools.resolved` before the first model call, establishing the run's initial tool manifest with `initial`, and an empty source set is allowed. Each source records its kind, name and assembly status. When an MCP provides no manifest, the connection discovers the tool source definitions; an explicitly empty manifest is recorded as `ok` with zero tools. A successful source's definitions include the tool full name, title, description, parameter schema and read-only annotation. A failed source records the reason. On recovery, the currently loadable manifest is restored from the committed record and TL-05. Historical queries still read the committed declaration (TS-05, SV-15).
+- **TS-04** The foundation fixes only the outer format of `tools.resolved`; the details inside the records are defined by each tool-source module. Neither the journal nor the kernel may contain any concept specific to a kind of tool source.
+- **TS-05** Each tool-source name saves only one completed manifest discovery result per run, and both success and failure MUST be reused: when resuming after a wait, or when another node takes over, if a `tools.resolved` already exists, the recorded manifest or failure is used directly; switching device or directory does not rediscover the manifest — an instance and the handshake are established on demand only when a call is really made, and an instance's initialize is not manifest discovery.
+- **TS-06** The tool manifest changes only at a step boundary. When it changes, a `delta` is committed, adding or replacing per source and using `removed` to remove a source. When an MCP source needs discovering, it MUST reuse that source's already-committed successful or failed discovery result within the same run, including after a removal and re-addition. A change of internal startup arguments only changes instance matching.
+- **TS-07** A preparation failure is not fatal: that tool source's tools do not enter the manifest, and the failure fact is recorded in `tools.resolved` (status=failed). When an MCP tool source has failed, a timeline notice is derived from that row (SV-01). The model learns of it from the environment reminder at the next step boundary (the `tool_unavailable` of CF-19), and execution continues as usual.
+- **TS-08** Stopped during preparation: `run.ended(interrupted)` directly. On a crash there is no `tools.resolved` yet: prepare again after taking over.
+- **TS-09** A tool source may have **tool state**: only the latest value is kept, organised by key (for example the list of the to-do tool, the modification time each path of a file tool read). A tool source declares a state update with the result when a call ends (a number of "key → new value", an empty new value meaning delete this key), which enters the journal with `tool.ended`; with no declaration nothing changes.
+- **TS-10** When the Runtime calls `execute`, it hands that tool source's current tool state to it; a tool source MUST NOT keep state across calls anywhere other than the journal (R-06, ARC-04).
+- **TS-11** How tool state is used is decided by the tool source itself (for example comparing the modification time on disk with the recorded value before writing a file, and requiring a re-read first when they differ); the Runtime and the kernel do not interpret the state's content.
 
-提交方随 `tools.resolved` 同事务更新代理视图的当前完整清单与本次执行内各来源首次发现的结果。当前来源被移除后，其首次发现结果仍可供本次执行复用。接手续做和上下文详情按 V-26 使用已提交视图中的定义。公开工具源摘要从同一份清单生成。
+A tool source decides state dependencies from the call declaration. Execution orchestration waits, along the model's call order, for the earlier item a dependency needs to be closed. A later item's dispatch reads the committed state. A call with no state dependency follows the tool's usual parallelism and side-effect rules.
+
+The committer updates, in the same transaction as `tools.resolved`, the agent view's current complete manifest and the first discovery result of each source within this run. After a current source is removed, its first discovery result remains reusable within this run. Taking over and continuing, and context details, use the definitions in the committed view per V-26. The public tool-source summary is generated from the same manifest.
 
 ## 异常和边界场景
+
+> 本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。表上方的章节与下方各节的正文是英文权威。
 
 | 场景 | 结果 | 约束 |
 |---|---|---|
@@ -28,17 +32,17 @@
 | 已准备过的执行在等待后恢复 | 直接用记下的清单，不重新初始化 | TS-05 |
 | 产品提交非空或空的 MCP 工具清单 | 提交按配置装配的清单，无实际调用时没有连接和发现请求 | TS-02、TS-03 |
 
-## 关键取舍
+## Key trade-offs
 
-- **工具源通用化**：选了流水类型叫 `tools.resolved`，内核和流水都不认识具体工具源。否掉：按某个协议命名类型、在流水里放协议专有字段——每换一种工具源就要改流水类型和内核。
-- **工具源准备失败一律不致命**：选了少一个工具源时，模型从系统提醒得知后自行应对。否掉：给工具源加“必需”标记，必需的准备失败就让执行失败——多一种配置和一条失败分支，而模型本来就能在缺工具时调整做法。
-- **按已有流水坐标复用定义**。显式 MCP 清单用 `config_seq` 引用保存相同定义的配置应用行。提交口能从当前视图或本批事实核对完整定义及其原始行号时，用 `definition_seq` 引用同一产品、会话和代理中更早直接保存同名同类来源定义的装配行。无法核对时随装配写入定义。读取历史和重建视图时按原序号展开引用。
+- **Tool sources are generalised**: chosen — the journal type is called `tools.resolved`, and neither the kernel nor the journal knows any specific tool source. Rejected: naming the type after some protocol and putting protocol-specific fields in the journal — every new kind of tool source would require changing the journal type and the kernel.
+- **A tool-source preparation failure is never fatal**: chosen — with one tool source fewer, the model copes on its own once it learns of it from the system reminder. Rejected: giving tool sources a "required" flag so that a required preparation failure fails the run — one more piece of configuration and one more failure branch, while the model can adjust its approach when a tool is missing anyway.
+- **Reuse definitions by existing journal coordinates**. An explicit MCP manifest uses `config_seq` to reference the configuration-application row that saved the same definition. When the commit port can verify the complete definition and its original row number from the current view or from this batch's facts, it uses `definition_seq` to reference an assembly row that earlier saved directly, in the same product, session and agent, a same-named same-kind source definition. When it cannot verify, the definition is written with the assembly. Reading history and rebuilding views expand references by the original sequence number.
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| 工具源 | 提供工具的来源，Runtime 的扩展点 | 让内核和流水不认识具体协议 |
-| 工具状态 | 工具源跨调用需要记住的最新值，按键组织，随 `tool.ended` 进流水 | 待办清单、文件读写时间戳等；回退、分叉、接手时随流水还原 |
+| tool source | The source that provides tools; a Runtime extension point | Keeping the kernel and the journal ignorant of specific protocols |
+| tool state | The latest value a tool source needs to remember across calls, organised by key, entering the journal with `tool.ended` | To-do lists, file read/write timestamps and the like; restored with the journal on rewind, fork and takeover |

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/tool-adjudication.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/tool-adjudication.md
+/each-source-of-the-decision-speaks-one-way-and-the-conclusion-takes-the-strictest:
+  en: c9683ce359c6bb83
+  zh: 66564f1917cdc4e3
+/each-source-of-the-decision-speaks-one-way-and-the-conclusion-takes-the-strictest/given:
+  en: d2dd6e14295f5e0c
+  zh: be2efe977c0ccd06
+/each-source-of-the-decision-speaks-one-way-and-the-conclusion-takes-the-strictest/when:
+  en: 0badb108b91a5b8c
+  zh: 5c43c44ad267e3be
+/each-source-of-the-decision-speaks-one-way-and-the-conclusion-takes-the-strictest/then:
+  en: 444299a8f0d601bb
+  zh: 5c674169c1b2887d
+/each-source-of-the-decision-speaks-one-way-and-the-conclusion-takes-the-strictest/glossary:
+  en: 97fad8e68870bac8
+  zh: 924a5accb3a3f0af

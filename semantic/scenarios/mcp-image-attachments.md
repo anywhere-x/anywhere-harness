@@ -1,36 +1,64 @@
 ---
 id: mcp-image-attachments
-title: MCP 图片落设备文件并以附件进入模型上下文
+title: MCP images land as device files and enter the model context as attachments
 proves: [TL-27, M-06, DV-20, EX-07]
 edge: [工具与权限：MCP 完成结果包含标准图片块, 工具与权限：MCP 图片非法、超限或没有可用媒体设备, 工具与权限：MCP 返回失败、挂起或媒体写入前失去执行权]
 ---
 
-# MCP 图片落设备文件并以附件进入模型上下文
+# MCP images land as device files and enter the model context as attachments
 
-## 前提
+English | [中文](mcp-image-attachments.zh.md)
 
-代理通过 HTTP 或 STDIO 调用 MCP 工具，服务器可以返回标准文本块与图片块。代理的当前工作空间引用一个已声明数据根的设备，设备可以是本地设备或远端设备。当前模型可以支持图片，也可以只支持文字。
+## Given
 
-## 经过
+The agent calls MCP tools over HTTP or STDIO, and the server can return standard text blocks and image blocks.
+The agent's current workspace references a device with a declared data root, and the device can be a local device
+or a remote one. The current model may support images or text only.
 
-1. MCP 工具完成，返回文本与 JPEG 图片、纯图片或多张图片；引擎验证全部图片后，把图片写到当前设备的媒体目录，以附件引用交回工具结果。
-2. 保存工具结果后恢复模型上下文，Provider 读取附件，构造供应商的原生图片输入；切为纯文字模型时，Provider 给出能力不足提示。
-3. 重复返回同一图片，或相同调用返回不同图片；观察文件落点、原文件内容和设备请求身份。设备单次读取只返回图片的一部分时，继续读取剩余字节。
-4. 分别返回非法 MIME、缺失或损坏的 base64、超过数量或字节限额的图片；分别在没有当前空间、没有设备、没有数据根以及设备写入失败时接收图片。
-5. MCP 返回失败、挂起或非法结局；另在图片写入前、第二张图片写入前或冲突文件读取前收回执行权，或取消正在等待的写入。
+## When
 
-## 应该看到
+1. An MCP tool completes, returning text with a JPEG image, an image only, or several images; after the engine
+   verifies all images, it writes the images to the current device's media directory and hands the tool result
+   back as attachment references.
+2. After the tool result is saved, restore the model context; the Provider reads the attachments and builds the
+   vendor's native image input; when switched to a text-only model, the Provider gives an insufficient-capability
+   notice.
+3. Return the same image repeatedly, or return different images for the same call; observe where the files land,
+   the original file content and the device request identity. When a single device read returns only part of an
+   image, keep reading the remaining bytes.
+4. Return an invalid MIME, missing or damaged base64, or images exceeding the count or byte limit respectively;
+   receive images when there is no current workspace, no device, no data root, and when the device write fails.
+5. MCP returns failure, suspended or an invalid outcome; also withdraw the execution right before the image
+   write, before the second image is written or before a conflicting file is read, or cancel a write in progress.
 
-- 普通 MCP 和声明扩展协议的 MCP 都保留完成结果中的文本及所有图片；纯图片结果仍有附件。文本在工具正文，图片顺序保留在附件列表，工具状态声明保持原值。
-- 图片字节只通过所选设备的文件接口写入其数据根的媒体目录；恢复后的附件保留真实设备、路径、MIME、大小和图片 token 估算，流水与正文不复制图片块的 base64。
-- 支持图片的 Provider 请求包含原生图片输入；OpenAI Responses 的工具正文和图片分别形成工具输出与紧随其后的图片输入。纯文字模型收到明确提示，附件未被静默丢弃。
-- 相同图片重用相同文件，重复落盘先以只创建方式写入，冲突时核对完整已有内容；不同图片不会覆盖原文件，请求身份稳定且区分调用与内容。设备的单次读取限制不会截断校验或模型收到的图片。
-- 图片通过当前生效配置提供的设备接口落盘，附件记录设备编号和绝对路径，设备编号与实际设备的对应关系由调用方保证。纯文本 HTTP MCP 不因媒体设备不存在而新增失败。
-- 非法图片在任何媒体写入前明确失败，错误不包含图片数据。设备不可用或写入失败明确失败，不伪造附件、不改落引擎宿主机。
-- 失败、挂起和非法结局不写媒体文件；停止、取消和执行权失效原样传播，此后不再写入或读取媒体，不形成成功工具结果。
+## Then
 
-## 术语表
+- Both ordinary MCP and MCP declaring the extension protocol keep the text and all images in the completed
+  result; an image-only result still has attachments. The text is in the tool body, the image order is kept in
+  the attachment list, and the tool status declaration keeps its original value.
+- Image bytes are written to the media directory of its data root only through the selected device's file
+  interface; the restored attachments keep the real device, path, MIME, size and image token estimate, and the
+  journal and the body do not copy the image blocks' base64.
+- An image-capable Provider's request contains the native image input; for OpenAI Responses the tool body and the
+  image form the tool output and the image input immediately following it. A text-only model receives an explicit
+  notice, and attachments are not silently dropped.
+- The same image reuses the same file; a repeated write to disk first writes in create-only mode and checks the
+  complete existing content on conflict; a different image does not overwrite the original file, and the request
+  identity is stable and distinguishes call from content. The device's single-read limit does not truncate the
+  verification or the image the model receives.
+- Images land through the device interface provided by the currently effective configuration, the attachment
+  records the device id and absolute path, and the mapping from device id to the actual device is guaranteed by
+  the caller. A plain-text HTTP MCP does not gain a new failure because the media device does not exist.
+- An invalid image fails explicitly before any media write, and the error contains no image data. An unavailable
+  device or a failed write fails explicitly, fakes no attachment and does not write to the engine host instead.
+- Failure, suspended and invalid outcomes write no media file; stop, cancellation and execution-right
+  invalidation propagate as is, after which no more media is written or read, and no successful tool result is
+  formed.
 
-- **标准图片块**：MCP 的 `{type:"image", data:"<base64>", mimeType:"image/jpeg"}` 内容块。
-- **附件引用**：消息中的 `Attachment`，指向设备文件，不包含原始图片字节。
-- **媒体目录**：设备数据根下的 `media/`，不取引擎宿主机或工作空间目录作为替代。
+## Glossary
+
+- **Standard image block**: MCP's `{type:"image", data:"<base64>", mimeType:"image/jpeg"}` content block.
+- **Attachment reference**: the `Attachment` in a message, pointing at a device file and containing no raw image
+  bytes.
+- **Media directory**: `media/` under the device data root, not taking the engine host or the workspace directory
+  as a substitute.

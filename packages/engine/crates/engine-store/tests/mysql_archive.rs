@@ -826,7 +826,7 @@ async fn mysql_archive_settles_the_result_of_an_accepted_child_stop() {
     }).await;
 }
 
-// @scenario archive-purge-current-identity@ca7e3cf606162e15
+// @scenario archive-purge-current-identity@f5a07613fcdb6d34
 #[tokio::test]
 async fn archive_and_expiry_roll_back_the_whole_session_on_failure() {
     with_mysql(async |mut fixture| {

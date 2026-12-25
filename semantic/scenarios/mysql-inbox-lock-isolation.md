@@ -1,28 +1,30 @@
 ---
 id: mysql-inbox-lock-isolation
-title: 一条收件箱消息的行锁不阻塞另一会话读入
+title: The row lock on one inbox message does not block another session's intake
 proves: [IB-04, L-01]
 edge: []
 ---
 
-## 前提
+English | [中文](mysql-inbox-lock-isolation.zh.md)
 
-MySQL 中两个会话分别有一条已提交的待读消息，收件箱里的记录很少。
+## Given
 
-## 经过
+In MySQL, each of two sessions has one committed message awaiting reading, and the inbox holds very few records.
 
-1. 在一个数据库事务中锁住第一个会话的待读消息，保留该事务。
-2. 通过正常认领入口推进第二个会话，确认读入和运行开始都已提交。
-3. 释放第一个会话的行锁，再检查两个会话的收件箱和流水。
+## When
 
-## 应该看到
+1. In one database transaction, lock the first session's message awaiting reading, and keep that transaction open.
+2. Advance the second session through the ordinary claim entry, confirming that both the intake and the run start have been committed.
+3. Release the first session's row lock, then check both sessions' inboxes and journals.
 
-- 第二个会话在第一个会话仍持锁时取得执行权并完成读入。
-- 第二个会话只读入自己的消息，`run.started` 与 `input.received` 同批提交。
-- 第一个会话的消息仍待读，没有新增运行或读入记录。
+## Then
 
-## 术语表
+- The second session obtains the execution right and completes its intake while the first session still holds the lock.
+- The second session reads in only its own message, and `run.started` and `input.received` are committed in the same batch.
+- The first session's message still awaits reading, with no new run or intake record.
 
-| 术语 | 含义 |
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| 行锁 | 数据库为正在处理的记录保留的排他访问权。 |
+| Row lock | The exclusive access a database reserves for a record being processed. |

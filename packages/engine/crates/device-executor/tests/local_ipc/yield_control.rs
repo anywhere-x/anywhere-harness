@@ -1,5 +1,5 @@
 //! Exercise foreground control through the actual Device stdin/stdout pipes.
-// @scenario bash-inbox-yield@f15ce22422724ea0
+// @scenario bash-inbox-yield@ac8a906ce9aac679
 
 use std::{
     collections::BTreeMap,

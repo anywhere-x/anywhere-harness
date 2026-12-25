@@ -80,6 +80,7 @@ node .agents/skills/develop-harness/scripts/map.mjs --index           # 规范�
 node .agents/skills/develop-harness/scripts/map.mjs --changed <文件…> # 影响区域与阻塞项
 node .agents/skills/develop-harness/scripts/map.mjs --json            # 整张地图，给可视化和工具用
 node .agents/skills/develop-harness/scripts/map.mjs --digest <场景 id> # 该场景当前的绑定指纹
+node .agents/skills/develop-harness/scripts/rebind-scenarios.mjs        # 列出指纹过期的绑定；加 --write 改回测试标记
 node .agents/skills/develop-harness/scripts/serve.mjs                 # 可视化总览，打开 http://127.0.0.1:4173
 ```
 

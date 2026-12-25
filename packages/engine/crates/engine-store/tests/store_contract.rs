@@ -285,8 +285,8 @@ async fn lease_contract(first: &impl LeaseStore, second: &impl LeaseStore, id: &
     ));
 }
 
-// @scenario user-image-identity-policy@871b45aba1116d99
-// @scenario store-port-swap@4c653da511e53734
+// @scenario user-image-identity-policy@e8166d663b545062
+// @scenario store-port-swap@4166a3762ab7b554
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn sqlite_implements_the_shared_admission_and_lease_contracts() {
     let directory = tempfile::tempdir().unwrap();

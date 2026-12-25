@@ -1,28 +1,30 @@
 ---
 id: versioned-zip-resource-root
-title: 系统资源的版本目录直接包含资源内容
+title: The version directory of a system resource directly contains the resource content
 proves: [DV-50]
 ---
 
-# 系统资源的版本目录直接包含资源内容
+# The version directory of a system resource directly contains the resource content
 
-## 前提
+English | [中文](versioned-zip-resource-root.zh.md)
 
-系统使用 ZIP 加载技能与 STDIO MCP 程序包。
+## Given
 
-## 经过
+The system loads skills and STDIO MCP packages from ZIP.
 
-1. 读取一个内容直接放在归档根的 ZIP。
-2. 读取一个内容放在唯一顶层包装目录的 ZIP。
-3. 读取一个有两层包装目录的 ZIP。
-4. 读取一个含越界成员或重复位置的 ZIP。
+## When
 
-## 应该看到
+1. Read a ZIP whose content sits directly at the archive root.
+2. Read a ZIP whose content sits in a unique top-level wrapper directory.
+3. Read a ZIP with two layers of wrapper directories.
+4. Read a ZIP containing an out-of-bounds member or a duplicate location.
 
-- 前两种包的内容在同一层。版本目录直接包含技能或程序的内容。
-- 两层包装只去掉外层，里面的目录结构原样保留。
-- 含非法成员或重复位置的 ZIP 无法成为待发布的资源包。
+## Then
 
-## 术语表
+- The content of the first two kinds of package is at the same level. The version directory directly contains the skill's or program's content.
+- Two wrapper layers strip only the outer one, and the directory structure inside is kept as it is.
+- A ZIP containing an illegal member or a duplicate location cannot become a resource package awaiting publication.
 
-- **版本目录**：由资源名称及版本标识定位的资源根。
+## Glossary
+
+- **Version directory**: the resource root located by the resource name and the version identifier.

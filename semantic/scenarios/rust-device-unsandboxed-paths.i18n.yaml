@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/rust-device-unsandboxed-paths.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/rust-device-unsandboxed-paths.md
+/:
+  en: 9dd2dac7df29666b
+  zh: 65d1de135f03ebb7
+/given:
+  en: a3c71122eb9dd235
+  zh: 1dcb908a075bc7e1
+/when:
+  en: 4204dbff914c8ea2
+  zh: ec75fdffc0f6ad21
+/then:
+  en: a28af8de0556d36b
+  zh: b3637df4c6575fe3
+/glossary:
+  en: 0a1f9253fcfdcc7f
+  zh: 686b56b16dc622ca

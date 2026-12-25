@@ -1,27 +1,29 @@
 ---
 id: execution-workers-parallelism
-title: 一个 Rust 引擎进程承载 HTTP 与多个代理的并发推进
+title: One Rust engine process carries HTTP and the concurrent advancing of several agents
 proves: [EW-01, EW-02, N-10, N-12]
 edge: [运行设施：同一节点并发推进多个代理]
 ---
 
-## 前提
+English | [中文](execution-workers-parallelism.zh.md)
 
-本地使用 SQLite，云端使用 PostgreSQL 与 Redis。两种部署使用同一可重复任务负载，模型与工具经真实端口调用，每组数据和监听地址隔离。
+## Given
 
-## 经过
+Locally SQLite is used, and in the cloud PostgreSQL with Redis. The two deployments use the same repeatable task load; the model and tools are called through real ports, and each set of data and listening addresses is isolated.
 
-1. 启动节点，从同一 HTTP 入口送入多个代理任务，持续读取状态及进展。
-2. 记录运行期间的进程树、单位时间完成任务数、CPU、内存和时延。
-3. 正常关闭并重启。另起一次同数据目录的本机节点，以及两次共用集群配置但监听地址不同的集群节点。
+## When
 
-## 应该看到
+1. Start the node, send in several agent tasks from the same HTTP entry, and keep reading state and progress.
+2. Record the process tree, the number of tasks completed per unit time, CPU, memory and latency during the run.
+3. Shut down normally and restart. Start one more local node on the same data directory, and two cluster nodes sharing the cluster configuration but with different listening addresses.
 
-- 每个节点由一个 Rust 进程提供 HTTP、巡检和代理推进。多个代理各自推进并得到唯一结果。
-- 记录包含节点本身的吞吐与资源用量，并可用同样口径比较单机、云端和不同并发负载。
-- 重启取得新的节点编号。同一 SQLite 数据目录的第二个本机节点被部署 guard 拒绝。集群同配置副本各自启动，并按数据库租约竞争。
+## Then
 
-## 术语表
+- Each node provides HTTP, patrol and agent advancing by one Rust process. Several agents each advance and get a unique result.
+- The record includes the throughput and resource usage of the node itself, and single-machine, cloud and different concurrency loads can be compared by the same measure.
+- The restart obtains a new node id. A second local node on the same SQLite data directory is refused by the deployment guard. Same-configuration cluster replicas each start, and contend by database lease.
 
-- 节点：一个 Rust 引擎进程。
-- 资源用量：以整个引擎进程为单位记录的 CPU 与内存实测值。
+## Glossary
+
+- Node: one Rust engine process.
+- Resource usage: the measured CPU and memory recorded with the whole engine process as the unit.

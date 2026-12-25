@@ -1,28 +1,30 @@
 ---
 id: mcp-declared-tools-delta
-title: 同一执行在步边界更新产品声明的工具清单
+title: The delta of declared MCP tools
 proves: [SV-15]
 ---
 
-## 前提
+English | [中文](mcp-declared-tools-delta.zh.md)
 
-产品为同一代理配置三个 MCP 工具源，分别声明各自的完整工具清单。这次执行会连续发起两次模型调用。
+## Given
 
-## 经过
+The product configures three MCP tool sources for the same agent, each declaring its own complete tool manifest. This run will make two model calls in succession.
 
-1. 记录第一次模型请求的工具定义和公开流水上的工具装配行。
-2. 第一次模型请求尚未结束时提交配置补丁。补丁修改第一个来源的工具定义，移除第二个来源，并原样保留第三个来源。
-3. 等待同一次执行发出第二次模型请求，读取 Context、代理状态与公开流水。
+## When
 
-## 应该看到
+1. Record the first model request's tool definitions and the tool-assembly row on the public journal.
+2. Submit a configuration patch before the first model request ends. The patch modifies the first source's tool definitions, removes the second source, and keeps the third source as it is.
+3. Wait for the same run to issue the second model request, and read the Context, the agent status and the public journal.
 
-- 第二次模型请求和 Context 使用更新后的工具定义，移除来源的工具不再出现，保留来源的定义继续生效。代理状态的当前来源列表同步移除对应来源。
-- 流水增量只列出变更和移除的来源，仍归属于同一次执行。最初的装配行保持原坐标和原定义，仍可读取。
-- 没有实际调用 MCP 工具的情况下，三个显式清单都无需连接工具源。
+## Then
 
-## 术语表
+- The second model request and the Context use the updated tool definitions, the removed source's tools no longer appear, and the kept source's definitions continue in effect. The agent status's current source list removes the corresponding source in step.
+- The journal delta lists only the changed and removed sources, still belonging to the same run. The original assembly row keeps its original coordinates and definitions and remains readable.
+- With no actual MCP tool call, none of the three explicit manifests needs to connect to a tool source.
 
-| 术语 | 定义 |
+## Glossary
+
+| Term | Definition |
 |---|---|
-| 步边界 | 执行读入等待中的配置和消息，再发起下一次模型调用的位置 |
-| 工具装配 | 引擎确定本次模型可用的工具声明，并将结果写入流水 |
+| step boundary | the position where the execution reads in the waiting configuration and messages, then issues the next model call |
+| tool assembly | the engine determining the tool declarations available to this model call and writing the result into the journal |

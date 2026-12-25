@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/startup-history-bounded.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/startup-history-bounded.md
+/:
+  en: 292237b1261be961
+  zh: 41e6713d85bfd00e
+/given:
+  en: 05de6980b616c9d7
+  zh: 67a948ffaef0cb5a
+/when:
+  en: 3d227ca2599d7e33
+  zh: 748d78958dc9ae43
+/then:
+  en: 3b19160d18b8f52d
+  zh: b82360e4e08b0de3
+/glossary:
+  en: f14d986250835062
+  zh: 74a9412ed93c14e5

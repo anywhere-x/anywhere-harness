@@ -1,19 +1,24 @@
 ---
 id: device-reference-binding
-title: 设备引用不同不要求复制技能，引用不变也不能复用已更换的目标
+title: A different device reference does not require copying a skill, and an unchanged reference cannot reuse a replaced target either
 proves: [DV-35, SW-03]
 ---
 
-## 前提
+English | [中文](device-reference-binding.zh.md)
 
-技能声明一个来源设备和绝对目录。目标使用另一个引用，与来源连接到相同的 HTTP 地址，使用同一有效设备令牌，数据根不同。
+## Given
 
-## 经过
+The skill declares a source device and an absolute directory. The target uses another reference, connects to the
+same HTTP address as the source, uses the same effective device token, and has a different data root.
 
-1. 选择目标加载技能，查看需要批准的操作。
-2. 保持两个引用不变，把目标指向另一个 HTTP 地址，再次加载。
+## When
 
-## 应该看到
+1. Select the target to load the skill, and look at the operation that needs approval.
+2. Keep both references unchanged, point the target at another HTTP address, and load again.
 
-- 第一次审批只涉及原目录和正文，不创建副本，不因同一令牌重新封存而改变判定。
-- 第二次审批分别固定来源和目标，按目标的数据根确定副本位置，不能沿用原设备的目录事实。
+## Then
+
+- The first approval involves only the original directory and body, creates no copy, and does not change the
+  decision because the same token is resealed.
+- The second approval fixes the source and the target separately, and determines the copy location by the target's
+  data root; it cannot reuse the original device's directory facts.

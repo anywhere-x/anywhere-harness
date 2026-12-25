@@ -1,37 +1,29 @@
 ---
 id: engine-no-resource-catalog
-title: 引擎不管理资源：定义只在请求配置里，用过的事实只是缓存
+title: The engine does not manage resources - definitions live only in the request configuration, and facts from use are only a cache
 proves: [RS-01, RS-02, RS-03, RS-04]
 edge: []
 ---
 
-# 引擎不管理资源：定义只在请求配置里，用过的事实只是缓存
+# The engine does not manage resources - definitions live only in the request configuration, and facts from use are only a cache
 
-## 前提
+English | [中文](engine-no-resource-catalog.zh.md)
 
-引擎按部署配置启动（只有存储、总线、监听与节点、密钥环、`local_devices` 开关）。
-产品在请求配置里声明模型、设备、技能、MCP 服务器、钩子与权限规则。
+## Given
 
-## 经过
+The engine starts by the deployment configuration (only storage, bus, listening and nodes, the key ring, the `local_devices` switch). The product declares models, devices, skills, MCP servers, hooks and permission rules in the request configuration.
 
-1. 引擎启动：不扫技能目录、不探设备在不在、不连 MCP 握手——装载配置只校验
-   形状，不碰任何资源（RS-02）。
-2. 产品想列设备：引擎里没有"设备清单"可列——设备定义随每个请求来，没有
-   列设备的入口（RS-01）。
-3. 请求配置声明一台叫 `build` 的设备：引擎按声明连接、按能力报告路由，不查
-   内置表、不因"认识这个名字"给默认行为（RS-03）。
-4. 首次模型请求里的技能描述索引由本次请求配置生成（SW-02）。使用技能后产生同步
-   工具状态。清除该状态后，再次调用按当前请求定义重新同步。后台进程的登记用于
-   恢复等待；用户放弃旧登记后，按请求配置启动的新进程生成自己的登记（RS-04、
-   BP-01、BP-05、BP-11）。
-5. 部署配置试图写 `devices` 段或 `provider` 段：装载时按未知配置段拒绝
-   （RS-01、CF-13）。
+## When
 
-## 应该看到
+1. The engine starts: it scans no skill directory, probes no device for presence and connects to no MCP for a handshake — loading the configuration validates only the shape and touches no resource (RS-02).
+2. The product wants to list devices: there is no "device list" to list in the engine — device definitions come with each request, and there is no entry for listing devices (RS-01).
+3. The request configuration declares a device called `build`: the engine connects by the declaration and routes by the capability report, looking up no built-in table and giving no default behaviour because it "knows the name" (RS-03).
+4. The skill description index in the first model request is generated from this request's configuration (SW-02). Using a skill produces synchronous tool state. After that state is cleared, the next call re-syncs by the current request definition. The background-process registration serves recovery waiting; after the user abandons an old registration, a new process started by the request configuration generates its own registration (RS-04, BP-01, BP-05, BP-11).
+5. The deployment configuration tries to write a `devices` section or a `provider` section: loading rejects it as an unknown configuration section (RS-01, CF-13).
 
-- 启动到就绪不发生任何资源探测；资源的第一触点都在使用时（RS-02）。
-- 没有"列设备/列模型/列技能"的入口；定义只来自请求配置（RS-01）。
-- 同一个名字换一份定义，行为跟着新定义走；引擎不按名字补默认（RS-03）。
-- 技能描述索引随本次请求的声明生成。技能同步状态清除后，下次调用按当前定义
-  重新生成该状态。后台进程放弃后，旧登记不再参与等待或结算，新启动生成自己的
-  登记。资源定义始终来自请求配置（RS-04）。
+## Then
+
+- No resource probing happens from startup to ready; the first contact with every resource is at time of use (RS-02).
+- There is no entry to "list devices / list models / list skills"; definitions come only from the request configuration (RS-01).
+- The same name with a different definition makes behaviour follow the new definition; the engine fills in no default by name (RS-03).
+- The skill description index is generated from this request's declaration. After the skill sync state is cleared, the next call regenerates that state by the current definition. After a background process is abandoned, the old registration no longer takes part in waiting or settlement, and a newly started one generates its own. Resource definitions always come from the request configuration (RS-04).

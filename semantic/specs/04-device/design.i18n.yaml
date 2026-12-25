@@ -1,0 +1,52 @@
+# Bilingual-pair consistency record for semantic/specs/04-device/design.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/04-device/design.md
+/unified-device-and-on-demand-stdio-mcp:
+  en: b1a47cfe437bc55f
+  zh: 1557a5c0eb1672f1
+/unified-device-and-on-demand-stdio-mcp/problems-and-goals:
+  en: 791977f421e9472b
+  zh: e8f56f7a0ed5ca87
+/unified-device-and-on-demand-stdio-mcp/target-behaviour:
+  en: 346a605bffcbb09b
+  zh: 92036ad95a11680d
+/unified-device-and-on-demand-stdio-mcp/scope-and-non-goals:
+  en: cd7ec97dd286d1d4
+  zh: 32b53b2707e85f53
+/unified-device-and-on-demand-stdio-mcp/system-boundary:
+  en: 652b59bf74a0051c
+  zh: 67faf6cb120d3cb5
+/unified-device-and-on-demand-stdio-mcp/core-structure-and-data-flow/workspaces-and-resource-sources:
+  en: 19a556389efc3581
+  zh: 172b59e70303439a
+/unified-device-and-on-demand-stdio-mcp/core-structure-and-data-flow/start-directory:
+  en: 23f6a14c009e0424
+  zh: 64ca80a9a98d72e8
+/unified-device-and-on-demand-stdio-mcp/core-structure-and-data-flow/instance-matching-and-on-demand-start:
+  en: b5b609b1e0c410ce
+  zh: d620c383947b06f3
+/unified-device-and-on-demand-stdio-mcp/core-structure-and-data-flow/manifest-discovery-separated-from-the-instance-handshake:
+  en: 7e67db735a3b50cc
+  zh: db56b9b85fbd46d1
+/unified-device-and-on-demand-stdio-mcp/core-structure-and-data-flow/call-results-and-recovery:
+  en: ad0ca1dbd3fe2d9a
+  zh: 5c0a165b657e1e1d
+/unified-device-and-on-demand-stdio-mcp/core-structure-and-data-flow/the-remaining-device-boundaries:
+  en: 752115c6ce1ac47a
+  zh: f0e3aa81ace1e939
+/unified-device-and-on-demand-stdio-mcp/异常和边界场景:
+  en: f45241eb31ff551d
+  zh: d69dbeedb28475d4
+/unified-device-and-on-demand-stdio-mcp/key-trade-offs:
+  en: 4b88da316fdbc601
+  zh: 00053daee91bf2dd
+/unified-device-and-on-demand-stdio-mcp/reuse-and-implementation-constraints:
+  en: e4d3786403dd9e84
+  zh: 09e5954b51a5e198
+/unified-device-and-on-demand-stdio-mcp/acceptance-criteria:
+  en: 1f6f546e7059bc9d
+  zh: 64349e7a7a24d654
+/unified-device-and-on-demand-stdio-mcp/glossary:
+  en: d50bf177b8434492
+  zh: ca6813dbd15cfad7

@@ -1,30 +1,32 @@
 ---
 id: context-distribution
-title: 上下文窗口展示互不重复的五项占用估算
+title: The context window shows five mutually non-overlapping usage estimates
 proves: [SV-01, SV-09, PV-04, SW-02]
 edge: []
 ---
 
-## 前提
+English | [中文](context-distribution.zh.md)
 
-当前输入包含系统提示词、技能清单、内置工具、MCP 工具和带图片的对话。
-用户在主代理或子代理的输入框圆环浮层、ContextPanel 总览查看占用。
+## Given
 
-## 经过
+The current input contains a system prompt, a skill list, built-in tools, MCP tools and a conversation with images.
+The user views the usage in the input-box ring popover or the ContextPanel overview, on the main agent or a subagent.
 
-1. 按三种协议读取当前输入分布，并改变技能、工具和图片内容。
-2. 使用容易混淆的工具名称，分别声明内置与 MCP 来源；再覆盖最终请求的工具或系统输入。
-3. 打开两处展示，切换会话与代理，让旧请求晚到或让读取失败。
+## When
 
-## 应该看到
+1. Read the current input distribution under the three protocols, and change the skills, tools and image content.
+2. Use confusable tool names, declaring built-in and MCP sources separately; then override the final request's tools or system input.
+3. Open both displays, switch session and agent, and make an old request arrive late or make a read fail.
 
-- 分布恰好包含系统提示词、内置工具、MCP 工具、技能清单、上下文五项；技能不重复计入系统提示词，图片只计入上下文。
-- 每项及未分类占用之和等于分布总估算，比例使用分布总估算；标准总量采用最后一次完整 usage 加后续新增消息估算；五项原始权重按此总量缩放，整数合计、标题与分布必须一致。新的完整 usage 重新校准，无基线时使用明确声明来源的完整估算。
-- 工具分类只认明确来源，不能根据名称推断；最终请求覆盖后不继续统计已被取代的内容。
-- 两处复用同一展示语义，显示近似数值与分段比例，不显示计算方法；未知来源和未计量图片不冒充完整估算。
-- 只在需要展示时读取，身份切换后旧分布立即消失，旧请求不污染新身份；失败不影响已知标准总量，不调用模型。
+## Then
 
-## 术语表
+- The distribution contains exactly five items: system prompt, built-in tools, MCP tools, skill list and context; skills are not counted again in the system prompt, and images are counted only in context.
+- Each item plus unclassified usage adds up to the distribution's total estimate, and the proportions use the distribution's total estimate; the standard total adopts the last complete usage plus the estimate for later-added messages; the five items' raw weights are scaled by this total, and the integer sum, the title and the distribution MUST agree. A new complete usage recalibrates; without a baseline, a complete estimate with an explicitly declared source is used.
+- Tool classification recognises only an explicit source and cannot infer from the name; after the final request overrides, superseded content is no longer counted.
+- The two displays reuse the same display semantics, showing approximate values and segmented proportions but not the calculation method; unknown sources and unmeasured images do not pass themselves off as a complete estimate.
+- Reading happens only when a display is needed; after an identity switch the old distribution disappears at once, and an old request does not pollute the new identity; a failure does not affect the known standard total and does not call the model.
 
-- **占用分布**：当前输入的五项估算，各项互不重复；按完整 usage 基线加后续增量的标准总量统一缩放。
-- **未分类占用**：已知估算但生产方没有声明来源的内容，不能猜成某类工具。
+## Glossary
+
+- **Usage distribution**: the five estimates of the current input, mutually non-overlapping, scaled together to the standard total of the complete usage baseline plus later increments.
+- **Unclassified usage**: content whose estimate is known but whose producer declared no source; it cannot be guessed into some tool category.

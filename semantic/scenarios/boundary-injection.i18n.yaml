@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/boundary-injection.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/boundary-injection.md
+/step-boundary-injection---a-producers-reminder-enters-the-journal-and-the-context:
+  en: f0bff9d2738633f9
+  zh: 0a7511ff885a29bf
+/step-boundary-injection---a-producers-reminder-enters-the-journal-and-the-context/given:
+  en: 548d9bc650fec614
+  zh: 707de68cc3aa2a26
+/step-boundary-injection---a-producers-reminder-enters-the-journal-and-the-context/when:
+  en: 428eaf17d9070309
+  zh: 73ffad92fca06e5d
+/step-boundary-injection---a-producers-reminder-enters-the-journal-and-the-context/then:
+  en: 31d0e4811457da86
+  zh: b60438d76605fc83

@@ -1,32 +1,34 @@
 ---
 id: custom-permission-preset
-title: 产品权限显示名与引擎预设引用分别生效和回显
+title: The product's permission display name and the engine's preset reference take effect and are echoed separately
 proves: [PM-26, PM-28, SV-09]
 edge: [工具与权限：产品自组权限以 `name: team_safe` 标记并写全开关、写入范围与说明，没有 `preset`, 工具与权限：`preset` 引用未知名字，即使写全显式权限, 工具与权限：同一权限同时带 `preset: readonly` 与产品显示名]
 ---
 
-# 产品权限显示名与引擎预设引用分别生效和回显
+# The product's permission display name and the engine's preset reference take effect and are echoed separately
 
-## 前提
+English | [中文](custom-permission-preset.zh.md)
 
-产品组装一份完整主代理权限：写明在不在、态度、写入范围和说明，以权限显示名 `team_safe` 标记；这不是引擎已定义的预设，不填写权限预设引用。
+## Given
 
-## 经过
+The product assembles one complete main-agent permission: it states presence, attitude, the write scope and a description, and is tagged with the permission display name `team_safe`; this is not an engine-defined preset, and no permission preset reference is filled in.
 
-1. 装载这份配置，随消息读入，再读取公开配置和代理状态快照。
-2. 保持权限结构不变，只更换权限显示名，再比较有效权限与同一调用的判定和处置。
-3. 另装载带 `preset: readonly` 与产品权限显示名的配置，检查完整预设展开与两字段回显。
-4. 把一个未由引擎定义的名字放进 `preset`，即使显式结构写全也提交一次。
+## When
 
-## 应该看到
+1. Load this configuration, read it in with a message, then read the public configuration and the agent status snapshot.
+2. Keep the permission structure unchanged and replace only the permission display name, then compare the effective permissions and the decision and disposition of the same call.
+3. Separately load a configuration carrying `preset: readonly` and a product permission display name, and check the complete preset expansion and the echo of both fields.
+4. Put a name not defined by the engine into `preset`, and submit once even with the explicit structure written out in full.
 
-- 产品权限显示名原样保留；没有预设引用时不凭名字合并任何预设，主代理完整权限缺少必填项仍拒绝（PM-26、PM-28）。
-- 只改权限显示名不会改变有效权限、判定、处置或 AI 审批输入；快照的 `permission.name` 是产品声明值（PM-28、SV-09）。
-- 已定义预设完整展开，包括其 ask/deny 规则；配置和快照分别保留 `preset` 与 `name`，不把有效结果反写引用（PM-26、PM-28）。
-- 未知 `preset` 按 `INVALID_CONFIG` 指出预设引用，不当作显示名或静默忽略（PM-26）。
+## Then
 
-## 术语表
+- The product's permission display name is kept as is; with no preset reference no preset is merged in on account of the name, and a main agent's complete permission missing a required field is still rejected (PM-26, PM-28).
+- Changing only the permission display name does not change the effective permissions, the decision, the disposition or the AI approval input; the snapshot's `permission.name` is the value the product declared (PM-28, SV-09).
+- A defined preset is expanded in full, including its ask/deny rules; the configuration and the snapshot keep `preset` and `name` respectively, and the effective result is not written back into the reference (PM-26, PM-28).
+- An unknown `preset` is reported per `INVALID_CONFIG` pointing at the preset reference; it is not treated as a display name or silently ignored (PM-26).
 
-- **权限预设引用**：`permission.preset`，用于查找引擎已声明的预设并展开。
-- **权限显示名**：`permission.name`，产品标记，只透传和回显，不参与权限计算。
-- **有效权限**：展开和合并后实际用于判定、处置的结构。
+## Glossary
+
+- **Permission preset reference**: `permission.preset`, used to look up a preset the engine has declared and expand it.
+- **Permission display name**: `permission.name`, a product tag that is only passed through and echoed and takes no part in the permission calculation.
+- **Effective permissions**: the structure actually used for the decision and disposition after expansion and merging.

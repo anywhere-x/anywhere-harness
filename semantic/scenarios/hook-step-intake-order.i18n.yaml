@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/hook-step-intake-order.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/hook-step-intake-order.md
+/:
+  en: 3bc7ffafdbae5902
+  zh: 572934371f9e5a6b
+/given:
+  en: 3958c02d972b6552
+  zh: d25874fc3633ec84
+/when:
+  en: 1e0006e3e8d33202
+  zh: e3846fde0cb078f0
+/then:
+  en: f0ac482f0c2e877d
+  zh: 10236c646df585fc
+/glossary:
+  en: d64164b371a0cbbd
+  zh: 60a3523b928a7475

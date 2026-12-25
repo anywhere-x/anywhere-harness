@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/live-snapshot-failure-signaling.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/live-snapshot-failure-signaling.md
+/a-failed-live-snapshot-read-cannot-pass-itself-off-as-a-normal-empty-document:
+  en: db21a0090afa9fcf
+  zh: 6f198d496f1b4f27
+/a-failed-live-snapshot-read-cannot-pass-itself-off-as-a-normal-empty-document/given:
+  en: 258b150b983523db
+  zh: cb06d8e2e32148e9
+/a-failed-live-snapshot-read-cannot-pass-itself-off-as-a-normal-empty-document/when:
+  en: 43749019c158274e
+  zh: 43ef131a3b3cab23
+/a-failed-live-snapshot-read-cannot-pass-itself-off-as-a-normal-empty-document/then:
+  en: f2f23af25c161a53
+  zh: 5482b436a4bc5d55
+/a-failed-live-snapshot-read-cannot-pass-itself-off-as-a-normal-empty-document/glossary:
+  en: 4893dce745e7b6cc
+  zh: 582e2f761690161a

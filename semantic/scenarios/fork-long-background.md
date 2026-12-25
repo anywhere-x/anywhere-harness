@@ -1,30 +1,28 @@
 ---
 id: fork-long-background
-title: 分叉与注入的两个边界：超长子代理背景、来源有子代理在跑
+title: Two boundaries of fork and injection - a very long subagent background, and subagents running in the source
 proves: [F-04, CP-02, F-07]
 edge: [地基：子代理背景很长, 地基：分叉时来源会话有子代理在跑]
 ---
 
-# 分叉与注入的两个边界：超长子代理背景、来源有子代理在跑
+# Two boundaries of fork and injection - a very long subagent background, and subagents running in the source
 
-## 前提
+English | [中文](fork-long-background.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。会话 `s-fk` 派过一个子代理，其
-执行记录很长。用 `s-fk` 的前缀分叉出新会话。
+## Given
 
-## 经过
+Reproduced with a real engine process and a scripted model service. Session `s-fk` has dispatched a subagent whose run record is very long. A new session is forked from the prefix of `s-fk`.
 
-1. 注入的子代理背景很长：仍是一行注入，首步之前由压缩处理成一段
-   （F-04、CP-02）——不因背景长就改成多条、也不截断丢信息之外的东西。
-2. 分叉时来源会话有子代理在跑：照常分叉；子代理不复制，结果只送回
-   来源会话（F-07）。
+## When
 
-## 应该看到
+1. The injected subagent background is very long: it is still one injected row, handled into one passage by compaction before the first step (F-04, CP-02) — a long background does not turn it into several rows, and nothing beyond discarding information by truncation is done.
+2. At fork time the source session has a subagent running: fork as usual; the subagent is not copied, and the result is delivered only to the source session (F-07).
 
-- 背景再长也是一行事实，折叠交给压缩（F-04、CP-02）。
-- 分叉复制的是前缀事实，不复制进行中的活动；子代理的结果归属不变
-  （F-07）。
+## Then
 
-## 术语表
+- However long, the background is one row of fact, and folding is left to compaction (F-04, CP-02).
+- A fork copies the prefix facts and does not copy activity in progress; the ownership of the subagent's result is unchanged (F-07).
 
-- **注入**：把子代理背景压成一行写进新会话上下文的方式。
+## Glossary
+
+- **Injection**: the way the subagent background is compressed into one row written into the new session's context.

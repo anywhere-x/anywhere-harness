@@ -1,29 +1,31 @@
 ---
 id: timeline-tool-card-hydration
-title: 工具结果随提交进入工具卡，所有对外读取共用投影
+title: Tool results enter the tool card with the commit, and all outward reads share the projection
 proves: [V-13, V-26, J-02, SV-01, BL-26, BL-28]
 ---
 
-## 前提
+English | [中文](timeline-tool-card-hydration.zh.md)
 
-会话里有已结束和尚未结束的工具调用。结束行带完整工具消息，部分调用还带工具声明字段，例如写文件的 `file_change` 或后台进程声明；结果可能已按工具结果预算卸载为预览与全文引用。
+## Given
 
-## 经过
+The session has ended and not-yet-ended tool calls. The end rows carry complete tool messages, some calls also carry tool-declaration fields such as a file-writing `file_change` or a background-process declaration; the results may already have been offloaded per the tool-result budget into a preview and a full-text reference.
 
-1. 完成普通调用、带文件改动声明的写文件调用和声明耗时为零的调用，另保留一个已派发未结束的调用。
-2. 分别通过历史接口、事件流和开屏文档读取工具卡，核对卡片与已提交的工具结果属于同一版本。
-3. 主代理列出自己的子代理、查看进度与历史，并分段展开同一工具记录；记录含凭证样例、全文引用和读取范围，读取中更新卡片后继续旧游标。
-4. 制造工具卡投影缺失、摘要或归属损坏、持久格式不受支持的情况，再分别通过上述读取方读取。
+## When
 
-## 应该看到
+1. Complete an ordinary call, a file-writing call with a file-change declaration and a call declaring zero elapsed time; keep one dispatched, unfinished call besides.
+2. Read the tool card through the history interface, the event stream and the opening-screen document respectively, checking that the card and the committed tool result belong to the same revision.
+3. The main agent lists its own subagents, views progress and history, and expands the same tool record in segments; the record contains credential-like samples, full-text references and read ranges, and after the card is updated mid-read the old cursor continues.
+4. Manufacture a missing tool-card projection, a corrupted summary or attribution, and an unsupported persistent format, then read through the readers above respectively.
 
-- 工具卡与公开结果在同一事务更新，增量与重建结果一致。卡片保留审批、等待、标题、参数和取代关联。
-- 各对外读取方从已提交视图取得相同的工具卡和版本，常规调用链的流水读取数为零。结果包括已声明的工具消息、`file_change` 等公开字段，以及适用的预览、附件和全文引用。内部来源坐标留在引擎内。未结束的调用按已提交状态展示。
-- 子代理条目详情按白名单脱敏、排序序列化并计算摘要，分段拼接得到完整的安全内容。卡片或安全内容变化时旧游标明确失效。
-- 投影缺失、摘要或归属损坏时整次读取报告存储损坏。持久格式不受支持时明确返回格式错误。错误只携带允许公开的错误码和说明。
+## Then
 
-## 术语表
+- The tool card and the public result are updated in the same transaction, and incremental and rebuilt results agree. The card keeps the approval, wait, title, arguments and supersession relation.
+- Each outward reader obtains the same tool card and revision from the committed views, and the number of journal reads on the ordinary call chain is zero. The result includes the declared tool message, public fields such as `file_change`, and the preview, attachments and full-text reference where applicable. Internal source coordinates stay inside the engine. An unfinished call is shown per its committed state.
+- Subagent entry details are redacted per the whitelist, serialised in order and digested, and the segments concatenated give the complete safe content. When the card or the safe content changes, the old cursor is explicitly invalidated.
+- When the projection is missing or the summary or attribution is corrupted, the whole read reports storage corruption. When the persistent format is unsupported, a format error is returned explicitly. Errors carry only error codes and explanations allowed to be public.
 
-- **结束行**：流水中某次工具调用的 `tool.ended` 行，含工具消息和工具声明字段。
-- **投影**：提交方从当次事实生成的可直接读取的工具卡。
-- **公开字段**：结束行中除设备路径解析事实以外、会出现在对外工具卡上的字段。
+## Glossary
+
+- **End row**: the `tool.ended` row of a tool call in the journal, containing the tool message and the tool-declaration fields.
+- **Projection**: the directly readable tool card the committer generates from the current facts.
+- **Public fields**: the fields of the end row, other than device-path resolution facts, that appear on the outward tool card.

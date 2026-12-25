@@ -220,7 +220,7 @@ fn chars(page: &Value) -> usize {
     page["text"].as_str().unwrap().chars().count()
 }
 
-// @scenario tool-result-limit-boundaries@754a537440d029c1
+// @scenario tool-result-limit-boundaries@aafd6a60a913c4fe
 // @proves TL-19
 #[tokio::test]
 async fn limits_follow_the_effective_config_and_an_exact_fit_is_returned_unchanged() {

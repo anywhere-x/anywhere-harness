@@ -1,28 +1,30 @@
 ---
 id: subagent-final-followup-runs
-title: 子代理最终回答期间收到催促，两次执行分别交回结果
+title: A subagent receives a nudge during its final answer, and the two runs hand back results separately
 proves: [K-13, SA-04, SA-05, W-03]
 ---
 
-## 前提
+English | [中文](subagent-final-followup-runs.zh.md)
 
-主代理已派遣子代理完成一项任务。子代理正在本次执行中输出没有工具调用的最终回答，产品结束钩子没有要求续做。
+## Given
 
-## 经过
+The main agent has dispatched a subagent to complete a task. The subagent is, in this run, outputting its final answer with no tool call, and the product's ending hook has not asked to continue.
 
-1. 子代理的最终回答尚未完成时，主代理续发“快点跟我说”；催促消息已进入子代理收件箱，尚未在普通步边界读入。
-2. 子代理完成原任务的最终回答，结束原执行。原执行的 `run.ended` 与交回该次结果的跨代理投递同事务提交，结果正文是原任务的最终回答。
-3. 上层按既有 W-03 调度催促消息，开始子代理的下一次执行，使用新的执行编号，并在执行开始时读入催促。
-4. 子代理回答催促后结束第二次执行，以第二次执行的结果另行交回主代理。
+## When
 
-## 应该看到
+1. Before the subagent's final answer completes, the main agent sends a follow-up "hurry up and tell me"; the nudge has entered the subagent's inbox and has not yet been intaken at an ordinary step boundary.
+2. The subagent completes the original task's final answer and ends the original run. The original run's `run.ended` and the cross-agent delivery handing back that run's result are committed in the same transaction, and the result body is the original task's final answer.
+3. The upper layer schedules the nudge by the existing W-03, starting the subagent's next run with a new run id, and intaking the nudge at the run start.
+4. The subagent answers the nudge and ends the second run, handing the second run's result back to the main agent separately.
 
-- 原执行不因未读催促再调用一次模型；原回答有自己的执行终局及独立结果投递，不被催促后的回答替代。
-- 子代理有两次 `run.started` 和两次 `run.ended`，执行编号不同；催促的 `input.received` 属于第二次执行，不属于原执行。
-- 两次执行各有一份结果投递，分别引用自己的执行编号并携带本次最终回答；主代理收件箱可分别收到原任务结果与催促答复。
-- 不要求等待人为触发下一次执行；上层仍可在原执行收尾后立即按 W-03 开始下一次执行。每次执行交回结果的 SA-04 规则保持不变。
+## Then
 
-## 术语表
+- The original run does not call the model once more because of the unread nudge; the original answer has its own run terminal and independent result delivery, and is not replaced by the post-nudge answer.
+- The subagent has two `run.started` and two `run.ended`, with different run ids; the nudge's `input.received` belongs to the second run, not to the original run.
+- The two runs each have one result delivery, each referencing its own run id and carrying that run's final answer; the main agent's inbox can receive the original task result and the nudge reply separately.
+- Waiting for a manual trigger of the next run is not required; the upper layer can still start the next run immediately by W-03 after the original run winds down. The SA-04 rule of each run handing back a result stays unchanged.
 
-- **续发**：主代理向已有子代理发送下一条用户消息。
-- **结果投递**：子代理每次执行结束时向主代理交回本次结果的跨代理投递。
+## Glossary
+
+- **Follow-up**: the main agent sending the next user message to an existing subagent.
+- **Result delivery**: the cross-agent delivery by which a subagent hands this run's result back to the main agent at the end of each run.

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-data-root-unwritable.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-data-root-unwritable.md
+/an-unwritable-data-root-process-logs-carry-no-path-materialising-media-fails-explicitly-nothing-is-written-elsewhere:
+  en: 4d13fe105cec21e8
+  zh: cb3eed62731b7dbf
+/an-unwritable-data-root-process-logs-carry-no-path-materialising-media-fails-explicitly-nothing-is-written-elsewhere/given:
+  en: 9df68bb6f8ab0a1c
+  zh: ef83d67b62598d14
+/an-unwritable-data-root-process-logs-carry-no-path-materialising-media-fails-explicitly-nothing-is-written-elsewhere/when:
+  en: 48613e85b412c363
+  zh: c8e789ce7dbcce07
+/an-unwritable-data-root-process-logs-carry-no-path-materialising-media-fails-explicitly-nothing-is-written-elsewhere/then:
+  en: 3138b538a5990840
+  zh: a1ac2f7085c14597
+/an-unwritable-data-root-process-logs-carry-no-path-materialising-media-fails-explicitly-nothing-is-written-elsewhere/glossary:
+  en: 2240a087a828be13
+  zh: 0797c201e1a05913

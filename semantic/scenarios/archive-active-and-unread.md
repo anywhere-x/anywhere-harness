@@ -1,26 +1,28 @@
 ---
 id: archive-active-and-unread
-title: 执行权阻止普通归档，未读输入随会话恢复
+title: The execution right blocks ordinary archiving, and unread input is restored with the session
 proves: [AR-01, AR-12, AR-15, IB-10]
 edge: [地基：执行权已取得但执行开始尚未提交, 地基：归档时子代理还在跑, 地基：归档时收件箱里还有没读入的消息]
 ---
 
-## 前提
+English | [中文](archive-active-and-unread.zh.md)
 
-主代理可取得执行权。会话随后有正在执行的主代理和子代理，以及尚未读入的用户消息。
+## Given
 
-## 经过
+The main agent can obtain the execution right. The session afterwards has a running main agent and subagent, and a user message not yet intaken.
 
-1. 主代理取得执行权后，在执行开始提交前请求普通归档。
-2. 主代理和子代理都在运行时，再请求普通归档。
-3. 产品明确授权先收尾再归档，随后取消归档并读取收件箱。
+## When
 
-## 应该看到
+1. After the main agent obtains the execution right, ordinary archiving is requested before the run start commits.
+2. While both the main agent and the subagent are running, ordinary archiving is requested again.
+3. The product explicitly authorises winding down first and then archiving, then unarchives and reads the inbox.
 
-- 首次归档被拒绝，原执行者仍可用同一凭证开始执行。
-- 第二次普通归档被拒绝，主代理和子代理仍保有执行权。明确授权后，两次执行才被收尾。
-- 取消归档后，先前未读消息仍在，保留原到达顺序与发送时间。
+## Then
 
-## 术语表
+- The first archiving is rejected, and the original executor can still start the run with the same credential.
+- The second ordinary archiving is rejected, and the main agent and subagent still hold the execution right. Only after explicit authorisation are both runs wound down.
+- After unarchiving, the previously unread messages are still there, keeping the original arrival order and send time.
 
-- **执行权**指允许代理推进当前执行的有效凭证。
+## Glossary
+
+- **Execution right** means the valid credential that permits an agent to advance the current run.

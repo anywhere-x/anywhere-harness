@@ -2323,7 +2323,7 @@ mod tests {
     }
 
     // EX-04: an omitted failure declaration stays unknown.
-    // @scenario command-receipt-certainty@83998fd232684a7a
+    // @scenario command-receipt-certainty@d87656115e0ecd4d
     #[test]
     fn exec_terminal_errors_take_their_certainty_only_from_the_verified_receipt() {
         let identity = Identity {

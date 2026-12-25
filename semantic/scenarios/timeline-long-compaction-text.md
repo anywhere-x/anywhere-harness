@@ -1,20 +1,22 @@
 ---
 id: timeline-long-compaction-text
-title: 历史完整保留长压缩摘要，仍受压缩卡自己的有界预览约束
+title: History keeps a long compaction summary in full, still bound by the compaction card's own bounded preview
 proves: [V-13, SV-02, SV-03]
 ---
 
-## 前提
+English | [中文](timeline-long-compaction-text.zh.md)
 
-一次成功压缩写下的交接摘要超过工具结果的预览上限（4096 字节），但在压缩卡自己的预览额度（40960 字节）之内。
+## Given
 
-## 经过
+The handover summary written by a successful compaction exceeds the tool result's preview cap (4096 bytes) but is within the compaction card's own preview allowance (40960 bytes).
 
-1. 压缩提交后，产品按执行编号读取这次执行的历史详情。
-2. 产品读取断线补档的提交投影，并在事件流里收到这次提交的更新。
+## When
 
-## 应该看到
+1. After the compaction commits, the product reads this run's history details by run id.
+2. The product reads the disconnected catch-up's commit projection, and receives the update of this commit in the event stream.
 
-- 历史详情、补档投影与事件流三处的摘要逐字节等于写下的原文，不带省略号，长度不超过压缩卡的预览额度。
-- 摘要超过压缩卡预览额度时，仍按 UTF-8 字符边界截断并加省略号，不无上限保存。
-- 同会话工具结果的消息正文仍为工具预览上限的有界预览，不受压缩卡额度影响。
+## Then
+
+- The summary in all three places — history details, catch-up projection and event stream — is byte for byte equal to the original text written, with no ellipsis, and its length does not exceed the compaction card's preview allowance.
+- When the summary exceeds the compaction card's preview allowance, it is still truncated at a UTF-8 character boundary with an ellipsis added, not stored without bound.
+- The message body of a tool result in the same session is still a bounded preview at the tool preview cap, unaffected by the compaction card's allowance.

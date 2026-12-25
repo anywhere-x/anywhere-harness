@@ -36,15 +36,15 @@ async fn create_and_submit(engine: &Engine, request_id: &str, config: &Value) ->
     session
 }
 
-// @scenario subagent-lifecycle@bc620c903c07c223
-// @scenario model-identity-roundtrip@d781abe52d367a52
-// @scenario agent-device-state@5e5c0b5959cb82cf
-// @scenario subagent-final-followup-runs@cab17912f72f3e4f
-// @scenario subagent-followup-keeps-model-location@adfc6b3d97e06c0c
-// @scenario subagent-send-current-permission@a7d77ddf90aa63e5
-// @scenario workspace-device-removal-fallback@32281cf2685bc1ab
+// @scenario subagent-lifecycle@a8ea2d7d6817634d
+// @scenario model-identity-roundtrip@270dafce6a0b3c74
+// @scenario agent-device-state@714ea86987a35952
+// @scenario subagent-final-followup-runs@860d51782f83937f
+// @scenario subagent-followup-keeps-model-location@5b2a19574d016d38
+// @scenario subagent-send-current-permission@6bac3302a2c19ad7
+// @scenario workspace-device-removal-fallback@914b67cf862bb3ff
 #[tokio::test]
-// @scenario core-recovery-config@0a83c60bcf8a3021
+// @scenario core-recovery-config@03a7a0c54a0a2c11
 async fn resume_freezes_parent_configuration_and_only_applies_on_child_intake() {
     let (engine, device_root) = Engine::start_with_local_scope(json!({
         "operations":["file.stat","file.read"], "allow_unsandboxed":true,
@@ -284,7 +284,7 @@ async fn resume_freezes_parent_configuration_and_only_applies_on_child_intake() 
     engine.stop().await;
 }
 
-// @scenario subagent-markdown-inheritance@ef8c72e888980428
+// @scenario subagent-markdown-inheritance@6540426781383c99
 #[tokio::test]
 async fn resume_keeps_the_explicit_dispatch_model_until_the_child_reads_a_new_selection() {
     let engine = Engine::start().await;
@@ -358,7 +358,7 @@ async fn resume_keeps_the_explicit_dispatch_model_until_the_child_reads_a_new_se
 }
 
 #[tokio::test]
-// @scenario p1-agent-observation@c1fb44534ff36b35
+// @scenario p1-agent-observation@8418366e218f1bbe
 async fn restored_session_resets_the_paging_and_stream_positions_of_all_three_agents() {
     let engine = Engine::start().await;
     let mut parent = Responses::start().await;
@@ -556,8 +556,8 @@ fn completed_observation_run<'a>(page: &'a Value, agent: &str) -> &'a str {
     run["run_id"].as_str().unwrap()
 }
 
-// @scenario subagent-removed-definition-resources@c262d2e8643739eb
-// @scenario agent-tool-selection@eb7a4efa554259e8
+// @scenario subagent-removed-definition-resources@e70a9e9842329b48
+// @scenario agent-tool-selection@89022878a52aa296
 // @proves TL-37 TL-38
 #[tokio::test]
 async fn resume_refreshes_mcp_services_from_the_parent_at_send_time() {
@@ -729,12 +729,12 @@ async fn resume_refreshes_mcp_services_from_the_parent_at_send_time() {
     engine.stop().await;
 }
 
-// @scenario subagent-followup-explicit-model@b290c4328b049690
-// @scenario shutdown-handoff@5051a14717f37222
+// @scenario subagent-followup-explicit-model@8d3ee72df710f7ac
+// @scenario shutdown-handoff@dcf5618db16ae365
 // @proves D-06
 #[tokio::test]
-// @scenario agent-directory@3ae59b93b955eaac
-// @scenario subagent-pending-in-main-chat@1b37d5390906c9db
+// @scenario agent-directory@67cb228d54318989
+// @scenario subagent-pending-in-main-chat@34923d617c0ed27f
 async fn resume_recovery_closes_the_old_step_then_applies_the_explicit_choice() {
     assert!(approval_recovery_and_child_result(None).await.is_none());
 }
@@ -1220,8 +1220,8 @@ fn assert_cold_window(window: &Value, key: &str, indexes: impl Iterator<Item = i
     }
 }
 
-// @scenario subagent-followup-title@01619aea56be4d52
-// @scenario orchestration-rejects@31bd81066e501c25
+// @scenario subagent-followup-title@6abb9c9d037d7666
+// @scenario orchestration-rejects@cfef7db57c2a3156
 #[tokio::test]
 async fn resume_validates_titles_before_approval_and_commits_one_delivery_after_approval() {
     let engine = Engine::start().await;
@@ -1336,7 +1336,7 @@ async fn resume_validates_titles_before_approval_and_commits_one_delivery_after_
 
 // The fork boundary: a child dispatched inside the copied prefix is history,
 // not a live subagent of the new session (BL-05, BL-07, F-07).
-// @scenario resume-send-prefix@744d41148f506f71
+// @scenario resume-send-prefix@e57d1b142f2c5419
 #[tokio::test]
 async fn resume_rejects_a_child_that_only_exists_in_the_forked_prefix() {
     let engine = Engine::start().await;

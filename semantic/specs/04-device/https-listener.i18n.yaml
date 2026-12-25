@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for semantic/specs/04-device/https-listener.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/04-device/https-listener.md
+/device-https-listener:
+  en: 96800527a58ce8cb
+  zh: 2b2f225874d4cb35
+/device-https-listener/listen-address-and-transport:
+  en: 48efe24f610e0b7c
+  zh: 1e8a2dd33e3d4a15
+/device-https-listener/listen-address-and-transport/listen-address-and-transport:
+  en: 1990b772c27d939b
+  zh: b5a7a122478ddbb0
+/device-https-listener/listen-address-and-transport/certificate-material:
+  en: 23bedeac941b36fb
+  zh: e267dae5e60859a2
+/device-https-listener/listen-address-and-transport/handshake-and-resources:
+  en: 543fb4336ddd2c1f
+  zh: 812c8d897894146f
+/device-https-listener/listen-address-and-transport/certificate-replacement:
+  en: b8aff3f82d02351d
+  zh: 2952cd7b60c32bc5
+/device-https-listener/异常和边界场景:
+  en: 0ea2610d2de7d204
+  zh: 8d86fb9050741b05
+/device-https-listener/key-trade-offs:
+  en: 0de159beae4a275f
+  zh: 036f11bb89ede53a
+/device-https-listener/glossary:
+  en: 156179edc0b08c46
+  zh: 627f0c43a48c1ee8

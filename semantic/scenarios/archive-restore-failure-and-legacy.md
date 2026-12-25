@@ -1,28 +1,30 @@
 ---
 id: archive-restore-failure-and-legacy
-title: 归档失败整体回滚，存量明文可恢复
+title: A failed restore rolls back as a whole, and existing plaintext archives can be restored
 proves: [AR-10, AR-14]
 edge: [地基：明文 JSON 的存量归档块被取消归档, 地基：压缩或解压中途失败（内容损坏）, 地基：取消归档时归档块已被清理]
 ---
 
-## 前提
+English | [中文](archive-restore-failure-and-legacy.zh.md)
 
-测试包含一份带未读输入的旧明文归档、一个含多个归档块的会话，以及一个尚在执行的会话。
+## Given
 
-## 经过
+The test contains an old plaintext archive with unread input, a session with several archive blocks, and a session still running.
 
-1. 恢复旧明文归档。
-2. 损坏多块会话的后一个归档块后尝试恢复，再修复损坏并重试。
-3. 明确授权收尾归档一个运行中会话，并在写归档块时触发失败。
-4. 对第三个会话重新归档，等待归档到期并清理完成，然后尝试取消归档。
+## When
 
-## 应该看到
+1. The old plaintext archive is restored.
+2. The later archive block of the multi-block session is corrupted and a restore is attempted; the corruption is then repaired and retried.
+3. Archiving a running session is explicitly authorised to wind down first, and a failure is triggered while writing the archive block.
+4. A third session is archived again, the archive retention is awaited and the cleanup completes, then an unarchive is attempted.
 
-- 明文归档保留原到达顺序、已知字段及可以确认的请求回执。
-- 恢复事务失败后，归档块完整保留，热表没有部分恢复的行。归档块修复后可以恢复整个会话。
-- 写入归档块失败后，已提交的流水和原执行权仍保留。
-- 归档块清理后的取消归档请求返回会话不存在。
+## Then
 
-## 术语表
+- The plaintext archive keeps the original arrival order, the known fields and the request receipts that can be confirmed.
+- After a restore transaction fails, the archive blocks are kept intact, and the hot tables have no partially restored rows. After the archive block is repaired, the whole session can be restored.
+- After writing an archive block fails, the committed journal and the original execution right are still kept.
+- An unarchive request after the archive block is cleaned up returns session not found.
 
-- **热表**是正常运行时使用的流水、收件箱及视图。
+## Glossary
+
+- **Hot tables** are the journal, inbox and views used during normal running.

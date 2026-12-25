@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-token-plaintext-accepted.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-token-plaintext-accepted.md
+/:
+  en: f3a3b268485b4985
+  zh: 9e94263394965069
+/given:
+  en: 3ecd30abd888a50d
+  zh: 5a39c4820d2d4117
+/when:
+  en: f825b4a642e41cd2
+  zh: 46313c9795a3138d
+/then:
+  en: 92b51d749e3b6132
+  zh: 2e85352703dfbd0b

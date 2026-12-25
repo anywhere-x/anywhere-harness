@@ -1,30 +1,32 @@
 ---
 id: timeline-terminal-actual-tail
-title: 已结束执行仅在实际尾条目是正文时展示回答摘要
+title: The actual tail entry of a terminal run on the timeline
 proves: [SV-02]
 edge: [服务接口：已结束执行的正文后还有思考、工具或后续输入]
 ---
 
-## 前提
+English | [中文](timeline-terminal-actual-tail.zh.md)
 
-一次已结束执行包含明确唤醒它的用户消息或收件箱消息，模型输出过正文，之后可能还有思考、工具或非唤醒输入。
-时间线条目的先后由 `(seq, idx)` 坐标决定，同一行的多个条目由 `idx` 区分。
+## Given
 
-## 经过
+An ended run contains the user message or inbox message that explicitly woke it, the model output a body, and afterwards there may still be thinking, tools or non-waking input.
+The order of timeline entries is decided by `(seq, idx)` coordinates, and several entries of the same row are distinguished by `idx`.
 
-1. 产品读取普通历史页，分别遇到正文后还有思考、工具、非唤醒用户输入和非唤醒收件箱消息的执行。
-2. 产品读取实际尾条目就是正文的执行，以及没有过程条目的执行。
-3. 对这些执行分别读取执行详情与预展开历史页；再读取尚未结束的执行。
-4. 在读出条目列表顺序与坐标顺序不同时，仍以全部过程条目的最大坐标判定实际尾条目，包括同一 `seq` 不同 `idx` 的情况。
+## When
 
-## 应该看到
+1. The product reads an ordinary history page, encountering respectively runs with thinking, tools, non-waking user input and non-waking inbox messages after the body.
+2. The product reads a run whose actual tail entry is the body, and a run with no process entries.
+3. For these runs read the run details and the pre-expanded history page respectively; then read a run not yet ended.
+4. When the read-out entry list order differs from the coordinate order, still judge the actual tail entry by the largest coordinate among all process entries, including the case of the same `seq` with different `idx`.
 
-- 普通历史摘要独立保留与执行卡 `trigger.request_id` 匹配的用户输入卡或收件箱消息卡。
-- 先在全部过程条目中取最大 `(seq, idx)`，只有该条目本身为 `model.call.content` 才将它作为正文返回；尾条目为思考、工具或后续输入时不返回较早正文。
-- 实际尾条目为正文时仍返回该正文；没有过程条目时返回空条目列表。
-- 执行详情、预展开历史页和未结束执行仍返回全部过程条目，响应字段形状保持不变。
+## Then
 
-## 术语表
+- The ordinary history summary independently keeps the user input card or inbox message card matching the run card's `trigger.request_id`.
+- First take the largest `(seq, idx)` among all process entries, and return it as the body only when that entry itself is `model.call.content`; when the tail entry is thinking, a tool or a later input, the earlier body is not returned.
+- When the actual tail entry is the body that body is still returned; when there are no process entries an empty entry list is returned.
+- Run details, pre-expanded history pages and unfinished runs still return all process entries, and the response field shape stays unchanged.
 
-- **实际尾条目**：本次执行全部过程条目中 `(seq, idx)` 最大的一条，不含执行卡本身。
-- **预展开历史页**：通过 `expand_recent` 请求直接携带完整执行过程的历史页。
+## Glossary
+
+- **actual tail entry**: the entry with the largest `(seq, idx)` among this run's complete process entries, not including the run card itself.
+- **pre-expanded history page**: a history page that directly carries complete run processes, requested through `expand_recent`.

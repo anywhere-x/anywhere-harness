@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/specs/01-foundation/subagent.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/01-foundation/subagent.md
+/subagents:
+  en: b28ec0b4c1a5d18d
+  zh: 7925849452fba206
+/subagents/subagents:
+  en: 16c3faf79faf5416
+  zh: edbed4f996a39017
+/subagents/异常和边界场景:
+  en: 026bd482cb632936
+  zh: 2b1cf8f7647a1081
+/subagents/key-trade-offs:
+  en: 2b25d90a838ffa86
+  zh: c2f66abe2447810d
+/subagents/glossary/terms-coined-here:
+  en: f1a085520a9562e4
+  zh: 6a57f85f1fae043e

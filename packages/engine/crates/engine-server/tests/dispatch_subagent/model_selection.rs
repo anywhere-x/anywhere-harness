@@ -53,7 +53,7 @@ async fn explicit_model_selection_requires_a_policy_only_for_fixed() {
     engine.stop().await;
 }
 
-// @scenario subagent-model-selection-policy@a0c40e1e609d3ab9
+// @scenario subagent-model-selection-policy@d4c479bcb334841c
 // @proves SA-17 BL-01 BL-05
 #[tokio::test]
 async fn explicit_selection_checks_dispatch_and_survives_definition_changes() {
@@ -272,7 +272,7 @@ async fn explicit_selection_checks_dispatch_and_survives_definition_changes() {
     engine.stop().await;
 }
 
-// @scenario subagent-directory-model@6e67f4411cd48017
+// @scenario subagent-directory-model@fb7e58e320d4dc70
 // @proves BL-23 CF-23
 #[tokio::test]
 async fn directory_reports_each_child_effective_model() {

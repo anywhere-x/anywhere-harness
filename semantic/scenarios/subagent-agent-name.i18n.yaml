@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/subagent-agent-name.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/subagent-agent-name.md
+/the-agent-name-is-fixed-with-the-creation-fact---use-what-was-given-otherwise-take-the-template-display-name:
+  en: b37c2532b017c3d3
+  zh: 1863bfd04f72d2fb
+/the-agent-name-is-fixed-with-the-creation-fact---use-what-was-given-otherwise-take-the-template-display-name/given:
+  en: babbe0107a6b86b6
+  zh: 3c2533810881a2c6
+/the-agent-name-is-fixed-with-the-creation-fact---use-what-was-given-otherwise-take-the-template-display-name/when:
+  en: 287c4258a344f368
+  zh: ad4742ee55e5e398
+/the-agent-name-is-fixed-with-the-creation-fact---use-what-was-given-otherwise-take-the-template-display-name/then:
+  en: 99fe693be48fa6da
+  zh: 3c60d6cd91adb44e
+/the-agent-name-is-fixed-with-the-creation-fact---use-what-was-given-otherwise-take-the-template-display-name/glossary:
+  en: f3527f08f75b108d
+  zh: 43c3d13ed7bb2cfb

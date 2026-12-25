@@ -8,7 +8,8 @@
 
 ## 从这里开始
 
-- [仓库准备](setup.md) 说明本机工具链和验证命令。
+- [什么属于引擎？](engine-design.zh.md) 解释引擎、产品插件与 Device 的分工。
+- [仓库准备](../CONTRIBUTING.zh.md#setting-up) 说明本机工具链和验证命令。
 - [部署说明](../deploy/README.zh.md) 介绍单节点和集群部署形态。
 - [贡献指南](../CONTRIBUTING.zh.md) 说明规范、场景和测试流程。
 - [语义规范](../semantic/specs/README.md) 定义引擎的当前行为和约束。

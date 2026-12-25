@@ -1,32 +1,30 @@
 ---
 id: subagent-contract
-title: 子代理契约：主从记录、交回结果、角色边界
+title: The subagent contract - parent-child records, handing back results, role boundaries
 proves: [SA-01, SA-02, SA-04, SA-06, SA-08, SA-11, SA-12]
 edge: [地基：子代理试图再派遣子代理, 地基：子代理中途发消息后又交回结果]
 ---
 
-# 子代理契约：主从记录、交回结果、角色边界
+# The subagent contract - parent-child records, handing back results, role boundaries
 
-## 前提
+English | [中文](subagent-contract.zh.md)
 
-会话 `s-1`：主代理 `m` 派遣出子代理 `c-abc`（定义 `explore`）。
-配置里的子代理定义有 `explore`（探查员）与 `reviewer`（审查员），各带
-description（给模型看的用途说明）。
+## Given
 
-## 经过
+Session `s-1`: the main agent `m` dispatches subagent `c-abc` (definition `explore`). The subagent definitions in the configuration are `explore` (explorer) and `reviewer` (reviewer), each with a description (a purpose description for the model).
 
-1. 派遣：主代理写 `tool.dispatched` 记子代理编号；子代理的 `session.created`
-   记主代理编号、派遣调用编号、模板名。主从事实记在两边流水里，查询关系物化到子代理自己的 view_agent 行。
-2. 主代理的系统提示使用 `<available-subagents>` XML 展示定义。每项带 name、label 和 description。模型按 label 和 description 选择定义，派遣时传 template。续发时调用 `ListSubagents` 取得现有子代理的编号和状态。缺 description 或重名的定义在配置准入时拒绝。
-3. 子代理跑完一次执行：以跨代理投递往主代理送一条结果，标题写明是哪个子代理、
-   执行怎样结束，正文是结果。
-4. 有人冒充别人给子代理发用户消息：拒绝——子代理只认它的主代理。
-5. 子代理试图派遣：拒绝——它不能再派子代理。
+## When
 
-## 应该看到
+1. Dispatch: the main agent writes `tool.dispatched` recording the subagent id; the subagent's `session.created` records the main agent id, the dispatch call id and the template name. The parent-child facts are recorded in the journals of both sides, and the query relation is materialised on the subagent's own view_agent row.
+2. The main agent's system prompt presents the definitions using `<available-subagents>` XML. Each item carries name, label and description. The model selects a definition by label and description and passes template at dispatch. For a follow-up send it calls `ListSubagents` to obtain the ids and states of existing subagents. A definition lacking a description, or with a duplicate name, is rejected at configuration admission.
+3. The subagent finishes one run: it sends a result to the main agent by cross-agent delivery, the title stating which subagent it is and how the run ended, and the body being the result.
+4. Someone impersonating another party sends a user message to the subagent: rejected — the subagent recognises only its main agent.
+5. The subagent tries to dispatch: rejected — it cannot dispatch subagents again.
 
-- 派遣不阻塞：主代理的派遣调用只有 `tool.dispatched` → `tool.ended`（SA-01）。
-- 主从关系直接从子代理的 view_agent 行查询，主代理不维护子代理数组（SA-02）。
-- 结果交回带唤醒标记，主代理按 D-02/D-07 读入或唤醒（SA-04）。
-- 子代理列表不含主代理自己；显示名来自当前生效配置（SA-06）。
-- 角色边界两道：清单里没有派遣工具，派发时再拒一次（SA-11）。
+## Then
+
+- Dispatching does not block: the main agent's dispatch call has only `tool.dispatched` → `tool.ended` (SA-01).
+- The parent-child relation is queried directly from the subagent's view_agent row, and the main agent maintains no subagent array (SA-02).
+- The result handed back carries the wake flag, and the main agent intakes or wakes per D-02/D-07 (SA-04).
+- The subagent list does not contain the main agent itself; display names come from the current effective configuration (SA-06).
+- Two role boundaries: the manifest has no dispatch tool, and dispatch is rejected once more (SA-11).

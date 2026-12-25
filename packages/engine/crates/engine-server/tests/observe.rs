@@ -1,8 +1,8 @@
 // @proves SK-09 SK-12 SV-01 SV-02 SV-14 M-06
-// @scenario context-usage-baseline@678a23113a585e82
-// @scenario context-response-budget@f892eba8d3c32e94
-// @scenario context-request-meter@d6a5442abfdd14e2
-// @scenario context-distribution@de9910b072cdf7c7
+// @scenario context-usage-baseline@32c17aabcf3497ce
+// @scenario context-response-budget@d501143a7f771982
+// @scenario context-request-meter@62a06b23ac9224f8
+// @scenario context-distribution@b1d6ad87ead99b7c
 #[path = "engine_fixture_support/transport_key.rs"]
 mod fixture_transport_key;
 #[path = "engine_fixture_support/session_events.rs"]
@@ -356,7 +356,7 @@ async fn input_receipt_reads_committed_acceptance_without_loading_history() {
     assert_eq!((status, error["error"].as_str()), (400, Some("INVALID_ARGUMENT")));
 }
 
-// @scenario timeline-history-pages@36d439a52a887cb0
+// @scenario timeline-history-pages@7d76eea8b2a6cdb9
 #[tokio::test]
 async fn session_timeline_reads_a_complete_run_with_the_same_public_items() {
     let directory = tempfile::tempdir().unwrap();
@@ -416,7 +416,7 @@ async fn session_timeline_reads_a_complete_run_with_the_same_public_items() {
 }
 
 #[tokio::test]
-// @scenario p1-agent-observation@c1fb44534ff36b35
+// @scenario p1-agent-observation@8418366e218f1bbe
 async fn session_observation_keeps_history_and_resume_positions_per_agent() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("engine.db");
@@ -609,7 +609,7 @@ async fn session_observation_keeps_history_and_resume_positions_per_agent() {
     }
 }
 
-// @scenario session-history-lazy-runs@76fc185d600a379d
+// @scenario session-history-lazy-runs@f9b42dd652625d22
 #[tokio::test]
 async fn session_history_preloads_two_terminal_runs_including_an_empty_run() {
     let directory = tempfile::tempdir().unwrap();
@@ -671,7 +671,7 @@ async fn session_history_preloads_two_terminal_runs_including_an_empty_run() {
     assert!(older["items"].as_array().unwrap().iter().any(|item| item["item_id"] == "fixture-run"));
 }
 
-// @scenario input-receipt-read@4331d31618c993d8
+// @scenario input-receipt-read@093bd1f52c0de275
 #[tokio::test]
 async fn session_fork_accepts_the_public_checkpoint_and_replays_the_original_receipt() {
     let directory = tempfile::tempdir().unwrap();
@@ -727,8 +727,8 @@ async fn session_fork_accepts_the_public_checkpoint_and_replays_the_original_rec
     assert_eq!(error["error"]["code"], "REQUEST_CONFLICT");
 }
 
-// @scenario rewind-completion-receipt@f53a19a423399c87
-// @scenario input-receipt-read@4331d31618c993d8
+// @scenario rewind-completion-receipt@4948e4c1fd02f7fa
+// @scenario input-receipt-read@093bd1f52c0de275
 #[tokio::test]
 async fn session_rewind_from_checkpoint_replays_success_without_changing_history_twice() {
     let directory = tempfile::tempdir().unwrap();
@@ -847,7 +847,7 @@ async fn session_rewind_from_checkpoint_replays_success_without_changing_history
     assert_eq!(timeline(), origin_page);
 }
 
-// @scenario device-tool-inventory-stability@06215070d111d03b
+// @scenario device-tool-inventory-stability@87fc6ea3ebd565c1
 #[tokio::test]
 async fn context_tools_use_the_committed_role_and_allowlist() {
     let directory = tempfile::tempdir().unwrap();
@@ -1079,10 +1079,10 @@ async fn assert_catalog_context_budget(confirmed_usage: Option<u64>) {
 }
 
 #[tokio::test]
-// @scenario context-media-projection@2c81d25ecfdf2578
-// @scenario context-view-transforms@987a1974bae3bf5d
-// @scenario image-pipeline@f0235664307ff6d2
-// @scenario inbox-handover-to-timeline@e5774055f1cbd5e1
+// @scenario context-media-projection@7a70e909d2888445
+// @scenario context-view-transforms@a64c8d2a68f1d8b5
+// @scenario image-pipeline@1b9461ee5417cad8
+// @scenario inbox-handover-to-timeline@e75ba943e9beeb7a
 async fn exposes_six_history_routes_with_scoped_json_and_consistent_revision() {
     let directory = tempfile::tempdir().unwrap();
     let store = SqliteProvider::open(
@@ -1475,7 +1475,7 @@ use pending_fixture_config::pending_config;
 #[path = "../../engine-runtime/tests/support/pending_fixture_config.rs"]
 mod pending_fixture_config;
 
-// @scenario session-search@4747ec736efe3ffd
+// @scenario session-search@3be9d7c51b07602a
 #[tokio::test]
 async fn session_search_only_returns_scoped_public_messages() {
     let directory = tempfile::tempdir().unwrap();

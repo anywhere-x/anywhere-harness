@@ -1,20 +1,22 @@
 ---
 id: conversation-live-reconnect-order
-title: 回答输出中重连不颠倒思考和回答
+title: Reconnecting while an answer streams does not swap thinking and answer
 proves: [CVD-02]
 edge: [对话展示：回答输出中重连]
 ---
 
-## 前提
+English | [中文](conversation-live-reconnect-order.zh.md)
 
-一次执行已有前一步的正式回答。当前一步的思考和回答都已显示，但本步尚未提交。
+## Given
 
-## 经过
+A run already has the formal answer of the previous step. The thinking and the answer of the current step are both on screen, but this step has not been committed.
 
-1. 用户在回答输出中重连，收到同时包含本步思考和回答的实时快照，快照中回答先于思考。
-2. 本步提交，正式条目接管实时预览。
+## When
 
-## 应该看到
+1. The user reconnects while the answer is streaming and receives a live snapshot containing both this step's thinking and its answer, with the answer before the thinking in the snapshot.
+2. This step commits, and formal entries take over the live preview.
 
-- 前一步的回答仍在原处；当前一步始终先显示思考、再显示回答。
-- 重连不改变本步预览的身份；正式条目接管后没有重复的思考或回答。
+## Then
+
+- The previous step's answer stays where it was; the current step always shows the thinking first, then the answer.
+- Reconnecting does not change the identity of this step's preview; after the formal entries take over there is no duplicate thinking or answer.

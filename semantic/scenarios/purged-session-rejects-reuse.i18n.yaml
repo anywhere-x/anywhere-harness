@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/purged-session-rejects-reuse.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/purged-session-rejects-reuse.md
+/a-purged-session-id-is-never-reused---message-re-create-and-fork-are-all-rejected:
+  en: 825b61e60d25830c
+  zh: 0d164df0f5f93128
+/a-purged-session-id-is-never-reused---message-re-create-and-fork-are-all-rejected/given:
+  en: 467984d246075a7a
+  zh: 68b837a40b709f49
+/a-purged-session-id-is-never-reused---message-re-create-and-fork-are-all-rejected/when:
+  en: 135adc6d08a82860
+  zh: da809b4d5743a592
+/a-purged-session-id-is-never-reused---message-re-create-and-fork-are-all-rejected/then:
+  en: b3417327831b2679
+  zh: 37e539a78554add8

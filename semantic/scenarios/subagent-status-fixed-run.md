@@ -1,28 +1,30 @@
 ---
 id: subagent-status-fixed-run
-title: 子代理追加记录和续发后，原游标继续读取固定执行
+title: After the subagent appends records and gets a follow-up, the original cursor keeps reading the fixed run
 proves: [BL-24, BL-25, BL-26]
 edge: [工具与权限：子代理被续发另一项任务]
 ---
 
-## 前提
+English | [中文](subagent-status-fixed-run.zh.md)
 
-主代理拥有一个正在工作的子代理。已提交的工作记录超过一页，其中有一条含多字节字符的长报告。
+## Given
 
-## 经过
+The main agent owns a subagent that is working. The committed work record exceeds one page, and contains one long report with multi-byte characters.
 
-1. 主代理读取该执行的历史第一页。子代理追加一条工作记录后，主代理先继续原游标，再重新读取历史。
-2. 子代理完成执行。主代理读取这次执行的摘要和历史，按记录编号分段读完长报告。
-3. 子代理收到续发并完成新执行，同时更新 Todo。主代理读取最新历史，再按旧游标、旧记录编号和旧执行编号分别继续核查。
+## When
 
-## 应该看到
+1. The main agent reads the first page of that run's history. After the subagent appends a work record, the main agent first continues the original cursor, then reads the history again.
+2. The subagent completes the run. The main agent reads this run's summary and history, and reads the long report to the end in segments by record id.
+3. The subagent receives a follow-up and completes a new run, updating the Todo at the same time. The main agent reads the latest history, then continues checking by the old cursor, the old record id and the old run id respectively.
 
-- 原游标的读取上界保持不变。重新读取历史可以看到追加的记录。
-- 报告分段按字符位置衔接，连接后能解析为完整的安全 JSON。
-- 最新历史回显新执行编号和前一次执行编号。旧游标读到原执行末尾，顺序稳定，记录的执行编号一致。
-- 省略执行编号时，旧记录仍按自身编号定位原执行。显式给出不匹配的执行编号时返回 `item_not_found`。
-- 按旧执行编号读取摘要时，执行信息属于旧执行，Todo 计数来自当前状态。
+## Then
 
-## 术语表
+- The read upper bound of the original cursor stays unchanged. Reading the history again can see the appended record.
+- The report segments join up by character position, and once connected can be parsed as complete safe JSON.
+- The latest history echoes the new run id and the previous run id. The old cursor reads to the end of the original run, the order is stable, and the records' run id is consistent.
+- When the run id is omitted, the old record still locates its original run by its own id. When a mismatched run id is given explicitly, `item_not_found` is returned.
+- When the summary is read by the old run id, the run information belongs to the old run, and the Todo count comes from the current status.
 
-- **读取上界**：第一次读取时固定的最后一条记录坐标。
+## Glossary
+
+- **Read upper bound** means the coordinate of the last record fixed at the first read.

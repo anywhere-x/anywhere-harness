@@ -1,53 +1,56 @@
-# 执行进程
+# Execution processes
 
-本章属于[运行设施规范](./README.md)。Rust 引擎在同一个进程中接收 HTTP、运行巡检与并发推进代理，数据库里的执行权和提交规则保持唯一权威。
+English | [中文](execution-workers.zh.md)
 
-## 进程分工与配置
+This chapter belongs to the [runtime facilities spec](./README.md). The Rust engine receives HTTP, runs patrol and advances agents concurrently in the same process; the execution right and commit rules in the database remain the sole authority.
 
-- **EW-01** 每个节点启动一个 Rust 引擎进程。Tokio 在为节点分配的 CPU 核上调度 HTTP 和执行任务，阻塞 I/O 使用有界专用资源。部署配置拒绝已退役的 `server.execution_workers` 并指出字段。在途会话上限是部署配置项 `server.max_active_runs`：它限制单个节点同时推进的 Run 数量，推进任务从派发到退出占一个名额，包括在任务内等待模型或设备的时间。已持久挂起并退出推进任务的 Run 释放名额；缺省 256，只接受 1 到 512 的整数。派遣子代理的会话在父 Run 等待模型时仍占名额，需要约两倍于会话数的名额，子 Run 才不必等父 Run 挂起后才能启动。它是并发上限而不是进程数——进程数恒为一，`server.execution_workers` 是已退役的进程数量配置，两者没有换算关系。阻塞 I/O 同样分别限额：带加密声明（CF-17）的请求配置由 `server.secret_preparation_slots` 限制同时解密并重封存的请求数，缺省 8，只接受 1 到 32 的整数，等待者排入有界队列且不无限期等待；SQL 连接和订阅积压各自由既有上限约束。两项上限只在进程启动时读取，运行中修改无效。名额已满时到达的提示留在提示队列里，由让出名额的 Run 完成时接续；队列也满时按 EW-02 由普通巡检兜底，不另建超额任务。相同负载的并发验收记录节点 CPU、吞吐、内存与延迟。
+## Division of process roles and configuration
 
-加密配置准备的等待者会保留已解析的提交请求。为了同时限制大请求占用和承接同一时刻发来的小请求，任意大小的请求共用 128 个等待位置。整个请求体实收不超过 64 KiB 时，可再用 `max(0, max_active_runs − 128)` 个小请求专用位置。两类位置共用同一条解密等待队列，等待最多 2 秒。取消等待或开始解密即归还等待位置，已开始的解密直到实际结束才归还执行名额。
+- **EW-01** Each node starts one Rust engine process. Tokio schedules HTTP and execution tasks on the CPU cores allocated to the node, and blocking I/O uses bounded dedicated resources. The deployment configuration refuses the retired `server.execution_workers` and names the field. The cap on in-flight sessions is the deployment configuration item `server.max_active_runs`: it limits the number of Runs a single node advances at the same time; an advancing task occupies one slot from dispatch to exit, including time spent inside the task waiting for the model or a device. A Run that has been persistently suspended and has exited its advancing task releases its slot; the default is 256, and it accepts integers from 1 to 512 only. A session that dispatches subagents still occupies its slot while the parent Run waits for the model, and needs about twice as many slots as sessions for the child Runs not to have to wait for the parent Run to suspend before they can start. It is a concurrency cap and not a process count — the process count is always one; `server.execution_workers` is the retired process-count configuration, and the two have no conversion between them. Blocking I/O is likewise capped separately: request configurations with an encryption declaration (CF-17) are limited by `server.secret_preparation_slots` in how many requests decrypt and reseal at the same time; the default is 8, it accepts integers from 1 to 32 only, and waiters enter a bounded queue and do not wait indefinitely; SQL connections and subscription backlog are each constrained by their existing caps. Both caps are read only at process startup, and a change while running has no effect. A hint arriving when the slots are full stays in the hint queue and is taken over when a Run yields its slot on completion; when the queue is also full, ordinary patrol is the fallback per EW-02, and no excess task is built. Concurrency acceptance under the same load records node CPU, throughput, memory and latency.
 
-## 提示与执行权
+Waiters for encryption configuration preparation keep the parsed commit request. To limit the occupancy of large requests and take in the small requests arriving at the same moment at once, requests of any size share 128 waiting positions. When the whole request body actually received does not exceed 64 KiB, `max(0, max_active_runs − 128)` further positions reserved for small requests may be used. The two kinds of positions share the same decryption waiting queue, waiting at most 2 seconds. Cancelling the wait or starting decryption returns a waiting position, and a decryption that has started returns its execution slot only when it actually ends.
 
-节点发出“这个代理需要看一下”的提示。调度任务按提示定位代理，回数据库确认工作是否仍需推进、由谁推进以及生效配置。
+## Hints and the execution right
 
-- **EW-02** 派发只携带定位工作的产品、会话与代理等编号。推进任务按 L-01 回库取得租约，再按 S-07 重读当前持久执行状态和配置；执行权由租约裁决。重复、丢失、乱序和迟到的提示必须由数据库租约、来源键幂等及普通巡检兜底；执行内提交必须继续经 L-04 同事务校验有效凭证。配置和权限必须仍在 CF-03、CF-04、PM-06 的步边界生效，恢复开放步必须用该步配置与已批准快照；已完成调用不得重跑，已派发且缺结果的调用必须按 S-01/S-02 记结果未知，不得因换进程自动重发副作用。
+The node issues a hint that "this agent needs a look". The scheduling task locates the agent by the hint, goes back to the database to confirm whether the work still needs advancing, by whom, and with which effective configuration.
 
-## 启动恢复屏障
+- **EW-02** A dispatch carries only the ids that locate the work, such as product, session and agent. The advancing task goes back to the database to obtain the lease per L-01, then rereads the current persistent run state and configuration per S-07; the execution right is adjudicated by the lease. Duplicated, lost, reordered and late hints MUST be backed up by the database lease, source-key idempotency and ordinary patrol; commits inside a run MUST keep verifying the valid credential in the same transaction per L-04. Configuration and permissions MUST still take effect at the step boundary of CF-03, CF-04 and PM-06, and the recovery-opening step MUST use that step's configuration and the approved snapshot; a completed call MUST NOT be re-run, and a dispatched call whose result is missing MUST be recorded as result unknown per S-01/S-02, and a side effect MUST NOT be automatically re-sent because the process changed.
 
-启动恢复屏障先撤销旧执行权，再开放普通领取。就绪检查观察屏障和巡检是否完成，模型与工具仍可继续推进。
+## Startup recovery barrier
 
-- **EW-03** 本地 SQLite `single` 持有部署 guard 与节点锁并明确授权 `local_exclusive_reclaim` 后，后台执行一次 L-11 完整撤销。可信嵌入宿主可在承担同等独占保证后明确授权。HTTP 可先监听、持久化输入和投递编号提示。全量撤销完成前，调度任务暂停普通巡检和领取，就绪检查报告未就绪。完整撤销完成后，按 L-01 与 S-07 回库领取并接手。关闭或恢复失败时停止后续扫描与派发，并等待在途恢复调用退出。PostgreSQL 和 MySQL `cluster` 只声明 `expired_only`，通过普通巡检启动推进并保留未到期租约。
+The startup recovery barrier first revokes the old execution right, then opens ordinary claiming. The readiness check observes whether the barrier and patrol have completed; models and tools can keep advancing.
 
-## 跨进程实时设施
+- **EW-03** After local SQLite `single` holds the deployment guard and the node lock and explicitly authorises `local_exclusive_reclaim`, a complete L-11 revocation is executed once in the background. A trusted embedding host may explicitly authorise it after undertaking an equivalent exclusivity guarantee. HTTP may listen first, persist input and deliver id hints. Before the complete revocation finishes, the scheduling task pauses ordinary patrol and claiming, and the readiness check reports not ready. After the complete revocation finishes, it goes back to the database to claim and take over per L-01 and S-07. On shutdown or recovery failure it stops further scanning and dispatch, and waits for in-flight recovery calls to exit. PostgreSQL and MySQL `cluster` declare only `expired_only`, starting advancing through ordinary patrol and keeping leases that have not expired.
 
-本地没有 Redis 也必须能从同一 HTTP 连接看见全部代理的进展。`single` 把事件管道与 live 存储放在引擎进程内存里，由 Tokio 任务直接调用同一端口；云端直接复用 Redis 实现。独立 Worker 进程与它到主进程的私有 IPC 代理已退役（EW-01），不存在第二个进程需要借入这些内存设施。
+## Cross-process live facilities
 
-引擎进程经一条 stdio 通道独占一个本机设备子进程。通道逐帧写入，Device 独立处理各请求，回执按请求编号配对。长命令可以晚于随后到达的短操作完成。
+Locally, everything about every agent's progress MUST be visible from the same HTTP connection without Redis. `single` puts the event pipe and the live store in the engine process's memory, with Tokio tasks calling the same port directly; the cloud reuses the Redis implementation directly. The independent Worker process and its private IPC proxy to the main process have retired (EW-01); there is no second process that needs to borrow these in-memory facilities.
 
-- **EW-04** 本地内存消息总线、事件管道和 live 存储必须在引擎进程内只有一份，所有代理直接使用同一份，不得各持一份互不可见的内存状态，不得为本地 SQLite 强制引入 Redis。端口必须完整保持游标、快照、失败、取消和原子语义：live 绑定的条件替换、版本递增、文档修改及事件追加必须由同一原子接口完成，旧生产者写入和清理必须被当前绑定拒绝。云端使用 PostgreSQL 或 MySQL 配合 Redis，遵守 MB-08 和相同执行规则。实时通道与派发提示均不得拥有执行事实、租约或幂等权威。引擎进程经私有通道访问本机 Device 的资源生命周期必须遵守 N-14，并满足以下边界：
-  - 写完一个请求帧即可写入下一帧。普通操作、观察和控制均可同时在途，独立请求可乱序返回。通道不按在途数量、排队数量或操作类别拒绝合法请求；单帧大小和各操作声明的数据边界继续生效。
-  - 排队、发送和接收共用本次请求的单调累计超时预算；合法长等待按操作声明的窗口加有限传输余量确定总预算。取消等待不等于设备操作已结束。已发帧的关联保留至配对回执、超时处理或通道关闭。帧损坏的通道不得复用。
-  - 关闭停止接纳、唤醒在途 I/O，并在关闭预算内等待设备子进程实际退出。未退出时明确报告关闭未完成。已发请求缺少可信回执时按结果未知结案，不自动重发。
+The engine process holds one local device subprocess exclusively through one stdio channel. The channel writes frame by frame, the Device handles each request independently, and receipts are paired by request id. A long command may finish after a short operation that arrived later.
 
-## 本地 Runtime 的唯一所有者
+- **EW-04** The local in-memory message bus, event pipe and live store MUST exist only once inside the engine process; all agents use the same one directly, MUST NOT each hold an invisible copy of memory state, and Redis MUST NOT be forced on local SQLite. The port MUST fully preserve cursor, snapshot, failure, cancellation and atomic semantics: the conditional replacement of a live binding, version increment, document modification and event append MUST be completed by the same atomic interface, and writes and cleanup by an old producer MUST be refused by the current binding. The cloud uses PostgreSQL or MySQL with Redis, obeying MB-08 and the same execution rules. The live channel and dispatch hints MUST NOT own execution facts, leases or idempotency authority. The resource lifecycle of the engine process accessing the local Device through the private channel MUST obey N-14, and satisfy the following boundaries:
+  - As soon as one request frame is written, the next frame may be written. Ordinary operations, observation and control may all be in flight at the same time, and independent requests may return out of order. The channel does not refuse legitimate requests by in-flight count, queued count or operation category; the single-frame size and the data boundaries declared by each operation remain in effect.
+  - Queueing, sending and receiving share this request's monotonic cumulative timeout budget; a legitimate long wait determines its total budget as the window declared by the operation plus a bounded transport margin. Cancelling a wait is not the end of the device operation. The correlation of a sent frame is kept until the paired receipt, timeout handling or channel closure. A channel with a corrupted frame MUST NOT be reused.
+  - Closing stops admission, wakes in-flight I/O, and waits within the shutdown budget for the device subprocess to actually exit. When it has not exited, it explicitly reports the shutdown incomplete. A sent request lacking a trusted receipt is closed as result unknown, and is not automatically re-sent.
 
-本机 Device 在自己的子进程里持有正在运行的进程、终端与流，这些资源不能复制。每个引擎进程对每个本机 profile 至多持有一个设备子进程，经私有通道独占使用。产品 SDK 自建实例，两者各自持有子进程、句柄与内存状态。
+## The sole owner of the local Runtime
 
-- **EW-05** 引擎进程必须唯一创建受信本机 Runtime，并按既有所有权规则管理其生命周期；它必须经私有通道完整转发 Device v11 的能力查询、执行、控制、观察与流操作，保留设备和 Runtime 身份、请求身份、受理时钟、授权范围、流游标与明确结果。通道的绑定只存在于引擎进程内存：设备编号、Runtime 实例编号与不可变的宿主授权范围（DV-28）共同构成它，禁止序列化或以设备编号单独替代授权；每次操作仍须进入同一授权判定，写首字节前再判定一次。本机 Runtime 按 EW-04 并发处理独立请求。HTTP 请求由自身响应关联，私有通道仅用请求编号关联回执。Device 不保存请求去重账本。取消观察不得杀任务，控制不得扩大权限，通道断开或结果丢失不得自动重放副作用。引擎进程拥有关闭与恢复权，单个调用任务退出不得关闭本机 Runtime。
-  - 私有通道发生不可恢复的故障时，引擎记录首次关闭原因。记录只包含安全的故障分类与诊断元数据。旧设备退出确认后，由引擎以有界启动和退避重新配对同一个设备，保留稳定设备编号并使用新的 Runtime 实例编号。新调用在配对和宿主授权范围核验通过后才可使用新实例。旧句柄与已发送请求保持绑定到旧实例。关闭引擎时停止恢复并等待已启动的设备收尾。
+The local Device holds the running processes, terminals and streams in its own subprocess; these resources cannot be copied. Each engine process holds at most one device subprocess per local profile, used exclusively through the private channel. The product SDK builds its own instance; the two each hold their own subprocess, handles and memory state.
+- **EW-05** The engine process MUST be the sole creator of the trusted local Runtime and manage its lifecycle by the existing ownership rules; it MUST fully forward Device v11's capability query, execution, control, observation and stream operations over the private channel, preserving device and Runtime identity, request identity, admission clock, authorisation scope, stream cursors and explicit results. The channel's binding exists only in the engine process's memory: the device id, the Runtime instance id and the immutable host authorisation scope (DV-28) together make it up, and serialising it or replacing authorisation by the device id alone is forbidden; every operation MUST still enter the same authorisation adjudication, and is adjudicated once more before the first byte is written. The local Runtime handles independent requests concurrently per EW-04. An HTTP request is correlated by its own response; the private channel correlates receipts by request id only. The Device keeps no request-deduplication ledger. Cancelling an observation MUST NOT kill the task, control MUST NOT widen permissions, and a channel disconnect or a lost result MUST NOT automatically replay a side effect. The engine process owns shutdown and recovery; the exit of a single call task MUST NOT close the local Runtime.
+  - When the private channel has an unrecoverable fault, the engine records the first closure reason. The record contains only a safe fault classification and diagnostic metadata. After the old device's exit is confirmed, the engine re-pairs the same device with a bounded startup and backoff, keeping the stable device id and using a new Runtime instance id. A new call may use the new instance only after pairing and verification of the host authorisation scope pass. Old handles and sent requests stay bound to the old instance. When the engine shuts down, recovery is stopped and the started devices' wind-down is awaited.
 
-## 监督与退出
+## Supervision and exit
 
-就绪、停止领取、交还执行权和实际退出各有明确顺序。先停止接收并等待已入场的 HTTP 请求退出，再关闭引擎进程拥有的本机 Runtime、HostRuntime/RPC、Store 与实时端口，最后释放尚持有的本地部署 guard 和临时资源。本地 SQLite 部署锁必须覆盖已入场 HTTP 与最后一个在途操作真实退出。
+Readiness, stopping claiming, handing back the execution right and actually exiting each have an explicit order. First stop receiving and wait for admitted HTTP requests to exit, then close the local Runtime, HostRuntime/RPC, Store and live ports owned by the engine process, and finally release the local deployment guard and temporary resources still held. The local SQLite deployment lock MUST cover the actual exit of admitted HTTP and of the last in-flight operation.
 
-- **EW-06** 每次启动生成新的节点编号（N-10），本机 SQLite `single` 进程取得部署 guard 与节点锁，`cluster` 使用到期竞争（N-11、N-12、L-11）。终止信号或已启用的父控制通道关闭进入同一排空流程（RT-06）。
-  - 排空先撤下就绪、停止接收新业务与派发，并通知恢复、巡检和推进任务退出。HTTP 所有者唤醒阻塞连接，有界等待已接收请求实际退出。请求的受理证明覆盖鉴权通过后仍在等待请求体或写入的操作。
-  - 推进任务按 L-05 交接，在确认本任务已停手后按原凭证释放未结束执行的租约。终局仍由正常业务规则产生，排空不写用户停止或失败终局。已换主的凭证保留。
-  - 各所有者确认 HTTP、推进、恢复和阻塞操作实际退出后，按所有权关闭自有依赖，最后释放本地部署 guard 与节点锁并清理临时库。关闭期限内无法确认时报告未完成，依赖和锁句柄保持到实际退出。
+- **EW-06** Each startup generates a new node id (N-10); the local SQLite `single` process obtains the deployment guard and the node lock, and `cluster` uses expiry competition (N-11, N-12, L-11). A termination signal or the closing of an enabled parent control channel enters the same drain flow (RT-06).
+  - The drain first withdraws readiness, stops receiving new business and dispatching, and notifies the recovery, patrol and advancing tasks to exit. The HTTP owner wakes blocked connections and waits a bounded time for received requests to actually exit. The admission proof of a request covers operations still waiting for the request body or writing after authentication has passed.
+  - The advancing task hands over per L-05, and after confirming that this task has stopped, releases the lease of an unfinished run by the original credential. The ending is still produced by the normal business rules; the drain writes no user-stop or failure ending. A credential that has changed hands is kept.
+  - After each owner confirms that HTTP, advancing, recovery and blocking operations have actually exited, it closes its own dependencies by ownership, and finally releases the local deployment guard and the node lock and cleans up the temporary database. When this cannot be confirmed within the shutdown deadline, it reports incomplete, and the dependencies and lock handles are kept until the actual exit.
 
 ## 异常和边界场景
+
+本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。
 
 | 场景 | 结果 | 约束 |
 |---|---|---|
@@ -69,28 +72,28 @@
 | 本机私有通道帧超限或回帧丢失 | 超限帧明确失败；回帧丢失按结果未知结案且不重放，通道终止后不复用 | EW-04、EW-05、N-14 |
 | 本机设备子进程意外退出 | 记录通道故障和退出状态，旧进程退出后重新配对，新调用可以继续 | EW-04、EW-05 |
 
-## 关键取舍
+## Key trade-offs
 
-- **一个引擎进程承载 HTTP、巡检与代理推进**：入口与全局巡检统一持有，Tokio 把会话任务调度到多个线程。独立 Worker 进程和 `server.execution_workers` 进程数配置退役。否掉多个 HTTP 服务各跑一套全局设施，以及把进程数解释为 CPU 配额或堆上限；这些方案改变了公开入口或给数量附加了未声明的资源承诺。
-- **恢复屏障先于领取**。只有明确授权 `local_exclusive_reclaim` 的本地独占启动由引擎进程收回完整旧租约。集群启动走到期竞争和凭证校验。每次启动都全库恢复会撤销仍在工作的执行权。
-- **唯一所有者与进程内端口**：本地内存设施和 Runtime 绑定留在引擎进程，代理经同一进程内的端口直接使用。否掉复制内存设施、复制通道绑定或只转发部分文件操作；前两者使状态与权限分裂，后者遗漏控制和观察契约。
+- **One engine process carries HTTP, patrol and agent advancing**: the entry and the global patrol are held uniformly, and Tokio schedules session tasks onto several threads. The independent Worker process and the `server.execution_workers` process-count configuration have retired. Rejected: several HTTP services each running a set of global facilities, and interpreting the process count as a CPU quota or a heap cap; these change the public entry or attach an undeclared resource promise to a count.
+- **The recovery barrier comes before claiming**. Only a local-exclusive startup with explicit `local_exclusive_reclaim` authorisation has the engine process reclaim the complete old leases. A cluster startup goes through expiry competition and credential verification. A whole-database recovery on every startup would revoke execution rights still working.
+- **Sole owner and in-process ports**: the local in-memory facilities and the Runtime binding stay in the engine process, and agents use them directly through ports in the same process. Rejected: copying the in-memory facilities, copying the channel binding, or forwarding only some file operations; the first two split state and permissions, the last omits the control and observation contracts.
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| 本机私有通道 | 引擎进程与它创建的一个本机设备子进程之间的 stdio 管道；只此一个客户端，没有监听 socket 或连接池 | 转发本机 Runtime 的执行、控制与观察，分别约束排队、命令与观察资源 |
-| 在途请求 | 已发出且等待配对回执的请求 | 辨别配对回执与结果未知 |
-| 存活 | 设备子进程与通道仍在运行的状态 | 只报存活，不证明有空余容量 |
-| 启动恢复屏障 | 明确授权 local_exclusive_reclaim 的本地独占启动，在开放普通领取前完整撤销旧租约的顺序边界；expired_only 不执行此撤销屏障 | 避免恢复误收回新执行权 |
+| local private channel | The stdio pipe between the engine process and the one local device subprocess it creates; this is the only client, with no listening socket or connection pool | Forwarding the local Runtime's execution, control and observation, constraining queueing, command and observation resources separately |
+| in-flight request | A request already sent and waiting for its paired receipt | Telling a paired receipt from result unknown |
+| alive | The state in which the device subprocess and the channel are still running | Reporting liveness only; it proves no spare capacity |
+| startup recovery barrier | The ordering boundary of a local-exclusive startup with explicit `local_exclusive_reclaim` authorisation, which completely revokes the old leases before opening ordinary claiming; `expired_only` does not execute this revocation barrier | Avoiding recovery mistakenly reclaiming a new execution right |
 
-### 行业术语
+### Industry terms
 
-| 术语 | 定义 | 在本章的用途 |
+| Term | Definition | Used in this chapter for |
 |---|---|---|
-| IPC | 同一宿主内进程之间的通信 | 本机私有通道承载引擎到本机设备子进程的请求与回执 |
-| 串行命令槽 | 同一时刻只允许一个普通命令在途、收到配对回执后才放行下一个的资源管理方式 | 引擎进程的多个会话任务共用一条管道 |
-| EOF | 管道另一端关闭后明确报告的流结束 | 设备子进程据此取消观察并收回自己托管的进程 |
-| fencing | 在接收端检查当前执行权或生产者绑定，拒绝旧持有者的操作 | 保持既有提交与 live 互斥 |
+| IPC | Communication between processes on the same host | The local private channel carries the engine's requests to and receipts from the local device subprocess |
+| serial command slot | A resource-management approach allowing only one ordinary command in flight at a time and admitting the next only after the paired receipt | Several session tasks of the engine process sharing one pipe |
+| EOF | The end of stream explicitly reported after the other end of the pipe closes | The device subprocess cancels observation on it and reclaims the processes it manages |
+| fencing | Checking the current execution right or producer binding at the receiving end and refusing an old holder's operation | Keeping the existing commit and live mutual exclusion |

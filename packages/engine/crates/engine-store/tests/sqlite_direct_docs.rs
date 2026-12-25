@@ -412,7 +412,7 @@ async fn assert_same_as_reader(fixture: &Fixture, committed: &Committed) -> Valu
     serde_json::from_slice(&direct).unwrap()
 }
 
-// @scenario step-close-batch@810e5b7adcd994bc
+// @scenario step-close-batch@8d444be358451b7e
 // @proves C-03 R-06 V-20 SV-01 SV-03
 #[tokio::test]
 async fn sqlite_text_close_carries_the_public_batch_out_of_the_commit() {

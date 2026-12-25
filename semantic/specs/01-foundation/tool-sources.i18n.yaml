@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/specs/01-foundation/tool-sources.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/01-foundation/tool-sources.md
+/tool-sources:
+  en: a8b0771438d5dbd6
+  zh: 2185d8f3a322614f
+/tool-sources/tool-sources:
+  en: 6138069f5b13c8fe
+  zh: b7517c0e955e3131
+/tool-sources/异常和边界场景:
+  en: d1d6ef6893110f6d
+  zh: e184bb44d647ee87
+/tool-sources/key-trade-offs:
+  en: 3414ed30630ce242
+  zh: f57e7e33aca008f2
+/tool-sources/glossary/terms-coined-here:
+  en: 5334b9dffe3fc664
+  zh: b09e79b82b71fed1

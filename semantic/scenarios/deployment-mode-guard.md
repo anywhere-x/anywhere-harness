@@ -1,33 +1,35 @@
 ---
 id: deployment-mode-guard
-title: PostgreSQL 集群同库准入、规范 schema 与持有者崩溃接手
+title: PostgreSQL cluster admission on one database, the canonical schema, and takeover when the holder crashes
 proves: [CF-13, L-01, L-04, L-11, N-12, S-07, SK-13]
 edge: [运行设施：同一 PostgreSQL 数据库和规范 schema 启动多个真实 cluster 副本, 运行设施：PostgreSQL schema 省略、空字符串或连接默认值不同, 运行设施：集群旧持有者崩溃时执行租约仍有效]
 ---
 
-## 前提
+English | [中文](deployment-mode-guard.zh.md)
 
-隔离的 PostgreSQL 数据库与 Redis 可用。各 `cluster` 主进程具备完整就绪配置，使用有权限的连接角色。可为角色和 DSN options 设置指向其他 schema 的默认 `search_path`。启动配置可使用不同工作目录、DSN 写法和角色访问同一数据库。
+## Given
 
-崩溃检验中，一个尚未结束的代理执行持有有效租约。按明确的执行及退出关卡观察旧持有者未完成交接、随后崩溃的时段，租约是否到期由数据库时间裁定。
+An isolated PostgreSQL database and Redis are available. Each `cluster` main process has a complete readiness configuration and uses a connection role with the necessary permissions. The role and the DSN options may set a default `search_path` pointing at another schema. The startup configuration may use different working directories, DSN spellings and roles to access the same database.
 
-## 经过
+For the crash check, an unfinished run of an agent holds a valid lease. Observe, by explicit execution and exit gates, the period when the old holder has not completed the hand-over and then crashes; whether the lease has expired is adjudicated by the database time.
 
-1. 启动两个真实 `cluster`，分别省略 schema 与提供空字符串，并使用不同的工作目录、DSN 写法和角色默认值。检查各自的 `/readyz`，通过一个副本提交业务请求，从另一个副本读取持久结果。
-2. 另用两个显式不同 schema 启动 `cluster`，让连接角色或 DSN options 的默认 `search_path` 指向另一个 schema。分别提交与读取业务输入，检查各自的持久结果与 `/readyz`。
-3. 旧副本故障且旧持有者尚未完成退出交接时，启动同库同规范 schema 的新副本，在旧租约有效期内请求推进同一代理。
-4. 旧持有者崩溃，未主动释放租约。在数据库确认租约到期前核对旧租约与执行状态，到期后观察新副本通过普通巡检接手。
-5. 新执行权生效后，让携带旧凭证的迟到提交与清理到达，再读取最终执行与工具调用结果。
+## When
 
-## 应该看到
+1. Start two real `cluster` processes, one omitting the schema and one giving an empty string, using different working directories, DSN spellings and role defaults. Check each one's `/readyz`, commit a business request through one replica, and read the persistent result from the other replica.
+2. Start two more `cluster` processes with explicitly different schemas, letting the default `search_path` of the connection role or of the DSN options point at another schema. Submit business input to and read from each separately, and check each one's persistent result and `/readyz`.
+3. While the old replica is down and the old holder has not yet completed its exit hand-over, start a new replica on the same database and canonical schema, and request the advancing of the same agent within the validity of the old lease.
+4. The old holder crashes without actively releasing the lease. Before the database confirms the lease has expired, check the old lease and the run state; after it expires, observe the new replica taking over through ordinary patrol.
+5. After the new execution right takes effect, let a late commit carrying the old credential and a cleanup arrive, then read the final run and tool-call results.
 
-- 同库同规范 schema 的两个真实 `cluster` 同时提供服务，`/readyz` 均为 200，`checks.mode_guard` 为 `null`。部署之间无共享或独占部署 guard，也无用于观察此类锁的专用连接。两个副本读写同一存储域。
-- 省略与空字符串统一使用 `public`。角色默认值和 DSN options 不改变业务写入或就绪探针的 schema。显式不同 schema 各自就绪并隔离业务事实。
-- 新副本可独立就绪。旧副本故障及旧持有者崩溃均不改写仍有效的租约，不会出现两个推进者、提前释放，或伪造用户停止与业务失败终局。
-- 租约到期后才可竞争接手。新推进者重读持久状态，续做原执行，保持已有的等待与工具完成事实。原执行不重复开始，结果未知的调用不重发外部副作用。
-- 旧凭证的迟到提交被拒绝，旧清理不能删除新租约，最终只写一次终局。
+## Then
 
-## 术语表
+- Two real `cluster` processes on the same database and canonical schema serve at the same time, `/readyz` is 200 for both, and `checks.mode_guard` is `null`. Between the deployments there is no shared or exclusive deployment guard, and no dedicated connection for observing such a lock either. Both replicas read and write the same storage domain.
+- An omission and an empty string both use `public`. The role default and the DSN options change the schema of neither the business writes nor the readiness probe. Explicitly different schemas each become ready and keep their business facts isolated.
+- A new replica can become ready independently. Neither the old replica going down nor the old holder crashing rewrites a lease that is still valid; there are never two advancers, no early release, and no forged user-stop or business-failure ending.
+- Only after the lease expires may the takeover be contested. The new advancer re-reads the persistent state and continues the original run, keeping the existing wait and tool-completion facts. The original run does not start again, and a call whose result is unknown does not re-send its external side effect.
+- A late commit under the old credential is refused, the old cleanup MUST NOT delete the new lease, and in the end the ending is written only once.
 
-- **规范 schema**：沿用运行设施“节点与时钟”章。PostgreSQL 业务 Store 和就绪探针使用同一个配置选定的 schema。
-- **退出关卡**：确认旧执行者是否已经退出的显式同步条件。
+## Glossary
+
+- **Canonical schema**: as in the "Nodes and the clock" chapter of runtime facilities. The PostgreSQL business Store and the readiness probe use the same configuration-selected schema.
+- **Exit gate**: an explicit synchronisation condition confirming whether the old executor has already exited.

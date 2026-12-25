@@ -1,27 +1,29 @@
 ---
 id: readiness-database-isolation
-title: 就绪探针在数据库阻塞时有界退出且不占业务连接
+title: The readiness probe is isolated from the business database connections
 proves: [SK-13]
 edge: [服务接口：数据库探针遇到表锁、无响应连接或挂起 DNS]
 ---
 
-## 前提
+English | [中文](readiness-database-isolation.zh.md)
 
-节点需要查询数据库的聚合运行指标。业务连接可能已经全部占用，数据库也可能被表锁阻塞或建立连接后不回答。
+## Given
 
-## 经过
+The node needs to query the database's aggregate runtime metrics. The business connections may all already be occupied, and the database may also be blocked by a table lock or not answer after a connection is established.
 
-1. 在业务连接全部占用时检查就绪。
-2. 锁定探针需要读取的表或令连接端不回答，同时发起多个探针。
-3. 解除故障后再次检查就绪。
+## When
 
-## 应该看到
+1. Check readiness while the business connections are all occupied.
+2. Lock the table the probe needs to read, or make the connection end not answer, while launching several probes.
+3. Check readiness again after the fault is cleared.
 
-- 探针独立于业务连接，正常数据库仍能给出聚合结果。
-- 同一存储实例至多一个探针在途，阻塞检查按固定预算失败，不无限占用连接或留下后台查询。
-- 故障时就绪入口返回 503，故障解除后恢复，不改执行事实或消息数据。
+## Then
 
-## 术语表
+- The probe is independent of the business connections, and a normal database can still give the aggregate result.
+- At most one probe per storage instance is in flight, a blocked check fails within a fixed budget, and it neither occupies a connection indefinitely nor leaves a background query behind.
+- During the fault the readiness entry returns 503, and after the fault is cleared it recovers, changing no execution facts or message data.
 
-- **业务连接**：用于提交事实、续约和正常读写的数据库连接。
-- **探针**：只用于判断节点是否满足接收新流量条件的只读检查。
+## Glossary
+
+- **business connection**: a database connection used for committing facts, renewing and ordinary reading and writing.
+- **probe**: a read-only check used only to judge whether the node meets the conditions for receiving new traffic.

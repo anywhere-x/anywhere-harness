@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for semantic/specs/03-tools/skills.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/03-tools/skills.md
+/skills-manifest-index-and-the-skill-tool:
+  en: cb1082f0e9ad836a
+  zh: e09ba360f8e044d2
+/skills-manifest-index-and-the-skill-tool/skills:
+  en: 35f29d9825099f63
+  zh: 49ba1101af9c450e
+/skills-manifest-index-and-the-skill-tool/异常和边界场景:
+  en: c61614a9bf1ea8d3
+  zh: 5d4bf079ffc23282
+/skills-manifest-index-and-the-skill-tool/key-trade-offs:
+  en: 0f58c04e7fb30821
+  zh: e0aea0a12b7badab
+/skills-manifest-index-and-the-skill-tool/glossary/terms-coined-here:
+  en: 0221313d433b7ff9
+  zh: b12722daca6bff09
+/skills-manifest-index-and-the-skill-tool/glossary/industry-terms:
+  en: f981089ba6d9e77b
+  zh: 939b128f00c7e74e

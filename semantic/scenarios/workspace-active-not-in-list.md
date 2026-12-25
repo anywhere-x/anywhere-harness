@@ -1,24 +1,26 @@
 ---
 id: workspace-active-not-in-list
-title: 请求配置拒绝引用清单外的激活空间
+title: The request configuration rejects an active workspace outside the list
 proves: [CF-01]
 edge: [地基：`workspaces.active` 不在 `list` 里]
 ---
 
-## 前提
+English | [中文](workspace-active-not-in-list.zh.md)
 
-产品已创建会话，准备投递第一条带完整配置的消息。工作空间清单只含 `fixture`。
+## Given
 
-## 经过
+The product has created a session and is ready to deliver the first message with a complete configuration. The workspace list contains only `fixture`.
 
-1. 在同一配置中声明 `workspaces.active` 为 `absent`，提交消息。
-2. 用同一请求编号重新提交，把激活空间改成清单中已有的 `fixture`。
+## When
 
-## 应该看到
+1. In the same configuration, `workspaces.active` is declared as `absent`, and the message is submitted.
+2. It is re-submitted under the same request id, changing the active workspace to `fixture`, which is already in the list.
 
-- 第一次请求在配置装载时返回 `INVALID_CONFIG`，详情指出 `workspaces.active`，收件箱与会话流水均不增加。
-- 修正后的请求成功投递，说明第一次拒绝没有占用该请求编号。
+## Then
 
-## 术语表
+- The first request returns `INVALID_CONFIG` at configuration load, the detail naming `workspaces.active`, and neither the inbox nor the session journal grows.
+- The corrected request is delivered successfully, showing that the first rejection did not occupy that request id.
 
-- **激活空间**：请求配置中 `workspaces.active` 引用的工作空间。
+## Glossary
+
+- **Active workspace**: the workspace referenced by `workspaces.active` in the request configuration.

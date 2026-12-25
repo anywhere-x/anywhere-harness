@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-entry-exec.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-entry-exec.md
+/product-commands-timeout-and-truncation-are-truthful-a-missing-capability-sends-no-request-the-sandbox-is-explicitly-decided-by-the-product:
+  en: 681be5cffdbf5e76
+  zh: d75b724aa62cdea6
+/product-commands-timeout-and-truncation-are-truthful-a-missing-capability-sends-no-request-the-sandbox-is-explicitly-decided-by-the-product/given:
+  en: 17da29a526531394
+  zh: e7ab8c926a3fe9b9
+/product-commands-timeout-and-truncation-are-truthful-a-missing-capability-sends-no-request-the-sandbox-is-explicitly-decided-by-the-product/when:
+  en: 1b394765e88b9b71
+  zh: bed607102268ca6c
+/product-commands-timeout-and-truncation-are-truthful-a-missing-capability-sends-no-request-the-sandbox-is-explicitly-decided-by-the-product/then:
+  en: 2d7f56743e3deb8d
+  zh: 0b777d743dcedb40

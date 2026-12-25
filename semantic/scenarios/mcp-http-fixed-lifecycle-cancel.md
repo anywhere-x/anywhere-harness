@@ -1,33 +1,35 @@
 ---
 id: mcp-http-fixed-lifecycle-cancel
-title: 固定设备 HTTP MCP 的长请求、取消、失效与跨 run 发现
+title: Long requests, cancellation, invalidation and cross-run discovery of fixed-device HTTP MCP
 proves: [TL-29, TL-30]
 edge: [工具与权限：固定 HTTP MCP 长请求、取消、失效与跨 run 发现]
 ---
 
-## 前提
+English | [中文](mcp-http-fixed-lifecycle-cancel.zh.md)
 
-配置声明 HTTP MCP 固定在一台隐藏的运行设备上，URL 使用该设备的 loopback。设备 Runtime 持有一个协议会话；多次 run 依次使用同一来源。
+## Given
 
-## 经过
+The configuration declares HTTP MCP fixed on a hidden running device, and the URL uses that device's loopback. The device Runtime holds one protocol session; several runs in turn use the same source.
 
-1. 一次调用的响应超过引擎的发送截止，但仍在上游配置的响应预算内返回。
-2. 同一轮里两次调用共用一个协议会话，上游只挂起其中一次；用户停止该 run。
-3. 另一次调用超时；再一次调用的设备回执在设备完成后丢失，随后设备重连。
-4. 同一来源连续多个 run 各自准备工具源并调用。
+## When
 
-## 应该看到
+1. The response of one call exceeds the engine's send deadline but still returns within the response budget configured upstream.
+2. Two calls in the same round share one protocol session, and the upstream suspends only one of them; the user stops the run.
+3. Another call times out; the device receipt of yet another call is lost after the device completes, and the device then reconnects.
+4. Several consecutive runs of the same source each prepare the tool source and call.
 
-- 长请求在预算内正常完成，上游只收到一次调用（TL-29）。
-- 停止只向上游发送一条取消通知，且指向被挂起的那次请求；同轮的另一次调用正常完成；共享的协议会话不被关闭，不发送 DELETE（TL-29）。
-- 超时与回执丢失都记为已发送、结果未知，不自动重放；重连后上游调用次数不增加（TL-30）。
-- 每个 run 恰做一次清单发现；无状态来源跨 run 复用同一握手，有状态来源另按会话隔离，不同设备 binding 隔离（TL-29）。
+## Then
 
-## 术语表
+- The long request completes normally within the budget, and the upstream receives the call only once (TL-29).
+- The stop sends only one cancellation notice upstream, pointing at the suspended request; the other call of the same round completes normally; the shared protocol session is not closed, and no DELETE is sent (TL-29).
+- The timeout and the lost receipt are both recorded as sent, result unknown, and are not automatically replayed; after the reconnect the upstream call count does not increase (TL-30).
+- Each run does exactly one manifest discovery; a stateless source reuses the same handshake across runs, a stateful source is additionally isolated by session, and different device bindings are isolated (TL-29).
 
-| 术语 | 含义 |
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| 固定设备 HTTP MCP | 明确声明 device、由该设备运行完整 HTTP MCP 协议客户端的工具源 |
-| 发送截止 | 引擎等待设备派出请求的期限；超过后请求仍可能按配置的响应预算完成 |
-| 结果未知 | 请求已发出但没有可信结果；此时不能断言外部副作用是否发生，也不重放 |
-| 设备 binding | 引擎为一条设备连接登记的真实路由，与显示用的设备引用不同 |
+| fixed-device HTTP MCP | A tool source that explicitly declares device and has that device run the complete HTTP MCP protocol client |
+| send deadline | The deadline by which the engine waits for the device to send out the request; past it the request may still complete within the configured response budget |
+| result unknown | The request has been sent but there is no trusted result; at this point it cannot be asserted whether the external side effect happened, and it is not replayed |
+| device binding | The real route the engine registers for a device connection, different from the display device reference |

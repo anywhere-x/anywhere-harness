@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/tool-schema-diagnostics.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/tool-schema-diagnostics.md
+/the-model-sees-at-once-the-several-constraints-the-tool-arguments-violate:
+  en: 8b8e5b86940a36a1
+  zh: 58b857965e9e4d44
+/the-model-sees-at-once-the-several-constraints-the-tool-arguments-violate/given:
+  en: 9edf6e0fca4cd507
+  zh: 8421a0894219212c
+/the-model-sees-at-once-the-several-constraints-the-tool-arguments-violate/when:
+  en: 2cfa6f44f8a327d9
+  zh: a45c2f8c2ab456e1
+/the-model-sees-at-once-the-several-constraints-the-tool-arguments-violate/then:
+  en: aadaf7d9943c1f74
+  zh: 5c58bd8b8e2c4955
+/the-model-sees-at-once-the-several-constraints-the-tool-arguments-violate/glossary:
+  en: c885c963a48c4c8a
+  zh: 159715ea3b637610

@@ -1,22 +1,24 @@
 ---
 id: rust-windows-sandbox-multiple-roots
-title: Rust Windows 实际探测并按本次授权写根执行命令
+title: Rust Windows actually probes and executes commands with this call's authorised write roots
 proves: [DV-09, DV-10, DV-11, DV-41]
 edge: [执行设备环境：Windows 设备, 执行设备环境：Windows 多个可写目录及后续收窄, 执行设备环境：Windows 配置写拒绝子目录]
 ---
 
-## 前提
+English | [中文](rust-windows-sandbox-multiple-roots.zh.md)
 
-用 Windows 上真实的 Rust Device 和 NTFS 临时夹具，启动反向设备通道，固定使用设备探测通过的 PowerShell。测试目录 A、B 互不包含。
+## Given
 
-## 经过
+Use a real Rust Device on Windows and an NTFS temporary fixture, start the reverse device channel, and fix on the PowerShell that passed device probing. Test directories A and B do not contain each other.
 
-1. 先被动读取能力，再显式请求探测并重新读取能力。
-2. 请求一个带写拒绝子目录的受限命令。
-3. 显式授权设备的私有临时目录和 A、B，用前台命令分别写入两个根；再次运行时只保留私有临时目录和 A，后台命令尝试读 B 并写 A、B。
+## When
 
-## 应该看到
+1. First read capabilities passively, then explicitly request a probe and read capabilities again.
+2. Request a restricted command carrying a write-denied subdirectory.
+3. Explicitly authorise the device's private temporary directory and A and B, writing to the two roots with foreground commands respectively; on the next run keep only the private temporary directory and A, and a background command tries to read B and write A and B.
 
-- 未探测时是 none；实机探测通过后声明 windows-acl-write，并明确不支持读和写排除、支持多个写根、部分保证。被动读取不启动探测，返回已验证的事实。
-- 写拒绝子目录不被忽略，命令在启动前返回 DEVICE_UNSUPPORTED。
-- 首次 A、B 都能写；收窄后 A 可写、B 可读但不能写，旧授权不带入下一次执行。
+## Then
+
+- Before probing it is none; after the real-machine probe passes it declares windows-acl-write, explicitly not supporting read and write exclusion, supporting several write roots, with a partial guarantee. Passive reading starts no probe and returns the verified facts.
+- The write-denied subdirectory is not ignored, and the command returns DEVICE_UNSUPPORTED before start.
+- The first time both A and B can be written; after narrowing A is writable and B readable but not writable, and the old authorisation is not carried into the next execution.

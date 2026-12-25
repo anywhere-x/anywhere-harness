@@ -1,33 +1,35 @@
 ---
 id: blocking-closure
-title: 审批与等待的开口：开始、结束一次、超时、停止收尾与可等来源判断
+title: The openings of approval and wait - begin, end once, time out, stop wind-down and the waitable-source decision
 proves: [A-02, A-03, A-05, A-06, A-07, D-04, D-05, D-06]
 edge: [地基：调用 `WaitMailbox` 时收件箱里已有没读入的消息, 地基：等待中子代理结果或用户消息送到, 地基：收件箱等待到了截止时间仍为空]
 ---
 
-# 审批与等待的开口：开始、结束一次、超时、停止收尾与可等来源判断
+# The openings of approval and wait - begin, end once, time out, stop wind-down and the waitable-source decision
 
-## 前提
+English | [中文](blocking-closure.zh.md)
 
-会话 `s-bl`，主代理 `m`，没有执行中的子代理，后台进程表也是空的。它开始跑一步，模型要调一个高风险工具。
+## Given
 
-## 经过
+Session `s-bl`, main agent `m`, no subagent running, and the background-process table is empty too. It starts a step in which the model wants to call a high-risk tool.
 
-1. 工具派发前当场裁决，结论是“需要审批”：不派发工具，阻塞模块开一个审批：写 `approval.started`，带完整待批准动作、阻塞编号和截止时间（绝对时间戳），未决阻塞视图里立刻能看到它。
-2. 用户批准，接入层以阻塞编号调 `resolve`：写 `approval.ended(approved)`，单独提交。
-3. 同一件事又来一次 `resolve`（重复答复）：先提交的生效，后到的收到“已经结束”，不会出现第二行结束。
-4. 另一次调用里，一个带截止时间的等待到点仍没有结果：巡检以 `timed_out` 结束它，工具以失败返回。
-5. 用户停止这个代理：停止收尾以 `cancelled` 结束还没结束的阻塞，工具调用照常收尾。
-6. 模型改了主意，改调收件箱等待。开始之前先判断这个代理还有没有可等的来源：只有子代理在跑、或后台进程表里有行才算；用户消息不算。
-7. 判断通过，等待开始、代理挂起并释放执行权。随后子代理结果送到：收件箱有内容，等待完成，恢复这一步。
-8. 恢复时只看“这一步的阻塞是否全部解除”，不看投递内容：全部解除就恢复已批准的调用（按审批快照首次派发），把等待结果写成 `tool.ended`。
+## When
 
-## 应该看到
+1. The tool is adjudicated on the spot before dispatch, and the decision is "requires approval": the tool is not dispatched, and the blocking module opens an approval: it writes `approval.started` with the complete action awaiting approval, the block id and the deadline (an absolute timestamp), and it is visible at once in the pending-block view.
+2. The user approves; the integration layer calls `resolve` with the block id: it writes `approval.ended(approved)`, committed on its own.
+3. A `resolve` for the same thing arrives again (a duplicate answer): the first to commit takes effect, the later one receives "already ended", and no second ending row appears.
+4. In another call, a wait with a deadline reaches it still without a result: patrol ends it with `timed_out`, and the tool returns as failed.
+5. The user stops this agent: the stop wind-down ends the blocks not yet ended with `cancelled`, and the tool call is wound down as usual.
+6. The model changes its mind and calls the inbox wait instead. Before it begins, it is first decided whether this agent still has a waitable source: only a running subagent or a row in the background-process table counts; a user message does not.
+7. The decision passes, the wait begins, the agent suspends and releases the execution right. Then a subagent result arrives: the inbox has content, the wait completes, and this step resumes.
+8. On resumption it looks only at "whether all of this step's blocks are resolved", not at the delivery content: with all resolved, the approved call is resumed (dispatched for the first time from the approval snapshot), and the wait's result is written as `tool.ended`.
 
-- 每个阻塞开始写 `started`、结束写 `ended`，截止时间是绝对时间；没有截止时间的等待（如产品自己的提问工具）在未决阻塞视图里截止时间为空。
-- 一个阻塞只有一行结束：先提交的生效，重复答复收到“已经结束”。
-- 超时按类别给出结局：审批 → `approval.ended(timed_out)` 且工具不再执行；等待 → `wait.ended(timed_out)` 且工具以失败返回。
-- 停止以 `cancelled` 结束未决阻塞，不留悬空的阻塞。
-- 收件箱等待的完成只说明“收件箱有内容”，正文不在等待结果里；恢复后消息在下一个步边界照常读入。
-- 没有可等来源时不开始等待：不写 `wait.started`、不挂起，工具调用当场以“没有可等的消息来源”结束。
-- 恢复只看未决阻塞视图，不读投递内容。
+## Then
+
+- Every block writes `started` when it begins and `ended` when it ends, the deadline being an absolute time; a wait without a deadline (such as the product's own question tool) has an empty deadline in the pending-block view.
+- A block has only one ending row: the first to commit takes effect, and a duplicate answer receives "already ended".
+- A timeout gives the outcome by kind: approval → `approval.ended(timed_out)` and the tool is not executed again; wait → `wait.ended(timed_out)` and the tool returns as failed.
+- Stopping ends pending blocks with `cancelled`, leaving no dangling block.
+- The completion of an inbox wait says only "the inbox has content", and the body is not in the wait result; after resumption the message is intaken as usual at the next step boundary.
+- When there is no waitable source the wait does not begin: no `wait.started` is written, nothing is suspended, and the tool call ends on the spot with "no waitable message source".
+- Resumption looks only at the pending-block view and does not read the delivery content.

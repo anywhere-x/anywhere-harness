@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/mcp-pool-concurrent-lifecycle.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mcp-pool-concurrent-lifecycle.md
+/:
+  en: 860af7330a4b53ef
+  zh: 2ab84ed73afbaa3c
+/given:
+  en: 9942185353c9274f
+  zh: 003c289501b83956
+/when:
+  en: a0f98399eef02781
+  zh: 417710805284b5a8
+/then:
+  en: 48c49523ea853a89
+  zh: 258ae9e0d00d1601

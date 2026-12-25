@@ -2032,7 +2032,7 @@ mod tests {
         timeout(DEADLINE, reader).await.unwrap().unwrap();
     }
 
-    // @scenario lease-recovery-clock@253273641f5a5187
+    // @scenario lease-recovery-clock@f0488277854984c9
     // @proves L-10
     #[tokio::test(start_paused = true)]
     async fn restored_subscription_rechecks_all_active_leases_without_overwriting_stop() {

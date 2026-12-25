@@ -1,18 +1,25 @@
 ---
 id: bash-sandbox-diagnostics
-title: 模型看到命令沙箱规则和设备拒绝原因
+title: The model sees the command sandbox policy and the device's reason for refusal
 proves: [PM-23, DV-09]
 ---
 
-## 前提
+English | [中文](bash-sandbox-diagnostics.zh.md)
 
-工作空间默认权限限制命令的写入范围。运行设备可以执行 Shell，但缺少该命令所需的沙箱。
+## Given
 
-## 经过
+The workspace's default permissions restrict the command's write scope. The running device can execute Shell but
+lacks the sandbox this command needs.
 
-模型收到系统提示后发起普通 Bash 调用。设备收到受限策略并在启动前拒绝，回执带有具体原因。
+## When
 
-## 应该看到
+The model issues an ordinary Bash call after receiving the system prompt. The device receives the restricted
+policy and refuses before launch, and the receipt carries the specific reason.
 
-- 系统提示说明有命令路径边界时发送沙箱策略，没有边界或该次脱箱已获准时不发送。模型按设备报告的原因辨认沙箱拒绝。
-- 下一轮模型收到设备的错误码和具体原因。设备只收到一次命令，没有启动或改用无沙箱策略重试。
+## Then
+
+- The system prompt says to send a sandbox policy when the command has path boundaries, and not to send one when
+  there are no boundaries or the sandbox escape for this call has been approved. The model recognises a sandbox
+  refusal by the reason the device reports.
+- On the next round the model receives the device's error code and specific reason. The device receives the
+  command only once, and does not launch or retry with a no-sandbox policy.

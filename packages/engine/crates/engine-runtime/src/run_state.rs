@@ -153,7 +153,7 @@ mod tool_result_budget_tests {
     }
 
     // @proves CF-11 TL-19 TL-20
-    // @scenario tool-result-offload@5fb890271285b3ef
+    // @scenario tool-result-offload@22e46cd275e86be3
     #[test]
     fn preview_budget_uses_the_effective_window_and_declared_call_order() {
         let defaults = with_context(json!({"window": 100}));

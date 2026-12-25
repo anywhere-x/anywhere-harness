@@ -371,7 +371,7 @@ mod tests {
     }
 
     #[test]
-    // @scenario windows-sandbox-launch@08b52f5c23f39fb6
+    // @scenario windows-sandbox-launch@209621cbf9727117
     fn an_empty_write_scope_preserves_reads_but_cannot_create_a_file() {
         let directory =
             std::env::temp_dir().join(format!("anywhere-token-test-{}", std::process::id()));
@@ -429,7 +429,7 @@ mod tests {
 
     // The command checks the actual NTFS boundary, not the contents of the token.
     #[test]
-    // @scenario windows-private-temporary@9543daf7431469b1
+    // @scenario windows-private-temporary@1991b7c07e98c4ff
     fn a_later_command_does_not_inherit_a_previously_granted_root() {
         let directory =
             std::env::temp_dir().join(format!("anywhere-token-roots-{}", std::process::id()));
@@ -485,7 +485,7 @@ mod tests {
     }
 
     #[test]
-    // @scenario rust-windows-sandbox-invalid-root@12bdae56f67455b8
+    // @scenario rust-windows-sandbox-invalid-root@f171ac421bb46966
     fn all_roots_are_validated_before_granting_any_acl() {
         use std::process::Command;
         let directory =
@@ -555,7 +555,7 @@ mod tests {
     }
 
     #[test]
-    // @scenario rust-windows-sandbox-process-tree@0dc0dcf7745d2565
+    // @scenario rust-windows-sandbox-process-tree@626fefb36edb1976
     fn restricted_job_reaps_a_descendant_after_the_leader_exits() {
         use std::process::{Command, Stdio};
         const ROLE: &str = "ANYWHERE_RESTRICTED_JOB_FIXTURE_ROLE";

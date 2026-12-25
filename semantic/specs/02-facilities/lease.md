@@ -1,40 +1,44 @@
-# 租约
+# Lease
 
-本章属于[运行设施规范](./README.md)。约束写法与编号规则见规范总览。
+English | [中文](lease.zh.md)
 
-## 租约
+This chapter belongs to the [runtime facilities spec](./README.md). For how constraints are written and numbered, see the spec overview.
 
-租约 = 一个代理的执行权，带到期时间。持有它的节点就是地基里的推进者（W-01）。
+## Lease
 
-### 租约的一行
+A lease = the execution right of one agent, with an expiry time. The node holding it is the advancer of the foundation (W-01).
 
-| 字段 | 含义 |
+### One row of the lease
+
+| Field | Meaning |
 |---|---|
-| 会话、代理 | 联合主键，每个代理至多一行 |
-| 凭证 | 每次抢到时随机生成的字符串 |
-| 持有者 | 节点编号，按 N-10 记进租约行，仅用于诊断；启动恢复是否收回由边界显式声明的恢复策略决定（L-11） |
-| 到期时间 | 数据库时间 |
-| 压缩声明 | 可空；生产方给出本次压缩身份、所属执行、触发方式、消费意图位置与钩子内容；仅由有效凭证条件更新。强行收回保留给停止方，结局提交与清除同事务；释放租约同时删除 |
+| Session, agent | Joint primary key; at most one row per agent |
+| Credential | A string generated at random each time the lease is won |
+| Holder | Node id, recorded into the lease row per N-10, for diagnosis only; whether startup recovery reclaims it is decided by the recovery policy the boundary explicitly declares (L-11) |
+| Expiry time | Database time |
+| Compaction declaration | Nullable; the producer gives the identity of this compaction, the run it belongs to, how it was triggered, the position of the consumption intent and the hook content; updated only on the condition of a valid credential. Forcible reclaim is reserved to the stopping party; the outcome commit and the clearing are in the same transaction; releasing the lease deletes it at the same time |
 
-没有这一行，或者这一行已过期，都表示没人持有。
+Without this row, or when this row has expired, nobody holds the lease.
 
-### 规则
+### Rules
 
-- **L-01** 抢：在一个事务里，只有当这一行不存在或已过期才成功，写入新凭证和“当前时间 + 30 秒”的到期时间，并把凭证交给调用方；否则失败，调用方立即退出（W-05），不消费收件箱。同目标至多一个执行者，不同子代理互不占用执行权；SA-16 活动配额只在新任务入口检查，不参与租约取得、恢复或接手。
-- **L-02** 续：持有者每 10 秒续一次，条件是凭证仍是自己的且未过期，成功则到期时间改为“当前时间 + 30 秒”。续约由独立于内核的后台任务完成，不依赖模型调用或工具执行返回。
-- **L-03** 续约时发现凭证已变或这一行已不在，执行权已被收走，持有者立即按 L-09 停手，不重试。只有数据库暂时不可用、没拿到结论时才重试；离持有者记到的到期时间不足 10 秒仍未续上，持有者必须当作已失去执行权，按 L-09 停手。初次查询由数据库在同一语句声明剩余时长，节点以查询开始时的单调计时加上该时长记下保守期限；续约成功以请求开始时的单调计时加上有效期更新。执行权样本的新鲜期为 1 秒：提交回执带来的剩余时长样本（L-04）在取得后 1 秒内可直接作为派发前确认，过期后必须重新读库。样本新鲜期内，余量停手以提交事务的核对为准，最晚由下一次续约兜底。数据库查询和续约不得阻塞执行事件循环，等待不得越过安全余量；节点墙钟偏差、校时和网络耗时不得延后停手。
-- **L-04** 提交时校验：执行内的行（C-09）提交时，提交口必须在同一个事务里确认凭证一致且未过期；否则整个提交被拒，推进者按 L-09 停手，不得重交（C-02）。过期但还没人抢走，也一样拒绝。提交成功的回执声明凭证剩余时长，可作为紧随其后一次外部派发的执行权样本。
-- **L-05** 放：挂起时，持有者按自己的凭证删除这一行。BL-12 的挂起路径上，若该调用是本步唯一未结调用，租约删除与 `tool.dispatched`、`wait.started` 同一事务（地基 C-03）。提交口在这次 `wait.started` 的内部记录上声明 `lease_released`（字段语义见流水类型登记表）。重交和丢回执确认都核对该声明（C-02）。确认这笔挂起提交后，原持有者结束推进，由下次认领装载快照。BL-22 的跳过路径不写 `wait.started`，不在这次提交里释放租约。执行结束时，提交口在 `run.ended` 的同一事务内按当前凭证删除这一行（地基规范 C-01），不存在先提交终局、稍后另行释放的窗口。删除之后按 W-02 判断一次（W-04）。节点关闭是基础设施交接：先声明关闭、停止新恢复派发并请求本节点推进者停手；进行中的模型取消，不再派发新工具，不写业务失败或用户停止终局。仅在推进者已停止且旧草稿不会再提交后，按原凭证释放未结束执行的租约，让下一节点按 S-07 接手；未能确认退出时不得把关闭返回当作退出证明或提前释放互斥保护。凭证已换主时，不得删除新租约或按旧快照推进。
-- **L-06** 强行收回：停止节点（S-05）不看这一行是否过期，直接写入新凭证和新到期时间，并广播停止提示（MB-07）。原持有者收到停止提示、或之后的续约、提交因凭证不一致被拒时，按 L-09 停手。强行收回仅用于停止和显式授权 `local_exclusive_reclaim` 的启动恢复（L-11）。`cluster` 启动与其他推进路径一律走 L-01。
-- **L-07** 凭证是随机字符串，不递增，不进流水；流水里不记“哪个凭证写的这一行”。
-- **L-08** 有效期 30 秒、续约间隔 10 秒、提前放弃余量 10 秒都是固定值，不做成配置。
-- **L-09** 停手由 Runtime 统一控制：每次推进只持有一个“执行权失效标记”，续约任务判定失去执行权（L-03）、提交被拒（L-04）、收到并经数据库事实核对有效的停止提示（L-06、MB-07）都只负责置上这个标记。标记置上后，Runtime 取消这次 `run_steps`（内核按被打断返回）、中止进行中的模型调用、不再派发工具。本进程持有待随行缓冲且正在做「模型已回答、尚未落库」的停止收尾时，只读完成态正文与思考；停止事务提交成功后才清同一份行，失败则保留，持有者已经替换这些行则不清；这次停止收尾不受「不写任何行」限制，仍须通过停止收尾既有的执行权与凭证校验，失权则不写（S-05）。本进程不是缓冲持有者时，停止收尾不取缓冲里的完成态，与正在问模型同一条规则，从 live 文档收拢；全空就不写 `model.call`（S-05）。其余停手丢弃草稿（含待随行缓冲），不写任何行（包括 `run.ended`），不删租约行，不按 W-02 判断，直接退出。已经交出去的工具只允许做 best-effort 取消以停止后续执行：HTTP MCP 按 TL-09 取消当前 RPC 并释放该请求等待器；不回滚外部副作用，不关闭共享资源，不授予原节点任何写行权。取消通知的发出或送达不代表工具已终止，停止或接手节点仍按 S-01 补“结果未知”。
-- **L-10** 节点与消息总线断开后重新连上时，必须立即为自己正在推进的每个代理核对一次租约（一次数据库查询）；凭证不符的按 L-09 停手。断开期间错过的停止提示由此补上，不必等下一次续约。
-- **L-11** 启动恢复必须消费边界显式声明的恢复策略，`Engine.start_recovery` 安全默认 `expired_only`；执行核心不得按后端、`server.deployment_mode`、节点编号或策略缺失推断快速恢复资格，也不得在已声明 policy 之外追加生产 mode 条件。提前收回仅允许明确授权的 `local_exclusive_reclaim`：真实进程由本地 SQLite `single` 的 startup boundary 在持有整个本地存储域的固定部署独占 guard（N-12）及节点锁（N-11）后声明，该 guard 必须覆盖已入场 HTTP 处理者及全部执行进程真实退出；可信嵌入宿主承担同等存储域独占保证后也可显式授权。`cluster` 的进程入口必须声明 `expired_only`。旧持有者崩溃或新副本就绪，都不撤销仍有效的租约。已授权的本地独占恢复由进程入口立即派发受生命周期管理的后台恢复；主线程不等待完整扫描、认领或接手派发才开始 HTTP 监听。恢复按主键每页最多读取 100 条旧租约，不截断整个集合；每次撤销按代理主键、已读持有者和已读凭证做条件更新，写入随机凭证与数据库当前时间的到期值。完整旧集合撤销后才打开启动恢复屏障。随后调度任务按 L-01 普通认领并按 S-07 接手。可信嵌入宿主可继续使用按原有效认领凭证直接交接给后台推进者的合同。屏障期间 HTTP 可持久化消息、提交定位工作的编号提示；普通巡检、普通认领和就绪确认在完整撤销后开放。显式停止按 S-05 取得临时停止租约，当前节点持有的租约受下述排除规则保护。撤销凭证只撤销旧执行权；随后取得租约与接手均不检查 SA-16 活动配额。进程入口使用全新随机节点编号（N-10），恢复排除当前节点持有者：HTTP 与巡检新产生的租约不属于旧集合，不得重新收回；对旧行仍按已读持有者条件更新，已被新工作替换的行不能强收。关闭时立即请求停止后续扫描与派发，等待恢复任务及在途数据库操作实际退出。期限耗尽仍有操作时，报告未完成并保持依赖和本地锁。已入场 HTTP 的退出证明还必须按 N-12/N-15 完成；读取请求体前的 gate 不能证明已经通过鉴权和入场的请求已退出，未完成时不得解锁、删除临时库或销毁其仍使用的 Store/Runtime。在途存储调用返回后，恢复先核对停止信号，不再发起新认领或派发，并按凭证清理已认领但未交给工作线程的租约；同身份已换成新 HTTP 凭证的租约不得误删。Store 由部署或宿主管理，Engine 不关闭它；恢复或 HTTP 超时未退出期间，存储须保持可供在途调用与凭证清理使用，资源所有者只有取得相应实际退出证明后才能沿 EW-06 关闭顺序清理。显式授权的可信嵌入调用可同步收回完整旧快照，包括显式同编号测试实例；进程入口使用后台形态。`expired_only` 不强收回任何旧租约，即使持有者编号与本节点相同也只按 L-01/P-02 参与立即后台巡检；它不执行撤销旧集合的本地恢复屏障。审批、用户输入等未解除的等待保持原状态；接手未能派发或未能推进时按当前凭证释放租约，由普通巡检兜底。
+- **L-01** Contend: in one transaction, it succeeds only when the row does not exist or has expired; it writes a new credential and an expiry time of "current time + 30 seconds", and hands the credential to the caller; otherwise it fails, and the caller exits at once (W-05) and consumes no inbox. At most one executor per target, and different subagents do not occupy each other's execution right; the SA-16 activity cap is checked only at the new-task entry and takes no part in acquiring, recovering or taking over a lease.
+- **L-02** Renew: the holder renews every 10 seconds, on the condition that the credential is still its own and has not expired; on success the expiry time becomes "current time + 30 seconds". Renewal is done by a background task independent of the kernel, and does not depend on a model call or a tool execution returning.
+- **L-03** When renewing, finding that the credential has changed or the row is gone means the execution right has been taken away; the holder stops at once per L-09 and does not retry. It retries only when the database is temporarily unavailable and no conclusion was obtained; when fewer than 10 seconds remain before the expiry time the holder recorded and the lease is still not renewed, the holder MUST treat the execution right as lost and stop per L-09. The initial query declares the remaining duration in the same statement on the database side, and the node records a conservative deadline as its monotonic time at the start of the query plus that duration; a successful renewal updates it as the monotonic time at the start of the request plus the validity period. The freshness period of an execution-right sample is 1 second: a remaining-duration sample brought by a commit receipt (L-04) can serve directly as the pre-dispatch confirmation within 1 second of being obtained, and after that the database MUST be read again. Within the sample's freshness period, a margin stop is governed by the check of the commit transaction, and at the latest the next renewal is the fallback. Database queries and renewal MUST NOT block the execution event loop, and waiting MUST NOT exceed the safety margin; node wall-clock skew, clock adjustment and network latency MUST NOT postpone stopping.
+- **L-04** Verification at commit: when rows inside a run (C-09) are committed, the commit port MUST, in the same transaction, confirm that the credential matches and has not expired; otherwise the whole commit is refused, the advancer stops per L-09, and MUST NOT re-commit (C-02). Expired but not yet taken by anyone is refused all the same. The receipt of a successful commit declares the credential's remaining duration, which can serve as the execution-right sample for one external dispatch immediately following.
+- **L-05** Release: on suspension, the holder deletes this row by its own credential. On the suspension path of BL-12, when that call is the only open call of this step, the lease deletion is in the same transaction as `tool.dispatched` and `wait.started` (foundation C-03). The commit port declares `lease_released` on the internal record of this `wait.started` (field semantics in the journal type registry). Both a re-commit and a lost-receipt confirmation check this declaration (C-02). After this suspension commit is confirmed, the original holder finishes advancing, and the next claim loads the snapshot. The skip path of BL-22 writes no `wait.started` and releases no lease in this commit. When the run ends, the commit port deletes this row by the current credential in the same transaction as `run.ended` (foundation spec C-01); there is no window of committing the ending first and releasing separately later. After the deletion it decides once by W-02 (W-04). A node shutdown is an infrastructure hand-over: first declare the shutdown, stop new recovery dispatches and ask this node's advancers to stop; in-progress model calls are cancelled, no new tool is dispatched, and no business-failure or user-stop ending is written. Only after the advancer has stopped and the old drafts will not be committed again is the lease of an unfinished run released by the original credential, letting the next node take over per S-07; when the exit cannot be confirmed, the shutdown returning MUST NOT be treated as proof of exit, and mutual-exclusion protection MUST NOT be released early. When the credential has changed hands, the new lease MUST NOT be deleted and advancing MUST NOT continue on the old snapshot.
+- **L-06** Forcible reclaim: the stop node (S-05) does not look at whether this row has expired; it writes a new credential and a new expiry time directly, and broadcasts a stop hint (MB-07). When the original holder receives the stop hint, or a later renewal or commit is refused because the credential does not match, it stops per L-09. Forcible reclaim is used only for stopping and for the startup recovery of the explicitly authorised `local_exclusive_reclaim` (L-11). `cluster` startup and every other advancing path go through L-01.
+- **L-07** The credential is a random string; it does not increment and does not enter the journal; the journal does not record "which credential wrote this row".
+- **L-08** The validity period of 30 seconds, the renewal interval of 10 seconds and the early-abandon margin of 10 seconds are all fixed values, not made configurable.
+- **L-09** Stopping is controlled uniformly by the Runtime: each advance holds only one "execution-right-invalid flag"; the renewal task judging the execution right lost (L-03), a commit being refused (L-04), and receiving a stop hint verified valid against database facts (L-06, MB-07) all do nothing but set this flag. Once the flag is set, the Runtime cancels this `run_steps` (the kernel returns as interrupted), aborts the in-progress model call, and dispatches no more tools. When this process holds the accompanying buffer and is doing the stop wind-down of "the model has answered but nothing has landed", it reads only the completed body and thinking; only after the stop transaction commits successfully are the same rows cleared, on failure they are kept, and if the holder has already replaced these rows they are not cleared; this stop wind-down is not subject to the "write no row" restriction, yet it MUST still pass the existing execution-right and credential verification of the stop wind-down, and writes nothing when the right is lost (S-05). When this process is not the buffer holder, the stop wind-down takes no completed content from the buffer, follows the same rule as while asking the model, and gathers from the live document; when everything is empty it writes no `model.call` (S-05). Every other stop discards the drafts (including the accompanying buffer), writes no row at all (including `run.ended`), does not delete the lease row, does not decide by W-02, and exits directly. A tool already handed out is allowed only a best-effort cancellation to stop subsequent execution: HTTP MCP cancels the current RPC per TL-09 and releases that request's waiter; it rolls back no external side effect, closes no shared resource, and grants the original node no write right. The sending or arrival of a cancellation notice does not mean the tool has terminated; the stopping or taking-over node still supplements "result unknown" per S-01.
+- **L-10** When a node reconnects to the message bus after a disconnect, it MUST at once verify the lease once for every agent it is advancing (one database query); a credential that does not match stops per L-09. The stop hints missed during the disconnect are made up this way, without waiting for the next renewal.
+- **L-11** Startup recovery MUST consume the recovery policy the boundary explicitly declares, the safe default of `Engine.start_recovery` being `expired_only`; the execution core MUST NOT infer fast-recovery eligibility from the backend, `server.deployment_mode`, the node id or a missing policy, and MUST NOT add production-mode conditions beyond the declared policy. Early reclaim is allowed only for the explicitly authorised `local_exclusive_reclaim`: a real process declares it at the startup boundary of local SQLite `single` after holding the fixed deployment-exclusive guard of the whole local storage domain (N-12) and the node lock (N-11), and that guard MUST cover admitted HTTP handlers and the actual exit of every execution process; a trusted embedding host may also authorise it explicitly once it undertakes an equivalent storage-domain exclusivity guarantee. The process entry of `cluster` MUST declare `expired_only`. An old holder crashing or a new replica becoming ready revokes no lease that is still valid. Authorised local-exclusive recovery is dispatched at once by the process entry as a lifecycle-managed background recovery; the main thread does not wait for the full scan, the claims or the takeover dispatches before it starts listening for HTTP. Recovery reads at most 100 old leases per page by primary key, without truncating the whole set; each revocation is a conditional update by agent primary key, the holder read and the credential read, writing a random credential and an expiry value of the database's current time. Only after the complete old set has been revoked does it open the startup recovery barrier. The scheduling task afterwards claims by L-01 as usual and takes over per S-07. A trusted embedding host may keep using the contract of handing over directly to a background advancer by the original valid claimed credential. During the barrier HTTP can persist messages and commit id hints that locate work; ordinary patrol, ordinary claiming and readiness confirmation open after the complete revocation. An explicit stop obtains a temporary stop lease per S-05, and the lease held by the current node is protected by the exclusion rule below. Revoking the credential revokes only the old execution right; the lease acquisition and takeover that follow check no SA-16 activity cap. The process entry uses a brand-new random node id (N-10), and recovery excludes the current node's holder: leases newly produced by HTTP and patrol do not belong to the old set and MUST NOT be reclaimed again; an old row is still conditionally updated by the holder as read, and a row already replaced by new work cannot be forcibly reclaimed. On shutdown, it requests at once that further scanning and dispatching stop, and waits for the recovery task and in-flight database operations to actually exit. When the deadline is exhausted and operations remain, it reports incomplete and keeps the dependencies and the local lock. The exit proof of admitted HTTP MUST additionally be completed per N-12/N-15; a gate before the request body is read cannot prove that requests that already passed authentication and admission have exited, and while that is unfinished the lock MUST NOT be released, the temporary database MUST NOT be deleted and the Store/Runtime it still uses MUST NOT be destroyed. After an in-flight storage call returns, recovery first checks the stop signal, initiates no new claim or dispatch, and cleans up by credential the leases claimed but not handed to a worker thread; a lease whose same identity has already been replaced with a new HTTP credential MUST NOT be deleted by mistake. The Store is managed by the deployment or the host, and the Engine does not close it; while recovery or HTTP has not exited by the deadline, the storage MUST remain available to in-flight calls and credential cleanup, and the resource owner can clean up along the EW-06 shutdown order only after obtaining the corresponding actual exit proofs. An explicitly authorised trusted embedding call may synchronously revoke the complete old snapshot, including explicitly same-id test instances; the process entry uses the background form. `expired_only` forcibly reclaims no old lease; even when the holder id is the same as this node's it only joins immediate background patrol per L-01/P-02; it does not execute the local recovery barrier that revokes the old set. Unreleased waits such as approvals and user input keep their state; when takeover fails to dispatch or fails to advance, the lease is released by the current credential, with ordinary patrol as the fallback.
 
-停止提示只定位事实，形状见 [`contracts/stop-hint.json`](./contracts/stop-hint.json)。提示带产品，产品由生产方从已验证的目标行显式声明，没有缺省产品；调度器按产品、会话、代理定位正在推进的任务，同号不同产品的任务互不打断。提前提示引用持久停止投递，投递的 `hint_run_id` 是生产时观察到的执行，只用于加速，不替代停止生效时的执行权裁决；重复提示复用已持久化字段，不按当前执行重算。停止主代理不产生对子代理的投递或提示（S-06）。迟到的旧提示不得取消仍持有有效凭证的新执行。
+A stop hint only locates facts; its shape is in [`contracts/stop-hint.json`](./contracts/stop-hint.json). The hint carries the product, which is explicitly declared by the producer from the verified target row, with no default product; the scheduler locates the task being advanced by product, session and agent, and tasks with the same id under different products do not interrupt each other. An early hint references the persistent stop delivery; the delivery's `hint_run_id` is the run observed at production, is used only for acceleration, and does not replace the adjudication of the execution right when the stop takes effect; a repeated hint reuses the persisted fields and is not recomputed against the current run. Stopping the main agent produces no delivery or hint for subagents (S-06). A late old hint MUST NOT cancel a new run that still holds a valid credential.
 
 ## 异常和边界场景
+
+本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。
 
 | 场景 | 结果 | 约束 |
 |---|---|---|
@@ -52,30 +56,30 @@
 | 用户停止时推进者正在跑 | 停止节点强行收回，原推进者之后的提交被拒 | L-06 |
 | 停止提示丢了 | 原推进者到续约或提交时发现凭证已变，停止推进 | MB-07、L-03、L-04 |
 
-## 关键取舍
+## Key trade-offs
 
-- **凭证随机、不递增**：选了每次抢到生成随机凭证，提交时只比对凭证对不对。否掉：递增的代次号并写进流水行——拒绝旧节点不需要比大小，代次进流水还会让每行多一个与执行内容无关的字段。
-- **过期即拒，不看有没有被抢走**：选了凭证过期就拒绝提交。否掉：过期但还没人抢时放行旧节点——规则变成两条，旧节点会因为“恰好没人抢”而写进去，正确与否取决于时机。
-- **停止强行收回**：选了停止节点不看是否过期，直接覆盖租约并自己收尾。否掉：等原推进者自己让出执行权——原推进者可能卡住或崩溃，用户停止要等到租约过期才生效。
-- **按显式恢复策略恢复**。安全默认 `expired_only`，集群启动立即运行普通巡检。边界确认本地独占并明确授权 `local_exclusive_reclaim` 后，主进程在后台收回完整旧租约快照。按模式、后端类型或节点编号强收会撤销其他推进者的有效租约。已经取得本地独占授权仍等待租约到期会延误恢复，在启动线程里跑完任务会把模型等待计入服务启动时间。
+- **A random, non-incrementing credential**: chosen — a random credential is generated each time the lease is won, and at commit only whether the credential matches is compared. Rejected: an incrementing generation number written into journal rows — refusing an old node needs no size comparison, and putting the generation into the journal would add to every row a field unrelated to the run's content.
+- **Expired means refused, whether or not taken**: chosen — an expired credential refuses the commit. Rejected: letting the old node through when expired but nobody has taken the lease yet — the rule becomes two, the old node would write in because "happened nobody took it", and correctness depends on timing.
+- **Stopping reclaims forcibly**: chosen — the stop node does not look at expiry, overwrites the lease directly and writes the wind-down itself. Rejected: waiting for the original advancer to give up the execution right — the original advancer may be stuck or crashed, and a user stop would wait for the lease to expire.
+- **Recover by the explicit recovery policy**. The safe default is `expired_only`, and a cluster startup runs ordinary patrol at once. After the boundary confirms local exclusivity and explicitly authorises `local_exclusive_reclaim`, the main process reclaims the complete old lease snapshot in the background. Reclaiming by mode, backend type or node id would revoke other advancers' valid leases. Holding local-exclusive authorisation yet still waiting for the lease to expire delays recovery, and running the task to completion on the startup thread would count model waiting into service startup time.
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| 执行权 | 能提交某个代理执行内的行的资格 | 保证同一时刻一个推进者 |
-| 凭证 | 每次抢到租约时随机生成的字符串 | 提交时据此拒绝失去执行权的节点 |
-| 强行收回 | 不看是否过期，直接覆盖租约 | 停止（L-06）与明确授权的本地独占启动恢复（L-11）用；区别在收回后的动作：停止收尾、重开续做 |
-| 本地重开收回 | 边界明确授权 local_exclusive_reclaim 后收回完整旧租约快照并后台续做 | 本地独占保证下立即恢复推进，不等过期 |
-| 恢复策略 | 边界向执行核心显式声明的启动恢复授权，缺省 expired_only；local_exclusive_reclaim 表示承担存储域独占保证后允许完整撤销旧集合 | 执行核心只消费声明，不按 single/cluster 或后端猜策略 |
-| 停止节点 | 实际执行停止的节点：收到停止请求、或执行停止子代理投递的那个节点，可以就是原推进者所在的节点 | 强行收回租约并自己写收尾 |
-| 执行权失效标记 | 一次推进里表示“已失去执行权”的唯一标记，由续约任务、被拒的提交、停止提示置上 | Runtime 据此统一停手 |
+| execution right | The qualification to commit an agent's rows inside a run | Guaranteeing one advancer at any moment |
+| credential | A string generated at random each time a lease is won | Refusing, at commit, a node that lost the execution right |
+| forcible reclaim | Overwriting the lease directly without looking at expiry | Used by stopping (L-06) and by explicitly authorised local-exclusive startup recovery (L-11); the difference is in what follows the reclaim: stop wind-down, or reopen and continue |
+| local reopen reclaim | After the boundary explicitly authorises `local_exclusive_reclaim`, reclaiming the complete old lease snapshot and continuing in the background | Advancing resumes at once under the local exclusivity guarantee, without waiting for expiry |
+| recovery policy | The startup-recovery authorisation the boundary explicitly declares to the execution core, defaulting to `expired_only`; `local_exclusive_reclaim` means that after undertaking the storage-domain exclusivity guarantee a complete revocation of the old set is allowed | The execution core only consumes the declaration and does not guess the policy from single/cluster or the backend |
+| stop node | The node that actually executes the stop: the node that received the stop request, or the node that executes the stop-subagent delivery; it may be the very node the original advancer is on | Forcibly reclaiming the lease and writing the wind-down itself |
+| execution-right-invalid flag | The single flag within one advance meaning "the execution right has been lost", set by the renewal task, a refused commit or a stop hint | The Runtime stops uniformly on it |
 
-### 行业术语
+### Industry terms
 
-| 术语 | 定义 | 在本篇的用途 |
+| Term | Definition | Used in this chapter for |
 |---|---|---|
-| 租约 | 有期限的独占权，过期自动失效 | 执行权；持有者崩溃后能被别人接手 |
-| 条件更新 | 只有满足条件时才修改的写入，条件和修改在数据库里一次完成 | 抢租约、续约、认领 |
+| lease | An exclusive right with a term, lapsing automatically on expiry | The execution right; after the holder crashes it can be taken over by someone else |
+| conditional update | A write that modifies only when a condition holds, the condition and the modification completed once in the database | Contending for a lease, renewal, claiming |

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/step-close-batch.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/step-close-batch.md
+/the-step-wind-down-merges-the-tool-result-and-the-step-end-into-one-commit-and-the-buffer-does-not-survive-a-suspension:
+  en: 7f6bccf728b27eed
+  zh: 40b9b2b71f56a90d
+/the-step-wind-down-merges-the-tool-result-and-the-step-end-into-one-commit-and-the-buffer-does-not-survive-a-suspension/given:
+  en: 7ccf67172497e028
+  zh: 29921b9d4f24c652
+/the-step-wind-down-merges-the-tool-result-and-the-step-end-into-one-commit-and-the-buffer-does-not-survive-a-suspension/when:
+  en: cdea3ebb43a56048
+  zh: e7824e98b3732d0b
+/the-step-wind-down-merges-the-tool-result-and-the-step-end-into-one-commit-and-the-buffer-does-not-survive-a-suspension/then:
+  en: e94b3f740dcbbfa5
+  zh: c667e736c72e2abd
+/the-step-wind-down-merges-the-tool-result-and-the-step-end-into-one-commit-and-the-buffer-does-not-survive-a-suspension/glossary:
+  en: 5bdf369a8fd6c578
+  zh: ff3a2f1c8b7d1293

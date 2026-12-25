@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/bash-foreground-budget-device.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/bash-foreground-budget-device.md
+/the-run-device-hands-back-results-by-the-foreground-budget-and-manages-the-same-process-group:
+  en: 79843d1f742e59f4
+  zh: 75ff6102255260d2
+/the-run-device-hands-back-results-by-the-foreground-budget-and-manages-the-same-process-group/given:
+  en: e3bd1886a2e1e5d6
+  zh: 2d34b6820079f465
+/the-run-device-hands-back-results-by-the-foreground-budget-and-manages-the-same-process-group/when:
+  en: f9ff3a010f5bcc39
+  zh: 0c320bd0dc91a32f
+/the-run-device-hands-back-results-by-the-foreground-budget-and-manages-the-same-process-group/then:
+  en: bf5a22941a31af9a
+  zh: a06c20951f1567e6
+/the-run-device-hands-back-results-by-the-foreground-budget-and-manages-the-same-process-group/glossary:
+  en: 28fae533e0f81d8f
+  zh: 3c2c8e31fcd2abe4

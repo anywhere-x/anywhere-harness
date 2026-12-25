@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/workspace-message-config.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/workspace-message-config.md
+/:
+  en: 8ba614d07537db6f
+  zh: f883d2381bd9f933
+/given:
+  en: 676468428b297a09
+  zh: b7eae5043de0ef33
+/when:
+  en: 3bd8f698326c623f
+  zh: ac86f6c2b2e687b4
+/then:
+  en: 3d53754ff3e7130f
+  zh: d05287e0ca6f244c
+/glossary:
+  en: 6dd6f94d390ec6bc
+  zh: ccd562ada5d005e5

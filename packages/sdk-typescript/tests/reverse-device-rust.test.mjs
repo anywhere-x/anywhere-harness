@@ -1,5 +1,5 @@
 // @proves DE-01 DE-04 DE-06 DV-35
-// @scenario device-connector-observation-auth@9cd5c0cfa10ba552
+// @scenario device-connector-observation-auth@5747b7852f070380
 // These cases exercise the SDK reverse WebSocket connector and its private IPC with the Rust Device.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -32,7 +32,7 @@ function useScriptedExecutable(t, executablePath) {
   };
 }
 // @proves DV-28 DV-29 DV-31 DV-33 DV-34 DE-02 DE-04
-// @scenario device-file-primitives@02dd1bd74f8d1d64
+// @scenario device-file-primitives@2d536c4df0d7bbfa
 test('Rust reverse Device preserves WS admission, result pairing and identity across reconnects', { timeout: 30000 }, async () => {
   assert.equal(typeof createRustReverseDevice, 'function');
     const base = { executablePath: binary };
@@ -109,7 +109,7 @@ test('Rust reverse Device preserves WS admission, result pairing and identity ac
   } finally { await f.close(); }
 });
 
-// @scenario device-endpoint-preserve-address@6f1c118c474eeb73
+// @scenario device-endpoint-preserve-address@a5f3b306330f12bb
 for (const restored of [false, true]) {
   test(`WS refuses a changed endpoint before publishing readiness (${restored ? 'restart' : 'reconnect'})`,
     { timeout: 30_000 }, async () => {

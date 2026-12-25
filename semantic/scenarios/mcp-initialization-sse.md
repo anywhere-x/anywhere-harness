@@ -1,29 +1,31 @@
 ---
 id: mcp-initialization-sse
-title: 工具源清单尚未返回时能看到准备进展
+title: Preparation progress is visible while a tool source's manifest has not yet returned
 proves: [SV-13, SV-09, SV-01, TS-07, TS-08]
 edge: [服务接口：外部工具源连不上]
 ---
 
-# 工具源清单尚未返回时能看到准备进展
+# Preparation progress is visible while a tool source's manifest has not yet returned
 
-## 前提
+English | [中文](mcp-initialization-sse.zh.md)
 
-代理已建立观察连接，并配置两个新的 MCP 工具源。两个源分别受控，接到清单请求后等待放行。
+## Given
 
-## 经过
+The agent has established an observation connection and is configured with two new MCP tool sources. The two sources are controlled separately and wait for release after receiving the manifest request.
 
-1. 发起执行，等到两个源都收到清单请求，先不放行。
-2. 放行一个源成功，再让另一个源返回失败。
-3. 发起另一轮执行，让一个源继续等待，用户在等待期间停止执行。
+## When
 
-## 应该看到
+1. Start a run, wait until both sources have received the manifest request, and do not release yet.
+2. Release one source successfully, then have the other source return a failure.
+3. Start another round, keep one source waiting, and have the user stop the run during the wait.
 
-- 两个请求无需相互等待。清单尚未返回时，观察连接已经收到各源自己的 `mcp_prepare`，此时没有已准备结果。
-- 各源结束后移除各自的准备条目。失败结果提交后出现在代理状态中，执行照常继续。
-- 观察连接收到一张通知，列出本批失败的 MCP 工具源及原因码。成功的来源不出现在通知里。重新打开时间线或读取该执行详情，通知的身份和内容一致。
-- 停止后该次执行无残留的准备条目，晚到的响应也不能恢复条目。
+## Then
 
-## 术语表
+- The two requests need not wait for each other. While the manifest has not yet returned, the observation connection has already received each source's own `mcp_prepare`, with no prepared result at this point.
+- After each source ends, its own preparation entry is removed. The failure result appears in the agent status once committed, and the run goes on as usual.
+- The observation connection receives a notice listing the MCP tool sources that failed in this batch and the reason codes. Successful sources do not appear in the notice. Reopening the timeline or reading that run's details, the notice's identity and content are the same.
+- After the stop that run has no leftover preparation entries, and a late response cannot restore the entries either.
 
-- **准备工具源**：为本次执行取得工具源的清单，并记录成功或失败。
+## Glossary
+
+- **Preparing a tool source**: obtaining the tool source's manifest for this run and recording success or failure.

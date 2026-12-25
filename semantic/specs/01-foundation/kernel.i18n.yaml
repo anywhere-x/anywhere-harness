@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for semantic/specs/01-foundation/kernel.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/01-foundation/kernel.md
+/kernel:
+  en: 3c55d3ac02b76c82
+  zh: 93d8d0bd08a0c22c
+/kernel/kernel/interface:
+  en: 627aba5ffad04682
+  zh: b408a87d6777b679
+/kernel/kernel/main-loop:
+  en: 13310397f79d8a88
+  zh: 469ecf3796be7376
+/kernel/kernel-messages:
+  en: 48dab4f297409376
+  zh: 389efb722b42a1db
+/kernel/异常和边界场景:
+  en: 6d93b874aaac20b8
+  zh: d3b79e3d17c5b84f
+/kernel/key-trade-offs:
+  en: b17b3030fea10876
+  zh: 7123f0ee877d5aff
+/kernel/glossary/terms-coined-here:
+  en: 0f73e5e6444502b2
+  zh: ed82d04eeac45e1b

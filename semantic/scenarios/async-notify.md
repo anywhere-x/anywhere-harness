@@ -1,26 +1,28 @@
 ---
 id: async-notify
-title: 会话空闲后通知，慢回调和失败独立处理
+title: Notify after a session goes idle, handling slow callbacks and failures independently
 proves: [H-01, H-02, H-03, H-04, H-05, H-06, H-07, H-08]
 edge: [运行设施：对外通知当场重试仍失败, 运行设施：同一条通知被送出两次, 运行设施：接收方接住连接却不回应, 运行设施：发送队列已满, 服务接口：hook 连续失败]
 ---
 
-# 会话空闲后通知，慢回调和失败独立处理
+# Notify after a session goes idle, handling slow callbacks and failures independently
 
-## 前提
+English | [中文](async-notify.zh.md)
 
-产品声明 `session_idle` 回调及加密认证头，并允许失败时重试一次。
+## Given
 
-## 经过
+The product declares a `session_idle` callback and an encrypted authentication header, and allows one retry on failure.
 
-1. 会话完成一次执行并转为空闲。产品收到回调并查看会话状态，暂缓回复这次回调。
-2. 产品再次提交输入。第二次执行照常完成并发出新的空闲通知。接收端允许第二条通知成功，给第一条通知回复 429。
-3. 接收端检查第一条通知的重试，再返回 503。检查投递失败诊断和当前会话状态。
-4. 暂停消费通知并填满发送队列，再交入一个空闲事件。查看丢弃计数和队列中已有的事件。
+## When
 
-## 应该看到
+1. The session finishes a run and becomes idle. The product receives the callback, looks at the session state, and holds off replying to this callback.
+2. The product submits input again. The second run completes as usual and emits a new idle notification. The receiving end lets the second notification succeed and replies 429 to the first.
+3. The receiving end checks the retry of the first notification, then returns 503. Check the delivery-failure diagnostic and the current session state.
+4. Pause consuming notifications and fill the sending queue, then hand in one more idle event. Look at the drop count and the events already in the queue.
 
-- 发出通知时会话的空闲状态已经提交。第一条通知仍在等待回复时，第二次执行和第二条通知可以完成。
-- 一次空闲转换有一个事件编号。不同事件和投递有各自的身份，重试保留原编号和完整的公开正文。凭据通过声明的认证头交付。
-- 重试耗尽后结束该投递，记录投递编号的失败诊断。会话仍保持已提交的空闲状态。
-- 队列满时增加一次丢弃计数，队列中原有的事件继续保留，调用方立即获得返回。
+## Then
+
+- When the notification is sent, the session's idle state has already been committed. While the first notification is still waiting for a reply, the second run and the second notification can complete.
+- One idle transition has one event id. Different events and deliveries each have their own identity; a retry keeps the original ids and the complete public body. Credentials are delivered through the declared authentication header.
+- After the retries are exhausted the delivery ends, and a failure diagnostic recording the delivery id is written. The session stays in the committed idle state.
+- When the queue is full the drop count is increased once, the events originally in the queue are kept, and the caller gets a return at once.

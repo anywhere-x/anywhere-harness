@@ -1,25 +1,27 @@
 ---
 id: context-response-budget
-title: 当前上下文整体超过响应上限时整次读取被拒绝
+title: The context response budget
 proves: [SV-14, SK-10]
 edge: []
 ---
 
-## 前提
+English | [中文](context-response-budget.zh.md)
 
-产品持有当前凭证，拥有一个配置已生效的会话和一个只有背景的新会话。
+## Given
 
-## 经过
+The product holds a current credential and owns a session whose configuration has taken effect and a new session with background only.
 
-1. 通过普通产品 JSON 请求创建包含大块背景的新会话，再读取它的当前上下文。
-2. 读取另一个会话的当前上下文。它的调试投影可以单独编码，加入完整背景与来源条目后超过 16 MiB。
-3. SDK 处理读面拒绝。产品随后读取一份在限额内的上下文。
+## When
 
-## 应该看到
+1. Create a new session containing a large block of background through an ordinary product JSON request, then read its current context.
+2. Read another session's current context. Its debug projection can be encoded separately, and exceeds 16 MiB once the complete background and source entries are added.
+3. The SDK handles the read-surface rejection. The product then reads a context within the limit.
 
-- 普通产品 JSON 创建按 SK-10 受理。两个超限的上下文读取都返回 HTTP 400 `CONTEXT_TOO_LARGE`，没有部分背景或条目。
-- SDK 将拒绝交付为原状态码、原错误码的 `EngineError`。在限额内的读取保留完整可回灌背景。
+## Then
 
-## 术语表
+- The ordinary product JSON creation is accepted per SK-10. Both over-limit context reads return HTTP 400 `CONTEXT_TOO_LARGE`, with no partial background or entries.
+- The SDK delivers the rejection as an `EngineError` with the original status code and error code. The read within the limit keeps the complete replayable background.
 
-- **响应上限**：完整成功响应编码为 UTF-8 JSON 后所占的最大字节数。
+## Glossary
+
+- **response cap**: the maximum number of bytes the complete successful response occupies once encoded as UTF-8 JSON.

@@ -3,7 +3,7 @@
 
 use super::{Engine, MAIN, Responses, StatusCode, Value, eventually, json};
 
-// @scenario config-budget-fallback@9750d046bb128df4
+// @scenario config-budget-fallback@d11f86181023718e
 // @proves CF-01 CF-11
 #[tokio::test]
 async fn unknown_budget_keys_are_refused_at_load_for_the_main_and_every_subagent_budget() {

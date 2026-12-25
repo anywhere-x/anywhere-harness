@@ -1,27 +1,36 @@
 ---
 id: workspace-message-config
-title: 产品消息选择活跃空间并在实时更新和历史读面回显
+title: A product message selects the active workspace, echoed in live updates and on the history read surface
 proves: [DV-01, DV-08, CF-03, SV-09]
 edge: [执行设备环境：已有空间 A，用户消息配置选择 B, 执行设备环境：配置删掉了当前空间，但 `active` 指向的空间还在]
 ---
 
-## 前提
+English | [中文](workspace-message-config.zh.md)
 
-产品打开会话订阅。请求配置声明两个工作空间，各有自己的路径。
+## Given
 
-## 经过
+The product opens a session subscription. The request configuration declares two workspaces, each with its own
+path.
 
-1. 产品接连提交选择不同活跃空间的消息，等待各自的执行结束。
-2. 产品删除当前空间并同时选择仍有效的另一处空间，从相对工作目录运行命令。
-3. 比较每次执行结束后的实时快照和重新打开历史得到的快照。
+## When
 
-## 应该看到
+1. The product submits messages selecting different active workspaces one after another, waiting for each
+   execution to end.
+2. The product deletes the current workspace and at the same time selects the other still-valid workspace, and
+   runs a command from a relative working directory.
+3. Compare the live snapshot after each execution ends with the snapshot obtained by reopening the history.
 
-- 每次消息读入后，实时快照的 `config_request_id` 指明对应的产品请求。
-- 删除旧空间后，命令在新声明的活跃空间执行，清单只保留有效声明。
-- 实时快照和重新打开历史得到的快照都显示已选空间的 `id`、当前工作目录和配置声明的空间清单。
+## Then
 
-## 术语表
+- After each message is read in, the live snapshot's `config_request_id` indicates the corresponding product
+  request.
+- After the old workspace is deleted, the command executes in the newly declared active workspace, and the
+  manifest keeps only the valid declaration.
+- Both the live snapshot and the snapshot obtained by reopening the history show the selected workspace's `id`,
+  the current working directory and the workspace manifest declared by the configuration.
 
-- **活跃空间**由生效配置和已提交的历史位置事实确定。
-- **配置来源确认**由 `config_request_id` 指明配置随哪条请求读入。
+## Glossary
+
+- **Active workspace** is determined by the effective configuration and the committed historical position facts.
+- **Configuration-source confirmation** is indicated by `config_request_id`, saying with which request the
+  configuration was read in.

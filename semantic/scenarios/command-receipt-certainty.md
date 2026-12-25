@@ -1,22 +1,24 @@
 ---
 id: command-receipt-certainty
-title: 只有一致的命令回执能确定执行结果
+title: Only a consistent command receipt can determine the execution result
 proves: [EX-04]
 edge: [执行设备环境：启动命令的回执状态与结果确定性矛盾]
 ---
 
-## 前提
+English | [中文](command-receipt-certainty.zh.md)
 
-引擎已发送设备请求，并能核对回执的请求、设备与 Runtime 身份。调用涵盖 `exec` 和 `terminal.open`。
+## Given
 
-## 经过
+The engine has sent a device request and can check the receipt's request, device and Runtime identities. The calls cover `exec` and `terminal.open`.
 
-1. 设备回报完成、执行前拒绝或实际运行后失败。命令可能以非零退出码结束。
-2. 收到省略失败确定性的旧远端回执。
-3. 收到完成但缺少确定性、拒绝却声明已知结果、或失败回报互相矛盾的回执。
+## When
 
-## 应该看到
+1. The device reports completion, a rejection before execution, or a failure after actually running. The command may end with a non-zero exit code.
+2. An old remote receipt is received that omits the failure certainty.
+3. Receipts are received that complete but lack certainty, reject yet declare a known result, or report failure contradictorily.
 
-- 完成须声明 `known`，执行前拒绝声明 `not_executed`。实际结果无法确认时声明 `unknown`，非零退出码仍可作为已知命令结果。
-- 缺失的失败确定性按未知处理。
-- 矛盾回执被拒绝。已发送请求仍为结果未知。
+## Then
+
+- Completion MUST declare `known`, and a rejection before execution declares `not_executed`. When the actual result cannot be confirmed, declare `unknown`; a non-zero exit code can still serve as a known command result.
+- A missing failure certainty is handled as unknown.
+- A contradictory receipt is rejected. The sent request is still result unknown.

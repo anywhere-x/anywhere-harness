@@ -1,67 +1,76 @@
 ---
 id: mcp-package-version-path
-title: STDIO MCP 程序包按版本路径落一份，存在就用、缺了才搬
+title: An STDIO MCP package lands once at the version path, is used if present, and is moved only when missing
 proves: [TL-34, DV-14]
 edge: [工具与权限：程序包版本路径已存在, 工具与权限：程序包版本路径明确缺失, 工具与权限：package 的 version 为空串或非法路径段, 工具与权限：产品换程序包 version]
 ---
 
-# STDIO MCP 程序包按版本路径落一份，存在就用、缺了才搬
+# An STDIO MCP package lands once at the version path, is used if present, and is moved only when missing
 
-## 前提
+English | [中文](mcp-package-version-path.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。
+## Given
 
-会话 `s-mcp-pkg` 有两台设备：`dev-run`（当前执行设备，数据根 `/data/run`）与
-`dev-src`（程序包所在设备）。产品在 MCP 配置里声明一个 STDIO 源 `pkg-tool`：
-命令 `./server`，程序包 `package: {name: "fixture", device: "dev-src",
-path: "/packages/fixture", version: "rev-1"}`。`/packages/fixture` 里有一个可执行
-文件 `server` 和一个空目录 `empty`。执行设备的 `assets/mcp/` 起初是空的。
+Reproduce with a real engine process plus a scripted model service.
 
-执行设备按 DV-02 承诺 STDIO MCP，接受调用方声明的启动目录。
+Session `s-mcp-pkg` has two devices: `dev-run` (the current executing device, data root `/data/run`) and
+`dev-src` (the device the package is on). The product declares a STDIO source `pkg-tool` in the MCP
+configuration: command `./server`, package
+`package: {name: "fixture", device: "dev-src", path: "/packages/fixture", version: "rev-1"}`. `/packages/fixture`
+contains an executable file `server` and an empty directory `empty`. The executing device's `assets/mcp/` is empty
+at first.
 
-## 经过
+The executing device promises STDIO MCP per DV-02 and accepts the launch directory the caller declares.
 
-1. 模型第一次调 `pkg-tool` 的工具。引擎先向执行设备查
-   `/data/run/assets/mcp/fixture/rev-1`：不存在。
-2. 引擎让 `dev-src` 打包 `/packages/fixture`，让 `dev-run` 把包落到
-   完整相对路径 `assets/mcp/fixture/rev-1`（布局由引擎声明，设备只认相对路径），
-   拿到落地路径后以它为工作目录
-   启动 `./server`，完成初始化与工具清单。
-3. 新开一个会话，同样的配置再调一次同一个工具。引擎再查
-   `assets/mcp/fixture/rev-1`：这次存在且是目录。
-4. 产品把 version 换成 `rev-2` 重新下发，再调一次。`assets/mcp/fixture/rev-2`
-   不存在；同步后旧目录 `rev-1` 还在。
-5. 产品先后下发 version 为空串 `""`、含路径分隔符 `rev/2`、单独一个点 `.`
-   的配置各试一次。
-6. 在执行设备的应答链上做一次故障注入：资产落地实际成功，但交回的路径指向
-   别的目录。再调一次（换一个尚未同步的 version）。
-7. 在版本路径上预先放一个普通文件（不是目录），再调一次。
+## When
 
-## 应该看到
+1. The model calls a `pkg-tool` tool for the first time. The engine first asks the executing device about
+   `/data/run/assets/mcp/fixture/rev-1`: it does not exist.
+2. The engine has `dev-src` pack `/packages/fixture` and has `dev-run` land the package at the complete relative
+   path `assets/mcp/fixture/rev-1` (the layout is declared by the engine, and the device recognises only relative
+   paths); after obtaining the landing path it starts `./server` with it as the working directory and completes
+   initialisation and the tool manifest.
+3. Open a new session and call the same tool again with the same configuration. The engine asks about
+   `assets/mcp/fixture/rev-1` again: this time it exists and is a directory.
+4. The product hands the configuration down again with version changed to `rev-2`, and it is called again.
+   `assets/mcp/fixture/rev-2` does not exist; after synchronisation the old directory `rev-1` is still there.
+5. The product hands down configurations with version the empty string `""`, containing a path separator `rev/2`,
+   and a lone dot `.` respectively, trying each once.
+6. Inject a fault into the executing device's reply chain: the asset landing actually succeeds, but the returned
+   path points at another directory. Call again (with a version not yet synchronised).
+7. Put an ordinary file (not a directory) at the version path in advance, and call again.
 
-- 第一次：`dev-src` 上一次资产打包，`dev-run` 上一次资产落地，落地的资产名是
-  完整相对路径 `assets/mcp/fixture/rev-1`，交回的路径恰好是 `/data/run/assets/mcp/fixture/rev-1`；程序
-  在这个目录里启动，工具正常返回。启动参数里的 `package` 是
-  `{name: "fixture", version: "rev-1"}`，不带包内容的哈希（TL-34）。
-- 第二次（新会话）：没有资产打包，也没有资产落地；引擎只查了一次版本路径，
-  就把已有目录当工作目录启动。任何会话、任何节点都走同一条路径，引擎不保存
-  同步记录（TL-34）。
-- 换 version：`fixture/rev-2` 被同步一份并用于启动；`rev-1` 目录原样保留，
-  里面的内容不变（TL-34、DV-14）。
-- version 非法：在装载配置时拒绝，这个 MCP 源记为 `mcp_bad_declaration`，
-  不向任何设备发查询、搬运或启动请求，会话里其他工具不受影响（TL-34）。
-- 落地回执指向别的路径：引擎不认这份回执，这次调用以 `DEVICE_PROTOCOL_VIOLATION`
-  失败，不在那个路径上启动程序（TL-34）。
-- 版本路径被普通文件占着：这次调用以 `NOT_A_DIRECTORY` 失败，不把文件当工作
-  目录启动，也不覆盖它（TL-34）。
-- 落地回执带回包字节的 SHA-256，引擎只用它核对这次搬运是否完整；它不进入启动
-  授权，也不参与实例匹配（TL-34、TL-23）。
+## Then
 
-## 术语表
+- The first time: one asset packing on `dev-src`, one asset landing on `dev-run`, the landed asset's name is the
+  complete relative path `assets/mcp/fixture/rev-1`, and the returned path is exactly
+  `/data/run/assets/mcp/fixture/rev-1`; the program starts in this directory and the tool returns normally. The
+  `package` in the launch arguments is `{name: "fixture", version: "rev-1"}`, without a hash of the package
+  contents (TL-34).
+- The second time (new session): no asset packing and no asset landing; the engine asks about the version path
+  only once, then starts with the existing directory as the working directory. Every session and every node takes
+  the same path, and the engine keeps no synchronisation record (TL-34).
+- Changing the version: `fixture/rev-2` is synchronised once and used for launching; the `rev-1` directory is kept
+  as is, and its contents are unchanged (TL-34, DV-14).
+- An invalid version: refused while loading the configuration, this MCP source is recorded as
+  `mcp_bad_declaration`, no query, move or launch request is sent to any device, and the other tools in the
+  session are unaffected (TL-34).
+- A landing receipt pointing at another path: the engine does not accept this receipt, and this call fails with
+  `DEVICE_PROTOCOL_VIOLATION` without starting the program at that path (TL-34).
+- The version path occupied by an ordinary file: this call fails with `NOT_A_DIRECTORY`, does not start with the
+  file as the working directory, and does not overwrite it (TL-34).
+- The landing receipt brings back the SHA-256 of the package bytes, and the engine uses it only to check whether
+  this move is complete; it does not enter the launch authorisation or take part in instance matching (TL-34,
+  TL-23).
 
-- **程序包**：STDIO MCP 配置里 `package` 声明的源设备程序目录，按版本路径搬到
-  运行设备后启动（TL-34）。
-- **版本路径**：程序包副本在运行设备数据根下的固定位置
-  `assets/mcp/<程序包名>/<版本>/`；存在就用，明确不存在才同步（TL-34、DV-14）。
-- **运行设备**：实际启动 STDIO MCP 程序的那台设备，它的数据根存放程序包副本。
-- **同步**：把源设备的程序目录打包、传到运行设备并落到版本路径的一次过程。
+## Glossary
+
+- **Package**: the source device's program directory declared by `package` in the STDIO MCP configuration,
+  moved to the running device by version path and then started (TL-34).
+- **Version path**: the fixed location of the package copy under the running device's data root,
+  `assets/mcp/<package-name>/<version>/`; used if present, synchronised only when it is explicitly missing
+  (TL-34, DV-14).
+- **Running device**: the device that actually starts the STDIO MCP program; its data root holds the package
+  copy.
+- **Synchronisation**: one process of packing the source device's program directory, transferring it to the
+  running device and landing it at the version path.

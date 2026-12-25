@@ -1,5 +1,5 @@
 /* @proves RT-05 RT-06 RT-07 RT-08
- * @scenario runtime-stop-cleanup@d588144ddce4ce91
+ * @scenario runtime-stop-cleanup@6a9e8b26e2bf8392
  */
 import test from "node:test";
 import assert from "node:assert/strict";

@@ -1,21 +1,23 @@
 ---
 id: process-fact-reads
-title: 后台进程列表与指定日志只读取匹配事实
+title: Reading process facts
 proves: [DO-12, DO-13]
 edge: [服务接口：同一会话累积大量与后台进程无关的流水和未读消息, 服务接口：指定同编号的旧启动调用读日志]
 ---
 
-## 前提
+English | [中文](process-fact-reads.zh.md)
 
-会话有多个代理，既有登记进程，也有未读和已消费的进程结局。历史里还有大量普通工具结果和消息，另有代理用过相同进程编号。
+## Given
 
-## 经过
+The session has several agents, with both registered processes and unread and consumed process outcomes. The history also has a large number of ordinary tool results and messages, and another agent has used the same process id.
 
-1. 产品打开会话进程目录，按启动位置读取需要的页面。
-2. 设备在同一个 Runtime 复用了进程编号。产品指定原启动调用查看旧日志，再省略启动调用查看当前日志。
-3. 当前进程结案后，产品再次省略启动调用查看日志。
+## When
 
-## 应该看到
+1. The product opens the session process directory and reads the pages it needs by start position.
+2. The device has reused the process id within the same Runtime. The product designates the original start call to view the old log, then omits the start call to view the current log.
+3. After the current process closes out, the product again omits the start call to view the log.
 
-- 目录交回有界的当前登记和历史页，未读和已消费的结局一致。存储直接读取已提交目录。
-- 旧日志只取指定调用的启动声明及必要的复用证据，按该次启动记录的路径读取。省略调用时活动登记优先。活动登记消失后，无法唯一定位的请求按 `PROCESS_NOT_FOUND` 拒绝。
+## Then
+
+- The directory hands back bounded current-registration and history pages, with the unread and the consumed outcomes consistent. The storage reads the committed directory directly.
+- The old log takes only the designated call's start declaration and the necessary reuse evidence, reading by the path recorded for that start. When the call is omitted, the active registration takes precedence. After the active registration disappears, a request that cannot be uniquely located is rejected as `PROCESS_NOT_FOUND`.

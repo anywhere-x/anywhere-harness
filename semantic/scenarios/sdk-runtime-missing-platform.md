@@ -1,20 +1,22 @@
 ---
 id: sdk-runtime-missing-platform
-title: SDK 运行时在未指定引擎可执行文件时报告启动错误
+title: The SDK runtime reports a startup error when no engine executable is designated
 proves: [RT-03]
 edge: [服务接口：未提供引擎可执行文件路径就调 `startEngine`]
 ---
 
-## 前提
+English | [中文](sdk-runtime-missing-platform.zh.md)
 
-宿主已安装 `@anywhere-x/sdk-runtime`，未设置 `ANYWHERE_ENGINE_BIN`。宿主的 `PATH` 中恰好存在名为 `anywhere-engine` 的程序。
+## Given
 
-## 经过
+The host has installed `@anywhere-x/sdk-runtime` and has not set `ANYWHERE_ENGINE_BIN`. A program named `anywhere-engine` happens to exist on the host's `PATH`.
 
-1. 产品调用 `startEngine()`，省略 `executablePath`。
-2. 产品捕获启动拒绝，检查本轮的临时目录与进程。
+## When
 
-## 应该看到
+1. The product calls `startEngine()`, omitting `executablePath`.
+2. The product captures the startup rejection and checks this round's temporary directory and processes.
 
-- 在创建数据根和子进程前拒绝启动。错误说明可通过 `executablePath` 或宿主的 `ANYWHERE_ENGINE_BIN` 指定路径。
-- `PATH` 中的程序未被启动。
+## Then
+
+- Startup is rejected before creating the data root and the child process. The error explains that the path can be designated through `executablePath` or the host's `ANYWHERE_ENGINE_BIN`.
+- The program on `PATH` is not started.

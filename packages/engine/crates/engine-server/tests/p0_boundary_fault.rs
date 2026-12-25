@@ -1,5 +1,5 @@
-// @scenario environment-notice@e0747957ce839ecc
-// @scenario boundary-injection@3f5a16342955df49
+// @scenario environment-notice@d9a6a1f8e98c05af
+// @scenario boundary-injection@af67b7f30b8e4674
 // Crash semantics of the step-boundary environment notice's own commit, on
 // the SQLite `single` engine (T1). The combined dispatch batch (T2, the
 // SQLite form of `p0_cluster.rs`'s `dispatch_cut`) is not written yet; its

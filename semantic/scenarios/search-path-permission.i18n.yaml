@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/search-path-permission.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/search-path-permission.md
+/:
+  en: 6f2058f2bbbc8d7b
+  zh: 6d5e7f8ff9621251
+/given:
+  en: 3e5919ec963cbcda
+  zh: 10a921e6ea071767
+/when:
+  en: ebd0424c2827ef29
+  zh: d1e5b1485641af13
+/then:
+  en: 062df1df709a9d3f
+  zh: 86cdf805d2ae47ac
+/glossary:
+  en: c16ef6a1a4df4149
+  zh: bf3172e87a863158

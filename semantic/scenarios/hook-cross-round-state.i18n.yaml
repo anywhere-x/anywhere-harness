@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/hook-cross-round-state.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/hook-cross-round-state.md
+/cross-round-state-of-synchronous-hooks---the-answer-is-the-commit-the-next-callback-reads-it-back-takeover-and-rebuild-follow-the-same-facts:
+  en: 7f1dff43ea0431a3
+  zh: 5684e75064d8d03e
+/cross-round-state-of-synchronous-hooks---the-answer-is-the-commit-the-next-callback-reads-it-back-takeover-and-rebuild-follow-the-same-facts/given:
+  en: b37e4446c90a3610
+  zh: 2dfc542bf48c25ae
+/cross-round-state-of-synchronous-hooks---the-answer-is-the-commit-the-next-callback-reads-it-back-takeover-and-rebuild-follow-the-same-facts/when:
+  en: 62416ead5b83c433
+  zh: e487c08c3f5f4662
+/cross-round-state-of-synchronous-hooks---the-answer-is-the-commit-the-next-callback-reads-it-back-takeover-and-rebuild-follow-the-same-facts/then:
+  en: 9e66705cbe4628ef
+  zh: 665a4b14013aecec

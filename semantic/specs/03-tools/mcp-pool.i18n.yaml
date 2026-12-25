@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for semantic/specs/03-tools/mcp-pool.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/03-tools/mcp-pool.md
+/mcp-connection-pool:
+  en: 84fefcf95ad85c77
+  zh: ef6a4c41f5f5db94
+/mcp-connection-pool/configuration-and-matching:
+  en: 41df2bff4a73e164
+  zh: 3ba404e798bd0c45
+/mcp-connection-pool/package-declaration-and-version-path:
+  en: 3f75fcb6f24d1afb
+  zh: 98d3379a90956e2d
+/mcp-connection-pool/transport-negotiation-http:
+  en: a6e724446bf6a1de
+  zh: 3b6f6f9eb8fb6bcf
+/mcp-connection-pool/ownership-and-lifecycle:
+  en: 7378d3ccebf0906e
+  zh: 31f63482f2fb1210
+/mcp-connection-pool/异常和边界场景:
+  en: 4ea383438bd9ac6b
+  zh: 7d390888824b1262
+/mcp-connection-pool/key-trade-offs:
+  en: 6a0b234cbbe73c4c
+  zh: 6f75ebb03c237834
+/mcp-connection-pool/glossary/terms-coined-here:
+  en: edc0ce206beedf21
+  zh: d53846d9e32f6236
+/mcp-connection-pool/glossary/industry-terms:
+  en: 2f11e99a85037b85
+  zh: a94682a473ffd588

@@ -14,7 +14,7 @@ const SUBMIT: &str = "/sessions/inputs/submit";
 const RECEIPT: &str = "/sessions/inputs/read";
 const TIMELINE: &str = "/sessions/timeline/read";
 
-// @scenario input-receipt-read@4331d31618c993d8
+// @scenario input-receipt-read@093bd1f52c0de275
 #[tokio::test]
 async fn input_receipts_follow_durable_state_while_the_run_is_open() {
     let directory = tempfile::tempdir().unwrap();

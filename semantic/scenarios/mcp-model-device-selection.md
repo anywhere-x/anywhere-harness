@@ -1,27 +1,29 @@
 ---
 id: mcp-model-device-selection
-title: 模型区分 MCP 工具类型并为 STDIO 调用指定设备
+title: The model tells MCP tool types apart and designates the device for STDIO calls
 proves: [TL-28, TL-32, DV-24]
 edge: []
 ---
 
-## 前提
+English | [中文](mcp-model-device-selection.zh.md)
 
-产品配置一个由引擎连接的 HTTP MCP、一个由固定设备连接的 HTTP MCP，以及一个 STDIO MCP。代理的当前工作空间在设备 A。设备 B 另有一个可用工作空间。
+## Given
 
-## 经过
+The product configures one HTTP MCP the engine connects to, one HTTP MCP a fixed device connects to, and one STDIO MCP. The agent's current workspace is on device A. Device B has another usable workspace.
 
-1. 读取模型的工具说明和参数模式，调用两种 HTTP MCP。
-2. 先省略 STDIO MCP 顶层的 `$device_id`，再填入未知编号，最后选择设备 B 并在同一层提供上游业务参数。读取模型结果、设备侧调用记录和代理当前位置。
-3. 分别加载预声明和动态发现的 STDIO 清单，其中一个工具声明了同名顶层参数 `$device_id`。
+## When
 
-## 应该看到
+1. Read the model's tool descriptions and argument schemas, and call both kinds of HTTP MCP.
+2. First omit the STDIO MCP's top-level `$device_id`, then fill in an unknown id, and finally select device B and provide the upstream business arguments at the same level. Read the model result, the device-side call record and the agent's current position.
+3. Load respectively a pre-declared and a dynamically discovered STDIO manifest, in which one tool declares a same-named top-level argument `$device_id`.
 
-- 两种 HTTP MCP 的原说明都只附加 `[HTTP MCP]` 类型标记。模型按上游模式传参，连接地点由配置确定。
-- STDIO MCP 在原业务参数所在的顶层要求 `$device_id`。模型和 Context 中的工具声明均不列出设备编号。漏填或指定未知设备时在派发前拒绝。指定 B 后，设备 B 上的 MCP 服务收到原业务参数并运行程序。会话仍位于 A。
-- 同名冲突使整个 STDIO 工具源装载失败，诊断指出 `$device_id` 与引擎保留参数冲突。
+## Then
 
-## 术语表
+- The original description of both kinds of HTTP MCP has only the `[HTTP MCP]` type marker appended. The model passes arguments by the upstream schema, and the connection place is decided by the configuration.
+- STDIO MCP requires `$device_id` at the top level where the original business arguments live. Neither the model manifest nor the tool declaration in the Context lists device ids. Omitting it or naming an unknown device is rejected before dispatch. After B is designated, the MCP service on device B receives the original business arguments and runs the program. The session is still on A.
+- A same-name conflict makes the whole STDIO tool source fail to load, and the diagnostic points at the conflict between `$device_id` and the engine-reserved argument.
 
-- **连接地点**：实际连接 HTTP MCP 服务的引擎或设备。
-- **运行设备**：实际运行 STDIO MCP 程序的设备，由本次调用指定。
+## Glossary
+
+- **Connection place**: the engine or the device that actually connects to the HTTP MCP service.
+- **Running device**: the device that actually runs the STDIO MCP program, designated by this call.

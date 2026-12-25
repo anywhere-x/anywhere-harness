@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/process-log-truncated-stream-coordinates.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/process-log-truncated-stream-coordinates.md
+/:
+  en: 2692a07863688b1b
+  zh: 3bae8580545e39a3
+/given:
+  en: 878ee5b79e8e7636
+  zh: 837ea8b28e2b86da
+/when:
+  en: bfe9e0b7a753f797
+  zh: c51ce2dd01775eec
+/then:
+  en: 2bbbd2e62649cb34
+  zh: 4ff463f9d94cabe9
+/glossary:
+  en: 6b80ab4754541427
+  zh: 1172c21bcb5444c4

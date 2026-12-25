@@ -1,31 +1,33 @@
 ---
 id: subagent-observation-history
-title: 列表保持简短，工作记录按固定执行翻页并展开完整正文
+title: The list stays short, the work record pages by a fixed run, and the complete body is expanded
 proves: [BL-18, BL-20, BL-23, BL-24, BL-25, BL-26]
 edge: [工具与权限：列表翻页期间子代理状态改变, 工具与权限：子代理被续发另一项任务, 工具与权限：工作记录超过一页，工具结果超过一段]
 ---
 
-## 前提
+English | [中文](subagent-observation-history.zh.md)
 
-主代理已有多名子代理。其中一名完成过多次执行，最近执行留下多页工作记录和超过单段额度的 Unicode 正文。
+## Given
 
-## 经过
+The main agent already has several subagents. One of them has completed several runs, and the latest run leaves several pages of work record and a Unicode body exceeding the single-segment quota.
 
-1. 主代理翻完子代理列表，翻页期间一名子代理改变运行状态。
-2. 主代理读取一名子代理的摘要，使用记录编号展开正文，再读取该次执行的全部记录页。
-3. 翻记录期间子代理追加工作并开始另一项任务；主代理继续使用原游标读取。
-4. 主代理按前一次执行编号检查更早的工作。
-5. 子代理两个工具按不同于派发的顺序完成；另一个工具结果因超限另存全文，随后再出现全文保存失败和 Read 部分读取。
+## When
 
-## 应该看到
+1. The main agent pages through the subagent list, and during paging one subagent changes run status.
+2. The main agent reads one subagent's summary, expands the body using the record id, and then reads all record pages of that run.
+3. During the record paging the subagent appends work and starts another task; the main agent continues reading with the original cursor.
+4. The main agent checks earlier work by the previous run id.
+5. The subagent's two tools complete in an order different from dispatch; another tool result has its full text saved elsewhere because it exceeds the limit, and afterwards a full-text save failure and a partial Read appear.
 
-- 列表只有任务、状态和一条工作预览，不带最近三步或完整待办；已有身份不重复、不因状态变化而遗漏。
-- 摘要回显实际执行编号，最近工作可以直接用记录编号展开；历史执行信息与当前运行状态分开。
-- 工作记录按时间顺序读取到底，旧游标始终属于原执行及读取上界，不混入续发任务或上界外新增工作。
-- 单条安全 JSON 正文分段连接后恢复完整内容，Unicode 字符不损坏，剩余内容与续读位置明确。
-- 可以按明确的前一次执行编号继续核查旧任务。
-- 最新工作按最后更新事实选择；原工具结果另存全文时保留文件引用，保存失败明确不可用，Read 部分结果保留字节范围；记录分段结束不冒充原数据源已读完。
+## Then
 
-## 术语表
+- The list has only the task, the status and one work preview, without the latest three steps or the complete to-do; existing identities do not repeat and are not missed because of a status change.
+- The summary echoes the actual run id, and the latest work can be expanded directly by record id; the historical run information is separate from the current run status.
+- The work record is read to the end in time order; the old cursor always belongs to the original run and the read upper bound, without mixing in the follow-up task or work newly added outside the upper bound.
+- The single safe JSON body, once its segments are joined, restores the complete content; Unicode characters are not corrupted, and the remaining content and the position to continue from are explicit.
+- An old task can continue to be checked by the explicit previous run id.
+- The latest work is selected by the fact of the last update; when the original tool result has its full text saved elsewhere the file reference is kept, a save failure is explicitly unavailable, and a partial Read result keeps the byte range; the end of record segmentation does not pass itself off as the original data source having been read to the end.
 
-- **读取上界**：本轮读取开始时固定的最后一条记录坐标。
+## Glossary
+
+- **Read upper bound** means the coordinate of the last record fixed when this round of reading starts.

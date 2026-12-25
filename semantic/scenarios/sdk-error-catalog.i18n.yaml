@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/sdk-error-catalog.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/sdk-error-catalog.md
+/the-error-code-catalogue-is-closed-one-more-or-one-less-both-fail-the-contract-check:
+  en: 6f1520f22e71a48c
+  zh: e030e8fd2bd9c71c
+/the-error-code-catalogue-is-closed-one-more-or-one-less-both-fail-the-contract-check/given:
+  en: 1cacc1df72fc8fa3
+  zh: 2340b3acb258b070
+/the-error-code-catalogue-is-closed-one-more-or-one-less-both-fail-the-contract-check/when:
+  en: ece4a611080b1d2f
+  zh: 4ba261d0e9b846e1
+/the-error-code-catalogue-is-closed-one-more-or-one-less-both-fail-the-contract-check/then:
+  en: c5e1a89ffd29fa6a
+  zh: 7a7e6db005619f24
+/the-error-code-catalogue-is-closed-one-more-or-one-less-both-fail-the-contract-check/glossary:
+  en: 2381262d12f89dd3
+  zh: 8cb0229a305cd1ba

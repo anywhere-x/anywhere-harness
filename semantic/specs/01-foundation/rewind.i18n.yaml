@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/specs/01-foundation/rewind.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/01-foundation/rewind.md
+/rewind:
+  en: 5b7b2bc84e226799
+  zh: edffe06d9e59a26a
+/rewind/rewind:
+  en: a60ccd22fc31f42b
+  zh: c27bf0fbbb725008
+/rewind/异常和边界场景:
+  en: 6009e6f571c06b8c
+  zh: dfc2c69bacb42cc9
+/rewind/key-trade-offs:
+  en: 927b8f087e960e3f
+  zh: f364baccbdf9b9ca
+/rewind/glossary/terms-coined-here:
+  en: ad560f8aa42f781e
+  zh: 383647cfe012886e

@@ -1,34 +1,30 @@
 ---
 id: rewind-boundary
-title: 回退的边界：跨过压缩切点、回退掉派遣步、请求回退子代理被拒
+title: Boundaries of rewind - across a compaction cut point, rewinding away a dispatch step, a request to rewind a subagent rejected
 proves: [RW-06, RW-10, RW-07, RW-11]
 edge: [地基：回退到被压缩隐藏的消息之前, 地基：回退掉了派遣子代理的那一步, 地基：请求回退某个子代理]
 ---
 
-# 回退的边界：跨过压缩切点、回退掉派遣步、请求回退子代理被拒
+# Boundaries of rewind - across a compaction cut point, rewinding away a dispatch step, a request to rewind a subagent rejected
 
-## 前提
+English | [中文](rewind-boundary.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。会话 `s-rw`，一段对话已被
-压缩折叠，主代理派过子代理 `sub-3`。
+## Given
 
-## 经过
+Reproduced with a real engine process and a scripted model service. Session `s-rw`, where a stretch of the conversation has been folded by compaction, and the main agent has dispatched subagent `sub-3`.
 
-1. 回退目标在被压缩隐藏的消息之前：隐藏标记被校准撤回，被折叠的消息
-   重新可见（RW-06）。
-2. 回退掉派遣子代理的那一步：子代理仍在会话里、仍出现在子代理面板；
-   主代理之后还会收到它的结果（RW-10、RW-07）——回退是会话内重放，
-   不撤回已经发生的外部派遣。
-3. 请求回退某个子代理：拒绝（RW-11）——回退对象是主代理的会话，
-   子代理没有独立回退。
+## When
 
-## 应该看到
+1. The rewind target is before a message hidden by compaction: the hidden marker is withdrawn by calibration, and the folded message becomes visible again (RW-06).
+2. Rewinding away the step that dispatched the subagent: the subagent is still in the session and still appears in the subagent panel; the main agent will still receive its result later (RW-10, RW-07) — a rewind is an in-session replay and does not withdraw an external dispatch that has already happened.
+3. Requesting to rewind a subagent: rejected (RW-11) — the object of a rewind is the main agent's session, and a subagent has no independent rewind.
 
-- 压缩的折叠跟随回退校准，隐藏的内容回来（RW-06）。
-- 派遣行回退后子代理照常存在、结果照常送回（RW-07、RW-10）。
-- 回退入口只认主会话（RW-11）。
+## Then
 
-## 术语表
+- Compaction's folding follows the rewind calibration, and the hidden content comes back (RW-06).
+- After the dispatch row is rewound, the subagent exists as usual and its result is delivered back as usual (RW-07, RW-10).
+- The rewind entry recognises only the main session (RW-11).
 
-- **隐藏标记**：压缩切点后标记"这段已被折叠"的记号；回退跨过切点时
-  撤回。
+## Glossary
+
+- **Hidden marker**: the marker after a compaction cut point saying "this stretch has been folded"; withdrawn when a rewind crosses the cut point.

@@ -1,8 +1,8 @@
 //! TL-04 / SV-13: the live `tool_call` preview and the persisted tool call read
 //! the display title from the same MCP declaration.
 //! @proves TL-04 TS-03 SV-13
-// @scenario live-tool-call-preparation@5005fbe0b5d03684
-// @scenario inventory-conflicts@d6492ec787f1f0c6
+// @scenario live-tool-call-preparation@79818888614e4327
+// @scenario inventory-conflicts@88465aaefc5d1efd
 
 use super::*;
 

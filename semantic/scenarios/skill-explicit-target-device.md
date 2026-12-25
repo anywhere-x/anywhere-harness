@@ -1,24 +1,26 @@
 ---
 id: skill-explicit-target-device
-title: Skill 按必填设备编号加载并复用该设备的技能副本
+title: Skill loads by the required device id and reuses that device's skill copy
 proves: [SW-03, SW-04, SW-05, DV-25]
 edge: [工具与权限：缺少 `device_id` 或指定未知设备, 工具与权限：交替为同一技能指定两个目标设备]
 ---
 
-## 前提
+English | [中文](skill-explicit-target-device.zh.md)
 
-生效配置包含一个技能来源和两个可写的目标设备。其中一个目标未出现在当前工作空间清单。两个目标使用独立的产品数据目录。
+## Given
 
-## 经过
+The effective configuration contains one skill source and two writable target devices. One of the targets does not appear in the current workspace list. The two targets use independent product data directories.
 
-1. 检查模型看到的 `Skill` 参数。尝试省略 `device_id`，再指定不存在的设备编号。
-2. 对同一个技能依次选择目标 A、目标 B、目标 A。读取每次的技能正文、返回目录、设备操作与当前工作空间。
+## When
 
-## 应该看到
+1. Check the `Skill` arguments the model sees. Try omitting `device_id`, then designating a device id that does not exist.
+2. Select target A, target B and target A in turn for the same skill. Read each time the skill body, the returned directory, the device operations and the current workspace.
 
-- `skill` 和 `device_id` 都必填。工具声明只说明目标设备 ID 的用途，不列出任何设备，包括未关联工作空间的设备。漏填或未知设备在派发前被拒，设备没有收到操作。
-- 首次选择 A 和 B 时分别发布一个完整副本，返回目标设备和实际目录。再次选择 A 时沿用其副本。当前工作空间不变。
+## Then
 
-## 术语表
+- `skill` and `device_id` are both required. The tool declaration only states what the target device ID is for and lists no device, including devices not associated with a workspace. Omitting it or an unknown device is rejected before dispatch, and the device receives no operation.
+- Selecting A and B for the first time publishes one complete copy respectively, returning the target device and the actual directory. Selecting A again reuses its copy. The current workspace is unchanged.
 
-- **目标设备**：本次 `Skill` 显式指定的设备，正文所附目录位于该设备。
+## Glossary
+
+- **Target device**: the device explicitly designated by this `Skill` call; the directory attached to the body is on that device.

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/read-paging-and-images.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/read-paging-and-images.md
+/:
+  en: 83764db3bfff0c82
+  zh: fdcbdec70d63934a
+/given:
+  en: 48e4ab8e2ca290b1
+  zh: d6efadd28e20df26
+/when:
+  en: 1e156e0e3675467c
+  zh: 3d5ab79f77fa7b21
+/then:
+  en: b56116432567efaf
+  zh: e736a91d3c8f7ffa
+/glossary:
+  en: cb155ffa457dd6df
+  zh: 40b9466beb33e131

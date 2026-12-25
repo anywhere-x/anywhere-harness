@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/asset-concurrent-independent-copies.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/asset-concurrent-independent-copies.md
+/:
+  en: 3469d67f1f5110f0
+  zh: 843cbf9463b771a5
+/given:
+  en: 493263063cd5ca56
+  zh: 2dff707379c524d6
+/when:
+  en: f71622f5f94a2a23
+  zh: 21d37fe1741374d2
+/then:
+  en: 4c67317d511a7994
+  zh: 162e0c9034990927
+/glossary:
+  en: 08fc81b4e6e362d7
+  zh: 31af4a0ce3cec582

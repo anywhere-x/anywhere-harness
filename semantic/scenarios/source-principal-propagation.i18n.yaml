@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/source-principal-propagation.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/source-principal-propagation.md
+/:
+  en: 74df9fc8156d201c
+  zh: c44f14d7ba0e93c0
+/given:
+  en: a112a77c21efa798
+  zh: f76f3035955a5ec3
+/when:
+  en: 7e0d44e11b352851
+  zh: f673696cf8bc78f4
+/then:
+  en: 502606fae0380102
+  zh: d7d94223989741bc
+/glossary:
+  en: 36e8c82c5aa74ed4
+  zh: 92c188c80bc95f52

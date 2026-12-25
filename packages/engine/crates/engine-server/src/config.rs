@@ -686,8 +686,8 @@ mod tests {
     }
 
     #[test]
-    // @scenario config-invalid@bafe888cb1674e68
-// @scenario deployment-mode-guard@422aa75c28e781ee
+    // @scenario config-invalid@87281c2701f0be3e
+// @scenario deployment-mode-guard@98d1fce92de6bbc4
 fn invalid_cloud_options_and_retired_worker_setting_do_not_echo_values() {
         let changed = [
             (
@@ -745,7 +745,7 @@ fn invalid_cloud_options_and_retired_worker_setting_do_not_echo_values() {
     }
 
     #[test]
-    // @scenario config-invalid@bafe888cb1674e68
+    // @scenario config-invalid@87281c2701f0be3e
 fn unknown_server_fields_are_rejected_in_json_and_yaml() {
         const MARKER: &str = "synthetic-value-not-for-diagnostics";
         let sample = include_str!("../../../config/single.yaml");
@@ -855,7 +855,7 @@ fn unknown_server_fields_are_rejected_in_json_and_yaml() {
         }
     }
 
-    // @scenario archive-delete-policy@3b23938293a827fa
+    // @scenario archive-delete-policy@d26790392da9547e
     #[test]
     fn archive_policy_defaults_and_rejects_invalid_values() {
         let mut fixture = json!({
@@ -909,7 +909,7 @@ fn unknown_server_fields_are_rejected_in_json_and_yaml() {
         }
     }
 
-    // @scenario optional-log-directory@3c287c2f537ff8e0
+    // @scenario optional-log-directory@bbcdd0e071809617
     #[test]
     fn parsing_preserves_single_local_runtime_with_no_filesystem_side_effects() {
         let temp = tempfile::tempdir().unwrap();

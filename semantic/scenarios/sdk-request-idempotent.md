@@ -1,29 +1,30 @@
 ---
 id: sdk-request-idempotent
-title: 请求幂等的两条边界：同号同果、同号不同内容拒绝
+title: Two boundaries of request idempotency - same id, same result; same id, different content refused
 proves: [SK-01, RQ-02]
 edge: [服务接口：同一请求编号重发创建会话, 服务接口：同一请求编号、内容不同]
 ---
 
-# 请求幂等的两条边界：同号同果、同号不同内容拒绝
+# Two boundaries of request idempotency - same id, same result; same id, different content refused
 
-## 前提
+English | [中文](sdk-request-idempotent.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。产品后端 `app-1` 调服务
-接口创建会话，之后又用分叉接口重发了同一个请求编号。
+## Given
 
-## 经过
+Reproduce with a real engine process plus a scripted model service. The product
+backend `app-1` calls the service interface to create a session, and later
+resends the same request id through the fork interface.
 
-1. 同一请求编号重发创建会话：落到同一会话，不建第二个（SK-01、RQ-02）。
-2. 同一请求编号、内容不同（比如分叉点不一样）：拒绝——编号已绑定过
-   一次内容，换内容不覆盖（SK-01、RQ-02）。
+## When
 
-## 应该看到
+1. The same request id resends session creation: it lands on the same session, and no second one is created (SK-01, RQ-02).
+2. The same request id with different content (say a different fork point): refused — the id has already been bound to one content, and changing the content does not overwrite it (SK-01, RQ-02).
 
-- 请求编号是"编号+内容"的幂等键：同号同内容幂等返回，同号异内容冲突
-  拒绝（RQ-02）。
-- 新会话编号由调用方与请求编号推出，重发得到的编号一致（RQ-02）。
+## Then
 
-## 术语表
+- The request id is an idempotency key of "id + content": the same id with the same content returns idempotently, and the same id with different content is rejected as a conflict (RQ-02).
+- The new session id is derived from the caller and the request id, and a resend yields the same id (RQ-02).
 
-- **请求冲突**：同一请求编号带着不同内容再来；按冲突拒绝，不覆盖。
+## Glossary
+
+- **Request conflict**: the same request id coming again with different content; rejected as a conflict, without overwriting.

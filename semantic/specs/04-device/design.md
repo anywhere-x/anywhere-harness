@@ -1,83 +1,87 @@
 ---
-title: 统一设备与按需启动的 STDIO MCP
+title: Unified device and on-demand STDIO MCP
 artifact: design
 carrier: markdown
 ---
 
-# 统一设备与按需启动的 STDIO MCP
+# Unified device and on-demand STDIO MCP
 
-## 问题与目标
+English | [中文](design.zh.md)
 
-如果按连接方式或启动入口限制命令与 MCP，同一台主机的工作空间就会因接入方式不同而无法执行相同任务。上层直接访问宿主文件系统还会把远端路径解释成引擎自己的路径。
+## Problems and goals
 
-设备表示完整的工作环境。普通文件和命令入口使用工作空间。引擎按产品声明访问资源设备。STDIO MCP 在调用选择的设备上按需启动。工具清单的发现结果与设备上的运行实例分别管理（DV-01、DV-02、DV-08、DV-24、TS-03..TS-08）。
+If commands and MCP are restricted by connection method or start entry, the workspaces of the same host cannot execute the same tasks because of differing access methods. An upper layer directly accessing the host file system would also interpret a remote path as the engine's own path.
 
-## 目标行为
+A device represents a complete working environment. The ordinary file and command entries use workspaces. The engine accesses resource devices as the product declares. STDIO MCP is started on demand on the device the call selects. The discovery results of tool manifests and the running instances on the device are managed separately (DV-01, DV-02, DV-08, DV-24, TS-03..TS-08).
 
-设备端口提供文件读写、元信息、目录、移动删除、搜索、资产搬运、Shell、后台进程与 MCP。握手声明操作系统、目录、Shell 语法、沙箱机制、协议版本和请求去重等运行事实。设备按每次请求的授权和实际环境应答。
+## Target behaviour
 
-`local/http/ws` 描述连接实现，使用同一套设备操作语义。只有设备实现与设备工厂识别连接实现；文件工具、权限、MCP、Runtime 和图片入口不得据此选择本机捷径。WS 产品宿主通过服务接口 DE-01..DE-06 接入，配置设备引用和稳定 endpoint 各守 DV-35 的边界。数据根是正式文件端口属性，不是消费方用 getattr 猜测的附加属性（DV-20）。
+The device port provides file read and write, metadata, directories, move and delete, search, asset transfer, Shell, background processes and MCP. The handshake declares run facts such as the operating system, directories, Shell syntax, sandbox mechanism, protocol version and request deduplication. The device answers per each request's authorisation and actual environment.
 
-## 范围与非目标
+`local/http/ws` describes the connection implementation, using the same set of device operation semantics. Only the device implementation and the device factory recognise the connection implementation; file tools, permissions, MCP, the Runtime and the image entry MUST NOT choose a local shortcut on that basis. A WS product host connects through service interface DE-01..DE-06, with the configuration device reference and the stable endpoint each keeping the boundary of DV-35. The data root is a formal file-port attribute, not an extra attribute the consumer guesses with getattr (DV-20).
 
-覆盖设备端口与 HTTP 协议、工作空间入口、隐藏的技能来源设备、STDIO MCP 的启动目录与实例缓存、run 内清单复用，以及图片与路径处理的设备边界。保留权限预设与显示名、模型身份、审批恢复、执行权和稳定请求编号的既有语义。
+## Scope and non-goals
 
-不增加设备可见性字段，不实现具体商业云盘提供方，不迁移数据库，不部署真实产品或重启用户服务。HTTP MCP 省略 device 时由引擎直连，不要求当前工作空间引用设备；显式 device 固定引用设备、不要求列入 workspaces，完整协议生命周期及池按工具与权限 TL-28..TL-30。
+Covers the device port and HTTP protocol, the workspace entry, the hidden skill-source device, the start directory and instance cache of STDIO MCP, manifest reuse within a run, and the device boundary of image and path handling. Keeps the existing semantics of permission presets and display names, model identity, approval resumption, the execution right and stable request ids.
 
-## 系统边界
+Adds no device-visibility field, implements no concrete commercial cloud-drive provider, migrates no database, deploys no real product and restarts no user service. HTTP MCP with device omitted is connected directly by the engine, not requiring the current workspace to reference the device; an explicit device fixes the referenced device and does not require listing in workspaces, the complete protocol life cycle and pool following tools and permissions TL-28..TL-30.
 
-| 所在方 | 唯一职责 |
+## System boundary
+
+| Party | Sole responsibility |
 |---|---|
-| 产品的 devices 声明 | 提供 Harness 所需的设备定义与数据根，包括仅作为资源来源的设备 |
-| 产品的 workspaces 声明 | 提供 Agent 可主动选择与操作的工作空间；不引用的设备不成为模型工具的直接入口 |
-| 设备 | 提供完整文件语义、真实路径和目录事实，管理 Shell、后台进程以及 MCP 的进程与连接 |
-| 工具源与 Runtime | 判权、选择设备、保存清单发现结果和调用结果；不执行宿主文件与进程操作 |
+| The product's devices declaration | Provides the device definitions and data roots Harness needs, including devices serving only as resource sources |
+| The product's workspaces declaration | Provides the workspaces an Agent can actively choose and operate; a device not referenced does not become a direct entry for model tools |
+| Device | Provides complete file semantics, real paths and directory facts, and manages Shell, background processes, and the processes and connections of MCP |
+| Tool source and Runtime | Decide permissions, choose devices, save manifest discovery results and call results; execute no host file or process operations |
 
-## 核心结构与数据流
+## Core structure and data flow
 
-### 工作空间与资源来源
+### Workspaces and resource sources
 
-Skill 按技能声明的 device/path 从来源读取或打包，并向调用指定的 device_id 落地完整副本。两端来自生效设备配置。模型通过技能索引选择名字，从工作空间环境提醒（CF-19）获取工作空间引用的设备编号。工具声明不枚举设备（TL-04）。该入口只访问声明的技能资源和目标的数据目录（SW-01..SW-08）。CopyFile 的公开参数为两个路径字段。普通路径使用活跃空间，定位符可以选择已有可用工作空间引用的设备。权限与执行仍共用两端设备声明的真实路径，审批恢复仍冻结原设备与路径。
+Skill reads or packs from the source by the device/path the skill declares, and lands a complete copy on the device_id the call specifies. Both ends come from the effective device configuration. The model chooses a name through the skill index, and gets the device id referenced by the workspace from the workspace environment reminder (CF-19). A tool declaration enumerates no devices (TL-04). This entry accesses only the declared skill resources and the target's data directory (SW-01..SW-08). The public arguments of CopyFile are two path fields. An ordinary path uses the active workspace; a locator may choose a device referenced by an existing usable workspace. Permission and execution still share the real paths declared by the two-end devices, and approval resumption still freezes the original device and path.
 
-### 启动目录
+### Start directory
 
-STDIO MCP 的调用通过 `$device_id` 选择设备。配置提供绝对 cwd 时由该设备验证。省略时，当前设备使用当前工作目录，其他设备使用它唯一的已配置工作空间。零个或多个工作空间时明确失败。程序包使用自己的目标规则。设备确认真实目录；数据根和设备进程的启动目录不参与选择（DV-24）。
+A call to STDIO MCP selects the device through `$device_id`. When the configuration provides an absolute cwd, that device validates it. When omitted, the current device uses the current working directory, and another device uses its only configured workspace. With zero or several workspaces it explicitly fails. A package uses its own target rule. The device confirms the real directory; neither the data root nor the device process's start directory takes part in the choice (DV-24).
 
-设备进程的启动目录不得参与文件路径、命令路径或 MCP 启动目录的缺省解释。相对命令按明确的生效 cwd 执行；引擎不在宿主解析目标路径。省略 cwd 已表达跟随语义，本设计不增加占位符或自动插值。
+The start directory of the device process MUST NOT take part in the default interpretation of file paths, command paths or the MCP start directory. A relative command executes by the explicit effective cwd; the engine resolves no target path on the host. Omitting cwd already expresses the follow semantics, and this design adds no placeholder or automatic interpolation.
 
-### 实例匹配与按需启动
+### Instance matching and on-demand start
 
-每台设备缓存自己管理的实例，STDIO 固定有状态；实例匹配遵守工具与权限 TL-23：由 session_id、真实设备 binding、生效启动参数与设备确认的真实 cwd 决定，现有源名维度可保留。对象键顺序不影响 Key，参数数组顺序影响 Key；密钥重新封存不等于生效值改变。meta、agent_id、run_id、单次工具参数、清单内容及成功失败结果不参与 Key。Key 与明文启动参数不得进入普通响应或日志。
+Each device caches the instances it manages, and STDIO is fixedly stateful; instance matching follows tools and permissions TL-23: it is decided by session_id, the real device binding, the effective start arguments and the real cwd the device confirms, and the existing source-name dimension may be kept. The order of object keys does not affect the Key, and the order of argument arrays does; a key being re-sealed does not equal the effective value changing. meta, agent_id, run_id, a single call's tool arguments, manifest content and success or failure results take no part in the Key. The Key and the plaintext start arguments MUST NOT enter ordinary responses or logs.
 
-同一 session 的主代理、子代理与后续 run 共享相同 Key 的存活实例；不同 session 隔离。设备只接收与已鉴权会话隔离范围一致的不透明归属编号，不解释代理和 run，也不得把每个 run 作为新的归属。相同会话、相同真实设备绑定、相同 Key 才复用实例；设备定义被替换不能仅因编号相同而复用原连接。
+Within the same session the main agent, subagents and later runs share the live instances of the same Key; different sessions are isolated. The device receives only an opaque ownership id consistent with the already-authenticated session isolation scope, interprets neither agents nor runs, and MUST NOT treat each run as a new ownership. An instance is reused only with the same session, the same real device binding and the same Key; a replaced device definition cannot reuse the original connection merely because the id is the same.
 
-读取位置与启动参数变更时不预启动实例。实际调用在它指定的设备取得匹配实例：存活则复用，不存在则启动并完成 MCP 握手。之后再次选择原设备和目录，可以复用仍存活的原实例。创建同一实例的并发请求必须汇合，JSON-RPC 响应不得串给另一调用。
+No instance is pre-started when the reading location or the start arguments change. An actual call obtains the matching instance on the device it specifies: reuse it if live, otherwise start it and complete the MCP handshake. Choosing the original device and directory again afterwards may reuse the original instance if it is still live. Concurrent requests creating the same instance MUST converge, and JSON-RPC responses MUST NOT be crossed to another call.
 
-实例的物理记录归设备，业务状态仍通过工具状态进入流水。MCP 使用方统一从池取得资源，不在工具源、代理或 run 关闭时释放共享实例；池按工具与权限 TL-24..TL-26 管理所有权、并发创建、失效和回收。获取及协议请求起止刷新 120 秒空闲租约，active 非零时不得回收；失效移除且不重放当前调用。只有完整空闲期且无 active 才关闭物理资源，或由拥有资源的设备 Runtime 整体退出释放。关闭旧实例不得停止其他会话或另一个 Key 的实例。
+The physical record of an instance belongs to the device, while business state still enters the journal through tool state. MCP consumers uniformly obtain resources from the pool, releasing no shared instance when a tool source, agent or run closes; the pool manages ownership, concurrent creation, invalidation and recycling per tools and permissions TL-24..TL-26. Acquisition and the start and end of protocol requests refresh a 120-second idle lease, and with active non-zero there MUST NOT be recycling; invalidation removes and does not replay the current call. Physical resources are closed only when the idle period is complete and there is no active, or released by the device Runtime owning the resource exiting as a whole. Closing an old instance MUST NOT stop another session's or another Key's instance.
 
-### 清单发现与实例握手分离
+### Manifest discovery separated from the instance handshake
 
-清单发现按代理 run 与工具源名字保存唯一已完成结果。没有记录时才在当时的当前设备准备；一次发现包含按声明能力读取 tools/resources/prompts 的完整清单及扩展协议。已有记录无论 ok 或 failed 均复用；同一 run 内切设备、换目录、Mailbox 消费配置、等待恢复与换节点接手均不重探（TS-05）。发现结果尚未提交时崩溃，按 TS-08 恢复准备，不能把内存结果冒充持久事实。
+Manifest discovery keeps, per agent run and tool source name, the single completed result. Only when there is no record is preparation done on the then-current device; one discovery includes reading the complete manifest of tools/resources/prompts by the declared capabilities and the extension protocols. An existing record is reused whether ok or failed; switching devices, changing directory, a Mailbox consumption configuration, waiting for recovery and a node-change takeover within the same run all re-probe nothing (TS-05). A crash before the discovery result is committed recovers preparation per TS-08, and cannot pass an in-memory result off as a persistent fact.
 
-当前空间的设备实际无法启动 STDIO MCP 时，准备失败记入本 run，不回退到其他设备。HTTP MCP 省略 device 为引擎直连，显式指定时只在该设备准备、握手、发现及调用。
+When the current workspace's device actually cannot start STDIO MCP, the preparation failure is recorded in this run, with no fallback to another device. HTTP MCP with device omitted is connected directly by the engine; when explicitly specified, it prepares, handshakes, discovers and calls only on that device.
 
-MCP 清单整体增删在步边界生效：保留项复用已记录结果，新增名字首次发现，移除项退出模型清单；同名项重新加入仍复用本 run 原结果。内部启动参数改变只改变实例 Key，不能把参数变动当作清单未探测；TS-06 与 TL-07 按这一区分解释配置更新。新 run 有独立的发现结果。
+Whole additions and removals of the MCP manifest take effect at a step boundary: kept items reuse the recorded result, new names are discovered for the first time, and removed items leave the model manifest; a same-named item added back still reuses this run's original result. An internal start-argument change changes only the instance Key, and cannot be treated as the manifest being unprobed; TS-06 and TL-07 interpret configuration updates by this distinction. A new run has independent discovery results.
 
-在 A 发现成功、之后在 B 首次实际调用时，B 可以启动进程并 initialize，但不得再次 tools/list、resources/list 或 prompts/list。新连接的握手结果仅用于本连接，不替换 run 内工具清单与扩展协议声明。B 不支持对应协议操作或启动失败时，本次工具调用失败，不撤销 A 的发现结果，不回退 A 执行。
+When A discovered successfully and the first actual call is later on B, B may start the process and initialize, but MUST NOT tools/list, resources/list or prompts/list again. The handshake result of the new connection is used only for this connection, replacing neither the run's tool manifest nor the extension-protocol declaration. When B does not support the corresponding protocol operation or the start fails, this tool call fails, revoking neither A's discovery result nor falling back to A to execute.
 
-### 调用结果与恢复
+### Call results and recovery
 
-准备失败保存在 tools.resolved；实际调用中的目录解析、实例启动、握手或执行失败进入本次 tool.ended。错误由生产方明确声明阶段与错误码，不解析正文判断失败阶段。不在一次调用内自动重放有副作用的请求；模型显式发起的新调用有新的调用编号（TL-09、EX-04）。
+A preparation failure is saved in tools.resolved; a directory resolution, instance start, handshake or execution failure during an actual call enters this tool.ended. Errors are explicitly declared by the producer with stage and error code, not parsing the body to judge the failure stage. A side-effecting request is not automatically replayed within one call; a new call explicitly initiated by the model has a new call id (TL-09, EX-04).
 
-需要审批时，在审批开始的完整 action 中冻结设备身份、生效目录及恢复依据；批准后才首次派发，恢复消费审批快照与审批开始前的生效配置，不因最新空间、目录或同名设备定义变化而改换执行对象。失权与停止后不得继续派发或补交晚结局（D-06、L-06、T-23）。
+When approval is needed, the device identity, effective directory and recovery basis are frozen in the complete action at approval start; the first dispatch happens only after approval, and recovery consumes the approval snapshot and the effective configuration before the approval start, changing the executed object because of neither the latest workspace, directory nor a same-named device definition change. After losing the right or a stop, dispatching MUST NOT continue nor late outcomes be handed in (D-06, L-06, T-23).
 
-### 其余设备边界
+### The remaining device boundaries
 
-权限消费者只按设备路径规则比较，不调用宿主 `Path.resolve`。Glob/Grep 的命中路径同样使用设备声明的真实工作目录。文件工具的读拒绝只来自显式 `paths.read.deny`。命令沙箱按本次权限的 `paths.write.allow`、`paths.write.deny` 和 `paths.read.deny` 组装策略，设备按声明的能力执行（PM-23、DV-10、DV-41）。
+Permission consumers compare only by the device path rules, calling no host `Path.resolve`. The hit paths of Glob/Grep likewise use the real working directory the device declares. The read denials of file tools come only from an explicit `paths.read.deny`. The command sandbox assembles its policy from this call's `paths.write.allow`, `paths.write.deny` and `paths.read.deny`, and the device executes by the declared capabilities (PM-23, DV-10, DV-41).
 
-用户图片统一经文件端口物化；使用内容身份、完整文件发布与冲突校验保持重试不覆盖已有附件，不在 API 入口自行读写 OS 文件。文件写入完整发布与期望摘要检查由设备实现。上下文归档、大结果、媒体与技能副本都使用正式文件端口的数据根与原语。
+User images are uniformly materialised through the file port; content identity, complete file publication and conflict checking keep retries from overwriting an existing attachment, and the API entry reads and writes no OS file itself. The complete publication of a file write and the expected-digest check are implemented by the device. Context archiving, large results, media and skill copies all use the formal file port's data root and primitives.
 
 ## 异常和边界场景
+
+> 本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。表上方的章节与下方各节的正文是英文权威。
 
 | 场景 | 应当看到 |
 |---|---|
@@ -96,34 +100,34 @@ MCP 清单整体增删在步边界生效：保留项复用已记录结果，新�
 | 固定设备 HTTP MCP 显式声明隐藏设备 | 完整 HTTP MCP 生命周期在指定执行点，切换空间不换目标，授权域与真实 binding 隔离池（TL-28..TL-30） |
 | 审批挂起后切换目录、停止、失权或重建执行者 | 已批准对象稳定；无未经批准的新设备操作或晚结局 |
 
-## 关键取舍
+## Key trade-offs
 
-设备统一提供文件、命令和 MCP 能力。仅存储对象的服务不构成设备，资源来源也不改变设备的执行能力。系统与安全事实仍明确报告，不能用类型替代沙箱和路径事实。选择工作空间作为 Agent 入口，否掉额外 visible 配置和暴露内部设备编号。
+The device uniformly provides file, command and MCP capabilities. A service that only stores objects does not constitute a device, and a resource source does not change a device's execution capability either. System and security facts are still explicitly reported, and a type cannot replace the sandbox and path facts. The workspace is chosen as the Agent entry, rejecting an extra visible configuration and exposing internal device ids.
 
-选择 cwd 缺省跟随代理当前目录、显式目录固定，否掉继承设备启动目录、固定数据根与只跟随工作空间根目录。选择实际调用时按 Key 取得实例，否掉切目录预启动和每次调用无条件重启。
+An omitted cwd following the agent's current directory by default and an explicit directory being fixed are chosen, rejecting inheriting the device start directory, a fixed data root and following only the workspace root. Obtaining an instance by Key at the actual call is chosen, rejecting pre-starting on a directory change and unconditionally restarting on every call.
 
-选择 run 内复用成功或失败发现结果，否掉切设备或内部参数变化就重探。实例握手与清单发现分开，否掉把 initialize 等同于读取清单。配置变更仍在既有步边界生效，不新增第二套时机。
+Reusing a successful or failed discovery result within a run is chosen, rejecting re-probing on a device switch or an internal argument change. The instance handshake is separated from manifest discovery, rejecting equating initialize with reading the manifest. A configuration change still takes effect at the existing step boundary, adding no second timing.
 
-## 复用与实现约束
+## Reuse and implementation constraints
 
-复用设备文件原语、资产搬运、当前空间状态、真实路径声明、MCP 客户端与请求配对、tools.resolved、审批动作快照、派发事实及历史配置恢复。进程与文件 OS 操作收在设备层，Local/HTTP/WS 共用受控原语与逐操作授权。反向 WS 产品宿主持有专用接入地址和 hello 凭据，不取得其他产品业务 API 调用权，也不主动写代理事实。
+Reuse the device file primitives, asset transfer, current workspace state, real-path declaration, MCP client and request pairing, tools.resolved, approval action snapshots, dispatch facts and historical configuration recovery. Process and file OS operations are gathered in the device layer; Local/HTTP/WS share the controlled primitives and per-operation authorisation. A reverse WS product host holds a dedicated access address and hello credentials, obtains no right to call other product business APIs, and proactively writes no agent facts.
 
-由 Rust 设备执行端完成进程、锁、摘要与完整文件发布，不引入新的数据库、第三方依赖、旧协议降级或数据库兼容分支。新增设备协议必须明确升版；机器契约、生产者、消费者、SDK 类型与行为测试保持同一口径。
+Processes, locks, digests and complete file publication are done by the Rust device executor, introducing no new database, third-party dependency, old-protocol degradation or database compatibility branch. A new device protocol MUST be explicitly versioned up; the machine contract, producers, consumers, SDK types and behaviour tests keep the same wording.
 
-## 验收标准
+## Acceptance criteria
 
-设备启动目录改变时，相同明确请求的文件、Shell、STDIO MCP 结果不变。同一操作令牌可读写文件、运行命令和使用 MCP；消费者不按 local/http/ws 分支。
+When the device start directory changes, the file, Shell and STDIO MCP results of the same explicit request are unchanged. The same operation token can read and write files, run commands and use MCP; consumers branch on neither local/http nor ws.
 
-用隔离设备验证隐藏技能来源、显式工作空间复制、HTTP 图片物化、Windows 设备上的显式读拒绝与远端搜索路径。通过真实跨设备 STDIO 进程验证清单只发现一次、失败也复用、目录变化仅在调用时创建实例、并发汇合及响应配对；验证参数更新、配置增删、恢复与有界回收。
+Verify the hidden skill source, explicit workspace copy, HTTP image materialisation, explicit read denials on a Windows device and the remote search path with an isolated device. Verify through a real cross-device STDIO process that the manifest is discovered only once, that a failure is reused too, that a directory change creates an instance only at call time, that concurrent requests converge and that responses pair; verify argument updates, configuration additions and removals, recovery and bounded recycling.
 
-一致性检查与项目全量运行器通过；失败证据先于修复，回归测试只验证公开行为、跨组件关系与状态不变量，不以源码形状代替行为证明。
+The consistency check and the project's full runner pass; failure evidence comes before the fix, and regression tests verify only public behaviour, cross-component relationships and state invariants, not substituting source shape for behavioural proof.
 
-## 术语表
+## Glossary
 
-| 术语 | 含义 |
+| Term | Meaning |
 |---|---|
-| 设备 | 提供文件、命令、终端及资源操作的工作环境 |
-| MCP 清单发现 | 在一个代理 run 内取得工具源完整清单或失败原因，并保存唯一已完成结果 |
-| MCP 实例 | 设备管理的一个物理进程及其协议连接；实例握手不等于清单发现 |
-| 生效启动目录 | 本次调用选择的目录经目标设备确认后的完整真实路径；是实例匹配输入 |
-| 实例 Key | 对规定会话与真实设备绑定内 MCP 生效启动参数的稳定匹配标识；同 session 主子代理跨 run 共享 |
+| device | A working environment providing files, commands, terminals and resource operations |
+| MCP manifest discovery | Obtaining a tool source's complete manifest or the failure reason within one agent run, and saving the single completed result |
+| MCP instance | One physical process managed by the device and its protocol connection; an instance handshake does not equal manifest discovery |
+| effective start directory | The complete real path of the directory this call selects after the target device confirms it; an input of instance matching |
+| instance Key | A stable matching identifier of the effective MCP start arguments within the specified session and real device binding; shared across runs by the main agent and subagents of the same session |

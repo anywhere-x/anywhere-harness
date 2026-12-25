@@ -5,7 +5,7 @@
 //! at the other end of the channel is scripted, so its `file.read` receipt can
 //! be made to disagree with its own `file.stat`.
 //!
-//! @scenario copy-file-transfer-bounds@f43e507b6d2124fb
+//! @scenario copy-file-transfer-bounds@6b0b8a192a78dcba
 //! @proves DV-36
 
 use std::{num::NonZeroU64, path::PathBuf, sync::Arc};

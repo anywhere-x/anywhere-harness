@@ -1,22 +1,24 @@
 ---
 id: mcp-pool-http-effective-key
-title: HTTP 按解封归一后的连接参数匹配
+title: HTTP matches by connection parameters after unsealing and normalisation
 proves: [TL-22]
 edge: [工具与权限：HTTP headers 归一、密钥重封存与业务上下文变化]
 ---
 
-## 前提
+English | [中文](mcp-pool-http-effective-key.zh.md)
 
-HTTP MCP 连接可观察初始化次数；同一个密钥可以封成不同密文信封。每次调用可读取自己的业务上下文。
+## Given
 
-## 经过
+HTTP MCP connections can be observed for their initialisation count; the same key can be sealed into different ciphertext envelopes. Each call can read its own business context.
 
-1. 用不同对象键顺序与 HTTP 头名大小写声明相同 headers，并把同一密钥重新封存后调用。
-2. 在连接参数不变时修改工具源 name 和业务 meta，并在省略 timeout 与其等效缺省值间切换。
-3. 分别修改实际 URL、头值、解封后的密钥与生效 timeout，再调用。
+## When
 
-## 应该看到
+1. Declare the same headers with different object key orders and different HTTP header-name casing, and call after re-sealing the same key.
+2. Without changing the connection parameters, modify the tool source name and the business meta, and switch between omitting timeout and its equivalent default value.
+3. Modify the actual URL, header value, the unsealed key and the effective timeout respectively, then call.
 
-- 头名大小写、对象顺序、密钥重封存及等效缺省值不增加连接；name 和 meta 不改变 HTTP 匹配。
-- 每次请求携带本次声明的业务 meta，HTTP 头值保持原义；不会沿用创建连接时的业务上下文。
-- URL、头值、真实密钥或 timeout 实际改变均取得不同连接；Key 和解封值不出现在普通响应或日志。
+## Then
+
+- Header-name casing, object order, key re-sealing and equivalent default values add no connection; name and meta do not change the HTTP matching.
+- Every request carries the business meta declared this time, and the HTTP header values keep their original meaning; the business context from when the connection was created is not reused.
+- An actual change of URL, header value, real key or timeout obtains a different connection; the Key and the unsealed values appear in neither ordinary responses nor logs.

@@ -18,6 +18,17 @@ export const href = {
 export const idLink = (id) => `<a href="${href.constraint(id)}"><code>${esc(id)}</code></a>`;
 export const moduleLink = (name) => `<a href="${href.module(name)}">${esc(name)}</a>`;
 
+/* 显示名：英文模式下界面文字用 config.json 的英文名（由 serve.mjs 经 /api/map 的 names 字段给出），
+ * 中文模式或没有英文名时原样显示。只用于给人看的文字；地址、匹配、筛选、data-* 属性一律继续用地图里的契约值
+ * （模块名、规范名是约束登记表 owner 和异常场景键的拼写），这样链接和筛选在任何语言下都指向同一条数据。 */
+export function displayNames(names, lang) {
+  if (lang !== "en" || !names) return { spec: (name) => name, module: (name) => name };
+  return {
+    spec: (name) => names.spec?.[name] || name,
+    module: (name) => names.module?.[name] || name,
+  };
+}
+
 export function tally(list) {
   return Object.fromEntries(STATES.map((s) => [s, list.filter((c) => c.state === s).length]));
 }

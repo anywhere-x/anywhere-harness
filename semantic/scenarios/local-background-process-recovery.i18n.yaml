@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/local-background-process-recovery.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/local-background-process-recovery.md
+/:
+  en: 9262b463f88b2bb2
+  zh: 48779c173be3dff0
+/given:
+  en: 948bd4531cc527f7
+  zh: 623460759694ad71
+/when:
+  en: 956bb0158cf8ee0a
+  zh: db988f66e1e323db
+/then:
+  en: 613c70db9802298a
+  zh: ad69f0d0b1315924
+/glossary:
+  en: 1a28f6d1292cccc8
+  zh: e7fd55c2eb3d5c1c

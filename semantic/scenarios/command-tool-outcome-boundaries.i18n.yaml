@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/command-tool-outcome-boundaries.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/command-tool-outcome-boundaries.md
+/tool-outcomes-when-a-command-exits-non-zero-is-not-handed-over-or-reaches-the-foreground-budget:
+  en: 02118f1972ed68ac
+  zh: 07444e4ab05fb409
+/tool-outcomes-when-a-command-exits-non-zero-is-not-handed-over-or-reaches-the-foreground-budget/given:
+  en: 3ff63af423799dac
+  zh: f4cf5daef688f9de
+/tool-outcomes-when-a-command-exits-non-zero-is-not-handed-over-or-reaches-the-foreground-budget/when:
+  en: 2721dbcdad66bc0c
+  zh: e31d3653492f2bd3
+/tool-outcomes-when-a-command-exits-non-zero-is-not-handed-over-or-reaches-the-foreground-budget/then:
+  en: 96dd4b85b9b411c4
+  zh: 9ef3110bcf830e42
+/tool-outcomes-when-a-command-exits-non-zero-is-not-handed-over-or-reaches-the-foreground-budget/glossary:
+  en: 615914f935464387
+  zh: ec909dfd02199e75

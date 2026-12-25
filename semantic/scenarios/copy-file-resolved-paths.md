@@ -1,32 +1,68 @@
 ---
 id: copy-file-resolved-paths
-title: 复制文件的判权、执行和审批恢复共用设备声明的真实端点
+title: Permission decision, execution and approval recovery of a file copy share the real endpoints the devices declare
 proves: [DV-01, DV-02, DV-04, DV-08, DV-16, DV-20, PM-02, PM-13, PM-21, PM-22, HK-04, D-06, T-23, EX-01, EX-02, EX-04, TL-16]
 edge: [执行设备环境：一端使用普通路径，另一端定位到不同设备, 执行设备环境：目标文件或父目录尚不存在, 执行设备环境：来源不存在, 执行设备环境：符号链接指向敏感目录, 执行设备环境：Windows 的盘符、UNC、分隔符或大小写变化, 执行设备环境：`pre_tool` 改写了任一路径参数, 执行设备环境：审批期间切换当前空间，或重建存储与推进者, 执行设备环境：审批恢复缺审批快照、任一端点声明或对应历史设备定义, 执行设备环境：设备声明的新协议响应缺少、留空或返回非绝对 `resolved_path`, 执行设备环境：设备协议低于包含此必需字段的最低版本, 执行设备环境：任一端设备不可达]
 ---
 
-## 前提
+English | [中文](copy-file-resolved-paths.zh.md)
 
-复制工具的来源和目标可以在同一设备、不同设备，或同一隔离 HTTP 服务的不同数据根。文件和敏感目录均为临时测试资料。两端设备的路径解释与引擎当前工作目录不同，设备支持当前协议并明确报告其操作系统。
+## Given
 
-## 经过
+The copy tool's source and target may be on the same device, on different devices, or in different data roots of
+the same isolated HTTP service. Files and sensitive directories are all temporary test material. Both ends'
+devices interpret paths differently from the engine's current working directory, the devices support the current
+protocol and explicitly report their operating system.
 
-1. 用普通相对路径作为来源，用定位符指定另一台设备上的目标，读取两端现存文件、未存在目标和符号链接的文件事实。也验证两个普通路径、两个定位符和缺少活跃空间时的行为。分别验证普通目标、敏感目录中的目标、来源读拒绝清单和目标写入范围，保留模型参数与调用前钩子改写后的生效参数。
-2. 对 Windows 设备声明的盘符路径和 UNC 路径判权；对缺失、空值、错误类型、非完整绝对路径的声明，以及旧协议、不可达设备分别发起复制。
-3. 在同设备和同 HTTP 服务双数据根上实际复制，重复同一子请求；检查读、查事实和写入没有相互复用另一原语的结果。
-4. 分别经过直接放行、人工审批和 AI 审查；在审批挂起后关闭并重建临时存储与执行者，改变当前空间及最新配置里的同编号设备定义，再批准恢复。
-5. 恢复时分别移除原审批快照、任一端点声明或原历史设备定义，检查失败行为；另验证来源不存在时保留设备错误身份。
+## When
 
-## 应该看到
+1. Use an ordinary relative path as the source and a locator to designate the target on another device, and read
+   the file facts of an existing file at both ends, a not-yet-existing target and a symbolic link. Also verify the
+   behaviour with two ordinary paths, two locators and no active workspace. Verify separately the ordinary target,
+   the target in a sensitive directory, the source read-deny list and the target write scope, keeping the model
+   arguments and the effective arguments after the pre-call hook rewrote them.
+2. Decide permission for a Windows device's declared drive-letter path and UNC path; for a declaration that is
+   missing, empty, of the wrong type or not a fully absolute path, as well as an old protocol and an unreachable
+   device, initiate a copy each.
+3. Actually copy on the same device and on two data roots of the same HTTP service, repeating the same
+   sub-request; check that reading, fact lookup and writing do not reuse each other's results from another
+   primitive.
+4. Go through direct release, human approval and AI review separately; after the approval suspends, close and
+   rebuild the temporary store and executor, change the same-numbered device definition in the current workspace
+   and in the latest configuration, then approve the recovery.
+5. On recovery remove the original approval snapshot, either end's declaration or the original historical device
+   definition separately and check the failure behaviour; also verify that the device error identity is kept when
+   the source does not exist.
 
-- 每个路径独立选择设备。两个普通路径使用活跃空间，两个有效定位符可以在没有活跃空间时使用。每次成功的文件事实都有设备声明的完整真实绝对路径，目标不存在也提供；设备不为解析路径创建目标。符号链接和 Windows 路径按文件所在设备处理，引擎不拼接宿主目录猜结果。
-- 规则的内容匹配式继续匹配生效参数；路径权限匹配明确的两端真实位置。来源读拒绝、目标写入范围和敏感目标红线取最严，允许规则不能消除红线。任一端拒绝时目标保留原状。
-- 复制及文件变更声明指向批准的目标；来源与目标的各文件原语使用独立稳定子请求身份，同一子请求重试沿用原身份。实际目标字节正确，不出现返回完成却未写入的假成功。
-- 直接放行和要求审批的派发行都保存两端声明及生效参数。审批恢复按原审批快照之前的生效配置恢复原设备，只使用已存真实路径，不重跑钩子、判定或路径解析，批准后首次派发。
-- 缺持久事实、非法路径声明、旧协议或设备不可达时明确失败，不写目标，不改用当前空间、最新同名设备或本机兜底。来源不存在以既有 PATH_NOT_FOUND 失败，不伪造来源数据。
+## Then
 
-## 术语表
+- Each path selects its device independently. Two ordinary paths use the active workspace, and two valid locators
+  may be used when there is no active workspace. Every successful file fact carries the complete real absolute
+  path the device declared, the target included when it does not exist; the device does not create the target in
+  order to resolve the path. Symbolic links and Windows paths are handled by the device where the file lives, and
+  the engine MUST NOT stitch host directories to guess a result.
+- The rule's content matching keeps matching the effective arguments; path permissions match the explicit real
+  positions of both ends. Source read-deny, target write scope and the sensitive-target red line take the
+  strictest, and an allow rule MUST NOT remove a red line. When either end refuses, the target keeps its
+  original state.
+- The copy and the file-change declaration point at the approved target; each file primitive of the source and
+  the target uses an independent, stable sub-request identity, and a retry of the same sub-request keeps the
+  original identity. The actual target bytes are correct, and no fake success appears where completion is returned
+  but nothing was written.
+- Dispatch rows released directly and those requiring approval both save both ends' declarations and effective
+  arguments. Approval recovery restores the original device by the effective configuration before the original
+  approval snapshot, uses only the stored real paths, does not re-run hooks, decisions or path resolution, and
+  dispatches for the first time after approval.
+- When a persistent fact is missing, a path declaration is invalid, the protocol is old or the device is
+  unreachable, it fails explicitly, MUST NOT write the target, and MUST NOT switch to the current workspace, the
+  latest same-named device or a local fallback. A missing source fails with the existing PATH_NOT_FOUND and does
+  not fake source data.
 
-- 两端声明：复制调用的来源和目标各自的设备编号及真实路径，含义见设备路径设计章。
-- 生效参数：经过调用前钩子和参数校验后参与规则匹配的参数，沿用 HK-04。
-- 子请求身份：由本次工具调用身份、来源或目标角色及文件原语共同区分的稳定设备请求编号。
+## Glossary
+
+- Both ends' declarations: the device id and real path of a copy call's source and target respectively; for the
+  meaning see the device path design chapter.
+- Effective arguments: the arguments that take part in rule matching after the pre-call hook and argument
+  validation, following HK-04.
+- Sub-request identity: a stable device request number distinguished jointly by this tool call's identity, the
+  source or target role and the file primitive.

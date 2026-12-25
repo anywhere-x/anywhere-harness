@@ -1,28 +1,43 @@
 ---
 id: observation-queue-recovery
-title: 有界观察队列丢提示后完整补齐并在关闭时停止新工作
+title: After a bounded observation queue loses a hint it catches up completely, and stops new work on close
 proves: [SV-03, BP-11]
 ---
 
-## 前提
+English | [中文](observation-queue-recovery.zh.md)
 
-执行事实已同步提交。观察队列存放会话、代理、提交回执的版本范围和文档类别。客户端通过事件管道观测同一个代理，节点还管理进程等待者与后台推进线程。
+## Given
 
-## 经过
+Execution facts are already synchronously committed. The observation queue holds the session, the agent, the
+version range of commit receipts and the document kind. The client observes the same agent through the event
+pipe, and the node also manages process waiters and background advancing threads.
 
-1. 一次提交的观察提示丢失，下一次提交的文档批次到达，但覆盖范围中间留有缺口。分别在普通读取与断线续读中处理。
-2. 读库补档的快照已包含一条排在后面的 live 事件。继续消费管道事件。另一次补档时数据库读取失败。
-3. 在提交元数据与关闭、快速发布与等待空闲之间切换线程。推进线程结束前最后提交一次观察提示。
-4. 在进程等待者读取登记行时关闭管理器，再尝试 watch 与 rebuild。
+## When
 
-## 应该看到
+1. One commit's observation hint is lost, and the next commit's document batch arrives but leaves a gap in the
+   middle of the covered range. Handle it in ordinary reading and in reconnected catch-up reading respectively.
+2. The snapshot read from the store for catch-up already contains a live event that is queued later. Keep
+   consuming pipe events. On another catch-up the database read fails.
+3. Switch the thread between committing metadata and closing, and between fast publishing and waiting for idle.
+   The advancing thread commits one last observation hint before it ends.
+4. Close the manager while the process waiter is reading the registration rows, then try watch and rebuild.
 
-- 缺口从连接上次成功写出的安全版本号，经授权后补回全部时间线增量和文档快照。成功写出后才确认该帧覆盖的版本。
-- 补档后从触发记录的位置续读，过滤已在快照中的旧 live 事件。读库暂时失败时发 `reconnect_required/stream_unavailable` 后关闭，保留原水位。
-- 发布者的排队与在途计数由同一个状态所有者维护，关闭后没有新排队工作，快速完成不会永久阻塞空闲等待；join 先等待推进再等待最后一份观察。
-- 关闭进程等待者后不能登记或启动新线程，rebuild 不再读取存储；已有登记事实保持完整，供恢复使用。
+## Then
 
-## 术语表
+- The gap is filled from the safe version number the connection last wrote out successfully, with all timeline
+  increments and document snapshots made up after authorisation. Only after a successful write is the version
+  covered by that frame acknowledged.
+- After catch-up, reading continues from the triggering record's position, filtering out old live events already
+  in the snapshot. When the store read fails temporarily, send `reconnect_required/stream_unavailable` and then
+  close, keeping the original watermark.
+- The publisher's queued and in-flight counts are maintained by the same state owner; after closing there is no
+  new queued work, and a fast completion does not permanently block the idle wait; join waits for advancing first
+  and then for the last observation.
+- After the process waiter is closed, no registration can be made and no new thread started, and rebuild reads
+  the store no more; the existing registration facts stay complete for recovery to use.
 
-- **安全版本号**：该连接已经成功写出的完整快照与时间线增量所覆盖的版本。
-- **观察提示**：只加速客户端补齐的元数据，不是执行事实。
+## Glossary
+
+- **Safe version number**: the version covered by the complete snapshots and timeline increments this connection
+  has already written out successfully.
+- **Observation hint**: metadata that only speeds up the client's catch-up, not an execution fact.

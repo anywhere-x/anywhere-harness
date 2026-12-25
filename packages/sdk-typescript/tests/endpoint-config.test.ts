@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { AnywhereClient, noAuth, RequestConfigValidationError, type DeviceDefinition } from '../dist/index.js';
 
 // @proves SK-14 DV-35 TL-28
-// @scenario device-endpoint-config-auth@a2c50b16118ec7de
+// @scenario device-endpoint-config-auth@159c036a7920daa8
 const enc = { $enc: 'synthetic-operation-credential-envelope' };
 const device: DeviceDefinition = { id: 'my-mac', type: 'ws', root: '/device-data', endpoint: 'dep_example', token: enc };
 const submission = {

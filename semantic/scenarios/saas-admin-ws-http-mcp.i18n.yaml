@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/saas-admin-ws-http-mcp.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/saas-admin-ws-http-mcp.md
+/:
+  en: 199d62f7129105af
+  zh: fc2355c2bc7346f7
+/given:
+  en: 99b10f6932d8e36f
+  zh: f582961fd39c690b
+/when:
+  en: 39263816a6ad829b
+  zh: b1a3c101d38a5d92
+/then:
+  en: 4bfa6603e37c172c
+  zh: 02bf2e0ee0745260
+/glossary:
+  en: 616ab7b431a58994
+  zh: ff21cd315b0ff889

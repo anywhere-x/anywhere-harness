@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/skill-explicit-target-device.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/skill-explicit-target-device.md
+/:
+  en: b0a538e1910660bd
+  zh: abf4d3d6c0534997
+/given:
+  en: c10dcfcd2e977ee2
+  zh: 54028705945afe7b
+/when:
+  en: d0ee63431adaaf52
+  zh: c1850fe7d0638eec
+/then:
+  en: 2b2d14241915d330
+  zh: 7633adc768e2d68c
+/glossary:
+  en: 8f49108746c2ade7
+  zh: b33bc647e16248e0

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/archive-close-active.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/archive-close-active.md
+/:
+  en: e308f7089291bf16
+  zh: 872515c4e141b67e
+/given:
+  en: 1fc64eaabcf1ddb3
+  zh: 2507d12da3a7cfab
+/when:
+  en: b7792de658f3af57
+  zh: 747f6b6415920d5f
+/then:
+  en: 48d73fcedeb2bbb4
+  zh: 71e0477ad33ca4d8

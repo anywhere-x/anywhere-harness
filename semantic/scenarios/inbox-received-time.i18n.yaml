@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/inbox-received-time.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/inbox-received-time.md
+/:
+  en: 3127db99dfc82400
+  zh: 2ae48f22096b1cb7
+/given:
+  en: f71a046e6f9ee3d9
+  zh: 81679d1af088bff6
+/when:
+  en: af016c277938f630
+  zh: ca2991fb5e33b5a9
+/then:
+  en: 20902ca427821625
+  zh: eed5d9760b4f62aa
+/glossary:
+  en: 52414cffa55a2e10
+  zh: 50356ab99ef6722c

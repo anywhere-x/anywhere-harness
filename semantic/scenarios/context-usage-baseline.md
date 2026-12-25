@@ -1,24 +1,26 @@
 ---
 id: context-usage-baseline
-title: 签名上下文详情采用当前代理的有效用量基线
+title: The signed context detail adopts the current agent's effective usage baseline
 proves: [SV-09, CP-02, V-19]
 edge: []
 ---
 
-## 前提
+English | [中文](context-usage-baseline.zh.md)
 
-同一产品拥有已生效模型配置的代理，供应商会回传完整用量或缺少一侧的用量。
+## Given
 
-## 经过
+The same product owns agents with an effective model configuration; the provider reports back either complete usage or usage with one side missing.
 
-1. 回传部分用量、真实零用量和完整的非零用量，读取配置生效后的上下文并与同版本代理状态核对。
-2. 已建立用量基线后再提交只给出一侧用量的模型调用，读取模型上下文。
+## When
 
-## 应该看到
+1. Report partial usage, a real zero usage and complete non-zero usage; read the context after the configuration takes effect and check it against the agent state of the same revision.
+2. After a usage baseline has been established, commit a model call that gives only one side of the usage, and read the model context.
 
-- 部分用量无法建立基线，详情声明 `basis=estimate`。完整用量可建立基线，真实零也用 `basis=usage`。
-- 新增消息只按 V-19 增计。部分用量不会重新校准已有基线。有效基线的标准总量与同版本代理状态 `used` 一致，五项与未分类值相加严格等于该值。
+## Then
 
-## 术语表
+- Partial usage cannot establish a baseline, and the detail declares `basis=estimate`. Complete usage can establish a baseline, and a real zero also uses `basis=usage`.
+- Added messages are counted on per V-19 only. Partial usage does not recalibrate an existing baseline. The standard total of an effective baseline agrees with `used` of the agent state of the same revision, and the five items plus the unclassified value add up strictly to that value.
 
-- **用量基线**：由一次成功调用的完整输入和输出用量校准、随新增消息变化的标准总量。
+## Glossary
+
+- **Usage baseline**: the standard total calibrated by the complete input and output usage of one successful call, changing as messages are added.

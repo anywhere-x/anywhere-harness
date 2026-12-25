@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/mailbox-optional-label-no-source.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mailbox-optional-label-no-source.md
+/:
+  en: aaaa46858fa51ddf
+  zh: d1e7bb0ecad26302
+/given:
+  en: 9449a1609adbac9b
+  zh: 0513e13d5a8fe3b3
+/when:
+  en: 46f77891a338eefb
+  zh: bd77740a82876528
+/then:
+  en: 2abcbafb788a9eee
+  zh: be34b56b728006b1
+/glossary:
+  en: dadc2dcddc114875
+  zh: e5df919c38c3eca0

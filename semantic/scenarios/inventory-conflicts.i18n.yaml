@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/inventory-conflicts.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/inventory-conflicts.md
+/three-manifest-conflicts--a-configuration-name-collision-rejects-the-whole-set-a-self-reported-colliding-source-fails-a-mid-run-source-swap-takes-effect-next-step:
+  en: 3dd18528f71f0593
+  zh: ed563a250331d8ba
+/three-manifest-conflicts--a-configuration-name-collision-rejects-the-whole-set-a-self-reported-colliding-source-fails-a-mid-run-source-swap-takes-effect-next-step/given:
+  en: ec333e346dfcdc05
+  zh: 38476ac6bd539c2f
+/three-manifest-conflicts--a-configuration-name-collision-rejects-the-whole-set-a-self-reported-colliding-source-fails-a-mid-run-source-swap-takes-effect-next-step/when:
+  en: 0bb76bd47d17088f
+  zh: 7dcf6686eee2f187
+/three-manifest-conflicts--a-configuration-name-collision-rejects-the-whole-set-a-self-reported-colliding-source-fails-a-mid-run-source-swap-takes-effect-next-step/then:
+  en: a0c15a4e2b6a55b3
+  zh: 4fa099d2956c6fbb
+/three-manifest-conflicts--a-configuration-name-collision-rejects-the-whole-set-a-self-reported-colliding-source-fails-a-mid-run-source-swap-takes-effect-next-step/glossary:
+  en: 2832d9d37bbb4d91
+  zh: e752978c7e637e2a

@@ -728,7 +728,7 @@ async fn postgres_archive_restores_legacy_json_and_missing_inbox_receipt() {
     }).await;
 }
 
-// @scenario archive-purge-current-identity@ca7e3cf606162e15
+// @scenario archive-purge-current-identity@f5a07613fcdb6d34
 #[tokio::test]
 async fn postgres_archive_purge_rolls_back_partial_clear_and_retains_identity() {
     isolated(|mut fixture| async move {
@@ -810,7 +810,7 @@ async fn postgres_archive_purge_pages_past_a_session_with_a_future_block() {
     }).await;
 }
 
-// @scenario archive-purge-current-identity@ca7e3cf606162e15
+// @scenario archive-purge-current-identity@f5a07613fcdb6d34
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn postgres_archive_purge_rechecks_the_deadline_after_a_peer_rearchives() {
     isolated(|mut fixture| async move {

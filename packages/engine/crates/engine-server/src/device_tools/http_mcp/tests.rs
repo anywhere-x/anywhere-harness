@@ -464,8 +464,8 @@ async fn replaced_claim_cannot_send_fixed_mcp_open_or_next_catalogue_page() {
 }
 
 // @proves L-06 L-09 DE-05 DE-06
-// @scenario lease-takeover@1ba89ef6e59ac7b2
-// @scenario device-response-loss-certainty@fc6cae7074eb21e5
+// @scenario lease-takeover@997c7f877f32769d
+// @scenario device-response-loss-certainty@7770b14bcc8971cd
 #[tokio::test]
 async fn a_queued_reverse_dispatch_is_not_sent_after_the_claim_was_replaced() {
     let root = tempfile::tempdir().unwrap();
@@ -902,7 +902,7 @@ async fn park_and_approve(
 }
 
 // @proves TL-30 TL-28
-// @scenario mcp-http-fixed-device-pool@8de28154dba8ca1b
+// @scenario mcp-http-fixed-device-pool@f69ca628ce14f6a1
 #[tokio::test]
 async fn a_resumed_approval_keeps_the_frozen_execution_point_and_prior_configuration() {
     // A successor resumes the parked Run from the Store's durable facts, not from a later

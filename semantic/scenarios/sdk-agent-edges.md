@@ -1,28 +1,30 @@
 ---
 id: sdk-agent-edges
-title: 代理停止与会话输入的边界
+title: The boundaries of stopping an agent and session input
 proves: [SK-03, SK-05]
 edge: [服务接口：提交输入到未知会话或其他产品的会话, 服务接口：停止已结束的主代理 Run, 服务接口：停止不存在或属于其他产品的会话]
 ---
 
-# 代理停止与会话输入的边界
+# The boundaries of stopping an agent and session input
 
-## 前提
+English | [中文](sdk-agent-edges.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。产品后端调服务接口给主代理
-`m` 发消息、下停止。
+## Given
 
-## 经过
+Reproduce with a real engine process plus a scripted model service. The product backend calls the service interface to send a message to main agent
+`m` and to deliver a stop.
 
-1. 提交输入到不存在的会话，返回 `SESSION_NOT_FOUND`（SK-03）。
-2. 停止观察到的主代理 Run，收到原编号和 `accepted`。会话开始下一次 Run 后，重试原编号，收到 `not_active`（SK-05）。
-3. 其他产品提交同一个停止请求，收到 `SESSION_NOT_FOUND`（SK-05）。
+## When
 
-## 应该看到
+1. Submit input to a non-existent session, receiving `SESSION_NOT_FOUND` (SK-03).
+2. Stop the observed main-agent Run, receiving the original id and `accepted`. After the session starts its next Run, retry the original id, receiving `not_active` (SK-05).
+3. Another product submits the same stop request, receiving `SESSION_NOT_FOUND` (SK-05).
 
-- 已结案的 Run 只有一份终态。重试停止保留当前 Run 的执行权（SK-05）。
-- 产品只能停止自己的会话（SK-05）。
+## Then
 
-## 术语表
+- A closed Run has only one terminal state. Retrying the stop keeps the current Run's execution right (SK-05).
+- A product can stop only its own session (SK-05).
 
-- **Run**：会话内从启动到终态的一次执行。
+## Glossary
+
+- **Run**: one execution within a session from start to terminal state.

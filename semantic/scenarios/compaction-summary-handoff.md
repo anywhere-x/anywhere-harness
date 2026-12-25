@@ -1,43 +1,34 @@
 ---
 id: compaction-summary-handoff
-title: 五章交接摘要与压缩点提醒不覆盖保留原文中的新事实
+title: The five-chapter handoff summary and the compaction-point reminder do not override new facts in the retained originals
 proves: [CP-04, CP-17, CP-18]
 edge: [地基：摘要记录模型 A，保留原文已切换到 B，之后出现压缩点提醒]
 ---
 
-## 前提
+English | [中文](compaction-summary-handoff.zh.md)
 
-较早的环境提醒声明模型 A、权限、当前设备和工作目录，以及全部可用设备。
-后来的环境提醒明确切换到模型 B，接着还有一条用户请求。压缩时较早的片段被折叠，
-模型 B 的提醒和用户请求保留原文。
+## Given
 
-## 经过
+An earlier environment reminder declares model A, permissions, the current device and working directory, and all available devices. A later environment reminder explicitly switches to model B, followed by one more user request. At compaction time the earlier stretch is folded, and model B's reminder and the user request keep their originals.
 
-1. 发起压缩，检查实际发给摘要模型的提示词与被折叠片段。
-2. 摘要模型交回五章 Markdown，环境章记录被折叠片段末尾已知的模型 A。
-3. 成功压缩后读取模型上下文，再追加一条新消息，并重新读取上下文。
-4. 从流水重建模型上下文，再次核对摘要、保留原文和压缩点提醒。
+## When
 
-## 应该看到
+1. Compaction is initiated, and the prompt actually sent to the summary model and the folded stretch are checked.
+2. The summary model hands back five-chapter Markdown, the environment chapter recording model A as known at the end of the folded stretch.
+3. After a successful compaction the model context is read, one more new message is appended, and the context is read again.
+4. The model context is rebuilt from the journal, and the summary, the retained originals and the compaction-point reminder are checked again.
 
-- 引擎默认摘要提示词使用英文，要求五个固定的 Markdown 二级标题，依次为 `Current Goal and Progress`、
-  `Key Decisions and Constraints`、`Open Items and Next Steps`、`Key References`、`Current Environment`。
-  无内容写 `None`，只输出正文，不用代码围栏包裹全文，区分完成、计划与未确认，保留继续工作所需的事实。
-- 提示词要求环境基线只依据被折叠片段最后明确声明的模型、权限、当前设备与工作目录、
-  可用设备列表。省略片段未明确声明的环境项，没有任何环境事实时只写 `None`。
-  执行摘要调用的模型不作为历史事实。
-- 提示词说明摘要描述的状态只截至被折叠片段末尾，后续保留原文里的明确变更继续生效；
-  实际摘要输入不夹带保留原文中的模型 B 提醒和用户请求。
-- 上下文顺序是摘要、模型 B 的保留提醒和用户请求、本次压缩点提醒、后来新增的消息；
-  保留原文没有被改写，摘要和提醒都与压缩结果中保存的正文一致，重建后仍一致。
-- 压缩点提醒直接对智能体说明摘要是较早对话的回忆、提醒前的保留原文是之后的经历，
-  应按顺序阅读并根据明确的新信息更新判断；本提醒只标记此处发生压缩，不重置模型或其他状态，
-  摘要生成得更晚不代表旧情况更新，之后的新消息正常处理。正文仍提供原文留档设备和路径，
-  不展示条目数、流水行号或触发原因等诊断附注；结构化的触发方式和切点仍被保存。
+## Then
 
-## 术语表
+- The engine's default summary prompt uses English, requiring five fixed Markdown level-2 headings, in order `Current Goal and Progress`, `Key Decisions and Constraints`, `Open Items and Next Steps`, `Key References`, `Current Environment`. Where there is no content it writes `None`; it outputs only the body, does not wrap the whole text in code fences, distinguishes completed, planned and unconfirmed, and keeps the facts needed to continue the work.
+- The prompt requires the environment baseline to rely only on the model, permissions, current device and working directory, and the available-device list explicitly declared last in the folded stretch. Environment items not explicitly declared in the stretch are omitted, and when there are no environment facts at all it writes only `None`. The model executing the summary call is not treated as a historical fact.
+- The prompt states that the state the summary describes reaches only to the end of the folded stretch, and that explicit changes in the retained originals afterwards remain in effect; the actual summary input does not carry model B's reminder and the user request from the retained originals.
+- The context order is the summary, model B's retained reminder and the user request, this compaction's compaction-point reminder, and the later added messages; the retained originals are not rewritten, the summary and the reminder are identical to the bodies saved in the compaction result, and they remain so after a rebuild.
+- The compaction-point reminder tells the agent directly that the summary is a recollection of an earlier conversation and that the retained originals before the reminder are later experience, to be read in order and judgements updated by explicit new information; this reminder only marks that compaction happened here and does not reset the model or other state, a later-generated summary does not mean an old situation is more up to date, and subsequent new messages are handled normally. The body still provides the original-text retained-file device and path, and displays no diagnostic asides such as entry counts, journal row numbers or trigger reason; the structured trigger kind and cut point are still saved.
 
-| 术语 | 定义 |
+## Glossary
+
+| Term | Definition |
 |---|---|
-| 被折叠片段 | 被本次摘要替换的原上下文条目 |
-| 压缩点提醒 | 留在压缩发生坐标的提醒，说明摘要范围与原文留档位置 |
+| Folded stretch | The original context entries replaced by this summary |
+| Compaction-point reminder | The reminder left at the coordinates where compaction happened, stating the summary's scope and where the originals are retained |

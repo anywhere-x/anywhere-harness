@@ -1,29 +1,52 @@
 ---
 id: execution-workers-local-runtime
-title: 多执行进程经唯一主进程 Runtime 保持完整 Device v11 行为
+title: Several execution processes keep full Device v11 behaviour through the one main-process Runtime
 proves: [EW-05, DV-26, DV-28, DV-30, DV-31, DV-32]
 edge: [运行设施：本地 Runtime 控制与观察跨执行进程]
 ---
 
-## 前提
+English | [中文](execution-workers-local-runtime.zh.md)
 
-宿主已明确声明本地 Runtime 与授权范围，主进程是该 Runtime 唯一所有者；至少两个执行进程访问同一个本地设备。设备能力报告明确哪些 Device v11 操作及扩展可用，另有权限被收紧或撤销的路径。
+## Given
 
-## 经过
+The host has explicitly declared the local Runtime and the authorisation scope, and the main process is the only
+owner of that Runtime; at least two execution processes access the same local device. The device's capability
+report states explicitly which Device v11 operations and extensions are available, and there is also a path
+where a permission is tightened or revoked.
 
-1. 从不同执行进程查询同一设备能力，并在已声明支持的范围内执行文件、搜索、资产、命令、进程、MCP 与终端操作；未声明支持的扩展也发起请求观察明确拒绝。
-2. 让一个执行进程启动有实时输出的资源，再从另一个执行进程进行已授权控制与观察；覆盖输出游标、截头缺口、观察取消和命令让位与自然退出的竞争。
-3. 收紧或撤销授权后继续发起执行、控制和长流观察；另使一次操作已送达后 IPC 断开、结果没有返回。
-4. 结束一个执行进程，再从存活执行进程观察主进程仍拥有的资源；分别关闭观察代理与显式结束整个部署。
+## When
 
-## 应该看到
+1. Query the same device's capabilities from different execution processes, and within the declared supported
+   range execute file, search, asset, command, process, MCP and terminal operations; for an extension whose
+   support is not declared, also issue a request and observe the explicit refusal.
+2. Let one execution process start a resource with live output, then perform authorised control and observation
+   from another execution process; cover the output cursor, the truncated-head gap, observation cancellation,
+   and the race between a command yielding control and exiting naturally.
+3. After tightening or revoking the authorisation, keep initiating execution, control and long-stream
+   observation; also make one operation's IPC drop after it has been delivered, with no result returned.
+4. End one execution process, then observe the resources the main process still owns from a surviving execution
+   process; close the observation agent and explicitly end the whole deployment separately.
 
-- 不同执行进程看到同一稳定设备与 Runtime 实例，所有 v11 操作都按设备真实能力、身份、请求和受理时钟转发；不因代理只实现文件或命令子集而遗漏控制、观察和流语义。未支持操作保留设备明确拒绝。
-- 资源控制和观察指向原资源，输出使用绝对游标和明确缺口；取消观察不终止任务，让位不另启物理命令，竞争结果以原命令明确结局为准。
-- 每次操作仍受当前授权、路径范围与资源归属检查；设备编号和私有连接本身不能授予权限，权限撤销后不沿用旧授权。真实本机 capability 不会被配置、响应或跨进程复制为可复用凭据。
-- 结果丢失保持未知，不自动重放外部副作用。执行进程退出或关闭观察代理不销毁共享 Runtime 与任务，借入的 Runtime 仍按宿主所有权管理；整个部署的显式退出按 Runtime 生命周期处理。
+## Then
 
-## 术语表
+- Different execution processes see the same stable device and Runtime instance, and all v11 operations are
+  forwarded by the device's real capability, identity, request and acceptance clock; control, observation and
+  stream semantics are not omitted merely because the agent implements only a file or command subset. An
+  unsupported operation keeps the device's explicit refusal.
+- Resource control and observation point at the original resource, and the output uses absolute cursors and
+  explicit gaps; cancelling observation does not end the task, yielding control does not start another physical
+  command, and the race's result is the original command's explicit outcome.
+- Every operation is still subject to the current authorisation, path scope and resource ownership checks; the
+  device id and the private connection themselves cannot grant permission, and an old authorisation is not
+  carried over after a permission is revoked. A real local capability is not copied by configuration, a response
+  or cross-process copying into a reusable credential.
+- A lost result stays unknown, and external side effects MUST NOT be replayed automatically. An execution process
+  exiting or the observation agent closing does not destroy the shared Runtime and tasks, and a borrowed Runtime
+  is still managed by host ownership; the whole deployment's explicit exit is handled by the Runtime lifecycle.
 
-- 本地 Runtime、LocalCapability、受理时钟与流游标：沿用统一 Device v11 及认证契约。
-- 观察：读取现有资源的进展；取消观察只结束读取，不表示资源停止。
+## Glossary
+
+- Local Runtime, LocalCapability, acceptance clock and stream cursor: follow the unified Device v11 and
+  authentication contract.
+- Observe: read the progress of an existing resource; cancelling observation only ends the reading and does not
+  mean the resource has stopped.

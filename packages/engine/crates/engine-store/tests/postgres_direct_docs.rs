@@ -583,7 +583,7 @@ async fn postgres_attachment_reads_each_active_child_only_outside_the_change_int
     }).await;
 }
 
-// @scenario step-close-batch@810e5b7adcd994bc
+// @scenario step-close-batch@8d444be358451b7e
 // @proves C-03 R-06 V-20 SV-01 SV-03
 #[tokio::test]
 async fn postgres_text_close_carries_the_public_batch_out_of_the_commit() {

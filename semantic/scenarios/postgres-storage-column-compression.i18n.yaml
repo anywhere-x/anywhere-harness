@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/postgres-storage-column-compression.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/postgres-storage-column-compression.md
+/:
+  en: 5f3547d94b57febd
+  zh: 72ddcf4cb5c6597d
+/given:
+  en: 27f996dea3a0885c
+  zh: 3a9b32127e743837
+/when:
+  en: 696b1d2848f4aa9e
+  zh: 578700fc537934de
+/then:
+  en: 18641fd4251595a3
+  zh: a1ecc2941bd5baae
+/glossary:
+  en: 66266dec2be7fed8
+  zh: 029879d464b583c5

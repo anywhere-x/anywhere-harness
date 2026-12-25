@@ -1,31 +1,33 @@
 ---
 id: config-no-keyring
-title: 没有主密钥环时仍下发传输公钥，封闭清单的传输信封不能封存
+title: Without a master key ring the transport public key is still delivered, and a closed-list transport envelope cannot be sealed
 proves: [CF-13, CF-17]
 edge: [地基：部署配置不写主密钥环, 地基：封闭清单位置收到 `$enc` 但部署没有主密钥环]
 ---
 
-# 没有主密钥环时仍下发传输公钥，封闭清单的传输信封不能封存
+# Without a master key ring the transport public key is still delivered, and a closed-list transport envelope cannot be sealed
 
-## 前提
+English | [中文](config-no-keyring.zh.md)
 
-部署配置没有主密钥环。进程已经起来。产品能匿名拿到传输公钥。
+## Given
 
-## 经过
+The deployment configuration has no master key ring. The process is already up. The product can obtain the transport public key anonymously.
 
-1. 产品读取传输公钥。
-2. 产品把模型密钥包成传输信封，随建会话请求下发。
-3. 另一份请求不带任何密钥，只声明模型名。
+## When
 
-## 应该看到
+1. The product reads the transport public key.
+2. The product wraps the model key into a transport envelope and delivers it with the create-session request.
+3. Another request carries no key at all, declaring only the model name.
 
-- 传输公钥照常返回（没有主密钥环不取消传输公钥）。
-- 带传输信封的请求被拒绝：400，指出本部署不能封存；响应不把这件事说成「必须是封存信封」，也不带密钥明文。流水里没有这次配置。
-- 不带密钥的请求可以建会话：没有主密钥环不等于进程不能启动。
+## Then
 
-## 术语表
+- The transport public key is returned as usual (no master key ring does not cancel the transport public key).
+- The request carrying a transport envelope is rejected: 400, stating that this deployment cannot seal; the response does not describe this as "must be a sealed envelope", and carries no key plaintext. The journal has no record of this configuration.
+- The request without a key can create a session: no master key ring does not mean the process cannot start.
 
-- **主密钥环**：部署配置里的多版本密钥集；不写就没有。
-- **传输公钥**：产品用来包传输信封的公钥；与主密钥环分开装配。
-- **传输信封**：`{"$enc": "<密文>"}`。
-- **封存信封**：`{"$secret": {kid, nonce, ct}}`，入界之后才出现。
+## Glossary
+
+- **Master key ring**: the multi-version key set in the deployment configuration; if not written, there is none.
+- **Transport public key**: the public key the product uses to wrap transport envelopes; assembled separately from the master key ring.
+- **Transport envelope**: `{"$enc": "<ciphertext>"}`.
+- **Sealed envelope**: `{"$secret": {kid, nonce, ct}}`, which appears only after the boundary.

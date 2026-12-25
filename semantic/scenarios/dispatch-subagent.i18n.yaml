@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/dispatch-subagent.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/dispatch-subagent.md
+/dispatching-a-subagent-the-call-id-determines-the-id-and-the-delivery-creates-the-subagent:
+  en: d5855756e4d6bc43
+  zh: 633c30f68cbb3313
+/dispatching-a-subagent-the-call-id-determines-the-id-and-the-delivery-creates-the-subagent/given:
+  en: ac3bcb1772dbc73c
+  zh: a15925a934683582
+/dispatching-a-subagent-the-call-id-determines-the-id-and-the-delivery-creates-the-subagent/when:
+  en: fa672f2283b1fb79
+  zh: d952906f370f3e71
+/dispatching-a-subagent-the-call-id-determines-the-id-and-the-delivery-creates-the-subagent/then:
+  en: dd0646df789f3506
+  zh: 61be294bb04085fb

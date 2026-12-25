@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/workspace-device-removal-fallback.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/workspace-device-removal-fallback.md
+/:
+  en: a958ff21aea9234f
+  zh: d2d351603cea4be1
+/given:
+  en: ee40338a59764311
+  zh: 8e47771ec8f1f4f9
+/when:
+  en: ebffc575a7234828
+  zh: f53e793f43fb6ae3
+/then:
+  en: 88098457ff8d7080
+  zh: 92638501d9fe27d1
+/glossary:
+  en: af737ae9c810238b
+  zh: 6f17d00d78e97e8f

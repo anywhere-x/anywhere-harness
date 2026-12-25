@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/realtime-live-delivery.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/realtime-live-delivery.md
+/the-event-stream-pushes-committed-changes-and-progress-in-the-making-docs-live-and-heartbeats:
+  en: 732d014986e902b2
+  zh: fb7c9ca4dfefc867
+/the-event-stream-pushes-committed-changes-and-progress-in-the-making-docs-live-and-heartbeats/given:
+  en: 273f7e65f579c590
+  zh: 7ab089be6c4e0624
+/the-event-stream-pushes-committed-changes-and-progress-in-the-making-docs-live-and-heartbeats/when:
+  en: f7d9847bd13cb35b
+  zh: c62967c1405db815
+/the-event-stream-pushes-committed-changes-and-progress-in-the-making-docs-live-and-heartbeats/then:
+  en: 84b1859191045faa
+  zh: 1dfa76ca079b439a
+/the-event-stream-pushes-committed-changes-and-progress-in-the-making-docs-live-and-heartbeats/glossary:
+  en: 0493302e015fbe81
+  zh: 48bdf681dd16738c

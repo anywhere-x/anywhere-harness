@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/compaction-only-boundary.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/compaction-only-boundary.md
+/:
+  en: b68c29169c1e5b78
+  zh: 6d8c267602a9067e
+/given:
+  en: 0f1f89b17debc0f8
+  zh: 42a8672c34ae790a
+/when:
+  en: 831d1a0bbbc8e9c9
+  zh: d239af822c088a39
+/then:
+  en: 5747bd73198899c4
+  zh: 98376a1a64010d02
+/glossary:
+  en: 2765990905d3611c
+  zh: c3e1c48d8097317d

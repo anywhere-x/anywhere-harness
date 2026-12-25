@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/initial-tool-allowlist.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/initial-tool-allowlist.md
+/:
+  en: 306b79b5d9157807
+  zh: 391f7d09d875b9bc
+/given:
+  en: de676ac98b390246
+  zh: d2da9c3bf7bac80c
+/when:
+  en: 982d5f1303c97595
+  zh: 36c65b96b9685181
+/then:
+  en: cd0f82dd980ee07b
+  zh: 7cf05e47dabf33e2
+/glossary:
+  en: 875bb6f5997ef235
+  zh: d8a3201873d307c4

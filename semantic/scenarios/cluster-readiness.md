@@ -1,29 +1,31 @@
 ---
 id: cluster-readiness
-title: 就绪检查摘除缺配置、实时通道故障和排空节点
+title: Cluster readiness
 proves: [SK-13]
 edge: [服务接口：节点缺少集群密钥、实时通道故障或进入排空]
 ---
 
-## 前提
+English | [中文](cluster-readiness.zh.md)
 
-负载均衡需要判断节点是否可以接收新请求。节点可能仍能回答存活检查，但缺少集群密钥、实时通道不可用、巡检失效，或已进入排空。
+## Given
 
-## 经过
+The load balancer needs to judge whether a node can receive new requests. The node may still be able to answer the liveness check but lack the cluster key, have an unavailable real-time channel, have patrol failed, or have entered draining.
 
-1. 节点配置完整且巡检完成一轮，匿名请求就绪入口。
-2. 令实时通道不可用或巡检停止，再次检查。
-3. 节点进入排空，检查是否仍被声明为可接收新流量。
-4. 创建待投递记录后读取聚合诊断。
+## When
 
-## 应该看到
+1. The node is fully configured and patrol has completed a round; request the readiness entry anonymously.
+2. Make the real-time channel unavailable or stop patrol, and check again.
+3. Let the node enter draining, and check whether it is still declared able to receive new traffic.
+4. Create a pending delivery record, then read the aggregate diagnostics.
 
-- 正常节点返回 200，缺少集群必配项或依赖故障的节点返回 503。
-- 实时通道故障不改变存活入口的既有数据库检查含义。
-- 排空节点立即不再声明就绪。
-- 诊断显示投递积压、巡检与推进统计，不包含会话标识、消息正文、地址配置或凭证。
+## Then
 
-## 术语表
+- A normal node returns 200, and a node lacking a required cluster item or with a dependency fault returns 503.
+- A real-time channel fault does not change the existing database-check meaning of the liveness entry.
+- A draining node immediately no longer declares itself ready.
+- The diagnostics show the delivery backlog and the patrol and advancing statistics, containing no session identifiers, message bodies, address configurations or credentials.
 
-- **就绪**：节点当前满足接收新流量的条件。
-- **排空**：先退出新流量分配，再按现有执行权规则完成退出。
+## Glossary
+
+- **ready**: the node currently meets the conditions for receiving new traffic.
+- **draining**: first leaving the new-traffic allocation, then completing the exit by the existing execution-right rules.

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/model-output-idle-timeout.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/model-output-idle-timeout.md
+/a-live-model-connection-with-no-effective-increment-times-out-on-its-own:
+  en: f2b13aec9e1c3f25
+  zh: 3048837324dfe113
+/a-live-model-connection-with-no-effective-increment-times-out-on-its-own/given:
+  en: f8f93b79f0521bd7
+  zh: 8bcf7def15e3389d
+/a-live-model-connection-with-no-effective-increment-times-out-on-its-own/when:
+  en: ced093d7e71f1f81
+  zh: 5febffe9604b5c15
+/a-live-model-connection-with-no-effective-increment-times-out-on-its-own/then:
+  en: e6cb061c4388c19b
+  zh: cc71811dd6d8a9cd
+/a-live-model-connection-with-no-effective-increment-times-out-on-its-own/glossary:
+  en: ed61c242b0b089d3
+  zh: 6e0fb0a8041dfdb5

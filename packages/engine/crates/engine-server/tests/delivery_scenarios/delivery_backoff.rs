@@ -151,7 +151,7 @@ fn make_due(engine: &Engine, kind: &str) {
         .unwrap();
 }
 
-// @scenario delivery-backoff@8a084e7d00b03f29
+// @scenario delivery-backoff@c201ee2f3cf29f49
 // @proves O-07 O-10
 #[tokio::test]
 async fn a_temporarily_failing_delivery_backs_off_from_one_second_and_never_gives_up() {
@@ -242,8 +242,8 @@ async fn a_temporarily_failing_delivery_backs_off_from_one_second_and_never_give
     engine.stop().await;
 }
 
-// @scenario delivery-backoff@8a084e7d00b03f29
-// @scenario delivery-fair-scan@7019fcf51e38c785
+// @scenario delivery-backoff@c201ee2f3cf29f49
+// @scenario delivery-fair-scan@7f76f51d1ef5e9f7
 // @proves O-09 O-07
 // For delivery-fair-scan this test is the "a failing predecessor's successors
 // cannot overtake it, and the group then takes effect in production order"
@@ -311,7 +311,7 @@ async fn a_later_delivery_of_the_same_group_cannot_overtake_one_in_backoff() {
     engine.stop().await;
 }
 
-// @scenario delivery-backoff@8a084e7d00b03f29
+// @scenario delivery-backoff@c201ee2f3cf29f49
 // @proves O-04 O-07 SA-04
 #[tokio::test]
 async fn a_stop_that_arrives_after_the_child_is_already_idle_only_deletes_itself() {
@@ -394,7 +394,7 @@ async fn a_stop_that_arrives_after_the_child_is_already_idle_only_deletes_itself
     engine.stop().await;
 }
 
-// @scenario delivery-backoff@8a084e7d00b03f29
+// @scenario delivery-backoff@c201ee2f3cf29f49
 // @proves O-06 O-03
 #[tokio::test]
 async fn a_claim_that_expired_is_delivered_again_and_applies_once() {
@@ -646,7 +646,7 @@ async fn stuck_delivery(engine: &Engine, peers: &mut Peers, session: &str) -> ru
     probe
 }
 
-// @scenario delivery-backoff@8a084e7d00b03f29
+// @scenario delivery-backoff@c201ee2f3cf29f49
 // @proves O-10
 #[tokio::test]
 async fn ten_consecutive_failures_are_exposed_as_facts_without_the_content() {
@@ -689,7 +689,7 @@ async fn ten_consecutive_failures_are_exposed_as_facts_without_the_content() {
     engine.stop().await;
 }
 
-// @scenario delivery-backoff@8a084e7d00b03f29
+// @scenario delivery-backoff@c201ee2f3cf29f49
 // @proves O-10
 #[tokio::test]
 async fn a_delivery_older_than_five_minutes_is_exposed_as_facts_without_the_content() {

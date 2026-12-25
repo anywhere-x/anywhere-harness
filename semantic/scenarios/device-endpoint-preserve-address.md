@@ -1,21 +1,23 @@
 ---
 id: device-endpoint-preserve-address
-title: 恢复 WS 连接时不能改写已有地址
+title: The original endpoint address is preserved across reconnects
 proves: [DE-02, DE-04]
 edge: [服务接口：重连确认返回不同的 endpoint]
 ---
 
-## 前提
+English | [中文](device-endpoint-preserve-address.zh.md)
 
-设备已取得引擎分配的 endpoint。产品保存它供业务使用。网络中断或执行端重启后，原地址仍然指向该设备。
+## Given
 
-## 经过
+The device has obtained an engine-allocated endpoint. The product saves it for business use. After a network interruption or an execution-end restart, the original address still points to that device.
 
-1. 在同一运行实例上断开再连接，检查连接层带回原地址。
-2. 再用已保存的地址启动新实例。分别让引擎在这两种重连中确认另一个格式合法的地址。
-3. 重新用原地址建立连接，引擎确认原地址。
+## When
 
-## 应该看到
+1. Disconnect and reconnect on the same run instance, checking that the connection layer brings back the original address.
+2. Then start a new instance with the saved address. In each of these two reconnects, have the engine confirm another address of a legal format.
+3. Re-establish the connection with the original address, and the engine confirms the original address.
 
-- 地址不符时连接层明确报告协议错误，不交付新地址、不接受操作、不退回首次注册。
-- 恢复原地址可以正常连接，新实例和新连接代次不要求地址改变。
+## Then
+
+- On an address mismatch the connection layer explicitly reports a protocol error, delivering no new address, accepting no operation and not falling back to first registration.
+- Restoring the original address connects normally, and the new instance and the new connection generation require no change of address.

@@ -1,35 +1,37 @@
 ---
 id: device-restart-state
-title: 设备重启不保状态：进程表清空，旧编号按不存在处理、按丢失收口
+title: A device restart keeps no state: the process table is emptied, and old ids are handled as non-existent and closed out as lost
 proves: [DV-06, BP-05, BP-07]
 edge: [执行设备环境：设备重启]
 ---
 
-# 设备重启不保状态：进程表清空，旧编号按不存在处理、按丢失收口
+# A device restart keeps no state: the process table is emptied, and old ids are handled as non-existent and closed out as lost
 
-## 前提
+English | [中文](device-restart-state.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。设备 `dev-r` 上有引擎
-登记的后台进程 `p-77`，引擎的等待者正在等它；设备重启了。设备不知道会话、
-代理与流水，它只记得自己启动过的进程编号（DV-05、DV-06）。
+## Given
 
-## 经过
+Reproduce with one real engine process plus a scripted model service. On device `dev-r` there is background process `p-77`
+registered by the engine, and the engine's waiter is waiting for it; the device has restarted. The device knows no session,
+agent or journal; it remembers only the process ids it started itself (DV-05, DV-06).
 
-1. 设备不保存引擎状态：进程表在设备内存里，重启即空；引擎登记的那一行还在
-   后台进程表里（DV-06、BP-05）。
-2. 引擎的等待者之后问起 `p-77`：设备按"不存在"报错——不猜、不装还在。
-3. 等待者拿到"不存在"，按「丢失」收口：删登记行、通知进收件箱（BP-03、
-   BP-07）。
-4. 若用户在这之前就放弃了这些登记行，会话仍能归档（BP-05）——坏行有出口。
+## When
 
-## 应该看到
+1. The device keeps no engine state: the process table is in device memory and empties on restart; the row the engine registered is still
+   in the background-process table (DV-06, BP-05).
+2. The engine's waiter later asks about `p-77`: the device reports "no such id" — guessing nothing, pretending nothing is still there.
+3. The waiter gets "no such id" and closes out as lost: it deletes the registration row and the notification enters the inbox (BP-03,
+   BP-07).
+4. If the user abandoned these registration rows before this, the session can still be archived (BP-05) — the bad rows have an exit.
 
-- 设备重启后旧编号一律"不存在"，错误如实交回（DV-06）。
-- 结局由引擎等出来：设备交回"不存在"就是「丢失」，不靠设备补发一条通知
-  （BP-07、DV-05）。
-- 放弃是解除悬挂登记的另一条出口，放弃后归档畅通（BP-05）。
+## Then
 
-## 术语表
+- After a device restart every old id is "no such id", and the error is handed back truthfully (DV-06).
+- The outcome is waited out by the engine: the device handing back "no such id" is lost, relying on no supplementary notification from the device
+  (BP-07, DV-05).
+- Abandonment is the other exit that releases a hanging registration; after abandonment archiving is unobstructed (BP-05).
 
-- **放弃**：用户经放弃端点解除登记行的动作；不去设备上杀进程。
-- **丢失**：设备报"没有这个编号"或拿不到退出状态时的结局（设备重启过）。
+## Glossary
+
+- **Abandon**: the act by which the user releases registration rows through the abandon endpoint; it kills no process on the device.
+- **Lost**: the outcome when the device reports "no such id" or the exit status cannot be obtained (the device was restarted).

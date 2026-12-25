@@ -36,7 +36,7 @@ An `update` frame can replace the entire session snapshot and upsert committed t
 Items merge by `item_id` and accept a replacement only when its `rev` increases. Live previews
 are kept separately. On each connection, `live_snapshot` replaces the preview baseline.
 `live` replaces a single preview and `live_remove` removes named previews. A committed item
-suppresses previews named in its `replaces`, including previews that arrive later. [Session observation](../../../semantic/specs/05-sdk/contracts/next-design-schemas/sessions/observation.schema.json)
+suppresses previews named in its `replaces`, including previews that arrive later. [Session observation](https://github.com/anywhere-x/anywhere-harness/blob/main/semantic/specs/05-sdk/contracts/next-design-schemas/sessions/observation.schema.json)
 
 ## 3. Session SSE: apply updates before advancing the cursor
 

@@ -1,31 +1,33 @@
 ---
 id: postgres-business-resource-deadlines
-title: PostgreSQL 业务等待到期与关闭时回收自有资源
+title: PostgreSQL business waits expiring, and own resources reclaimed on shutdown
 proves: [N-08, N-13, N-14]
 edge: [运行设施：PostgreSQL 业务 SQL 或锁等待不返回]
 ---
 
-## 前提
+English | [中文](postgres-business-resource-deadlines.zh.md)
 
-节点使用有容量上限的 PostgreSQL 业务连接池。业务总预算为连接超时配置与十秒的较小值，覆盖外层事务或一次独立读取；嵌套事务共用外层预算。合法但超过预算的大查询也不能无限等待。数据库就绪探针使用独立资源。
+## Given
 
-## 经过
+The node uses a PostgreSQL business connection pool with a capacity cap. The business total budget is the smaller of the connection-timeout configuration and ten seconds, covering an outer transaction or one standalone read; nested transactions share the outer budget. A legitimate large query exceeding the budget cannot wait for ever either. The database readiness probe uses independent resources.
 
-1. 其他调用占满连接池，等待方反复收到池状态变化；另一路连接依次经历名字解析、多地址连接和握手等待。
-2. 业务连接等待长查询、数据库锁、已经连接后的网络丢包，或事务体暂时停在数据库调用之外。
-3. 嵌套事务继续执行，或在期限已过之后退出已有异常的事务体。
-4. 数据库已经提交，但客户端收不到提交回应；另一路在查询或建连期间关闭自己拥有的连接池。
+## When
 
-## 应该看到
+1. Other calls fill the connection pool, and the waiter repeatedly receives pool-state changes; another connection goes through name resolution, multi-address connection and handshake waits in turn.
+2. A business connection waits on a long query, a database lock, packet loss after having connected, or the transaction body pauses for now outside a database call.
+3. A nested transaction keeps executing, or exits a transaction body that already has an exception after the deadline has passed.
+4. The database has committed, but the client cannot receive the commit response; another path closes its own connection pool during a query or connection.
 
-- 排队、解析、各连接尝试、执行和外层事务共享单调总期限；通知、下一条语句和嵌套事务均不重置期限。解析子进程在超时或关闭时被实际终止并等待退出，不残留解析线程。
-- 超时关闭自有底层连接，锁等待、网络等待和空闲事务都不能永久占用连接池。服务端语句、锁及空闲事务超时继续限制断链后残留的事务资源。
-- 关闭先唤醒等待中的操作，由持有连接的任务回收底层连接。关闭完成时，闲置、借出及建连中的自有连接均已回收，相关解析任务已经退出，连接名额已归还。其他连接池仍可工作。
-- 原生业务异常和事务体已有异常保持原样；不能安全恢复的连接弃用。提交回应丢失只表示结果未知，不宣称回滚、不自动重试，也不发送提交成功通知；独立读取仍可能看到已经提交的事实。
-- Unix socket、数字地址和显式地址直接建连。声明的主机按配置顺序尝试，只有可继续的连接错误才尝试下一项，所有尝试共用剩余预算。连接复用不重复解析。不支持的 service 文件配置在构造时明确拒绝。
+## Then
 
-## 术语表
+- Queueing, resolution, each connection attempt, execution and the outer transaction share a monotonic total deadline; notifications, the next statement and nested transactions reset the deadline none of them. The resolver subprocess is actually terminated on timeout or shutdown and waited to exit, leaving no resolution thread behind.
+- A timeout closes its own underlying connection; a lock wait, a network wait and an idle transaction can none of them occupy the connection pool for ever. The server-side statement, lock and idle-transaction timeouts keep limiting the transaction resources left behind after a broken connection.
+- Shutdown first wakes the waiting operations, and the task holding the connection reclaims the underlying connection. When the shutdown completes, own connections idle, lent out and being established have all been reclaimed, the related resolution tasks have exited, and the connection slots have been returned. Other connection pools can keep working.
+- The native business exception and the transaction body's existing exception stay as they are; a connection that cannot be safely recovered is discarded. A lost commit response means only that the result is unknown; it is not claimed to be rolled back, not retried automatically, and no commit-success notification is sent; a standalone read may still see the facts that have already been committed.
+- Unix sockets, numeric addresses and explicit addresses connect directly. Declared hosts are tried in configuration order, the next one is tried only on a continuable connection error, and all attempts share the remaining budget. Connection reuse does not resolve again. An unsupported service-file configuration is explicitly refused at construction.
 
-- 单调总期限：从一次外层数据库操作开始计算的剩余时间，不受系统墙钟调整或分阶段重试影响。
-- 结果未知：客户端无法确认提交结果，数据库可能已提交，也可能没有提交。
-- 弃用：连接关闭后不能归还为可复用连接。
+## Glossary
+
+- Monotonic total deadline: the remaining time counted from the start of one outer database operation, unaffected by system wall-clock adjustment or by staged retries.
+- Result unknown: the client cannot confirm the commit result; the database may have committed, or may not.
+- Discard: after the connection is closed it cannot be returned as a reusable connection.

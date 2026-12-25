@@ -476,7 +476,7 @@ async fn http_status(stream: &mut (impl tokio::io::AsyncBufRead + Unpin)) -> u16
     }
 }
 
-// @scenario device-endpoint-dispatch-deadline@6d94aa6db39800b0
+// @scenario device-endpoint-dispatch-deadline@246e7e9b9b16a47a
 #[tokio::test]
 async fn websocket_transport_refusal_cannot_turn_a_dispatch_into_not_sent() {
     timeout(BUDGET, check_transport_refusal())
@@ -648,7 +648,7 @@ async fn expired_dispatch(
     assert_eq!(reply.result().unwrap_err(), expired());
 }
 
-// @scenario device-endpoint-first-write@b236e4f3c8d62fd0
+// @scenario device-endpoint-first-write@fd3c3cec592ae813
 // The cutoff is the nearest timer: the heartbeat, write and staleness budgets all start later.
 #[tokio::test(start_paused = true)]
 async fn a_request_blocked_before_the_first_socket_byte_expires_unsent() {
@@ -659,7 +659,7 @@ async fn a_request_blocked_before_the_first_socket_byte_expires_unsent() {
     assert!(received.is_empty());
 }
 
-// @scenario device-endpoint-first-write@b236e4f3c8d62fd0
+// @scenario device-endpoint-first-write@fd3c3cec592ae813
 #[tokio::test]
 async fn a_woken_first_write_requires_current_authorization_and_generation() {
     for case in [FirstByteCase::Revoked, FirstByteCase::Replaced] {
@@ -669,7 +669,7 @@ async fn a_woken_first_write_requires_current_authorization_and_generation() {
     }
 }
 
-// @scenario device-endpoint-first-write@b236e4f3c8d62fd0
+// @scenario device-endpoint-first-write@fd3c3cec592ae813
 // The cutoff is the nearest timer: the heartbeat, write and staleness budgets all start later.
 #[tokio::test(start_paused = true)]
 async fn a_partial_frame_before_the_deadline_is_sent_and_unknown() {
@@ -681,8 +681,8 @@ async fn a_partial_frame_before_the_deadline_is_sent_and_unknown() {
 }
 
 // @proves DE-05 DE-06 L-06 L-09
-// @scenario lease-takeover@1ba89ef6e59ac7b2
-// @scenario device-endpoint-dispatch-deadline@6d94aa6db39800b0
+// @scenario lease-takeover@997c7f877f32769d
+// @scenario device-endpoint-dispatch-deadline@246e7e9b9b16a47a
 #[tokio::test]
 async fn a_queued_frame_reverifies_run_authority_before_the_first_socket_byte() {
     for case in [GateCase::LostBeforeTheHead, GateCase::LostWhileTheFirstWriteWasBlocked] {

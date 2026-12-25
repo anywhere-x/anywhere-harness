@@ -1,31 +1,33 @@
 ---
 id: input-receipt-read
-title: 丢失回执后按原编号确认会话输入
+title: Confirming a session input by the original id after a lost receipt
 proves: [SK-03, V-26]
 edge: []
 ---
 
-# 丢失回执后按原编号确认会话输入
+# Confirming a session input by the original id after a lost receipt
 
-## 前提
+English | [中文](input-receipt-read.zh.md)
 
-一个产品会话包含较早的已结束执行。其过程包含非唤醒输入。产品持有首次提交的编号。
+## Given
 
-## 经过
+A product session contains an earlier finished run. Its course contains a non-waking input. The product holds the id of the first submission.
 
-1. 丢弃提交响应，在排队、读入和拒绝后分别按原编号查证。
-2. 折叠执行过程，查询其中的非唤醒输入和独立配置变更。随后用同一编号提交另一个输入。
-3. 核对撤回、回退、归档恢复与分叉，再用另一产品的相同编号查询。
+## When
 
-## 应该看到
+1. Discard the submission response, and verify by the original id after queuing, after intake and after rejection respectively.
+2. Fold the run's course, and query the non-waking input within it and the standalone configuration change. Then submit another input with the same id.
+3. Check withdrawal, rewind, archive restore and fork, then query with the same id as another product.
 
-- 查询返回当前有效的待处理、已读、拒绝或未知，重复编号优先匹配当前还在排队的输入。
-- 折叠与显示范围无关。读取量由输入编号限定，查询读取已提交视图和收件箱，流水读取数为零。
-- 回退和撤回移除对应的有效结果。归档恢复重建其余结果。分叉复制和跨产品复用编号各自隔离。
-- 产品通过首屏和 SSE 自动确认原输入，显式查询只读原编号，实际提交仍只有一次。
+## Then
 
-## 术语表
+- The query returns the currently valid pending, read, rejected or unknown; a duplicated id matches preferentially the input still queued.
+- Folding is independent of the display range. The read volume is bounded by the input id; the query reads committed views and the inbox, with zero journal reads.
+- Rewind and withdrawal remove the corresponding valid result. Archive restore rebuilds the remaining results. Fork copying and cross-product reuse of an id are each isolated.
+- The product automatically confirms the original input through the first screen and SSE; an explicit query reads only the original id, and the actual submission still happens only once.
 
-| 术语 | 含义 |
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| 结果视图 | 输入读入或拒绝后，同事务写入的可查询结果 |
+| Result view | A queryable result written in the same transaction after an input is read in or rejected |

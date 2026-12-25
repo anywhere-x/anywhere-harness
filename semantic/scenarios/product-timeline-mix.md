@@ -1,32 +1,33 @@
 ---
 id: product-timeline-mix
-title: 混合场景下 live 文档的快照一致性：任意截点开新连接与从头连续应用相同
+title: Snapshot consistency of the live document in a mixed scenario: opening a new connection at any cut point equals continuous application from the start
 proves: [SV-13, SV-03]
 edge: [服务接口：页面在模型逐字输出中途打开, 服务接口：执行结束后打开页面, 服务接口：重试时同一步已推过半截逐字输出, 服务接口：客户端断线重连]
 ---
 
-# 混合场景下 live 文档的快照一致性：任意截点开新连接与从头连续应用相同
+# Snapshot consistency of the live document in a mixed scenario: opening a new connection at any cut point equals continuous application from the start
 
-## 前提
+English | [中文](product-timeline-mix.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。
+## Given
 
-场景一次执行覆盖：思考 + 正文 + 同步两个工具（Bash 有实时输出）、失败的
-工具、限流退避后终答；再接一次只有思考与正文的执行。会话主代理 `m` 走完整
-两次执行，全部 live 事件按发出顺序记录。
+Reproduce with a real engine process plus a scripted model service.
 
-## 经过
+Scenario: one run covers thinking + body + two synchronous tools (Bash with live output), a failed
+tool, and a final answer after rate-limit backoff; then a further run with only thinking and body. Session main agent `m` goes through the complete
+two runs, and all live events are recorded in issue order.
 
-1. 把全部 live 事件按消费方应用规则（SV-13：按 `rev` 去重、`append` 的
-   `offset` 与手上绝对长度对齐、`tool_output` 按同一规则截尾）从头连续
-   应用成一份文档——这是基准。
-2. 在每个事件截点验证前缀应用不抛协议错误（offset 全程对齐）。
-3. 终态比较：事件重放的结果与 live 存储的快照逐条相同（rev 与 items）。
-4. 两次执行都已结束：live 快照没有任何条目（执行结束删除该执行全部条目）。
-5. 落库的模型卡正文与工具卡的 `replaces`（payload 持久、读出提升）齐备。
+## When
 
-## 应该看到
+1. Apply all live events from the start continuously into one document by the consumer application rules (SV-13: deduplicate by `rev`, align an `append`'s
+   `offset` with the absolute length in hand, tail-trim `tool_output` by the same rule) — this is the baseline.
+2. At each event cut point, verify that prefix application throws no protocol error (offset aligned throughout).
+3. Terminal-state comparison: the result of replaying the events is identical item by item to the live store's snapshot (rev and items).
+4. Both runs have ended: the live snapshot has no entries (the run ending deletes all of that run's entries).
+5. The landed model card body and the tool card's `replaces` (persisted in the payload, promoted on read) are complete.
 
-- 快照 ≡ 按已发事件顺序应用的结果：任意时刻断开、拿快照再续读，结果与
-  从头连续消费完全相同（SV-13 的结构保证，不靠补发窗口）。
-- 执行结束后新连接的 live 快照为空；时间线与快照是唯一事实（MB-06）。
+## Then
+
+- Snapshot ≡ the result of applying the events in issue order: disconnecting at any moment, taking the snapshot and continuing to read gives a result completely
+  identical to continuous consumption from the start (the structural guarantee of SV-13, not relying on a resend window).
+- After the runs end, a new connection's live snapshot is empty; the timeline and the snapshot are the only facts (MB-06).

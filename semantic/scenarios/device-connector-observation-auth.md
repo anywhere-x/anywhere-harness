@@ -1,22 +1,24 @@
 ---
 id: device-connector-observation-auth
-title: 连接存活不绕过设备操作与观察授权
+title: A live connection does not bypass device operation and observation authorisation
 proves: [DE-01, DE-06, DV-28]
 edge: [服务接口：产品 JWT 到期、产品撤权或授权数据库不可用, 服务接口：已连通设备的控制或观察授权失效]
 ---
 
-## 前提
+English | [中文](device-connector-observation-auth.zh.md)
 
-产品宿主持有一个已认证反向连接，设备 Runtime 正在运行一个物理进程，且观察流已打开。产品 JWT 自然到期与产品主动撤权是两个独立事件；设备操作凭证、本地政策、资源归属和 MCP 上游认证分别存在。
+## Given
 
-## 经过
+The product host holds an authenticated reverse connection, the device Runtime is running a physical process, and the observation stream is open. The product JWT's natural expiry and the product's active revocation are two independent events; the device operation credential, local policy, resource ownership and MCP upstream authentication each exist separately.
 
-1. JWT 到期后，既有连接发送一条带有效当前设备授权的新操作；产品数据库继续可用。
-2. 产品随后被禁用或 key 版本变化，或授权数据库无法确认当前状态；连接仍有观察流和未结束进程。
-3. 客户端关闭观察流后尝试旧流续读，并提交新的控制请求。
+## When
 
-## 应该看到
+1. After the JWT expires, the existing connection sends a new operation carrying a valid current device authorisation; the product database stays available.
+2. The product is then disabled or its key version changes, or the authorisation database cannot confirm the current state; the connection still has an observation stream and an unfinished process.
+3. The client closes the observation stream, then attempts to continue reading the old stream and submits a new control request.
 
-- 新连接需正常 JWT 当前认证；既有连接不因 JWT 自然过期立即断开，产品授权仍受有界复核（DE-01、DE-06）。
-- 撤权必须停止后续操作；数据库不可用时 fail-closed。设备连接和产品身份不能替代每操作设备授权、本地政策与资源归属（DE-06、DV-28）。
-- 观察批次继续重新验证设备授权；失权后不得再读或控制。关闭观察不杀物理进程，撤权也不把未知结局说成已终止（DE-06）。
+## Then
+
+- A new connection needs ordinary current JWT authentication; an existing connection is not disconnected immediately because the JWT naturally expires, and the product authorisation is still subject to bounded re-verification (DE-01, DE-06).
+- Revocation MUST stop subsequent operations; when the database is unavailable it fails closed. The device connection and the product identity cannot substitute for per-operation device authorisation, local policy and resource ownership (DE-06, DV-28).
+- Observation batches go on re-verifying device authorisation; after authorisation is lost it MUST NOT read or control again. Closing an observation does not kill the physical process, and revocation does not pass an unknown outcome off as terminated (DE-06).

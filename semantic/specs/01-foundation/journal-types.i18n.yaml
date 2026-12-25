@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for semantic/specs/01-foundation/journal-types.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/01-foundation/journal-types.md
+/journal-types:
+  en: 8fb9ec24d1fe2ed9
+  zh: bf30a77e7af39298
+/journal-types/journal-types/type-catalogue-in-the-order-they-can-appear:
+  en: 3f34e5d4a04c4136
+  zh: 0202c90b0b9d6cc5
+/journal-types/journal-types/nesting-and-order:
+  en: 8ef5dc1855183c4e
+  zh: c5945fe5666b89bf
+/journal-types/journal-types/pairing-rules:
+  en: e635ec25d7a4ea00
+  zh: 7950d348c66824c2
+/journal-types/journal-types/row-order-for-each-tool:
+  en: 6e526a8f1689f1e4
+  zh: 449b581a1a821d16
+/journal-types/key-trade-offs:
+  en: 759b887e04add2f5
+  zh: 07d787bbfdccf7ac
+/journal-types/glossary/terms-coined-here:
+  en: 6a067b41d54d569f
+  zh: 1444ea2bb3d6243d

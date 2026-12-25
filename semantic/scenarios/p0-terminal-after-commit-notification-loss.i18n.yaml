@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/p0-terminal-after-commit-notification-loss.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/p0-terminal-after-commit-notification-loss.md
+/the-closing-is-committed-but-the-notification-is-lost-and-the-only-formal-final-state-can-still-be-read:
+  en: d8bc99539b2ee8bb
+  zh: 843778d7c96d44ff
+/the-closing-is-committed-but-the-notification-is-lost-and-the-only-formal-final-state-can-still-be-read/given:
+  en: 5ccff78f2ba0803c
+  zh: 93f4cf731613a0f3
+/the-closing-is-committed-but-the-notification-is-lost-and-the-only-formal-final-state-can-still-be-read/when:
+  en: b3d0922202e8b271
+  zh: 02b1651c4170fa09
+/the-closing-is-committed-but-the-notification-is-lost-and-the-only-formal-final-state-can-still-be-read/then:
+  en: e178a9cd53c40243
+  zh: 0988ba1a0d82762b
+/the-closing-is-committed-but-the-notification-is-lost-and-the-only-formal-final-state-can-still-be-read/glossary:
+  en: bb5beda268e05b1c
+  zh: c671a01eae7feb5a

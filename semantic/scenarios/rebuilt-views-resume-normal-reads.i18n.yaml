@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/rebuilt-views-resume-normal-reads.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/rebuilt-views-resume-normal-reads.md
+/after-rebuilding-from-effective-history-reads-continue-from-the-views:
+  en: 80f2f94b941a7c03
+  zh: c5a2b7d77f4fe3e5
+/after-rebuilding-from-effective-history-reads-continue-from-the-views/given:
+  en: 2379d316e178d642
+  zh: 84b5275fc4196939
+/after-rebuilding-from-effective-history-reads-continue-from-the-views/when:
+  en: dd5493e89b3a8ab9
+  zh: 37d75f032f2f3d43
+/after-rebuilding-from-effective-history-reads-continue-from-the-views/then:
+  en: d9def57622a01ea3
+  zh: af294acedfbb4bb1
+/after-rebuilding-from-effective-history-reads-continue-from-the-views/glossary:
+  en: de59f3b4c0cbe192
+  zh: 23189de146a63e32

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/inbox-races.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/inbox-races.md
+/three-inbox-races---a-message-arriving-during-a-wait-withdrawing-an-unread-message-withdrawal-colliding-with-intake:
+  en: 0b0d8950e13713fc
+  zh: d4d3877c97a970cd
+/three-inbox-races---a-message-arriving-during-a-wait-withdrawing-an-unread-message-withdrawal-colliding-with-intake/given:
+  en: 9f19042bd38939df
+  zh: 4fa649bb072f3695
+/three-inbox-races---a-message-arriving-during-a-wait-withdrawing-an-unread-message-withdrawal-colliding-with-intake/when:
+  en: db9771016f5e4ad3
+  zh: 464887a430a580dc
+/three-inbox-races---a-message-arriving-during-a-wait-withdrawing-an-unread-message-withdrawal-colliding-with-intake/then:
+  en: db91614fa884fcdc
+  zh: 5209369f2afd9dcd
+/three-inbox-races---a-message-arriving-during-a-wait-withdrawing-an-unread-message-withdrawal-colliding-with-intake/glossary:
+  en: 42b84a32b6359abb
+  zh: a571348bf2d2c1b8

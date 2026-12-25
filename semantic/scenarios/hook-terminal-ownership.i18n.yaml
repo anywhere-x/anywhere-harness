@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/hook-terminal-ownership.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/hook-terminal-ownership.md
+/:
+  en: d314a48e2bde5833
+  zh: 0fcef6992ee34831
+/given:
+  en: 8f8c590268dcecbb
+  zh: 53b4e16d94bf0ce1
+/when:
+  en: dfb419e36edba5f5
+  zh: 21b404f36d12aa6e
+/then:
+  en: 8a4ac8b1ee938779
+  zh: 0f1481f25993823d
+/glossary:
+  en: 51865a4c71c358a1
+  zh: 6481426bf7904c28

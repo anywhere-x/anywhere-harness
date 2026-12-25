@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/hook-step-injection.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/hook-step-injection.md
+/the-step-boundary-hook---injection-goes-through-the-inbox-and-is-visible-in-this-step-and-failure-follows-the-declared-disposition:
+  en: b7b51db170ec7e7f
+  zh: d7a6610a8ece327b
+/the-step-boundary-hook---injection-goes-through-the-inbox-and-is-visible-in-this-step-and-failure-follows-the-declared-disposition/given:
+  en: 96bd6994ea1a49b8
+  zh: 65f8c6b01412eb76
+/the-step-boundary-hook---injection-goes-through-the-inbox-and-is-visible-in-this-step-and-failure-follows-the-declared-disposition/when:
+  en: e174e3a2a114e4c8
+  zh: 67632a3f856e4e88
+/the-step-boundary-hook---injection-goes-through-the-inbox-and-is-visible-in-this-step-and-failure-follows-the-declared-disposition/then:
+  en: 83b8c0c385c9e9c3
+  zh: 6c5b1b98376b9639

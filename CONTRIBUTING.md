@@ -4,6 +4,8 @@ English | [中文](CONTRIBUTING.zh.md)
 
 This guide tells you how to start developing once you have the Anywhere Harness source: how to set up, how the code is organised, what path a change takes, and how to prove it broke nothing else.
 
+Before proposing a feature, read [What belongs in the engine?](docs/engine-design.md). Describe a normal run and a crash halfway through it. Which decisions belong to the product, and which facts must the engine preserve?
+
 **If you are an agent:** read [AGENTS.md](AGENTS.md) first. It is the construction rulebook for this repository — the test order, the delivery gates and the things that must not be done — and it points to the `develop-harness` skill. This guide is the same workflow written for people.
 
 ## First, understand how this repository works

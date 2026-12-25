@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/agent-snapshot-fields.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/agent-snapshot-fields.md
+/the-agent-status-snapshot-gives-the-current-stage-effective-configuration-current-device-context-usage-call-speed-and-the-task-list:
+  en: a16adfb08f922cf0
+  zh: 4d50c4bc1b9d6679
+/the-agent-status-snapshot-gives-the-current-stage-effective-configuration-current-device-context-usage-call-speed-and-the-task-list/given:
+  en: c262c97c8d6131da
+  zh: 3bce15d012cff2ea
+/the-agent-status-snapshot-gives-the-current-stage-effective-configuration-current-device-context-usage-call-speed-and-the-task-list/when:
+  en: eae955b39360bd22
+  zh: cea537774b493c3a
+/the-agent-status-snapshot-gives-the-current-stage-effective-configuration-current-device-context-usage-call-speed-and-the-task-list/then:
+  en: 670a51f695d0826a
+  zh: e286c6537a5931e3
+/the-agent-status-snapshot-gives-the-current-stage-effective-configuration-current-device-context-usage-call-speed-and-the-task-list/glossary:
+  en: a6cd42d33ae004ba
+  zh: e4cf44bcaaf7fb9f

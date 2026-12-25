@@ -1,63 +1,74 @@
 ---
 id: realtime-live-delivery
-title: 事件流推提交后的变化与正在发生的进展：docs、live 与心跳
+title: The event stream pushes committed changes and progress in the making: docs, live and heartbeats
 proves: [SV-03, SV-09, SV-10, SV-11, SV-12, SV-13, V-20]
 edge: [服务接口：页面在模型逐字输出中途打开, 服务接口：连接记下管道末尾之后、读库之前又有提交, 服务接口：执行结束后打开页面, 服务接口：外部工具源连不上, 服务接口：产品收到不认识的 `live` 种类, 服务接口：执行开始、结束或挂起, 服务接口：子代理开始或结束一次执行, 服务接口：后台进程结局判出, 服务接口：工具要人审批，或产品工具挂起等答复, 服务接口：AI 审查员审批、收件箱等待, 服务接口：一次提交写了多行流水, 服务接口：SSE 连接长时间没有事件]
 ---
 
-# 事件流推提交后的变化与正在发生的进展：docs、live 与心跳
+# The event stream pushes committed changes and progress in the making: docs, live and heartbeats
 
-## 前提
+English | [中文](realtime-live-delivery.zh.md)
 
-会话的主代理空闲。产品的对话界面守着事件流 `POST /v1/stream`（body 带 `session_id`、
-`agent_id`、`rev`）：标识符全在 body 里、读接口也用 POST（SK-12）。界面自己不放任何
-消息内容，不在本地推断“运行中”，也不回读历史接口。会话里会跑几次执行，带模型输出、
-连不上的外部工具源、子代理、后台进程与产品工具。
+## Given
 
-## 经过
+The session's main agent is idle. The product's conversation interface watches the event stream `POST /v1/stream` (body carrying
+`session_id`, `agent_id`, `rev`): the identifiers all go in the body and the read interfaces use POST too
+(SK-12). The interface itself holds no message content, infers no "running" locally, and reads no history
+interface back. Several runs happen in the session, with model output, an unreachable external tool
+source, subagents, background processes and product tools.
 
-1. 产品带 `rev` 打开事件流：开头收到一个 `docs`，五份状态快照整份——`inbox`（`items`
-   为空）、`agent`（`status: idle`）、`subagents`、`processes`、`pending`（都为空），各带
-   `rev`；没有时间线条目（手上的已是最新）。
-2. 配置里有一个连不上的 MCP 服务器 `docs`：准备时收到 `live`（`kind: mcp_prepare`，带
-   `label`），结束时 `remove`；`tools.resolved` 提交后的 `docs` 带 `agent`，`tool_sources`
-   里 `docs` 为 `status: failed` 并带原因，执行照常继续。
-3. 模型请求发出时收到 `live`（`kind: model_attempt`），界面显示“构思中”；随后
-   `thinking` / `text` 片段带各自的 `key` 与 `step`。这时另一个页面打开同一个代理的
-   事件流：开头带 live 快照，在途正文与思考整份恢复，再接着收后面的片段。这一步的
-   模型回答提交后的 `docs` 里有同 `step` 的正文卡，产品撤掉实时显示。一次提交写多行
-   流水，只收到一个 `docs`。
-4. 主代理派出子代理 `c-1`：主代理的事件流收到带 `subagents` 的 `docs`，`c-1` 为
-   `status: running`；子代理执行结束，再收到 `c-1` 为 `idle` 的。子代理的逐字输出不出现
-   在主代理的事件流里。
-5. 主代理启动一个后台进程：收到带它的 `processes`；引擎的等待者判出结局、登记行
-   删除后再收到不含它的 `processes`。
-6. 模型调产品工具 `product.ask_user`，产品工具挂起并声明 `block`
-   `{kind: "question", payload: {问题与选项}}`：收到带它的 `pending`（`kind: wait`，`block`
-   原样）。用户作答后产品带 `block_id` 调答复入口，结束行提交后收到不含它的 `pending`。
-   之后一次需要人审批的调用同样出现在 `pending` 里（`kind: approval`，带 `reason`）；
-   AI 审查员审批与收件箱等待不出现。
-7. 执行结束：一个 `docs` 带 `status: idle` 的 `agent` 与并进 `outcome: completed`、
-   `ended_at` 的执行卡；界面收起过程，按坐标展示本轮最后一张正文卡。结束后另开一个
-   页面：连接开头只收到一个 `docs`，live 快照里没有任何这次执行的条目。
-8. 事件流缺 `agent_id`、`rev` 写成 `abc`：都按 `INVALID_ARGUMENT` 以 JSON 400 拒绝，
-   事件流不建立。
+## When
 
-## 应该看到
+1. The product opens the event stream with `rev`: at the start it receives one `docs` with five status snapshots
+   in full — `inbox` (`items` empty), `agent` (`status: idle`), `subagents`, `processes`, `pending` (all
+   empty), each carrying its `rev`; no timeline entries (what it holds is already the latest).
+2. The configuration has an unreachable MCP server `docs`: while preparing, a `live` (`kind: mcp_prepare`,
+   carrying `label`) is received, and `remove` at the end; the `docs` after `tools.resolved` commits carries
+   `agent`, with `docs` in `tool_sources` at `status: failed` and carrying the reason, and the run goes on as
+   usual.
+3. When the model request goes out a `live` (`kind: model_attempt`) is received, and the interface shows
+   "thinking"; then `thinking` / `text` fragments each carrying their own `key` and `step`. At this point
+   another page opens the event stream of the same agent: its start carries the live snapshot, the in-flight
+   body and thinking are restored in full, and the fragments that follow are received on. In the `docs`
+   after this step's model answer commits there is the body card of the same `step`, and the product takes
+   down the live display. A commit writing several journal rows receives only one `docs`.
+4. The main agent dispatches subagent `c-1`: the main agent's event stream receives a `docs` carrying
+   `subagents`, with `c-1` at `status: running`; the subagent's run ends, and another is received with `c-1`
+   `idle`. The subagent's verbatim output does not appear in the main agent's event stream.
+5. The main agent starts a background process: a `processes` carrying it is received; after the engine's
+   waiter has determined the outcome and the registration row is deleted, a `processes` not containing it is
+   received.
+6. The model calls the product tool `product.ask_user`; the product tool suspends and declares a `block`
+   `{kind: "question", payload: {question and options}}`: a `pending` containing it is received (`kind: wait`,
+   with the `block` as it is). After the user answers, the product calls the response entry with `block_id`,
+   and once the end row is committed a `pending` not containing it is received. Afterwards a call that needs
+   human approval likewise appears in `pending` (`kind: approval`, carrying `reason`); AI reviewer approvals
+   and inbox waits do not appear.
+7. The run ends: one `docs` carries an `agent` with `status: idle` and the run card merged with
+   `outcome: completed` and `ended_at`; the interface collapses the process and shows the round's last body
+   card by coordinates. After the end another page is opened: the connection start receives only one `docs`,
+   and the live snapshot has no entry of this run at all.
+8. The event stream lacks `agent_id`, or `rev` is written as `abc`: both are rejected as `INVALID_ARGUMENT`
+   with JSON 400, and the event stream is not established.
 
-- 对话界面只调两个接口；收件箱、代理状态、子代理、后台进程、待答复与时间线的变化都由
-  事件流的 `docs` 直接推来，内容就是提交后的样子，不回读（SV-03）。
-- 每份快照与每个时间线条目都带版本号；一次提交只推高这个代理的版本号一次，改了哪份
-  快照，哪份的版本号就是这次的值（V-20）。
-- 待答复快照只列只能由产品答复结束的阻塞，入选看开始行上的 `reviewer` 与
-  `awaiting`；要不要人答由产品按自己写的 `block.kind` 决定（SV-12）。
-- 正在发生的进展只走 `live` 一个事件名，由 `kind` 区分（SV-13）。
-- 连接没有事件时每 15 秒收到一次 `: ping` 心跳（SV-03）。
+## Then
 
-## 术语表
+- The conversation interface calls only two interfaces; changes to the inbox, agent status, subagents,
+  background processes, pending responses and timeline are all pushed directly by the event stream's
+  `docs`, the content being what it is after the commit, with no reading back (SV-03).
+- Every snapshot and every timeline entry carries the version; one commit pushes this agent's version up
+  only once, and whichever snapshot changed, that one's version is this value (V-20).
+- The pending-response snapshot lists only the blocks that can only be ended by the product's response,
+  selection looking at the `reviewer` and `awaiting` on the start row; whether a human is to answer is
+  decided by the product by the `block.kind` it wrote itself (SV-12).
+- Progress in the making goes through the single event name `live`, distinguished by `kind` (SV-13).
+- When the connection has no events, a `: ping` heartbeat is received once every 15 seconds (SV-03).
 
-- **文档变化事件**：事件流上的 `docs`，一次提交改了的条目与快照，内容随事件推来（SV-03）。
-- **版本号**：每个代理一个，改动它对外文档的事务里加一；每份快照、每个条目记下改动它
-  那次的值（V-20）。
-- **待答复快照**：已开始、还没结束、只能由产品经答复入口结束的审批与工具等待
-  （SV-12）。
+## Glossary
+
+- **Document-change event**: the `docs` on the event stream, the entries and snapshots a commit changed,
+  with the content pushed along with the event (SV-03).
+- **Version**: one per agent, incremented in the transaction changing its external documents; every
+  snapshot and every entry records the value of the time it was changed (V-20).
+- **Pending-response snapshot**: approvals and tool waits that have started, not yet ended, and can only be
+  ended by the product through the response entry (SV-12).

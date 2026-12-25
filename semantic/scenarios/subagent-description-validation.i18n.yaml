@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/subagent-description-validation.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/subagent-description-validation.md
+/a-subagents-purpose-description-must-be-a-non-empty-string:
+  en: 47df0147be2df417
+  zh: b19665cbcfb8ff4b
+/a-subagents-purpose-description-must-be-a-non-empty-string/given:
+  en: ddff48d4a68f1c15
+  zh: b483e3e2f75a6d15
+/a-subagents-purpose-description-must-be-a-non-empty-string/when:
+  en: ecb0c4bbef0c4405
+  zh: e34f023fe92ef15d
+/a-subagents-purpose-description-must-be-a-non-empty-string/then:
+  en: bfd56dc5dfdb7d9a
+  zh: fe8ba9230432fc70
+/a-subagents-purpose-description-must-be-a-non-empty-string/glossary:
+  en: 0006b47096492d5f
+  zh: a44357a9c906b26f

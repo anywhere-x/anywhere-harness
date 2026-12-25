@@ -1,34 +1,37 @@
 ---
 id: terminal-live-retirement-recovery
-title: 结束通知丢失或提交节点退出后仍按事实清理实时条目
+title: Live entries are still cleaned up by facts after an end notification is lost or the committing node exits
 proves: [SV-03, SV-13, MB-02, MB-06, MB-08, N-13]
 edge: [服务接口：观察提示丢失后执行已经结束]
 ---
 
-# 结束通知丢失或提交节点退出后仍按事实清理实时条目
 
-## 前提
+# Live entries are still cleaned up by facts after an end notification is lost or the committing node exits
 
-代理有实时条目，执行正常结束并已提交结束事实；观察发布队列容量有限，可能被其他会话占满。实时条目没有超时过期机制。
+English | [中文](terminal-live-retirement-recovery.zh.md)
 
-## 经过
+## Given
 
-1. 其他会话的在途与排队观察工作占满队列，目标代理正常执行并结束，其文档提示被丢弃。
-2. 放行观察队列；巡检从 live 非空执行目录枚举候选，点查数据库中已经提交的对应执行卡请求补偿。
-3. 对比提交节点在发布前退出、普通发布持续繁忙，以及部分候选读取、文档发布或实时清理失败的情况。
-4. 保持另一次执行正在输出；在补偿后重新打开会话。扫描期间继续提交新的结束事实，并增加大量已清空 live 的终局历史。
+The agent has live entries, the run ended normally and the end fact is committed; the observation publication queue has limited capacity and may be filled by other sessions. Live entries have no expiry-by-timeout mechanism.
 
-## 应该看到
+## When
 
-- 已结束执行的实时条目最终清除，新开屏不再携带旧条目；仍在运行的执行不被清除。候选仅来自当前非空执行目录，已清空 live 的大量终局历史不增加补偿点查数量；目录为空时后续周期不读终局历史。
-- 同一个观察发布者负责正常与补偿清理；文档通知成功进入管道后才清除对应执行的实时条目。
-- 文档发布失败不提前删除实时内容；读取或清理失败也记录为失败，后续巡检重新读取数据库事实并补偿，不依赖原进程保留的提示。终局点查严格匹配会话、代理、执行卡条目键与 run_id，只有 kind=run 且 outcome 为非空字符串才返回该卡 rev；其他身份、运行中、错误类别或错误类型均不触发清理。
-- 内存和 Redis 目录随条目变更保持一致；替换执行身份、重复删除键、清空与重新写入竞争不漏候选，不重置 rev；Redis 候选目录与该代理文档及事件流同 slot 原子变化。新实例从目录重新发现保留执行，旧布局（`{live-v2:…}`）位置在 v3 键空间下不被读取：重开观察流时引擎把它当作位置已裁剪，按 SV-03 在原订阅内重新定位并从 SQL 快照补档，不以慢消费者或通用故障关流。
-- 普通队列满和持续繁忙不能挤掉补偿；每步最多处理一个候选，分页缓冲至多一百条元数据；失败候选不阻塞后续候选，每轮捕获固定键空间上界、扫描到末尾后回绕，不因持续新结束事实无限追赶尾部。
-- 提交和执行事件循环不等待观察网络操作；只使用固定容量队列、单个发布线程和固定大小扫描状态，不增加超时过期、持久通知表或随丢失数量增长的重试集合。
-- 关闭后不再接纳补偿，等待在途观察结束，未执行的请求由其他节点或重启后的非空 live 目录与数据库点查发现。
+1. In-flight and queued observation work of other sessions fills the queue; the target agent executes normally and ends, and its document hint is dropped.
+2. Release the observation queue; patrol enumerates candidates from the live non-empty run directory, and point-queries the database for the corresponding already-committed run card, requesting compensation.
+3. Compare the committing node exiting before publication, ordinary publication staying busy, and some candidates' read, document publication or live cleanup failing.
+4. Keep another run outputting; reopen the session after compensation. During the scan keep committing new end facts, and add a large amount of final-state history whose live has already been cleared.
 
-## 术语表
+## Then
 
-- 终局执行卡：数据库时间线上已声明执行结局的卡片。
-- 补偿：从已提交事实重新发现需要清理的执行，按正常的文档先于实时删除顺序完成清理。
+- The live entries of an ended run are cleaned up eventually, and a newly opened screen carries no old entries; a still-running run is not cleaned up. Candidates come only from the current non-empty run directory, a large amount of final-state history whose live is already cleared adds no compensation point queries, and when the directory is empty later cycles read no final-state history.
+- The same observation publisher handles ordinary and compensation cleanup; the live entries of the corresponding run are cleaned up only after the document notification has successfully entered the pipe.
+- A failed document publication does not delete live content early; a failed read or cleanup is also recorded as a failure, and later patrol re-reads the database facts and compensates, relying on no hint kept by the original process. The final-state point query strictly matches session, agent, run-card entry key and run_id, and returns that card's rev only when kind=run and outcome is a non-empty string; other identities, running, wrong categories or wrong types trigger no cleanup.
+- The in-memory and Redis directories stay consistent as entries change; replacing the run identity, deleting a key repeatedly, clearing and rewriting in competition miss no candidate and reset no rev; the Redis candidate directory changes atomically in the same slot as that agent's document and event stream. A new instance rediscovers retained runs from the directory; old-layout (`{live-v2:…}`) positions are not read under the v3 key space: when the observation stream is reopened the engine treats it as the position having been trimmed, re-positions within the original subscription and catches up from an SQL snapshot per SV-03, and does not close the stream as a slow consumer or a generic failure.
+- An ordinary full queue and sustained busyness MUST NOT squeeze out compensation; at most one candidate is handled per step, and the paging buffer holds at most one hundred entries of metadata; a failed candidate blocks no later candidate, each round captures a fixed key-space upper bound, and after scanning to the end it wraps around, not chasing the tail indefinitely because of continuous new end facts.
+- The commit and run event loops wait for no observation network operation; only a fixed-capacity queue, a single publishing thread and a fixed-size scan state are used, adding no expiry-by-timeout, persistent notification table or retry set growing with the number of losses.
+- After shutdown no more compensation is admitted, in-flight observation is waited for, and unexecuted requests are discovered by other nodes or, after a restart, by the non-empty live directory and database point queries.
+
+## Glossary
+
+- Final-state run card: the card on the database timeline that has declared the run's outcome.
+- Compensation: rediscovering from committed facts the runs needing cleanup, and completing the cleanup in the ordinary documents-before-live-deletion order.

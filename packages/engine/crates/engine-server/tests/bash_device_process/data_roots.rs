@@ -1,10 +1,10 @@
 use super::*;
 
-// @scenario device-entry-data-roots@c967a9681767347c
-// @scenario process-log-archive@2de0fbd22a10729b
-// @scenario sandbox-bare-and-workspace@5a4bc0abf5ee6296
-// @scenario workspace-message-config@e6d3f749024d905a
-// @scenario device-selection-edges@545a66fc5b0e86fd
+// @scenario device-entry-data-roots@86c5d1a4ba9c6558
+// @scenario process-log-archive@f5e88d2a7b5e12d1
+// @scenario sandbox-bare-and-workspace@37569feead09ca6b
+// @scenario workspace-message-config@06419efafc54f981
+// @scenario device-selection-edges@7e4151ca300a27bf
 #[tokio::test]
 async fn device_entries_publish_logs_under_their_own_roots_in_one_runtime() {
     let tmp = tempfile::tempdir().unwrap();

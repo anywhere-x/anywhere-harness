@@ -1,41 +1,50 @@
 ---
 id: lease-renew-stop
-title: 推进中失去执行权的五条路：长调用、断库、用户停止、断总线、提示丢失
+title: Five ways to lose the execution right while advancing - a long call, a database disconnect, a user stop, a bus disconnect, a lost hint
 proves: [L-02, L-03, L-04, L-06, L-09]
 edge: [运行设施：推进者卡在一次很长的模型调用里, 运行设施：推进者与数据库断开, 运行设施：用户停止（正常情况）, 运行设施：停止时原推进者与总线断开, 运行设施：用户停止时推进者正在跑, 运行设施：停止提示丢了]
 ---
 
-# 推进中失去执行权的五条路：长调用、断库、用户停止、断总线、提示丢失
+# Five ways to lose the execution right while advancing - a long call, a database disconnect, a user stop, a bus disconnect, a lost hint
 
-## 前提
+English | [中文](lease-renew-stop.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。节点 A 推进主代理 `m`，用户
-随时可能按停止。
+## Given
 
-## 经过
+Reproduce with a real engine process plus a scripted model service. Node A advances
+the main agent `m`, and the user may press stop at any moment.
 
-1. 推进者卡在一次很长的模型调用里：后台续约照常进行，执行权不丢
-   （L-02）——续约不占用推进线程。
-2. 推进者与数据库断开：续不上约，到期前 10 秒自行停止；恢复后的提交
-   被拒（L-03、L-04）。
-3. 用户停止（正常情况）：停止节点收回租约后自己写收尾，用户立即看到
-   停止；停止提示毫秒级送到，原推进者立即停手（L-06、L-09）。
-4. 停止时原推进者与总线断开：提示送不到。重新连上总线时核对租约，
-   立即停手；一直连不上，下一次续约发现凭证已变，最多约 10 秒（L-10、
-   L-03）。
-5. 用户停止时推进者正在跑：停止节点强行收回，原推进者之后的提交被拒
-   （L-06）。
-6. 停止提示丢了：原推进者到续约或提交时发现凭证已变，停止推进
-   （MB-07、L-03、L-04）。
+## When
 
-## 应该看到
+1. The advancer is stuck in one very long model call: background renewal goes on
+   as usual, and the execution right is not lost (L-02) — renewal occupies no
+   advancing thread.
+2. The advancer is disconnected from the database: the lease cannot be renewed,
+   and it stops by itself 10 seconds before expiry; the commit after recovery
+   is refused (L-03, L-04).
+3. User stop (the normal case): the stop node reclaims the lease and writes the
+   wind-down itself, and the user sees the stop at once; the stop hint arrives
+   in milliseconds, and the original advancer stops at once (L-06, L-09).
+4. The original advancer is disconnected from the bus when the stop comes: the
+   hint cannot be delivered. When the bus is reconnected the lease is verified,
+   and it stops at once; if the connection never returns, the next renewal finds
+   the credential changed, in at most about 10 seconds (L-10, L-03).
+5. The advancer is running when the user stops: the stop node reclaims
+   forcibly, and the original advancer's later commits are refused (L-06).
+6. The stop hint is lost: the original advancer finds the credential changed at
+   renewal or at commit, and stops advancing (MB-07, L-03, L-04).
 
-- 无论提示走没走到，收敛保证都来自租约本身：凭证已变就写不进任何行
-  （L-04、L-09）。
-- 提示只是加速器：毫秒级停手（L-06）；丢提示的兜底上限由续约周期决定。
-- 长调用与续约互不阻塞（L-02）。
+## Then
 
-## 术语表
+- Whether or not the hint got through, the convergence guarantee comes from the
+  lease itself: once the credential has changed, no row can be written
+  (L-04, L-09).
+- The hint is only an accelerator: stopping in milliseconds (L-06); the upper
+  bound of the fallback for a lost hint is decided by the renewal period.
+- A long call and renewal do not block each other (L-02).
 
-- **停止提示**：收回租约的节点向原推进者广播的"立即停手"信号；可丢，
-  丢了由租约兜底。
+## Glossary
+
+- **Stop hint**: the "stop at once" signal broadcast by the node that reclaimed
+  the lease to the original advancer; it can be lost, and when it is, the lease
+  is the fallback.

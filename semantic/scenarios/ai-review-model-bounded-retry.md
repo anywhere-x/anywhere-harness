@@ -1,29 +1,31 @@
 ---
 id: ai-review-model-bounded-retry
-title: AI审查在既有审批截止时间内重试模型调用
+title: AI review retries the model call inside the existing approval deadline
 proves: [RV-04, RV-06, R-02]
 edge: [工具与权限：审查模型调用失败后重试、停止或到达截止时间]
 ---
 
-# AI审查在既有审批截止时间内重试模型调用
+# AI review retries the model call inside the existing approval deadline
 
-## 前提
+English | [中文](ai-review-model-bounded-retry.zh.md)
 
-一次 AI 审批已开始，审查模型配置可声明重试次数，审批带有自己的截止时间。
+## Given
 
-## 经过
+An AI approval has started; the review model configuration may declare the retry count, and the approval carries its own deadline.
 
-1. 审查模型遇到暂时失败、其他失败、未分类异常或缺少完整终止消息，之后恢复或持续失败至预算耗尽。
-2. 分别在调用中和重试等待中停止审批，或让审批到达截止时间。
-3. 另让模型给出不合约定的判定结构，或让结论写回、唤醒失败。
+## When
 
-## 应该看到
+1. The review model meets a transient failure, another failure, an unclassified exception or a missing complete termination message, then recovers or keeps failing until the budget is exhausted.
+2. The approval is stopped while a call is in progress and while a retry wait is in progress, or the approval is allowed to reach its deadline.
+3. Separately, the model is made to give a judgement structure that is not the agreed one, or writing the conclusion back and the wake are made to fail.
 
-- 同一审批内的模型调用失败按统一预算和退避重试，缺省 10 次，也能显式设为 0；不增加审批、不执行被审查的工具。
-- 重试前以审批的持久未决事实和截止时间核对是否仍可继续；停止、已结束或到期后不再发起模型尝试，等待立即结束，单次调用不能越过剩余审批期限。
-- 只有完整且结构合法的判定能决定允许或拒绝；模型调用预算耗尽或判定结构非法按不可用拒绝，上下文超长直接失败。
-- 判定结构非法不再重新审查；结论写回和唤醒失败只记录安全诊断，不重新调用模型，也不重启已结束审批。
+## Then
 
-## 术语表
+- A model call failure within the same approval is retried under a unified budget and backoff, defaulting to 10 times, and may also be set to 0 explicitly; it adds no approval and does not execute the tool under review.
+- Before a retry, the approval's persistent pending facts and deadline are checked for whether it may still continue; after a stop, an ending or the deadline no further model attempt is initiated, the wait ends at once, and a single call MUST NOT cross the remaining approval term.
+- Only a complete and structurally legal judgement can decide allow or deny; an exhausted model call budget or an illegal judgement structure is denied as unavailable, and a context overflow fails directly.
+- An illegal judgement structure is not reviewed again; a failure to write the conclusion back or to wake only records a safe diagnostic, does not call the model again, and does not restart an approval that has ended.
 
-- **审批截止时间**：本次审批允许等待的最晚时刻，模型重试不能延长它。
+## Glossary
+
+- **Approval deadline**: the latest moment this approval may wait; model retries MUST NOT extend it.

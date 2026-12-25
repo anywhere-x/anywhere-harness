@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/sdk-block-answer-edges.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/sdk-block-answer-edges.md
+/three-boundaries-of-block-answers-a-repeated-answer-a-nonexistent-id-a-conclusion-outside-the-closed-set:
+  en: 18b37c2933177a5c
+  zh: 687ab8a0a29c261c
+/three-boundaries-of-block-answers-a-repeated-answer-a-nonexistent-id-a-conclusion-outside-the-closed-set/given:
+  en: 803e617db56349d6
+  zh: 0134210dffa0b64f
+/three-boundaries-of-block-answers-a-repeated-answer-a-nonexistent-id-a-conclusion-outside-the-closed-set/when:
+  en: dd8d68f140ecc9b6
+  zh: df73419da12c4d3b
+/three-boundaries-of-block-answers-a-repeated-answer-a-nonexistent-id-a-conclusion-outside-the-closed-set/then:
+  en: f4084eddade9ad94
+  zh: ba75660e1fbfa810
+/three-boundaries-of-block-answers-a-repeated-answer-a-nonexistent-id-a-conclusion-outside-the-closed-set/glossary:
+  en: 3ce28dae5e9caeeb
+  zh: cd101ea159699e57

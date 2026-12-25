@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/mcp-package-version-path.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mcp-package-version-path.md
+/an-stdio-mcp-package-lands-once-at-the-version-path-is-used-if-present-and-is-moved-only-when-missing:
+  en: 02c440c2441e9655
+  zh: a26aec8ccda9fdee
+/an-stdio-mcp-package-lands-once-at-the-version-path-is-used-if-present-and-is-moved-only-when-missing/given:
+  en: c9ce2a218310abe8
+  zh: c28d534579bad465
+/an-stdio-mcp-package-lands-once-at-the-version-path-is-used-if-present-and-is-moved-only-when-missing/when:
+  en: 665f5752443fc93d
+  zh: e23bbee919d235e2
+/an-stdio-mcp-package-lands-once-at-the-version-path-is-used-if-present-and-is-moved-only-when-missing/then:
+  en: 267d179f340394d7
+  zh: cd50be8fc08d8ab9
+/an-stdio-mcp-package-lands-once-at-the-version-path-is-used-if-present-and-is-moved-only-when-missing/glossary:
+  en: d9507de0a7f21b7b
+  zh: c3f485d1715218f7

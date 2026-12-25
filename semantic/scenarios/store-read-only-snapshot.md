@@ -1,30 +1,32 @@
 ---
 id: store-read-only-snapshot
-title: 两种数据库的只读快照都由组件强制拒写
+title: On both databases, writes into a read-only snapshot are refused by the component
 proves: [N-08, N-09, N-13, V-20]
 edge: [运行设施：只读快照范围内误发写入]
 ---
 
-# 两种数据库的只读快照都由组件强制拒写
+# On both databases, writes into a read-only snapshot are refused by the component
 
-## 前提
+English | [中文](store-read-only-snapshot.zh.md)
 
-观察者需要在同一次只读快照内读取多份状态。快照体可能误调用写入口；存储组件负责以数据库原生能力拒绝写入。
+## Given
 
-## 经过
+An observer needs to read several states within the same read-only snapshot. The snapshot body may call a write entry by mistake; the storage component is responsible for refusing the write with the database's native capability.
 
-1. 分别在 SQLite 与 PostgreSQL 的只读快照内尝试写入事实和收件箱，并嵌套另一只读快照与普通事务。
-2. 在已有写事务内尝试进入只读快照，随后继续原写事务。
-3. 只读快照退出后再发起正常写入，核对通知与持久事实。
+## When
 
-## 应该看到
+1. Inside a read-only snapshot on SQLite and on PostgreSQL separately, try to write facts and inbox rows, and nest another read-only snapshot and an ordinary transaction.
+2. Inside an existing write transaction, try to enter a read-only snapshot, then continue the original write transaction.
+3. After the read-only snapshot exits, initiate a normal write again, and check the notifications and the persistent facts.
 
-- 顶层和嵌套只读快照均拒绝写入；普通事务嵌在只读快照中不能解除只读保证。
-- 已有写事务内进入只读快照在入场时明确拒绝，不执行快照体，也不破坏外层写事务。
-- 拒写不产生事实或通知，保留数据库原始失败类型且不当作繁忙重试；退出后正常写入可用。
-- 两种数据库执行同一行为契约；调用方不识别后端，也不自行补只读防护。
+## Then
 
-## 术语表
+- Both the top-level and the nested read-only snapshot refuse writes; an ordinary transaction nested inside a read-only snapshot cannot lift the read-only guarantee.
+- Entering a read-only snapshot inside an existing write transaction is explicitly refused at entry, without executing the snapshot body and without damaging the outer write transaction.
+- A refused write produces no fact or notification, keeps the database's original failure type and is not retried as busy; after the exit, normal writes are available again.
+- The two databases follow the same behaviour contract; the caller recognises neither backend, and adds no read-only protection of its own.
 
-- 只读快照：一次读取中的多份状态来自同一一致版本，数据库原生拒绝快照内写入。
-- 入场拒绝：快照体执行前返回明确错误，外层事务仍可继续。
+## Glossary
+
+- Read-only snapshot: several states read in one read come from the same consistent version, and the database natively refuses writes inside the snapshot.
+- Refusal at entry: an explicit error is returned before the snapshot body executes, and the outer transaction can continue.

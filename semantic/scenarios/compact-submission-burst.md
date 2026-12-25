@@ -1,29 +1,31 @@
 ---
 id: compact-submission-burst
-title: 并发提交加密配置时小请求的等待位置有上限
+title: Small requests have a capped number of waiting positions when encrypted configurations are submitted concurrently
 proves: [EW-01, N-14]
 edge: [运行设施：通用等待位置已满，节点在途上限为 256]
 ---
 
-## 前提
+English | [中文](compact-submission-burst.zh.md)
 
-节点允许同时推进 256 个 Run，带加密配置的请求正在占用全部解密名额。
+## Given
 
-## 经过
+The node allows 256 Runs to be advanced at the same time, and requests with an encrypted configuration are occupying every decryption slot.
 
-1. 同时送来 256 个请求，每个请求体恰好 64 KiB。再送来一个同样的请求。
-2. 取消最后一个还在等待的请求，再送来一个同样的请求。
-3. 单独用每个请求体超过 64 KiB 的请求重复排队，送来第 129 个请求。
+## When
 
-## 应该看到
+1. 256 requests arrive at the same time, each with a request body of exactly 64 KiB. Then one more such request arrives.
+2. Cancel the last request still waiting, then send one more such request.
+3. Separately repeat the queueing with requests whose request body exceeds 64 KiB each, and send the 129th request.
 
-- 256 个小请求可以等待，第 257 个立即收到 503，取消等待腾出的位置可立即复用。
-- 大请求最多有 128 个可以等待。第 129 个立即收到 503，解密没有开始。
-- 已经开始的解密占用名额直到操作实际结束。等待超过 2 秒的请求在入箱前收到 503。
+## Then
 
-## 术语表
+- 256 small requests can wait, and the 257th receives 503 at once; a position freed by cancelling a wait can be reused at once.
+- At most 128 large requests can wait. The 129th receives 503 at once, and decryption has not started.
+- A decryption that has started occupies its slot until the operation actually ends. A request that has waited more than 2 seconds receives 503 before entering the inbox.
 
-| 术语 | 含义 |
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| KiB | 1024 字节 |
-| Run | 代理从启动到结束的一次运行 |
+| KiB | 1024 bytes |
+| Run | One run of an agent from start to end |

@@ -1,16 +1,16 @@
 #![cfg(feature = "database-contract-tests")]
-// @scenario cluster-process-acceptance@6ff8206d375319d7
+// @scenario cluster-process-acceptance@14042cdfe9766608
 // @proves CF-13 CF-14 CF-16 SK-03 SK-09 SK-13 N-02 N-12 N-15 MB-06 MB-07 MB-08 R-09 SV-13 L-01 L-05 L-09 L-11 S-05 S-07
-// @scenario product-registry@38f4ebd6d06a4d4a
-// @scenario waiter-stop-discovery@897e4707d99517dd
-// @scenario cluster-readonly-startup@1a9d61eb7dfab1fe
-// @scenario mysql-cluster-admission@a98db257d272cda2
-// @scenario node-lock-identity@3d646a8769d91945
-// @scenario product-registration-auth-boundaries@36c12e4aa84ea36d
-// @scenario runtime-deployment-isomorphism@5e311920bf99f318
-// @scenario p1-agent-observation@c1fb44534ff36b35
-// @scenario store-port-swap@4c653da511e53734
-// @scenario store-port-swap-mysql@200a3676ac47c3d7
+// @scenario product-registry@d43ab6b6e07e8114
+// @scenario waiter-stop-discovery@10b436fd9df4ebd5
+// @scenario cluster-readonly-startup@06b974a06a7e91fb
+// @scenario mysql-cluster-admission@3d919714824aa391
+// @scenario node-lock-identity@90b5121d1edffddf
+// @scenario product-registration-auth-boundaries@a055e9b80a8186ef
+// @scenario runtime-deployment-isomorphism@a67d8c9f83ff2cce
+// @scenario p1-agent-observation@8418366e218f1bbe
+// @scenario store-port-swap@4166a3762ab7b554
+// @scenario store-port-swap-mysql@518de95ef0ff7762
 
 //! Opt in on macOS with disposable loopback services. From the repository root,
 //! `node packages/engine/crates/engine-server/tests/cluster_support/run.mjs --help`

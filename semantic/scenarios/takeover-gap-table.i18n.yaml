@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/takeover-gap-table.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/takeover-gap-table.md
+/takeover-from-crashes-in-every-gap---between-dispatch-and-handover-mid-compaction-between-two-steps-budget-already-full:
+  en: 9eb173b5b2eb8999
+  zh: 86d0ca9fe1c6e865
+/takeover-from-crashes-in-every-gap---between-dispatch-and-handover-mid-compaction-between-two-steps-budget-already-full/given:
+  en: 37b76346ae1b62d0
+  zh: ccdb516f60f78abf
+/takeover-from-crashes-in-every-gap---between-dispatch-and-handover-mid-compaction-between-two-steps-budget-already-full/when:
+  en: 462f1a13bd6f3b99
+  zh: 4194944e25248957
+/takeover-from-crashes-in-every-gap---between-dispatch-and-handover-mid-compaction-between-two-steps-budget-already-full/then:
+  en: 4a6ece8ba43c676d
+  zh: f6bf25b304d94aae
+/takeover-from-crashes-in-every-gap---between-dispatch-and-handover-mid-compaction-between-two-steps-budget-already-full/glossary:
+  en: c2fc9f5b2366e944
+  zh: c7ed11194f316c5d

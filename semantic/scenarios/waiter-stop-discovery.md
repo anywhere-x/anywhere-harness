@@ -1,29 +1,31 @@
 ---
 id: waiter-stop-discovery
-title: 节点停止只取消本地等待，幸存节点持续发现未完成登记
+title: A node stopping cancels only the local wait, and the surviving node keeps discovering unfinished registrations
 proves: [BP-11, BP-03, BP-08]
 edge: [执行设备环境：节点关闭时设备长轮询、取退出事实或读摘要仍未返回, 执行设备环境：原登记节点退出，而幸存节点早于登记已启动]
 ---
 
-## 前提
+English | [中文](waiter-stop-discovery.zh.md)
 
-后台进程已经用稳定的会话、代理、设备、进程与启动调用身份登记。设备长轮询保持 30 秒语义；进程未完成，已启动的另一个引擎节点尚无这条登记的等待者。
+## Given
 
-## 经过
+The background process is already registered with a stable session, agent, device, process and start-call identity. The device long poll keeps the 30-second semantics; the process is unfinished, and another engine node that has already started has no waiter for this registration yet.
 
-1. 分别在冷能力查询、长轮询、取退出事实、摘要头部、长度探测和尾部读取阻塞时关闭等待者，之后才放行原生 RPC；阻塞由适配器端口替身的事件控制。
-2. 自建引擎子进程在同样的原生长轮询黑洞中接收 SIGTERM。
-3. 幸存节点先完成一轮常规巡检，再由另一连接提交一条新登记；让幸存节点继续维护，不重启它。
-4. 重复维护验证本节点去重，再让设备交回退出码 0 的事实并检查收件箱通知。
+## When
 
-## 应该看到
+1. Close the waiter while blocked respectively in a cold capability query, a long poll, fetching the exit fact, the summary head, a length probe and a tail read, releasing the native RPC only afterwards; the blocking is controlled by events of the adapter port's stand-in.
+2. A self-built engine child process receives SIGTERM in the same native long-poll black hole.
+3. The surviving node first completes a round of routine patrol, then another connection submits a new registration; let the surviving node keep maintaining without restarting it.
+4. Repeat the maintenance to verify this node's deduplication, then let the device hand back the fact of exit code 0 and check the inbox notification.
 
-- 本地 stop 及时取消设备 await 并让等待线程退出，原生 RPC 可继续在后台等待；不会停止设备进程，也不会把迟到结果结算或删掉未完成登记。冷能力协商的迟到结果不能触发后续读日志、取退出事实、摘要或停止请求。
-- 自建引擎可在期限内以退出码 0 响应 SIGTERM，不被原生 RPC 的解释器退出等待牵住。
-- 已运行的幸存节点从登记事实发现缺失等待者，设备仍按原长轮询协议响应；相同登记不会重复启动本节点等待者。
-- 设备结束后按原启动身份只产生一次通知并删除登记，后续维护不重复结算；关闭后的节点不再发现新工作。
+## Then
 
-## 术语表
+- A local stop cancels the device await in time and lets the waiting thread exit, and the native RPC can keep waiting in the background; it stops no device process, and settles no late result nor deletes no unfinished registration. A late result of the cold capability negotiation cannot trigger a later log read, exit-fact fetch, summary or stop request.
+- The self-built engine can respond to SIGTERM with exit code 0 within the deadline, not held by the interpreter-exit wait of the native RPC.
+- The already-running surviving node discovers the missing waiter from the registration facts, and the device still responds by the original long-poll protocol; the same registration does not start this node's waiter twice.
+- After the device ends, it produces only one notification by the original start identity and deletes the registration, and later maintenance does not settle again; the shut-down node discovers no new work.
 
-- **本地等待**：引擎进程里等待设备应答的异步任务，与设备物理进程相互独立。
-- **登记发现**：常规维护读取未完成登记事实，复用现有重建入口补起本节点缺失等待者。
+## Glossary
+
+- **Local wait**: the asynchronous task in the engine process waiting for the device's answer, independent of the device's physical process.
+- **Registration discovery**: routine maintenance reads the unfinished registration facts, reusing the existing rebuild entry to start the waiters this node lacks.

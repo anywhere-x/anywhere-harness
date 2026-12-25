@@ -1,49 +1,53 @@
-# 跨代理投递
+# Cross-agent delivery
 
-本章属于[运行设施规范](./README.md)。约束写法与编号规则见规范总览。
+English | [中文](cross-agent.zh.md)
 
-## 跨代理投递
+This chapter belongs to the [runtime facilities spec](./README.md). For how constraints are written and numbered, see the spec overview.
 
-跨代理投递 = 与触发它的流水行在同一事务里记下、之后送到同一会话里另一个代理的动作。代理之间不在同一个事务里互相写：每个代理只由自己的提交写入，跨代理投递负责“送过去”。
+## Cross-agent delivery
 
-### 五种投递
+A cross-agent delivery = an action recorded in the same transaction as the journal row that triggers it and delivered afterwards to another agent in the same session. Agents do not write to each other inside one transaction: each agent is written only by its own commits, and cross-agent delivery is what "delivers it over".
 
-| 种类 | 由哪一行触发 | 送到哪 | 生效时写什么 |
+### The five kinds of delivery
+
+| Kind | Triggered by which row | Delivered to | What is written when it takes effect |
 |---|---|---|---|
-| 创建子代理 | 主代理的 `tool.dispatched`（派遣） | 新的子代理 | 子代理的 `session.created`（继承背景派遣时该行带 `messages`），以及子代理收件箱的一行（派给它的任务，消息类别 = 用户消息，SA-08） |
-| 续发 | 主代理的 `tool.dispatched`（续发） | 已有的子代理 | 子代理收件箱的一行（消息类别 = 用户消息，SA-05）；内容带发送时按当前父配置与子定义派生的完整 config，以及 metadata.permission_policy、metadata.permission_fragment。创建子代理同样声明这两个来源字段，写入 session.created.metadata 和首条用户消息 metadata；投递与重试原样保存，不查询最新配置，读入才更新有效配置和权限来源（PM-25、CF-11） |
-| 子代理消息 | 子代理的 `tool.dispatched`（发消息） | 主代理 | 主代理收件箱的一行（消息类别 = 子代理消息，SA-13） |
-| 交回结果 | 子代理的 `run.ended` | 主代理 | 主代理收件箱的一行（消息类别 = 子代理结果，带标题和唤醒标记） |
-| 停止子代理 | 主代理的 `tool.dispatched`（停止子代理工具，工具与权限规范 BL-08），或产品停子代理入口的受理（服务接口规范 SK-05；这一条**没有触发行**，见 O-01 的例外） | 子代理 | 按 S-05 收尾子代理；实际停止发起者由投递的 `stopped_by` 声明：产品入口为 `user`，主代理工具为 `parent`。停止主代理不产生此投递（S-06） |
+| Create subagent | The main agent's `tool.dispatched` (dispatch) | A new subagent | The subagent's `session.created` (when background is inherited by dispatch, that row carries `messages`), and one row of the subagent's inbox (the task assigned to it, message kind = user message, SA-08) |
+| Follow-up send | The main agent's `tool.dispatched` (follow-up send) | An existing subagent | One row of the subagent's inbox (message kind = user message, SA-05); the content carries the complete config derived at send time from the current parent configuration and the subagent definition, plus metadata.permission_policy and metadata.permission_fragment. Creating a subagent likewise declares these two source fields, written into session.created.metadata and the first user message's metadata; the delivery and retries keep them as-is and query no latest configuration; intake is what updates the effective configuration and permission sources (PM-25, CF-11) |
+| Subagent message | The subagent's `tool.dispatched` (send message) | The main agent | One row of the main agent's inbox (message kind = subagent message, SA-13) |
+| Return result | The subagent's `run.ended` | The main agent | One row of the main agent's inbox (message kind = subagent result, with a title and the wake flag) |
+| Stop subagent | The main agent's `tool.dispatched` (the stop-subagent tool, tools and permissions spec BL-08), or the admission of the product's stop-subagent entry (service interface spec SK-05; this one **has no triggering row**, see the exception in O-01) | The subagent | Winds the subagent down per S-05; the actual stop initiator is declared by the delivery's `stopped_by`: `user` for the product entry, `parent` for the main agent's tool. Stopping the main agent produces no such delivery (S-06) |
 
-### 投递的一行
+### One row of a delivery
 
-| 字段 | 含义 |
+| Field | Meaning |
 |---|---|
-| 投递编号 | 主键；由触发行确定性推出（会话 + 来源代理 + 触发行序号 + 种类），同时作为目标行（流水行或收件箱行）的来源键。产品单目标停止与停止子代理工具有独立投递编号；同一目标子代理先到先生效，后到的按“子代理已经空闲，直接删除投递”处理 |
-| 种类 | 上表五种之一 |
-| 会话、来源代理、目标代理 | 创建子代理时，目标代理编号由调用编号推出，算法固定（SA-14），同一调用重试推出同一个 |
-| 内容 | 生效时要写的行，已经规范化、校验完毕 |
-| 尝试次数、下次尝试时间、最后一次失败原因 | 失败原因只记安全的错误码 |
-| 认领凭证、认领到期时间 | 防止两个节点同时投同一条（O-06） |
+| Delivery id | Primary key; derived deterministically from the triggering row (session + source agent + triggering row sequence number + kind), and at the same time the source key of the target row (a journal row or an inbox row). A product single-target stop and the stop-subagent tool have independent delivery ids; for the same target subagent the first to arrive takes effect first, and a later one is handled as "the subagent is already idle, delete the delivery directly" |
+| Kind | One of the five in the table above |
+| Session, source agent, target agent | When creating a subagent, the target agent id is derived from the call id by a fixed algorithm (SA-14); retrying the same call derives the same one |
+| Content | The row to write when it takes effect, already normalised and validated |
+| Attempt count, next attempt time, last failure reason | The failure reason records only a safe error code |
+| Claim credential, claim expiry time | Prevents two nodes delivering the same one at the same time (O-06) |
 
-### 规则
+### Rules
 
-- **O-01** 跨代理投递只由提交口在写触发行的同一个事务里写入（C-08）；种类封闭为上表五种。唯一的例外是“只停一个子代理”那个产品入口（服务接口规范 SK-05）：它受理时不写任何流水行，没有触发行可依附，只记一条停止投递就返回；投递编号由会话、子代理编号与当时的执行编号确定性推出（同一个子代理可以被停多次，编号必须按执行定位，T-14）。除此之外没有第二条写投递的路。**只读查询不算触达**：判断“还有没有投递在途”（地基 A-07）就是读这张表，那不是第二个消费入口。
-- **O-02** 触发行提交之前，必须完成一切可能“确定性失败”的检查：子代理配置合法、代理定义名在子代理定义列表里、注入背景可写、内容可规范化、续发的目标子代理存在。投递内容就是可以直接写入的行；投递本身不再做内容校验。
-- **O-03** 创建子代理、续发、子代理消息、交回结果的生效 = 一个事务：以投递编号为来源键写入目标代理的行（流水行、收件箱行），并删除这条投递；写入收件箱遵守地基 IB-03。目标代理的流水或收件箱里已有这个来源键，按“已生效”处理，同样删除投递。同产品不同会话的创建、续发、子代理消息与交回结果可以共用一个有界事务，每个会话最多一条，逐条核验身份、认领期限和前序。任何一条不适用时整组回滚，确认没有发出提交后才能按原身份分别处理。共用的提交回执不明时，整组都按提交结果未知处理，依赖原有投递恢复。停止子代理单独处理。
-- **O-04** 停止子代理的生效 = 按 S-05 对子代理强行收回执行权并收尾，最后一次提交（子代理的 `run.ended(interrupted)`）在同一个事务里删除这条投递。子代理已经空闲，直接删除投递。投递内容遵守 `contracts/stop-subagent.schema.json`：生产方必填停止发起者 `stopped_by`，产品单目标入口声明 `user`，主代理停止子代理工具声明 `parent`，没有缺省值。生效方将该声明用于执行终止原因、模型中断、工具中断和模型提醒；重放时同时核对已提交结局的发起者，不从来源代理、投递编号或目标角色推断。
-- **O-05** 投递的驱动：提交方**提交成功之后立刻点亮一次投递**——它刚在同一个事务里写下的投递当场就投，不等下一轮巡检；巡检只是兜底，负责崩溃恢复与退避重试之后的再投（P-02）。两条驱动走同一个入口，正确性都来自认领（O-06）与来源键（O-03），多投一遍无害。**提交方只点亮、不在自己的线程里同步投递**：投递生效会把目标代理跑起来（可能是整轮执行），在提交方线程里同步投，提交方的一步就要等目标执行完才能继续——派遣会因此退化成同步调用，正是异步派遣要避免的；所以真正去投的是后台的投递执行者。**投递执行者自己也不得在投递线程里跑目标代理**（W-09）：投递生效后的唤醒交给独立的推进线程，泵投完一条立刻回来投下一条——否则一条创建子代理的投递会把泵占住整轮执行那么久，排在后面的停止子代理投递送不出去，停止延迟以分钟计。可以广播投递到期提示让其他节点更早尝试，提示丢失不影响送达（MB-02）。到期扫描按 `(next_attempt_at, recorded_seq)` 全局最早优先；同组先后由 O-09 约束，扫描按固定数据库时间和记录水位分轮续扫，避免退避重排或持续新流量延长当前轮次。
-- **O-06** 投递前先认领：写入认领凭证和“当前时间 + 30 秒”的认领到期时间，只有未被认领或认领已过期时才能认领成功。认领只是避免重复劳动；正确性来自 O-03 的来源键。
-- **O-07** 暂时失败（数据库繁忙、节点崩溃、停止子代理收尾时被另一个停止节点抢先）：尝试次数加一，下次尝试时间按 1 秒起翻倍、封顶 5 分钟推后。跨代理投递不设最大次数，不得自行放弃；目标不会是已归档的代理，因为归档会话前必须没有在路上的投递（地基 AR-12）。持久失败原因由投递生产方声明为安全码：`DELIVERY_FAILED` 表示本次生效失败，`WAITING_FOR_PREDECESSOR` 表示同组前序尚未生效；不得保存、截断保存或按异常正文推导错误码。
-- **O-08** 已废除。
-- **O-09** 同一来源代理发往同一目标代理的投递，必须按产生顺序生效：前一条还没生效，后一条不得生效。
-- **O-10** 投递连续失败 10 次以上，或产生超过 5 分钟仍未生效，必须作为故障暴露：诊断里列出投递编号、种类、尝试次数、最后失败原因和等待时长；不得记录投递内容。
-- **O-11** 投递内容不得包含密钥明文；配置只带密钥引用（CF-07）。
+- **O-01** Cross-agent deliveries are written only by the commit port in the same transaction as it writes the triggering row (C-08); the kinds are closed to the five in the table above. The only exception is the product entry that "stops just one subagent" (service interface spec SK-05): on admission it writes no journal row, has no triggering row to attach to, records one stop delivery and returns; the delivery id is derived deterministically from the session, the subagent id and the run id at that time (the same subagent can be stopped several times, so the id MUST be located by run, T-14). Apart from this there is no second path that writes a delivery. **A read-only query does not count as reaching**: judging "are there still deliveries in flight" (foundation A-07) is reading this table, and that is not a second consumption entry.
+- **O-02** Before the triggering row commits, every check that could "fail deterministically" MUST be completed: the subagent configuration is valid, the agent definition name is in the subagent definition list, the injected background is writable, the content can be normalised, the target subagent of a follow-up send exists. The delivery content is a row that can be written directly; the delivery itself does no further content validation.
+- **O-03** Taking effect of creating a subagent, a follow-up send, a subagent message and returning a result = one transaction: write the target agent's rows (journal rows, inbox rows) with the delivery id as the source key, and delete this delivery; writing the inbox obeys foundation IB-03. When the target agent's journal or inbox already has this source key, it is handled as "already taken effect" and the delivery is likewise deleted. Creates, follow-up sends, subagent messages and returned results of different sessions of the same product may share one bounded transaction, at most one per session, verifying identity, claim deadline and predecessor item by item. When any one does not apply, the whole group is rolled back, and only after confirming that no commit was issued can they be handled separately by their original identities. When the shared commit receipt is unclear, the whole group is treated as commit result unknown, relying on the existing delivery recovery. Stopping a subagent is handled separately.
+- **O-04** Taking effect of stopping a subagent = forcibly reclaiming the subagent's execution right and winding it down per S-05; the last commit (the subagent's `run.ended(interrupted)`) deletes this delivery in the same transaction. When the subagent is already idle, the delivery is deleted directly. The delivery content obeys `contracts/stop-subagent.schema.json`: the producer MUST give the stop initiator `stopped_by`, the product single-target entry declares `user`, the main agent's stop-subagent tool declares `parent`, and there is no default. The party bringing it to effect uses that declaration for the termination reason of the run, the model interruption, the tool interruption and the model reminder; on replay it also checks the initiator of the already-committed ending, and does not infer from the source agent, the delivery id or the target role.
+- **O-05** Driving a delivery: **after the committer's commit succeeds it lights one delivery at once** — the delivery it has just written in the same transaction is delivered on the spot, without waiting for the next patrol round; patrol is only the fallback, responsible for redelivery after crash recovery and backoff retries (P-02). The two drivers go through the same entry, correctness comes from claiming (O-06) and the source key (O-03) for both, and delivering once more is harmless. **The committer only lights; it does not deliver synchronously in its own thread**: a delivery taking effect runs the target agent (possibly a whole run), and delivering synchronously on the committer's thread makes one step of the committer wait for the target run to finish before it can continue — dispatch would degenerate into a synchronous call, exactly what asynchronous dispatch exists to avoid; so what actually delivers is a background delivery executor. **The delivery executor itself, too, MUST NOT run the target agent on the delivery thread** (W-09): the wake after a delivery takes effect is handed to an independent advancing thread, and the pump comes back at once after delivering one to deliver the next — otherwise one create-subagent delivery would occupy the pump for as long as a whole run, the stop-subagent deliveries queued behind it could not go out, and the stop delay would be measured in minutes. A delivery-due hint may be broadcast so that other nodes try earlier; a lost hint does not affect delivery (MB-02). The due scan is globally earliest-first by `(next_attempt_at, recorded_seq)`; the order within a group is constrained by O-09, and the scan continues round by round with a fixed database time and a recorded watermark, so that backoff reordering or continuous new traffic does not lengthen the current round.
+- **O-06** Claim before delivering: write a claim credential and a claim expiry time of "current time + 30 seconds"; claiming succeeds only when the delivery is unclaimed or its claim has expired. Claiming only avoids duplicated work; correctness comes from the source key of O-03.
+- **O-07** Transient failure (database busy, node crash, the stop-subagent wind-down preempted by another stop node): the attempt count goes up by one, and the next attempt time is pushed back doubling from 1 second, capped at 5 minutes. Cross-agent delivery sets no maximum attempt count and MUST NOT give up on its own; the target cannot be an archived agent, because before a session is archived there MUST be no deliveries on the road (foundation AR-12). A persistent failure reason is declared by the delivery producer as a safe code: `DELIVERY_FAILED` means this taking-effect failed, `WAITING_FOR_PREDECESSOR` means the predecessor of the same group has not yet taken effect; error codes MUST NOT be stored, stored truncated or derived from an exception body.
+- **O-08** Abolished.
+- **O-09** Deliveries from the same source agent to the same target agent MUST take effect in the order they were produced: while the earlier one has not yet taken effect, the later one MUST NOT take effect.
+- **O-10** A delivery that has failed 10 times in a row, or that was produced more than 5 minutes ago and has still not taken effect, MUST be exposed as a fault: the diagnostics list the delivery id, the kind, the attempt count, the last failure reason and the waiting duration; the delivery content MUST NOT be recorded.
+- **O-11** Delivery content MUST NOT contain secrets in plaintext; the configuration carries only secret references (CF-07).
 
-常规投递由事务外的泵或巡检驱动，生效入口拥有最外层会话事务。显式收尾归档（AR-15）在已持有同一会话锁时复用同一生效逻辑，按产生顺序落实全部已接受投递与停止派生结果，不看认领到期或退避、不调用模型/工具/唤醒；创建子代理仍保留真实身份及排队任务。已认领的泵在锁内重读，归档先完成则看到投递已生效而退出。效果、停止收尾与执行权释放必须和删除该投递一起提交；提示、结果投递泵和后续推进只在最外层成功后执行，不能把保存点释放当成提交。
+An ordinary delivery is driven by a pump outside the transaction or by patrol, and the take-effect entry owns the outermost session transaction. Explicit wind-down archiving (AR-15), when it already holds the same session lock, reuses the same take-effect logic, landing all accepted deliveries and stop-derived results in production order, looking at neither claim expiry nor backoff and calling no model/tool/wake; creating a subagent still keeps the real identity and the queued task. A pump that has claimed re-reads inside the lock; if archiving completes first, it sees the delivery already taken effect and exits. The effect, the stop wind-down and the release of the execution right MUST be committed together with the deletion of that delivery; hints, the result-delivery pump and subsequent advancing run only after the outermost success, and a savepoint release cannot be treated as a commit.
 
 ## 异常和边界场景
+
+本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。
 
 | 场景 | 结果 | 约束 |
 |---|---|---|
@@ -59,24 +63,24 @@
 | 产品与工具显式停止同一个子代理 | 两条投递独立推出编号；先到的收尾，后到的发现子代理已空闲，直接删除投递 | O-04 |
 | 投递一直失败 | 持续重试，并在诊断里作为故障暴露 | O-07、O-10 |
 
-## 关键取舍
+## Key trade-offs
 
-- **代理之间不互相写**：选了每个代理只由自己的提交写入，跨代理的动作统一经由跨代理投递，代价是一次投递延迟。否掉：在一个事务里同时写两个代理的流水——另一个代理的写入就绕过了它自己的推进者、租约和提交口。
-- **投递跟着提交走、巡检只兜底**：选了提交成功后当场点亮一次投递，不等巡检。否掉：只靠巡检驱动——投递本该紧接着它的触发行，压在 5 秒一轮的巡检上，派遣返回的子代理编号要好几秒后才在流水里成为事实，这段时间子代理列表是空的、收件箱等待也判“没什么可等”。也否掉在提交方线程里同步投——投递生效会把目标代理跑起来，同步投等于让派遣方卡在子代理的整轮执行上，异步派遣退化成同步调用。代价是投递执行者要在后台起一个常驻者，起不来时自动退回巡检的节奏。
-- **投递永不放弃**：选了可能确定性失败的检查都前移到触发行提交之前，投递只剩暂时失败，一直重试，长时间送不到就作为故障暴露。否掉：设最大重试次数后放弃——会悄悄丢掉子代理结果，主代理永远等不到；也否掉过“目标已归档就丢弃投递”的例外（O-08 因此废除）——改为归档会话前必须没有在路上的投递（AR-12），投递没有例外。
+- **Agents do not write to each other**: chosen — each agent is written only by its own commits, and cross-agent actions all go through cross-agent delivery, at the cost of one delivery delay. Rejected: writing two agents' journals at once in one transaction — the writes to the other agent would bypass its own advancer, lease and commit port.
+- **Delivery follows the commit, patrol is only the fallback**: chosen — after the commit succeeds one delivery is lit at once, without waiting for patrol. Rejected: relying on patrol alone — a delivery ought to follow right behind its triggering row, but pinned to a 5-second patrol round, the subagent id returned by dispatch becomes a fact in the journal only several seconds later, and during that time the subagent list is empty and an inbox wait judges "nothing to wait for". Also rejected: delivering synchronously on the committer's thread — a delivery taking effect runs the target agent, so synchronous delivery amounts to making the dispatcher hang on the subagent's whole run, and asynchronous dispatch degenerates into a synchronous call. The cost is that the delivery executor needs a resident started in the background, falling back to the patrol rhythm automatically when it cannot be started.
+- **Delivery never gives up**: chosen — every check that could fail deterministically is moved before the triggering row's commit, leaving a delivery with only transient failures, retried for ever and exposed as a fault when it stays undelivered for long. Rejected: giving up after a maximum retry count — it would quietly lose the subagent's result and the main agent would wait for ever; also once rejected: the exception "discard the delivery when the target is archived" (O-08 was therefore abolished) — replaced by there having to be no deliveries on the road before a session is archived (AR-12), and the delivery has no exception.
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| 跨代理投递 | 与触发行同事务记下、之后送到同一会话里另一个代理的动作 | 创建子代理、续发、子代理消息、交回结果、停止子代理 |
-| 投递编号 | 由触发行确定性推出的跨代理投递主键 | 也是目标流水行的来源键，保证只生效一次 |
-| 认领 | 投递发送前写下的短期占用标记 | 避免两个节点同时做同一条 |
+| cross-agent delivery | An action recorded in the same transaction as the triggering row and delivered afterwards to another agent in the same session | Create subagent, follow-up send, subagent message, return result, stop subagent |
+| delivery id | The primary key of a cross-agent delivery, derived deterministically from the triggering row | Also the source key of the target journal row, guaranteeing it takes effect only once |
+| claim | A short-lived occupancy mark written before a delivery is sent | Avoiding two nodes doing the same one at the same time |
 
-### 行业术语
+### Industry terms
 
-| 术语 | 定义 | 在本篇的用途 |
+| Term | Definition | Used in this chapter for |
 |---|---|---|
-| 指数退避 | 每次失败后等待时间翻倍，直到上限 | 投递重试 |
+| exponential backoff | The wait doubles after every failure, up to a cap | Delivery retries |

@@ -1,30 +1,32 @@
 ---
 id: sdk-entry
-title: 产品入口：建会话、发消息、撤回、停止、归档
+title: Product entry: creating a session, sending a message, withdrawing, stopping, archiving
 proves: [SK-01, SK-03, SK-04, SK-05, SK-07, RQ-02, IB-03, W-02]
 edge: [服务接口：同一请求编号重发创建会话, 服务接口：撤回已读入的消息, 服务接口：归档时有子代理在跑]
 ---
 
-# 产品入口：建会话、发消息、撤回、停止、归档
+# Product entry: creating a session, sending a message, withdrawing, stopping, archiving
 
-## 前提
+English | [中文](sdk-entry.zh.md)
 
-产品 `app-1` 接入引擎。调用方标识 `app-1`。
+## Given
 
-## 经过
+The product `app-1` is connected to the engine. The caller is identified as `app-1`.
 
-1. 产品带请求编号 `R-1` 新建会话：只给主代理编号 `m`，不带消息、也不带配置。会话里只有主代理的第一行 `session.created`：收件箱为空、不唤醒、不产生执行。引擎分配会话编号，并按产品与请求编号登记创建事实。
-2. 网络重试，同一 `R-1` 再发一次：落到同一个会话，不建第二个；内容一致返回原 `created` 回执。
-3. 产品发第一条消息 `R-2`（正文、图片与完整配置）：入口写收件箱、按 W-02 判断唤醒，立即返回“已送到”。
-4. 产品撤回 `R-2`（还没读入）：删收件箱行，流水无痕。
-5. 产品停止主代理：入口按 S-05 收尾；运行中子代理保留执行权并继续工作，不产生子代理停止投递。
-6. 产品请求归档：有子代理在跑 → 拒绝并列出；全部空闲、通知送完、无在途投递 → 执行。
+## When
 
-## 应该看到
+1. The product creates a new session with request id `R-1`: only the main agent id `m` is given, with no message and no configuration. The session has only the main agent's first row `session.created`: the inbox is empty, nothing is woken and no run is produced. The engine allocates the session id and registers the creation fact by product and request id.
+2. A network retry sends the same `R-1` once more: it lands on the same session and creates no second one; with consistent content it returns the original `created` receipt.
+3. The product sends the first message `R-2` (body, images and the complete configuration): the entry writes the inbox, decides the wake per W-02, and immediately returns "delivered".
+4. The product withdraws `R-2` (not yet read in): the inbox row is deleted, with no trace in the journal.
+5. The product stops the main agent: the entry winds down per S-05; the running subagent keeps the execution right and goes on working, and no subagent stop delivery is produced.
+6. The product requests archiving: subagents running → rejected with a list; all idle, notifications delivered, no in-flight delivery → executed.
 
-- 同一产品重试相同创建请求，得到原会话编号（SK-01、RQ-02）。
-- 建会话本身不产生执行与输入卡，第一条消息到达才起跑（SK-01）。
-- 发消息不等待执行，收件箱写入即返回（SK-03）。
-- 撤回已读入的消息被拒（SK-04、IB-07）。
-- 停止异步生效，视图可查收尾进度（SK-05）。
-- 归档拒绝时返回原因清单（SK-07）。
+## Then
+
+- The same product retrying the same creation request gets the original session id (SK-01, RQ-02).
+- Creating a session itself produces no run and no input card; the first message's arrival is what starts things (SK-01).
+- Sending a message does not wait for the run; it returns once the inbox is written (SK-03).
+- Withdrawing an already-read-in message is rejected (SK-04, IB-07).
+- Stop takes effect asynchronously, and the view can be queried for wind-down progress (SK-05).
+- When archiving is rejected it returns the list of reasons (SK-07).

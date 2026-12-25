@@ -1,27 +1,29 @@
 ---
 id: delivery-fair-scan
-title: 失败投递与持续新流量不饿死健康投递
+title: Failing deliveries and continuous new traffic do not starve healthy deliveries
 proves: [O-05, O-06, O-09, P-02]
 ---
 
-## 前提
+English | [中文](delivery-fair-scan.zh.md)
 
-一个会话中的前序投递持续失败，后面有超过一批的同组投递；另一个组有健康投递。另有投递被其他节点认领，认领期间不断有新投递到达。
+## Given
 
-## 经过
+In one session a predecessor delivery keeps failing, and more than one batch of same-group deliveries follow it; another group has a healthy delivery. Other deliveries are claimed by other nodes, and new deliveries keep arriving while the claims hold.
 
-1. 投递执行者分批处理积压，前序失败后保留同组顺序并继续扫描。
-2. 认领到期，同时持续加入新的健康投递。
-3. 两个节点同时处理待投递消息。
+## When
 
-## 应该看到
+1. The delivery executor processes the backlog in batches; after the predecessor fails it keeps the order within the group and continues scanning.
+2. A claim expires while new healthy deliveries keep being added.
+3. Two nodes process pending deliveries at the same time.
 
-- 健康组在有限批次内送达，失败组后继不能越过前序。
-- 新投递不会无限延长一次扫描，认领过期的旧投递会重新得到机会。
-- 候选按最早到期优先，有效认领与未到期消息不进入候选。
-- 同组多条健康投递仍可在同一批按产生顺序生效，多节点不重复生效。
+## Then
 
-## 术语表
+- The healthy group is delivered within a bounded number of batches, and the successors of the failing group cannot overtake their predecessor.
+- New deliveries do not extend one scan indefinitely, and an old delivery whose claim has expired gets another chance.
+- Candidates go earliest-expiry-first; a valid claim and a message not yet due do not enter the candidates.
+- Several healthy deliveries of the same group can still take effect in the same batch in production order, and multiple nodes do not make it take effect twice.
 
-- **组**：相同会话、来源代理与目标代理的投递序列。
-- **扫描轮次**：固定数据库时间和记录上界后，分批访问候选，到尾开始下一轮。
+## Glossary
+
+- **Group**: the sequence of deliveries with the same session, source agent and target agent.
+- **Scan round**: after a fixed database time and a recorded upper bound, candidates are visited in batches, and the next round starts at the end.

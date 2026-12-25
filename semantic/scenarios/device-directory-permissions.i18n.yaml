@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-directory-permissions.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-directory-permissions.md
+/device-directory-authorisation-takes-effect-on-its-own-and-a-subagent-cannot-widen-it-again:
+  en: cea4d576caf31f7c
+  zh: 1f07e600646a1e84
+/device-directory-authorisation-takes-effect-on-its-own-and-a-subagent-cannot-widen-it-again/given:
+  en: 6ca108d1b384375e
+  zh: cc897787df1339b2
+/device-directory-authorisation-takes-effect-on-its-own-and-a-subagent-cannot-widen-it-again/when:
+  en: 45082b2df92897f9
+  zh: accdcb3de7fa6b4e
+/device-directory-authorisation-takes-effect-on-its-own-and-a-subagent-cannot-widen-it-again/then:
+  en: 4b9552a91b457474
+  zh: 481349d4af085ae4
+/device-directory-authorisation-takes-effect-on-its-own-and-a-subagent-cannot-widen-it-again/glossary:
+  en: cb628390c7364adc
+  zh: 554afdd8a3f059d1

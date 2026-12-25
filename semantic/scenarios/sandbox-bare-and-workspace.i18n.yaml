@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/sandbox-bare-and-workspace.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/sandbox-bare-and-workspace.md
+/:
+  en: b3b4c6f9172a70a8
+  zh: 5dae1cad406f6318
+/given:
+  en: 7da86203781c02fc
+  zh: e974798b46ddbfc4
+/when:
+  en: ad905b5f1280ec34
+  zh: 6b8433a479c02cd3
+/then:
+  en: 3c842f23c49a9758
+  zh: 63627046519cb93c
+/glossary:
+  en: 81e2784c4a892dde
+  zh: bec426f58d13e196

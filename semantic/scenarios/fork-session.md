@@ -1,35 +1,33 @@
 ---
 id: fork-session
-title: 分叉会话：复制前缀、追加标记、不复制子代理
+title: Forking a session - copy the prefix, append a marker, do not copy subagents
 proves: [F-01, F-02, F-03, F-04, F-06, F-07]
 edge: [地基：分叉目标为 0, 地基：单独分叉某个子代理, 地基：在新会话里续发前缀里派过的子代理]
 ---
 
-# 分叉会话：复制前缀、追加标记、不复制子代理
+# Forking a session - copy the prefix, append a marker, do not copy subagents
 
-## 前提
+English | [中文](fork-session.zh.md)
 
-来源会话 `s-src` 的主代理 `m` 有两次执行，执行边界在第 4 行和第 8 行；
-会话里还有一个已派出的子代理 `c-1`。
+## Given
 
-## 经过
+In the source session `s-src`, the main agent `m` has two runs, with run boundaries at rows 4 and 8; the session also has a dispatched subagent `c-1`.
 
-1. 产品请求分叉：来源会话、N = 4、新主代理编号 `m2`。
-2. 引擎把 `m` 流水第 1…4 行整段复制到新会话 `m2` 的流水（序号照旧），
-   再追加一行 `session.forked`（记来源会话与 N）。
-3. 产品在新会话里尝试续发 `c-1`：按"代理不存在"拒绝。
-4. 另一次派遣声明继承背景：派遣那一刻截取主代理可见上下文，
-   作为 `session.created` 的 `messages` 字段写入。
+## When
 
-## 应该看到
+1. The product requests a fork: source session, N = 4, new main agent id `m2`.
+2. The engine copies rows 1…4 of `m`'s journal as a whole into the new session `m2`'s journal (sequence numbers as before), then appends one row `session.forked` (recording the source session and N).
+3. The product tries a follow-up send to `c-1` in the new session: rejected as "agent does not exist".
+4. Another dispatch declares inherited background: the main agent's visible context is captured at the moment of dispatch and written as the `messages` field of `session.created`.
 
-- 复制完两个会话互不相干：来源会话追加新行不影响新会话（F-01）。
-- N 必须是正整数的执行结束行号；0 和其它非结束行均拒绝，不留下新会话或部分流水。回退仍允许使用 0 撤掉第一轮（F-02）。
-- 子代理不复制、也不影响它们：它们仍属于来源会话（F-07）。
-- 只能分叉主代理，分叉子代理的请求一律拒绝（F-06）。
-- 注入背景去掉系统提示、未拿到结果的工具调用和落单的工具结果，末尾一条
-  系统提醒；永远只有一行（F-03、F-04）。
+## Then
 
-## 术语表
+- After the copy the two sessions have nothing to do with each other: new rows appended to the source session do not affect the new session (F-01).
+- N must be the run-ending row number of a positive integer; 0 and other non-ending rows are rejected, leaving no new session or partial journal. Rewind may still use 0 to drop the first turn (F-02).
+- Subagents are not copied and not affected either: they still belong to the source session (F-07).
+- Only the main agent can be forked; a request to fork a subagent is always rejected (F-06).
+- The injected background drops the system prompt, tool calls without results and orphaned tool results, with one system reminder at the end; there is ever only one row (F-03, F-04).
 
-- **分叉**：把主代理在执行边界之前的完整流水复制到新会话，再追加来源标记。
+## Glossary
+
+- **Fork**: copying the main agent's complete journal before a run boundary into a new session, then appending the source marker.

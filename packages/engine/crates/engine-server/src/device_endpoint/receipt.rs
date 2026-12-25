@@ -291,7 +291,7 @@ mod tests {
         expected.validate(&reply).unwrap();
     }
 
-    // @scenario command-receipt-certainty@83998fd232684a7a
+    // @scenario command-receipt-certainty@d87656115e0ecd4d
     #[test]
     fn contradictory_command_receipts_leave_execution_unknown() {
         for operation in ["exec", "terminal.open"] {

@@ -1,5 +1,11 @@
 /* 流水类型注册表 ↔ 地基规范 的一致性检查（develop-harness 扩展）。
- * options: { spec: 规范名, registry: 注册表路径（相对 semantic/） } */
+ * options: { spec: 规范名, registry: 注册表路径（相对 semantic/） }
+ *
+ * 契约值的权威是注册表（contracts/journal-types.json）：类型集合、提交点、写权、成对关系、view 段
+ * 都从它取，不用正则从规范正文里抠句子。规范正文只通过内联契约标记参与比对——
+ *   <!-- contract:<name> -->…<!-- /contract -->
+ * 检查读标记里的内容，或类型目录表里的契约值列，不读句子措辞；正文是英文权威后，检查不依赖任何
+ * 一种语言的句式。类型目录表的 group / commit 两列是注册表契约值的人读呈现，保留注册表的拼写。 */
 import { join } from "node:path";
 import { extractViewTable, renderViewTable } from "./view-table.mjs";
 
@@ -11,6 +17,15 @@ import { extractViewTable, renderViewTable } from "./view-table.mjs";
 export const proves = ["J-06", "C-03", "C-05", "C-09", "DC-02",
                        "T-10", "T-11", "T-12", "C-04", "V-18"];
 
+/* 正文里名为 name 的契约标记的内容（去掉首尾空白）；没有返回 null。 */
+export function contractMarker(text, name) {
+  const m = text.match(new RegExp(`<!-- contract:${name} -->\\s*([\\s\\S]*?)\\s*<!-- /contract -->`));
+  return m ? m[1] : null;
+}
+
+/* 一段文字里反引号包住的标识符，保持出现顺序。 */
+const ticked = (s) => [...(s ?? "").matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+
 export default function checkJournalTypes({ sem, read, options, specs, defined, fail }) {
   const spec = specs.find((s) => s.name === options.spec).text;
   const registry = JSON.parse(read(join(sem, options.registry)));
@@ -20,8 +35,10 @@ export default function checkJournalTypes({ sem, read, options, specs, defined, 
   const byType = new Map(types.map((t) => [t.type, t]));
   const POINTS = Object.keys(registry.vocab.commit_points);
 
-  const typeCount = +spec.match(/\*\*J-06\*\*[^\n]*?列出的 (\d+) 种/)?.[1];
-  if (types.length !== typeCount) fail("注册表↔规范", `J-06 规定 ${typeCount} 种类型，注册表 ${types.length} 种`);
+  /* J-06：类型数就是注册表的 types.length。正文用契约标记声明同一个数；标记缺失或与注册表不一致都报错。 */
+  const declaredTypeCount = contractMarker(spec, "journal-type-count");
+  if (declaredTypeCount === null) fail("注册表↔规范", "规范正文缺 <!-- contract:journal-type-count --> 标记（J-06 声明的类型数）");
+  else if (+declaredTypeCount !== types.length) fail("注册表↔规范", `J-06 声明 ${declaredTypeCount} 种类型，注册表 ${types.length} 种`);
   if (byType.size !== types.length) fail("注册表", "类型名有重复");
   /* V-18 的取值域（`view.context` / `view.timeline` 的封闭取值）登记在注册表
    * `vocab.view` 里：每个取值域写成一个 `{ desc, values }` 对象——desc 给人读，
@@ -92,19 +109,27 @@ export default function checkJournalTypes({ sem, read, options, specs, defined, 
   });
   POINTS.forEach((p) => usedPoints.has(p) || fail("注册表", `提交点 ${p} 没有类型使用`));
 
-  const pointCount = spec.match(/提交点只有(.)种/)?.[1];
-  const ZH_NUM = { 七: 7, 八: 8, 九: 9 };
-  if (ZH_NUM[pointCount] !== POINTS.length) fail("注册表↔规范", `规范 C-03 的提交点数（${pointCount}）与注册表（${POINTS.length}）不一致`);
+  /* C-03：提交点数就是注册表 vocab.commit_points 的键数。正文用契约标记声明同一个数。 */
+  const declaredPointCount = contractMarker(spec, "commit-point-count");
+  if (declaredPointCount === null) fail("注册表↔规范", "规范正文缺 <!-- contract:commit-point-count --> 标记（C-03 声明的提交点数）");
+  else if (+declaredPointCount !== POINTS.length) fail("注册表↔规范", `规范 C-03 声明 ${declaredPointCount} 个提交点，注册表 ${POINTS.length} 个`);
 
-  /* C-09：要租约的行按前缀列出，逐个对照。 */
-  const leaseLine = spec.match(/\*\*C-09\*\*[^\n]*?必须带有效租约凭证才能写：[^（]*（([^）]+)）/);
-  if (!leaseLine) fail("规范", "找不到 C-09 的租约类型列表");
+  /* C-09：每个类型的写权以注册表的 write 字段为准（取值域已在上面校验）。正文用契约标记列出"要租约"
+   * 的类型前缀，这里双向对照：标记里每个前缀都命中 write=lease 的类型，且每个 write=lease 的类型都被
+   * 某个前缀命中——两边说的是同一个集合。 */
+  const leaseMarker = contractMarker(spec, "lease-write-prefixes");
+  if (leaseMarker === null) fail("规范", "规范正文缺 <!-- contract:lease-write-prefixes --> 标记（C-09 要租约的类型前缀）");
   else {
-    const pats = [...leaseLine[1].matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+    const pats = ticked(leaseMarker);
+    if (!pats.length) fail("规范", "C-09 的租约类型标记里没有反引号包住的前缀");
     const needLease = (name) => pats.some((p) => (p.endsWith("*") ? name.startsWith(p.slice(0, -1)) : name === p));
     types.forEach((t) => {
       const want = needLease(t.type) ? "lease" : "free";
       if (t.write !== want) fail("注册表↔规范", `${t.type} 的写权是 ${t.write}，按 C-09 应为 ${want}`);
+    });
+    pats.forEach((p) => {
+      const hits = types.some((t) => t.write === "lease" && (p.endsWith("*") ? t.type.startsWith(p.slice(0, -1)) : t.type === p));
+      if (!hits) fail("注册表↔规范", `C-09 标记里的前缀 \`${p}\` 没有命中任何 write=lease 的类型`);
     });
   }
 
@@ -125,67 +150,51 @@ export default function checkJournalTypes({ sem, read, options, specs, defined, 
     }
   }
 
-  /* ---------- 成对规则：T-10/T-11 的正文 ↔ 注册表 pair 段（T-10、T-11） ----------
-   * 规范正文是成对关系的权威表述，注册表是它的机器形态。两边必须给出同一个
-   * 集合：注册表少声明一条（不会"恰好一个结束"）、或把结束行换成另一个已注册
-   * 类型，都在这里被抓住。之前这份对照是检查脚本里的手抄常量，手抄的第二份
-   * 会和规范正文漂移，所以改成从正文抽。 */
-  const pairSpec = spec.match(/\*\*T-10\*\*([^\n]*)\n- \*\*T-11\*\*([^\n]*)/);
-  if (!pairSpec) fail("成对规则", "找不到 T-10 / T-11 的正文");
-  else {
-    /* T-10：「`a`、`b` 的每个 started 恰好有一个结束」——前缀名的 started 型成对；
-     * 额外一句「…也可以由 `x` 结束」声明某个 started 型的第二个结束行。 */
-    const t10 = pairSpec[1];
-    const extra = [...t10.matchAll(/也可以由 `([a-z_.]+)` 结束/g)].map((m) => m[1]);
-    /* 家族名只取「的每个 started」之前那一段；之后的句子会点名不成对的类型 */
-    const families = [...t10.replace(/也可以由 `[a-z_.]+` 结束/g, "")
-      .split("的每个 started")[0]
-      .matchAll(/`([a-z_.]+)`/g)].map((m) => m[1]);
-    /* 开始行两种拼法：`run.started` 与 `x_started` */
-    const startOf = (prefix) => types
-      .map((x) => x.type)
-      .find((name) => name === `${prefix}.started` || name === `${prefix}_started`);
-    const fromT10 = new Map();
-    families.forEach((prefix) => {
-      const start = startOf(prefix);
-      if (!start) {
-        fail("成对规则", `T-10 点名的 ${prefix} 找不到对应的 started 类型`);
-        return;
-      }
-      const ends = byType.get(start)?.pair?.ends;
-      if (!ends) fail("成对规则", `T-10 点名的 ${prefix} 没有 ${start} 的结束行声明`);
-      else fromT10.set(start, [...ends]);
+  /* ---------- 成对规则：注册表 pair 段 ↔ 正文契约标记（T-10、T-11） ----------
+   * 成对关系的权威是注册表的 pair 段。正文用两个契约标记声明同一个集合：
+   *   pair-starts —— 成对的 started 类型（T-10："每个 started 恰好有一个结束"）；
+   *   pair-exact  —— 逐对点名的 start → end（T-11）。
+   * 这里先校验 pair 段自洽（start 的每个 end 都已注册、end 的 starts 回指它、start 至少一个 end），
+   * 再把标记与 pair 段逐对比对：标记少一个或多一个都报错。不解析正文句式。 */
+  const pairMarker = contractMarker(spec, "pair-starts");
+  const exactMarker = contractMarker(spec, "pair-exact");
+  if (pairMarker === null) fail("成对规则", "规范正文缺 <!-- contract:pair-starts --> 标记（T-10 成对的 started 类型）");
+  if (exactMarker === null) fail("成对规则", "规范正文缺 <!-- contract:pair-exact --> 标记（T-11 逐对点名的成对关系）");
+  const have = new Map(types.filter((t) => t.pair?.role === "start").map((t) => [t.type, [...t.pair.ends]]));
+  /* pair 段自洽。 */
+  types.forEach((t) => {
+    if (t.pair?.role === "start") {
+      if (!t.pair.ends?.length) fail("成对规则", `${t.type} 声明为成对 start 但没有结束行`);
+      (t.pair.ends || []).forEach((e) => byType.has(e) || fail("成对规则", `${t.type} 的结束行 ${e} 不是注册类型`));
+    }
+    if (t.pair?.role === "end") {
+      const s = byType.get(t.pair.starts);
+      if (!s) fail("成对规则", `${t.type} 的 starts ${t.pair.starts} 不是注册类型`);
+      else if (!s.pair?.ends?.includes(t.type)) fail("成对规则", `${t.type} ← ${t.pair.starts} 的成对关系不对称`);
+    }
+  });
+  /* 两个标记都在才比对；缺的那个已在上面报过，这里不重复报。 */
+  if (pairMarker !== null && exactMarker !== null) {
+    /* pair-starts 标记里的类型集合必须等于注册表声明为 start 的类型集合。 */
+    const declaredStarts = new Set(ticked(pairMarker));
+    if (!declaredStarts.size) fail("成对规则", "pair-starts 标记里没有反引号包住的类型");
+    declaredStarts.forEach((name) => {
+      if (!byType.has(name)) fail("成对规则", `pair-starts 标记里的 ${name} 不是注册类型`);
+      else if (!have.has(name)) fail("成对规则", `pair-starts 标记里的 ${name} 在注册表没有声明为成对 start`);
     });
-    extra.forEach((name) => {
-      const owner = [...fromT10.keys()].find((k) => k.startsWith("model."));
-      if (!owner) fail("成对规则", `T-10 的「也可以由 ${name} 结束」找不到主体`);
-      else if (!fromT10.get(owner).includes(name)) {
-        fail("成对规则", `T-10 说 ${owner} 也可由 ${name} 结束，注册表没声明`);
-      }
+    have.forEach((_, name) => declaredStarts.has(name) || fail("成对规则", `注册表声明 ${name} 成对，正文 pair-starts 标记没列（T-10）`));
+    /* pair-exact 标记：每个 start → end 都必须在注册表 pair 段里。 */
+    const exact = [...exactMarker.matchAll(/`([a-z_.]+)`\s*→\s*`([a-z_.]+)`/g)].map((m) => [m[1], m[2]]);
+    if (!exact.length) fail("成对规则", "pair-exact 标记里没有抽到任何 start → end");
+    exact.forEach(([a, b]) => {
+      if (!have.get(a)?.includes(b)) fail("成对规则", `pair-exact 标记说 ${a} → ${b}，注册表 pair 段没声明（T-11）`);
     });
-    /* T-11：「`a` 恰好对应一个 `b`」逐对点名 */
-    const fromT11 = new Map();
-    for (const m of pairSpec[2].matchAll(/`([a-z_.]+)`\s*恰好对应一个\s*`([a-z_.]+)`/g)) {
-      fromT11.set(m[1], [m[2]]);
-    }
-    if (fromT11.size === 0) fail("成对规则", "T-11 的正文里没有抽到任何成对关系");
-    const want = new Map([...fromT10, ...fromT11]);
-    /* 注册表：所有声明了 pair.role=start 的类型 */
-    const have = new Map(types.filter((t) => t.pair?.role === "start")
-                              .map((t) => [t.type, [...t.pair.ends]]));
-    for (const [start, ends] of want) {
-      const actual = have.get(start);
-      if (!actual) fail("成对规则", `规范点名 ${start} 成对，注册表没声明`);
-      else if (JSON.stringify([...actual].sort()) !== JSON.stringify([...ends].sort())) {
-        fail("成对规则", `${start} 的结束行：规范 ${ends.join("、")}，注册表 ${actual.join("、")}（T-10/T-11）`);
-      }
-    }
-    for (const start of have.keys()) {
-      if (!want.has(start)) fail("成对规则", `注册表声明 ${start} 成对，规范正文没说（T-10/T-11）`);
-    }
   }
 
-  /* ---------- 规范的类型目录 ↔ 注册表 ---------- */
+  /* ---------- 规范的类型目录 ↔ 注册表 ----------
+   * 目录表的 type / level 列与注册表逐行比对。group 与 commit 两列是注册表契约值的人读呈现
+   * （vocab 的中文拼写，与 edge 表同一性质，不翻译），按注册表原值比对；说明列不参与。
+   * commit 列允许在契约短语之外带补充说明，所以用"包含"——与改动前同一严格度。 */
   const rows = [...spec.matchAll(/^\| (\d+) \| `([a-z_.]+)` \| ([^|]+) \| (\d) \| ([^|]+) \|/gm)].map((m) => ({
     order: +m[1], type: m[2], group: m[3].trim(), level: +m[4], commit: m[5].trim(),
   }));

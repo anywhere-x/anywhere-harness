@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/execution-workers-parent-loss.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/execution-workers-parent-loss.md
+/:
+  en: 7ab56129ff706df2
+  zh: 80e492caf1b1e8dd
+/given:
+  en: bf894f3a623fb580
+  zh: 42e36b60e3b5cb38
+/when:
+  en: 118b0838d1aad2ba
+  zh: 652000dc0b55e689
+/then:
+  en: 9efef1ffc5b1e7c3
+  zh: 6f835ec5d0ed91cc
+/glossary:
+  en: 6bbb86a999e94ad2
+  zh: 070ded030ad30af7

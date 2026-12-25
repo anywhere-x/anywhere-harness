@@ -129,8 +129,8 @@ async fn public_directory(engine: &Engine, session: &str) -> std::collections::B
         .collect()
 }
 
-// @scenario subagent-agent-name@785862e38a4ce486
-// @scenario subagent-contract@f62f3fe72393de55
+// @scenario subagent-agent-name@a589833aba8352e3
+// @scenario subagent-contract@1f15817c06f546aa
 // @proves BL-30 BL-01 SA-02 SA-06
 #[tokio::test]
 async fn a_dispatched_child_keeps_the_agent_name_fixed_with_its_creation_fact() {
@@ -182,7 +182,7 @@ async fn a_dispatched_child_keeps_the_agent_name_fixed_with_its_creation_fact() 
     engine.stop().await;
 }
 
-// @scenario subagent-agent-name@785862e38a4ce486
+// @scenario subagent-agent-name@a589833aba8352e3
 // @proves BL-30 SA-06 CF-11
 #[tokio::test]
 async fn a_fixed_agent_name_does_not_follow_a_later_label_change() {
@@ -254,8 +254,8 @@ async fn a_fixed_agent_name_does_not_follow_a_later_label_change() {
     engine.stop().await;
 }
 
-// @scenario subagent-agent-name@785862e38a4ce486
-// @scenario orchestration-rejects@31bd81066e501c25
+// @scenario subagent-agent-name@a589833aba8352e3
+// @scenario orchestration-rejects@cfef7db57c2a3156
 // @proves BL-30 BL-03
 #[tokio::test]
 async fn an_out_of_rule_agent_name_is_refused_before_dispatch() {

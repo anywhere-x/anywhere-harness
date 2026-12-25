@@ -1,26 +1,28 @@
 ---
 id: system-prompt-assembly
-title: 系统提示词按生效配置和代理角色保持稳定
+title: The system prompt stays stable by effective configuration and agent role
 proves: [CF-22]
 edge: []
 ---
 
-## 前提
+English | [中文](system-prompt-assembly.zh.md)
 
-产品的人设、技能索引和子代理定义已生效。会话主代理使用自定义编号。
+## Given
 
-## 经过
+The product's persona, skill index and subagent definitions have taken effect. The session's main agent uses a custom id.
 
-1. 通过 OpenAI Chat、OpenAI Responses 和 Anthropic Messages 分别发起主代理和子代理请求。给主代理传人设，给子代理传空人设或省略人设。
-2. 用真实调度派遣子代理。保持主代理生效配置一致，分别记录派遣前、派遣后和读到子代理结果时的模型请求。
+## When
 
-## 应该看到
+1. Main-agent and subagent requests are made through OpenAI Chat, OpenAI Responses and Anthropic Messages separately. The main agent is passed a persona; the subagent is passed an empty persona or no persona.
+2. A subagent is dispatched with a real scheduler. Keeping the main agent's effective configuration consistent, the model requests before the dispatch, after the dispatch and when the subagent result is read are recorded separately.
 
-- 三种协议都按引擎约束、人设、技能索引、可见子代理定义的顺序生成系统位，末尾再追加代理身份章。空人设保留边界标签。引擎共同说明覆盖消息标签、收件箱等待和后台进程回执。主代理能区分子代理中途汇报和结案结果。子代理看到向主代理发消息和自动回传最终答复的规则，以及配置中声明的技能。它不看到主代理的定义列表。
-- 身份章是系统位最后一章，声明当前会话编号与代理编号：主代理读到会话主代理的编号，子代理读到自己的子代理编号。开发者上下文的系统位目录把它列为 `system:identity:0`，来源声明为 `identity`。
-- 主代理的系统位在派遣与收到结果前后逐字节相同。执行者身份和结果在各自的模型上下文条目中出现。
+## Then
 
-## 术语表
+- All three protocols generate the system slot in the order engine constraints, persona, skill index, visible subagent definitions, appending the agent identity chapter at the end. An empty persona keeps its boundary tags. The engine's common explanation covers message tags, inbox waiting and background-process receipts. The main agent can distinguish a subagent's mid-run report from its closing result. The subagent sees the rules for sending messages to the main agent and automatically returning the final reply, and the skills declared in the configuration. It does not see the main agent's definition list.
+- The identity chapter is the last chapter of the system slot, declaring the current session id and agent id: the main agent reads the session's main agent id, and the subagent reads its own subagent id. The developer context's system-slot directory lists it as `system:identity:0`, with the source declared as `identity`.
+- The main agent's system slot is byte-identical before and after the dispatch and receiving the result. The executor identity and the result appear in their own model-context entries.
 
-- **系统位**：位于模型输入开头，由引擎版本、生效配置、代理角色和代理身份确定的系统消息。
-- **代理身份章**：系统位末尾的小节，写明当前会话编号与代理编号。
+## Glossary
+
+- **System slot**: the system message at the beginning of the model input, determined by the engine version, effective configuration, agent role and agent identity.
+- **Agent identity chapter**: the section at the end of the system slot, stating the current session id and agent id.

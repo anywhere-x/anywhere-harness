@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/permission-reference-display.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/permission-reference-display.md
+/a-subagents-preset-expansion-passes-the-parent-ceiling-check-and-keeps-the-echo-fields:
+  en: 4267f09f1f040a33
+  zh: 89032862ed88f1af
+/a-subagents-preset-expansion-passes-the-parent-ceiling-check-and-keeps-the-echo-fields/given:
+  en: a437800def9a2d47
+  zh: bc981f60d4ddcbe4
+/a-subagents-preset-expansion-passes-the-parent-ceiling-check-and-keeps-the-echo-fields/when:
+  en: d3608c7cc4517f0b
+  zh: de8d0591e5ad0cce
+/a-subagents-preset-expansion-passes-the-parent-ceiling-check-and-keeps-the-echo-fields/then:
+  en: c0fe116bf142bcd1
+  zh: 6633928a3794a832
+/a-subagents-preset-expansion-passes-the-parent-ceiling-check-and-keeps-the-echo-fields/glossary:
+  en: b2b08076583a9b3d
+  zh: 9263e171e9485f44

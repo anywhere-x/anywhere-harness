@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/compact-submission-burst.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/compact-submission-burst.md
+/:
+  en: 0fd4b9c048278ac6
+  zh: d662fa8a61b02224
+/given:
+  en: 1903d31786c5bb8e
+  zh: cbd054c662d6b6f1
+/when:
+  en: 2c94639bd2ff98f0
+  zh: 4f1f326a7d82891a
+/then:
+  en: 26acec9d3ef544f7
+  zh: 5500c58940db6a4e
+/glossary:
+  en: f666ea959d1a2ecc
+  zh: 146ffc9958a63d73

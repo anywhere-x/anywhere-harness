@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/copy-file-resolved-paths.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/copy-file-resolved-paths.md
+/:
+  en: e28d10dddc1d8948
+  zh: 97ff1ae72e5b7d90
+/given:
+  en: c767bb0097d0ee97
+  zh: 03c44cba4c726f43
+/when:
+  en: 0cd0c8ebe7d5febd
+  zh: fe775b2f342a47fe
+/then:
+  en: 328cc19aea415ee5
+  zh: e2676e7be3a498ec
+/glossary:
+  en: 49889557ed12d72e
+  zh: 63a6b37364083ee8

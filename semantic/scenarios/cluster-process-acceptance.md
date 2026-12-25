@@ -1,37 +1,93 @@
 ---
 id: cluster-process-acceptance
-title: 双引擎进程经无粘性负载均衡继续对话、续读与故障接管
+title: Two engine processes carry on conversations, catch-up reading and failure takeover through a non-sticky load balancer
 proves: [N-08, L-04, S-07, CF-17, SV-03, BP-03, BP-08, BP-11]
 ---
 
-# 双引擎进程经无粘性负载均衡继续对话、续读与故障接管
+# Two engine processes carry on conversations, catch-up reading and failure takeover through a non-sticky load balancer
 
-## 前提
+English | [中文](cluster-process-acceptance.zh.md)
 
-分别用隔离的 PostgreSQL 或 MySQL 运行本场景。每次启动两个独立引擎进程，共享数据库、Redis、传输密钥、主密钥环和注册凭证。节点身份、工作目录及监听端口各自独立。两个节点及替换进程使用同一份源码修订。节点禁止本地设备，使用测试 HTTP Device 和本机 Mock 模型。节点报告就绪后，测试 HTTP 代理按请求轮询分发。TLS 由部署方终止。
+## Given
 
-## 经过
+Run this scenario separately with an isolated PostgreSQL or MySQL. Each time start two independent engine processes
+sharing the database, Redis, the transport key, the master keyring and the registration credentials. Node identity,
+working directory and listening port are each independent. The two nodes and the replacement process use the same
+source revision. Nodes MUST NOT use a local device; use the test HTTP Device and a local Mock model. After the
+nodes report ready, the test HTTP proxy distributes requests by round-robin. TLS is terminated by the deployer.
 
-1. 产品向两节点用同一 JWT 提交同号创建请求，得到同一个会话。产品从一个节点取传输公钥，再向另一节点提交带加密模型密钥的完整配置。输入仍待处理时跨节点重交同一请求，两节点分别查询原编号与待处理队列。引擎读入后，Mock 核对实际请求携带正确的模型密钥。
-2. 产品保存首屏的观察游标，在一个节点订阅会话，收到完整的实时预览快照和一条模型输出预览后断开。另一个观察连接保持打开。模型继续等待，产品提交一条有明确请求编号的待处理输入，再带之前的游标从另一节点重连。收到新输入的持久更新后撤回它并继续消费下一条更新。
-3. 在独立会话中保持模型等待，向数据库声明的实际持有节点发送 SIGTERM，观察它关闭 HTTP 监听。模型的放行门保持关闭，原持有进程以正常状态码退出。幸存节点取得执行权，为同一次执行向模型发起第二次请求。确认仍只有原来的执行开始记录且尚未结案，再打开模型放行门，从幸存节点续读最终状态。随后启动替换进程，就绪后重新加入轮询，继续读取已提交事实并发起新的对话。
-4. 模型调用尚未结束时，强制终止数据库声明的执行权持有节点。幸存节点按生产的 30 秒租约和正常巡检接手，重新调用模型并结束原执行，不修改租约过期时间；使用旧持有者凭证尝试一次提交，确认被拒且原事实不变。
-5. 经轮询代理使用 8 个工作线程处理 20 个独立会话的 mock 单轮对话，记录聚合成功率、耗时及故障恢复时间；不将这个样本称为 20 会话同时在途的容量验证。
-6. 在另一个独立会话中，模型通过真实 Bash 工具在 HTTP 设备启动一个等待测试放行的后台任务。模型第二阶段保持活动执行，确认持久后台登记及实际持有节点后，让原执行正常结束为空闲。停止原持有节点，再放行设备任务；幸存节点在登记前已经就绪，整个过程中不重启它、不手动调用恢复入口、不修改数据库事实。
+## When
 
-## 应该看到
+1. The product submits the same-numbered create request to both nodes with the same JWT and gets the same session.
+   The product takes the transport public key from one node, then submits the complete configuration carrying the
+   encrypted model key to the other node. While the input is still pending, resubmit the same request across nodes,
+   and the two nodes look up the original number and the pending queue respectively. After the engine's intake, the
+   Mock checks that the actual request carries the correct model key.
+2. The product saves the opening screen's observation cursor, subscribes to the session on one node, receives the
+   complete live preview snapshot and one model output preview, then disconnects. Another observation connection
+   stays open. The model keeps waiting; the product submits a pending input with an explicit request id, then
+   reconnects from the other node with the earlier cursor. After receiving the persistent update for the new input,
+   withdraw it and keep consuming the next update.
+3. In an independent session keep the model waiting, send SIGTERM to the node the database declares as the actual
+   holder, and watch it close the HTTP listener. The model's release gate stays closed, and the original holder
+   process exits with a normal status code. The surviving node takes the execution right and makes a second
+   request to the model for the same run. Confirm there is still only the original execution start record and that
+   it is not yet closed out, then open the model's release gate and read the final state from the surviving node.
+   Then start the replacement process; once it is ready it rejoins the round-robin, keeps reading committed facts
+   and starts new conversations.
+4. While a model call has not yet finished, forcibly terminate the execution-right holder node the database
+   declares. The surviving node takes over by the production 30-second lease and ordinary patrol, calls the model
+   again and ends the original execution without modifying the lease expiry time; attempt one commit with the old
+   holder's credentials and confirm it is refused and the original facts are unchanged.
+5. Through the round-robin proxy use 8 worker threads to handle mock single-turn conversations for 20 independent
+   sessions, and record the aggregate success rate, latency and failure recovery time; do not call this sample a
+   capacity verification of 20 sessions in flight at once.
+6. In another independent session, the model starts a background task on the HTTP device waiting for the test to
+   release it, through the real Bash tool. The model's second phase keeps the execution active; after confirming
+   the persistent background registration and the actual holder node, let the original execution end normally as
+   idle. Stop the original holder node, then release the device task; the surviving node was already ready before
+   the registration, and throughout the process do not restart it, do not call the recovery entry manually, and
+   do not modify database facts.
 
-- 两节点接受同一 JWT 和同一待处理请求，队列只保留一条原输入。读入后两节点通过原编号查到同一结果，时间线一致。数据库只保存主密钥环封存后的模型密钥。原输入只读入一次并触发一次执行。
-- 重连第一帧为无游标的 `live_snapshot`，包含同一仍有效的模型输出预览。首条持久 `update` 包含断线期间受理的输入，其游标等于另一节点首屏的当前游标，已确认的原输入条目不重放。后续撤回更新推进游标，执行结束后两节点时间线与数据库一致。
-- 正常关闭先撤回就绪或关闭监听；模型放行门尚未打开时，原持有进程已以状态码 0 退出，幸存节点持有执行权并为同一 run 发出第二次 provider 请求，此时没有 `run.ended`。放行后恰好有一条 `run.started` 和一条 outcome 为 `completed` 的 `run.ended`，provider 调用次数精确为 2；节点关闭不生成 failed 或 interrupted 终局。替换节点就绪后才接流量，替换前提交的事实仍在，新操作可以完成。
-- 幸存节点接手数据库声明的执行权并继续原执行，只留一条执行开始记录，流水序号连续，最终结果成功。
-- 20 个会话全部成功，结果只作为本机 mock 并发冒烟证据；聚合文件不含会话编号、密钥、凭证或消息正文。
-- 设备任务在原引擎结束后仍运行；任务真实退出后，早已运行的幸存节点在正常兜底期限内发现并结算登记，向原代理投递并读入恰好一次结局。通知保留原启动调用、设备、进程及结局声明；登记被删除，原执行没有重开，结局触发的后续执行正常完成。不把重启幸存节点后的启动恢复当成发现兜底。
-- 测试结束可靠清理自己创建的设备任务、引擎进程、线程、socket、临时配置、数据库数据空间及 Redis 测试键，不影响全局服务和其他会话。
+## Then
 
-## 术语表
+- Both nodes accept the same JWT and the same pending request, and the queue keeps only one original input. After
+  intake both nodes look up the same result by the original number, and the timelines agree. The database stores
+  only the model key sealed by the master keyring. The original input is taken in only once and triggers one
+  execution.
+- The first frame after reconnecting is a `live_snapshot` with no cursor, containing the same still-valid model
+  output preview. The first persistent `update` contains the input accepted during the disconnection, and its
+  cursor equals the other node's opening-screen current cursor; acknowledged original input entries are not
+  replayed. The subsequent withdrawal update advances the cursor, and after the execution ends both nodes'
+  timelines agree with the database.
+- A normal shutdown withdraws readiness or closes the listener first; while the model's release gate has not yet
+  opened, the original holder process has already exited with status code 0, the surviving node holds the
+  execution right and makes the second provider request for the same run, and at this point there is no
+  `run.ended`. After release there is exactly one `run.started` and one `run.ended` whose outcome is `completed`,
+  the provider call count is exactly 2, and a node shutting down generates no failed or interrupted terminal
+  state. The replacement node takes traffic only once it is ready, facts committed before the replacement are
+  still there, and new operations can complete.
+- The surviving node takes over the execution right the database declares and continues the original execution,
+  leaving only one execution start record, with consecutive journal sequence numbers and a successful final
+  result.
+- All 20 sessions succeed, and the result serves only as local mock concurrency smoke evidence; the aggregate
+  file contains no session ids, keys, credentials or message bodies.
+- The device task is still running after the original engine ends; after the task really exits, the long-running
+  surviving node discovers and settles the registration within the normal fallback deadline, and delivers and
+  takes in the outcome exactly once to the original agent. The notice keeps the original launch call, device,
+  process and outcome declaration; the registration is deleted, the original execution is not reopened, and the
+  follow-up execution triggered by the outcome completes normally. Do not count launch recovery after restarting
+  the surviving node as discovery fallback.
+- When the test ends it reliably cleans up the device tasks, engine processes, threads, sockets, temporary
+  configuration, database data spaces and Redis test keys it created itself, without affecting global services and
+  other sessions.
 
-- **无粘性负载均衡**：同一产品的相邻请求可以分到不同节点，不依赖节点内会话状态。
-- **就绪**：节点声明必要依赖和巡检可用，可以开始接收流量。
-- **接手**：节点取得已释放或过期的执行权，按已有事实继续尚未结束的同一次执行。
-- **观察游标**：产品已确认的持久更新位置，断线后从该位置请求会话更新。
+## Glossary
+
+- **Non-sticky load balancing**: adjacent requests of the same product may be distributed to different nodes,
+  without relying on in-node session state.
+- **Ready**: the node declares the necessary dependencies and patrol available and can start receiving traffic.
+- **Takeover**: a node takes an execution right that has been released or expired and continues the same
+  unfinished execution by the existing facts.
+- **Observation cursor**: the position of persistent updates the product has acknowledged; after a
+  disconnection, session updates are requested from that position.

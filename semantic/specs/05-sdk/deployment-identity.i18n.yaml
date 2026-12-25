@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for semantic/specs/05-sdk/deployment-identity.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/05-sdk/deployment-identity.md
+/product-identity-and-authentication:
+  en: fff8a60e4109c52a
+  zh: 3fc002d1b76cff7a
+/product-identity-and-authentication/constraints:
+  en: c9ee85305662bcd7
+  zh: b1bde143b9f6c5a1
+/product-identity-and-authentication/authentication-and-provenance:
+  en: 7662f44f2a78521a
+  zh: 9475654d086b57e1
+/product-identity-and-authentication/http-discovery:
+  en: 53fc3708c2dfcfbb
+  zh: 351031a8c867f550
+/product-identity-and-authentication/store-and-concurrency:
+  en: de8bcada69e4dd7e
+  zh: fb97d0b4f637b417
+/product-identity-and-authentication/异常和边界场景:
+  en: 266a23dd28b0850a
+  zh: 595e1ece9bc3147f
+/product-identity-and-authentication/glossary:
+  en: c728eb637b97187a
+  zh: f77145cf2b4668f9

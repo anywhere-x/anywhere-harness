@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/file-change-declared.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/file-change-declared.md
+/the-tool-declares-a-file-change-when-a-file-write-succeeds:
+  en: aa3762cc4147e2d5
+  zh: be7c987be9272bd2
+/the-tool-declares-a-file-change-when-a-file-write-succeeds/given:
+  en: a0832f77e58e1904
+  zh: 34827ce3ab049088
+/the-tool-declares-a-file-change-when-a-file-write-succeeds/when:
+  en: 8b7ea3e79e1dce38
+  zh: 690df188f69f2ffa
+/the-tool-declares-a-file-change-when-a-file-write-succeeds/then:
+  en: 2f726b2db857bd57
+  zh: 3227f8cb07a459ed
+/the-tool-declares-a-file-change-when-a-file-write-succeeds/glossary:
+  en: 27d7de8230ad6740
+  zh: 70c6d38530664c63

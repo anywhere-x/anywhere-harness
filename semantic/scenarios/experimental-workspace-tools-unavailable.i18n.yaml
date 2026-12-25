@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/experimental-workspace-tools-unavailable.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/experimental-workspace-tools-unavailable.md
+/:
+  en: 74e5611d41c30228
+  zh: e5c3e03fb4a30bc6
+/given:
+  en: a1c00a4ad1f74baa
+  zh: 82d431a0c6d0ccf2
+/when:
+  en: abe01461e4e675af
+  zh: 438abecebd3fab4a
+/then:
+  en: 250c97132a5a8028
+  zh: 99ad012a6e520153

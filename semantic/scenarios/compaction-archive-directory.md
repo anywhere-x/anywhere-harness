@@ -1,25 +1,27 @@
 ---
 id: compaction-archive-directory
-title: 模型按会话留档目录回查压缩原文
+title: The model looks back at compacted originals through the session's retained-file directory
 proves: [CP-20]
 edge: [地基：会话留档目录超限后回退]
 ---
 
-## 前提
+English | [中文](compaction-archive-directory.zh.md)
 
-一个会话有主代理和子代理，已成功压缩多次，留档分布在多个设备。
+## Given
 
-## 经过
+A session has a main agent and a subagent, has been successfully compacted several times, and the retained files are spread across several devices.
 
-1. 继续执行并观察发给模型的请求。
-2. 回退到较早的执行边界，再继续执行。
+## When
 
-## 应该看到
+1. Running continues, and the requests sent to the model are observed.
+2. A rewind is made to an earlier run boundary, then running continues.
 
-- 模型在摘要后收到一条独立的留档目录，按有效流水顺序列出标题、压缩时间与可读的设备文件定位符。
-- 超限时保留最早和最近两段，省略标记带准确条数和去重设备目录。
-- 回退后目录按有效历史重算，已写入的设备文件保留。
+## Then
 
-## 术语表
+- After the summary the model receives a standalone retained-file directory, listing titles, compaction times and readable device-file locators in effective journal order.
+- On exceeding the limit, the earliest and the most recent segments are kept, and the omission marker carries the exact item count and the deduplicated device directories.
+- After a rewind the directory is recomputed by the effective history, and the device files already written are kept.
 
-- **压缩留档目录**：供模型按标题和设备文件定位符回查历史的索引。
+## Glossary
+
+- **Compaction retained-file directory**: an index for the model to look back at history by title and device-file locator.

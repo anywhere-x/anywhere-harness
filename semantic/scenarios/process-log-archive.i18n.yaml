@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/process-log-archive.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/process-log-archive.md
+/background-process-log-on-disk-and-the-outcome-notification-bounded-head-and-tail-summary-and-path-cleanup-per-root:
+  en: 8024a129c9d123f5
+  zh: ce1a3e276ff528f4
+/background-process-log-on-disk-and-the-outcome-notification-bounded-head-and-tail-summary-and-path-cleanup-per-root/given:
+  en: 3f340583371b45af
+  zh: 4ce71a4d09434e29
+/background-process-log-on-disk-and-the-outcome-notification-bounded-head-and-tail-summary-and-path-cleanup-per-root/when:
+  en: 9947b33e3f98c1ce
+  zh: 63d0125ce59cda9f
+/background-process-log-on-disk-and-the-outcome-notification-bounded-head-and-tail-summary-and-path-cleanup-per-root/then:
+  en: 19eeafb82b86b7f6
+  zh: b5ccfd651cf88c3d
+/background-process-log-on-disk-and-the-outcome-notification-bounded-head-and-tail-summary-and-path-cleanup-per-root/glossary:
+  en: 85fd3349bd717b40
+  zh: a88c4642e1ece523

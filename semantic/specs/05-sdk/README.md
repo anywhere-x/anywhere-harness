@@ -1,84 +1,86 @@
 ---
-title: 服务接口：产品怎么接入引擎
+title: Service interface: how a product integrates with the engine
 artifact: design
 carrier: markdown
 ---
 
-# 服务接口：产品怎么接入引擎
+# Service interface: how a product integrates with the engine
 
-本篇是接口层的权威规范，规定产品怎么使用引擎：新建会话、传主代理编号、下发配置、发用户消息、读视图、收通知、停止与归档。编排层和事实层的能力都经由这里暴露给产品；生态层的 SDK 只依赖本篇定义的服务接口契约，看不到引擎内部结构。
+English | [中文](README.zh.md)
 
-约束编号与写法沿用地基：统一写“必须 / 不得”，编号不复用，废除时保留编号并标“已废除”。引用其他规范的约束直接写编号（如 CF-01）。
+This spec is the authoritative specification of the interface layer. It governs how a product uses the engine: creating a session, passing the main agent id, delivering configuration, sending user messages, reading views, receiving notifications, stopping and archiving. The capabilities of the orchestration layer and the facts layer are all exposed to the product through here; the SDKs of the ecosystem layer depend only on the service interface contracts this spec defines and see nothing of the engine's internals.
 
-## 层级
+Constraint ids and their writing follow the foundation: uniformly written "MUST / MUST NOT", ids are never reused, and an abolished constraint keeps its id and is marked "Abolished". A reference to a constraint of another spec writes the id directly (for example CF-01).
 
-本篇属**接口层**（仓库 `README.md` 的“规范分层”）。接口层只有本篇。
+## Layers
 
-## 章节
+This spec belongs to the **interface layer** (the "spec layering" of the repository `README.md`). The interface layer consists of this spec alone.
 
-| 文件 | 内容 |
+## Chapters
+
+| File | Content |
 |---|---|
-| [`admin.md`](./admin.md) | 独立管理员会话、产品管理、一次性私钥交付与审计 |
-| [`deployment-identity.md`](./deployment-identity.md) | 部署Store单例身份、产品auth/key版本、目标限定JWT与accepted来源校验 |
-| [`sdk.md`](./sdk.md) | 会话与消息入口 |
-| [`views.md`](./views.md) | 读视图与收通知 |
-| [`design.md`](./design.md) | 当前模型上下文：Provider 转换、卡片与模型条目归属、XML 内容隔离 |
-| [`devices.md`](./devices.md) | 设备操作入口：产品按设备编号直接读写文件、执行命令、看后台进程日志与停止 |
-| [`device-endpoints.md`](./device-endpoints.md) | 反向 WS 专用接入、稳定 endpoint、数据库路由与连接代次 |
-| [`errors.md`](./errors.md) | 错误码目录 |
-| [`runtime.md`](./runtime.md) | 运行时分发：SDK 管理由宿主提供的 Rust 引擎进程 |
+| [`admin.md`](./admin.md) | Standalone admin sessions, product management, one-time private key delivery and audit |
+| [`deployment-identity.md`](./deployment-identity.md) | The Store singleton identity without deployment identity, product auth/key versions, purpose-bound JWT and accepted-origin verification |
+| [`sdk.md`](./sdk.md) | Sessions and the message entry |
+| [`views.md`](./views.md) | Reading views and receiving notifications |
+| [`design.md`](./design.md) | The current model context: Provider transforms, card and model-entry ownership, XML content isolation |
+| [`devices.md`](./devices.md) | Device operation entry: a product directly reads and writes files, executes commands, watches background-process logs and stops them, by device id |
+| [`device-endpoints.md`](./device-endpoints.md) | Dedicated reverse-WS access, the stable endpoint, database routing and the connection generation |
+| [`errors.md`](./errors.md) | Error code catalogue |
+| [`runtime.md`](./runtime.md) | Runtime distribution: the SDK manages a Rust engine process supplied by the host |
 
-接口的机器契约是 [`contracts/openapi.json`](./contracts/openapi.json)：全部路由、请求与响应字段、错误码目录；路由实现与它一一对应（多或少都是失败），由扩展检查 `semantic/checks/openapi.mjs` 守护。
+The machine contract of the interface is [`contracts/openapi.json`](./contracts/openapi.json): every route, request and response field, and the error code catalogue; route implementations correspond to it one to one (one more or one less is a failure), guarded by the extension check `semantic/checks/openapi.mjs`.
 
-每章自带本章的异常和边界场景、关键取舍和术语表。约束编号全篇唯一，跨章引用直接写编号。
+Each chapter carries its own edge and boundary scenarios, key trade-offs and glossary. Constraint ids are unique across the whole spec; cross-chapter references write the id directly.
 
-## 问题与目标
+## Problems and goals
 
-引擎内核和设施不认识产品。没有本篇，每个产品都要自己拼：怎么建会话、配置放哪、怎么知道代理跑完了、怎么停。拼法一多，引擎的每个内部约定都会变成对外承诺，改不动。
+The engine kernel and facilities know nothing of products. Without this spec, every product would have to assemble its own way: how to create a session, where the configuration goes, how to know an agent has finished, how to stop. Once there are many ways, every internal convention of the engine becomes an external promise that cannot be changed.
 
-目标：
+Goals:
 
-1. **入口窄而全**：产品需要的能力每个恰好一个入口，参数和错误明确。
-2. **产品不碰内部**：产品只见会话编号、代理编号、视图和通知；流水、租约、投递表不可见。
-3. **多语言可行**：入口是协议（HTTP + JSON）不是代码绑定；SDK 是协议的便利封装。
+1. **A narrow and complete entry**: every capability a product needs has exactly one entry, with explicit parameters and errors.
+2. **The product touches no internals**: the product sees only session ids, agent ids, views and notifications; the journal, leases and delivery tables are invisible.
+3. **Workable from multiple languages**: the entry is a protocol (HTTP + JSON), not a code binding; the SDK is a convenience wrapper over the protocol.
 
-## 范围与非目标
+## Scope and non-goals
 
-覆盖新建会话（创建、分叉）、发用户消息（带配置）、撤回、读视图、订阅通知、停止、放弃后台进程、归档与取消归档，以及产品直接操作设备（文件、命令、后台进程的日志与停止）。宿主交付或指定 Rust 引擎可执行文件，SDK 管理本机引擎进程。
+Covers creating a session (create, fork), sending user messages (with configuration), withdrawal, reading views, subscribing to notifications, stopping, abandoning background processes, archiving and unarchiving, and a product operating a device directly (files, commands, logs and stopping of background processes). The host delivers or designates the Rust engine executable, and the SDK manages the local engine process.
 
-不覆盖：
+Not covered:
 
-- 产品的鉴权、多租户、限流（产品自己的接入层）。
-- 引擎内部表结构、流水格式（前四层）。
-- 前端渲染（视图给结构化数据，怎么显示由前端决定，DC-06）。
+- The product's own authentication, multi-tenancy and rate limiting (the product's own integration layer).
+- The engine's internal table structures and journal format (the first four layers).
+- Front-end rendering (the views give structured data; how to display is decided by the front end, DC-06).
 
-## 复用与实现约束
+## Reuse and implementation constraints
 
-1. 入口层只做翻译：请求 → 收件箱写入 + 唤醒判断（W-02）；视图查询 → 读表。不持有状态。
-2. 请求去重按运行设施 RQ-01..04：会话编号由“调用方 + 请求编号”推出，重复请求幂等。
-3. 通知走运行设施的对外异步通知（H-01、H-05）：产品给 hook，提交成功后引擎把这一行通知出去。通知可能丢失、重复、乱序；可靠状态以时间线为准。
+1. The entry layer only translates: a request → an inbox write + the wake decision (W-02); a view query → reading tables. It holds no state.
+2. Request deduplication follows facilities RQ-01..04: the session id is derived from "caller + request id", and a repeated request is idempotent.
+3. Notifications go through the facilities' out-of-band notification (H-01, H-05): the product supplies a hook, and after a successful commit the engine notifies that row. Notifications may be lost, duplicated or reordered; the reliable state is the timeline.
 
-## 验收标准
+## Acceptance criteria
 
-1. 每条约束编号都能对应到一个测试、门禁或人工核对项（见不变量清单 [`contracts/invariants.json`](./contracts/invariants.json)）。
-2. 幂等测试：同一请求编号重发，效果恰好一次。
-3. 视图测试：产品读到的代理状态、子代理列表与引擎内部一致。
-4. 通知测试：提交后 hook 能收到；失败按 H-06 丢弃；通知可能丢、重、乱序，可靠状态以时间线为准。
+1. Every constraint id maps to a test, a gate or a manual check item (see the invariant list [`contracts/invariants.json`](./contracts/invariants.json)).
+2. Idempotence test: resending the same request id takes effect exactly once.
+3. View test: the agent status and subagent list a product reads are consistent with the engine's internals.
+4. Notification test: after a commit the hook receives it; failures are dropped per H-06; notifications may be lost, duplicated or reordered, and the reliable state is the timeline.
 
-## 候选交付结果
+## Candidate deliverables
 
-| 结果 | 依赖 |
+| Deliverable | Depends on |
 |---|---|
-| HTTP 入口（会话、消息、视图、停止、归档） | 全部引擎设施 |
-| 通知发送器（对外异步通知） | 运行设施 |
-| TypeScript SDK（协议封装，属生态层，在引擎之外） | HTTP 入口 |
+| HTTP entry (sessions, messages, views, stop, archive) | All engine facilities |
+| Notification sender (out-of-band notification) | Runtime facilities |
+| TypeScript SDK (a protocol wrapper, part of the ecosystem layer, outside the engine) | HTTP entry |
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| 产品 | 使用引擎的上层应用 | 本篇的服务对象 |
-| 入口 | 引擎暴露给产品的操作（HTTP + JSON） | 产品与引擎的唯一边界 |
-| 请求编号 | 产品为每次请求给的幂等键 | 去重、会话编号推导 |
+| product | The upper-layer application that uses the engine | The service target of this spec |
+| entry | An operation the engine exposes to a product (HTTP + JSON) | The only boundary between product and engine |
+| request id | The idempotency key a product gives each request | Deduplication, session id derivation |

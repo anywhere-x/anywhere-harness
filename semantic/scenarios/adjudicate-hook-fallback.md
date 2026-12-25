@@ -1,34 +1,36 @@
 ---
 id: adjudicate-hook-fallback
-title: 同步钩子的组合与失败：拒绝优先，失败按声明处置
+title: Combining synchronous hooks and their failures — deny wins, failure is handled per declaration
 proves: [HK-01, HK-03, HK-04, HK-05, HK-06, HK-08, PM-13]
 edge: [工具与权限：`hooks` 里写了不认识的键, 工具与权限：同步处理者没写 `on_failure`, 工具与权限：`pre_tool` 改写了参数, 工具与权限：`pre_tool` 改写后的参数不合工具 schema, 工具与权限：两个 `pre_tool` 处理者一个改写、一个拒绝, 工具与权限：`pre_tool` 想放行一次红线写入, 工具与权限：`approval` 钩子答 `allow`, 工具与权限：红线写入, 工具与权限：钩子超时]
 ---
 
-# 同步钩子的组合与失败：拒绝优先，失败按声明处置
+# Combining synchronous hooks and their failures — deny wins, failure is handled per declaration
 
-## 前提
+English | [中文](adjudicate-hook-fallback.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。产品声明了调用前钩子和审批钩子，每个同步处理者都写了超时和失败时怎么处置。
+## Given
 
-## 经过
+Reproduce with a real engine process and a scripted model service. The product declares a pre-call hook and an approval hook, and every synchronous handler states a timeout and how to handle failure.
 
-1. 配置里出现不认识的时机键：整份配置在格式校验阶段被拒绝。某个同步处理者没写失败时处置：按缺省拒绝装载进来。
-2. 同一次调用命中两个调用前钩子，一个改写参数，一个拒绝：这次调用被拒绝，不派发。
-3. 调用前钩子只改写参数：判定、处置和执行都用改写后的参数，派发记录里写下的也是改写后的。两个钩子都改写时，采用声明顺序里的最后一个。改写后的参数不合这个工具的参数要求：按调用前钩子拒绝。
-4. 调用前钩子想放行一次敏感路径的写入：做不到。它只能拒绝或改写，判定照常，红线仍然点名要问。
-5. 处置结论是问人，审批钩子回答允许：直接放行，不开审批，这次调用的工具卡上也不出现审批。几个审批钩子里有一个拒绝：拒绝。全部不表态：再按处置表继续，人在场且谨慎就问人。
-6. 这次是红线写入：不问审批钩子，直接问人。
-7. 钩子超时、连不上，或响应缺字段：不重试，按这个处理者的失败时处置。因此被拒时，模型看到「钩子处理失败（超时），已按默认值拒绝」这样的人话。处理者编号、结论和失败原因写进这次调用的依据。钩子调用本身不进流水。
+## When
 
-## 应该看到
+1. An unrecognised timing key appears in the configuration: the whole configuration is rejected at the format validation stage. A synchronous handler does not state a failure disposition: it is loaded with the default, deny.
+2. The same call hits two pre-call hooks, one rewriting the arguments and one denying: this call is denied and not dispatched.
+3. The pre-call hook only rewrites the arguments: the decision, disposition and execution all use the rewritten arguments, and what the dispatch record writes down is also the rewritten ones. When both hooks rewrite, the last in declaration order is adopted. The rewritten arguments do not meet this tool's argument requirements: rejected as a pre-call hook denial.
+4. The pre-call hook wants to release a write to a sensitive path: it cannot. It can only deny or rewrite, the decision goes on as usual, and the red line still asks by name.
+5. The disposition is to ask a person, and the approval hook answers allow: released directly, no approval is opened, and no approval appears on this call's tool card either. If one of several approval hooks denies: denied. If all take no stance: continue per the disposition table, asking a person when the person is present and cautious.
+6. This time it is a red-line write: the approval hook is not asked, and the person is asked directly.
+7. The hook times out, cannot be connected, or its response is missing a field: no retry; handled per this handler's failure disposition. So when denied, the model sees a plain sentence such as "Hook handling failed (timeout), denied by default". The handler id, conclusion and failure reason are written into this call's basis. The hook call itself does not enter the journal.
 
-- 多个处理者同时调用：任何一个拒绝即拒绝；调用前的多个改写取最后一个；审批钩子没有拒绝而有允许就放行。
-- 调用前钩子不能把一次调用改判成放行。红线不询问审批钩子。
-- 失败时处置缺省是拒绝，不重试。影响了结论或失败时，依据里留得下是谁、什么结论、为什么失败。
+## Then
 
-## 术语表
+- Several handlers are called at once: any denial denies; several pre-call rewrites take the last; an approval hook with a denial nowhere and an allow somewhere releases.
+- A pre-call hook cannot turn a call into a release. A red line does not ask the approval hook.
+- The default failure disposition is deny, with no retry. When the conclusion was affected, or on failure, the basis keeps who, what conclusion and why it failed.
 
-- **调用前钩子**：判定之前同步调用，只能拒绝或改写参数。
-- **审批钩子**：处置结论是问人或交 AI 之前同步调用，可以允许、拒绝或不表态。红线不调它。
-- **失败时处置**：同步处理者调用失败时的默认答复，超时、连不上或响应非法时采用，没写就是拒绝。
+## Glossary
+
+- **Pre-call hook** means called synchronously before the decision; it can only deny or rewrite the arguments.
+- **Approval hook** means called synchronously before the disposition asks a person or hands to the AI; it may allow, deny or take no stance. A red line does not call it.
+- **Failure disposition** means the default answer when a synchronous handler's call fails, adopted on timeout, cannot connect or invalid response; when not written, it is deny.

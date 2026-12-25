@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/process-waiter-resource-capacity.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/process-waiter-resource-capacity.md
+/:
+  en: 6d6edbdc05a8529a
+  zh: 1d4d2a5ca34954fe
+/given:
+  en: f9cdccb201a55c68
+  zh: 69333441f526835f
+/when:
+  en: de5e440f3d06dcf7
+  zh: 638101963507884d
+/then:
+  en: 1965f2fc30f746ce
+  zh: c397f6dcc42470c5

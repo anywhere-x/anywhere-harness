@@ -6,7 +6,8 @@ This directory contains the public setup, deployment and integration entry point
 
 ## Start here
 
-- [Repository setup](setup.md) explains the local toolchain and verification commands.
+- [What belongs in the engine?](engine-design.md) explains how the engine, product plugins and the Device divide the work.
+- [Repository setup](../CONTRIBUTING.md#setting-up) explains the local toolchain and verification commands.
 - [Deployment](../deploy/README.md) covers the single-node and cluster deployment shapes.
 - [Contribution guide](../CONTRIBUTING.md) describes the specification, scenario and test workflow.
 - [Semantic specifications](../semantic/specs/README.md) define the engine's current behavior and constraints.

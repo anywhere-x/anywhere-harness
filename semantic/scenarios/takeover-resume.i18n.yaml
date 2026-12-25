@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/takeover-resume.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/takeover-resume.md
+/takeover-after-a-node-crash-continuing-this-run:
+  en: 4fd461580b8b9f07
+  zh: a6e98fd8e9c57a50
+/takeover-after-a-node-crash-continuing-this-run/given:
+  en: e404361086e361e5
+  zh: 70eeb449aefa717c
+/takeover-after-a-node-crash-continuing-this-run/when:
+  en: 44b5b44160e27656
+  zh: c727cdb5c8894697
+/takeover-after-a-node-crash-continuing-this-run/then:
+  en: f82c840234d82def
+  zh: 31a4c09a4631d517
+/takeover-after-a-node-crash-continuing-this-run/step-count-cap-check-after-takeover-and-approval-recovery-c-10-v-19-k-14:
+  en: 83e29b81f4fc954a
+  zh: 5a689ed3c8e5a69c

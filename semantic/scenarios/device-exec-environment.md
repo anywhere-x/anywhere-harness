@@ -1,37 +1,38 @@
 ---
 id: device-exec-environment
-title: 对话内设备脚本环境隔离与加密
+title: In-session device script environment - isolation and encryption
 proves: [CF-28, CF-17, CF-19]
 edge: [地基：设备的 `exec.env` 含非法名称、NUL 或与目标设备操作系统冲突的重复名称, 地基：设备的 `exec.env` 含 `$enc` 而部署没有主密钥环，或信封在执行前解不开, 地基：设备的 `exec.env` 里某变量与设备基础环境同名, 地基：下一轮完整配置省略了某设备的 `exec.env`]
 ---
 
-# 对话内设备脚本环境隔离与加密
+# In-session device script environment - isolation and encryption
 
-## 前提
+English | [中文](device-exec-environment.zh.md)
 
-同一产品的两个会话使用同一执行设备，设备既可进程内连接也可经 HTTP。
-一份配置包含普通字面值、空字符串和产品封装的 `$enc` 变量；引擎部署带主密钥环。
+## Given
 
-## 经过
+Two sessions of the same product use the same execution device, which can be connected either in-process or over HTTP. One configuration contains ordinary literal values, an empty string and a product-wrapped `$enc` variable; the engine is deployed with a master key ring.
 
-1. 对话将完整设备配置的 `exec.env` 下发，入站把加密叶子封存为 `$secret`；父代理和派遣子代理读取同一设备声明。
-2. 在 macOS、Linux 和 Windows 的命令与 PTY 入口执行一个通过 PATH 查找的系统或已安装程序。
-3. Agent 在设备启动命令：引擎把这台设备的整张表随执行请求下发，字面值原样、封存值只在这次出站请求里解密；设备把变量并入进程环境。命令在前台完成或超过等待预算转为后台。
-4. 另一会话给同一设备声明了不同的值；没有声明脚本环境的执行、产品直接执行的命令和 MCP 端口各自使用同一设备。
-5. 下一轮完整配置去掉这台设备的脚本环境，之后再启动命令；此前已转后台的进程继续运行。
-6. 分别提交非法的脚本环境：名称为空、名称含 `=`、名称或值含 NUL、名称是 `$enc` 或 `$secret`、与设备操作系统冲突的重复名称；以及一个封存值在执行前解不开的表。
+## When
 
-## 应该看到
+1. The session delivers the `exec.env` of the complete device configuration; on the way in, the encrypted leaf is sealed as `$secret`; the parent agent and the dispatched subagent read the same device declaration.
+2. A system or installed program found through PATH is executed at the command and PTY entries on macOS, Linux and Windows.
+3. The Agent starts a command on the device: the engine delivers this device's whole table with the execution request, literals as-is and sealed values decrypted only in this outbound request; the device merges the variables into the process environment. The command completes in the foreground or exceeds the wait budget and moves to the background.
+4. Another session declares different values for the same device; executions without a declared script environment, commands executed directly by the product and the MCP port each use the same device.
+5. The next complete configuration removes this device's script environment, and a command is started afterwards; the process already moved to the background keeps running.
+6. Illegal script environments are submitted separately: an empty name, a name containing `=`, a name or value containing NUL, a name that is `$enc` or `$secret`, a duplicate name conflicting with the device operating system; and a table with a sealed value that cannot be unsealed before execution.
 
-- Agent 脚本拿到字面值与空字符串；子进程和已转后台的同一进程继续使用原副本；父代理和子代理拿到同一张表。
-- 父代理和子代理流水均不出现被加密变量的明文；审批记录、派发事实、模型提示和设备环境提醒不包含任何变量的值，也不包含变量名。
-- 不同会话互不污染，后续不带变量的执行拿不到这些变量，设备宿主的全局环境不改变；产品直接执行的命令和 MCP 不继承。
-- 用户终端由产品决定是否继承，本场景不证明：引擎不给终端注入变量。
-- 去掉脚本环境后新启动的命令拿不到它，已运行进程保持原环境。
-- 每一种非法的表都被明确拒绝且不启动进程，错误指出是这台设备的 `exec.env` 有问题，不携带任何变量值；解不开的封存值同样拒绝，不带着缺失的变量启动。
-- 命令和 PTY 都获得设备平台的受信基础 PATH。Unix 包含标准系统目录和常见本机程序目录，Windows 包含系统目录、PowerShell 目录和标准 Node 安装目录。产品声明的 `exec.env` 在基础环境之上生效。
+## Then
 
-## 术语表
+- The Agent script gets the literal values and the empty string; the subprocess and the same process already moved to the background keep using the original copy; the parent agent and the subagent get the same table.
+- The plaintext of an encrypted variable appears in neither the parent agent's nor the subagent's journal; approval records, dispatch facts, model prompts and device environment reminders contain no variable value and no variable name either.
+- Different sessions do not pollute each other, later executions without the variables cannot get them, and the device host's global environment is unchanged; commands executed directly by the product and MCP do not inherit.
+- Whether the user terminal inherits is decided by the product and is not proven here: the engine injects no variables into the terminal.
+- After the script environment is removed, newly started commands cannot get it, and already running processes keep the original environment.
+- Every illegal table is explicitly rejected without starting a process, the error states that this device's `exec.env` is the problem, and carries no variable value; a sealed value that cannot be unsealed is likewise rejected, not starting with a missing variable.
+- Both command and PTY obtain the device platform's trusted base PATH. Unix includes the standard system directories and the common local program directories; Windows includes the system directory, the PowerShell directory and the standard Node installation directory. The product-declared `exec.env` takes effect on top of the base environment.
 
-- **脚本环境**：`devices.list[].exec.env` 声明的对话设备环境。
-- **封存信封**：主密钥加密的 `$secret` 内联值。
+## Glossary
+
+- **Script environment**: the in-session device environment declared by `devices.list[].exec.env`.
+- **Sealed envelope**: a master-key-encrypted inline `$secret` value.

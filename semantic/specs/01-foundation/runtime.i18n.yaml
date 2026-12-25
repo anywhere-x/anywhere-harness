@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for semantic/specs/01-foundation/runtime.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/01-foundation/runtime.md
+/runtime:
+  en: 3a152122a1339a20
+  zh: 700412ae6a8b6290
+/runtime/runtime:
+  en: ccdf2239787e5309
+  zh: 07131203d649d3f8
+/runtime/runtime/run-ended-reminder:
+  en: b7fdf96480c05bd9
+  zh: 662b57c17e3ae6c9
+/runtime/异常和边界场景:
+  en: 489db0526caa3654
+  zh: 11b0a03ade60441a
+/runtime/key-trade-offs:
+  en: f73bbca7eb30fb00
+  zh: eb98ca3fcc8f4f8b
+/runtime/glossary/terms-coined-here:
+  en: 705eedb32634eb3d
+  zh: e247eeabba7d2755

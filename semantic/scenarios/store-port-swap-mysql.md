@@ -1,36 +1,49 @@
 ---
 id: store-port-swap-mysql
-title: 存储端口第三个实现：MySQL 8 跑同一套契约，引擎代码不改
+title: The third storage-port implementation - MySQL 8 runs the same contract set without changing engine code
 proves: [N-07, N-08, N-09]
 edge: [运行设施：服务端部署把 SQLite 换成 MySQL（8.0+）]
 ---
 
-# 存储端口第三个实现：MySQL 8 跑同一套契约，引擎代码不改
+# The third storage-port implementation - MySQL 8 runs the same contract set without changing engine code
 
-## 前提
+English | [中文](store-port-swap-mysql.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。装配注册见 `packages/engine/src/assembly.py`（store 分支）与
-`packages/engine/src/config/startup.py`（`COMPONENT_TYPES`）。
+## Given
 
-## 经过
+Reproduce with a real engine process plus a scripted model service. For the assembly registration see `packages/engine/src/assembly.py` (the store branch) and
+`packages/engine/src/config/startup.py` (`COMPONENT_TYPES`).
 
-1. 服务端部署把 SQLite 换成 MySQL（8.0+，InnoDB、utf8mb4）：换的是端口实现
-   （`store/mysql.py` 及其按表族拆分的 mixin），引擎代码一行不改（N-07）。
-2. MySQL 的会话级 GET_LOCK 用于取号和会话串行。可能持锁的业务连接归还池之前
-   执行 `RELEASE_ALL_LOCKS()`，清理期仍受原借用期限约束，其他空闲连接可继续借用。
-   从未执行命名锁操作的内部借用直接归还。
-3. 两个节点同时抢同一个代理的租约：条件更新保证恰好一个成功（N-08）——
-   快钟节点抢不走慢钟节点的未过期租约，数据库时间是唯一裁判（N-04）。
+## When
 
-## 应该看到
+1. The server-side deployment swaps SQLite for MySQL (8.0+, InnoDB, utf8mb4):
+   what is swapped is the port implementation (`store/mysql.py` and its mixins
+   split by table family), and not one line of engine code changes (N-07).
+2. MySQL's session-level GET_LOCK is used for taking sequence numbers and for
+   session serialisation. A business connection that may hold locks executes
+   `RELEASE_ALL_LOCKS()` before being returned to the pool; during cleanup it
+   is still bound by the original borrowing deadline, and other idle
+   connections can keep being borrowed. An internal borrowing that has never
+   performed a named-lock operation is returned directly.
+3. Two nodes contend for the same agent's lease at the same time: the
+   conditional update guarantees that exactly one succeeds (N-08) — a
+   fast-clock node cannot take away a slow-clock node's unexpired lease, and
+   database time is the sole referee (N-04).
 
-- 同一份契约测试套在第三个实现上 162 用例全绿，行为与前两个实现一一对应
-  （N-09）。
-- 抢租约没有平局（N-08）；PG 与 SQLite 的契约回归不因共享模块改动而变红。
+## Then
 
-## 术语表
+- The same contract test suite is all green with 162 cases on the third
+  implementation, and its behaviour corresponds one-to-one with the first two
+  implementations (N-09).
+- Contending for a lease has no tie (N-08); the contract regression of PG and
+  SQLite does not go red because a shared module changed.
 
-- **端口实现**：满足 `store/port.py` 协议的一个数据库后端；引擎只依赖端口。
-- **GET_LOCK**：MySQL 的会话级命名锁；PG 的 advisory lock 是事务级的，语义差异
-  由池的归还路径统一抹平。
-- **契约套件**：`tests/contracts/store_contract.py`，三种实现跑同一份用例。
+## Glossary
+
+- **Port implementation**: a database backend that satisfies the `store/port.py`
+  protocol; the engine depends only on the port.
+- **GET_LOCK**: MySQL's session-level named lock; PG's advisory lock is
+  transaction-level, and the semantic difference is smoothed over uniformly by
+  the pool's return path.
+- **Contract suite**: `tests/contracts/store_contract.py`, the same set of
+  cases run by all three implementations.

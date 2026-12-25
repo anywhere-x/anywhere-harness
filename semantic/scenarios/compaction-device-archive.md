@@ -1,27 +1,29 @@
 ---
 id: compaction-device-archive
-title: 压缩原文留档后再替换上下文
+title: The compaction archive is written before the context is replaced
 proves: [CP-03, CP-06, CP-08, CP-09, CP-18, CP-19, DV-20]
 edge: [地基：压缩留档写入失败或被停止, 地基：成功留档后、流水提交前崩溃]
 ---
 
-## 前提
+English | [中文](compaction-device-archive.zh.md)
 
-代理有多轮历史与当前设备，历史足够生成摘要。模型需要时可以读取设备上的文件。
+## Given
 
-## 经过
+The agent has several rounds of history and a current device, and the history is long enough to generate a summary. The model can read files on the device when it needs to.
 
-1. 生成摘要，把切点之前被替换的上下文逐条留档到当前设备的运行数据目录，再提交成功压缩事实。
-2. 另一次写档失败或在写入中被停止；读取代理上下文后重试。
-3. 留档成功后、成功压缩事实提交前中断；用原上下文重试两次。
+## When
 
-## 应该看到
+1. Generate the summary, archive the context replaced before the cut point to the current device's runtime data directory entry by entry, then commit the successful compaction fact.
+2. Another time the archive write fails or is stopped midway through writing; read the agent context, then retry.
+3. Interrupt after the archive succeeds and before the successful compaction fact is committed; retry twice with the original context.
 
-- 留档逐条按角色和类型保留切点之前的可读正文、工具信息和文件引用；切点之后的内容不在文件里。
-- 成功事实与模型提醒给出同一设备编号和绝对路径，模型可用 Read 回查。
-- 写档失败或被停止时，上下文不折叠；重试复用同一文件身份。
-- 提交前中断仍有原始流水和上下文，重试只产生一个成功压缩事实与一个留档文件。
+## Then
 
-## 术语表
+- The archive keeps, entry by entry and by role and type, the readable bodies, tool information and file references before the cut point; content after the cut point is not in the file.
+- The successful fact and the model reminder give the same device id and absolute path, and the model can look it back up with Read.
+- When the archive write fails or is stopped, the context does not fold; the retry reuses the same file identity.
+- An interruption before the commit still leaves the original journal and context, and retrying produces only one successful compaction fact and one archive file.
 
-- **压缩留档**：被摘要替换的模型上下文条目在设备上的 Markdown 文件。
+## Glossary
+
+- **Compaction archive**: the Markdown file on the device holding the model-context entries replaced by the summary.

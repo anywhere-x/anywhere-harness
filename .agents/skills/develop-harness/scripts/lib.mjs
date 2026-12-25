@@ -7,7 +7,32 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSyn
 import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 
-export const ID = /\b[A-Z]{1,3}-\d{2}\b/g;
+/* What counts as a constraint id is declared by the registries, not guessed from prose. The English specification
+ * names standards such as UTF-16, which has the same shape as an id (letters, hyphen, two digits); a shape-based
+ * pattern reads it as a reference to an undefined constraint. Where the registries exist, only prefixes they declare
+ * are ids; the pattern is global, for use with matchAll. */
+export function constraintIdRegex(root, sem, config) {
+  const key = resolve(root);
+  if (!idPrefixes.has(key)) {
+    const prefixes = new Set();
+    for (const spec of config.specs ?? []) {
+      const path = join(sem, "specs", spec.dir, "contracts", "invariants.json");
+      if (!existsSync(path)) continue;
+      for (const item of JSON.parse(read(path)).items ?? []) {
+        const m = /^([A-Z]{1,3})-\d{2}$/.exec(item?.id ?? "");
+        if (m) prefixes.add(m[1]);
+      }
+    }
+    idPrefixes.set(key, prefixes);
+  }
+  const prefixes = idPrefixes.get(key);
+  // A corpus with no registry yet (a test fixture that writes only specification prose) keeps the shape-based pattern:
+  // there is nothing better to go on, and loadSpecs must not require a registry it never required before.
+  return prefixes.size
+    ? new RegExp(`\\b(?:${[...prefixes].sort().join("|")})-\\d{2}\\b`, "g")
+    : /\b[A-Z]{1,3}-\d{2}\b/g;
+}
+const idPrefixes = new Map();
 // Git checkouts may use CRLF. Parse and fingerprint the same logical text on every host.
 const normalizeNewlines = text => text.replaceAll("\r\n", "\n");
 export const read = (p) => normalizeNewlines(readFileSync(p, "utf8"));
@@ -100,7 +125,11 @@ export const filesUnder = (root, dirGlobs, ext, inventory = allFiles(root)) =>
 
 /* ---------- specs ---------- */
 /* One directory per spec: README.md is the overview and each remaining .md is a chapter. Constraints, headings and
- * edge scenarios all carry the file they live in. */
+ * edge scenarios all carry the file they live in.
+ * Only the English file is authoritative. A chapter's Chinese translation lives beside it as <name>.zh.md; it is
+ * derived from the English text and is never loaded, so the same constraint id cannot be read twice. */
+const isAuthoritativeMarkdown = (name) => name.endsWith(".md") && !isTranslation(name);
+const isTranslation = (name) => name.endsWith(".zh.md");
 /* Constraint bodies follow Markdown list-item boundaries. Keep their original continuation text so
  * review fingerprints and every map view cover exactly the same complete statement. Line ranges are
  * internal parsing facts; semantic-map/1 still exposes only the existing public fields. */
@@ -120,7 +149,12 @@ function structuralLines(lines) {
     }
     return true;
   });
+
 }
+
+/* The whole body of an abolished constraint, in the spelling each language's files use. The registry records the
+ * status separately ("已废除" in invariants.json) and check.mjs compares the two. */
+const ABOLISHED_BODIES = ["已废除。", "Abolished."];
 
 export function constraintBlocks(text, file = "") {
   text = normalizeNewlines(text);
@@ -147,7 +181,7 @@ export function constraintBlocks(text, file = "") {
     while (end > i + 1 && !lines[end - 1].trim()) end -= 1;
     const body = [start[3], ...lines.slice(i + 1, end)].join("\n");
     out.push({ id: start[2], text: body, file, startLine: i + 1, endLine: end,
-      abolished: body.trim() === "已废除。" });
+      abolished: ABOLISHED_BODIES.includes(body.trim()) });
     i = end - 1;
   }
   return out;
@@ -165,11 +199,13 @@ export function loadSpecs(root, sem, config) {
   return memoized(`specs:${resolve(root)}`, () => (config.specs || []).map((x) => {
     const dir = join(sem, "specs", x.dir);
     const names = readdirSync(dir)
-      .filter((f) => f.endsWith(".md"))
+      .filter(isAuthoritativeMarkdown)
       .sort((a, b) => (a === "README.md" ? -1 : b === "README.md" ? 1 : a.localeCompare(b)));
     const files = [];
     const constraints = [];
     const edges = [];
+    // every registry, not only this spec's: an edge row may cite another module's constraint
+    const idInEdge = constraintIdRegex(root, sem, config);
     for (const name of names) {
       const file = relative(root, join(dir, name)).split(sep).join("/");
       const text = read(join(dir, name));
@@ -194,7 +230,7 @@ export function loadSpecs(root, sem, config) {
         if (c) constraints.push({ ...c, section: h3 ? `${h2} / ${h3}` : h2 });
         if (inEdge && line.startsWith("|") && !/^\|\s*-/.test(line)) {
           const cells = line.split("|").slice(1, -1).map((s) => s.trim());
-          if (cells[0] !== "场景") edges.push({ name: cells[0], file, refs: [...(cells.at(-1) || "").matchAll(ID)].map((m) => m[0]) });
+          if (cells[0] !== "场景") edges.push({ name: cells[0], file, refs: [...(cells.at(-1) || "").matchAll(idInEdge)].map((m) => m[0]) });
         }
       });
       files.push({ file, name, title: text.match(/^# (.+)$/m)?.[1] || "", text, sections });
@@ -223,7 +259,9 @@ const loadFrontMatterFiles = (root, files) =>
 /* ---------- scenario stories and issues ---------- */
 function scenarioFileMatcher() {
   const directory = globToRegex(directoryGlob(`${SEMANTIC}/scenarios`));
-  return (file) => file.endsWith(".md") && !file.endsWith("/README.md") && directory.test(file);
+  // Only the English story is a scenario. <id>.zh.md is its derived translation: loading it would report the same
+  // id twice, and it never takes part in a fingerprint.
+  return (file) => isAuthoritativeMarkdown(file) && !file.endsWith("/README.md") && directory.test(file);
 }
 
 export function loadScenarios(root, inventory) {
@@ -255,14 +293,18 @@ function parseScenarioBinding(token) {
 /* Binding digest. The hash matches the manual-review text digest: the first 16 hex characters of sha256 (sha).
  * There are exactly three parts, separated by a line containing only ---:
  *   1. the front matter proves, sorted by id, one per line;
- *   2. the body's "## 经过" section;
- *   3. the body's "## 应该看到" section.
+ *   2. the body's When section ("## 经过", or "## When" in an English story);
+ *   3. the body's Then section ("## 应该看到", or "## Then" in an English story).
  * A section starts at its heading line and runs to the next level-2 heading, excluding trailing blank lines.
- * Preconditions, the title, the glossary and other sections do not take part. */
+ * Preconditions, the title, the glossary and other sections do not take part.
+ * The story sections may be written under either language's heading (check.mjs keeps the one canonical order).
+ * The digest is defined on the authoritative English story: a translation is never loaded, so its wording cannot
+ * change a binding. */
+const STORY_SECTION_HEADINGS = { 经过: ["经过", "When"], 应该看到: ["应该看到", "Then"] };
 export function scenarioBindingDigest({ meta, body }) {
   const proves = [...(Array.isArray(meta?.proves) ? meta.proves : [])].map(String).sort().join("\n");
-  const course = storySection(body || "", "经过");
-  const expect = storySection(body || "", "应该看到");
+  const course = storySection(body || "", ...STORY_SECTION_HEADINGS.经过);
+  const expect = storySection(body || "", ...STORY_SECTION_HEADINGS.应该看到);
   return sha(`${proves}\n---\n${course}\n---\n${expect}`);
 }
 
@@ -271,9 +313,9 @@ function headingName(line) {
   return m ? m[1].trim() : null;
 }
 
-function storySection(body, name) {
+function storySection(body, ...names) {
   const lines = body.split("\n");
-  const start = lines.findIndex((line) => headingName(line) === name);
+  const start = lines.findIndex((line) => names.includes(headingName(line)));
   if (start < 0) return "";
   let end = lines.findIndex((line, i) => i > start && headingName(line) !== null);
   if (end < 0) end = lines.length;

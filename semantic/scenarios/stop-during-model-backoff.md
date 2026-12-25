@@ -1,27 +1,30 @@
 ---
 id: stop-during-model-backoff
-title: 产品在模型退避等待中停止执行
+title: The product stops the run during a model backoff wait
 proves: [R-02, SV-13, S-05, W-09]
 edge: [服务接口：退避等待中产品停止执行]
 ---
 
-# 产品在模型退避等待中停止执行
 
-## 前提
+# The product stops the run during a model backoff wait
 
-一次用户请求的模型服务返回可重试失败，代理已进入退避等待，实时视图显示重试倒计时。
+English | [中文](stop-during-model-backoff.zh.md)
 
-## 经过
+## Given
 
-1. 等到退避等待实际开始，通过产品入口停止该代理。
-2. 等待当前推进结束，读取执行结局、代理状态与实时视图。
+The model service of one user request returns a retryable failure, the agent has entered the backoff wait, and the live view shows the retry countdown.
 
-## 应该看到
+## When
 
-- 停止取消正在等待的退避，不再调用下一次模型尝试；模型服务只调用了一次（R-02、W-09）。
-- 执行以被用户停止结局收尾，代理回到空闲（S-05）。
-- 结束后的实时视图不保留本次执行的倒计时、思考或工具条目（SV-13）。
+1. Wait until the backoff wait has actually begun, then stop that agent through the product entry.
+2. Wait for the current advance to end, and read the run outcome, the agent state and the live view.
 
-## 术语表
+## Then
 
-- **退避等待**：可重试失败之后、下一次尝试之前的等待，可被停止信号取消。
+- The stop cancels the backoff wait in progress and calls the next model attempt no more; the model service was called only once (R-02, W-09).
+- The run ends with the stopped-by-user outcome, and the agent returns to idle (S-05).
+- The live view after the end keeps no countdown, thinking or tool entries of this run (SV-13).
+
+## Glossary
+
+- **Backoff wait**: the wait between a retryable failure and the next attempt; it can be cancelled by a stop signal.

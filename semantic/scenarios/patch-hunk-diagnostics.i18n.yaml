@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/patch-hunk-diagnostics.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/patch-hunk-diagnostics.md
+/:
+  en: b70d97fa771b0878
+  zh: 0f4b825f56438c90
+/given:
+  en: aec01e807001acb4
+  zh: e8633055118b44e3
+/when:
+  en: fcd1d16d66ccb075
+  zh: c8a92fba399c08b0
+/then:
+  en: c46f703598247b97
+  zh: 8284fba87f726cc1
+/glossary:
+  en: ca90d431646e98e6
+  zh: 89ba89e2504bf2a7

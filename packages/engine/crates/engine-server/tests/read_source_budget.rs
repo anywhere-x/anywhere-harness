@@ -11,7 +11,7 @@
 //!
 //! This covers the remote Device arm of the story alongside the Runtime
 //! recovery and local Device tests.
-//! @scenario read-result-source-budget@400a629190856ee4
+//! @scenario read-result-source-budget@8d081ff801313ea4
 
 #![cfg(unix)]
 

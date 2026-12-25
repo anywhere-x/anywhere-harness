@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/specs/03-tools/reviewer.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/03-tools/reviewer.md
+/ai-reviewer:
+  en: 67e6dad8e3387cd1
+  zh: fea78d38b93ee926
+/ai-reviewer/ai-reviewer:
+  en: 29e03da365c273db
+  zh: ebb67a2abeb40f8b
+/ai-reviewer/异常和边界场景:
+  en: ab08c38b8db6ba49
+  zh: bc661596a4bc03b1
+/ai-reviewer/key-trade-offs:
+  en: 42f9dde54e6a275c
+  zh: 3d5e5b01b4e67b14
+/ai-reviewer/glossary/terms-coined-here:
+  en: e008167c945e23bb
+  zh: ffca341835ca1a89

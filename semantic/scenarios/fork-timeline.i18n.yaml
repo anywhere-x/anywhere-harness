@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/fork-timeline.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/fork-timeline.md
+/forking-from-the-end-of-an-answer-the-current-answer-is-kept-the-source-divider-is-shown-and-running-resources-are-not-taken-over:
+  en: 0f44039e367afd92
+  zh: fb3e2998e3a32a4e
+/forking-from-the-end-of-an-answer-the-current-answer-is-kept-the-source-divider-is-shown-and-running-resources-are-not-taken-over/given:
+  en: 32b22a013ca67d9b
+  zh: d7f2169413935e58
+/forking-from-the-end-of-an-answer-the-current-answer-is-kept-the-source-divider-is-shown-and-running-resources-are-not-taken-over/when:
+  en: 967e4379cd68fab1
+  zh: b7a71c6330129532
+/forking-from-the-end-of-an-answer-the-current-answer-is-kept-the-source-divider-is-shown-and-running-resources-are-not-taken-over/then:
+  en: 93f0512f6ebff12f
+  zh: 2002dba223366189
+/forking-from-the-end-of-an-answer-the-current-answer-is-kept-the-source-divider-is-shown-and-running-resources-are-not-taken-over/glossary:
+  en: 681c30629f6c558b
+  zh: 4f464b37d513431b

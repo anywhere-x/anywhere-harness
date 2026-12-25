@@ -1,0 +1,40 @@
+# Bilingual-pair consistency record for semantic/specs/04-device/copy-paths.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/04-device/copy-paths.md
+/copyfiles-device-path-declaration-and-approval-resumption:
+  en: e713fd9feea8aa1d
+  zh: ffef20b121016ac2
+/copyfiles-device-path-declaration-and-approval-resumption/problems-and-goals:
+  en: e933d61eba30b21e
+  zh: ac114914e66bda37
+/copyfiles-device-path-declaration-and-approval-resumption/target-behaviour:
+  en: 9fec40f2f680537b
+  zh: 8e90a436d8eddde5
+/copyfiles-device-path-declaration-and-approval-resumption/scope-and-non-goals:
+  en: aba0eaef5af1ebbd
+  zh: c12d6371539e3a04
+/copyfiles-device-path-declaration-and-approval-resumption/system-boundary:
+  en: 2b1de2eff359c6ac
+  zh: 7d79781151a1a74d
+/copyfiles-device-path-declaration-and-approval-resumption/core-structure-and-data-flow:
+  en: 0c0dd6cdd588079b
+  zh: 1a022720185054c8
+/copyfiles-device-path-declaration-and-approval-resumption/bounded-complete-file-copy:
+  en: e4d031d3da6c662c
+  zh: dcda2adad93820ce
+/copyfiles-device-path-declaration-and-approval-resumption/异常和边界场景:
+  en: e3eda670f505cc5c
+  zh: feabd21a65c8a207
+/copyfiles-device-path-declaration-and-approval-resumption/key-trade-offs:
+  en: 96972a4c2c9d5e94
+  zh: 7f3bb0277c8a5a23
+/copyfiles-device-path-declaration-and-approval-resumption/reuse-and-implementation-constraints:
+  en: 6cd0aaa2d8891209
+  zh: c2fda7242e173197
+/copyfiles-device-path-declaration-and-approval-resumption/acceptance-criteria:
+  en: 89556bf664a36c39
+  zh: 082e1a50d2a0f13a
+/copyfiles-device-path-declaration-and-approval-resumption/glossary:
+  en: f32feff3655d9cac
+  zh: ebacfc41ce1e200b

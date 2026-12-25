@@ -1,33 +1,35 @@
 ---
 id: process-waiter-inmemory
-title: 等待者是进程级对象：不落库不进流水，重启按登记表重建
+title: The waiter is a process-level object: neither persisted nor in the journal, rebuilt from the registration table on restart
 proves: [BP-11, DV-07]
 edge: []
 ---
 
-# 等待者是进程级对象：不落库不进流水，重启按登记表重建
+# The waiter is a process-level object: neither persisted nor in the journal, rebuilt from the registration table on restart
 
-## 前提
+English | [中文](process-waiter-inmemory.zh.md)
 
-代理把一条命令转到后台（BP-05 之前的登记已写：登记行与启动它的 `tool.ended`
-同一事务提交）。引擎为这条登记起一个等待者。
+## Given
 
-## 经过
+The agent moves a command to the background (the registration before BP-05 is written: the registration row and the `tool.ended` that started it
+commit in the same transaction). The engine starts a waiter for this registration.
 
-1. 等待者起在进程内存里：按 BP-07 的退避节奏向设备长轮询，读到结局
-   （`exited`）就调 `settle` 落库（BP-03 的语义不变）。
-2. 全程不写任何流水行、不进任何表——登记表里只有登记行本身，没有
-   "等待者状态"这种东西。
-3. 引擎重启：进程里的等待者随进程消失，登记行还在；启动时按登记表重建
-   等待者（拿到文件锁之后、巡检之前），结局仍有人等。
-4. 用户放弃这条登记（BP-05）：等待者立即停止，设备上的进程照常跑。
-5. 等待者与设备之间只有"读输出"这类受控请求——设备永远不需要知道引擎地址。
-6. 设备断线：连接断了，设备上正在跑的进程照常跑；等待者按 BP-07 的退避
-   重试，不判结束也不判丢失，连上了就接着等（DV-07）。
+## When
 
-## 应该看到
+1. The waiter lives in process memory: it long-polls the device at the backoff pace of BP-07, and on reading the outcome
+   (`exited`) calls `settle` to persist (the semantics of BP-03 unchanged).
+2. Throughout, it writes no journal row and enters no table — the registration table holds only the registration row itself; there is no such thing as
+   "waiter state".
+3. The engine restarts: the waiter in the process vanishes with the process, the registration row is still there; at start the waiter is rebuilt from the registration table
+   (after obtaining the file lock, before patrol), and the outcome still has someone waiting for it.
+4. The user abandons this registration (BP-05): the waiter stops at once, and the process on the device runs on as before.
+5. Between waiter and device there are only controlled requests such as "reading output" — the device never needs to know the engine address.
+6. The device disconnects: the connection is down, and the process running on the device runs on as before; the waiter retries with the backoff of BP-07,
+   judging neither ended nor lost, and once reconnected it goes on waiting (DV-07).
 
-- 流水与表里查不到等待者的存在；它只是进程里的一个对象（BP-11）。
-- 重启后结局照常结算进收件箱——等待者重建自登记行，不依赖旧进程的内存（BP-11、BP-07）。
-- 放弃后等待者停、进程不停（BP-11、BP-05）。
-- 断线期间没有结算任何结局、登记行原样留着；重连后接着等（DV-07、BP-07）。
+## Then
+
+- No trace of the waiter is found in the journal or the tables; it is only an object in the process (BP-11).
+- After the restart the outcome is settled into the inbox as usual — the waiter is rebuilt from the registration row, depending on no old process's memory (BP-11, BP-07).
+- After abandonment the waiter stops and the process does not (BP-11, BP-05).
+- During the disconnect no outcome is settled and the registration row stays as it was; after reconnection it goes on waiting (DV-07, BP-07).

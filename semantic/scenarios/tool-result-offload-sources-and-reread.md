@@ -1,32 +1,34 @@
 ---
 id: tool-result-offload-sources-and-reread
-title: 大结果不论来源都共用卸载，工具状态声明保留，卸载文本可按字节回查
+title: A large result shares the offloading whatever its source, the tool state declaration is kept, and the offloaded text can be read back by bytes
 proves: [TL-19]
 edge: [工具与权限：大结果来自内置工具、MCP 或外部等待答复]
 ---
 
-## 前提
+English | [中文](tool-result-offload-sources-and-reread.zh.md)
 
-产品声明固定的工具结果限额与当前设备的数据根。限额也以窗口百分比声明。
+## Given
 
-## 经过
+The product declares a fixed tool result limit and the current device's data root. The limit is also declared as a window percentage.
 
-1. 内置 Grep 在一行超过限额的文件上命中三行，交回超过限额的文本。
-2. 用 `"1%"` 声明限额，先在宽窗口、再在窄窗口下让 MCP 工具交回同一份超过固定限额的文本。
-3. MCP 工具交回含中文与表情的超过限额文本，同时声明一份工具状态。分别在有数据根与没有设备数据根的会话中进行。
-4. 有数据根时，模型用 Read 回查被保留的全文：先读 40 字节，再从声明为 1 的字节位置读 8 字节，再从字节 2 读 3 字节，最后按首页声明的续读位置读下一页。
-5. 另一轮执行收到超过限额的外部等待答复（含中文与表情），随后进入下一轮模型请求。
+## When
 
-## 应该看到
+1. The built-in Grep hits three lines in a file where one line exceeds the limit, and returns text exceeding the limit.
+2. Declare the limit with `"1%"`, and have an MCP tool return the same text exceeding the fixed limit, first under a wide window and then under a narrow window.
+3. An MCP tool returns over-limit text containing Chinese characters and emoji, and at the same time declares a tool state. Do this in a session with a data root and in one without a device data root respectively.
+4. With a data root, the model uses Read to read back the retained full text: first 40 bytes, then 8 bytes from the byte position declared as 1, then 3 bytes from byte 2, and finally the next page from the continuation position declared by the first page.
+5. Another run receives an over-limit external wait reply (containing Chinese characters and emoji), and afterwards goes into the next round of model requests.
 
-- Grep 结果被缩成限额内的预览并带全文引用，保留文件逐字节等于 Grep 自己交回的文本；Grep 的工具名与结局不变，结果不带源头限制声明。
-- 宽窗口下百分比限额大于文本，文本原样交回；窄窗口下预览恰为窗口 1% 折成的字符数。
-- 两种会话里工具状态声明都原样随工具结果持久化，键是工具名。有数据根时带 `tool_result_offloaded` 引用，保留文件逐字节等于工具文本；没有设备数据根时带 `tool_result_offload_failed`，`payload` 为空、不声明任何路径，数据根下没有保留文件。
-- 回查首页恰为 40 字节（五个完整的 `a字🙂`），`file_read_range` 声明 `offset=0、next_offset=40、eof=false`，结果声明 `source_bounded`。字节 1 是 `字` 的起始，从那里读 8 字节得到 `字🙂a`。从字节 2 读 3 字节，两端分别落在 `字` 和 `🙂` 中间，交回 `字🙂`。范围提醒说明起点从 2 调到 1、终点从 5 调到 8，按 8 续读。下一页从首页声明的 40 开始，两页按顺序拼成原文开头，保留文件内容不变、目录里仍只有一个文件。
-- 外部等待答复与 MCP 结果走同一条卸载路径：模型收到前 1000 个字符的预览与 `tool_result_offloaded` 引用，保留文件逐字节等于答复，工具结局与执行身份不变，答复不重发原工具调用。
+## Then
 
-## 术语表
+- The Grep result is shrunk into a preview within the limit with a full-text reference, and the retained file equals byte for byte the text Grep itself returned; Grep's tool name and outcome are unchanged, and the result carries no source-bounded declaration.
+- Under the wide window the percentage limit is larger than the text, and the text is returned as is; under the narrow window the preview is exactly the character count converted from 1% of the window.
+- In both sessions the tool state declaration is persisted as is with the tool result, keyed by the tool name. With a data root it carries a `tool_result_offloaded` reference, and the retained file equals byte for byte the tool text; without a device data root it carries `tool_result_offload_failed`, the `payload` is empty, no path is declared, and there is no retained file under the data root.
+- The first page read back is exactly 40 bytes (five complete `a字🙂`), `file_read_range` declares `offset=0, next_offset=40, eof=false`, and the result declares `source_bounded`. Byte 1 is the start of `字`, and reading 8 bytes from there yields `字🙂a`. Reading 3 bytes from byte 2, the two ends fall in the middle of `字` and of `🙂` respectively, and `字🙂` is returned. The range reminder says the start was adjusted from 2 to 1 and the end from 5 to 8, and reading continues from 8. The next page starts from the 40 declared by the first page, the two pages joined in order form the beginning of the original text, the retained file content is unchanged, and there is still only one file in the directory.
+- The external wait reply and the MCP result go through the same offloading path: the model receives a preview of the first 1000 characters and a `tool_result_offloaded` reference, the retained file equals byte for byte the reply, the tool outcome and execution identity are unchanged, and the reply does not re-send the original tool call.
 
-- **全文引用**：生产方声明的设备文件位置，用于按需读取完整结果。
-- **源头限制声明**：工具用 `text_result_policy="source_bounded"` 明确保证正文已受本次分配额度约束，消费者据此跳过通用裁剪与卸载。
-- **工具状态声明**：工具随结果交回的 `tool_state_update`，描述这次调用改变的、之后调用要沿用的状态。
+## Glossary
+
+- **Full-text reference** means the device file location the producer declares, used for reading the complete result on demand.
+- **Source-bounded declaration** means a tool uses `text_result_policy="source_bounded"` to state explicitly that the body is already bound by this allocated quota, and consumers skip the generic trimming and offloading accordingly.
+- **Tool state declaration** means the `tool_state_update` a tool returns with its result, describing the state this call changed and later calls are to follow.

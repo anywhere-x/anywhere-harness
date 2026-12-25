@@ -125,7 +125,7 @@ async fn facts_through(db: &Connection, session: &str, kind: &str) -> Vec<Fact> 
     }).await.unwrap_or_else(|_| panic!("waiting for committed {kind} and lease release"))
 }
 
-// @scenario mcp-declared-tools@5d3c6dbebcf4b21f
+// @scenario mcp-declared-tools@de51b41ed636562f
 #[tokio::test]
 async fn declared_mcp_tools_are_committed_before_connecting() {
     let fixture = Fixture::start().await;
@@ -450,7 +450,7 @@ async fn declared_mcp_tools_follow_their_effective_config_source() {
     }
 }
 
-// @scenario mcp-declared-tools-delta@caeacf827eb08213
+// @scenario mcp-declared-tools-delta@c7fb0806a984967c
 #[tokio::test]
 async fn declared_mcp_tool_catalogue_changes_at_the_next_step_boundary() {
     let fixture = Fixture::start().await;
@@ -578,7 +578,7 @@ async fn declared_mcp_tool_catalogue_changes_at_the_next_step_boundary() {
     engine.stop().await;
 }
 
-// @scenario tool-assembly-manifest@9b192cfb3ec7ac5d
+// @scenario tool-assembly-manifest@3b2e6046e0f0b9e4
 #[tokio::test]
 async fn approved_dynamic_manifest_survives_restart_and_follows_the_next_step_boundary() {
     let fixture = Fixture::start().await;

@@ -752,7 +752,7 @@ async fn stopping_child_clears_main_pending(store: &impl Store, request_id: &str
 }
 
 #[tokio::test]
-// @scenario subagent-pending-in-main-chat@1b37d5390906c9db
+// @scenario subagent-pending-in-main-chat@34923d617c0ed27f
 async fn sqlite_stopped_child_removes_pending_from_main_subscription() {
     for queued in [false, true] {
         let root = tempfile::tempdir().unwrap();
@@ -761,9 +761,9 @@ async fn sqlite_stopped_child_removes_pending_from_main_subscription() {
     }
 }
 
-// @scenario list-subagents-committed-directory@87edb85690802177
+// @scenario list-subagents-committed-directory@b95852b368679400
 #[tokio::test]
-// @scenario subagent-pending-in-main-chat@1b37d5390906c9db
+// @scenario subagent-pending-in-main-chat@34923d617c0ed27f
 async fn sqlite_subagent_commits_raise_the_main_agent_revision_once_per_transaction() {
     let root = tempfile::tempdir().unwrap();
     let store = SqliteProvider::open(&root.path().join("subagents.db"), NonZeroU16::MIN).await.unwrap()
@@ -811,7 +811,7 @@ async fn shared_session_sequence(store: &impl Store) -> (String, u64) {
     (session, child_step.journal_seq)
 }
 
-// @scenario session-journal-shared-sequence@50544106a5c16202
+// @scenario session-journal-shared-sequence@55d2f331de11f4fd
 #[tokio::test]
 async fn sqlite_main_and_child_share_a_sequence_without_moving_each_others_position() {
     let root = tempfile::tempdir().unwrap();

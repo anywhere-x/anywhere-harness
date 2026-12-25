@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-probe-shell-declaration.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-probe-shell-declaration.md
+/:
+  en: 8db56b559a738f6a
+  zh: 7b37c9151f483a06
+/given:
+  en: b4dd40c4c907bf31
+  zh: 00ed9a1e8065c34e
+/when:
+  en: e2483864c3c6dd17
+  zh: 4d5b552224dddfbb
+/then:
+  en: 31c04ee60ba49e4d
+  zh: d4300df3518bca0a
+/glossary:
+  en: 30cbbaf50ab5106f
+  zh: 6e85b6948e0b9c75

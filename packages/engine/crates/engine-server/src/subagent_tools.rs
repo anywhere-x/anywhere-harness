@@ -80,7 +80,7 @@ pub(crate) fn normalize_tool_preview_limits(
     Ok(Some(previous_shape.unwrap_or(added)))
 }
 
-// @scenario subagent-context-overrides@dd4c6a6f305d6b09
+// @scenario subagent-context-overrides@f9be95b071a12b7b
 // @proves CF-02 CF-11
 #[cfg(test)]
 #[test]
@@ -677,7 +677,7 @@ mod context_inheritance {
         assert_eq!(parent.value["context"], envelope);
     }
 
-    // @scenario subagent-context-overrides@dd4c6a6f305d6b09
+    // @scenario subagent-context-overrides@f9be95b071a12b7b
     // @proves CF-02 CF-11
     #[test]
     fn a_new_child_from_an_old_plain_parent_has_both_preview_limits() {

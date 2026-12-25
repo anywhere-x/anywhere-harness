@@ -1,15 +1,17 @@
-# 遥测与诊断边界
+# Telemetry and diagnostics boundary
 
-- **TM-01** 已废除。
-- **TM-02** 已废除。
-- **TM-03** 已废除。
-- **TM-04** 已废除。
-- **TM-05** 已废除。
+English | [中文](telemetry.zh.md)
 
-此前的遥测导出与诊断平台已随 `packages/diagnostic-platform` 一并移除；
-Engine 不提供遥测导出，配置中出现 `server.telemetry` 段按未知字段拒绝。
+- **TM-01** Abolished.
+- **TM-02** Abolished.
+- **TM-03** Abolished.
+- **TM-04** Abolished.
+- **TM-05** Abolished.
 
-## 术语表
+The earlier telemetry export and diagnostics platform were removed together with `packages/diagnostic-platform`;
+the Engine provides no telemetry export, and a `server.telemetry` section appearing in configuration is rejected as an unknown field.
 
-- **遥测**：运行期指标采集与导出；本引擎不提供，配置中出现 `server.telemetry` 按未知字段拒绝。
-- **诊断平台**：独立的报告接收服务，已移除，与本仓库无关。
+## Glossary
+
+- **telemetry**: run-time metric collection and export; this engine does not provide it, and `server.telemetry` appearing in configuration is rejected as an unknown field.
+- **diagnostics platform**: the standalone report-receiving service, removed, unrelated to this repository.

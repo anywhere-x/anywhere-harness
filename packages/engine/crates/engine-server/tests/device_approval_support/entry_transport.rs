@@ -279,7 +279,7 @@ fn observations(device: &Device, operation: Option<&'static str>) -> Vec<Observa
 }
 
 // @proves CF-17 DO-01 DO-03 DO-07
-// @scenario device-entry-transport@f864f0daee7d833b
+// @scenario device-entry-transport@a7bbe4bf031fbad2
 #[tokio::test]
 async fn encrypted_device_credentials_open_at_the_entry_and_never_become_session_facts() {
     let directory = tempfile::tempdir().unwrap();

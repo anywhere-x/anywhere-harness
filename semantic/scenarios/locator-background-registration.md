@@ -1,37 +1,39 @@
 ---
 id: locator-background-registration
-title: 定位符启动的后台进程按引用设备的工作空间登记
+title: A background process started through a locator is registered under the referenced device's workspace
 proves: [DV-01, BP-01, BP-02, BP-03]
 edge: [执行设备环境：命令用 `cwd` 定位符选择活跃空间之外的设备并转入后台]
 ---
 
-# 定位符启动的后台进程按引用设备的工作空间登记
+# A background process started through a locator is registered under the referenced device's workspace
 
-## 前提
+English | [中文](locator-background-registration.zh.md)
 
-请求配置声明两台设备：`dev-a`（活跃空间 `ws-a` 引用）与 `dev-b`（空间
-`ws-b` 引用）。代理的活跃空间是 `ws-a`，模型用 `cwd` 定位符
-`file://dev-b/<绝对路径>` 把命令发到 `dev-b`，前台预算到期转入后台
-（DV-01、DV-18）。
+## Given
 
-## 经过
+The request configuration declares two devices: `dev-a` (referenced by the active workspace `ws-a`) and `dev-b` (referenced by workspace
+`ws-b`). The agent's active workspace is `ws-a`, and the model sends the command to `dev-b` with the `cwd` locator
+`file://dev-b/<absolute path>`; the foreground budget expires and it moves to the background
+(DV-01, DV-18).
 
-1. 命令在 `dev-b` 上转后台，检查 `tool.ended.background_process` 与登记行的空间、设备字段。
-2. 之后多台设备共享同一引用时，重复启动并核对登记空间的选择。
-3. 活跃空间仍指向 `ws-a` 时，读取日志、停止进程并等等待者结算。
+## When
 
-## 应该看到
+1. The command moves to the background on `dev-b`; check the workspace and device fields of `tool.ended.background_process` and of the registration row.
+2. Afterwards, when several devices share the same reference, start again and check the choice of the registered workspace.
+3. While the active workspace still points at `ws-a`, read the log, stop the process, and let the waiter settle.
 
-- 启动声明与登记行的空间指向一个引用 `dev-b` 的工作空间（如 `ws-b`），
-  不是活跃空间 `ws-a`：登记行的设备由空间列解析（BP-01），记成活跃空间
-  会让之后的读输出、停止与等待者按 `ws-a` 解析到 `dev-a`，因设备编号
-  与登记不符按 `DEVICE_NOT_FOUND` 拒绝，结局永远等不回来（BP-02）。
-- 多个空间引用同一设备时，登记空间取其中确定的一个（编号最小的），
-  与哪个空间活跃无关。
-- 活跃空间不变时，日志读取、停止与等待者结算都按登记空间解析回 `dev-b`
-  正常工作；停止后按 BP-03 幂等结算并写一条收件箱通知。
+## Then
 
-## 术语表
+- The start declaration's and the registration row's workspace point at a workspace referencing `dev-b` (such as `ws-b`),
+  not the active workspace `ws-a`: the registration row's device is resolved from the workspace column (BP-01); recording the active workspace
+  would make later output reading, stopping and the waiter resolve to `dev-a` by `ws-a`, be refused as `DEVICE_NOT_FOUND`
+  because the device id disagrees with the registration, and the outcome would never be waited out (BP-02).
+- When several workspaces reference the same device, the registered workspace is one determined among them (the smallest id),
+  independent of which workspace is active.
+- While the active workspace is unchanged, log reading, stopping and waiter settlement all resolve back to `dev-b` by the registered workspace
+  and work normally; after the stop it settles idempotently per BP-03 and writes one inbox notification.
 
-- **登记空间**：后台进程登记行保存的工作空间编号；读输出、停止与等待者
-  都按它在该代理当前生效配置里解析设备与内嵌定义。
+## Glossary
+
+- **Registered workspace**: the workspace id a background-process registration row saves; output reading, stopping and the waiter
+  all resolve the device and embedded definition by it in that agent's currently effective configuration.

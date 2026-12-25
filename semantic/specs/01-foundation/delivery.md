@@ -1,58 +1,62 @@
-# 投递与收件箱
+# Delivery and inbox
 
-本章属于[地基规范](./README.md)。约束写法与编号规则见规范总览。
+English | [中文](delivery.zh.md)
 
-## 投递
+This chapter belongs to the [foundation spec](./README.md). For how constraints are written and numbered, see the spec overview.
 
-投递是从外部送进代理的任何东西。按它**最终改变什么**分三类，每类只有一个 owner，不设统一的投递台账。
+## Delivery
 
-| 类别 | 包含 | Owner | 流水里写什么 |
+A delivery is anything sent into an agent from outside. By **what it ultimately changes** there are three classes, each with exactly one owner and no unified delivery ledger.
+
+| Class | Includes | Owner | What is written to the journal |
 |---|---|---|---|
-| 进上下文 | 用户消息、系统通知、子代理结果、子代理消息、后台进程结束通知 | 收件箱（输入模块） | 送到时只进收件箱表；读入时写 `input.received` |
-| 解除阻塞 | 审批答复、用户回答、外部结果、超时 | 阻塞模块（审批与等待） | `approval.ended` / `wait.ended` |
-| 改执行权 | 停止 | 调度 | 不新增类型，只写收尾的行（S-05） |
+| Into context | User messages, system notices, subagent results, subagent messages, background-process end notices | Inbox (input module) | Only the inbox table on arrival; `input.received` on intake |
+| Releasing a block | Approval answers, user answers, external results, timeouts | Blocking module (approval and wait) | `approval.ended` / `wait.ended` |
+| Changing the execution right | Stop | Scheduling | No new type; only the wind-down rows (S-05) |
 
-- **D-01** 不得设立跨类别的统一投递表或统一消费入口；每个投递只走它所属类别的路径。这条管的是**写入与生效**：跨代理投递这张表只有提交口写得动（运行设施规范 O-01）、只有投递生效方消费（O-03）；**只读查询不算第二个入口**——“还有没有投递在途”是收件箱等待判据要问的问题（A-07），答案是读这张表，不代表有人替它消费。
-- **D-02** 进上下文的投递送到时必须先写进收件箱表，不写流水；只在执行开始和步边界被读入，读入时才写 `input.received`。每条投递都记生产方声明的消息类别、标题和是否唤醒（DC-05）：
+- **D-01** A unified delivery table or unified consumption entry across classes MUST NOT be set up; every delivery takes only the path of the class it belongs to. This governs **writing and taking effect**: the cross-agent delivery table can be written only by the commit port (facilities spec O-01) and is consumed only by the delivery taker-effect (O-03); **a read-only query is not a second entry** — "is there any delivery in flight" is the question the inbox-wait criterion needs to ask (A-07), and the answer reads this table, which does not mean someone consumes it on its behalf.
+- **D-02** A delivery into context MUST first be written to the inbox table on arrival, not to the journal; it is intaken only at run start and at step boundaries, and only then is `input.received` written. Every delivery records the message kind, title and wake flag declared by the producer (DC-05):
 
-  | 消息类别 | 标题 | 是否唤醒 | 读入时成为 |
+  | Message kind | Title | Wakes | Becomes on intake |
   |---|---|---|---|
-  | 用户消息 | 生产方可声明；不声明取正文前 50 个字符 | 总是唤醒 | `UserMessage` |
-  | 子代理结果 | 必填 | 生产方声明 | 带标题的 `SystemReminder` |
-  | 子代理消息 | 必填 | 生产方声明 | 带标题的 `SystemReminder` |
-  | 后台进程通知 | 必填 | 生产方声明 | 带标题的 `SystemReminder` |
-  | 系统通知 | 必填 | 生产方声明 | 带标题的 `SystemReminder` |
+  | User message | The producer may declare; without a declaration the first 50 characters of the body | Always wakes | `UserMessage` |
+  | Subagent result | Required | Declared by the producer | `SystemReminder` with a title |
+  | Subagent message | Required | Declared by the producer | `SystemReminder` with a title |
+  | Background-process notice | Required | Declared by the producer | `SystemReminder` with a title |
+  | System notice | Required | Declared by the producer | `SystemReminder` with a title |
 
-  例外的一类：引擎代同步钩子写的系统通知行（工具与权限规范 HK-10、HK-14）——类别与是否唤醒由引擎固定（系统通知、不唤醒），标题取钩子响应的 `title`（`stop` 的 veto 行标题固定为"结束被否决"），来源键形如 `hook:{处理者编号}:…`，不算生产方自报。
+  The one excepted class: system-notice rows the engine writes on behalf of a synchronous hook (tools and permissions spec HK-10, HK-14) — kind and wake flag are fixed by the engine (system notice, no wake), the title is taken from the hook response's `title` (the title of a `stop` veto row is fixed as "ending vetoed"), and the source key has the form `hook:{handler id}:…`; these do not count as producer-declared.
 
-  用户消息以外的四类统称机器投递，来源键用生产方自己的事件编号；真实的子代理消息与结果生产方必须声明来源信封 `origin={agent_id}`，后台进程通知必须声明 `origin={process_id,device_id,call_id,outcome}`（运行设施规范 BP-03）：设备编号与完整启动调用身份原样取登记行。后台来源可另带设备真实声明的 `started_at`、`finished_at`（epoch 秒）及 `duration_ms`（monotonic 毫秒），只允许有限非负数或 null；启动可单独记录，非空结束统计须三项完整，随来源信封原子提交、消费后原样保留，未知不可从结算或消费时间补推。`origin` 独立于消息身份 `request_id`，也独立于 `UserMessage.origin` 的说话者类别；不得从来源键、请求编号、标题或正文推断来源。可空仅供未声明来源的手工投递；一旦声明必须是对象，只允许所属消息类别的完整字段，非法类型、缺项、额外字段和跨类别错配必须拒绝。消息类别封闭为这五种。用户消息的默认标题在写入收件箱时算好；只改配置、没有正文的请求标题为空。标题只用于显示和执行标题，不进模型上下文的用户消息。用户消息另带两个字段：压缩意图、是否进模型输入（CP-11），读入时随 `input.received` 原样带下来。读入后给模型看的是哪种消息（上表）、给界面看的是哪种卡（视图规范 V-23），都由这一栏的消息类别决定：机器投递出**收件箱消息卡**，它不是用户说的话，界面不得画成用户气泡。
-- **D-03** 用户消息只有 D-02 这一条路。工具正在等待用户回答时，用户插进来的消息照常进收件箱，工具继续等；等待解除、这一步做完后，在下一个步边界被读入。收件箱等待（`WaitMailbox`）则在收件箱有内容时完成，不论消息是等待前就有还是之后送到（A-06）。
-- **D-04** 阻塞模块只开两个口子：`open(阻塞)` 由 Runtime 的工具插口调用，写 started 行；`resolve(阻塞编号, 结果)` 由接入层（用户答复、外部结果）、巡检（超时）、停止收尾（取消）调用，写 ended 行。
-- **D-05** `resolve` 写的结束行到达时单独提交，来源键 = 阻塞编号：一个阻塞只会有一行结束，先提交的生效，后到的收到“已经结束”。
-- **D-06** 这一步的阻塞全部解除后，推进者从已提交的步骤恢复视图读取 `approval.started.action` 和提交审批时冻结的生效配置，核对该配置的产品授权后首次派发，把等待结果写成 `tool.ended`。缺失或损坏快照明确失败，不回退原模型参数或当前设备；已派发无结果的调用仍按 S-01/S-02 处理，不能借审批批准重跑。
-- **D-07** 可唤醒的收件箱项 = 带唤醒标记的项；代理最后一次执行异常结束（`run.ended` 的 `outcome` 为 `failed` 或 `interrupted`）时，只有用户消息可唤醒。异常结束包括用户停止、模型调用失败、装配失败、钩子失败和其他导致执行失败的运行异常；机器投递照常进收件箱，但不触发唤醒，等下一条用户消息开始的执行里一并读入。最后一次执行为 `completed` 或尚无执行结局时，带唤醒标记的机器投递照常可唤醒；预算到顶仍按其声明的 `completed` 处理。
+  The four kinds other than user messages are collectively called machine deliveries, with source keys using the producer's own event id; the producers of real subagent messages and results MUST declare the source envelope `origin={agent_id}`, and background-process notices MUST declare `origin={process_id,device_id,call_id,outcome}` (facilities spec BP-03): the device id and the full launch-call identity are taken verbatim from the registry row. A background source may additionally carry the device's genuinely declared `started_at`, `finished_at` (epoch seconds) and `duration_ms` (monotonic milliseconds), allowing only finite non-negative numbers or null; a launch may be recorded alone, non-empty end statistics MUST be complete in all three, committed atomically with the source envelope, kept as-is after consumption, and the unknown MUST NOT be back-derived from the settlement or consumption time. `origin` is independent of the message identity `request_id`, and also independent of the speaker kind of `UserMessage.origin`; the source MUST NOT be inferred from the source key, request id, title or body. Nullable only for a manual delivery with no declared source; once declared it MUST be an object allowing only the complete fields of the message kind it belongs to, and illegal types, missing items, extra fields and cross-class mismatches MUST be rejected. Message kinds are closed to these five. A user message's default title is computed when it is written to the inbox; a request that only changes configuration and has no body has an empty title. The title is used only for display and as the run title, and does not enter the user message in the model context. A user message carries two more fields: compaction intent and whether it enters the model input (CP-11), carried down as-is with `input.received` on intake. Which kind of message the model sees after intake (table above) and which kind of card the UI sees (views spec V-23) are both decided by the message kind in this column: a machine delivery yields an **inbox message card**, it is not something the user said, and the UI MUST NOT draw it as a user bubble.
+- **D-03** A user message has only this one path, D-02. While a tool is waiting for the user's answer, a message the user interjects enters the inbox as usual and the tool keeps waiting; once the wait is released and this step is done, it is intaken at the next step boundary. An inbox wait (`WaitMailbox`), by contrast, completes when the inbox has content, whether the message was there before the wait or arrived afterwards (A-06).
+- **D-04** The blocking module opens only two ports: `open(block)`, called by the Runtime's tool socket, writes the started row; `resolve(block id, result)`, called by the integration layer (user answer, external result), patrol (timeout) and the stop wind-down (cancellation), writes the ended row.
+- **D-05** The ending row written by `resolve` is committed on its own on arrival, with source key = block id: a block has only one ending row; the first to commit takes effect, and a later one receives "already ended".
+- **D-06** Once all of this step's blocks are released, the advancer reads `approval.started.action` and the effective configuration frozen when the approval was committed from the committed step-recovery view, verifies that configuration's product authorisation and then dispatches for the first time, writing the wait's result as `tool.ended`. A missing or corrupt snapshot fails explicitly, without falling back to the original model arguments or the current device; a dispatched call without result is still handled per S-01/S-02, and cannot be rerun by borrowing an approval.
+- **D-07** A wakeable inbox item = an item carrying the wake flag; when the agent's last run ended abnormally (`run.ended` with `outcome` of `failed` or `interrupted`), only user messages can wake. Abnormal ends include user stop, model-call failure, assembly failure, hook failure and other run exceptions that make the run fail; machine deliveries enter the inbox as usual but trigger no wake, and are intaken together in the run started by the next user message. When the last run is `completed` or there is no run outcome yet, a machine delivery carrying the wake flag wakes as usual; a budget cap is still handled as the `completed` it declares.
 
-  **「用户消息」按代理的角色算**（SA-08）：主代理的用户是产品请求，子代理的用户是主代理——派遣与续发投递对子代理而言就是用户消息（收件箱类别 `user_message`），所以**异常结束的子代理可以由主代理再派一条指令唤醒**，而子代理交回的结果与中途汇报对主代理是机器投递，唤不醒异常结束后的主代理。判据只有一份（`facts.intake.is_wakeable`），推进判定（W-02）与执行起点的记录（SV-01 的 `trigger`）都读它；SQLite 与 PostgreSQL 的巡检筛选遵守同一判据。
+  **A "user message" is counted by the agent's role** (SA-08): the main agent's user is the product request, and a subagent's user is the main agent — dispatch and follow-up deliveries are, for the subagent, user messages (inbox kind `user_message`), so **a subagent that ended abnormally can be woken by the main agent dispatching another instruction**, while a result a subagent hands back and its interim reports are machine deliveries to the main agent, and cannot wake a main agent after an abnormal end. There is only one criterion (`facts.intake.is_wakeable`); the advance decision (W-02) and the record of the run's origin (the `trigger` of SV-01) both read it; SQLite and PostgreSQL patrol filtering obey the same criterion.
 
-### 收件箱
+### Inbox
 
-收件箱放的是“已经送到、代理还没看到”的消息。它们还没成为代理的历史，所以不进流水；被读入的那一刻才写进流水。这样没读的消息可以撤回，撤回后流水里不留任何痕迹。
+The inbox holds messages that "have arrived but the agent has not yet seen". They are not yet the agent's history, so they do not enter the journal; they are written to the journal at the moment they are intaken. This lets an unread message be withdrawn, leaving no trace in the journal after withdrawal.
 
-- **IB-01** 收件箱表是进上下文的投递在读入之前唯一的存放处，归输入模块所有；读入之前，流水里没有这条消息的任何行。
-- **IB-02** 每行：会话、代理、来源键（用户请求编号或机器投递生产方的事件编号；引擎代同步钩子写的行是 `hook:{处理者编号}:…`，见 D-02 例外）、到达顺序（代理内递增，由数据库分配）、消息类别、标题、正文、是否唤醒、配置（仅用户消息，必带，CF-02）、压缩意图和是否进模型输入（仅用户消息，CP-11）、请求编号、钩子所属执行（`hook_run_id`，仅同步钩子注入填写，普通消息为 `null`）、来源信封（`origin`，D-02，规范排序的 JSON，未声明为 `null`）、消息元数据（`metadata`，IB-12，标准 JSON 对象，未声明为 `null`）、到达时间（`received_at`，数据库首次成功入箱时的 epoch 秒）。SQLite 直接将到达时间存入收件箱行。PostgreSQL 和 MySQL 以 `arrival` 关联 `inbox_receipt`，与收件箱行同事务写入和删除，历史缺失为未知。`UNIQUE(会话, 代理, 来源键)`。**请求编号是"这条消息的身份"**（SV-08）：用户消息必带——来自产品请求的用产品给的请求编号，跨代理投递来的用投递编号。主代理发给子代理的任务与续发都是**子代理的用户消息**（SA-08：对它来说主代理就是用户），所以同样带这个编号：执行卡的 `trigger.request_id` 与输入卡上的 `request_id` 是同一个值，产品凭它把"唤醒这一轮的那条输入"摆到执行卡上方（SV-01）；缺了它，子代理那一轮的输入卡就认不回来，只能落在执行卡内部或被折叠掉。收件箱消息卡的那几类（子代理结果、子代理消息、后台进程结局）**也带**：机器投递在空闲态同样能唤醒一轮，那条被唤醒的执行同样要能认出唤起它的是哪一封。身份与「这封信该不该画成用户气泡」是两件事——后者由消息类别定（SV-08），不由有没有身份定。
-- **IB-03** 写入收件箱是一个单独的事务，不需要租约：同一事务里确认代理没有归档，并按来源键核对收件箱和已提交的来源身份投影（V-26）。消息读入时同事务维护该投影，必须保留回退死区中的查重身份。来源键已存在且内容一致（包括来源信封 `origin`），返回“已送到”按成功处理；内容不一致，拒绝；未读行和已读来源身份投影的比较遵守同一来源字段与键顺序无关的语义。写入之后，写入方按 W-02 判断一次——引擎代同步钩子写的注入行除外（HK-10：它发生在已持有执行权的推进路径上，不做唤醒判断）。
-- **IB-04** 读入由推进者在执行开始和每个步边界（`before_model`）进行；CP-13 还允许在当前步安全点专项读入显式带压缩意图的请求，普通输入保持原读入规则。每批按到达顺序取出收件箱行，在同一事务里删除这些行，并为每条删除成功的行追加一行 `input.received`（来源键沿用，消息类别、来源（source=inbox）、标题、消息列表（messages）、是否唤醒、配置（按 CF-21 以当前有效配置为基线计算并按批内顺序折算，等值或沿用时保留原正文及来源位置）、压缩意图、是否进模型输入、请求编号、钩子所属执行、来源信封与消息元数据原样带上；消息元数据只放在流水外层，不放入消息列表；来源信封同时写入 `SystemReminder.payload.origin`，供模型和视图投影使用，归档恢复与视图重建不得丢失）。执行已开始后的步边界读入的用户消息，消息列表里的内核消息带读入时机声明 `mid_run=true`，且必须在编码 `input.received` 正文之前打上，流水与上下文视图同值（M-11）；执行开始那次读入不带。执行开始时这次读入与 `run.started` 合为一次提交。用户消息的首次入箱时间原样写入 `messages[].timestamp`；历史缺失写 0（unknown），不能改用消费时的 `occurred_at`。同键重试沿用持久化的时间，不重新采样。
-- **IB-05** 读入提交成功之后，消息才交给内核进上下文；没有读入成功的消息，模型看不到。
-- **IB-06** 执行开始时一条可唤醒的消息都没读到（都已撤回），不得开始执行：不写 `run.started`，释放租约。同步钩子在执行开始那次调用产生的注入行与 `run.started`、读入在同一事务（HK-10）：事务不提交，注入一并不发生，不会留下没有执行归属的注入行。
-- **IB-07** 撤回在会话写事务内删除收件箱行并更新观察版本，流水不留痕迹。产品入口只查授权会话主代理尚未读入的产品输入，按原请求编号匹配，包含仍在队列中的旧格式产品输入。已读入、已撤回或未知编号返回 `INPUT_NOT_FOUND`，见 SK-04。
-- **IB-08** 撤回和读入同时发生时，以数据库事务的先后为准：撤回先提交，读入删不到这一行，就不读它；读入先提交，撤回被拒绝。唤起执行的消息：执行就是它唤起的，它和 `run.started` 在同一次提交里读入（IB-04），读入后就不在收件箱里，所以执行开始之后不能撤回。
-- **IB-09** 回退不动收件箱，没读入的消息下次执行照常读入；分叉不复制收件箱。
-- **IB-10** 归档时收件箱行随流水一起打进归档块并从热表删除；取消归档时原样放回（AR-02、AR-08）。
-- **IB-11** 执行标题 = 执行开始那次读入里，按到达顺序最早的那条可唤醒消息的标题，写进 `run.started`。异常结束后攒下的机器投递不唤醒，所以不会成为执行标题。
+- **IB-01** The inbox table is the only place a delivery into context is kept before intake, owned by the input module; before intake, the journal has no row whatsoever of this message.
+- **IB-02** Each row: session, agent, source key (the user request id or a machine-delivery producer's event id; rows the engine writes on behalf of a synchronous hook have `hook:{handler id}:…`, see the D-02 exception), arrival order (increasing within an agent, allocated by the database), message kind, title, body, wake flag, configuration (user messages only, always present, CF-02), compaction intent and whether it enters the model input (user messages only, CP-11), request id, the hook's owning run (`hook_run_id`, filled only for synchronous-hook injections, `null` for ordinary messages), source envelope (`origin`, D-02, canonically ordered JSON, `null` when not declared), message metadata (`metadata`, IB-12, a standard JSON object, `null` when not declared), arrival time (`received_at`, epoch seconds of the database's first successful insertion). SQLite stores the arrival time directly in the inbox row. PostgreSQL and MySQL relate `arrival` to `inbox_receipt`, written and deleted in the same transaction as the inbox row, with history missing treated as unknown. `UNIQUE(session, agent, source key)`. **The request id is "this message's identity"** (SV-08): user messages always carry it — those from product requests use the request id the product gives, and those arriving by cross-agent delivery use the delivery id. A task or follow-up the main agent sends a subagent is a **user message of the subagent** (SA-08: to it the main agent is the user), so it likewise carries this id: the run card's `trigger.request_id` and the input card's `request_id` are the same value, by which the product places "the input that woke this turn" above the run card (SV-01); without it, a subagent's input card for that turn cannot be recognised and can only fall inside the run card or be folded away. The inbox-message-card kinds (subagent result, subagent message, background-process outcome) **also carry it**: a machine delivery can likewise wake a turn while idle, and that woken run must likewise be able to recognise which delivery woke it. Identity and "whether this letter should be drawn as a user bubble" are two different things — the latter is decided by the message kind (SV-08), not by whether there is an identity.
+- **IB-03** Writing to the inbox is a separate transaction needing no lease: within the same transaction it confirms the agent is not archived, and checks the inbox and the committed source-identity projection (V-26) by source key. The projection is maintained in the same transaction when a message is intaken, and MUST keep the deduplication identities inside a rewind dead zone. When the source key already exists and the content matches (including the source envelope `origin`), returning "already delivered" is treated as success; when the content differs, it is rejected; comparisons between unread rows and the read source-identity projection follow the same semantics, independent of source field and key order. After writing, the writer decides once by W-02 — except the injection rows the engine writes on behalf of a synchronous hook (HK-10: it happens on the advancing path that already holds the execution right, and makes no wake decision).
+- **IB-04** Intake is performed by the advancer at run start and at every step boundary (`before_model`); CP-13 additionally allows a dedicated intake, at a safe point of the current step, of requests explicitly carrying a compaction intent, while ordinary input keeps its original intake rule. Each batch takes inbox rows in arrival order, deletes those rows in the same transaction, and appends one `input.received` row for each row successfully deleted (source key carried over; message kind, source (source=inbox), title, message list (messages), wake flag, configuration (computed against the current effective configuration as baseline per CF-21 and folded by in-batch order, keeping the original body and source position when equal or carried over), compaction intent, whether it enters the model input, request id, the hook's owning run, source envelope and message metadata carried as-is; message metadata sits only on the journal's outer layer, not inside the message list; the source envelope is also written into `SystemReminder.payload.origin` for the model and view projection to use, and archive restore and view rebuild MUST NOT lose it). For a user message intaken at a step boundary after the run has begun, the kernel message in the message list carries the intake-moment declaration `mid_run=true`, and it MUST be set before the `input.received` body is encoded, with the same value in journal and context view (M-11); the intake at run start does not carry it. The intake at run start is merged with `run.started` into one commit. A user message's first-insertion time is written as-is into `messages[].timestamp`; when history is missing, 0 (unknown) is written, and the consumption-time `occurred_at` MUST NOT be used instead. A same-key retry reuses the persisted time and does not resample.
+- **IB-05** Only after the intake commit succeeds is a message handed to the kernel to enter context; a message not successfully intaken is invisible to the model.
+- **IB-06** If at run start not a single wakeable message is intaken (all withdrawn), the run MUST NOT begin: no `run.started` is written, and the lease is released. The injection rows a synchronous hook produces on that call at run start are in the same transaction as `run.started` and the intake (HK-10): if the transaction does not commit, the injections do not happen either, leaving no injection row without a run to belong to.
+- **IB-07** Withdrawal deletes the inbox row and updates the observation revision within a session write transaction, leaving no trace in the journal. The product entry queries only unread product input of the authorised session's main agent, matching by the original request id, including old-format product input still queued. An already-intaken, already-withdrawn or unknown id returns `INPUT_NOT_FOUND`, see SK-04.
+- **IB-08** When withdrawal and intake happen at the same time, the order of the database transactions prevails: if the withdrawal commits first, the intake cannot delete this row and does not intake it; if the intake commits first, the withdrawal is rejected. The message that woke the run: the run is what it woke, it is intaken in the same commit as `run.started` (IB-04), and after intake it is no longer in the inbox, so it cannot be withdrawn after the run has begun.
+- **IB-09** A rewind does not touch the inbox; unread messages are intaken as usual in the next run; a fork copies no inbox.
+- **IB-10** On archiving, inbox rows are packed into the archive block together with the journal and deleted from the hot table; on unarchiving they are put back as-is (AR-02, AR-08).
+- **IB-11** Run title = the title of the earliest wakeable message by arrival order in the intake at run start, written into `run.started`. Machine deliveries accumulated after an abnormal end do not wake, so they do not become the run title.
 
-- **IB-12** 产品可随消息声明消息元数据 `metadata`，字段名与业务含义完全由产品定义，引擎必须只保存并原样提供给未读收件箱条目和已读时间线卡片。它必须是可选的标准 JSON 对象：省略或 `null` 表示未声明，空对象必须保留，非对象、非字符串对象键或非 JSON 嵌套值必须拒绝。消息元数据必须随收件箱读入保留在 `input.received` 外层，不得进入内核消息、模型上下文或提醒属性，不得参与权限、调度、唤醒和执行来源计算。未读及已读重投递的内容比较必须包含消息元数据，对象键顺序不影响相等性；归档恢复、分叉历史复制与视图重建必须保留它。消息元数据与来源信封 `origin`、输入路径 `source` 以及 `UserMessage.origin` 独立。
+- **IB-12** The product may declare message metadata `metadata` with a message; the field names and business meaning are entirely defined by the product, and the engine MUST only save it and provide it as-is to unread inbox items and read timeline cards. It MUST be an optional standard JSON object: omitted or `null` means not declared, the empty object MUST be kept, and non-objects, non-string object keys or non-JSON nested values MUST be rejected. Message metadata MUST be kept on `input.received`'s outer layer with the inbox intake, MUST NOT enter kernel messages, the model context or reminder attributes, and MUST NOT take part in permission, scheduling, wake and run-origin computation. The content comparison of unread and read re-deliveries MUST include the message metadata, with object key order not affecting equality; archive restore, fork history copying and view rebuild MUST preserve it. Message metadata is independent of the source envelope `origin`, the input path `source`, and `UserMessage.origin`.
 
 ## 异常和边界场景
+
+> 本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。表上方的章节与下方各节的正文是英文权威。
 
 | 场景 | 结果 | 约束 |
 |---|---|---|
@@ -68,28 +72,28 @@
 | 撤回和读入同时发生 | 先提交的生效；读入先提交则撤回被拒 | IB-08 |
 | 执行开始前，唤起它的消息被撤回 | 不开始执行，释放租约 | IB-06 |
 
-## 关键取舍
+## Key trade-offs
 
-- **来源信封由生产方声明**：选了 `origin` 独立保存来源，并在提醒 XML 显式列出已定义字段。否掉：解析来源键或请求编号、从标题正文猜来源、把编号拼进标题——消息身份和发送者身份不同，标题仍遵守 SA-04；任意载荷也不应获得 XML 属性权限。
-- **执行开始的读入与 `run.started` 同一次提交**：选了两者合为一次提交，唤起执行的消息不会在执行开始后被撤回。否掉：先提交 `run.started`、再单独读入——两次提交之间有空档，消息可能在执行开始后被撤回，需要额外的锁定状态防止它。代价是读入有两个时机（执行开始、每步调模型前），但读入逻辑只有一套。
-- **没读入的消息不进流水**：选了流水只记代理真正看到的事，没读入的消息放在收件箱表里，撤回就是删除。否掉：消息送到就写进流水，撤回时再追加一行“已撤回”——流水会记下代理从没看到的事，撤回也会留痕。去重通过收件箱和已提交的来源身份投影完成（IB-03）。
-- **不设统一投递台账**：选了按“改变什么”分给收件箱、阻塞模块、调度，各有 owner，代码路径互不交叉。否掉：一张统一投递表加一个统一消费入口——三类投递的生命周期完全不同，混在一起后一个入口要处理所有分支，状态也多了一份要和流水对齐的台账。
-- **异常结束后由用户恢复**：选了被停止或执行失败的代理，机器投递照常进收件箱但不触发唤醒，等下一条用户消息开始的执行里一并读入。否掉：机器投递照常唤醒——用户刚停下的代理会被自动拉起，模型调用或其他运行错误也会被后台消息反复触发。结局只读生产方声明的 `outcome`，不按报错正文推断。
+- **The source envelope is declared by the producer**: chosen — `origin` saves the source independently, and the defined fields are listed explicitly in the reminder XML. Rejected: parsing the source key or request id, guessing the source from title and body, concatenating the id into the title — message identity and sender identity are different, and the title still obeys SA-04; arbitrary payloads should not gain XML-attribute authority either.
+- **The intake at run start is committed together with `run.started`**: chosen — the two are merged into one commit, so the message that woke the run cannot be withdrawn after the run has begun. Rejected: committing `run.started` first and intaking separately — there is a gap between the two commits, the message could be withdrawn after the run has begun, and an extra locking state would be needed to prevent it. The cost is that intake has two moments (run start, before each step's model call), but there is only one set of intake logic.
+- **Messages not intaken do not enter the journal**: chosen — the journal records only what the agent has actually seen; messages not intaken sit in the inbox table, and withdrawal is deletion. Rejected: writing to the journal on arrival and appending a "withdrawn" row on withdrawal — the journal would record what the agent never saw, and withdrawal would leave a trace. Deduplication is done through the inbox and the committed source-identity projection (IB-03).
+- **No unified delivery ledger**: chosen — by "what it changes", deliveries go to the inbox, the blocking module and scheduling, each with an owner, and the code paths do not cross. Rejected: one unified delivery table plus one unified consumption entry — the three classes have completely different lifecycles; mixed together, one entry would have to handle every branch, and there would be one more ledger to keep aligned with the journal.
+- **After an abnormal end the user resumes**: chosen — for an agent that was stopped or whose run failed, machine deliveries enter the inbox as usual but trigger no wake, and are intaken together in the run started by the next user message. Rejected: machine deliveries waking as usual — an agent the user has just stopped would be pulled up automatically, and model-call or other run errors would be triggered repeatedly by background messages. The outcome reads only the `outcome` the producer declares, without inferring from the error body.
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| 收件箱 | 已送到、还没读入的消息，存在收件箱表里，不是视图 | 执行中途追加消息、撤回没读入的消息 |
-| 读入 | 推进者把收件箱行删掉、写成 `input.received`，再交给内核 | 消息从这一刻起成为代理的历史 |
-| 撤回 | 用户删除一条还没读入的消息 | 流水不留痕迹 |
-| 投递 | 从外部送进代理的东西 | 按改变什么分三类处理 |
-| 阻塞编号 | 一次审批或等待的唯一编号 | 结束行的来源键，保证只结束一次 |
-| 唤醒标记 | 收件箱行上“这条投递能否启动新执行”的标记 | 避免机器通知随意拉起执行 |
-| 消息类别 | 生产方随投递声明的消息种类：用户消息、子代理结果、子代理消息、后台进程通知、系统通知 | 决定标题怎么来、读入时成为哪种内核消息 |
-| 执行标题 | 唤醒这次执行的那条消息的标题，记在 `run.started` | 会话列表、子代理面板显示“最后一次在做什么” |
-| 消息元数据 | 产品自行定义和解释的消息级 JSON 对象 `metadata`，引擎仅保存与透传 | 让产品按业务需要渲染卡片，不影响模型输入与运行决策 |
-| 来源信封 | 生产方声明的机器投递来源 `origin`；子代理编号或后台进程的设备、进程、启动调用与结局 | 区分相同标题和正文的不同来源，持久保留至模型与公开读面 |
-| 机器投递 | 用户消息以外四种消息类别的统称 | 唤醒与来源键规则 |
+| inbox | Messages that have arrived and are not yet intaken, held in the inbox table, not a view | Appending a message mid-run; withdrawing an unread message |
+| intake | The advancer deletes the inbox rows, writes them as `input.received`, then hands them to the kernel | From this moment the message becomes the agent's history |
+| withdrawal | The user deletes a message not yet intaken | Leaving no trace in the journal |
+| delivery | Something sent into the agent from outside | Handled in three classes by what it changes |
+| block id | The unique id of one approval or wait | The source key of the ending row, guaranteeing it ends only once |
+| wake flag | The flag on an inbox row for "whether this delivery can start a new run" | Preventing machine notices from pulling up runs arbitrarily |
+| message kind | The kind of message the producer declares with the delivery: user message, subagent result, subagent message, background-process notice, system notice | Deciding where the title comes from and which kernel message it becomes on intake |
+| run title | The title of the message that woke this run, recorded in `run.started` | Session list and subagent panel showing "what it was last doing" |
+| message metadata | The message-level JSON object `metadata` the product defines and interprets itself; the engine only saves and passes it through | Letting the product render cards per business need, without affecting model input and run decisions |
+| source envelope | The machine-delivery source `origin` declared by the producer; a subagent id, or a background process's device, process, launch call and outcome | Distinguishing different sources with the same title and body, kept durably through to the model and the public read surface |
+| machine delivery | The collective name for the four message kinds other than user messages | Wake and source-key rules |

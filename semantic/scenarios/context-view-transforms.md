@@ -1,29 +1,31 @@
 ---
 id: context-view-transforms
-title: 当前模型输入的转换、来源与失败边界
+title: Transformation, provenance and failure boundaries of the current model input
 proves: [SV-01, PV-04, M-02, M-04, M-06]
 edge: [服务接口：一次工具结果拆出文字与图片两条消息, 服务接口：连续两条助手消息, 服务接口：并发工具按相反顺序完成, 服务接口：Anthropic 合并系统位、嵌套工具图片, 服务接口：当前配置覆盖协议输入字段, 服务接口：刷新时配置或消息发生变化, 服务接口：无配置、转换失败或接口离线]
 ---
 
-## 前提
+English | [中文](context-view-transforms.zh.md)
 
-引擎持有当前消息、配置和工具定义。产品通过上下文接口读取转换后的输入与来源关系。
+## Given
 
-## 经过
+The engine holds the current messages, configuration and tool definitions. The product reads the transformed input and its provenance through the context interface.
 
-1. 分别转换带图片的工具结果、连续两条助手消息及按相反顺序完成的工具结果。
-2. 按三种协议读取转换结果，检查系统位合并、嵌套图片及原生条目的来源。
-3. 用配置覆盖协议输入字段，再用同一来源身份转换新的正文与模型配置。
-4. 对尚无配置的会话读取上下文；让转换遇到不支持的消息类别；让 SDK 的上下文读取发生网络失败。
+## When
 
-## 应该看到
+1. Transform a tool result with images, two consecutive assistant messages, and tool results that complete in reverse order, respectively.
+2. Read the transformed result under the three protocols, checking the merging of system slots, nested images and the provenance of native entries.
+3. Override the protocol input fields with the configuration, then transform a new body and a new model configuration under the same source identity.
+4. Read the context of a session that has no configuration yet; let the transformation meet an unsupported message kind; let the SDK's context read fail on the network.
 
-- 同一次工具结果的文字和图片属于同一卡片，协议角色不同不改变归属；连续助手消息不会误合并。
-- 并发工具结果按调用声明顺序转换，系统位合并时保留全部来源，嵌套图片不丢失。
-- 配置覆盖反映到最终请求，被取代的条目不再冒充实际输入；再次读取同一来源时得到新正文和新配置。
-- 无配置明确返回没有模型输入；转换与网络失败明确报错，不伪造成功的上下文数据。
+## Then
 
-## 术语表
+- The text and images of the same tool result belong to the same card, and a different protocol role does not change the attribution; consecutive assistant messages are not merged by mistake.
+- Concurrent tool results are transformed in the declared order of the calls, all provenance is kept when system slots are merged, and nested images are not lost.
+- Configuration overrides are reflected in the final request, and a superseded entry no longer passes itself off as the actual input; reading the same source again yields the new body and the new configuration.
+- With no configuration, it explicitly returns that there is no model input; a transformation or network failure is reported explicitly as an error, and no successful context data is fabricated.
 
-- **来源关系**：Provider 声明的原始消息与模型条目之间的对应关系。
-- **当前模型输入**：读取时已具备的消息和配置经过真实转换链得到的请求，不是历史快照。
+## Glossary
+
+- **Provenance**: the correspondence, declared by the Provider, between the original messages and the model entries.
+- **Current model input**: the request obtained by running the messages and configuration present at read time through the real transformation chain; it is not a historical snapshot.

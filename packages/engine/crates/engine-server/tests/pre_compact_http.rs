@@ -1,5 +1,5 @@
 //! Signed product requests and a real scheduler drive the hook and summary HTTP calls.
-// @scenario hook-step-intake-order@4a64633fd092f544
+// @scenario hook-step-intake-order@25db722859eab06f
 // @proves CF-17 CF-26 HK-02 HK-12 CP-05 SV-13
 
 mod pre_compact_support;
@@ -320,7 +320,7 @@ async fn invalid_flat_hook_declarations_are_refused_before_intake() {
     }).await.unwrap();
 }
 
-// @scenario async-notify@6a82418f751a9f51
+// @scenario async-notify@512c05ffd5eb1a8a
 #[tokio::test]
 async fn session_idle_callback_retries_after_commit_without_blocking_the_next_event() {
     timeout(WAIT, async {
@@ -583,7 +583,7 @@ async fn sealed_catalogue_fields_are_rejected_without_exposing_their_contents() 
     }).await.unwrap();
 }
 
-// @scenario manual-compaction-small-context@70198e2afee83132
+// @scenario manual-compaction-small-context@ad49e30ce259366e
 // @proves CP-11 SV-08
 #[tokio::test]
 async fn small_manual_compaction_is_reported_in_live_and_reopened_timeline() {
@@ -666,7 +666,7 @@ async fn small_manual_compaction_is_reported_in_live_and_reopened_timeline() {
     }).await.unwrap();
 }
 
-// @scenario hook-compaction-and-stop@b275d5e1b814a005
+// @scenario hook-compaction-and-stop@bfb48b75d4691ca3
 #[tokio::test]
 async fn signed_compaction_request_reaches_the_product_hook_and_persists_its_notes() {
     timeout(WAIT, async {
@@ -843,9 +843,9 @@ async fn signed_compaction_request_reaches_the_product_hook_and_persists_its_not
     }).await.expect("pre_compact HTTP fixture completed within budget");
 }
 
-// @scenario agent-snapshot-fields@d6e6bae99a846da2
-// @scenario config-change-hints@2c25860301479225
-// @scenario environment-notice@e0747957ce839ecc
+// @scenario agent-snapshot-fields@f0a28a189c5012fa
+// @scenario config-change-hints@cee0b3398160252b
+// @scenario environment-notice@d9a6a1f8e98c05af
 // @proves CP-12 V-19 SV-09
 #[tokio::test]
 async fn compaction_only_notifies_and_reopens_with_a_projected_estimate() {
@@ -1112,7 +1112,7 @@ async fn active_manual_compaction_meters_the_product_mcp_catalogue() {
     }).await.expect("product MCP compaction and observation completed within budget");
 }
 
-// @scenario hook-step-injection@e485fa823a21343f
+// @scenario hook-step-injection@aca9fc6d48f6c6f1
 #[tokio::test]
 async fn step_boundary_freezes_each_intake_and_publishes_injections_in_order() {
     timeout(WAIT, async {
@@ -1292,10 +1292,10 @@ async fn withdrawn_input_discards_the_hook_reply_and_rechecks_the_boundary() {
     }).await.expect("the withdrawn input fixture settled");
 }
 
-// @scenario hook-step-injection@e485fa823a21343f
+// @scenario hook-step-injection@aca9fc6d48f6c6f1
 #[tokio::test]
-// @scenario hook-node-reachability@d9a6c54ad810d445
-// @scenario hook-start-abort-boundaries@6a6dff7390bfbf5e
+// @scenario hook-node-reachability@56de02800201f124
+// @scenario hook-start-abort-boundaries@6bd4d1fe2fc94ad0
 async fn failed_start_hook_publishes_terminal_without_opening_a_model_step() {
     timeout(WAIT, async {
         let dir = tempfile::tempdir().unwrap();
@@ -1436,7 +1436,7 @@ async fn signed_hook_diagnostics_count_attempts_and_retain_only_safe_failure_rea
     }).await.expect("hook diagnostics HTTP fixture completed within budget");
 }
 
-// @scenario hook-user-prompt@ded1202a85b2e199
+// @scenario hook-user-prompt@0a414d3c5477f06b
 // @proves HK-01 HK-02 HK-06 HK-10
 #[tokio::test]
 async fn step_boundary_hook_recognizes_the_user_message_and_can_only_append() {
@@ -1574,7 +1574,7 @@ async fn step_boundary_hook_recognizes_the_user_message_and_can_only_append() {
     }).await.expect("user prompt hook fixture completed within budget");
 }
 
-// @scenario hook-config-and-injection-boundaries@9f3a73c08ce6d660
+// @scenario hook-config-and-injection-boundaries@a069cd7f3dc92ba2
 // @proves HK-01 HK-02 HK-06 HK-10
 #[tokio::test]
 async fn duplicate_handler_ids_reject_at_load_and_injection_text_respects_the_declared_bound() {
@@ -1666,8 +1666,8 @@ async fn duplicate_handler_ids_reject_at_load_and_injection_text_respects_the_de
     }).await.expect("injection bound fixture completed within budget");
 }
 
-// @scenario hook-compaction-and-stop@b275d5e1b814a005
-// @scenario hook-terminal-ownership@9dbda2ab7f869f31
+// @scenario hook-compaction-and-stop@bfb48b75d4691ca3
+// @scenario hook-terminal-ownership@80c8a15f9b6460cf
 // @proves HK-02 HK-14
 #[tokio::test]
 async fn stop_hook_payload_carries_the_end_identity_and_a_veto_continues_the_run() {

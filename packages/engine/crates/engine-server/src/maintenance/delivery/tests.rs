@@ -1,4 +1,4 @@
-// @scenario delivery-failure-safe-classification@10b87df276a45145
+// @scenario delivery-failure-safe-classification@541f6e470cf5b206
 // @proves O-03 O-04 O-05 O-06 O-07 O-09 P-02 SA-04 SV-07 W-09
 use std::{
     future::pending,
@@ -456,9 +456,9 @@ async fn versioned_delivery_uses_the_last_observation_slot_for_both_agents() {
     );
 }
 
-// @scenario delivery-pump-stop-recovery@988a34b893a6881c
-// @scenario subagent-result-immediate-resume@39497098a8940ec4
-// @scenario drive-register-before-start@9b4c62e55a11b971
+// @scenario delivery-pump-stop-recovery@556779d0f9006ede
+// @scenario subagent-result-immediate-resume@a0caa511acd41dd2
+// @scenario drive-register-before-start@87a44bf6d0a11348
 #[tokio::test]
 async fn advances_after_commit_and_projects_an_already_consumed_input_for_a_watcher() {
     let mut fixture = Fixture::new().await;
@@ -569,8 +569,8 @@ async fn advances_after_commit_and_projects_an_already_consumed_input_for_a_watc
     timeout(TIMEOUT, publishers.join()).await.unwrap().unwrap();
 }
 
-// @scenario delivery-pump-stop-recovery@988a34b893a6881c
-// @scenario subagent-run-result-boundaries@8dacdc269f46082d
+// @scenario delivery-pump-stop-recovery@556779d0f9006ede
+// @scenario subagent-run-result-boundaries@6fb2092b229162c6
 #[tokio::test]
 async fn a_stop_announces_the_exact_run_and_scans_the_result_past_the_watermark() {
     let mut fixture = Fixture::new().await;
@@ -992,9 +992,9 @@ async fn until_model_gate(
     .await;
 }
 
-// @scenario delivery-pump-stop-recovery@988a34b893a6881c
-// @scenario delivery-fair-scan@7019fcf51e38c785
-// @scenario delivery-backoff@8a084e7d00b03f29
+// @scenario delivery-pump-stop-recovery@556779d0f9006ede
+// @scenario delivery-fair-scan@7f76f51d1ef5e9f7
+// @scenario delivery-backoff@c201ee2f3cf29f49
 #[tokio::test]
 async fn fixed_watermark_does_not_skip_a_retry_or_reorder_a_contended_group() {
     let fixture = Fixture::new().await;
@@ -1111,8 +1111,8 @@ fn claim_route(seq: i64) -> anywhere_engine_store::store::DeliveryRoute {
     }
 }
 
-// @scenario delivery-fair-scan@7019fcf51e38c785
-// @scenario delivery-pump-stop-recovery@988a34b893a6881c
+// @scenario delivery-fair-scan@7f76f51d1ef5e9f7
+// @scenario delivery-pump-stop-recovery@556779d0f9006ede
 // @proves O-05
 #[tokio::test(start_paused = true)]
 async fn later_pages_and_a_new_watermark_advance_while_a_group_is_busy() {
@@ -1354,7 +1354,7 @@ async fn later_pages_and_a_new_watermark_advance_while_a_group_is_busy() {
     publisher.join().await.unwrap();
 }
 
-// @scenario drive-register-before-start@9b4c62e55a11b971
+// @scenario drive-register-before-start@87a44bf6d0a11348
 #[tokio::test]
 async fn stopping_leaves_accepted_work_for_recovery() {
     let mut fixture = Fixture::new().await;
@@ -1380,7 +1380,7 @@ async fn stopping_leaves_accepted_work_for_recovery() {
     assert!(fixture.store.claim_delivery(&id).await.unwrap().is_some());
 }
 
-// @scenario delivery-crash-points@b8edb817707375fa
+// @scenario delivery-crash-points@c65cf428a73925a5
 #[tokio::test]
 async fn periodic_repair_revisits_a_rolled_back_delivery_without_another_commit_signal() {
     let mut fixture = Fixture::new().await;
@@ -1607,7 +1607,7 @@ fn slots() -> usize {
     <gated::GatedStore as CrossAgentDeliveryStore>::DELIVERY_PARALLELISM.min(PAGE_SIZE)
 }
 
-// @scenario delivery-fair-scan@7019fcf51e38c785
+// @scenario delivery-fair-scan@7f76f51d1ef5e9f7
 // @proves O-05
 #[tokio::test]
 async fn the_next_reservation_page_does_not_wait_for_the_current_page_to_drain() {
@@ -1765,7 +1765,7 @@ async fn each_finished_delivery_leaves_one_admission_one_apply_and_one_whole_sam
     pump.finish().await;
 }
 
-// @scenario delivery-fair-scan@7019fcf51e38c785
+// @scenario delivery-fair-scan@7f76f51d1ef5e9f7
 // @proves O-05
 #[tokio::test]
 async fn rows_of_different_sessions_apply_together_without_waiting_for_each_other() {
@@ -1789,8 +1789,8 @@ async fn rows_of_different_sessions_apply_together_without_waiting_for_each_othe
     pump.finish().await;
 }
 
-// @scenario delivery-fair-scan@7019fcf51e38c785
-// @scenario subagent-result-immediate-resume@39497098a8940ec4
+// @scenario delivery-fair-scan@7f76f51d1ef5e9f7
+// @scenario subagent-result-immediate-resume@a0caa511acd41dd2
 // @proves O-09 O-05
 #[tokio::test]
 async fn rows_of_one_session_take_effect_in_scan_order_while_other_sessions_proceed() {

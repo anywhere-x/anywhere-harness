@@ -40,7 +40,7 @@ pub(super) fn model_output(turn: usize) -> String {
 }
 
 // HTTP MCP preparation and state-dependent execution arm. Bash covers live output.
-// @scenario tool-source-runtime@07f2e33ce74b337b
+// @scenario tool-source-runtime@e081a30d019de211
 #[tokio::test]
 async fn http_tool_sources_declare_failure_and_execute_with_committed_state() {
     let fixture = Fixture::start().await;
@@ -161,7 +161,7 @@ async fn http_tool_sources_declare_failure_and_execute_with_committed_state() {
 }
 
 // ── TL-31 / HK-04: schema diagnostics through the real dispatch path ──────
-// @scenario tool-schema-diagnostics@08248fa1fc1ab2df
+// @scenario tool-schema-diagnostics@8ab49bc93b4862d5
 //
 // Two regressions on the same synthetic business fixture as above. They cover
 // the parts of the contract that run before `tools/call`: an invalid call is
@@ -389,7 +389,7 @@ pub(super) fn dialect_output(turn: usize) -> String {
     }))
 }
 
-// @scenario mcp-schema-dialects@2f713baef37b3d84
+// @scenario mcp-schema-dialects@ed285b6589b437f7
 #[tokio::test]
 async fn mcp_schema_dialects_control_preparation_and_dispatch() {
     let fixture = Fixture::start().await;

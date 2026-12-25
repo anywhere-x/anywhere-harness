@@ -1,25 +1,27 @@
 ---
 id: archive-child-target-rejected
-title: 归档和取消归档拒绝指定子代理
+title: Archiving and unarchiving reject a named subagent
 proves: [AR-11]
 edge: [地基：单独归档某个子代理]
 ---
 
-## 前提
+English | [中文](archive-child-target-rejected.zh.md)
 
-产品有一个包含主代理和已结束子代理的会话。
+## Given
 
-## 经过
+The product has a session containing a main agent and a finished subagent.
 
-1. 产品提交归档请求，同时指定会话和子代理。
-2. 产品正常归档整个会话，再提交带子代理的取消归档请求。
-3. 产品取消整个会话的归档。
+## When
 
-## 应该看到
+1. The product submits an archive request naming both the session and the subagent.
+2. The product archives the whole session normally, then submits an unarchive request carrying the subagent.
+3. The product unarchives the whole session.
 
-- 两个带子代理的请求都被拒绝。
-- 整会话的归档和取消归档均包括主代理和子代理。
+## Then
 
-## 术语表
+- Both requests carrying the subagent are rejected.
+- Whole-session archiving and unarchiving both include the main agent and the subagent.
 
-- **整会话归档**同时处理同一会话里的全部代理。
+## Glossary
+
+- **Whole-session archiving** handles all agents of the same session together.

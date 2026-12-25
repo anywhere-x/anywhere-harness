@@ -79,8 +79,8 @@ impl Stream {
 }
 
 // Live-output arm: the command stays behind a barrier until output is observed.
-// @scenario tool-source-runtime@07f2e33ce74b337b
-// @scenario bash-foreground-live-output@230ec60e748251f3
+// @scenario tool-source-runtime@e081a30d019de211
+// @scenario bash-foreground-live-output@15f4414b73670bb4
 // @proves EX-05 R-09 SV-13
 #[tokio::test]
 async fn bash_streams_real_stdout_and_stderr_through_a_pause_and_reconnect() {
@@ -206,7 +206,7 @@ printf 'final marker\n'
 }
 
 // @proves DV-18 DV-32
-// @scenario bash-inbox-yield@f15ce22422724ea0
+// @scenario bash-inbox-yield@ac8a906ce9aac679
 #[tokio::test]
 async fn real_bash_handoff_continues_at_the_foreground_byte_cursor() {
     let tmp = tempfile::tempdir().unwrap();
@@ -265,7 +265,7 @@ async fn closing_the_local_runtime_reclaims_an_observed_long_budget_child() {
     until(|| rustix::process::test_kill_process(child).is_err().then_some(())).await;
 }
 
-// @scenario secret-output-redaction@868cb0840c23d4b8
+// @scenario secret-output-redaction@52dd109124426db5
 #[tokio::test]
 async fn live_output_masks_a_declared_secret_even_across_fragments() {
     // CF-29: the live stream redacts the sealed value as it is observed; a secret split across

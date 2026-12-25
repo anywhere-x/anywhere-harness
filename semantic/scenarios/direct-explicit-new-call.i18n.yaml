@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/direct-explicit-new-call.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/direct-explicit-new-call.md
+/:
+  en: c53d731179fb2da0
+  zh: e46163b016ffc544
+/given:
+  en: 617b0800c3873412
+  zh: 345070e27914f7e9
+/when:
+  en: dbd51c9970a4f295
+  zh: 34c2801aaca54cc4
+/then:
+  en: b5a3c69448cf17bc
+  zh: c5162bdcbcd9a207

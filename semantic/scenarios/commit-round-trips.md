@@ -1,27 +1,29 @@
 ---
 id: commit-round-trips
-title: 一次工作流会话的提交往返不超过接口调用预算
+title: One workflow session's commit round trips stay within the interface-call budget
 proves: [C-01, C-05, L-03, L-04, SV-10]
 ---
 
-## 前提
+English | [中文](commit-round-trips.zh.md)
 
-一个隔离数据库里的新会话，没有任何观察订阅者。配置与压测 `workflow` 负载同形：父代理可用 Write、DispatchSubagent、WaitMailbox，子代理定义可用 Read；两个脚本化模型端点共回答 6 次（父代理 4 次、子代理 2 次），不重试、不等待真实时间。Store 接口外包一层计数器，把每类接口调用次数记成持久事实；计数按接口调用归类，不依赖语句采样。
+## Given
 
-## 经过
+A new session in an isolated database, with no observer subscribed. The configuration has the same shape as the stress-test `workflow` load: the parent agent has Write, DispatchSubagent and WaitMailbox, and the subagent definition has Read; two scripted model endpoints answer 6 times in total (the parent 4 times, the subagent 2 times), with no retries and no waiting on real time. The Store interface is wrapped in a counting layer that records the number of interface calls of each kind as a persistent fact; the count is classified by interface call and does not depend on statement sampling.
 
-1. 产品创建会话并提交首条消息；父代理被唤醒认领执行。
-2. 父代理第一步用 Write 在工作区写一份草稿文件；第二步调用 DispatchSubagent 派遣子代理；第三步调用 WaitMailbox 挂起等待收件箱。
-3. 子代理被投递唤醒，第一步用 Read 读回草稿文件，第二步交回评审结果并结束。
-4. 结果投递进父代理收件箱，等待解除；父代理第四步读到结果后给出最终回答并结束。
-5. 每次提交成功后紧随其后的模型派发与工具派发发起前确认：先查提交回执里的执行权样本；对距样本起点超过 1 秒新鲜期的派发（如重试或长回调之后），重新读库确认。子代理提交后的公开发布先用回执里的父代理修订号问订阅。设备授权仍读库，产品授权快照未接入。
-6. 会话完全收尾后读取计数器，按预算表逐类核对本次会话的接口调用次数。
+## When
 
-## 应该看到
+1. The product creates the session and commits the first message; the parent agent is woken and claims the execution.
+2. In its first step the parent agent uses Write to write a draft file in the workspace; in its second step it calls DispatchSubagent to dispatch a subagent; in its third step it calls WaitMailbox and suspends waiting for the inbox.
+3. The subagent is woken by the delivery; in its first step it uses Read to read the draft file back, and in its second step it hands back the review result and ends.
+4. The result is delivered into the parent agent's inbox, the wait is released; in its fourth step the parent agent reads the result, gives the final answer and ends.
+5. Immediately after each successful commit, and before the model dispatch and the tool dispatch are initiated, it is confirmed: the execution-right sample in the commit receipt is consulted first; for a dispatch more than 1 second past the sample's starting point (such as after a retry or a long callback), the database is read again to confirm. After the subagent commits, its public publication first asks the subscription with the parent agent revision from the receipt. Device authorisation still reads the database; the product authorisation snapshot is not wired in.
+6. After the session has completely wound down, the counters are read and this session's interface-call counts are checked against the budget table, kind by kind.
 
-- 会话按 6 次模型调用完成：父代理写文件、派遣、等待、收尾，子代理读文件、交回结果；两份终局都以 `model_completed` 结束。
-- 每类 Store 接口调用不超过本夹具的接口调用上限（按接口调用口径从「现在」基线相对收紧）：取连接不超过 70；写事务不超过 28；推进路径的只读事务不超过 11；投递泵巡检读单独不超过 24；租约剩余单读不超过 3；步边界版本单读不超过 6；设备授权单读不超过 3。
-- 紧随提交的模型派发与工具派发前确认使用提交回执里的执行权样本，不再单独读库：可回执覆盖类的租约剩余单读归零，独立类（续约核对、提示核对、挂起观察等）保留。
-- 样本超过 1 秒新鲜期后回读：派发发起时距提交请求发出的单调计时超过 1 秒的，先重新读库确认再派发（L-03）；重交命中「已提交」的回执不带执行权样本，沿用读库确认（C-02）。
-- 断言只用持久事实：接口调用计数本身和数据库里的流水行；不依赖真实时间，不用 sleep 等待条件成立。
-- 无订阅者时子代理提交后的公开发布先用回执里的父代理修订号问订阅，未命中则不发布、不再读父代理修订号（SV-10）。设备授权仍读库：产品授权快照未实现，回执字段已预留且三个数据库目前为空。推进路径的只读事务与投递泵巡检分开计。
+## Then
+
+- The session completes with 6 model calls: the parent writes the file, dispatches, waits and winds down, the subagent reads the file and hands back the result; both endings end with `model_completed`.
+- No kind of Store interface call exceeds this fixture's interface-call cap (tightened relative to the "now" baseline on the interface-call measure): connection checkout at most 70; write transactions at most 28; read-only transactions on the advancing path at most 11; delivery-pump patrol reads at most 24 separately; single reads of the lease remainder at most 3; single reads of the step-boundary revision at most 6; device-authorisation single reads at most 3.
+- The confirmations immediately before a model dispatch or a tool dispatch use the execution-right sample in the commit receipt and no longer read the database separately: for the kinds a receipt can cover, the single read of the lease remainder goes to zero, while the independent kinds (renewal checks, hint checks, suspension observation and the like) remain.
+- Reading back once the sample is past its 1-second freshness period: when the monotonic time from the commit request being sent to the dispatch being initiated exceeds 1 second, the database is read again to confirm before dispatching (L-03); a receipt from a re-commit hitting "already committed" carries no execution-right sample, and the database read is used as before (C-02).
+- The assertions use only persistent facts: the interface-call counts themselves and the journal rows in the database; they do not depend on real time and use no sleep to wait for a condition to hold.
+- With no subscriber, the public publication after the subagent's commit first asks the subscription with the parent agent revision from the receipt; on a miss it publishes nothing and does not read the parent agent revision again (SV-10). Device authorisation still reads the database: the product authorisation snapshot is not implemented, the receipt field is reserved and is currently empty on all three databases. Read-only transactions on the advancing path and delivery-pump patrol reads are counted separately.

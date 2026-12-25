@@ -1,27 +1,29 @@
 ---
 id: stop-ownership-races
-title: 停止按取权后执行收尾，迟到提示不伤新执行
+title: A stop winds down only after taking the right, and a late hint harms no new run
 proves: [S-05, T-10, MB-02, MB-03, MB-07, L-04, L-06, L-09]
 ---
 
-## 前提
+English | [中文](stop-ownership-races.zh.md)
 
-原推进者持有执行权，停止请求或父代理停止投递即将生效；总线允许提示延迟到下一次执行。
+## Given
 
-## 经过
+The original advancer holds the execution right, and a stop request or a parent-agent stop delivery is about to take effect; the bus allows a hint to be delayed until the next run.
 
-1. 在停止方读取初始状态后、收回执行权前，让原执行正常完成；另一次紧接着开始新执行。
-2. 分别通过用户停止与停止子代理投递完成收尾。
-3. 把上一次停止提示交给仍持有效权利的新执行；再用有、无对应持久停止投递的提前提示做对照。
-4. 停止主代理，检查它产生的提示目标。
+## When
 
-## 应该看到
+1. After the stopping party reads the initial state and before it reclaims the execution right, let the original run complete normally; another time, start a new run immediately afterwards.
+2. Complete the wind-down through a user stop and through a stop-subagent delivery respectively.
+3. Hand the previous stop hint to a new run that still holds a valid right; then use early hints with and without a corresponding persistent stop delivery as controls.
+4. Stop the main agent, and check the target of the hints it produces.
 
-- 已正常完成的执行不再被补成中断；已换执行时，收尾只对应取权后的新执行。
-- 停止方释放自己的执行权，原压缩声明和停止收尾规则仍保持一致。
-- 旧提示不取消新执行；直接提示必须有失权事实，提前提示必须能对上持久停止投递和同一执行。
-- 提示只带身份，不携带凭证；停止主代理只广播它自己的提示，不产生子代理停止投递或提示。
+## Then
 
-## 术语表
+- A run that has completed normally is no longer filled in as interrupted; when the run has changed, the wind-down corresponds only to the new run after the right was taken.
+- The stopping party releases its own execution right, and the original compaction declaration and stop wind-down rules still stay consistent.
+- An old hint does not cancel the new run; a direct hint MUST act only on a fact that the right has been lost, and an early hint MUST be matchable to a persistent stop delivery and the same run.
+- A hint carries identity only and carries no credential; stopping the main agent broadcasts only its own hint and produces no subagent-stop delivery or hint.
 
-- **提前提示**：持久停止投递已成立、尚未实际取权时，用来加速目标停手的提示。
+## Glossary
+
+- **Early hint**: a hint used to speed up the target's stopping when a persistent stop delivery already exists and the right has not actually been taken yet.

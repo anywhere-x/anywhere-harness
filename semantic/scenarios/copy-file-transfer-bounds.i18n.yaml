@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/copy-file-transfer-bounds.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/copy-file-transfer-bounds.md
+/:
+  en: 53526b0c4aa4b5d5
+  zh: cdb7f0e769ebbb86
+/given:
+  en: 0e3567398ed39fa0
+  zh: e5e067453413bba2
+/when:
+  en: 978a8788b3394513
+  zh: 1121943799bf0d9e
+/then:
+  en: 011cab77451fafef
+  zh: f05b199da488638c

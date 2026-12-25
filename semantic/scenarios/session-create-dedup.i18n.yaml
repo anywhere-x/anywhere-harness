@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/session-create-dedup.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/session-create-dedup.md
+/a-create-session-request-sent-twice-lands-on-the-same-session:
+  en: e12a12a0c74f13cc
+  zh: 657d187dc39cca6c
+/a-create-session-request-sent-twice-lands-on-the-same-session/given:
+  en: e40f73bb53ef08b6
+  zh: f8a0fae0d0b60577
+/a-create-session-request-sent-twice-lands-on-the-same-session/when:
+  en: 7596346169d9ebb5
+  zh: 17e6cc8b2b03f739
+/a-create-session-request-sent-twice-lands-on-the-same-session/then:
+  en: 4e40c6593c510b8d
+  zh: b19aa8d0a33799c9
+/a-create-session-request-sent-twice-lands-on-the-same-session/glossary:
+  en: 648a70c0254468ed
+  zh: b0e67d6becd8baf7

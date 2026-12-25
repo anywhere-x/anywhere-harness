@@ -1,26 +1,28 @@
 ---
 id: subagent-context-overrides
-title: 子代理窗口独立覆盖，未声明字段继承父配置
+title: A subagent's window is overridden independently, and undeclared fields inherit the parent configuration
 proves: [CF-10, CF-11]
 edge: [地基：子代理模型窗口不同且声明 context.window, 地基：子代理 context 含未知字段或非法限额]
 ---
 
-## 前提
+English | [中文](subagent-context-overrides.zh.md)
 
-主代理窗口为 128000，两个子代理使用各自的模型。
+## Given
 
-## 经过
+The main agent's window is 128000, and two subagents each use their own model.
 
-1. 给第一个子代理只声明窗口 16000，给第二个只声明工具结果限额。
-2. 经实际派遣创建子代理，读取持久配置与生效配置；保存、恢复主配置后再派生。
-3. 分别提交非法窗口、非法限额和未知上下文字段。
+## When
 
-## 应该看到
+1. The first subagent is given only a declared window of 16000, and the second only a declared tool-result limit.
+2. The subagents are created by actual dispatch, and the persisted and effective configurations are read; after the main configuration is saved and restored, they are derived again.
+3. An illegal window, an illegal limit and an unknown context field are submitted separately.
 
-- 每个子代理使用自己显式声明的值，其余字段逐字段继承父配置；父配置不被修改。
-- 持久化与恢复保留子代理的覆盖片段，派遣链路不丢失字段，不按模型名猜窗口。
-- 非法字段在装载时拒绝，错误定位到具体子代理的 context。
+## Then
 
-## 术语表
+- Each subagent uses its own explicitly declared value, and the remaining fields inherit the parent configuration field by field; the parent configuration is not modified.
+- Persisting and restoring keep the subagents' override fragments; the dispatch path loses no fields and does not guess the window from the model name.
+- Illegal fields are rejected at load, the error locating to the specific subagent's context.
 
-- **生效配置**：本次执行实际采用的产品配置。
+## Glossary
+
+- **Effective configuration**: the product configuration actually adopted by this run.

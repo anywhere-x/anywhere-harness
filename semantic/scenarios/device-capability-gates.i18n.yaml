@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-capability-gates.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-capability-gates.md
+/the-four-gates-of-device-capability-not-reachable-not-reported-version-too-old-disconnected-mid-execution:
+  en: 278ecaa59e76050c
+  zh: b9912035f9f6bec6
+/the-four-gates-of-device-capability-not-reachable-not-reported-version-too-old-disconnected-mid-execution/given:
+  en: 1149768a000793a7
+  zh: be4e7c18207df196
+/the-four-gates-of-device-capability-not-reachable-not-reported-version-too-old-disconnected-mid-execution/when:
+  en: 0d4cf6c919a146b9
+  zh: c6c27b26541d579d
+/the-four-gates-of-device-capability-not-reachable-not-reported-version-too-old-disconnected-mid-execution/then:
+  en: 21f12c233332b757
+  zh: a030da1eb499965d
+/the-four-gates-of-device-capability-not-reachable-not-reported-version-too-old-disconnected-mid-execution/glossary:
+  en: 2361d51a19c132e2
+  zh: 55fa053bda0905e3

@@ -1,31 +1,33 @@
 ---
 id: tool-adjudication
-title: 判定的各个来源各说一种话，结论取最严
+title: Each source of the decision speaks one way, and the conclusion takes the strictest
 proves: [PM-21, PM-22, PM-24]
 edge: [工具与权限：危险命令同时有一条 `allow` 规则]
 ---
 
-# 判定的各个来源各说一种话，结论取最严
+# Each source of the decision speaks one way, and the conclusion takes the strictest
 
-## 前提
+English | [中文](tool-adjudication.zh.md)
 
-主代理这次执行的权限圈定了可写范围，另外有一条规则把工具写成 `allow`。人在场，态度是谨慎。
+## Given
 
-## 经过
+The permissions of the main agent's current run delimit a writable scope, and there is also one rule that writes the tool as `allow`. The person is present, and the attitude is cautious.
 
-1. 模型用命令跑删除根目录的危险命令。工具自己表态拒绝，规则表态可信。结论是拒绝，模型看得到拒绝理由。把 `allow` 规则挪到数组最前再判一次，仍然拒绝。
-2. 模型调用只读工具。只读这一来源表态可信，直接做。
-3. 模型写文件：路径落在写范围里，表态可信，直接做；路径落在拒绝名单里，表态拒绝；两边都不在，表态拿不准，人在场且谨慎，于是问人。
-4. 某个工具自己声明这次要人确认，表态拿不准。一条 `allow` 规则能把这次抬成可信。同一条 `allow` 抬不动第 1 步的拒绝。
+## When
 
-## 应该看到
+1. The model runs a dangerous command that deletes the root directory by command. The tool itself speaks deny, and the rule speaks trusted. The conclusion is deny, and the model can see the reason for the denial. Move the `allow` rule to the front of the array and decide again: still deny.
+2. The model calls a read-only tool. The read-only source speaks trusted, and it is done directly.
+3. The model writes a file: with the path inside the write scope, it speaks trusted and is done directly; with the path inside the denial list, it speaks deny; with it in neither, it speaks unsure, the person is present and cautious, and so the person is asked.
+4. Some tool itself declares that this call needs a person's confirmation, and speaks unsure. An `allow` rule can lift this one to trusted. The same `allow` cannot lift the denial of step 1.
 
-- 每个来源只说一种话：工具自带的拒绝、路径、只读、规则，各算各的。
-- 结论取最严的一个，来源之间没有先后。
-- `allow` 只把拿不准改成可信，压不过拒绝。拿不准之后问不问人，只看人在不在和态度。
+## Then
 
-## 术语表
+- Each source speaks only one way: the tool's own denial, the path, read-only and the rule are each computed on their own.
+- The conclusion takes the strictest one, and there is no order among sources.
+- `allow` only changes unsure into trusted, and does not override deny. Whether a person is asked after unsure depends only on presence and attitude.
 
-- **来源**：判定时各自表态的一方，例如规则、路径、只读声明、工具自带的拒绝。
-- **可信**：判定结论是直接能做。
-- **拿不准**：没有来源替这次操作担保，或工具自己要求确认。
+## Glossary
+
+- **Source** means a party that speaks for itself at decision time, for example a rule, the path, the read-only declaration, the tool's own denial.
+- **Trusted** means the decision is that it can be done directly.
+- **Unsure** means no source vouches for this operation, or the tool itself requires confirmation.

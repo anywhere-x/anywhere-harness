@@ -493,7 +493,7 @@ async fn delivers_authorized_batches_and_fills_a_gap_from_store() {
 }
 
 #[tokio::test]
-// @scenario execution-workers-realtime@6458a4fe58db11bb
+// @scenario execution-workers-realtime@42929b6c499b724b
 async fn opening_snapshot_covers_racing_commits_then_flows_forward_and_resumes() {
     let fixture = Fixture::new().await;
     let auth = headers(60.0);
@@ -628,7 +628,7 @@ async fn opening_catches_a_commit_between_admission_and_attachment() {
 }
 
 #[tokio::test]
-// @scenario observation-queue-recovery@81c32a37ea28e082
+// @scenario observation-queue-recovery@303b62d9a76f43a9
 async fn periodic_watermark_repairs_a_lost_final_hint_without_skipping_the_position() {
     let fixture = Fixture::new().await;
     let mut stream = fixture.stream(&headers(60.0), None).await;
@@ -658,7 +658,7 @@ async fn periodic_watermark_repairs_a_lost_final_hint_without_skipping_the_posit
     assert_eq!(stream.safe, nudged);
 }
 
-// @scenario p0-terminal-after-commit-notification-loss@f0f46e7bd96a4ff0
+// @scenario p0-terminal-after-commit-notification-loss@d6d6b1de6de9a4ad
 #[tokio::test]
 async fn session_stream_recovers_a_committed_terminal_batch_without_its_notification() {
     const RUN: &str = "terminal-without-notification";
@@ -723,8 +723,8 @@ async fn session_stream_recovers_a_committed_terminal_batch_without_its_notifica
 }
 
 #[tokio::test]
-// @scenario continuous-live-docs-recovery@6dd177eed6ca2722
-// @scenario observation-queue-recovery@81c32a37ea28e082
+// @scenario continuous-live-docs-recovery@8a8f01cbdd6b800a
+// @scenario observation-queue-recovery@303b62d9a76f43a9
 async fn continuous_live_traffic_preserves_independent_revisions_and_lost_docs_recovery() {
     let fixture = Fixture::new().await;
     let mut stream = fixture.stream(&headers(60.0), None).await;
@@ -1286,7 +1286,7 @@ async fn established_stream_uses_original_versions_after_jwt_expiry() {
     ));
 }
 
-// @scenario live-snapshot-failure-signaling@40654304fa086ddb
+// @scenario live-snapshot-failure-signaling@0ef0938cbf37ff9f
 #[tokio::test]
 async fn live_snapshot_failure_closes_without_replacing_the_document() {
     use crate::message_bus::{BusError, BusFuture, Hint, HintReader, PublishOutcome};
@@ -1381,7 +1381,7 @@ fn distinguishes_large_state_from_a_lagged_delta() {
 }
 
 #[tokio::test]
-// @scenario event-pipe-cursor-recovery@1c1e7fb70dfc2dfa
+// @scenario event-pipe-cursor-recovery@fc2436095399003f
 async fn refuses_a_hint_the_store_does_not_confirm() {
     let fixture = Fixture::new().await;
     let mut stream = fixture.stream(&headers(60.0), None).await;
@@ -1398,7 +1398,7 @@ async fn refuses_a_hint_the_store_does_not_confirm() {
 }
 
 // @proves SV-03
-// @scenario event-pipe-cursor-recovery@1c1e7fb70dfc2dfa
+// @scenario event-pipe-cursor-recovery@fc2436095399003f
 #[tokio::test]
 async fn a_truncated_pipe_position_backfills_from_the_store_on_the_same_connection() {
     let fixture = Fixture::new().await;
@@ -1535,7 +1535,7 @@ async fn long_subagent_directory_opens_with_active_children_and_pages_history() 
 }
 
 // @proves SV-10 SA-06 CF-11 V-20
-// @scenario list-subagents-committed-directory@87edb85690802177
+// @scenario list-subagents-committed-directory@b95852b368679400
 #[tokio::test]
 async fn the_opening_snapshot_and_committed_batches_carry_the_subagent_directory() {
     use anywhere_engine_store::store::observe::docs::CommittedDocsStore;
@@ -1647,7 +1647,7 @@ async fn an_unregistered_dispatch_alone_is_carried_by_the_next_incremental_batch
 }
 
 // @proves SV-10
-// @scenario list-subagents-committed-directory@87edb85690802177
+// @scenario list-subagents-committed-directory@b95852b368679400
 // The main agent's connection is open. A subagent is dispatched, registered and
 // started through the real Store write path, and each of those commits reaches
 // that connection as an incremental frame carrying the directory, with no
@@ -1821,7 +1821,7 @@ async fn check_subagent_start(fail_start: bool) {
 /// product is revoked inside that window; and no live/update frame may be delivered. The
 /// positive control parks the estimate the same way without a revoke and must deliver.
 // @proves SV-01 SV-03
-// @scenario event-pipe-cursor-recovery@1c1e7fb70dfc2dfa
+// @scenario event-pipe-cursor-recovery@fc2436095399003f
 #[tokio::test]
 async fn revoking_during_the_catch_up_estimate_wait_delivers_no_frame() {
     use crate::observe::usage::pool;
@@ -1928,7 +1928,7 @@ async fn revoking_during_the_catch_up_estimate_wait_delivers_no_frame() {
 /// advanced to it, and the agent's context usage says the projection was unavailable rather
 /// than naming a number nobody computed.
 // @proves SV-01 SV-03
-// @scenario event-pipe-cursor-recovery@1c1e7fb70dfc2dfa
+// @scenario event-pipe-cursor-recovery@fc2436095399003f
 // The clock is paused: the snapshot budget is spent in virtual time, so the pool is held for
 // a few milliseconds of real time rather than for the whole budget. The pool held here is
 // this stream's own, so the estimates of every test running beside it are never stalled.
@@ -2051,8 +2051,8 @@ async fn an_estimate_that_outlives_the_snapshot_budget_delivers_the_snapshot_wit
 /// as `stream_unavailable` although it already held a slot. Recovery now relocates inside the
 /// existing subscription, so the same connection backfills from the Store at full capacity.
 // @proves SV-03
-// @scenario event-pipe-cursor-recovery@1c1e7fb70dfc2dfa
-// @scenario terminal-live-retirement-recovery@76ca872b0be30c57
+// @scenario event-pipe-cursor-recovery@fc2436095399003f
+// @scenario terminal-live-retirement-recovery@440640bd37b091d7
 #[tokio::test]
 async fn a_full_bus_still_relocates_a_trimmed_connection_in_place() {
     use crate::message_bus::MAX_OBSERVERS;

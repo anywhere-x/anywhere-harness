@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/sandbox-explicit-deny-and-writable-roots.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/sandbox-explicit-deny-and-writable-roots.md
+/:
+  en: ce7976b170b24a20
+  zh: 353a1b1c5f9960aa
+/given:
+  en: 8e4a1be93f0c8cae
+  zh: 769e31951b52d766
+/when:
+  en: 7e9dcbedfb90dd19
+  zh: 565717c8fadbcdba
+/then:
+  en: 2aff7b58c624bb91
+  zh: a8212970229270ca
+/glossary:
+  en: e484eaa317db32f1
+  zh: fc54da66cd89a5a7

@@ -1,21 +1,23 @@
 ---
 id: database-offline-upgrade
-title: 引擎正常启动不升级，内嵌宿主在启动前独占检查
+title: A normal engine start does not upgrade; the embedding host checks for exclusivity before starting
 proves: [DB-04, RT-10]
 edge: [服务接口：内嵌库升级失败或部署锁已占用]
 ---
 
-## 前提
+English | [中文](database-offline-upgrade.zh.md)
 
-宿主使用随产品交付的引擎和隔离的本地数据目录。
+## Given
 
-## 经过
+The host uses the engine delivered with the product and an isolated local data directory.
 
-1. 在首次启动之前调用离线升级，再正常启动引擎。
-2. 在运行中和停止后分别尝试离线升级，查看版本。
-3. 改成不支持的版本，分别尝试正常启动和离线升级。
+## When
 
-## 应该看到
+1. Call the offline upgrade before the first start, then start the engine normally.
+2. Attempt the offline upgrade while running and after stopping respectively, and check the version.
+3. Change to an unsupported version and attempt a normal start and the offline upgrade respectively.
 
-- 空目录不被升级命令建库。首次启动使用完整基线，运行中不能取得独占权，停止后同版本无需升级。
-- 不支持的版本被拒绝，旧数据不变。升级失败由宿主收到，不继续启动。
+## Then
+
+- An empty directory is not given a database by the upgrade command. The first start uses the complete baseline; exclusivity cannot be obtained while running, and no upgrade is needed after stopping at the same version.
+- An unsupported version is rejected, and the old data is unchanged. An upgrade failure is received by the host, which does not go on starting.

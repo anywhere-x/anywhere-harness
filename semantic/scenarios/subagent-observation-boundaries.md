@@ -1,30 +1,32 @@
 ---
 id: subagent-observation-boundaries
-title: 观测限制身份和公开内容，记录改变后明确失效
+title: Observation restricts identity and public content, and is explicitly invalidated after a record changes
 proves: [BL-21, BL-25, BL-26, BL-27, BL-28]
 edge: [工具与权限：翻页期间上界内工具卡被更新, 工具与权限：查询已派遣尚未创建的子代理, 工具与权限：输入非法、跨身份游标、凭证和私有思考混入记录]
 ---
 
-## 前提
+English | [中文](subagent-observation-boundaries.zh.md)
 
-子代理记录里有工具参数、公开结果、凭证和私有思考；一名子代理刚派遣尚未创建，另有不属于当前主代理的身份。
+## Given
 
-## 经过
+The subagent records contain tool arguments, public results, credentials and private thinking; one subagent has just been dispatched and not yet created, and there is also an identity that does not belong to the current main agent.
 
-1. 主代理读取自己已派遣子代理的列表和摘要，尝试读取其他身份以及非法执行、记录和游标。
-2. 主代理翻工作记录和长正文；翻页期间一张已存在的工具卡产生新的结局。
-3. 分别在列表和详情读取中遇到不支持的历史格式。
-4. 主代理展开含参数和工具结果的记录，并核对读取前后的目标状态、流水与收件箱。
+## When
 
-## 应该看到
+1. The main agent reads the list and summary of subagents it has dispatched, and tries to read other identities as well as illegal runs, records and cursors.
+2. The main agent pages through the work record and a long body; during paging an existing tool card produces a new outcome.
+3. An unsupported historical format is met in the list read and in the detail read respectively.
+4. The main agent expands a record containing arguments and a tool result, and checks the target's status, journal and inbox before and after the read.
 
-- 已派遣身份可读并声明 dispatched，不误报成不存在；同会话不属于自己的身份、自身和跨身份游标均拒绝。
-- 不存在的执行和记录明确拒绝，不退取其他任务；非法参数和不匹配的游标不触发目标动作。
-- 范围内记录更新或单条正文改变后游标明确过期，需要重新读取，不静默拼接不同版本。
-- 只返回允许的公开字段；参数和结果中的凭证先脱敏，私有思考、配置、设备解析事实及内部状态不进入响应。
-- 历史格式不支持时，两个工具均返回 `history_format_unsupported`，错误说明不包含内部存储术语。
-- 查询只读；目标流水、状态和收件箱保持相同，不启动模型或唤醒目标；读取条数与正文大小有界。
+## Then
 
-## 术语表
+- A dispatched identity is readable and declares dispatched, not misreported as non-existent; an identity in the same session that is not its own, itself and a cross-identity cursor are all rejected.
+- A non-existent run and record are explicitly rejected, without fetching another task instead; illegal arguments and a mismatched cursor trigger no action on the target.
+- After a record within the range is updated or a single body changes, the cursor is explicitly expired and needs a fresh read, without silently stitching different versions.
+- Only the allowed public fields are returned; credentials in arguments and results are redacted first, and private thinking, configuration, device resolution facts and internal state do not enter the response.
+- When a historical format is unsupported, both tools return `history_format_unsupported`, and the error explanation contains no internal storage terms.
+- The query is read-only; the target's journal, status and inbox stay the same, no model is started and the target is not woken; the number of entries read and the body size are bounded.
 
-- **游标过期**：原读取的版本前提不再成立，明确要求从头读取。
+## Glossary
+
+- **Cursor expired** means the version premise of the original read no longer holds, explicitly requiring a read from the start.

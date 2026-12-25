@@ -1,69 +1,73 @@
-# 模型供应商协议
+# Model provider protocols
 
-本章属于[地基规范](./README.md)。约束写法与编号规则见规范总览。
+English | [中文](providers.zh.md)
 
-## 三个已定义协议
+This chapter belongs to the [foundation spec](./README.md). For how constraints are written and numbered, see the spec overview.
 
-模型端口（`provider/base.py`）只认识一种调用形状：一次流式调用交出逐字块与终止块，
-失败按 DC-03 三分类。协议的差异（路由、鉴权头、事件流的形状、字段名）全部关在
-适配器里——供应商的角色名与流式字段不得出现在内核消息（M-02），内核与流水看到的
-永远是同一种 AssistantMessage（M-05）。
+## The three defined protocols
 
-- **PV-01** 供应商协议是实现细节：内核消息、流水与常规对话视图不解释协议专有语义；统一传输记录与续接载荷可承载不透明扩展数据，头名和原生载荷是其中的值，不是内核分支；模型上下文的调试请求按 SV-01 原样展示当前协议输入，来源编号与展示元数据不得发送给模型；
-  一次执行里换了协议，普通消息语义除 `model` 名与用量数值外保持一致，明确登记的不透明载荷可以不同——协议差异
-  只能体现在适配器的请求构造与响应解析里。`model.provider` 的取值是封闭集合（协议名到实现只登记在一处，`provider/registry.py`）：
-  `openai-chat`（OpenAI 兼容 Chat Completions）、`anthropic-messages`（Anthropic
-  Messages）、`openai-responses`（OpenAI Responses）；未知的类型在装载配置时拒绝
-  （CF-13），不静默当 `openai-chat` 用。
-- **PV-02** 适配器对每个协议按其公开规范实现 HTTP 客户端：OpenAI Chat 用
-  `POST {base_url}/chat/completions`（`Authorization: Bearer`）；Anthropic Messages 用
-  `POST {base_url}/messages`（`x-api-key` 与 `anthropic-version` 头；base_url 惯例已含
-  版本前缀，如 `https://api.anthropic.com/v1`），SSE 事件流
+The model port (`provider/base.py`) knows only one call shape: one streaming call hands over verbatim chunks and a terminal chunk,
+with failures classified into the three kinds of DC-03. Protocol differences (routing, authentication headers, the shape of the event stream, field names) are all confined to
+the adapters — a provider's role names and streaming fields MUST NOT appear in kernel messages (M-02), and what the kernel and the journal see
+is always the same AssistantMessage (M-05).
+
+- **PV-01** A provider protocol is an implementation detail: kernel messages, the journal and the ordinary conversation views interpret no protocol-specific semantics; the unified transport record and the continuation payload may carry opaque extension data, with header names and native payloads as values inside them, not as kernel branches; the model context's debug request shows the current protocol input as-is per SV-01, and source ids and display metadata MUST NOT be sent to the model;
+  when the protocol changes within one run, ordinary message semantics stay identical except for the `model` name and the usage numbers, and explicitly registered opaque payloads may differ — protocol differences
+  can appear only in the adapter's request construction and response parsing. The values of `model.provider` are a closed set (protocol name to implementation is registered in one place only, `provider/registry.py`):
+  `openai-chat` (OpenAI-compatible Chat Completions), `anthropic-messages` (Anthropic
+  Messages), `openai-responses` (OpenAI Responses); an unknown kind is rejected when the configuration is loaded
+  (CF-13), not silently used as `openai-chat`.
+- **PV-02** An adapter implements an HTTP client for each protocol per its public specification: OpenAI Chat uses
+  `POST {base_url}/chat/completions` (`Authorization: Bearer`); Anthropic Messages uses
+  `POST {base_url}/messages` (`x-api-key` and `anthropic-version` headers; the base_url convention already includes
+  the version prefix, for example `https://api.anthropic.com/v1`), with the SSE event stream
   `message_start / content_block_start / content_block_delta / content_block_stop /
-  message_delta / message_stop`；OpenAI Responses 用 `POST {base_url}/responses`
-  （`Authorization: Bearer`；base_url 惯例同上），事件流 `response.output_text.delta` 等 `response.*`
-  事件。一个适配器一次 `call` 只交付一次请求。空闲连接最多保留 4 秒（PV-12）。
-  已经写出的请求或已经看到响应之后的失败不在适配器内重发——重试在模型插口（R-02）。
-- **PV-03** 每个适配器统一交出四样东西：逐字块（文本增量、思考增量、工具调用增量，
-  供实时输出 R-09）、工具调用（带稳定调用编号与解析后的参数对象）、推理内容
-  （provider 的思考增量汇成 AssistantMessage.reasoning）、用量（映射成 Usage 的五个
-  token 数，含缓存命中与缓存写入）。流终止时交出携带完整 AssistantMessage 的终止块；
-  增量累积由 provider 公共层（StreamAccumulator）完成，内核不从 delta 拼装。工作模型的 `supports_custom_tools` 是可选布尔值，默认 `true`，仅 Responses 生效。不按厂商、型号或错误推断；字段只控制引擎，不作为请求参数发往供应商。关闭时不声明自定义工具，过往自定义调用和结果仅在出站时按普通函数调用与结果成对表示，保留原始编号和输入，不改写流水。Responses 的 `apply_patch` 用 `type=custom` 和 Lark 语法声明。工具声明、流式调用、审批、执行、流水与历史重放统一使用 `apply_patch`，原调用编号不变。`custom_tool_call` 的 `input` 是补丁原文，增量不触发执行，结果通过同一编号的 `custom_tool_call_output` 返回。支持自定义工具时历史重放保留输入类型。函数工具参数不能解码为 JSON 对象时，适配器必须保留调用编号和工具名，在 `argument_error` 声明解码错误，并且不把原文当成工具参数。工具插口按 TL-31 交回纠正提示。`argument_error` 随源调用的流水保存供原步接手使用，移植背景时保留调用及结果正文，去除这项执行元数据。
-  Responses 缺少整次响应的终止事件时，只有 HTTP 在完整事件边界正常结束、最终输出事件是 `response.output_item.done`、已见的输出项全部各自声明为已完成，并且有非空正文或完整工具调用，才按已有输出收口。工具完成事件必须携带调用编号、工具名和完整参数字符串，仍按本约束检查参数。用量缺失时保持未知。仍有未完成输出项或只收到增量时按缺失终止事件重试。已收到的错误终止事件和 HTTP 读取失败仍按 PV-05 处理。
-- **PV-04** 角色映射只在适配器里（M-02 的落点）：内核消息的六种角色映射为各协议的
-  wire 角色，映射表一处定义、不得散落；工具结果消息按协议要求携带其对应的调用编号。
-  独立 `system-reminder` 消息的 wire 位置只有一个：用户位、留在对话里它到达的那一处——三种
-  协议都一样。挪进系统位会让"第三步才到的子代理结果"读起来像开场就有的指令，还会
-  每来一条就改动一次系统位（供应商缓存的前缀）；这是 Q-0036 的裁决。它的**正文**
-  也不是原样发出去：一律先过 M-07 的提醒标签
-  （`<system-reminder kind="…" title="…">正文</system-reminder>`，由内核消息契约的
-  `reminder_text` 一处构造，`provider` 公共层的 `reminder_wire_text` 取它的 kind 与
-  标题）——子代理结果、后台进程结局、步边界注入因此不会被模型当成用户说的话。
-  用户正文和工具结果正文按 M-09 分别包在 user 和 tool-result 中，原样发送。工具图片承载在协议 user 位时也使用 tool-result。引擎追加提醒从独立字段读取，不扫描正文。
-  `summary-info` 走同一条位置规则：也是用户位、留在对话里它到达的那一处（M-08）——
-  摘要是"这段历史被压过"的标记，不是开场就有的系统指令。
-  Provider 必须在生成原生条目时声明其原始来源；工具结果文字与拆出的图片消息即使使用不同协议角色也保持同一工具结果归属。调试读面不得重新扫描条目猜来源。
-- **PV-05** 失败分类（DC-03）由适配器按协议声明：HTTP 429/5xx/超时/连接失败为可重试
-  （5xx 指全部 `500 <= status < 600`，包括非标准扩展状态；三种协议共用此分类）
-  （429 的 `Retry-After` 头换算成建议等待秒数）；上下文超长按协议的错误标识识别
-  （OpenAI 系 400 且错误正文指明 context，Anthropic 的 `prompt is too long` /
-  HTTP 400 且 `error.type` 为 `invalid_request_error` 且正文指明长度），归
-  `context_overflow`；401/403 与无法识别的失败归 `fatal`，同样按 R-02 的预算重试，不快速退出。读取响应中断（包括 HTTP 不完整读取）归 `retryable`；三协议流内错误必须按结构化错误字段归类，不能因为 HTTP 已成功或已有部分输出而交出成功终止块。Responses 的 `server_error`、`rate_limit_exceeded` 归 `retryable`，`context_length_exceeded` 归 `context_overflow`，其他错误归 `fatal`。分类只看协议声明的结构化字段，
-  不对任意报错文本做模式匹配（DC-01 的同源原则）。
+  message_delta / message_stop`; OpenAI Responses uses `POST {base_url}/responses`
+  (`Authorization: Bearer`; the base_url convention as above), with the event stream `response.output_text.delta` and other `response.*`
+  events. One adapter delivers only one request per `call`. An idle connection is kept for at most 4 seconds (PV-12).
+  A failure after the request has been written out or after a response has been seen is not resent inside the adapter — retry is in the model socket (R-02).
+- **PV-03** Each adapter uniformly hands over four things: verbatim chunks (text deltas, reasoning deltas, tool-call deltas,
+  for live output R-09), tool calls (with a stable call id and the parsed argument object), reasoning content
+  (the provider's reasoning deltas pooled into AssistantMessage.reasoning), and usage (mapped to the five
+  token counts of Usage, including cache hits and cache writes). At the end of the stream it hands over a terminal chunk carrying the complete AssistantMessage;
+  delta accumulation is done by the provider common layer (StreamAccumulator), and the kernel does not assemble from deltas. The working model's `supports_custom_tools` is an optional boolean, default `true`, effective only for Responses. Nothing is inferred from vendor, model name or error; the field only controls the engine and is not sent to the provider as a request argument. When it is off, no custom tools are declared, and past custom calls and results are represented, on the way out only, as ordinary function calls and results paired, keeping the original ids and inputs, without rewriting the journal. Responses' `apply_patch` is declared with `type=custom` and Lark syntax. Tool declaration, streaming call, approval, execution, journal and history replay uniformly use `apply_patch`, with the original call id unchanged. A `custom_tool_call`'s `input` is the patch's original text, a delta does not trigger execution, and the result is returned through a `custom_tool_call_output` with the same id. When custom tools are supported, history replay keeps the input type. When a function tool's arguments cannot be decoded into a JSON object, the adapter MUST keep the call id and the tool name, declare the decode error in `argument_error`, and MUST NOT treat the original text as tool arguments. The tool socket hands back a correction prompt per TL-31. The `argument_error` is saved with the source call's journal for the original step's takeover use; when porting background, the call and result body are kept and this execution metadata is removed.
+  When Responses lacks the terminal event for the whole response, it is closed out from the existing output only if HTTP ended normally at a complete event boundary, the final output event is `response.output_item.done`, every output item seen is individually declared complete, and there is a non-empty body or a complete tool call. A tool-completion event MUST carry the call id, the tool name and the complete argument string, and its arguments are still checked under this constraint. When usage is missing it stays unknown. While an unfinished output item remains or only deltas were received, it retries as a missing terminal event. An error terminal event already received and an HTTP read failure are still handled per PV-05.
+- **PV-04** Role mapping lives only in the adapter (where M-02 lands): the kernel messages' six roles map to each protocol's
+  wire roles, with the mapping table defined in one place and MUST NOT be scattered; a tool-result message carries its corresponding call id as the protocol requires.
+  A standalone `system-reminder` message has only one wire position: the user slot, staying at the place in the conversation where it arrived — the same in all three
+  protocols. Moving it into the system slot would make "a subagent result that arrived at step three" read like an instruction present from the start, and would also
+  change the system slot once per arrival (the provider-cached prefix); this is the ruling of Q-0036. Its **body**
+  is not sent verbatim either: it always first passes through M-07's reminder tag
+  (`<system-reminder kind="…" title="…">body</system-reminder>`, constructed in one place by the kernel message contract's
+  `reminder_text`, with the provider common layer's `reminder_wire_text` taking its kind and
+  title) — so subagent results, background-process outcomes and step-boundary injections are not taken by the model as something the user said.
+  User body text and tool-result body text are wrapped, per M-09, in user and tool-result respectively and sent as-is. Tool images carried in the protocol's user slot also use tool-result. Engine-appended reminders are read from a separate field; the body is not scanned.
+  `summary-info` follows the same position rule: also the user slot, staying at the place in the conversation where it arrived (M-08) —
+  a summary is a marker that "this stretch of history has been compacted", not a system instruction present from the start.
+  A Provider MUST declare the original source when generating native entries; tool-result text and the split-out image messages keep the same tool-result ownership even when they use different protocol roles. The debug read surface MUST NOT re-scan entries to guess the source.
+- **PV-05** Failure classification (DC-03) is declared by the adapter per protocol: HTTP 429/5xx/timeouts/connection failures are retryable
+  (5xx means all `500 <= status < 600`, including non-standard extension statuses; the three protocols share this classification)
+  (a 429's `Retry-After` header is converted to a suggested wait in seconds); a too-long context is identified by the protocol's error identifier
+  (OpenAI family 400 with an error body indicating context, Anthropic's `prompt is too long` /
+  HTTP 400 with `error.type` of `invalid_request_error` and a body indicating length), classified as
+  `context_overflow`; 401/403 and unrecognised failures are classified `fatal`, likewise retried under R-02's budget, without exiting fast. An interrupted read of the response (including an incomplete HTTP read) is classified `retryable`; in-stream errors of the three protocols MUST be classified by the structured error field, and a success terminal chunk MUST NOT be handed over merely because HTTP succeeded or some output already exists. Responses' `server_error` and `rate_limit_exceeded` are classified `retryable`, `context_length_exceeded` as `context_overflow`, and other errors as `fatal`. Classification looks only at the structured fields the protocol declares,
+  doing no pattern matching on arbitrary error text (the same-source principle of DC-01).
 
-- **PV-06** 三个模型协议必须将 `extra_headers` 的已校验值追加到实际请求头；不得按模型名、端点或自定义头名前缀推断功能。Content-Type、Accept、Authorization、x-api-key、anthropic-version、X-Session-Id 与 Host、Content-Length、Connection、Transfer-Encoding、代理控制头由引擎或传输层所有，扩展不得覆盖。
+- **PV-06** The three model protocols MUST append the validated values of `extra_headers` to the actual request headers; features MUST NOT be inferred from the model name, the endpoint or a custom header-name prefix. Content-Type, Accept, Authorization, x-api-key, anthropic-version, X-Session-Id and Host, Content-Length, Connection, Transfer-Encoding, and proxy-control headers are owned by the engine or the transport layer, and extensions MUST NOT override them.
 
-- **PV-07** Provider 必须在实际 HTTP 响应到达时交出声明响应头的统一事件，错误响应也归属本次尝试；不得采集未声明头、根据头名推断功能或直接写存储。模型插口以同一次 `model.call` 及 `retries` 的封存传输记录为恢复权威，重试可先使用本次收到的新值，未提交值不承诺恢复。
+- **PV-07** A Provider MUST hand over the unified event of the declared response headers when the actual HTTP response arrives; error responses also belong to this attempt; it MUST NOT collect undeclared headers, infer features from header names or write storage directly. The model socket takes the sealed transport record of the same `model.call` and its `retries` as the recovery authority; a retry may first use the new value received this time, and no recovery is promised for uncommitted values.
 
-- **PV-08** Responses 必须保存已完成 reasoning 条目的身份、摘要、密文及与正文和工具的顺序，通过正式通用 continuation 载荷交给模型插口；内核不解读。续接载荷是执行期临时数据，只保存在持有该代理执行权的执行进程内存中，不写流水、上下文视图、时间线或归档，不封存落库。只对同一会话、同一代理、同一执行内仍活跃、正文未改写且来源匹配的助手消息回放；回答身份由提交回执和上下文备料明确声明的稳定坐标（会话、代理、流水行号、行内序号）确定，不以正文、工具编号或时间推断所属执行，内存身份不序列化。工具去重后仍使用最终编号，Anthropic 原生工具块必须按最终调用重建并核对数量；缺少有效续接载荷时只回放普通正文与工具，不生成无签名 thinking 块。压缩折叠的消息对应载荷随活跃上下文裁剪丢弃；切换来源不回放，切回原来源时同一执行内仍保留的匹配载荷可回放。执行结束、进程退出、失去执行权或挂起释放执行权时丢弃；跨执行、重开库和接管不恢复。不具备匹配载荷时按普通消息组装，Responses 不得携带依赖缺失推理的孤立原生条目编号；不得复活隐藏历史、半成品或异源密文。普通、调试和请求投影读面不得展开续接载荷。原生推理续接密文不按传输长度估算 token，保留可见摘要与结构估算并声明推理占用未知；完整供应商 usage 继续作为上下文标准总量，工具参数与正文里的同名业务字段不适用密文排除。
-- **PV-09** Responses 请求必须使用 `store:false`，include 合并加密推理请求，不新增并行工具缺省。引擎按真实会话和任务生成 client_metadata，以产品作用域、会话、代理、用途和有效来源生成稳定 prompt_cache_key；重试和恢复稳定，model.id不参与，产品不得覆盖自动身份与缓存字段。
-- **PV-10** 工具参数的必填与可选语义必须以工具源声明的 schema 为准。OpenAI Responses 适配器必须对每个函数工具显式发送 `strict:false`，避免未声明该字段时服务端将可选字段规范化为必填；不得改写原 schema 的 `required`、嵌套对象或 `additionalProperties`，也不得把缺省字段补成 `null` 或占位字符串。Chat Completions 与 Anthropic 按各自原生工具结构透传 schema，不添加 Responses 专用声明。工具调用仍由引擎按原契约校验，不新增产品配置开关。
+- **PV-08** Responses MUST keep the identity, summary and ciphertext of completed reasoning entries and their order relative to body and tools, handing them to the model socket through the formal general continuation payload; the kernel does not interpret it. The continuation payload is temporary run-time data, kept only in the memory of the execution process holding that agent's execution right, written to no journal, context view, timeline or archive, and not sealed into storage. It is replayed only for assistant messages that are still active within the same session, agent and run, whose body is unmodified and whose source matches; the answer's identity is determined by the stable coordinates (session, agent, journal row number, in-row index) explicitly declared by the commit receipt and the context preparation, the owning run is not inferred from body text, tool ids or time, and the in-memory identity is not serialised. After tool de-duplication the final ids are still used, and Anthropic-native tool blocks MUST be rebuilt by the final call and their count checked; when no valid continuation payload is available, only ordinary body text and tools are replayed, and no unsigned thinking blocks are generated. The payload corresponding to messages folded by compaction is discarded with the active context's pruning; switching source does not replay, and when switching back to the original source a matching payload still kept within the same run can be replayed. It is discarded when the run ends, the process exits, the execution right is lost, or suspension releases the execution right; it is not restored across runs, on reopening the database, or on takeover. Without a matching payload, assembly is as ordinary messages, and Responses MUST NOT carry orphaned native entry ids that depend on missing reasoning; hidden history, half-finished products or ciphertext of a different source MUST NOT be revived. The ordinary, debug and request-projection read surfaces MUST NOT expand continuation payloads. Native reasoning continuation ciphertext is not token-estimated by transport length; the visible summary and the structure estimate are kept and reasoning occupancy is declared unknown; the complete provider usage continues to serve as the context's canonical total, and same-named business fields inside tool arguments and body text are not subject to the ciphertext exclusion.
+- **PV-09** A Responses request MUST use `store:false`, merging encrypted-reasoning requests into include, and adding no parallel-tool default. The engine generates client_metadata from the real session and task, and a stable prompt_cache_key from the product scope, session, agent, purpose and effective source; retries and recovery are stable, model.id does not take part, and the product MUST NOT override the automatic identity and cache fields.
+- **PV-10** The required/optional semantics of tool arguments MUST follow the schema declared by the tool source. The OpenAI Responses adapter MUST explicitly send `strict:false` for every function tool, so that the server does not normalise optional fields into required ones when the field is undeclared; it MUST NOT rewrite the original schema's `required`, nested objects or `additionalProperties`, and MUST NOT fill omitted fields with `null` or placeholder strings. Chat Completions and Anthropic pass the schema through in their own native tool structures, adding no Responses-specific declaration. Tool calls are still validated by the engine under the original contract, with no new product configuration switch.
 
-- **PV-12** 模型 HTTP 客户端必须把空闲连接最多保留 4 秒，取出时丢弃已经超过 4 秒的连接；未超过 4 秒的下一次请求必须复用仍可用的连接。没有这个上限时，传输库把空闲连接保留 90 秒，而 Node 服务端在空闲 5 秒后关闭 keep-alive，常见模型供应商和网关关得更晚。客户端仍用那条已经关闭的连接发下一次请求，请求到不了对端的处理逻辑，调用以连接失败结束。4 秒短于这 5 秒，也与产品 Node undici 的空闲上限一致，所以上限内的调用不必每次重新做 TCP 和 TLS 握手。已经完整送达、对端在任何响应之前关闭的请求不得再发：这种失败和写到已关闭连接上是同一种发送错误，再发会把同一次请求交两次。尚未建立连接的失败，以及已经看到响应头或响应正文之后的失败，仍按 PV-05 分类，由 R-02 决定是否重试；适配器不得为此再发请求。
+- **PV-12** The model HTTP client MUST keep an idle connection for at most 4 seconds, discarding a connection already over 4 seconds old when taken out; the next request within 4 seconds MUST reuse a connection that is still usable. Without this cap the transport library keeps idle connections for 90 seconds, while the Node server closes keep-alive after 5 seconds idle, and common model providers and gateways close later still. The client then sends its next request on that already-closed connection, the request never reaches the peer's handling logic, and the call ends in a connection failure. 4 seconds is shorter than those 5 seconds and also matches the product Node undici's idle cap, so calls within the cap need not redo the TCP and TLS handshake each time. A request that has been completely delivered and whose peer closed before any response MUST NOT be sent again: this failure is the same kind of send error as writing to a closed connection, and resending would hand over the same request twice. Failures before a connection is established, and failures after response headers or a response body have been seen, are still classified per PV-05, with R-02 deciding whether to retry; the adapter MUST NOT resend for this.
 
-- **PV-11** 每次模型请求必须独立执行有效增量超时：`model.output_idle_timeout_s` 为正有限秒数，缺省 180 秒，从本次请求发出起计时，覆盖首次输出等待；只有非空正文、思考或实际工具调用增量重置计时，心跳、空增量、响应头及用量统计不得续期。连接和网络读取仍独立受 `model.timeout_s` 约束，两者先到者生效。有效增量超时必须中止本次在途请求并归为 `retryable`，不得把半截回答交成成功；重试采用 R-02 的现有预算且重新计时，取消立即传播并清理在途资源，不遗留跨重试累积的读取任务。三种协议的主模型、子代理、压缩摘要和审批模型调用共用此语义。
+- **PV-11** Each model request MUST run its own effective-increment timeout: `model.output_idle_timeout_s` is a positive finite number of seconds, default 180, timed from the moment this request is sent, covering the wait for the first output; only non-empty body, reasoning or actual tool-call deltas reset the timer, and heartbeats, empty deltas, response headers and usage statistics MUST NOT extend it. Connection and network reads are still independently bound by `model.timeout_s`; whichever comes first takes effect. The effective-increment timeout MUST abort this in-flight request and classify it `retryable`, and MUST NOT hand over a truncated answer as success; the retry uses R-02's existing budget and restarts the timer, cancellation propagates immediately and cleans up in-flight resources, leaving no read task accumulated across retries. The main model, subagents, compaction summaries and approval model calls of the three protocols share this semantics.
 
 ## 异常和边界场景
+
+> 本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。表上方的章节与下方各节的正文是英文权威。
 
 | 场景 | 结果 | 约束 |
 |---|---|---|
@@ -83,36 +87,35 @@
 | Responses 身份生成、重试与缓存 | 真实身份与稳定缓存键，产品模型身份不影响调用 | PV-09 |
 | Responses 工具有可选字段或嵌套对象 | 请求显式声明非严格模式并保留原 schema，可选字段可省略；运行时仍校验真实调用 | PV-10 |
 
-## 关键取舍
+## Key trade-offs
 
-- **空闲最多 4 秒仍复用**：短于 Node 服务端 5 秒的 keep-alive，也与产品 undici 的 4 秒一致，避免写到已关闭的连接上。否掉完全不复用——每次模型调用都重新做 TCP 和 TLS 握手，一次要几十到几百毫秒，云端上百个会话时 CPU 开销过大。否掉留着传输库缺省的 90 秒——长于服务端关闭时间，下一次请求会失败。否掉发送失败就立刻再发一次——已经送达的请求会被交两次。
+- **Idle at most 4 seconds, still reused**: shorter than the Node server's 5-second keep-alive, and consistent with the product undici's 4 seconds, avoiding writes to a closed connection. Rejected: no reuse at all — every model call redoes the TCP and TLS handshake, tens to hundreds of milliseconds each time, too much CPU overhead with hundreds of sessions in the cloud. Rejected: keeping the transport library's 90-second default — longer than the server's close time, so the next request fails. Rejected: resending immediately on a send failure — a request already delivered would be handed over twice.
 
-- **有效增量独立计时**：网络仍有心跳只能证明连接存活，不能证明模型继续输出。使用独立的 `output_idle_timeout_s`，由产品单独配置；否掉只缩短网络读取超时或让心跳续期，避免请求持续存活却没有内容增长。
+- **The effective increment is timed independently**: a heartbeat on the network only proves the connection is alive, not that the model keeps emitting. Use an independent `output_idle_timeout_s`, configured separately by the product; rejected: only shortening the network read timeout or letting heartbeats extend it, to avoid a request that stays alive without its content growing.
 
-- **协议差异关进适配器**：选了端口只定义一种调用形状，三个适配器各自翻译。不透明扩展按统一载荷保存，内核不解释。否掉：把
-  协议字段（finish_reason 的枚举、Anthropic 的 content blocks、Responses 的
-  output items）引入内核消息——内核与流水要跟着每个供应商的演进改，M-01 的封闭
-  词表就名存实亡。
-- **适配器是真实 HTTP 客户端**：按各协议公开规范实现请求与 SSE 解析，mock-model 以
-  三种协议的端点回放同一场景保证可测。否掉：共用一层"通用 SSE"抽象再让各协议做小改
-  ——三个协议的事件模型差别在语义（block 结构、事件类型枚举），共享的只剩传输字节，
-  抽象不挣钱。
-- **保留工具的可选字段**：Responses 显式关闭供应商严格模式，使服务端不重定义工具源的必填集合。否掉把所有字段改成必填再接受 null——那会改写每个工具的公共契约，并让不适用的字段也必须生成；真实参数校验仍在引擎内完成。
-- **上下文超长的识别只认结构化字段**：Anthropic 的错误带 `error.type`；OpenAI 系靠
-  HTTP 400 加错误正文里的 context 标识（其未提供机器可读码）。识别写在适配器一处，
-  不让"解析任意报错文本"扩散。
+- **Protocol differences are confined to the adapter**: chosen — the port defines only one call shape, and the three adapters each translate. Opaque extensions are saved as a unified payload, and the kernel does not interpret them. Rejected: bringing
+  protocol fields (finish_reason's enum, Anthropic's content blocks, Responses'
+  output items) into kernel messages — the kernel and the journal would have to follow every provider's evolution, and M-01's closed
+  vocabulary would exist in name only.
+- **The adapter is a real HTTP client**: requests and SSE parsing are implemented per each protocol's public specification, and mock-model replays the same scenario through the three protocols' endpoints to keep it testable. Rejected: sharing a "generic SSE" abstraction layer and letting each protocol make small changes
+  — the three protocols' event models differ in semantics (block structure, event-type enums), and what is shared is only the transport bytes,
+  so the abstraction does not pay for itself.
+- **A tool's optional fields are kept**: Responses explicitly turns off the provider's strict mode, so that the server does not redefine the tool source's required set. Rejected: making every field required and then accepting null — that would rewrite every tool's public contract and force inapplicable fields to be generated too; real argument validation is still done inside the engine.
+- **A too-long context is recognised only by structured fields**: Anthropic's error carries `error.type`; the OpenAI family relies on
+  HTTP 400 plus the context identifier in the error body (it provides no machine-readable code). The recognition is written in one place in the adapter,
+  not letting "parse arbitrary error text" spread.
 
-## 术语表
+## Glossary
 
-### 自造术语
+### Terms coined here
 
-| 术语 | 定义 | 用途 |
+| Term | Definition | Used for |
 |---|---|---|
-| 空闲连接 | 一次响应已经读完、还没有开始下一次请求时池里保留的 socket | 最多保留 4 秒；未超过时下一次请求继续用它（PV-12） |
-| 有效增量超时 | 每次请求等待首次或下一次实际正文、思考、工具调用增量的最长连续时长；心跳、用量和响应头不续期 | 阻止连接存活但输出停滞的调用无限等待（PV-11） |
-| 供应商协议 | 一种模型 HTTP API 的形状（路由、鉴权、事件流、字段名） | 差异全部关在适配器里（PV-01） |
-| 逐字块 | provider 交出的文本/思考增量 | 实时输出（R-09）只消费它 |
-| 终止块 | 流结束时带完整 AssistantMessage 的块 | 内核只拿完整对象（PV-03） |
-| 传输记录 | 模型尝试收到的已声明响应头及其封存归属 | 恢复动态头，未声明项不采集（PV-07） |
-| 续接载荷 | Provider 产生、统一 continuation 字段承载、仅保存在当前执行进程内存中的后续请求数据 | 同执行内保存完整推理并隔离来源；结束或释放执行权即丢弃，内核不解释（PV-08） |
-| 响应头转发 | 产品声明来源头和目标头，引擎续传最新有效值 | 不根据供应商名称猜行为（CF-25） |
+| idle connection | A socket the pool keeps after one response has been fully read and before the next request begins | Kept at most 4 seconds; the next request within that continues to use it (PV-12) |
+| effective-increment timeout | The longest continuous time each request waits for the first or the next actual body, reasoning or tool-call delta; heartbeats, usage and response headers do not extend it | Stopping a call whose connection is alive but whose output has stalled from waiting forever (PV-11) |
+| provider protocol | The shape of one model HTTP API (routing, authentication, event stream, field names) | All differences confined to the adapter (PV-01) |
+| verbatim chunk | A text/reasoning delta handed over by the provider | Live output (R-09) consumes only it |
+| terminal chunk | The chunk carrying the complete AssistantMessage at the end of the stream | The kernel takes only the complete object (PV-03) |
+| transport record | The declared response headers a model attempt received, and their sealing ownership | Recovering dynamic headers; undeclared items are not collected (PV-07) |
+| continuation payload | Follow-up request data produced by the Provider, carried by the unified continuation field, kept only in the current execution process's memory | Keeping complete reasoning within a run and isolating sources; discarded on ending or releasing the execution right; not interpreted by the kernel (PV-08) |
+| response header forwarding | The product declares a source header and a target header; the engine carries the latest effective value forward | Not guessing behaviour from the provider name (CF-25) |

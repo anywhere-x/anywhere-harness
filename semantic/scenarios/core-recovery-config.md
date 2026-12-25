@@ -1,28 +1,30 @@
 ---
 id: core-recovery-config
-title: 维护执行接手、预算终局与子代理续发配置保持持久语义
+title: Maintenance-run takeover, budget ending and subagent follow-up configuration keep their persistent semantics
 proves: [CP-12, CP-16, R-06, S-07, K-14, R-12, CF-03, CF-04, CF-08, CF-11, CF-23, SA-08, PM-25, PM-28]
 ---
 
-## 前提
+English | [中文](core-recovery-config.zh.md)
 
-代理已有完整历史。用户只请求压缩，或执行配置给定的最后一步。另一个会话的主代理已经派出子代理，子代理使用已读入的模型和冻结权限。
+## Given
 
-## 经过
+The agent already has a complete history. The user requests only compaction, or runs the last step given by the configuration. Another session's main agent has already dispatched a subagent, and the subagent uses the already-read model and frozen permissions.
 
-1. 只为压缩启动执行，分别在开始已提交、压缩成功已提交但执行结束未提交、压缩失败已提交三个位置失去推进节点，再由新节点接手。
-2. 最后一步模型给出最终回答，结束钩子分别会否决或要求失败；另覆盖模型返回时墙钟预算已到顶。
-3. 主代理更新子代理定义后续发指令；续发经过跨代理投递、收件箱和读入，子代理继续下一步。
-4. 子代理开放步挂起时更新主定义并续发，换一个节点恢复该步，再进入下一步；重投同一投递并重建视图。
+## When
 
-## 应该看到
+1. Start a run only for compaction, and lose the advancing node at three positions — the start already committed, the compaction success committed but the run end not, and the compaction failure committed — then take over on a new node.
+2. The model gives the final answer on the last step, and the stop hook vetoes or demands failure respectively; also cover the wall-clock budget running out while the model is returning.
+3. The main agent updates the subagent definition and then sends a follow-up; the follow-up goes through cross-agent delivery, the inbox and intake, and the subagent continues to the next step.
+4. While the subagent's open step is suspended, update the main definition and send a follow-up, resume that step on a different node, then enter the next step; redeliver the same delivery and rebuild the views.
 
-- 只为压缩的身份随执行开始原子提交；接手不开始普通模型或工具步骤。已提交压缩结局不重复压缩，失败也不自动重试，执行以 compaction_done 结束。
-- 预算到顶不调用结束钩子，以 completed 和明确预算原因收尾，同一结束行保留 run_truncated 提醒。
-- 主定义更新本身不改变子代理已读配置。续发携带完整配置，稳定投递身份在重复送达时不产生第二封消息。
-- 开放步恢复使用原配置，续发在下一步读入后才切换；当前实例与重建实例使用同一已读配置。模型 id 原样保留或保持未声明，不反查；冻结权限的 preset 和 name 原样保留。
+## Then
 
-## 术语表
+- The compaction-only identity commits atomically with the run start; takeover starts no ordinary model or tool step. A committed compaction outcome is not compacted again, a failure is not retried automatically either, and the run ends with compaction_done.
+- When the budget runs out the stop hook is not called, the run ends with completed and an explicit budget reason, and the same end row keeps the run_truncated reminder.
+- Updating the main definition does not itself change the subagent's already-read configuration. The follow-up carries the complete configuration, and a stable delivery identity produces no second message when it is delivered repeatedly.
+- Resuming the open step uses the original configuration, and the follow-up takes effect only after being intaken in the next step; the current instance and a rebuilt instance use the same already-read configuration. The model id is kept as-is or stays undeclared, with no reverse lookup; the preset and name of the frozen permissions are kept as-is.
 
-- 维护执行：只为主动压缩而启动、不进入普通模型循环的执行。
-- 已读配置：随该代理输入读入、能从其流水与视图还原的完整配置。
+## Glossary
+
+- **Maintenance run**: a run started only for a manual compaction, which does not enter the ordinary model loop.
+- **Already-read configuration**: the complete configuration intaken with that agent's input, recoverable from its journal and views.

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/approval-deny-timeout.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/approval-deny-timeout.md
+/after-a-person-denies-an-approval-times-out-or-ai-review-ends-the-call-is-no-longer-executed:
+  en: 4e464045bdf8c352
+  zh: 1ac2d2a6ff89af4c
+/after-a-person-denies-an-approval-times-out-or-ai-review-ends-the-call-is-no-longer-executed/given:
+  en: d31d2b1374ad753f
+  zh: e5e077addea8e63e
+/after-a-person-denies-an-approval-times-out-or-ai-review-ends-the-call-is-no-longer-executed/when:
+  en: bc59b77c870f0859
+  zh: 8f020b6242127d3a
+/after-a-person-denies-an-approval-times-out-or-ai-review-ends-the-call-is-no-longer-executed/then:
+  en: 4b30f1d1713702b8
+  zh: 9b8f87750dbcddb5
+/after-a-person-denies-an-approval-times-out-or-ai-review-ends-the-call-is-no-longer-executed/glossary:
+  en: 15960120d91ecd36
+  zh: a84b68ea9a20fd01

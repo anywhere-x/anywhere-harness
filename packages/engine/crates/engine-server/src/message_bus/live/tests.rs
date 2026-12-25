@@ -106,7 +106,7 @@ fn bounds_tool_output_by_unicode_and_keeps_the_absolute_offset() {
 }
 
 #[test]
-// @scenario live-execution-lifecycle@b7ac7357c88edd1b
+// @scenario live-execution-lifecycle@e6df67d2d4bf7d71
 fn cleanup_cannot_remove_a_reused_key_or_replay_a_superseded_binding() {
     let old = binding("old");
     let current = binding("current");

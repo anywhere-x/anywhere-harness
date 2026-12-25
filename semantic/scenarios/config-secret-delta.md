@@ -1,27 +1,29 @@
 ---
 id: config-secret-delta
-title: 相同密钥重新加密不产生虚假的配置变化
+title: Re-encrypting the same key produces no spurious configuration change
 proves: [CF-07, CF-17, CF-21, IB-03]
 edge: []
 ---
 
-## 前提
+English | [中文](config-secret-delta.zh.md)
 
-模型 API key 与回调认证密钥由产品通过传输信封发送。加密使用随机 nonce，相同密钥每次提交的密文可以不同。
+## Given
 
-## 经过
+The model API key and the callback authentication key are sent by the product through transport envelopes. Encryption uses a random nonce, so the ciphertext of the same key can differ on each submission.
 
-1. 用户提交带模型 API key 和回调认证头的输入。在它仍待处理时，用原请求编号提交带不同 API key 的输入。
-2. 原输入读入后，用户用同一编号提交新输入，重新加密原先相同的凭据。
-3. 用户再分别提交只改模型 API key、只改回调认证头的输入。
+## When
 
-## 应该看到
+1. The user submits an input carrying a model API key and a callback authentication header. While it is still pending, an input with a different API key is submitted under the original request id.
+2. After the original input is intaken, the user submits a new input under the same id, re-encrypting the originally identical credentials.
+3. The user then submits an input changing only the model API key, and an input changing only the callback authentication header.
 
-- 待处理期间，同号重交返回首次受理的回执，保留首次提交的配置。
-- 首次输入读入后，同号提交得到新的受理位置。读入时沿用生效配置中等值凭据的封存信封，流水确认输入读入且没有配置变化。
-- 改变 API key 只记录模型目录的变化，改变回调凭据只记录 Hook 的变化。
-- 收件箱和流水只保存封存值。入站传输信封和凭据明文都不会进入这两处。
+## Then
 
-## 术语表
+- During the pending period, re-submitting under the same id returns the receipt of the first acceptance, keeping the configuration of the first submission.
+- After the first input is intaken, submitting under the same id obtains a new acceptance position. At intake the sealed envelope of the equal-valued credential in the effective configuration is reused, and the journal confirms the input intake with no configuration change.
+- Changing the API key records only a change in the model catalogue; changing the callback credential records only a change in Hooks.
+- The inbox and the journal keep only sealed values. Neither the inbound transport envelopes nor the credential plaintext enter either place.
 
-- **封存信封**：引擎保存在配置中、可在对应产品请求出站时解封的密文。
+## Glossary
+
+- **Sealed envelope**: ciphertext the engine keeps in the configuration and can unseal when the corresponding product request goes out.

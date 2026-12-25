@@ -1,24 +1,26 @@
 ---
 id: http-session-mutations-require-principal
-title: 无认证的 HTTP 请求不能改变有认证创建者的会话
+title: An unauthenticated HTTP request cannot change a session that has an authenticated creator
 proves: [DI-03]
 edge: [服务接口：无认证的 HTTP 请求修改会话]
 ---
 
-## 前提
+English | [中文](http-session-mutations-require-principal.zh.md)
 
-产品通过真实 HTTP 入口以认证身份创建一个会话。存储已记录该会话的创建者。
+## Given
 
-## 经过
+The product creates a session as an authenticated identity through the real HTTP entry. The storage has recorded this session's creator.
 
-1. 通过 HTTP 发送未带认证的请求，分别尝试向会话发送消息、重试原创建请求、从该会话分叉。
-2. 核对会话的收件箱与持久流水。
+## When
 
-## 应该看到
+1. Send requests through HTTP without authentication, attempting respectively to send a message to the session, to retry the original creation request, and to fork from that session.
+2. Check the session's inbox and persistent journal.
 
-- 三次请求都以 401 `UNAUTHORIZED` 拒绝。
-- 消息不进入收件箱，不生成任何新流水，原创建事实保持不变。
+## Then
 
-## 术语表
+- All three requests are rejected with 401 `UNAUTHORIZED`.
+- The message does not enter the inbox, no new journal is produced, and the original creation fact stays unchanged.
 
-- **认证创建者**：创建会话时持久声明的产品身份。
+## Glossary
+
+- **authenticated creator**: the product identity persistently declared when the session was created.

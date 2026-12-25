@@ -4,6 +4,8 @@
 
 这份指南告诉你拿到 Anywhere Harness 源码之后怎么开始开发：环境怎么搭、代码怎么组织、一个改动走什么流程、怎么证明它没破坏别的东西。
 
+提出新能力前，先读[什么属于引擎？](docs/engine-design.zh.md)。描述正常执行和中途崩溃两种情况，说明哪些决定应由产品方做，哪些事实必须由引擎保留。
+
 **如果你是 agent：** 先读 [AGENTS.md](AGENTS.md)。它是这个仓库的施工规则，规定了测试顺序、交付门槛和不得做的事，并指向 `develop-harness` 技能。本指南是给人读的同一条流程。
 
 <a id="first-understand-how-this-repository-works"></a>
@@ -19,7 +21,7 @@
 
 所以改引擎不是“直接改代码”。**先弄清你要改的行为对应哪些约束**，再判断是规范缺口（规范没写或写错了）还是实现偏差（规范对、代码错）。这两条路的走法不同。
 
-从[规范总览](semantic/specs/README.md)进入规范；[全局原则](semantic/specs/01-foundation/principles.md)解释了引擎为什么这样设计，先读它。
+从[规范总览](semantic/specs/README.md)进入规范；[全局原则](semantic/specs/01-foundation/principles.zh.md)解释了引擎为什么这样设计，先读它。
 
 <a id="setting-up"></a>
 

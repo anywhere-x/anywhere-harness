@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/toolsource-prepare-resume.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/toolsource-prepare-resume.md
+/tool-source-preparation-crash-and-recovery---prepare-once-more-and-resuming-does-not-re-initialise:
+  en: 213efa9f715d15b9
+  zh: 22c789d94ecfac6b
+/tool-source-preparation-crash-and-recovery---prepare-once-more-and-resuming-does-not-re-initialise/given:
+  en: de5a09119fd53182
+  zh: 9a53608ac6b43e66
+/tool-source-preparation-crash-and-recovery---prepare-once-more-and-resuming-does-not-re-initialise/when:
+  en: 708352247ec83c0b
+  zh: 05ae304d095b5647
+/tool-source-preparation-crash-and-recovery---prepare-once-more-and-resuming-does-not-re-initialise/then:
+  en: 34455d1053cbe3bb
+  zh: ed149dc1a9b52711
+/tool-source-preparation-crash-and-recovery---prepare-once-more-and-resuming-does-not-re-initialise/glossary:
+  en: dd115d8bef61c49a
+  zh: 3eb0f9b7af49bbb3

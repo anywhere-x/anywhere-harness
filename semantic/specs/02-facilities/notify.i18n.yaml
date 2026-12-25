@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for semantic/specs/02-facilities/notify.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/02-facilities/notify.md
+/out-of-band-notification:
+  en: 5f9bc78e79718db2
+  zh: 132700812ba5cd87
+/out-of-band-notification/out-of-band-notification:
+  en: 3079681372a6e6d2
+  zh: de6e5ff6e1ed9c9a
+/out-of-band-notification/out-of-band-notification/one-notification:
+  en: 8d7bb9dc17c7a6a3
+  zh: a3180ec634a8a9a1
+/out-of-band-notification/out-of-band-notification/rules:
+  en: c23aad5f5e297289
+  zh: 1f28c354ea2d913c
+/out-of-band-notification/异常和边界场景:
+  en: f39934385af97573
+  zh: 4951514e22aa81ac
+/out-of-band-notification/key-trade-offs:
+  en: 235593d760a967e1
+  zh: eff842d491e9da26
+/out-of-band-notification/glossary:
+  en: 851d788719117157
+  zh: 07582805fe797ca7

@@ -1,29 +1,31 @@
 ---
-title: 对话展示
+title: Conversation presentation
 artifact: design
 carrier: markdown
 ---
 
-# 对话展示
+# Conversation presentation
 
-## 问题与目标
+English | [中文](README.zh.md)
 
-同一条回答从逐字生成变成正式条目时不应闪烁或出现两次。更换布局也不应重读会话。两个客户端包分别提供不带风格的对话数据和产品可选的展示。
+## Problems and goals
 
-## 范围与非目标
+The same answer should not flicker or appear twice as it goes from being generated verbatim to becoming a formal entry. Changing the layout should not re-read the session either. Two client packages provide, separately, conversation data with no styling and an optional presentation the product may take.
 
-本篇属于生态层。产品提供授权连接、翻译、卡片、阅读偏好和业务动作；引擎只提供公开读面（DC-06、SV-02、SV-03、SV-13）。不涉及产品数据库和引擎执行逻辑。
+## Scope and non-goals
 
-## 章节
+This chapter belongs to the ecosystem layer. The product provides authorised connections, translation, cards, reading preferences and business actions; the engine provides only the public read surface (DC-06, SV-02, SV-03, SV-13). The product database and the engine's execution logic are not involved.
 
-| 文件 | 内容 |
+## Chapters
+
+| File | Content |
 |---|---|
-| [对话数据层和骨架](presentation.md) | 事实归属、风格和行身份 |
+| [Conversation data layer and skeleton](presentation.md) | Fact ownership, styles and row identity |
 
-## 验收标准
+## Acceptance criteria
 
-[对话展示设计](../../conversation-presentation/design.md)列出公开入口和产品浏览器场景。数据层与骨架可分别加载，产品只通过包入口装配。
+The [conversation presentation design](../../conversation-presentation/design.md) lists the public entries and the product browser scenarios. The data layer and the skeleton can each be loaded on their own, and the product assembles them only through the package entries.
 
-## 术语表
+## Glossary
 
-对话条目、骨架风格和展示节点见[设计术语表](../../conversation-presentation/design.md#术语表)。
+Conversation entries, skeleton styles and presentation nodes are defined in the [design glossary](../../conversation-presentation/design.md#术语表).

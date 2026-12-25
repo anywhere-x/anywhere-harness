@@ -122,7 +122,7 @@ async fn wait_live(
     assert!(result.is_ok(), "waiting for {expected}, keys {:?}", state.items.keys().collect::<Vec<_>>());
 }
 
-// @scenario mcp-initialization-sse@d7984db709c5bc14
+// @scenario mcp-initialization-sse@a47ae586589d7ab8
 #[tokio::test]
 async fn mcp_initialization_is_live_before_catalogues_return() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

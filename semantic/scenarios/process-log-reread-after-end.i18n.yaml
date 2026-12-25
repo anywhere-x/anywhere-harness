@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/process-log-reread-after-end.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/process-log-reread-after-end.md
+/after-the-process-ends-look-the-complete-log-back-up-by-the-original-path-in-the-notification-readable-even-when-the-registration-is-deleted-and-the-handle-retired:
+  en: e1ba67aef8179def
+  zh: 83bea0409c9fb6eb
+/after-the-process-ends-look-the-complete-log-back-up-by-the-original-path-in-the-notification-readable-even-when-the-registration-is-deleted-and-the-handle-retired/given:
+  en: 7d44311f47100e7e
+  zh: e8ed5f585650d4ae
+/after-the-process-ends-look-the-complete-log-back-up-by-the-original-path-in-the-notification-readable-even-when-the-registration-is-deleted-and-the-handle-retired/when:
+  en: 4b60fbeba0289660
+  zh: aa38fbea15732bf5
+/after-the-process-ends-look-the-complete-log-back-up-by-the-original-path-in-the-notification-readable-even-when-the-registration-is-deleted-and-the-handle-retired/then:
+  en: 199c967fddaada23
+  zh: a398467a22b547f5
+/after-the-process-ends-look-the-complete-log-back-up-by-the-original-path-in-the-notification-readable-even-when-the-registration-is-deleted-and-the-handle-retired/glossary:
+  en: c00160465471f869
+  zh: 3d04eb21f3fe2a99

@@ -1,29 +1,31 @@
 ---
 id: execution-workers-idempotent-config
-title: 编号提示重放和换进程不改变消息幂等与步内配置
+title: Replaying a numbered hint and changing the process change neither message idempotency nor in-step configuration
 proves: [EW-02, CF-03, CF-04, IB-03, PM-06, S-01, S-03, S-07]
 edge: [运行设施：派发提示重复丢失或排队期间状态改变, 运行设施：换进程时有新配置和已批准或已派发工具]
 ---
 
-## 前提
+English | [中文](execution-workers-idempotent-config.zh.md)
 
-同一部署有多个执行进程。一个代理已经开始一组工具调用：有已完成调用、已批准但尚未派发的调用、已派发且缺结果的调用，另有尚未答复的审批或工具等待。原步的配置 A 与后来提交的配置 B 使用不同模型和权限，B 收紧了后续调用权限。
+## Given
 
-## 经过
+The same deployment has several execution workers. An agent has already started a group of tool calls: finished calls, approved but not yet dispatched calls, dispatched calls lacking results, and in addition an approval or tool wait not yet answered. The original step's configuration A and the later-committed configuration B use different models and permissions, and B tightens the permissions of later calls.
 
-1. 产品用相同请求编号及相同完整配置重复发送消息，又以该编号发送不同正文或配置；把同一个代理的派发提示重复、乱序、延迟送达，并丢失另一个需要推进代理的提示。
-2. 在第一个代理恢复领取前提交配置 B，并更换推进它的执行进程；保持另一个代理的提示丢失，让普通巡检发现工作。
-3. 答复仍未解除的审批和等待，让原开放步做完，再进入下一步；在工具调用已经结束后送达迟到结果。
-4. 让另一个已排队提示的代理先正常结束，再放行它的旧提示。
+## When
 
-## 应该看到
+1. The product sends a message repeatedly with the same request id and the same complete configuration, then sends a different body or configuration under that id; duplicate, reorder and delay the dispatch hints of the same agent, and lose the hint of another agent that needs advancing.
+2. Commit configuration B before the first agent resumes claiming, and change the execution worker advancing it; keep the other agent's hint lost, and let ordinary patrol find the work.
+3. Answer the still-unresolved approvals and waits, let the original open step finish, then enter the next step; deliver a late result after a tool call has already ended.
+4. Let another agent with a queued hint finish normally first, then release its old hint.
 
-- 重复请求只保存和读入一次，同编号不同内容明确拒绝；提示重复与乱序不产生并行有效推进者，丢失提示的工作由普通巡检推进，不要求用户重发。
-- 换执行进程后继续同一次执行、同一个开放步；已完成调用不重跑，已批准调用使用原批准快照首次派发，已派发且无未决阻塞的调用只记一次结果未知，不自动重发副作用。仍未解除的审批或工具等待保持原状，等待已有答复则复用答复。
-- 原步余下调用继续用配置 A 和原权限；配置 B 在下一步读入后生效，后续模型和权限按 B 执行。排队时看到的旧配置不能覆盖当前持久配置，也不能让 B 提前改写开放步。
-- 已结束调用的迟到结果丢弃；已经结束的执行不被旧提示复活，不重复新建或结束执行。
+## Then
 
-## 术语表
+- A repeated request is saved and intaken only once, and the same id with different content is rejected explicitly; duplicated and reordered hints produce no parallel legitimate advancers, and work whose hint was lost is advanced by ordinary patrol without requiring the user to resend.
+- After changing the execution worker the same run and the same open step continue; finished calls are not run again, approved calls are dispatched for the first time using the original approval snapshot, and dispatched calls with no pending block record result unknown only once and do not automatically resend the side effect. Approvals or tool waits still unresolved stay as they are, and a wait that already has an answer reuses the answer.
+- The remaining calls of the original step continue with configuration A and the original permissions; configuration B takes effect after being intaken in the next step, and later models and permissions run per B. An old configuration seen while queued MUST NOT override the current persisted configuration, and MUST NOT let B rewrite the open step early.
+- A late result of a finished call is discarded; a run that has already ended is not resurrected by an old hint, and runs are not created or ended twice.
 
-- 编号提示：只说明哪个会话、代理需要检查的通知，不携带可直接执行的配置快照。
-- 开放步：已经开始且尚未结束的逻辑一步，恢复时继续使用其原有配置与已持久化事实。
+## Glossary
+
+- **Numbered hint**: a notice that only says which session and agent need checking; it carries no executable configuration snapshot.
+- **Open step**: a logical step that has started and not yet ended; when resumed it continues using its original configuration and already-persisted facts.

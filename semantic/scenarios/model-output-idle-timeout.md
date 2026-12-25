@@ -1,31 +1,33 @@
 ---
 id: model-output-idle-timeout
-title: 模型连接存活但没有有效增量时独立超时
+title: A live model connection with no effective increment times out on its own
 proves: [PV-11, PV-05, R-02]
 edge: [地基：模型仅有心跳或用量而无有效增量]
 ---
 
-# 模型连接存活但没有有效增量时独立超时
+# A live model connection with no effective increment times out on its own
 
-## 前提
+English | [中文](model-output-idle-timeout.zh.md)
 
-产品分别配置模型的网络超时和有效增量超时。有效增量超时未填写时使用 180 秒；显式值必须是正有限秒数。模型可能持续发送心跳、空增量或用量统计，却不产生新的正文、思考或工具调用内容。
+## Given
 
-## 经过
+The product configures the model's network timeout and the effective-increment timeout separately. When the effective-increment timeout is not filled in, 180 seconds is used; an explicit value must be a positive finite number of seconds. The model may keep sending heartbeats, empty deltas or usage statistics without producing new body, reasoning or tool-call content.
 
-1. 分别在三个模型协议中，让请求发出后没有首次有效增量，或已有部分输出后停滞；连接仍保持心跳或其他无内容事件。
-2. 在独立期限之前持续产生真实正文、思考或工具调用增量，再分别停止增量或正常完成。
-3. 超时后让重试恢复成功或持续停滞至预算耗尽；在等待有效增量和重试等待中分别停止。
-4. 将独立参数通过主模型、子代理、压缩摘要和审批模型的配置链路传入，分别覆盖缺省值、显式正小数和非法值。
+## When
 
-## 应该看到
+1. In each of the three model protocols, the request is made to produce no first effective increment after being sent, or to stall after some output; the connection still keeps heartbeats or other content-less events.
+2. Real body, reasoning or tool-call deltas are produced continuously before the independent deadline, and then the deltas are stopped separately or the call completes normally.
+3. After a timeout, the retry is made to recover successfully or to keep stalling until the budget is exhausted; stopping happens during the wait for an effective increment and during a retry wait separately.
+4. The independent parameter is passed in through the configuration chain of the main model, subagents, the compaction summary and the approval model, covering the default, an explicit positive decimal and an illegal value separately.
 
-- 首次等待和输出中途停滞均按独立期限中断本次请求；心跳、空增量、响应头和用量统计不能延长有效增量期限，网络超时仍独立生效。
-- 真实正文、思考和工具调用增量均会续期，即使整次调用长于独立期限也可完成；没有半截内容被当成完整成功回答。
-- 超时归为可重试故障，使用已有重试预算与退避；每次尝试重新计时，下一次尝试前清理在途读取资源，不持续累积未结束任务。
-- 停止立即取消，取消不被改写为超时，也不额外发起重试。
-- 四类模型调用使用同一有效增量语义，缺省为 180 秒；显式正有限值透传并在配置读回中保留，零、负数、非有限数、布尔和错误类型在入口拒绝。
+## Then
 
-## 术语表
+- Both the first wait and a stall mid-output interrupt this request by the independent deadline; heartbeats, empty deltas, response headers and usage statistics cannot extend the effective-increment deadline, and the network timeout still takes effect independently.
+- Real body, reasoning and tool-call deltas all renew it, and a call can complete even when it is longer than the independent deadline; no half-finished content is taken as a complete successful answer.
+- A timeout is classified as a retryable fault, using the existing retry budget and backoff; each attempt restarts the timer, in-flight read resources are cleaned up before the next attempt, and unfinished tasks do not keep accumulating.
+- Stopping cancels immediately; the cancellation is not rewritten as a timeout and starts no extra retry.
+- The four kinds of model call use the same effective-increment semantics, with a default of 180 seconds; an explicit positive finite value passes through and is kept in the configuration read-back, and zero, negative numbers, non-finite numbers, booleans and wrong types are rejected at the entry.
 
-- **有效增量超时**：等待首次或下一次实际正文、思考、工具调用内容的最长连续时长，独立于网络是否仍在传输数据。
+## Glossary
+
+- **Effective-increment timeout**: the longest continuous time waiting for the first or the next actual body, reasoning or tool-call content, independent of whether the network is still transmitting data.

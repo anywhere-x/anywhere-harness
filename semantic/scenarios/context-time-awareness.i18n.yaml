@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/context-time-awareness.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/context-time-awareness.md
+/a-real-model-request-keeps-message-event-times-and-the-approval-excluded-tool-call-elapsed-time:
+  en: 6a5f1982389b2973
+  zh: cd57f88d6675064c
+/a-real-model-request-keeps-message-event-times-and-the-approval-excluded-tool-call-elapsed-time/given:
+  en: 7a2cade1b7f479fd
+  zh: fa50bb759c639ed1
+/a-real-model-request-keeps-message-event-times-and-the-approval-excluded-tool-call-elapsed-time/when:
+  en: ef0809edeed4ad05
+  zh: 5dddeb64dd5bb3c7
+/a-real-model-request-keeps-message-event-times-and-the-approval-excluded-tool-call-elapsed-time/then:
+  en: 577d09758f6c627e
+  zh: d238e7168d2d92da
+/a-real-model-request-keeps-message-event-times-and-the-approval-excluded-tool-call-elapsed-time/glossary:
+  en: aed8e22053ae0b93
+  zh: 1f0a419237f66e9c

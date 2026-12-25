@@ -1,27 +1,29 @@
 ---
 id: private-ipc-capacity-recovery
-title: 本机私有通道并发交付请求并保留真实执行结果
+title: The local private channel delivers requests concurrently and keeps the real execution result
 proves: [EW-04, EW-05, N-14]
 edge: [运行设施：本机私有通道多路观察并发后反复归还与关闭, 运行设施：本机私有通道长命令执行期间有独立操作, 运行设施：本机私有通道帧超限或回帧丢失]
 ---
 
-## 前提
+English | [中文](private-ipc-capacity-recovery.zh.md)
 
-引擎对每个本机 profile 经一条私有 stdio 通道独占本机 Device 子进程。产品 SDK 持有自己的独立通道。Device 按请求执行并回执。
+## Given
 
-## 经过
+The engine holds the local Device subprocess of each local profile exclusively through one private stdio channel. The product SDK holds its own independent channel. The Device executes on request and gives a receipt.
 
-1. 发起前台命令，等到它写入启动标记后让它继续等待。同时发起另一个会话的命令、目录列表和文件读写。
-2. 并发发起多个独立观察。取消其中一个调用方的等待，同时保留其他观察及命令。按不同于发送的次序交付回帧。
-3. 关闭通道，覆盖写前过期、已写后缺失回帧、过大帧和子进程在关闭预算内未退出的情况。
+## When
 
-## 应该看到
+1. Start a foreground command, wait until it writes the startup marker, then let it keep waiting. At the same time start another session's command, a directory listing and file reads and writes.
+2. Start several independent observations concurrently. Cancel one caller's wait while keeping the other observations and commands. Deliver the receipt frames in an order different from the sending order.
+3. Close the channel, covering expiry before writing, a missing receipt frame after writing, an oversized frame, and the subprocess not exiting within the shutdown budget.
 
-- 独立命令和文件操作在第一条命令退出前完成。回执按原请求、设备和 Runtime 实例配对。写入前仍按当前授权拒绝无权限的操作。
-- 取消单个等待不会影响其他独立请求。关闭回收设备拥有的资源，未能确认退出时明确报告。帧大小及累计请求预算分别生效。
-- 已发送的副作用缺少可信回执时按 RESULT_UNKNOWN 结案。已送达的副作用最多执行一次，之后由调用方决定是否显式发起新操作。
+## Then
 
-## 术语表
+- Independent commands and file operations complete before the first command exits. Receipts are paired by the original request, device and Runtime instance. Before writing, an unauthorised operation is still refused by the current authorisation.
+- Cancelling a single wait affects no other independent request. Closing reclaims the device-owned resources, and when the exit cannot be confirmed it is explicitly reported. The frame size and the cumulative request budget each take effect.
+- A sent side effect lacking a trusted receipt is closed as RESULT_UNKNOWN. A delivered side effect executes at most once, and afterwards it is up to the caller whether to explicitly initiate a new operation.
 
-- **本机私有通道**是宿主与本机设备子进程之间的 stdio 管道。
-- **RESULT_UNKNOWN** 表示已送出的副作用缺少可信回执。
+## Glossary
+
+- **The local private channel** is the stdio pipe between the host and the local device subprocess.
+- **RESULT_UNKNOWN** means a sent side effect lacks a trusted receipt.

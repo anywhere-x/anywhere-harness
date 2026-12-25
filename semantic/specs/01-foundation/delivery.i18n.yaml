@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for semantic/specs/01-foundation/delivery.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/01-foundation/delivery.md
+/delivery-and-inbox:
+  en: bc5292912c743d24
+  zh: f819db6b2042492e
+/delivery-and-inbox/delivery:
+  en: 815ef4d989e2eb6e
+  zh: 7a2f35c42872a4ed
+/delivery-and-inbox/delivery/inbox:
+  en: c828a2fcce56952f
+  zh: 9b59ebb570acbad3
+/delivery-and-inbox/异常和边界场景:
+  en: acb86a792dace7a9
+  zh: a960106a44d11a29
+/delivery-and-inbox/key-trade-offs:
+  en: f1577d0036551158
+  zh: 38d1358e004c2e0a
+/delivery-and-inbox/glossary/terms-coined-here:
+  en: bcbf258d0481426f
+  zh: ab24e886f84f5a2d

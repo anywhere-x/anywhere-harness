@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/local-runtime-only-identity.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/local-runtime-only-identity.md
+/:
+  en: 370384221668b13f
+  zh: dbe6548e19ffa7bc
+/given:
+  en: f7b457eb9c4d2a39
+  zh: cbe5ab02e983e915
+/when:
+  en: 7ea3ab3f42395c41
+  zh: bfdc7a06b1d0e3f9
+/then:
+  en: bc3bc52b729b557c
+  zh: 50f9ad1d17849333

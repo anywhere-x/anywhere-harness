@@ -1,4 +1,4 @@
-// @scenario live-commit-lease-receipt@2e078159657b2251
+// @scenario live-commit-lease-receipt@a92c2d874770dcc4
 // @proves L-03 L-04 R-09 SV-13 MB-06
 use super::*;
 use tokio::{

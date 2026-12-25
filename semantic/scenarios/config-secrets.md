@@ -1,42 +1,36 @@
 ---
 id: config-secrets
-title: 配置密钥封存：传输信封入界、主密钥封存、封闭清单、出站解密
+title: Sealing configuration secrets - transport envelope in, master-key sealing, the closed list, decryption on the way out
 proves: [CF-07, CF-17]
 edge: [地基：封闭清单位置（api_key/token/auth）出现明文, 地基：`$enc` 解密失败或解出的明文里再嵌 `$enc`/`$secret`]
 ---
 
-# 配置密钥封存：传输信封入界、主密钥封存、封闭清单、出站解密
+# Sealing configuration secrets - transport envelope in, master-key sealing, the closed list, decryption on the way out
 
-## 前提
+English | [中文](config-secrets.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。主密钥环两版（k1 旧、
-k2 active），传输加解密用回调注入（测试只验证引擎侧逻辑）。
+## Given
 
-## 经过
+Reproduced with a real engine process and a scripted model service. The master key ring has two versions (k1 old, k2 active), and transport encryption and decryption are injected by callback (the test verifies only the engine-side logic).
 
-1. 产品下发配置：四个封闭清单位置（`model.api_key`、`devices.list[].token`、
-   `hooks[].auth_secret`）的值包成 `{"$enc": "…"}` 传输信封；
-   清单外的任意位置也可以包 `$enc`（声明式加密，CF-17）。
-2. 引擎入界（`receive_config`）：解传输信封——封闭清单位置解出即用 active
-   主密钥封存成 `{"$secret": {kid, nonce, ct}}`；清单外的解出值保留明文
-   （传输保护不等于封存）。
-3. 封闭清单位置出现**裸明文**（没包 `$enc`）：写边界直接拒绝——防产品
-   代码 bug 把明文密钥漏进流水。
-4. 解出的明文里再嵌 `$enc`/`$secret`：拒绝（防套娃注入）。
-5. 出站调用（调模型、连设备、发 hook）前 `open_for_outbound`：`$secret`
-   解成临时明文副本，用完即弃；流水、日志、API 响应里永远是密文形态。
+## When
 
-## 应该看到
+1. The product delivers a configuration: the values of the four closed-list positions (`model.api_key`, `devices.list[].token`, `hooks[].auth_secret`) are wrapped as `{"$enc": "…"}` transport envelopes; any position outside the list can also be wrapped in `$enc` (declarative encryption, CF-17).
+2. The engine takes it in (`receive_config`): it unwraps the transport envelopes — a value unwrapped at a closed-list position is at once sealed with the active master key into `{"$secret": {kid, nonce, ct}}`; a value unwrapped outside the list keeps its plaintext (transport protection is not sealing).
+3. **Bare plaintext** appears at a closed-list position (not wrapped in `$enc`): the write boundary rejects it directly — preventing a product code bug from leaking a plaintext key into the journal.
+4. The unwrapped plaintext nests `$enc`/`$secret` again: rejected (preventing nested injection).
+5. Before an outbound call (calling a model, connecting a device, sending a hook) `open_for_outbound`: `$secret` is unsealed into a temporary plaintext copy, discarded after use; in the journal, logs and API responses it is always in ciphertext form.
 
-- 处理后的配置里明文密钥不存在（json 序列化全文搜不到）。
-- 封存信封的 kid 是 active 版本；轮换后旧 kid 的密文仍可解（回退恢复
-  天然完整：恢复 `input.received` 行就是恢复配置连同密钥，CF-07）。
-- 已封存的配置重放进界幂等（`$secret` 原样保留）。
-- 传输解密失败的报错不把明文带出去。
+## Then
 
-## 术语表
+- No plaintext key exists in the processed configuration (a full-text search of the JSON serialisation finds none).
+- The sealed envelope's kid is the active version; after rotation the ciphertext under the old kid can still be decrypted (rewind recovery is complete by nature: restoring an `input.received` row is restoring the configuration together with its secrets, CF-07).
+- Replaying an already sealed configuration into the boundary is idempotent (`$secret` is kept as-is).
+- The error of a failed transport decryption does not carry the plaintext out.
 
-- **传输信封**：`{"$enc": "<密文>"}`，产品用引擎传输公钥加密；任意位置可出现。
-- **封存信封**：`{"$secret": {"kid", "nonce", "ct"}}`，主密钥加密的内联密文。
-- **主密钥环**：部署配置里的多版本密钥集，active 标记新加密用哪个。
-- **封闭清单**：必须以 `$enc` 形态到达的四个配置位置；契约登记，非启发式。
+## Glossary
+
+- **Transport envelope**: `{"$enc": "<ciphertext>"}`, encrypted by the product with the engine's transport public key; may appear at any position.
+- **Sealed envelope**: `{"$secret": {"kid", "nonce", "ct"}}`, inline ciphertext encrypted by the master key.
+- **Master key ring**: the multi-version key set in the deployment configuration; `active` marks which one new encryption uses.
+- **Closed list**: the four configuration positions that must arrive in `$enc` form; registered by contract, not a heuristic.

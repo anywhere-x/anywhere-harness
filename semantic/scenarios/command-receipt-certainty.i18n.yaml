@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/command-receipt-certainty.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/command-receipt-certainty.md
+/:
+  en: 15e30660306d3ad4
+  zh: 332d6bb8da943ec7
+/given:
+  en: 176765b5756ea185
+  zh: 210e9d767d851720
+/when:
+  en: 24a9bc653d64c2bc
+  zh: 2c23c6b98a82c3fb
+/then:
+  en: 18a6f25523b5d3cd
+  zh: f540319ee2d1f5e5

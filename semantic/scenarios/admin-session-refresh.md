@@ -1,21 +1,23 @@
 ---
 id: admin-session-refresh
-title: 管理页刷新后恢复有效会话
+title: A valid session is recovered after the admin page is refreshed
 proves: [AM-02]
 edge: [服务接口：管理员刷新、重开或在多个标签页打开管理页]
 ---
 
-## 前提
+English | [中文](admin-session-refresh.zh.md)
 
-管理员已经登录，浏览器仍有有效的管理员 Cookie。
+## Given
 
-## 经过
+The admin has already logged in, and the browser still holds a valid admin Cookie.
 
-1. 刷新管理页，并在另一个标签页打开同一管理地址。
-2. 尝试从其他来源恢复会话。退出后再次刷新。
+## When
 
-## 应该看到
+1. Refresh the admin page, and open the same admin address in another tab.
+2. Attempt to recover the session from another origin. Log out, then refresh again.
 
-- 有效会话可继续查看管理页，不用重新输入密码。两个标签页可继续使用同一个有效会话。
-- 恢复不更换管理员 Cookie，也不延长会话的绝对期限。CSRF 令牌仍只留在页面内存中。
-- 其他来源无法取回令牌。已退出或过期的会话须重新登录。
+## Then
+
+- A valid session can continue viewing the admin page without re-entering a password. The two tabs can continue using the same valid session.
+- Recovery neither changes the admin Cookie nor extends the session's absolute expiry. The CSRF token still stays only in page memory.
+- Another origin cannot retrieve the token. A logged-out or expired session MUST log in again.

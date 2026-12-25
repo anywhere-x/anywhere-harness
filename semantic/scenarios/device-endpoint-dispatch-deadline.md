@@ -1,26 +1,28 @@
 ---
 id: device-endpoint-dispatch-deadline
-title: 跨节点设备派发沿用原截止时间
+title: A cross-node dispatch respects the dispatch deadline
 proves: [DE-05, DE-06]
 edge: [服务接口：跨节点转发到达原派发截止]
 ---
 
-## 前提
+English | [中文](device-endpoint-dispatch-deadline.zh.md)
 
-执行节点通过持连接节点访问设备。已确认当前连接及设备身份。两次操作都带原派发截止，设备自身的准入票据仍有效。
+## Given
 
-## 经过
+The execution node accesses the device through the connection-holding node. The current connection and device identity are confirmed. Both operations carry the original dispatch deadline, and the device's own admission ticket is still valid.
 
-1. 一次操作在原截止前经持连接节点派发。设备通道随后丢失可信操作回执。
-2. 另一次操作到达持连接节点时已过换算后的截止。执行节点仍等候转发回执。
+## When
 
-## 应该看到
+1. One operation is dispatched through the connection-holding node before the original deadline. The device channel subsequently loses the trusted operation receipt.
+2. The other operation reaches the connection-holding node after the converted deadline. The execution node is still waiting for the forwarding receipt.
 
-- 第一次恰好派发一次并结为 `sent/unknown`。设备收到原始操作请求。
-- 第二次从持连接节点收到配对的 `not_sent/not_executed` 拒发回执。设备没有收到这次操作的请求帧。
+## Then
 
-## 术语表
+- The first is dispatched exactly once and closed out as `sent/unknown`. The device receives the original operation request.
+- The second receives a paired `not_sent/not_executed` refuse-to-dispatch receipt from the connection-holding node. The device has not received this operation's request frame.
 
-| 术语 | 含义 |
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| 派发截止 | 执行节点最初给出的发送期限，转发时保守换算到持连接节点的单调时钟。 |
+| dispatch deadline | The sending deadline the execution node originally gives, conservatively converted on forwarding to the connection-holding node's monotonic clock. |

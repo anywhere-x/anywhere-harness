@@ -250,7 +250,7 @@ fn failure(call: &ToolCall, error: Error, view: &str, limit: usize) -> ToolCompl
 }
 
 #[cfg(test)]
-// @scenario subagent-observation-boundaries@9c038a97c6673171
+// @scenario subagent-observation-boundaries@5ec92d735777397e
 #[test]
 fn unsupported_history_has_one_model_facing_error_for_list_and_status() {
     let call = ToolCall::default();

@@ -1,5 +1,5 @@
 // @proves P-02 W-02
-// @scenario startup-history-bounded@d0c0dcb94e54ffcb
+// @scenario startup-history-bounded@d2cdd0e8e56181ad
 #[cfg(feature = "database-contract-tests")]
 #[path = "support/pg_statement_counts.rs"]
 mod pg_statement_counts;
@@ -288,7 +288,7 @@ async fn claim_and_release(store: &impl LeaseStore, agents: &[WakeTarget]) {
     }
 }
 
-// @scenario wake-decision@2a4965780c91cf3f
+// @scenario wake-decision@43beb1696f54a838
 #[tokio::test]
 async fn sqlite_patrol_advances_past_failed_batches_and_wraps() {
     let directory = tempfile::tempdir().unwrap();

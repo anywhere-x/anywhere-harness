@@ -1,30 +1,32 @@
 ---
 id: live-unicode-tail-parity
-title: 多字节进展按同一码点规则生产、截尾与消费
+title: Multi-byte progress is produced, tail-trimmed and consumed by the same code-point rule
 proves: [N-13, SV-13]
 ---
 
-# 多字节进展按同一码点规则生产、截尾与消费
+# Multi-byte progress is produced, tail-trimmed and consumed by the same code-point rule
 
-## 前提
+English | [中文](live-unicode-tail-parity.zh.md)
 
-同一进展分别使用内存和 Redis 组件保存，SDK 消费真实生产事件；正文包含中文、表情、混合多字节与组合字符。
+## Given
 
-## 经过
+The same progress is kept by the memory component and by the Redis component separately, and the SDK consumes the really produced events; the bodies contain Chinese, emoji, mixed multi-byte text and combining characters.
 
-1. 创建模型正文、思考、工具入参及工具输出条目，逐次追加中文、表情与混合正文。
-2. 工具输出分别达到保留上限之前、正好达到上限、超过上限，随后继续追加多字节或空正文，反复跨越截尾边界。
-3. 每次读取完整快照，对比两个生产组件的尾部正文、丢弃数、下一次追加的位置与实际事件，再将同一事件交给 SDK 重放。
-4. 重放重复片段，检查已丢弃前缀、保留尾部和后续追加的绝对位置。
+## When
 
-## 应该看到
+1. Create model body, reasoning, tool-argument and tool-output entries, appending Chinese, emoji and mixed bodies one at a time.
+2. Bring the tool output to just below the retention cap, exactly at the cap and above the cap, then keep appending multi-byte or empty bodies, crossing the tail-trim boundary again and again.
+3. Each time read the complete snapshot, compare the two producer components' tail bodies, discarded counts, positions of the next append and actual events, then hand the same event to the SDK for replay.
+4. Replay a duplicated segment, and check the discarded prefix, the retained tail and the absolute position of the subsequent appends.
 
-- 尾部保留规定数量的完整 Unicode 码点，不能切断 UTF-8 字符或 UTF16 代理对。
-- 字符长度、丢弃数、重复片段比较与绝对位置都按码点计算，组合字符的各码点分别计数。
-- 中文与表情的合法连续追加不会被 SDK 误判为 offset 不匹配，不触发无谓重连。
-- 内存、Redis 和 SDK 逐步得到相同文档；不使用字节数或 JavaScript 字符串存储单元补偿某个生产者。
+## Then
 
-## 术语表
+- The tail retains the prescribed number of complete Unicode code points, and MUST NOT cut a UTF-8 character or a UTF-16 surrogate pair in half.
+- Character length, discarded count, duplicated-segment comparison and absolute position are all counted in code points, and each code point of a combining character is counted separately.
+- A legitimate continuous append of Chinese and emoji is not misjudged by the SDK as an offset mismatch, and triggers no needless reconnection.
+- Memory, Redis and SDK arrive step by step at the same document; no byte count or JavaScript string storage unit is used to compensate for one producer.
 
-- 码点：Unicode 的单个字符编码单位；组合字符可包含多个码点。
-- 截尾：只保留输出最后一段，完整工具结果仍由落库内容承载。
+## Glossary
+
+- Code point: Unicode's single character encoding unit; a combining character may contain several code points.
+- Tail trimming: keeping only the last stretch of the output; the complete tool result is still carried by the persisted content.

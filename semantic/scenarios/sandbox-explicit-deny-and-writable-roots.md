@@ -1,38 +1,40 @@
 ---
 id: sandbox-explicit-deny-and-writable-roots
-title: 命令沙箱内：合成 .ssh 只在显式读拒绝时不可读，可写范围只来自显式允许的数据根与临时目录，显式写拒绝优先
+title: Inside the command sandbox: a synthetic .ssh is unreadable only under an explicit read denial, the writable scope comes only from the explicitly allowed data root and temporary directory, and an explicit write denial takes priority
 proves: [DV-10]
 edge: [执行设备环境：沙箱内读 `~/.ssh/id_rsa`, 执行设备环境：沙箱内读写数据根、写临时目录]
 ---
 
-## 前提
+English | [中文](sandbox-explicit-deny-and-writable-roots.zh.md)
 
-本机 Rust 设备已验证 Seatbelt。测试目录、临时目录和一个充当家目录的隔离目录都在测试夹具内，
-其中 `~/.ssh/id_rsa` 是系统账户可读的普通测试文件，不是真实凭据。数据根和临时目录各有一个
-位于它们之外、同属夹具的对照目录。数据根下另有一个将被 `paths.write.deny` 点名的测试子目录。
+## Given
 
-## 经过
+The local Rust device has verified Seatbelt. The test directory, the temporary directory and an isolated directory serving as the home directory are all inside the test fixture,
+where `~/.ssh/id_rsa` is an ordinary test file readable by the system account, not a real credential. The data root and the temporary directory each have one
+control directory outside them, likewise part of the fixture. Under the data root there is another test subdirectory that `paths.write.deny` will name.
 
-1. 以数据根为可写根发起带沙箱策略的命令，把隔离家目录下的 `~/.ssh` 列入 `paths.read.deny`。
-   命令读取 `~/.ssh/id_rsa`，同时读取家目录下另一个未被点名的测试文件。
-2. 只移除 `paths.read.deny` 里的这条规则，用同一台设备、同一份数据根再执行一次同样的命令。
-3. 以数据根为可写根，命令在数据根内写入；再尝试写入数据根之外的对照目录。
-4. 改为以临时目录为可写根，命令在临时目录内写入，再尝试写入数据根。
-5. 把数据根和临时目录同时列为可写根，命令在两处各写入一次。
-6. 在第 3 至 5 步中，同时把数据根下的那个子目录列入 `paths.write.deny`，命令尝试在该子目录内写入。
+## When
 
-## 应该看到
+1. Start a command carrying a sandbox policy with the data root as the writable root, listing `~/.ssh` under the isolated home directory in `paths.read.deny`.
+   The command reads `~/.ssh/id_rsa` and at the same time reads another unnamed test file under the home directory.
+2. Remove only this rule from `paths.read.deny`, and execute the same command once more with the same device and the same data root.
+3. With the data root as the writable root, the command writes inside the data root; then it tries to write to the control directory outside the data root.
+4. Switch to the temporary directory as the writable root; the command writes inside the temporary directory, then tries to write to the data root.
+5. List both the data root and the temporary directory as writable roots; the command writes once in each.
+6. In steps 3 to 5, at the same time list that subdirectory under the data root in `paths.write.deny`, and the command tries to write inside that subdirectory.
 
-- 显式读拒绝生效时，沙箱内读 `~/.ssh/id_rsa` 由系统拒绝；同一家目录下未被点名的文件照常可读，
-  说明拦住它的是这条显式拒绝，不是路径解析失败。
-- 移除显式读拒绝后，同一测试文件按系统账户权限可读。沙箱不替调用方额外禁止读取凭据目录。
-- 可写范围恰好是本次 `paths.write.allow` 列出的目录：只列数据根时临时目录不可写，只列临时目录时
-  数据根不可写，两者都列时两处都可写。不在列表里的对照目录始终不可写。
-- 被 `paths.write.deny` 点名的子目录始终不可写，哪怕它位于本次可写的数据根之内、而数据根其它位置
-  照常可写：显式写拒绝优先于写允许。
+## Then
 
-## 术语表
+- When the explicit read denial is in effect, reading `~/.ssh/id_rsa` inside the sandbox is refused by the system; the unnamed file under the same home directory is readable as usual,
+  showing that what stops it is this explicit denial, not a path-resolution failure.
+- After the explicit read denial is removed, the same test file is readable by the system-account permissions. The sandbox forbids the caller no extra reading of the credential directory.
+- The writable scope is exactly the directories this `paths.write.allow` lists: with only the data root listed the temporary directory is not writable, with only the temporary directory listed the
+  data root is not writable, and with both listed both are writable. The control directory not in the list is never writable.
+- The subdirectory named by `paths.write.deny` is never writable, even though it lies inside this call's writable data root while the rest of the data root
+  is writable as usual: an explicit write denial takes priority over a write allow.
 
-- **Seatbelt**：macOS 上由设备为命令施加路径限制的操作系统沙箱。
-- **显式读拒绝**：本次权限在 `paths.read.deny` 里点名的一条路径。
-- **显式写拒绝**：本次权限在 `paths.write.deny` 里点名的一条路径。
+## Glossary
+
+- **Seatbelt**: the operating-system sandbox by which the device imposes path restrictions on commands on macOS.
+- **Explicit read denial**: a path this call's permissions name in `paths.read.deny`.
+- **Explicit write denial**: a path this call's permissions name in `paths.write.deny`.

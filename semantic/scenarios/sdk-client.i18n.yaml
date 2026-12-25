@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/sdk-client.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/sdk-client.md
+/typescript-sdk-a-products-front-end-and-back-end-go-the-full-chain-through-the-sdk:
+  en: 3cc501ac82066224
+  zh: 2ab6572fbe1d4ce1
+/typescript-sdk-a-products-front-end-and-back-end-go-the-full-chain-through-the-sdk/given:
+  en: f0f9749de795f5d3
+  zh: 46c4e538ad4fa42e
+/typescript-sdk-a-products-front-end-and-back-end-go-the-full-chain-through-the-sdk/when:
+  en: 3dd4fb29a9798d3b
+  zh: 1b7eae1dcd22a74b
+/typescript-sdk-a-products-front-end-and-back-end-go-the-full-chain-through-the-sdk/then:
+  en: a8c1af16d485804f
+  zh: e44cb9cf1eaa9a4d
+/typescript-sdk-a-products-front-end-and-back-end-go-the-full-chain-through-the-sdk/glossary:
+  en: 3581d84e73279c79
+  zh: 39573e384834fa11

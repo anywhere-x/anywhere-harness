@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/node-lock-identity.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/node-lock-identity.md
+/node-id-and-deployment-lock---local-exclusive-recovery-ordinary-cluster-patrol-a-same-id-process-refused-startup:
+  en: 8643d00635ea9773
+  zh: bb565eb51103de99
+/node-id-and-deployment-lock---local-exclusive-recovery-ordinary-cluster-patrol-a-same-id-process-refused-startup/given:
+  en: fe28b92641086842
+  zh: 8edf8a132a25d77c
+/node-id-and-deployment-lock---local-exclusive-recovery-ordinary-cluster-patrol-a-same-id-process-refused-startup/when:
+  en: b54417a45515c28e
+  zh: bc31a9febc62d6d1
+/node-id-and-deployment-lock---local-exclusive-recovery-ordinary-cluster-patrol-a-same-id-process-refused-startup/then:
+  en: bfb69247d1524ab5
+  zh: f1b2bec1ba2c0bef
+/node-id-and-deployment-lock---local-exclusive-recovery-ordinary-cluster-patrol-a-same-id-process-refused-startup/glossary:
+  en: e91634605dfa39f1
+  zh: 553d6f51eaa3885d

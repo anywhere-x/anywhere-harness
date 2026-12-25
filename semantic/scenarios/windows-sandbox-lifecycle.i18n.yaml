@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/windows-sandbox-lifecycle.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/windows-sandbox-lifecycle.md
+/:
+  en: 15685ead90e9b74f
+  zh: 3cda5d5a8e50334c
+/given:
+  en: 50e983bc84f26c9a
+  zh: 5cb5dba0a08242a1
+/when:
+  en: 8e6c113237aa629f
+  zh: 9c87bd3901ef533e
+/then:
+  en: e90bb84b4cf334ea
+  zh: 57afb49879e82572
+/glossary:
+  en: 1c0a290971755b80
+  zh: 106274003948f92f

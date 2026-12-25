@@ -493,7 +493,7 @@ where
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-// @scenario device-execution@e603d3fdeab05c8a
+// @scenario device-execution@9c74c8f22154aa8d
 async fn sqlite_background_process_read_contract() {
     let temp = tempfile::tempdir().unwrap();
     let database = temp.path().join("background-process.db");

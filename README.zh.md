@@ -2,9 +2,37 @@
 
 [English](README.md) | 中文
 
-**Anywhere Harness 是一个开源的 agent 执行引擎。** 你把自己的产品接到它上面，它负责让模型一步步把事做完：调工具、读写文件、跑命令、派子代理、等人审批，并且在进程崩掉、网络断掉之后能从断点接着做。
+**Anywhere Harness 是一个通用的开源 agent 执行引擎。你定义产品，我们只提供底层执行能力。**
 
-它用 Rust 写成，通过 HTTP + JSON + SSE 对外服务，附带 TypeScript SDK。同一个引擎既能嵌在一台个人电脑的应用里跑，也能作为多节点集群部署在云端。
+无论你做的是个人电脑上的单机应用、企业自建的业务系统，还是为客户托管 agent 的 SaaS 服务，都可以用同一套接口。你决定 agent 为谁工作、做什么、能用哪些资源。引擎负责调用模型和工具、等待外部答复、记录执行过程，并在故障后接着做。
+
+**我们只把最难做对、最不容易随产品变化的部分留在引擎里。** 例如，节点故障后谁能接手，已经发出的命令能不能重试。至于什么时候启动任务、怎样才算达成目标，由产品方决定。[什么属于引擎？](docs/engine-design.zh.md)
+
+**调用代理的也可能是另一个系统。** 构建服务可以在测试失败时自动提交诊断任务，工单系统可以直接消费结果。即使没人盯着聊天窗口，调用方也能核对执行记录、断线后续读进度。[为什么稳定可靠是第一步？](docs/engine-design.zh.md#enterprise-agents-often-run-without-anyone-watching)
+
+**本地与云端同构。云端可通过增加无状态引擎节点横向扩展，单个会话也可以跨多台设备工作。**
+
+“我电脑上能跑，为什么构建机上失败了？”代理可以在同一个会话里读笔记本上的源码，在构建机上重跑测试，再把两边的结果放在一起分析。即使两台机器上的项目都叫 `/work/app`，也能一眼看出操作的是哪一份：
+
+| 设备 | 文件定位符 | 操作 |
+|---|---|---|
+| 开发者的 MacBook Pro | `file://macbook-pro/work/app` | 读取源码，检查本地改动 |
+| 内网 Linux 服务器 | `file://linux-server/work/app` | 在构建环境里运行测试，读取失败日志 |
+
+**云端引擎的宿主机不是代理的工作机。** 在个人电脑上，代理可以通过本机 Device 读写文件、运行命令。在云端集群里，同样的工具操作交给产品方授权的 Device，不能在引擎宿主机上就地执行。[为什么把推理与执行分开？](docs/engine-design.zh.md#the-engine-coordinates-the-device-acts) · [跨设备调用示例](docs/engine-design.zh.md#one-session-multiple-devices)
+
+<a id="deployment-shapes"></a>
+
+## 部署形态
+
+| 形态 | 存储 | 消息总线 | 适用 |
+|---|---|---|---|
+| `single` | SQLite | 进程内 | 嵌在桌面应用或本机工具里，一个引擎进程 |
+| `cluster` | PostgreSQL 或 MySQL | Redis | 增加无状态节点分担并发任务，节点故障后可跨节点接手 |
+
+两种部署运行同一套 Rust 引擎，共用 HTTP + JSON + SSE 接口和 TypeScript SDK。产品方用同一套调用提交任务、订阅进度、答复审批和停止执行。
+
+**无状态的是引擎节点，不是会话。** 执行流水和租约保存在共享数据库中，Redis 传递实时通知。新增节点可以直接参与认领待执行的工作，不必复制旧节点的本地文件。见[集群如何横向扩展](docs/engine-design.zh.md#scaling-out-with-stateless-engine-nodes)，以及[共享引擎的故障与升级成本](docs/engine-design.zh.md#why-share-an-engine-and-at-what-cost)。
 
 <a id="what-it-does"></a>
 
@@ -93,17 +121,6 @@
 | 公开读面统一过滤 | 产品直接读引擎内部表 | 产品只能看到引擎声明公开的字段 |
 | 单一 Rust 进程，多线程调度 | 每类工作一个独立进程 | 部署拓扑简单；需要在进程内约束各类在途量 |
 
-<a id="deployment-shapes"></a>
-
-## 部署形态
-
-| 形态 | 存储 | 消息总线 | 适用 |
-|---|---|---|---|
-| `single` | SQLite | 进程内 | 嵌在桌面应用或本机工具里，一个引擎进程 |
-| `cluster` | PostgreSQL 或 MySQL | Redis | 云端多节点，节点之间可以互相接手 |
-
-两种形态跑同一套代码、同一组接口、同一份行为契约。云端节点在只读文件系统上运行，持久事实全部写数据库。
-
 <a id="going-deeper"></a>
 
 ## 深入了解
@@ -112,10 +129,10 @@
 |---|---|
 | 怎么把产品接进来、SDK 怎么用 | [产品接入手册](docs/integration/README.md) |
 | 引擎为什么不管用户、会话、模型——每条边界的完整论证 | [设计取舍：哪些事交给产品，为什么](docs/integration/references/design-decisions.md) |
-| 三条原则的约束原文 | [全局原则](semantic/specs/01-foundation/principles.md) |
-| 接口契约 | [服务接口规范](semantic/specs/05-sdk/README.md)及其[机器契约](semantic/specs/05-sdk/contracts/openapi.json) |
-| 权限怎么配 | [权限规范](semantic/specs/03-tools/permissions.md) |
-| 设备与工具执行 | [执行设备环境规范](semantic/specs/04-device/README.md) |
+| 三条原则的约束原文 | [全局原则](semantic/specs/01-foundation/principles.zh.md) |
+| 接口契约 | [服务接口规范](semantic/specs/05-sdk/README.zh.md)及其[机器契约](semantic/specs/05-sdk/contracts/openapi.json) |
+| 权限怎么配 | [权限规范](semantic/specs/03-tools/permissions.zh.md) |
+| 设备与工具执行 | [执行设备环境规范](semantic/specs/04-device/README.zh.md) |
 | 云端怎么部署 | [部署说明](deploy/README.zh.md)、[发布配置参考](deploy/configuration.zh.md) |
 
 整个仓库的规范、约束和场景从[规范总览](semantic/specs/README.md)进入；每条约束有唯一编号，并且挂在可自动运行的证据上。
@@ -127,7 +144,7 @@
 开发这个仓库有一套固定流程：**规范 → 场景 → 测试 → 实现 → 验证**。每条约束有唯一编号，每个改动先判断影响到哪些约束，测试声明自己证明哪条约束，门禁拦住不一致。
 
 - **给 agent：** 从 [AGENTS.md](AGENTS.md) 开始。它规定了开发规则、测试顺序和交付门槛，并指向 `develop-harness` 技能——对齐需求、改规范、写场景、跑验证的工具都在那里。
-- **给人：** 先读 [贡献指南](CONTRIBUTING.zh.md)，再按 [开发环境](AGENTS.md#测试与验证) 搭环境。
+- **给人：** 先读 [贡献指南](CONTRIBUTING.zh.md)，按里面的说明搭环境。
 - **看全貌：** `node .agents/skills/develop-harness/scripts/serve.mjs` 打开语义地图，能看到每条约束的落实状态和所有未解决问题。
 
 ```sh

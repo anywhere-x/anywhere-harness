@@ -1,30 +1,32 @@
 ---
 id: windows-private-temporary
-title: Windows 私有临时目录、命令环境与写授权
+title: Windows private temporary directory, command environment and write authorisation
 proves: [DV-11, DV-13, DV-21, DV-41]
 ---
 
-## 前提
+English | [中文](windows-private-temporary.zh.md)
 
-在 Windows 实机上启动两个 Rust Device，分别读取设备声明的私有临时目录。使用 PowerShell 及 NTFS 上的隔离夹具。
+## Given
 
-## 经过
+Start two Rust Devices on a real Windows machine and read each device's declared private temporary directory. Use PowerShell and an isolated fixture on NTFS.
 
-1. 读取两个 Device 的临时目录事实。对同一个 Device 使用不同的数据根执行命令，只授权该 Device 的私有临时目录。检查默认 TEMP、TMP 和调用方传入的中文环境值。
-2. 显式覆盖 TEMP、TMP，分别给予覆盖目录写授权和空写授权。另用真实外部进程检查 PowerShell 管道。
-3. 在两处授权写根内创建文件，然后尝试更改文件的 ACL。后续命令只保留其中一处写根，尝试在原写根内写入。
-4. 传入与宿主可信环境冲突的 PSModulePath，检查命令是否启动。
-5. 分别关闭临时目录为空和非空的 Device。另在带 `OWNER RIGHTS` 继承条目的父目录下创建 Device 私有临时目录，验证能读出其中的标记。
+## When
 
-## 应该看到
+1. Read the two Devices' temporary-directory facts. Execute commands against the same Device using different data roots, authorising only that Device's private temporary directory. Check the default TEMP and TMP and the Chinese environment values passed in by the caller.
+2. Override TEMP and TMP explicitly, giving the override directory write authorisation and an empty write authorisation respectively. Also use a real external process to check the PowerShell pipe.
+3. Create files inside both authorised write roots, then try to change the files' ACL. A later command keeps only one of the write roots and tries to write inside the original write root.
+4. Pass in a PSModulePath conflicting with the host's trusted environment, and check whether the command starts.
+5. Shut down the Devices whose temporary directory is empty and non-empty respectively. Also create a Device private temporary directory under a parent directory carrying an `OWNER RIGHTS` inheritance entry, verifying that the marker in it can be read out.
 
-- 两个 Device 声明不同的私有临时目录。数据根变化后，默认 TEMP、TMP 仍引用同一个 Device 的私有临时目录。中文环境值保持原样。
-- TEMP、TMP 覆盖值传给命令。显式授权允许写入覆盖目录。空写授权时无法写入。PowerShell 管道保留外部进程输出。
-- 受限命令在授权目录内创建文件成功，追加 ACL 授权被拒绝。后续命令按本次写根授权，原写根的授权不会留在新令牌里。
-- 与宿主可信环境冲突的 PSModulePath 使请求在命令启动前被拒绝。
-- Device 关闭时回收空的私有临时目录，保留包含命令数据的目录。带 `OWNER RIGHTS` 继承条目的父目录下，Device 新建的私有临时目录可供受限命令读取。
+## Then
 
-## 术语表
+- The two Devices declare different private temporary directories. After the data root changes, the default TEMP and TMP still reference the same Device's private temporary directory. The Chinese environment values stay as they are.
+- The TEMP and TMP override values are passed to the command. An explicit authorisation allows writing to the override directory. With an empty write authorisation writing is impossible. The PowerShell pipe keeps the external process's output.
+- The restricted command successfully creates files inside the authorised directory, and appending ACL authorisations is refused. The later command goes by this call's write-root authorisation, and the original write root's authorisation does not stay in the new token.
+- A PSModulePath conflicting with the host's trusted environment makes the request refused before the command starts.
+- On shutdown the Device reclaims an empty private temporary directory and keeps a directory containing command data. Under a parent directory carrying an `OWNER RIGHTS` inheritance entry, the Device's newly created private temporary directory is readable by a restricted command.
 
-- 私有临时目录是一个运行设备独立拥有并向调用方声明的随机目录。
-- 写根是一次请求明确授权命令写入的目录。
+## Glossary
+
+- A private temporary directory is a random directory independently owned by one run device and declared to the caller.
+- A write root is a directory an explicit request authorises a command to write to.

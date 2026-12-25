@@ -1,21 +1,23 @@
 ---
 id: subagent-model-selection-policy
-title: 按子代理选模规则派遣和续发
+title: Dispatch and follow-up by a subagent's model-selection rule
 proves: [SA-17, BL-01, BL-05]
 edge: [地基：新派遣的子代理使用自动选择、固定模型或继承主代理并固定, 工具与权限：派遣或续发的模型参数不符合选模规则]
 ---
 
-## 前提
+English | [中文](subagent-model-selection-policy.zh.md)
 
-主代理生效配置包含自动选择、固定模型和继承主代理并固定三种子代理定义，并提供多个可选的模型和档位。
+## Given
 
-## 经过
+The main agent's effective configuration contains three kinds of subagent definition — automatic selection, a fixed model, and inheriting the main agent and fixed — and provides several selectable models and reasoning levels.
 
-1. 主代理首次派遣自动档时分别省略模型、提供有效选择。对固定与继承两档分别尝试传入模型和省略模型。
-2. 主代理更换自己的模型和子代理定义。给已有子代理续发，自动档分别省略和明确选择另一模型，固定与继承两档尝试传入覆盖，再省略模型重试。按继承档定义再派遣一个新实例。
+## When
 
-## 应该看到
+1. The first time the main agent dispatches the automatic-selection tier, it omits the model and provides a valid selection respectively. For the fixed-model tier and the tier that inherits the main agent and fixes it, it tries passing a model and omitting the model respectively.
+2. The main agent changes its own model and the subagent definitions. It sends a follow-up to an existing subagent: for the automatic-selection tier it omits and explicitly selects another model respectively; for the fixed-model tier and for the tier that inherits the main agent and fixes it, it tries passing an override and then omits the model and retries. It dispatches a new instance by the definition of the tier that inherits the main agent and fixes it.
 
-- 首次派遣只有自动档必须传入有效模型与档位组合。固定档使用配置中的选择，继承档使用首次派遣受理时主代理生效的选择和窗口。
-- 自动档续发省略时沿用目标当前生效的选择，显式选择时使用新选择。已有固定和继承档拒绝改选并继续使用锁定的选择。新继承档实例使用换过的主代理模型。
-- 参数违反选模规则时，调用在派发前返回 `invalid_params`，不产生对应跨代理投递。
+## Then
+
+- On a first dispatch only the automatic-selection tier MUST be passed a valid model and reasoning-level combination. The fixed-model tier uses the selection in the configuration, and the tier that inherits the main agent and fixes it uses the main agent's effective selection and window at the time the first dispatch is accepted.
+- When an automatic-selection follow-up omits the model, the target's currently effective selection is reused, and when it selects explicitly the new selection is used. Existing subagents of the fixed-model tier and of the tier that inherits the main agent and fixes it reject a re-selection and keep using the locked selection. A new instance of the tier that inherits the main agent and fixes it uses the main agent's changed model.
+- When an argument violates the model-selection rule, the call returns `invalid_params` before dispatch and produces no corresponding cross-agent delivery.

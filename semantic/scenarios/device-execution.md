@@ -1,37 +1,39 @@
 ---
 id: device-execution
-title: 设备执行：能力查询、请求身份、断线失败、后台进程结局
+title: Device execution: capability query, request identity, disconnect failure, background-process outcome
 proves: [DV-01, DV-02, DV-04, DV-05, DV-06, EX-01, EX-02, EX-03, EX-04, BP-01, BP-02, BP-03]
 edge: [执行设备环境：同一调用编号的请求重发, 执行设备环境：设备连接超时]
 ---
 
-# 设备执行：能力查询、请求身份、断线失败、后台进程结局
+# Device execution: capability query, request identity, disconnect failure, background-process outcome
 
-## 前提
+English | [中文](device-execution.zh.md)
 
-模型脚本：`packages/mock-model/scenarios/device-denied.json`（第一轮调用 `Bash`，但会话没有可用的当前设备；第二轮看到拒绝原因后收尾）。
+## Given
 
-请求配置声明设备与当前工作空间，`Bash` 作用在该空间引用的 `dev-1` 上。设备原语直接通过本机适配器验证；HTTP 客户端的连接失败与请求配对通过其传输端口验证，不启动第二套设备服务。部署配置不持有设备清单（CF-13、DV-01）。
+Model script: `packages/mock-model/scenarios/device-denied.json` (the first round calls `Bash`, but the session has no usable current device; the second round wraps up after seeing the reason for the refusal).
 
-## 经过
+The request configuration declares devices and the current workspace, and `Bash` acts on the `dev-1` referenced by that workspace. Device primitives are verified directly through the local adapter; the HTTP client's connection failures and request pairing are verified through its transport port, starting no second device service. The deployment configuration holds no device list (CF-13, DV-01).
 
-1. 引擎按请求配置取得 `dev-1`，查询能力：设备自报告 shell、文件读写与当前协议版本，并明确声明 `request_dedupe=false`。
-2. 模型调用 `Bash`（调用编号 `call-1`）：裁决放行 → `tool.dispatched` → 工具调用设备原语，请求带稳定调用身份、参数和超时。
-3. 设备交回执行结果；引擎按调用身份写 `tool.ended`。
-4. 显式再次送达同一请求可能再次执行；设备不记忆请求结果。连接中断或没有收到响应时，客户端不自动重发结果不明的副作用操作。
-5. 工具在 `tool.ended` 里声明启动了后台进程（进程编号、所在设备、说明）：提交口同事务登记后台进程行（BP-02）。
-6. 进程跑完：引擎等待者取得设备的退出事实，判出结局，写收件箱通知并在同一事务里删后台进程行。设备没有主动调用引擎接口。
-7. 设备连接失败：调用以 `DEVICE_UNREACHABLE` 结束，不自动重试，也不暴露连接凭据。
+## When
 
-## 应该看到
+1. The engine obtains `dev-1` per the request configuration and queries capabilities: the device self-reports shell, file read and write and the current protocol version, and explicitly declares `request_dedupe=false`.
+2. The model calls `Bash` (call id `call-1`): adjudication lets it through → `tool.dispatched` → the tool calls the device primitive, the request carrying the stable call identity, the arguments and the timeout.
+3. The device hands back the execution result; the engine writes `tool.ended` by the call identity.
+4. An explicit second delivery of the same request may execute again; the device remembers no request result. When the connection breaks or no response is received, the client does not automatically resend a side-effecting operation whose result is unclear.
+5. The tool declares in `tool.ended` that it started a background process (process id, the device it is on, description): the commit port registers the background-process row in the same transaction (BP-02).
+6. The process finishes: the engine waiter obtains the device's exit fact, decides the outcome, writes the inbox notification and deletes the background-process row in the same transaction. The device proactively calls no engine interface.
+7. The device connection fails: the call ends with `DEVICE_UNREACHABLE`, with no automatic retry and no exposure of connection credentials.
 
-- 会话没有可用当前设备时，文件与命令类工具在派发之前拒绝；工作空间切换后工具使用新空间引用的设备。
-- 设备定义只来自请求配置；能力查询失败时调用失败，协议过旧明确拒绝。
-- 稳定请求身份用于配对请求和响应，不提供设备端去重或恢复保证（EX-02）；引擎不自动重试结果不明的副作用。
-- 每个工具调用恰好一条结局：来源键唯一拒绝第二次提交，失去执行权的原执行者不能继续提交。结果随本次请求交回，没有单独的晚到结果通道。
-- 后台登记只在已启动、没有结局时存在；结局由引擎等待者判出并结案，结案或放弃后删除登记。
+## Then
 
-## 术语表
+- When the session has no usable current device, the file and command tools are refused before dispatch; after a workspace switch the tools use the device referenced by the new workspace.
+- Device definitions come only from the request configuration; when the capability query fails the call fails, and a too-old protocol is explicitly refused.
+- The stable request identity is used to pair request and response and provides no device-side deduplication or recovery guarantee (EX-02); the engine does not automatically retry a side effect whose result is unclear.
+- Each tool call has exactly one outcome: source-key uniqueness refuses the second commit, and the original executor that has lost the execution right cannot keep committing. The result is handed back with this request; there is no separate late-result channel.
+- A background registration exists only when already started with no outcome; the outcome is decided by the engine waiter and closed, and the registration is deleted after closing or abandonment.
 
-- **请求身份**：生产方为一次设备操作声明的稳定编号，用于请求与响应配对。
-- **设备原语**：设备提供的文件、执行、进程等操作，不包含引擎工具类。
+## Glossary
+
+- **Request identity**: the stable id a producer declares for one device operation, used to pair request and response.
+- **Device primitive**: the file, execution, process and similar operations a device provides, not including engine tool classes.

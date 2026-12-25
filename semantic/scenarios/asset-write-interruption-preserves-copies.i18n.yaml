@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/asset-write-interruption-preserves-copies.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/asset-write-interruption-preserves-copies.md
+/:
+  en: dbcfd4e33df3065b
+  zh: 9d30db3cdb0614f5
+/given:
+  en: 4d5a9dc8b9450c18
+  zh: 69cefc46ca320088
+/when:
+  en: e846e9c058af4f11
+  zh: 365bf5ad0c6e0908
+/then:
+  en: e7bb8183a17ca83c
+  zh: 6b87dbd052aafda2
+/glossary:
+  en: 80b6748957866640
+  zh: 00147a68b19275cb

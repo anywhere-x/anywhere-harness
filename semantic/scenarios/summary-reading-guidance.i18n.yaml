@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/summary-reading-guidance.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/summary-reading-guidance.md
+/:
+  en: 144c5e7033a0eb33
+  zh: 4e44115d6d8f86fd
+/given:
+  en: 5ae0ce3265150af9
+  zh: ca1ebabda1fbec9b
+/when:
+  en: b714118aeea86fff
+  zh: d16469406eaa6a68
+/then:
+  en: 6ec142442c457ecf
+  zh: 08f4f3299f6c60a9
+/glossary:
+  en: 83203d74e1fb6abf
+  zh: b02e9aa2ffd01e59

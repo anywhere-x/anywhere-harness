@@ -251,8 +251,8 @@ for await (const state of states) {
 | Mechanism | What the SDK does | Spec basis |
 |---|---|---|
 | Idempotency | Retain the original `request_id` and payload for an exact retry. Supply the ID before dispatch when the product needs to recover from a lost receipt. | SK-01/SK-03, RQ-01/02 |
-| Version numbers | The SDK accepts a replacement for a committed timeline item only when its `rev` increases. An update replaces the session snapshot as a whole. | [Session observation](../../semantic/specs/05-sdk/contracts/next-design-schemas/sessions/observation.schema.json) |
-| SSE | The session observer applies the whole `update` and yields the merged state. After the consumer processes that state, the observer acknowledges the update and can reconnect from its cursor. Live previews leave the cursor untouched. A `reset` rebuilds from a new first screen. | [Session observation](../../semantic/specs/05-sdk/contracts/next-design-schemas/sessions/observation.schema.json) |
+| Version numbers | The SDK accepts a replacement for a committed timeline item only when its `rev` increases. An update replaces the session snapshot as a whole. | [Session observation](https://github.com/anywhere-x/anywhere-harness/blob/main/semantic/specs/05-sdk/contracts/next-design-schemas/sessions/observation.schema.json) |
+| SSE | The session observer applies the whole `update` and yields the merged state. After the consumer processes that state, the observer acknowledges the update and can reconnect from its cursor. Live previews leave the cursor untouched. A `reset` rebuilds from a new first screen. | [Session observation](https://github.com/anywhere-x/anywhere-harness/blob/main/semantic/specs/05-sdk/contracts/next-design-schemas/sessions/observation.schema.json) |
 | Errors | `EngineError.code` is a closed catalog (28 entries, including `RUN_NOT_FOUND`); truthful forms (`not_active`/`not_found`) are return values, not exceptions | 05-sdk/errors.md |
 | Webhook notifications | Delivery may be lost, duplicated, or out of order. Use arrival to trigger a fresh read of the session timeline. | SV-04/SV-05 |
 
@@ -262,7 +262,7 @@ for await (const state of states) {
   product, seal keys, run the first session
 - [API reference](./docs/api-reference.md)
 - [Reliability guide](./docs/reliability.md)
-- [Runnable examples](./examples/)
+- [Runnable examples](https://github.com/anywhere-x/anywhere-harness/blob/main/packages/sdk-typescript/examples/)
 
 ## Tests
 

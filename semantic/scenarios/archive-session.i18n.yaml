@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/archive-session.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/archive-session.md
+/archive-a-session-then-unarchive-it:
+  en: 40feb99b904bafb4
+  zh: 5d9b7846894eec6c
+/archive-a-session-then-unarchive-it/given:
+  en: c8f0609390169199
+  zh: 3f037ca58a161b80
+/archive-a-session-then-unarchive-it/when:
+  en: f772368829cf8193
+  zh: 0e69ce19c0e3e519
+/archive-a-session-then-unarchive-it/then:
+  en: 6fec87e9f6bfd4a6
+  zh: f301e96d0c507697

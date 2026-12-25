@@ -1,28 +1,40 @@
 ---
 id: http-device-loop-progress
-title: HTTP设备慢请求期间执行循环继续续租并能停止
+title: The execution loop keeps renewing the lease and can stop while an HTTP device request is slow
 proves: [EX-01, EX-02, EX-06, L-02, L-09, CP-19]
 ---
 
-## 前提
+English | [中文](http-device-loop-progress.zh.md)
 
-代理使用 HTTP 设备，首次能力查询或文件、命令、搜索、资产、进程请求可能等待网络响应。
+## Given
 
-## 经过
+The agent uses an HTTP device; the first capability query or a file, command, search, asset or process request
+may wait for a network response.
 
-1. 分别执行各类设备原语，让同步传输等待事件循环确认请求仍在推进。
-2. 使用真实隔离 HTTP 服务返回响应头，延迟正文；期间继续续租并带原执行权提交。
-3. 在正文尚未返回时停止执行；另一次在首次能力查询期间取消调用。
-4. 使用同一个产品配置的设备数据根，为两个会话分别通过 HTTP 设备完成压缩原文留档，并读取校验文件。
+## When
 
-## 应该看到
+1. Execute each kind of device primitive separately, letting the synchronous transport wait for the event loop to
+   confirm the request is still progressing.
+2. Use a real isolated HTTP service that returns the response headers and delays the body; keep renewing the
+   lease and committing with the original execution right during this time.
+3. Stop the execution while the body has not yet returned; on another occasion cancel the call during the first
+   capability query.
+4. Using one product configuration's device data root, complete the compressed-source archiving for two sessions
+   separately through the HTTP device, and read the checksum file.
 
-- 首次能力查询、请求发送和正文读取都不占住执行循环，续租与停止继续生效。
-- 调用编号、数据根与请求上下文原样抵达传输；线程边界不丢失上下文中的执行身份或原有请求头。
-- 已停止的调用不在响应迟到后继续写事实；能力查询阶段已取消时不再派发后续设备操作。
-- 压缩留档的能力查询和读写同样允许循环推进，成功事实给出已校验的设备文件位置。
-- 每个会话的文件都位于产品配置的数据根下的 `sessions/<session_id>/compaction/`，两个会话各有自己的目录。
+## Then
 
-## 术语表
+- The first capability query, request sending and body reading do not hold up the execution loop; renewal and
+  stop keep taking effect.
+- The call id, data root and request context reach the transport as is; the thread boundary loses no execution
+  identity or original request headers in the context.
+- A stopped call does not keep writing facts after a late response; when cancelled during the capability query
+  stage, no further device operation is dispatched.
+- The compressed archiving's capability query and reads and writes likewise allow the loop to progress, and the
+  success fact gives the verified device file location.
+- Each session's file is under `sessions/<session_id>/compaction/` in the product-configured data root, and the
+  two sessions each have their own directory.
 
-- **执行循环**：推进协程、续租和停止提示共同运行的事件循环。
+## Glossary
+
+- **Execution loop**: the event loop on which the advancing coroutine, renewal and stop hints run together.

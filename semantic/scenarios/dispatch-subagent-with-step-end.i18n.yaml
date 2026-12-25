@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/dispatch-subagent-with-step-end.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/dispatch-subagent-with-step-end.md
+/when-dispatching-a-subagent-is-this-steps-only-call-it-commits-with-the-step-wind-down:
+  en: 974603440cb32604
+  zh: 760a4cd72c778fe6
+/when-dispatching-a-subagent-is-this-steps-only-call-it-commits-with-the-step-wind-down/given:
+  en: 328efa7c4ac4d98e
+  zh: bedaea62c46dd628
+/when-dispatching-a-subagent-is-this-steps-only-call-it-commits-with-the-step-wind-down/when:
+  en: 319430f01fc36ba2
+  zh: 8b4257b91f296cdf
+/when-dispatching-a-subagent-is-this-steps-only-call-it-commits-with-the-step-wind-down/then:
+  en: 5eec5c31ec8c673d
+  zh: 64987735ff5cc276
+/when-dispatching-a-subagent-is-this-steps-only-call-it-commits-with-the-step-wind-down/glossary:
+  en: 705d80d791b85e3a
+  zh: f33cfe8412dc2e4f

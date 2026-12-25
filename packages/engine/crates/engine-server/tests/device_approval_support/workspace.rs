@@ -118,8 +118,8 @@ async fn agent_snapshot(engine: &Engine, session: &str, request: &str) -> Value 
     agent.clone()
 }
 
-// @scenario workspace-active-not-in-list@db196b5da2340a31
-// @scenario device-selection-edges@545a66fc5b0e86fd
+// @scenario workspace-active-not-in-list@7b25c57a4dccf592
+// @scenario device-selection-edges@7e4151ca300a27bf
 #[tokio::test]
 async fn refuses_an_active_workspace_outside_the_declared_list_at_ingress() {
     let (fixture, mut config) = WorkspaceFixture::start().await;
@@ -159,8 +159,8 @@ async fn refuses_an_active_workspace_outside_the_declared_list_at_ingress() {
     fixture.stop().await;
 }
 
-// @scenario workspace-config-missing@62187b2bb9a3b940
-// @scenario device-selection-edges@545a66fc5b0e86fd
+// @scenario workspace-config-missing@5d1fec02477146c2
+// @scenario device-selection-edges@7e4151ca300a27bf
 #[tokio::test]
 async fn missing_workspace_refuses_dispatch_before_and_after_a_real_view_rebuild() {
     let (fixture, mut selected) = WorkspaceFixture::start().await;
@@ -253,7 +253,7 @@ async fn missing_workspace_refuses_dispatch_before_and_after_a_real_view_rebuild
     fixture.stop().await;
 }
 
-// @scenario project-workspace-permission-union@d3828e85a6a74a32
+// @scenario project-workspace-permission-union@c545b158b5bcdad2
 #[tokio::test]
 async fn workspace_auto_authorizes_all_declared_roots_on_the_target_device() {
     const SECOND_REF: &str = "second-config-device";
@@ -427,7 +427,7 @@ async fn workspace_auto_authorizes_all_declared_roots_on_the_target_device() {
     second.stop().await;
 }
 
-// @scenario readonly-default-permission@5a998d1a0effd49d
+// @scenario readonly-default-permission@5eadbe66fbf0a47d
 #[tokio::test]
 async fn list_uses_default_readonly_authority_until_the_product_explicitly_asks() {
     let (fixture, mut config) = WorkspaceFixture::start().await;
@@ -548,7 +548,7 @@ async fn reject_workspace_tool_attempts(
     next
 }
 
-// @scenario experimental-workspace-tools-unavailable@129ec1a6835a49e0
+// @scenario experimental-workspace-tools-unavailable@1c459b01613607ff
 #[tokio::test]
 async fn experimental_workspace_tools_are_hidden_and_only_configuration_selects_a_workspace() {
     let (fixture, mut config) = WorkspaceFixture::start().await;

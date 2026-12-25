@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/device-endpoint-cross-node-reconnect.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/device-endpoint-cross-node-reconnect.md
+/:
+  en: 663eae47954afdc2
+  zh: b519e6608443a6bb
+/given:
+  en: c634f26ab4e4d7e9
+  zh: 4150325104048ff7
+/when:
+  en: aee2fb23a21bf316
+  zh: 2b04209d2165137d
+/then:
+  en: 6067f5ac0bcb7f5b
+  zh: 454cca710081bc8d

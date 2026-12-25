@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/journal-row-integrity.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/journal-row-integrity.md
+/journal-rows-carry-a-format-version-and-a-content-checksum-verifiable-on-read-back:
+  en: 98b5e8bfccfb3eea
+  zh: 951968fa8e9246c8
+/journal-rows-carry-a-format-version-and-a-content-checksum-verifiable-on-read-back/given:
+  en: 5b5fe2cbc8526622
+  zh: a0d20871381a2f36
+/journal-rows-carry-a-format-version-and-a-content-checksum-verifiable-on-read-back/when:
+  en: 192e82f7dd636176
+  zh: 69c8f8859468cacb
+/journal-rows-carry-a-format-version-and-a-content-checksum-verifiable-on-read-back/then:
+  en: 583a3f73ca6086f4
+  zh: f9fadc2f22ea5a54
+/journal-rows-carry-a-format-version-and-a-content-checksum-verifiable-on-read-back/glossary:
+  en: d0b69fe1db88e819
+  zh: f74d0294800ea79e

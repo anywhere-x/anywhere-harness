@@ -1,27 +1,29 @@
 ---
 id: subagent-stop-initiator
-title: 用户关闭子代理与主代理停止子代理显示不同原因
+title: The user closing a subagent and the main agent stopping a subagent show different reasons
 proves: [DC-07, S-05, R-12, O-04, SA-08]
 ---
 
-## 前提
+English | [中文](subagent-stop-initiator.zh.md)
 
-同一会话有一个主代理和正在执行的子代理，子代理可能正在输出模型回答或执行工具。
+## Given
 
-## 经过
+The same session has a main agent and an executing subagent; the subagent may be outputting a model answer or executing a tool.
 
-1. 产品用户主动点击关闭一个子代理，停止投递生效。
-2. 另一轮由主代理调用停止子代理工具，停止投递生效。
-3. 重新读取子代理的时间线和状态；停止投递重复送达。
-4. 用相同投递身份但不同停止发起者再次投递，观察已有结局。
+## When
 
-## 应该看到
+1. A product user actively clicks to close a subagent, and the stop delivery takes effect.
+2. In another round the main agent calls the stop-subagent tool, and the stop delivery takes effect.
+3. Read the subagent's timeline and state again; the stop delivery is delivered repeatedly.
+4. Deliver again with the same delivery identity but a different stop initiator, and observe the existing outcome.
 
-- 产品用户关闭子代理声明为用户停止；主代理工具停止声明为主代理停止，两种投递都明确携带停止发起者。
-- 执行终止原因、模型半截输出、工具中断及相应模型提醒均保留实际停止发起者；时间线和状态中的原因一致。
-- 重读和重复送达不改写停止原因，也不重复结束或交回结果；复用已生效身份但改变发起者会冲突，不影响后续执行。
-- 子代理仍只接受主代理发来的用户消息；停止来源的区分不改变消息角色。
+## Then
 
-## 术语表
+- A product user closing a subagent is declared as stopped by the user; the main agent's tool stop is declared as stopped by the main agent, and both deliveries explicitly carry the stop initiator.
+- The run termination reason, the model's half-finished output, the tool interruption and the corresponding model reminder all keep the actual stop initiator; the reasons in the timeline and the state agree.
+- Re-reading and repeated delivery rewrite neither the stop reason nor end or hand back a result again; reusing an already-effective identity but changing the initiator conflicts and affects no later run.
+- The subagent still accepts user messages only from the main agent; distinguishing the stop source does not change the message role.
 
-- **停止发起者**：实际决定停止的产品用户或主代理，由请求生产方声明。
+## Glossary
+
+- **Stop initiator**: the product user or the main agent that actually decides the stop, declared by the request producer.

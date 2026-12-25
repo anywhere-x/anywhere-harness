@@ -1,38 +1,46 @@
 ---
 id: device-data-root-unwritable
-title: 数据根不可落盘：进程日志不带路径、媒体物化明确失败、不改落别处
+title: An unwritable data root: process logs carry no path, materialising media fails explicitly, nothing is written elsewhere
 proves: [DV-20, BP-12, SK-11]
 edge: [执行设备环境：数据根所在磁盘只读、目录建不出来]
 ---
 
-# 数据根不可落盘：进程日志不带路径、媒体物化明确失败、不改落别处
+# An unwritable data root: process logs carry no path, materialising media fails explicitly, nothing is written elsewhere
 
-## 前提
+English | [中文](device-data-root-unwritable.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。本机设备的**数据根**是一个对设备进程
-只读的目录：设备无法在其中创建 `process-logs/` 或 `media/`。工作根是另一个可写的目录。
-工具清单里有 `Bash`。
+## Given
 
-## 经过
+Reproduce with a real engine process plus a scripted model service. The local device's **data root** is a
+directory that is read-only for the device process: the device cannot create `process-logs/` or `media/` in it.
+The working root is another, writable directory. The tool manifest includes `Bash`.
 
-1. 用户发一条带图片的消息，当前空间引用的设备声明了这个只读数据根。
-2. 另起一次运行，`Bash` 跑一条会转后台的命令（预算设小）：命令在工作根里写一个
-   标记文件后继续运行，等待外部放行再退出。
-3. 放行后进程退出，启动它的代理收到结局通知。
-4. 检查只读数据根、工作根、引擎自身的数据目录三处。
+## When
 
-## 应该看到
+1. The user sends a message with an image, and the device the current workspace references declares this
+   read-only data root.
+2. Start another run; `Bash` runs a command that moves to the background (the budget is set small): the command
+   writes a marker file in the working root and keeps running, waiting for an external release before exiting.
+3. After the release the process exits, and the agent that launched it receives the outcome notice.
+4. Inspect three places: the read-only data root, the working root and the engine's own data directory.
 
-- 带图片的消息**未受理**：接口以明确的错误拒绝，说明设备未能完成图片物化；
-  该消息不进入流水，图片数据不出现在任何回应里（SK-11、DV-20）。
-- 转后台的命令照常启动并运行到放行。`tool.ended` 的后台进程声明里 `log_path` 是空串
-  （表示未落盘），正文不带 `Log path` 行，但保留进程编号与转后台说明（BP-12）。
-- 结局通知照常送达：声明进程结局与退出码，日志路径写为不可用，不伪造路径（BP-12）。
-- 只读数据根内没有新建任何目录或文件；工作根与引擎数据目录内没有出现 `process-logs/`
-  或 `media/`。日志没有被静默改落到别处（DV-20）。
+## Then
 
-## 术语表
+- The message with the image is **not accepted**: the interface rejects it with an explicit error saying the
+  device could not complete image materialisation; the message does not enter the journal, and the image data
+  appears in no response (SK-11, DV-20).
+- The command that moved to the background launches and runs as usual until the release. In `tool.ended`'s
+  background-process declaration `log_path` is the empty string (meaning not written to disk), and the body
+  carries no `Log path` line but keeps the process id and the background-move explanation (BP-12).
+- The outcome notice is delivered as usual: it declares the process outcome and exit code, writes the log path
+  as unavailable, and does not fake a path (BP-12).
+- No directory or file is newly created inside the read-only data root; neither `process-logs/` nor `media/`
+  appears in the working root or the engine data directory. The log is not silently written elsewhere (DV-20).
 
-- **数据根**：产品在设备清单里下发的运行数据落盘目录；本次场景中它对设备只读。
-- **工作根**：空间的 `path`，命令的工作目录；与数据根分离。
-- **未落盘**：设备没能打开日志文件，启动声明以空 `log_path` 明确表示。
+## Glossary
+
+- **Data root**: the runtime data directory the product hands down in the device list; in this scenario it is
+  read-only for the device.
+- **Working root**: the workspace's `path`, the command's working directory; separate from the data root.
+- **Not written to disk**: the device could not open the log file, and the launch declaration says so explicitly
+  with an empty `log_path`.

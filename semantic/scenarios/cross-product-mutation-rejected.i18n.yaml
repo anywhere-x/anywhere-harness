@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/cross-product-mutation-rejected.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/cross-product-mutation-rejected.md
+/a-cross-product-session-mutation-is-rejected-and-lands-no-fact:
+  en: 694ba3ea0ef54433
+  zh: 5999880a7288c578
+/a-cross-product-session-mutation-is-rejected-and-lands-no-fact/given:
+  en: eca5045a9c80d409
+  zh: dcd213862343e703
+/a-cross-product-session-mutation-is-rejected-and-lands-no-fact/when:
+  en: afeb3d072bd1c7de
+  zh: 8974cffaf0b2afc2
+/a-cross-product-session-mutation-is-rejected-and-lands-no-fact/then:
+  en: 390e1c0fd5d10582
+  zh: 0f6229fa34e16452
+/a-cross-product-session-mutation-is-rejected-and-lands-no-fact/glossary:
+  en: cfbc32a6651bc7bf
+  zh: 6aaa93ae071cb3df

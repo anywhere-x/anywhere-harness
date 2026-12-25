@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/orchestration-rejects.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/orchestration-rejects.md
+/six-pre-dispatch-rejections-of-the-orchestration-tools---name-id-identity-arguments-duration-out-of-role-tools:
+  en: 37a01d0b41df8a20
+  zh: 68a64f798b14148b
+/six-pre-dispatch-rejections-of-the-orchestration-tools---name-id-identity-arguments-duration-out-of-role-tools/given:
+  en: bad893d08863fb1b
+  zh: 2a2c4af71e5c66a0
+/six-pre-dispatch-rejections-of-the-orchestration-tools---name-id-identity-arguments-duration-out-of-role-tools/when:
+  en: d50caf2195822fd7
+  zh: b9b1b58e78b7ef98
+/six-pre-dispatch-rejections-of-the-orchestration-tools---name-id-identity-arguments-duration-out-of-role-tools/then:
+  en: 6affa22d86904179
+  zh: 2ea630f81112b6f0
+/six-pre-dispatch-rejections-of-the-orchestration-tools---name-id-identity-arguments-duration-out-of-role-tools/glossary:
+  en: fe20b7d6fc37654d
+  zh: 5083fe86c03ace7b

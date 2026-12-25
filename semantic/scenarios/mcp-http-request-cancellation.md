@@ -1,31 +1,33 @@
 ---
 id: mcp-http-request-cancellation
-title: HTTP MCP 长请求停止与单请求期限不伤害共享调用
+title: Stopping a long HTTP MCP request, and the per-request deadline, do not harm shared calls
 proves: [TL-09, TL-22, TL-24, TL-25, L-09, S-01, SK-14]
 ---
 
-## 前提
+English | [中文](mcp-http-request-cancellation.zh.md)
 
-同一个共享 HTTP MCP 客户端承载不同会话的工具调用；服务端记录每次请求的 RPC 身份、调用上下文和取消通知，长请求可停在响应头之前或响应正文长读中。
+## Given
 
-## 经过
+The same shared HTTP MCP client carries tool calls of different sessions; the server records each request's RPC identity, call context and cancellation notification, and a long request can be stopped before the response headers or in a long read of the response body.
 
-1. 产品为一个 HTTP 源声明 150 秒请求期限，另一个省略期限；配置经 SDK 校验、引擎装载与持久化重建后发出请求。分别尝试零、负数、非有限数、布尔、字符串、null、超出 300 秒和 STDIO 上的 HTTP 期限字段。
-2. 用户在真实引擎执行长调用时停止，或执行权经数据库收回后推进者收到停止提示；另一个会话在同一客户端上仍有请求。
-3. 对响应头尚未到达以及正文尚未读完的请求取消任务，服务端接收取消通知；另让短期限请求自然到期。
-4. 取消通知发送失败时结束本地等待，随后仍通过共享客户端发出新的独立请求。
+## When
 
-## 应该看到
+1. The product declares a 150-second request deadline for one HTTP source and omits the deadline for another; the request goes out after the configuration passes SDK validation, engine loading and persistence rebuild. Try respectively zero, a negative number, a non-finite number, a boolean, a string, null, a value above 300 seconds, and the HTTP deadline field on STDIO.
+2. The user stops during a long call on a real engine run, or the advancer receives a stop hint after the execution right is reclaimed through the database; another session still has a request on the same client.
+3. Cancel the task for a request whose response headers have not arrived and for one whose body is not fully read, and the server receives the cancellation notification; separately let a short-deadline request expire naturally.
+4. When sending the cancellation notification fails, the local waiter ends, and a new independent request is then still sent through the shared client.
 
-- HTTP 期限保持产品声明，省略值为 30；非法值在严格入站与装载边界被拒绝，SDK 不补默认值，STDIO 保持设备侧期限语义。
-- 取消通知使用原始 JSON-RPC request.id，区别于工具 call_id；原请求携带正确调用上下文，通知沿用必要连接头与协议会话。
-- 取消及时关闭当前长读连接与等待器，通知失败也不阻塞停止；另一个共享请求正常完成，池不因单请求取消或超时被销毁，不发送会话 DELETE。
-- 单请求总期限覆盖响应长读，失败如实返回且不重放调用。
-- 用户停止后流水仍是 interrupted、unknown，旧推进者不追加迟到结果；取消送达不构成服务端终止确认、不回滚外部副作用、不恢复旧写权。
+## Then
 
-## 术语表
+- The HTTP deadline keeps the product's declaration, and an omitted value is 30; illegal values are rejected at the strict inbound and loading boundaries, the SDK fills in no default, and STDIO keeps the device-side deadline semantics.
+- The cancellation notification uses the original JSON-RPC request.id, distinct from the tool call_id; the original request carries the correct call context, and the notification reuses the necessary connection headers and the protocol session.
+- Cancellation promptly closes the current long-read connection and waiter, and a failed notification does not block the stop either; the other shared request completes normally, the pool is not destroyed because of a single request's cancellation or timeout, and no session DELETE is sent.
+- The total per-request deadline covers long reads of the response; a failure is returned as is and the call is not replayed.
+- After the user stops, the journal still reads interrupted, unknown, and the old advancer appends no late result; a cancellation being delivered is not the server's confirmation of termination, rolls back no external side effect and restores no old write right.
 
-| 术语 | 含义 |
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| 单请求取消 | 尽力停止一个 RPC 的后续执行，并释放该请求自己的连接和等待器 |
-| RPC 身份 | JSON-RPC request.id，用于服务端配对取消；不同于模型工具调用编号 |
+| Single-request cancellation | Best-effort stopping of an RPC's subsequent execution, releasing that request's own connection and waiter |
+| RPC identity | The JSON-RPC request.id, used by the server to pair a cancellation; distinct from the model's tool call id |

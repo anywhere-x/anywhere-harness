@@ -1,24 +1,26 @@
 ---
 id: mcp-pool-stdio-session
-title: STDIO 按会话和真实设备绑定共享实例
+title: STDIO shares instances by session and real device binding
 proves: [TL-23, TL-24]
 edge: [工具与权限：主子代理跨 run 共用 STDIO 与更换设备 binding]
 ---
 
-## 前提
+English | [中文](mcp-pool-stdio-session.zh.md)
 
-两个会话使用运行设备，第一个会话有主代理与子代理。STDIO 服务能够报告当前物理实例身份及收到的调用。
+## Given
 
-## 经过
+Two sessions use a running device, and the first session has a main agent and subagents. The STDIO service can report the current physical instance identity and the calls it receives.
 
-1. 第一个会话的主代理、子代理与后续 run 用相同源名、生效 command、env 和真实 cwd 调用。
-2. 第二个会话用相同声明调用，再让第一个会话使用显示编号相同、真实 binding 不同的设备。
-3. 在第一个会话中只修改 meta、调整 env 对象键顺序或重新封存同一密钥，再调用。
-4. 分别改变真实 env、命令参数顺序和真实 cwd，再调用；另以不同路径表达同一真实 cwd。
+## When
 
-## 应该看到
+1. The main agent, subagents and later runs of the first session call with the same source name, effective command, env and real cwd.
+2. The second session calls with the same declaration, then the first session uses a device with the same display id but a different real binding.
+3. In the first session only modify meta, adjust the env object key order or re-seal the same key, then call.
+4. Change the real env, the command argument order and the real cwd respectively, then call; also express the same real cwd with a different path.
 
-- 第一个会话的主子代理跨 run 共享一个存活进程与协议连接，各自请求结果正确配对。
-- 第二个会话和真实 binding 不同的设备分别取得隔离实例；显示编号相同不会复用旧连接。
-- meta、env 对象顺序与相同密钥重封存不重建；真实 env、命令参数顺序或真实 cwd 改变会分离实例，同一真实 cwd 的等价路径复用。
-- 一个代理或 run 结束不关闭其他使用方共享的实例。
+## Then
+
+- The main agent and subagents of the first session share one live process and protocol connection across runs, and each one's request results are correctly paired.
+- The second session and the device with a different real binding each obtain an isolated instance; the same display id does not reuse the old connection.
+- meta, the env object order and re-sealing the same key do not rebuild; a change of real env, command argument order or real cwd separates instances, and an equivalent path of the same real cwd reuses.
+- One agent or run ending does not close the instance other users share.

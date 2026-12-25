@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/model-all-failures-bounded-retry.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/model-all-failures-bounded-retry.md
+/all-model-call-failures-share-one-configurable-retry-budget:
+  en: 7a41cede42d560bf
+  zh: b1ea5f75d725d015
+/all-model-call-failures-share-one-configurable-retry-budget/given:
+  en: b1c3ba3988e1785f
+  zh: 8a0dba46d6f2dc9a
+/all-model-call-failures-share-one-configurable-retry-budget/when:
+  en: 23523afd2bfb2bb5
+  zh: a788c3401b4c6af3
+/all-model-call-failures-share-one-configurable-retry-budget/then:
+  en: 9adeab22a7e05182
+  zh: 02b8d001f914680e
+/all-model-call-failures-share-one-configurable-retry-budget/glossary:
+  en: caa89e1d424d1706
+  zh: e69c08bbcb87efb8

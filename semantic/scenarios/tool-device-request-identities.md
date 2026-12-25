@@ -1,33 +1,35 @@
 ---
 id: tool-device-request-identities
-title: 文件工具为每个设备操作阶段声明稳定子请求身份
+title: The file tools declare a stable sub-request identity for each device operation stage
 proves: [EX-01, EX-02, TL-16, SW-03, SW-04]
 ---
 
-## 前提
+English | [中文](tool-device-request-identities.zh.md)
 
-临时本机设备直接提供文件与资产原语，不记忆请求结果。
-写文件、编辑、读取技能和读取图片均直接调用设备适配器。技能来源可以是本机的
-另一个数据根，模型声明支持图片输入。
+## Given
 
-## 经过
+The temporary local device directly provides the file and asset primitives and does not remember request results.
+Writing a file, editing, reading a skill and reading an image all call the device adapter directly. The skill source may be
+another local data root, and the model declares support for image input.
 
-1. 分别新建与覆盖文本文件，再替换另一文件中唯一出现的原文。
-2. 将技能从另一个本机数据根同步到执行设备的版本路径，读正文；后续调用直接读取同一路径的副本。
-3. 移除执行设备上的版本副本目录，读取失败后重新同步，再次读取正文。
-4. 读取图片后改变时钟并重复同一工具身份；另在同一时刻以不同调用读取两个同名但字节不同的图片。
+## When
 
-## 应该看到
+1. Create and overwrite a text file respectively, then replace the only occurrence of the original text in another file.
+2. Sync a skill from another local data root to the executing device's version path, and read the body; later calls read the copy at the same path directly.
+3. Remove the version-copy directory on the executing device, and after the read fails sync again and read the body again.
+4. After reading an image, change the clock and repeat the same tool identity; separately, at the same moment read two same-named images with different bytes through different calls.
 
-- 工具为每个角色、文件原语和观察阶段声明稳定子请求身份，不以设备结果缓存提供副作用去重保证。
-- 写入和编辑交回完成时，实际目标字节已经改变；文件变更说明对应真实原文和新文。
-- 技能正文完整且与源文件相同，不交回只有目录的说明或打包后的字节；同版本后续调用按版本路径复用已发布副本。
-  副本丢失前的失败读取不能遮住重新同步后的成功正文。
-- 同一图片调用重试时，媒体写请求身份、目标路径和附件引用保持一致，原始文件名展示不变。
-  不同调用即使同时读取同名图片也使用不同媒体位置，第一张的字节不被第二张覆盖。
+## Then
 
-## 术语表
+- The tool declares a stable sub-request identity for each role, file primitive and observation stage, and does not rely on a device result cache to guarantee side-effect de-duplication.
+- When a write or an edit hands back completion, the bytes of the actual target have already changed; the file-change description corresponds to the real original text and the new text.
+- The skill body is complete and identical to the source file, and it does not hand back a description with only the directory or the packaged bytes; a later call of the same version reuses the published copy by version path.
+  A failed read before the copy is lost cannot shadow the successful body after a re-sync.
+- When the same image call is retried, the media write request identity, the target path and the attachment reference stay consistent, and the original file-name display is unchanged.
+  Different calls use different media locations even when they read same-named images at the same time, and the first image's bytes are not overwritten by the second.
 
-- 子请求身份：工具用父调用身份、角色与实际操作阶段声明的稳定设备请求编号。
-- 观察阶段：同一原语在调用中承担的不同职责，例如同步前探查和重新同步后的正文读取。
-- 数据根：设备本次请求的数据落盘根，沿用 DV-20。
+## Glossary
+
+- Sub-request identity: the stable device request number a tool declares with the parent call identity, the role and the actual operation stage.
+- Observation stage: the different duties the same primitive takes on within a call, for example probing before a sync and reading the body after a re-sync.
+- Data root: the root where the device lands the data of this request, per DV-20.

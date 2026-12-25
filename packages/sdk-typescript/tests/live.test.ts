@@ -1,6 +1,6 @@
 /* Tests of the live document applier (the live view protocol of SV-03):
  * the four operations, version-number deduplication, offset validation, the trimming rule, and malformed input never throwing.
- * @scenario sdk-client@e18b1fd8aadd7c70
+ * @scenario sdk-client@b267230c703a849d
  */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
@@ -58,7 +58,7 @@ function run(doc: LiveDocument, events: LiveEvent[]): LiveDocument {
   return current;
 }
 
-// @scenario live-unicode-tail-parity@ff8ae18dd2d61168
+// @scenario live-unicode-tail-parity@028b37455557f9fb
 // @proves SV-13 N-13
 describe("Unicode code point offsets and tails", () => {
   for (const kind of ["text", "thinking", "tool_call", "tool_output"]) {

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/tool-result-offload-limit-and-recovery.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/tool-result-offload-limit-and-recovery.md
+/:
+  en: 154e11356b522131
+  zh: 143d6ad2dbe92ff0
+/given:
+  en: e3f15958f50ea41c
+  zh: 57bda5ed058858f0
+/when:
+  en: fdfb18e4dee34896
+  zh: 4e183c258b29ac07
+/then:
+  en: d073aa857328d04f
+  zh: 3696eb961c8e1f3a
+/glossary:
+  en: 7fcb39a9bdf5bc5a
+  zh: 8ca95156a949bb04

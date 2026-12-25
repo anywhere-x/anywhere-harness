@@ -216,7 +216,7 @@ async fn completed(stream: tokio::net::TcpStream, text: &str) {
     .await;
 }
 
-// @scenario manual-compaction-small-context@70198e2afee83132
+// @scenario manual-compaction-small-context@ad49e30ce259366e
 // @proves CP-03 CP-12 CP-16
 #[tokio::test]
 async fn manual_compaction_keeps_all_entries_that_fit_the_reserve() {
@@ -332,8 +332,8 @@ async fn manual_compaction_keeps_all_entries_that_fit_the_reserve() {
     .unwrap();
 }
 
-// @scenario manual-compaction@04ccd080045d64e8
-// @scenario compaction-stop-ownership@ac53106a84219115
+// @scenario manual-compaction@f5fd1e878b4c78e6
+// @scenario compaction-stop-ownership@3b5f5bc759d53119
 // @proves CP-08 CP-09 CP-12
 #[tokio::test]
 async fn cross_node_stop_closes_the_declared_summary_without_folding_or_dispatching_archive() {
@@ -437,11 +437,11 @@ async fn cross_node_stop_closes_the_declared_summary_without_folding_or_dispatch
     .unwrap();
 }
 
-// @scenario compaction-only-boundary@cde8d9285bd562b5
-// @scenario manual-compaction@04ccd080045d64e8
+// @scenario compaction-only-boundary@e5dbcc76d393f508
+// @scenario manual-compaction@f5fd1e878b4c78e6
 // @proves CP-09 CP-10 CP-12
 #[tokio::test]
-// @scenario core-recovery-config@0a83c60bcf8a3021
+// @scenario core-recovery-config@03a7a0c54a0a2c11
 async fn handoff_resumes_the_declared_manual_operation_on_the_same_run() {
     use tokio::{io::AsyncReadExt, sync::oneshot};
 
@@ -518,7 +518,7 @@ async fn overflow(stream: tokio::net::TcpStream) {
     .await;
 }
 
-// @scenario compaction-archive-directory@ca147eeb299b8a3d
+// @scenario compaction-archive-directory@af0f69fe3649e393
 #[tokio::test]
 async fn model_archive_directory_is_bounded_and_rebuilt_after_rewind() {
     timeout(LIMIT, async {
@@ -633,14 +633,14 @@ async fn invalid_summary_format_preserves_usage_in_the_failed_compaction() {
     }).await.unwrap();
 }
 
-// @scenario http-device-loop-progress@3cccb6e70dfef775
-// @scenario model-overflow-retry@ce13075920bffa5f
-// @scenario compaction-request-prefix@a3cacbe5372a61ae
+// @scenario http-device-loop-progress@627aef6a18f9ca9f
+// @scenario model-overflow-retry@68bd636237ef5db0
+// @scenario compaction-request-prefix@bf59103273680201
 // @proves R-05 CP-01 CP-02 CP-03 CP-04 CP-05 CP-06 CP-08 CP-19
-// @scenario compaction-device-archive@2c4177e84383c8b0
-// @scenario model-all-failures-bounded-retry@e26c093beae93f0a
+// @scenario compaction-device-archive@35dfacd05effc0cd
+// @scenario model-all-failures-bounded-retry@43581975ea845828
 #[tokio::test]
-// @scenario fork-long-background@79901933efb8e117
+// @scenario fork-long-background@7b72abb0d46b7433
 async fn reactive_compaction_closes_the_failed_step_before_summary_and_reasks_only_once() {
     #[derive(Clone, Copy)]
     enum Case {
@@ -844,10 +844,10 @@ async fn reactive_compaction_closes_the_failed_step_before_summary_and_reasks_on
     }
 }
 
-// @scenario responses-continuation@5258b3b4779c4cee
-// @scenario context-request-meter@d6a5442abfdd14e2
+// @scenario responses-continuation@62e077b875bac4d2
+// @scenario context-request-meter@62a06b23ac9224f8
 // @proves CP-02 CP-03 CP-04 PV-08
-// @scenario compaction-reserve-budget@3fc7a78fc27e87bf
+// @scenario compaction-reserve-budget@7d71bf357d74879f
 #[tokio::test]
 async fn predictive_compaction_uses_committed_usage_and_replays_the_retained_native_tool_pair() {
     timeout(LIMIT, async {
@@ -906,7 +906,7 @@ async fn predictive_compaction_uses_committed_usage_and_replays_the_retained_nat
     }).await.unwrap();
 }
 
-// @scenario responses-continuation@5258b3b4779c4cee
+// @scenario responses-continuation@62e077b875bac4d2
 // @proves CP-04 CP-05 PV-08
 #[tokio::test]
 async fn summary_replays_the_complete_folded_native_request_prefix() {
@@ -981,7 +981,7 @@ async fn summary_replays_the_complete_folded_native_request_prefix() {
     .unwrap();
 }
 
-// @scenario manual-compaction@04ccd080045d64e8
+// @scenario manual-compaction@f5fd1e878b4c78e6
 // @proves CP-01 CP-10 CP-11 CP-13 CP-15
 #[tokio::test]
 async fn manual_intent_arriving_during_the_final_reply_uses_its_new_config_and_keeps_ordinary_input_queued()
@@ -1067,7 +1067,7 @@ async fn manual_intent_arriving_during_the_final_reply_uses_its_new_config_and_k
     .unwrap();
 }
 
-// @scenario manual-compaction@04ccd080045d64e8
+// @scenario manual-compaction@f5fd1e878b4c78e6
 // @proves CP-14
 #[tokio::test]
 async fn manual_intent_wins_one_barrier_and_a_later_safe_point_stays_predictive() {
@@ -1167,8 +1167,8 @@ async fn manual_intent_wins_one_barrier_and_a_later_safe_point_stays_predictive(
     .unwrap();
 }
 
-// @scenario manual-compaction@04ccd080045d64e8
-// @scenario compaction-stop-ownership@ac53106a84219115
+// @scenario manual-compaction@f5fd1e878b4c78e6
+// @scenario compaction-stop-ownership@3b5f5bc759d53119
 // @proves CP-16
 #[tokio::test]
 async fn failed_manual_compaction_voids_the_intent_and_the_idle_run_still_ends_completed() {
@@ -1365,7 +1365,7 @@ fn tool_call_reply(stream: tokio::net::TcpStream, text: &str) {
     });
 }
 
-// @scenario manual-compaction@04ccd080045d64e8
+// @scenario manual-compaction@f5fd1e878b4c78e6
 // @proves R-2 CP-13
 // An intent filed while a step runs is unknown to the Runtime: `intent_through`
 // is still None at `record(Ended)`, and a step end is a single `step.ended`
@@ -1507,7 +1507,7 @@ async fn an_intent_filed_mid_step_reaches_the_next_model_call_through_before_mod
     .unwrap();
 }
 
-// @scenario manual-compaction@04ccd080045d64e8
+// @scenario manual-compaction@f5fd1e878b4c78e6
 // @proves R-2 CP-13
 // A budget terminal is a `completed` terminal, which is the one close the
 // Store's CP-13 guard refuses. An intent filed while the last step runs is
@@ -1610,7 +1610,7 @@ async fn a_budget_terminal_consumes_a_pending_intent_and_still_lands() {
     .unwrap();
 }
 
-// @scenario manual-compaction@04ccd080045d64e8
+// @scenario manual-compaction@f5fd1e878b4c78e6
 // @proves R-2 CP-13
 // A *failed* terminal is not behind the CP-13 guard. The Store gates only a
 // `completed` terminal (`completes_run`) and the fast text close, because a

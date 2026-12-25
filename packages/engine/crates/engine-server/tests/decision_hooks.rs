@@ -1,7 +1,7 @@
 //! The decision chain of one tool call through a real Engine, a real Local
 //! Device and real HTTP hooks (HK-03 / HK-05 / HK-06 / HK-08).
 //!
-//! @scenario adjudicate-hook-fallback@5b959fab9e9762c3
+//! @scenario adjudicate-hook-fallback@4b516f918b009189
 //! @proves HK-03 HK-04 HK-05 HK-06 HK-08 PM-13 PM-24
 
 mod pre_compact_support;
@@ -430,7 +430,7 @@ async fn dispatch_model_selection_uses_the_final_pre_tool_arguments() {
     }).await.unwrap();
 }
 
-// @scenario adjudicate-hook-fallback@5b959fab9e9762c3
+// @scenario adjudicate-hook-fallback@4b516f918b009189
 // @proves HK-03 HK-04 HK-05 HK-06 HK-08 PM-13 PM-24
 #[tokio::test]
 async fn pre_tool_and_approval_hooks_decide_the_call_and_fail_closed() {
@@ -703,7 +703,7 @@ async fn pre_tool_and_approval_hooks_decide_the_call_and_fail_closed() {
 
 // ── subagent-hook-role ─────────────────────────────────────────────────────
 
-// @scenario subagent-hook-role@63d74b9ee3131fd1
+// @scenario subagent-hook-role@f04c839f651a086e
 // @proves HK-01 HK-02 HK-10 SA-08 DC-04
 #[tokio::test]
 async fn a_subagent_is_asked_with_its_own_agent_id_and_gets_its_own_notice() {
@@ -888,7 +888,7 @@ fn shown(body: &Value, field: &str) -> (usize, bool) {
     (body["payload"]["arguments"][field].as_str().unwrap().chars().count(), body["truncated"] == json!(true))
 }
 
-// @scenario tool-hook-outbound-text-limit@79b4d4d4c164fb76
+// @scenario tool-hook-outbound-text-limit@971b3728fbb2c929
 // @proves HK-02 HK-04 HK-07 D-06
 #[tokio::test]
 async fn only_the_outbound_copy_is_clipped_and_a_resumed_approval_runs_the_full_action_once() {

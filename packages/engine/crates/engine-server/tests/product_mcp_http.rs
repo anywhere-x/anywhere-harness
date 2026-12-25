@@ -1,8 +1,8 @@
 //! Real model HTTP and product Streamable HTTP MCP through a fresh Engine process.
 //! @proves TL-07 TL-08 TL-09 TL-10 TS-03 TS-05 A-04 A-08 SK-08 W-02
-// @scenario question-answer-body@30818cedf6f1e22e
-// @scenario product-callback-races@b2c9e001ac0a50ad
-// @scenario toolsource-prepare-resume@d55b2f27da28d72c
+// @scenario question-answer-body@799e587a09119ef0
+// @scenario product-callback-races@e202266f73a798f3
+// @scenario toolsource-prepare-resume@498cac44752af72c
 
 #[path = "engine_fixture_support/environment.rs"]
 mod fixture_environment;
@@ -484,7 +484,7 @@ async fn read_frame(stream: &mut reqwest::Response, body: &mut Vec<u8>) -> (Stri
 }
 
 // @proves CP-05 CP-12 TS-03 TS-05
-// @scenario compaction-product-catalogue@5a43c656f4b85c70
+// @scenario compaction-product-catalogue@c4670f4574506e46
 #[tokio::test]
 async fn compaction_only_resolves_the_same_product_tool_catalogue_without_calling_tools() {
     let fixture = Fixture::start().await;
@@ -681,15 +681,15 @@ async fn submit_rejects_invalid_mcp_config_before_admission() {
     engine.stop().await;
 }
 
-// @scenario sdk-block-answer-edges@f3894e372ec91c73
+// @scenario sdk-block-answer-edges@6aa9afb563a490db
 #[tokio::test]
-// @scenario device-boundary@7cc34aa6b250907a
-// @scenario inventory-conflicts@d6492ec787f1f0c6
+// @scenario device-boundary@a5e7fa9d1f05f0b0
+// @scenario inventory-conflicts@88465aaefc5d1efd
 async fn declared_product_tool_parks_and_resumes_a_single_run_after_restart() {
     product_tool_parks_and_resumes_after_restart("", Some("anywhere-v2")).await;
 }
 
-// @scenario mcp-anywhere-outcome@cfdf14270d4acddb
+// @scenario mcp-anywhere-outcome@0b4c4bebdf242e07
 #[tokio::test]
 async fn anywhere_result_parks_and_resumes_a_single_run_after_restart() {
     product_tool_parks_and_resumes_after_restart("?anywhere-suspended", None).await;
@@ -895,7 +895,7 @@ async fn product_tool_parks_and_resumes_after_restart(query: &str, protocol: Opt
     engine.stop().await;
 }
 
-// @scenario mcp-anywhere-outcome@cfdf14270d4acddb
+// @scenario mcp-anywhere-outcome@0b4c4bebdf242e07
 #[tokio::test]
 async fn permission_denial_timeout_source_failure_and_unknown_protocol_do_not_park() {
     let fixture = Fixture::start().await;

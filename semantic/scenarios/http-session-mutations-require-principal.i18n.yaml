@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/http-session-mutations-require-principal.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/http-session-mutations-require-principal.md
+/:
+  en: 7aa44084e6883850
+  zh: 7b935fe114e17a32
+/given:
+  en: f6828a6dc0fea574
+  zh: 0d3a384d156d9fa3
+/when:
+  en: 0cc9d4b6f731d3e1
+  zh: 0bb28093013d8ed1
+/then:
+  en: a116be9b25eef4d4
+  zh: a2fb6ac23fdc47a8
+/glossary:
+  en: fcd4b6271e21a3cc
+  zh: ca24d1c8640468f9

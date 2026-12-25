@@ -1,7 +1,7 @@
 /* @proves DO-01 DO-05 DO-06 DO-07 DO-08 DO-09 DO-10 DO-11 DV-30 DV-31 EX-04 DC-01
- * @scenario device-response-loss-certainty@fc6cae7074eb21e5
- * @scenario direct-explicit-new-call@29465142d1f4648e
- * @scenario sdk-client@e18b1fd8aadd7c70
+ * @scenario device-response-loss-certainty@7770b14bcc8971cd
+ * @scenario direct-explicit-new-call@2923604d25c79a87
+ * @scenario sdk-client@b267230c703a849d
  */
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';

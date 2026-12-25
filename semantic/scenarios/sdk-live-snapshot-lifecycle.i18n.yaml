@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/sdk-live-snapshot-lifecycle.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/sdk-live-snapshot-lifecycle.md
+/:
+  en: cb72f446448406d1
+  zh: d0679e48778056d7
+/given:
+  en: dd64bc416f7c5178
+  zh: d85c2020720e157a
+/when:
+  en: 9fe92c53569daea9
+  zh: ea0e38c21f9a3b59
+/then:
+  en: beb064f4965d77da
+  zh: 3b24294b85bbb83f
+/glossary:
+  en: d1dee480ed293de8
+  zh: 03e1fa7a4c6daf07

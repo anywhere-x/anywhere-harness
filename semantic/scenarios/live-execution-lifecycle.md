@@ -1,32 +1,34 @@
 ---
 id: live-execution-lifecycle
-title: 静默期间保留实时进展，结束或接手时统一清理
+title: Live progress is kept through silence and uniformly cleaned up at run end or takeover
 proves: [SV-13, MB-06]
 edge: [服务接口：活动执行长时间没有新输出, 服务接口：执行结束或被接手后旧事件仍能续读]
 ---
 
-# 静默期间保留实时进展，结束或接手时统一清理
+# Live progress is kept through silence and uniformly cleaned up at run end or takeover
 
-## 前提
+English | [中文](live-execution-lifecycle.zh.md)
 
-同一份实时进展分别使用内存和 Redis 组件保存，已有模型正文、工具输出和工具入参。执行仍未结束，工具或模型可能长时间不产生新输出。
+## Given
 
-## 经过
+The same live progress is kept by the in-memory and the Redis component separately, with model body, tool output and tool input arguments already present. The run has not ended, and a tool or the model may go a long time without producing new output.
 
-1. 写入实时条目后进入静默，期间没有读写操作维持内容存续；检查组件没有安排按时间到期的删除。
-2. 静默后重新打开整份快照，并向原条目继续追加正文。
-3. 对已经结束的一次执行移除剩余条目，确认不影响其他执行的条目；再次写入新的执行进展。
-4. 接手时清理旧进展，再次写入和续读事件。
+## When
 
-## 应该看到
+1. Write a live entry and go silent, with no read or write operation keeping the content alive in the meantime; check that the component has scheduled no deletion expiring by time.
+2. After the silence reopen the whole snapshot, and go on appending body to the original entry.
+3. Remove the remaining entries of a run that has already ended, confirming that other runs' entries are unaffected; write new run progress again.
+4. On takeover clean up the old progress, then write and continue reading events again.
 
-- 静默期间条目元数据、正文和入参保持完整；不能依赖定时续期、轮询或新输出维持存续。
-- 静默后快照与静默前一致，追加继续使用原条目及正确位置；版本只随实际变化递增。
-- 执行结束只删除该次执行剩余条目，接手清理旧进展；两个组件的结果一致。
-- 清理通过明确操作产生事件，版本不归零；保留管道中的旧位置仍能看到清理和后续新进展。
-- 单个条目被持久文档取代或生产方明确结束时，既有 remove 规则仍然生效，不清空整轮进展。
+## Then
 
-## 术语表
+- During the silence the entries' metadata, body and input arguments stay complete; survival cannot depend on timed renewal, polling or new output.
+- The snapshot after the silence is identical to the one before, and appending goes on using the original entry and the correct position; the version increments only with an actual change.
+- A run's end deletes only that run's remaining entries, and takeover cleans up old progress; the two components give the same result.
+- Cleanup produces an event through an explicit operation, and the version is not zeroed; an old position still retained in the pipe can still see the cleanup and the new progress after it.
+- When a single entry is superseded by a persistent document or explicitly ended by the producer, the existing remove rule still applies, and the whole round's progress is not cleared.
 
-- 静默：模型或工具仍在执行，暂时没有新的进展写入。
-- 统一清理：执行结束或接手路径显式发起的剩余进展清理，不由缓存时钟猜测生命周期。
+## Glossary
+
+- Silence: the model or a tool is still executing and no new progress is written for the time being.
+- Uniform cleanup: the cleanup of remaining progress explicitly initiated by the run-end or takeover path, not a lifetime guessed from a cache clock.

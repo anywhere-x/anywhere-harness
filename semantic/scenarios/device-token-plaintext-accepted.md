@@ -1,23 +1,25 @@
 ---
 id: device-token-plaintext-accepted
-title: 设备声明里 devices.list[].token 的明文被接受
+title: A plaintext device token is accepted
 proves: [DO-03]
 ---
 
-## 前提
+English | [中文](device-token-plaintext-accepted.zh.md)
 
-现行提交入口（`submit_pending_message`）可用完整声明创建会话。声明包含
-`devices: {"list": [{"id", "type", "root", "token"}]}`。
+## Given
 
-## 经过
+The current submission entry (`submit_pending_message`) can create a session with a complete declaration. The declaration contains
+`devices: {"list": [{"id", "type", "root", "token"}]}`.
 
-1. 提交一份声明，`devices.list[0].token` 放明文（非 `$secret` 信封）。
-2. 提交应答；代理读入该输入并展开有效配置（`open_run`）。
-3. 查看已提交的配置与公开读面。
+## When
 
-## 应该看到
+1. Submit a declaration with `devices.list[0].token` in plaintext (not a `$secret` envelope).
+2. Submit the response; the agent reads in that input and expands the effective configuration (`open_run`).
+3. Inspect the committed configuration and the public read surface.
 
-- 提交与读入都被拒绝：配置校验层识别 `token` 不是密文信封，按非法声明处理，不落任何行。
-- 公开读面与时间线不含 token 明文。
+## Then
 
-（实测两者均被接受——本场景登记复现，属 Q-0073 的目标行为。）
+- Both submission and read-in are rejected: the configuration validation layer recognises that `token` is not a ciphertext envelope, treats it as an illegal declaration, and lands no row.
+- The public read surface and the timeline contain no token plaintext.
+
+(In the actual measurement both are accepted — this scenario is registered as a reproduction and belongs to the target behaviour of Q-0073.)

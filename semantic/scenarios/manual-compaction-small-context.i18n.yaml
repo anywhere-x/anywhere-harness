@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/manual-compaction-small-context.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/manual-compaction-small-context.md
+/:
+  en: 3ab64b5382d4c7ba
+  zh: 45406d02e569be6e
+/given:
+  en: f902c7ce878f3c1e
+  zh: 4334285c6d216788
+/when:
+  en: 767d492a762b5d0b
+  zh: 704583159c38067d
+/then:
+  en: de5c17839e9cdea7
+  zh: 714f59b865e7edec
+/glossary:
+  en: 931a401b23364267
+  zh: 8458b73a6fb535fb

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/mcp-http-request-cancellation.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mcp-http-request-cancellation.md
+/:
+  en: 9b49f1631eb40df5
+  zh: 050378b5fee6c3f6
+/given:
+  en: d8b76dde2ee1f08f
+  zh: cce0bd2b89b00978
+/when:
+  en: b91e14a46b080af3
+  zh: b403092725a9696e
+/then:
+  en: f0c919479beacfba
+  zh: ed76cf0970f06654
+/glossary:
+  en: 3f767e9bbec9fc55
+  zh: 636f23b872ec4a7b

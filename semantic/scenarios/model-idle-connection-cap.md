@@ -1,28 +1,30 @@
 ---
 id: model-idle-connection-cap
-title: 空闲连接最多保留 4 秒，已送达的请求不再发
+title: An idle connection is kept at most 4 seconds, and a delivered request is not sent again
 proves: [PV-12]
 edge: [地基：空闲超过 4 秒且服务端已关闭 keep-alive]
 ---
 
-# 空闲连接最多保留 4 秒，已送达的请求不再发
+# An idle connection is kept at most 4 seconds, and a delivered request is not sent again
 
-## 前提
+English | [中文](model-idle-connection-cap.zh.md)
 
-模型客户端把空闲连接最多留 4 秒。服务端在空闲 5 秒后关闭 keep-alive。
+## Given
 
-## 经过
+The model client keeps an idle connection at most 4 seconds. The server closes keep-alive after 5 seconds idle.
 
-1. 第一次请求完成后，空闲超过 4 秒，服务端也已关掉旧连接，客户端再发一次。
-2. 两次请求紧挨着发出，中间的空闲短于 4 秒。
-3. 另一次里，服务端已经读完请求的全部字节，然后在任何响应之前关闭连接。
+## When
 
-## 应该看到
+1. After the first request completes, the idle time exceeds 4 seconds, the server has also closed the old connection, and the client sends again.
+2. Two requests are sent back to back, with an idle shorter than 4 seconds in between.
+3. In another case, the server has read all the bytes of the request and then closes the connection before any response.
 
-- 空闲超过 4 秒后的请求走一条新连接并完成（PV-12）。
-- 紧挨着的两次请求复用同一条连接（PV-12）。
-- 已经完整送达的请求不会被再发一次；这次调用失败，服务端只看到这一次送达（PV-12）。
+## Then
 
-## 术语表
+- A request after more than 4 seconds idle goes on a new connection and completes (PV-12).
+- Two back-to-back requests reuse the same connection (PV-12).
+- A request that has been completely delivered is not sent a second time; this call fails, and the server sees this delivery only once (PV-12).
 
-- **空闲连接**：一次响应已经读完、还没有开始下一次请求时池里保留的 socket。
+## Glossary
+
+- **Idle connection**: a socket the pool keeps after one response has been fully read and before the next request begins.

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/shutdown-handoff.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/shutdown-handoff.md
+/:
+  en: d0f3af352ce31680
+  zh: 757d5363c0b445f6
+/given:
+  en: 4c13b8f5a25caaba
+  zh: dfa21f6629bea642
+/when:
+  en: 49ed00d5a6814335
+  zh: de024763c2f5b3c4
+/then:
+  en: f90895a7db709e8e
+  zh: f55e2019344039d4
+/glossary:
+  en: a237242c8034aa19
+  zh: 9e4a507decd4a9bc

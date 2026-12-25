@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for semantic/specs/05-sdk/views.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/05-sdk/views.md
+/reading-views-and-receiving-notifications:
+  en: 2dfa7565cf5ff643
+  zh: 7d3e342319c1a26a
+/reading-views-and-receiving-notifications/reading-views-and-receiving-notifications:
+  en: 844fae200d4c6d68
+  zh: 968c7f075a93ff56
+/reading-views-and-receiving-notifications/reading-views-and-receiving-notifications/developer-journal-and-historical-tool-source-manifests:
+  en: b3515cf4c122f3c2
+  zh: e91526ba1dd5558f
+/reading-views-and-receiving-notifications/异常和边界场景:
+  en: 9dcdcdbf932d0d2f
+  zh: cf5898ff9d13f9c8
+/reading-views-and-receiving-notifications/key-trade-offs:
+  en: 3bfcb66a807f3b95
+  zh: 578c4291244d04ca
+/reading-views-and-receiving-notifications/glossary/terms-coined-here:
+  en: 22737320f521b5e9
+  zh: 2bd59e220ef7b199
+/reading-views-and-receiving-notifications/batch-status-and-waiting-documents:
+  en: 0d3d2789e91d07c6
+  zh: 95dd8ef2e1a05c01

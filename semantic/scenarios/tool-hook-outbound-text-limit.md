@@ -1,28 +1,30 @@
 ---
 id: tool-hook-outbound-text-limit
-title: 工具钩子正文限长只改变出站副本，恢复执行仍用完整批准动作
+title: The body length limit of a tool hook changes only the outbound copy, and resumption still uses the complete approved action
 proves: [HK-02, HK-04, D-06]
 edge: [工具与权限：工具参数或审批理由超过 8000 字符]
 ---
 
-# 工具钩子正文限长只改变出站副本，恢复执行仍用完整批准动作
+# The body length limit of a tool hook changes only the outbound copy, and resumption still uses the complete approved action
 
-## 前提
+English | [中文](tool-hook-outbound-text-limit.zh.md)
 
-工具调用带有大文本及嵌套参数；调用前与审批钩子都通过真实 HTTP 接收请求。
+## Given
 
-## 经过
+The tool call carries large text and nested arguments; the pre-call and approval hooks both receive the request through real HTTP.
 
-1. 分别发送 7999、8000、8001 和 16000 字符参数，参数还包含嵌套对象、数组、数字、布尔和空值。
-2. 对大参数、大审批理由挂起人工审批，批准后以新存储连接恢复，再重放同一调用。
-3. 已经限长的待读清单正文与最后助手消息再次经过共同出站边界。
+## When
 
-## 应该看到
+1. Send arguments of 7999, 8000, 8001 and 16000 characters respectively, the arguments also containing nested objects, arrays, numbers, booleans and null.
+2. Suspend a human approval for a large argument and a large approval reason; after approval resume with a new storage connection, then replay the same call.
+3. An already length-limited pending-list body and the last assistant message pass through the common outbound boundary once more.
 
-- 只有超过 8000 字符的字符串值被截断，工具钩子请求顶层明确标记截断；对象、数组、键和非字符串值不改变，也不向应用参数中注入标记（HK-02）。
-- 小参数和恰好 8000 字符的参数不改写、不新增截断标记；已有局部截断标记保持原位，不发生二次语义变化（HK-02）。
-- 真实调用、派发参数和审批依据保持完整；批准恢复仍执行完整动作，工具只执行一次，恢复不重复调用钩子；只有处理者明确改写才能改变参数（HK-04、D-06）。
+## Then
 
-## 术语表
+- Only string values exceeding 8000 characters are truncated, and the request top level of the tool hook explicitly marks the truncation; objects, arrays, keys and non-string values are unchanged, and no marker is injected into the application arguments (HK-02).
+- A small argument and an argument of exactly 8000 characters are not rewritten and gain no truncation marker; an existing partial truncation marker stays in place, and no second semantic change occurs (HK-02).
+- The real call, the dispatch arguments and the approval basis stay complete; resumption after approval still executes the complete action, the tool executes only once, and resumption does not call the hook again; only an explicit rewrite by a handler can change the arguments (HK-04, D-06).
 
-- **出站副本**：为这一次 HTTP 请求单独复制的载荷，修改它不会改变原始调用或已记录事实。
+## Glossary
+
+- **Outbound copy**: the payload copied separately for this one HTTP request; modifying it changes neither the original call nor the recorded facts.

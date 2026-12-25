@@ -2751,7 +2751,7 @@ mod tests {
         assert_eq!(activity(&provider, product, ids).await, expected);
     }
 
-    // @scenario input-receipt-read@4331d31618c993d8
+    // @scenario input-receipt-read@093bd1f52c0de275
     #[tokio::test]
     async fn input_receipt_uses_only_the_owned_inbox_and_result_view() {
         use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
@@ -3243,7 +3243,7 @@ mod tests {
     // The observation snapshot runs on a connection the database itself refuses
     // to write through (N-08); a misrouted write inside the snapshot keeps the
     // raw failure type, is never retried as busy, and leaves no facts behind.
-    // @scenario store-read-only-snapshot@6a674a280d724aa4
+    // @scenario store-read-only-snapshot@9ddcd4e5ea582da0
     #[tokio::test]
     async fn the_observation_snapshot_rejects_writes_natively_and_stays_usable() {
         let dir = tempfile::tempdir().unwrap();

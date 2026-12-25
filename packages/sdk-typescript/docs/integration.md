@@ -18,7 +18,7 @@ JWT, only the address and the source of credentials differ.
 The desktop host uses `startEngine` from `@anywhere-x/sdk-runtime` with the packaged `anywhere-engine`
 path and the product's engine data directory. The returned `baseUrl` is the actual listener
 address. Cloud products use their provisioned address and credentials. For an isolated local
-startup, see [engine forms](../../../docs/integration/references/engine-forms.md).
+startup, see [engine forms](https://github.com/anywhere-x/anywhere-harness/blob/main/docs/integration/references/engine-forms.md).
 
 ---
 
@@ -181,7 +181,7 @@ When a product assembles a mode itself it marks it with `permission.name` and su
 concrete permissions; `name` is passed through and echoed verbatim and takes no part in permission
 computation, rule matching or AI review. The two fields may coexist, and neither may be dropped
 when reading back or re-saving.
-The authority is [PM-25, PM-26, PM-28](../../../semantic/specs/03-tools/permissions.md); the full
+The authority is [PM-25, PM-26, PM-28](https://github.com/anywhere-x/anywhere-harness/blob/main/semantic/specs/03-tools/permissions.md); the full
 field description is in the [API reference](./api-reference.md#permission-config-and-echo).
 
 Subagents support preset references too. For example, with parent permissions `full_ask` you can
@@ -377,7 +377,7 @@ payloads mean, and when each of the 28 error codes appears -- read
 `docs/integration/` in the engine repo: `README.md` is the router, and the five
 chapter files under `references/` provide the integration details (engine-forms / session-flow /
 request-config / views-and-events / errors-and-reliability).
-Permission fields take [PM-25, PM-26, PM-28](../../../semantic/specs/03-tools/permissions.md) as
+Permission fields take [PM-25, PM-26, PM-28](https://github.com/anywhere-x/anywhere-harness/blob/main/semantic/specs/03-tools/permissions.md) as
 the single specification authority; the integration notes and the product catalog do not form a
 second definition of permission defaults.
 

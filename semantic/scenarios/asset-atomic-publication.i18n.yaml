@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/asset-atomic-publication.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/asset-atomic-publication.md
+/:
+  en: 2c11bd9c002bd379
+  zh: 6ee995f16aa53d94
+/given:
+  en: 41101f5615bc9983
+  zh: 16c5caeb3eba974f
+/when:
+  en: c45ae527a0fe9886
+  zh: 895bfe07566ff529
+/then:
+  en: dd7ce60e52395336
+  zh: 70f3ffe6323c510a
+/glossary:
+  en: 4daf7680418faef0
+  zh: 1476a72c7f57aa0f

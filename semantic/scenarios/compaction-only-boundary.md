@@ -1,28 +1,30 @@
 ---
 id: compaction-only-boundary
-title: 纯压缩执行直接收尾，不因新消息续跑，不询问结束钩子
+title: A compaction-only run ends directly, does not keep running for new messages, and asks no stop hook
 proves: [CP-12, K-13, R-12, HK-14, W-02, W-03, D-07]
 edge: [地基：只为压缩而起的执行（`stop_reason=compaction_done`）, 工具与权限：只为压缩而起的执行]
 ---
 
-## 前提
+English | [中文](compaction-only-boundary.zh.md)
 
-代理空闲，已有可压缩历史；开始时只读入一条压缩请求，产品配置了结束钩子。
+## Given
 
-## 经过
+The agent is idle with compactable history; at the start only one compaction request is intaken, and the product has configured a stop hook.
 
-1. 压缩请求唤醒一次执行，生成摘要与原文留档。
-2. 压缩期间有另一条消息进入收件箱，尚未读入。分别观察可唤醒的新请求与不唤醒的系统通知两种情况。
-3. 压缩成功后直接结束该执行，不因新消息进入普通模型循环。
-4. 上层推进者或巡检按既有唤醒规则处理收件箱：可唤醒请求在下一次执行开始时读入；只有不唤醒通知则保持空闲、通知留在收件箱。
+## When
 
-## 应该看到
+1. The compaction request wakes one run, which generates the summary and the original-text archive.
+2. During the compaction another message enters the inbox, not yet intaken. Observe two cases separately: a new request that can wake, and a system notification that does not wake.
+3. After the compaction succeeds, end this run directly, without entering the ordinary model loop because of the new message.
+4. The upper-layer advancer or patrol handles the inbox by the existing wake rules: the waking request is intaken at the start of the next run; with only a non-waking notification it stays idle and the notification stays in the inbox.
 
-- 纯压缩执行结束原因是 compaction_done，没有普通模型步骤；收尾不检查或读入收件箱，新消息没有本次执行的 `input.received`。
-- 模型上下文没有本次普通执行结束提醒。
-- 产品结束钩子一次也不被调用，压缩的完成事实仍保留。
-- 可唤醒请求对应新的执行编号，读入与新执行开始同次提交；不唤醒通知不能仅凭未读自行开启执行。
+## Then
 
-## 术语表
+- The compaction-only run's end reason is compaction_done, with no ordinary model step; the wind-down neither checks nor intakes the inbox, and the new message has no `input.received` of this run.
+- The model context has no ordinary-run-end reminder for this run.
+- The product's stop hook is not called even once, and the compaction's completion fact is still kept.
+- The waking request corresponds to a new run id, and its intake commits together with the new run's start; a non-waking notification cannot start a run on its own merely by being unread.
 
-- **纯压缩执行**：开始时只读入压缩意图、没有其他问题要回答的一次执行。
+## Glossary
+
+- **Compaction-only run**: a run that at its start intakes only a compaction intent, with no other question to answer.

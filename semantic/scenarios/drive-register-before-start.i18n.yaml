@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/drive-register-before-start.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/drive-register-before-start.md
+/background-advancing-keeps-registration-draining-and-takeover-consistent:
+  en: 695053c8502bafb5
+  zh: 27367b120252db24
+/background-advancing-keeps-registration-draining-and-takeover-consistent/given:
+  en: ebaa9ecfa5266861
+  zh: bea04da894dc9ec9
+/background-advancing-keeps-registration-draining-and-takeover-consistent/when:
+  en: 2f66798941666d85
+  zh: 76f60a2d2a002ab5
+/background-advancing-keeps-registration-draining-and-takeover-consistent/then:
+  en: a1d8e676882a8ad2
+  zh: 5624fbd8395c4bb5
+/background-advancing-keeps-registration-draining-and-takeover-consistent/glossary:
+  en: 57fdcd0d902a0263
+  zh: 89f6f0e155513cbb

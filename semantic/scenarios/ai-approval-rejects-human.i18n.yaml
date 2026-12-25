@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/ai-approval-rejects-human.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/ai-approval-rejects-human.md
+/an-ai-approval-does-not-accept-a-human-response-at-the-products-response-entry:
+  en: 3630c3ba8bcc36cd
+  zh: 80a0d0e7ac8597e4
+/an-ai-approval-does-not-accept-a-human-response-at-the-products-response-entry/given:
+  en: a9c69c7ca20a4d51
+  zh: 0d21d7e8bcc3b962
+/an-ai-approval-does-not-accept-a-human-response-at-the-products-response-entry/when:
+  en: 0e48fbc4a3b5a95b
+  zh: de73a8f41bf0dd2b
+/an-ai-approval-does-not-accept-a-human-response-at-the-products-response-entry/then:
+  en: f0344ce8641ab08c
+  zh: d028c6585b3d0bbe
+/an-ai-approval-does-not-accept-a-human-response-at-the-products-response-entry/glossary:
+  en: 4d89ad9838f94d3e
+  zh: 2ff1250d4d2ed2ae

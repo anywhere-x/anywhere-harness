@@ -1,7 +1,7 @@
 //! Builds against the isolated macOS fixture binding. See `loopback.mjs` for the wire assertions.
 #![cfg(all(target_os = "macos", feature = "private-http-shell-test"))]
 // @proves DV-24 DV-28 DV-29 DV-30 DV-31 DV-32 TL-23 TL-24 TL-26
-// @scenario mcp-pool-invalid-close@51a3add4df5aba7d
+// @scenario mcp-pool-invalid-close@4cb281cbcaba20cc
 
 use std::{env, path::Path, process::Command};
 

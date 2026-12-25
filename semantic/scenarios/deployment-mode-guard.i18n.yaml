@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/deployment-mode-guard.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/deployment-mode-guard.md
+/:
+  en: 921b7c49bcc2bd98
+  zh: 065c93a420f415e8
+/given:
+  en: d4a8fdd1b3d7c38c
+  zh: f4ed8a88e3eb241b
+/when:
+  en: 5d0b17fa4ec49af5
+  zh: 1498f9f00e9fdffe
+/then:
+  en: 5ad1da0b512a86f1
+  zh: 63ccc6f699453ead
+/glossary:
+  en: ab87b024d1e21954
+  zh: 0195de207baf9a32

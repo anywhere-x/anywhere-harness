@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/skill-sync.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/skill-sync.md
+/skill-sync---manifest-loading-transfer-by-version-path-offline-fails-only-that-one-skill:
+  en: 839a2beb16c98516
+  zh: 5658fa243136085f
+/skill-sync---manifest-loading-transfer-by-version-path-offline-fails-only-that-one-skill/given:
+  en: 2ed1c67c590d9140
+  zh: 433b5ba9d726b5c2
+/skill-sync---manifest-loading-transfer-by-version-path-offline-fails-only-that-one-skill/when:
+  en: 72b6dfa3f41e710a
+  zh: 54f7172a5ab68311
+/skill-sync---manifest-loading-transfer-by-version-path-offline-fails-only-that-one-skill/then:
+  en: 730407fcb3fbd9dd
+  zh: 01d24d3c72b0af42
+/skill-sync---manifest-loading-transfer-by-version-path-offline-fails-only-that-one-skill/glossary:
+  en: 70baa5bc334ef191
+  zh: 827d82e3a98b925a

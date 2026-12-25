@@ -3,16 +3,36 @@
  *
  * State and status values flow into the map JSON, whose schema pins them, so they stay as the schema spells
  * them; those are contract values, not output text. */
-import { allFiles, clusterDatabase, digest, ID, loadExtensions, loadIssues, loadMarks, loadResults, loadScenarios, loadSpecs, matchAny, scenarioResult, scenarioTests, sha } from "./lib.mjs";
+import {allFiles, clusterDatabase, digest, loadExtensions, loadIssues, loadMarks, loadResults, loadScenarios, loadSpecs, matchAny, scenarioResult, scenarioTests, sha, constraintIdRegex } from "./lib.mjs";
 
 import { basename } from "node:path";
 
 export const FORMAT = "semantic-map/2";
 const STATES = ["闭环", "有证据未通过", "缺证据", "待集群验证"];
 
+/* English display names for --lang en, read from config.json (specs[].name_en and module_names_en).
+ *
+ * These are output text only. The map JSON keeps the Chinese spellings -- specs[].name and the owners keys are
+ * contract values (edge scenario keys are built from the spec name, and the owner is the value the constraint
+ * registry records), so buildMap() never calls this and --json is byte-identical in every language. Only the
+ * views that people read call it: the textual output of map.mjs and the UI.
+ *
+ * A name without an entry falls back to the contract value, so an unmapped module or spec is shown as-is rather
+ * than blank; check.mjs reports the missing entry separately so it cannot go unnoticed. */
+export function displayNames(config, lang) {
+  if (lang !== "en") return { spec: (name) => name, module: (name) => name };
+  const specs = new Map((config?.specs || []).map((s) => [s.name, s.name_en]));
+  const modules = config?.module_names_en || {};
+  return {
+    spec: (name) => specs.get(name) || name,
+    module: (name) => modules[name] || name,
+  };
+}
+
 /* The overall check result gates approval. Individual evidence uses the extension's result. */
 export async function buildMap({ root, sem, config, gates, extensionResults = {} }) {
   const specs = loadSpecs(root, sem, config);
+  const ID = constraintIdRegex(root, sem, config);   // only prefixes the registries declare
   const stories = loadScenarios(root).filter((s) => s.hasFrontMatter);
   const issues = loadIssues(root).filter((i) => i.hasFrontMatter);
   const marks = loadMarks(root, config);

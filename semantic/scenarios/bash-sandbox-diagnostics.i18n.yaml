@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/bash-sandbox-diagnostics.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/bash-sandbox-diagnostics.md
+/:
+  en: bef684465b539ac7
+  zh: 9543c1bd261a2f05
+/given:
+  en: d7cf0d1e26c18c26
+  zh: 06f41e7ed94c3edd
+/when:
+  en: fe53094020ca576e
+  zh: 2f1a871e7ab1ebba
+/then:
+  en: 71040f54bea2266d
+  zh: 40d819952775327a

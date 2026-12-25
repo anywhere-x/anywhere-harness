@@ -1,31 +1,34 @@
 ---
 id: approval-before-dispatch
-title: 审批冻结完整动作，批准后首次派发并保持同一工具卡
+title: Approval freezes the complete action, and the first dispatch after approval keeps the same tool card
 proves: [T-11, T-12, T-20, T-22, T-23, A-02, D-06, M-03, S-01, S-05, V-03, V-13, SV-12]
 ---
 
-# 审批冻结完整动作，批准后首次派发并保持同一工具卡
 
-## 前提
+# Approval freezes the complete action, and the first dispatch after approval keeps the same tool card
 
-模型提出一个需要审批的工具调用。审批前的完整参数和设备事实已确定，工具卡已经可见。
+English | [中文](approval-before-dispatch.zh.md)
 
-## 经过
+## Given
 
-1. 开始人工或 AI 审批，查看待审批卡片和调用流水。
-2. 批准后，在尚未派发时断开原节点，由新存储连接恢复。
-3. 对另一次审批分别拒绝、超时或取消；对另一次已批准尚未派发的调用停止。
-4. 损坏或移除审批动作，再尝试恢复；另用正常批准动作执行后重复恢复。
-5. 查看时间线和当前未决审批，再重建视图。
+The model proposes a tool call that needs approval. The complete pre-approval parameters and the device facts are already settled, and the tool card is already visible.
 
-## 应该看到
+## When
 
-- 审批期间无派发行、无工具执行；工具卡仍存在，显示生效参数与审批理由。
-- 批准后尚未派发的调用不记结果未知，新存储连接按同一批准快照中的设备目录事实首次派发一次，不重问钩子或审批；派发行不复制 `device_directories`，审批动作保留原快照。
-- 拒绝、超时和取消均不派发且返回拒绝结果；批准后未派发的停止返回未开始，每个提议仍有唯一结果。
-- 缺失、损坏或身份不匹配的批准快照明确失败，不执行原始参数；已结束调用复用结果，不再派发。
-- 公开卡片和未决审批不带内部路径与设备权限事实；重建后卡片身份、参数、结果及可见审批信息一致。
+1. Start a human or AI approval, and look at the pending-approval card and the call journal.
+2. After approval, disconnect the original node while nothing has been dispatched yet, and recover through a new store connection.
+3. For another approval, reject, time out or cancel respectively; for another approved but not yet dispatched call, stop.
+4. Corrupt or remove the approval action, then try to recover; with another normally approved action, execute it and then recover repeatedly.
+5. Look at the timeline and the current pending approval, then rebuild the views.
 
-## 术语表
+## Then
 
-- **审批快照**：审批开始时保存的完整待批准动作及执行对象事实。
+- During the approval there is no dispatch row and no tool execution; the tool card still exists, showing the effective parameters and the approval reason.
+- An approved but not yet dispatched call is not recorded as result unknown; the new store connection dispatches once, first time, from the device directory facts in the same approved snapshot, without asking the hook or the approval again; the dispatch row does not copy `device_directories`, and the approval action keeps the original snapshot.
+- Reject, timeout and cancel all dispatch nothing and return a rejected result; a stop of an approved but undispatched call returns not started, and every proposal still has a unique result.
+- A missing, corrupted or identity-mismatched approved snapshot fails explicitly and does not execute the original parameters; a finished call reuses the result and is not dispatched again.
+- The public card and the pending approval carry no internal path or device-permission facts; after rebuilding, the card identity, parameters, result and visible approval information are consistent.
+
+## Glossary
+
+- **Approval snapshot**: the complete action awaiting approval, and the facts of the object it executes on, saved when the approval starts.

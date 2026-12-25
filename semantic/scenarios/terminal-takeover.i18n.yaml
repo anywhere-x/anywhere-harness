@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/terminal-takeover.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/terminal-takeover.md
+/:
+  en: ddd2c87dffcb9a5f
+  zh: 0e661cc8b44e8e7e
+/given:
+  en: e8aab51af2f33e26
+  zh: c295f4aded6ea4ab
+/when:
+  en: 4a7014827b5f1853
+  zh: ba969464b4e6a6e4
+/then:
+  en: 9ef93267a04e0646
+  zh: 04d01d80b4dd9495
+/glossary:
+  en: c9eedd3498c97fb1
+  zh: 5b23b3ed37e3c4e3

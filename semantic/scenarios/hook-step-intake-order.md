@@ -1,27 +1,29 @@
 ---
 id: hook-step-intake-order
-title: 步边界钩子划分待读批次和注入顺序
+title: The step boundary hook divides the pending batch and the injection order
 proves: [HK-10, IB-08]
 edge: [工具与权限：执行开始与第一个步边界步号同为 0, 工具与权限：钩子往返期间新到一条用户消息]
 ---
 
-## 前提
+English | [中文](hook-step-intake-order.zh.md)
 
-代理第一次执行时，唤起消息携带步边界钩子配置。
+## Given
 
-## 经过
+On the agent's first run, the initiating message carries the step boundary hook configuration.
 
-1. 钩子收到执行开始的待读清单。在它返回系统通知前送入第二条用户消息。
-2. 钩子在第一个步边界收到新的待读清单，再返回一条系统通知。
-3. 在另一次执行中，产品在第一个步边界的回调期间撤回清单中唯一的输入。分别让旧回调返回注入内容和失败响应。
+## When
 
-## 应该看到
+1. The hook receives the pending list of the run start. A second user message is delivered before it returns a system notice.
+2. The hook receives a new pending list at the first step boundary, and returns another system notice.
+3. In another run, the product withdraws the only input in the list during the callback at the first step boundary. Let the old callback return injected content and a failure response respectively.
 
-- 执行开始的清单只包含唤起消息，第二条消息出现在第一个步边界的清单。
-- 两次注入使用各自读入点的来源键，均作为不唤醒的系统通知读入。
-- 模型看到第一条消息和第一条通知，随后看到第二条消息和第二条通知。
-- 撤回后引擎用空清单重新调用钩子，并使用新的事件编号。旧答复不注入内容，也不结束执行。
+## Then
 
-## 术语表
+- The run start's list contains only the initiating message, and the second message appears in the first step boundary's list.
+- The two injections use the source key of their own intake point, and both are intaken as system notices that do not wake.
+- The model sees the first message and the first notice, and then the second message and the second notice.
+- After the withdrawal the engine calls the hook again with an empty list, using a new event id. The old answer injects no content and does not end the execution.
 
-- **读入点**指执行开始或开始一步前读取收件箱的边界。
+## Glossary
+
+- **Intake point** means the boundary at the run start or before starting a step where the inbox is read.

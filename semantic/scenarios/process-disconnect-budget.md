@@ -1,24 +1,26 @@
 ---
 id: process-disconnect-budget
-title: 设备持续断线耗尽等待预算仍保留登记
+title: When the device stays disconnected and the wait budget is exhausted, the registration is still kept
 proves: [BP-05, BP-07, DV-07]
 edge: [执行设备环境：等待者连不上设备（引擎正在重启、设备暂时不可达）]
 ---
 
-## 前提
+English | [中文](process-disconnect-budget.zh.md)
 
-一个后台进程已有登记，设备始终无法连接。等待者使用规范规定的退避间隔与累计等待预算。
+## Given
 
-## 经过
+A background process is already registered, and the device can never be connected to. The waiter uses the backoff intervals and the cumulative wait budget the spec provides.
 
-1. 每次连接都失败，等待者从最初的间隔逐次翻倍，达到单次上限后继续重试。
-2. 累计等待预算不再允许下一次完整退避时，等待者退出重试。
+## When
 
-## 应该看到
+1. Every connection fails; the waiter doubles from the initial interval each time and keeps retrying after reaching the single-wait cap.
+2. When the cumulative wait budget no longer allows the next complete backoff, the waiter stops retrying.
 
-- 完整走过预算期间的所有连接尝试与退避，没有提前把进程判成丢失或结束。
-- 等待预算耗尽也不结算结局、不发送通知，原登记保留供用户显式放弃。
+## Then
 
-## 术语表
+- All the connection attempts and backoffs over the complete budget period are gone through, and the process is judged neither lost nor ended early.
+- Even when the wait budget is exhausted, no outcome is settled and no notification is sent; the original registration is kept for the user to abandon explicitly.
 
-- **退避**：连接失败后逐步拉长重试间隔，避免持续向故障设备发送请求。
+## Glossary
+
+- **Backoff**: after a connection fails, the retry interval is lengthened step by step, avoiding continuously sending requests to a faulty device.

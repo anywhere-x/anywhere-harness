@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/mcp-declared-tools.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mcp-declared-tools.md
+/mcp-tools-are-assembled-per-the-products-declaration-and-connected-on-first-call:
+  en: 8cc228f0253c8a50
+  zh: f433eee5675752ad
+/mcp-tools-are-assembled-per-the-products-declaration-and-connected-on-first-call/given:
+  en: 257358b14eeab7d0
+  zh: 6153db6642b0c1b0
+/mcp-tools-are-assembled-per-the-products-declaration-and-connected-on-first-call/when:
+  en: 6d26a6eecfc5e74c
+  zh: 174d5dbc0b011ce8
+/mcp-tools-are-assembled-per-the-products-declaration-and-connected-on-first-call/then:
+  en: cf61de9de7e3879b
+  zh: dc9ab68a1cb42c19
+/mcp-tools-are-assembled-per-the-products-declaration-and-connected-on-first-call/glossary:
+  en: c9c96a1b1a64d174
+  zh: 601a981ba6781274

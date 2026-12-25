@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for semantic/specs/01-foundation/archive.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/01-foundation/archive.md
+/archive:
+  en: db6cd1b84ae01609
+  zh: ce9e34620d5f402b
+/archive/archive:
+  en: 875b3f13e779f1ec
+  zh: acfdc0c300a69dea
+/archive/storage-space:
+  en: b5760c6c55a8f551
+  zh: 28f1599056e7b25d
+/archive/异常和边界场景:
+  en: 3a67a73bc4e73785
+  zh: 0a3ba19fdff46fcd
+/archive/key-trade-offs:
+  en: 06549b5c8e4e98e2
+  zh: 87fc8720b539d417
+/archive/glossary/terms-coined-here:
+  en: c7596c3cbc62f946
+  zh: 849716b8c04ca3f5

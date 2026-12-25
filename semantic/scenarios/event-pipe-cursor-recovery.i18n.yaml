@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/event-pipe-cursor-recovery.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/event-pipe-cursor-recovery.md
+/a-cursor-that-cannot-continue-reading-or-is-truncated-while-being-read-triggers-snapshot-recovery:
+  en: 1198ca59d2a64b06
+  zh: 65a2b8d9ff5fc5a0
+/a-cursor-that-cannot-continue-reading-or-is-truncated-while-being-read-triggers-snapshot-recovery/given:
+  en: 8a107e3e446675de
+  zh: c63ecc1883e0a290
+/a-cursor-that-cannot-continue-reading-or-is-truncated-while-being-read-triggers-snapshot-recovery/when:
+  en: 2853d233c91626b1
+  zh: 15707644c0983b74
+/a-cursor-that-cannot-continue-reading-or-is-truncated-while-being-read-triggers-snapshot-recovery/then:
+  en: 60171f3ef5490544
+  zh: 261372aa5f36deff
+/a-cursor-that-cannot-continue-reading-or-is-truncated-while-being-read-triggers-snapshot-recovery/glossary:
+  en: 1800c138c1695567
+  zh: 72a309cc98376daf

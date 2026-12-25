@@ -2,9 +2,35 @@
 
 English | [中文](README.zh.md)
 
-**Anywhere Harness is an open-source execution engine for agents.** You connect your product to it, and it takes care of walking a model through the work step by step: calling tools, reading and writing files, running commands, dispatching subagents, waiting for approvals — and resuming from where it stopped after a process crashes or a network drops.
+**Anywhere Harness is an open-source, general-purpose execution engine for agents. You define the product. We provide the execution layer.**
 
-It is written in Rust, serves HTTP + JSON + SSE, and ships with a TypeScript SDK. The same engine runs embedded inside an app on one personal computer and as a multi-node cluster in the cloud.
+The same API works for a standalone desktop app, a self-hosted business system or a SaaS product that runs agents on behalf of customers. You decide whom the agent serves, what it does and which resources it may use. The engine calls models and tools, waits for external input, records each step and resumes work after a crash.
+
+**We keep only the parts that are hardest to get right and change least across products in the engine.** Who can take over after a crash? Is it safe to retry a command that was already sent? The engine handles those questions. Your product decides when to start a task and what counts as success. [What belongs in the engine?](docs/engine-design.md)
+
+**The caller can be another system.** A build service can request a diagnosis when tests fail, and a ticketing system can consume the result. Even with nobody watching a chat window, callers can check the execution record and resume reading progress after a disconnect. [Why does reliability come first?](docs/engine-design.md#enterprise-agents-often-run-without-anyone-watching)
+
+**The same execution rules apply locally and in the cloud. Stateless engine nodes scale out in the cloud. One session can span multiple devices.**
+
+“It works on my machine. Why does it fail on the build server?” In one session, an agent can read the source on a laptop, rerun tests on the build server and compare the results. Even if both checkouts live at `/work/app`, the file locators make it clear which one the agent is using:
+
+| Device | File locator | Operation |
+|---|---|---|
+| Developer’s MacBook Pro | `file://macbook-pro/work/app` | Read source files and inspect local changes. |
+| Internal Linux server | `file://linux-server/work/app` | Run tests in the build environment and read failure logs. |
+
+**The cloud engine's host is not the agent's workspace.** On a personal computer, the agent can use a local Device to access files and run commands. In a cloud cluster, the same tools act on a Device authorised by the product, never directly on the engine host. [Why separate reasoning from execution?](docs/engine-design.md#the-engine-coordinates-the-device-acts) · [Cross-device examples](docs/engine-design.md#one-session-multiple-devices)
+
+## Deployment shapes
+
+| Shape | Storage | Message bus | For |
+|---|---|---|---|
+| `single` | SQLite | In-process | Embedded in a desktop app or local tool; one engine process |
+| `cluster` | PostgreSQL or MySQL | Redis | Stateless nodes share concurrent work and take over after a failure |
+
+Both deployments run the same Rust engine and share an HTTP + JSON + SSE API and a TypeScript SDK. Products use the same calls to submit tasks, follow progress, answer approval requests and stop runs.
+
+**Engine nodes are stateless. Sessions are not.** The shared database stores journals and leases. Redis carries real-time notifications. New nodes can claim pending work without copying local files from existing nodes. See [how the cluster scales out](docs/engine-design.md#scaling-out-with-stateless-engine-nodes) and [the costs of failures and upgrades in a shared service](docs/engine-design.md#why-share-an-engine-and-at-what-cost).
 
 ## What it does
 
@@ -76,15 +102,6 @@ The "What we are not" section above is itself the fourth trade-off: **no resourc
 | The product owns business authorisation; the engine owns execution | Users, teams and roles built into the engine | The product authorises for itself and cannot use the engine as its permission centre |
 | One filtered public read surface | The product reads the engine's internal tables | The product sees only the fields the engine declares public |
 | One Rust process, multi-threaded scheduling | One separate process per kind of work | A simple deployment topology; in-flight work of each kind must be bounded inside the process |
-
-## Deployment shapes
-
-| Shape | Storage | Message bus | For |
-|---|---|---|---|
-| `single` | SQLite | In-process | Embedded in a desktop app or local tool; one engine process |
-| `cluster` | PostgreSQL or MySQL | Redis | Multi-node cloud; nodes take over from one another |
-
-Both shapes run the same code, the same interfaces and the same behaviour contracts. Cloud nodes run on a read-only file system; every persistent fact goes to the database.
 
 ## Going deeper
 

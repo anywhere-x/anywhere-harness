@@ -1,65 +1,67 @@
 ---
 id: skill-sync
-title: 技能同步：清单装载、按版本路径搬运、离线只失败这一个技能
+title: Skill sync - manifest loading, transfer by version path, offline fails only that one skill
 proves: [SW-01, SW-02, SW-03, SW-04, SW-05, SW-06, SW-07, SW-08, DV-14, PM-21, PM-22, PM-23, PM-24]
 edge: [工具与权限：`skills` 里缺 name / device / path, 工具与权限：device 不在生效配置的设备清单里, 工具与权限：清单里两个同名技能, 工具与权限：path 在设备上不存在 / SKILL.md 缺失, 工具与权限：技能所在空间就是当前空间, 工具与权限：同版本第二次调用, 工具与权限：version 换了值, 工具与权限：没写 version 的技能, 工具与权限：version 为空串或含路径分隔符等非法字符, 工具与权限：技能所在设备离线, 工具与权限：子代理定义省略 skills 或声明 "all", 工具与权限：模型想执行技能里的脚本, 工具与权限：技能路径命中代理文件读写拒绝或执行设备没有命令沙箱, 工具与权限：Skill 命中显式工具权限规则, 工具与权限：技能所需的设备操作被拒绝, 工具与权限：另一代理或会话已发布同版本副本]
 ---
 
-# 技能同步：清单装载、按版本路径搬运、离线只失败这一个技能
+# Skill sync - manifest loading, transfer by version path, offline fails only that one skill
 
-## 前提
+English | [中文](skill-sync.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。
+## Given
 
-会话 `s-skill` 有两台设备：`dev-cur`（当前执行设备）与 `dev-src`（技能所在
-设备）。产品配置下发技能清单：`publish-ppt` 在 `dev-src` 的
-`/skills/publish-ppt`（version `v3`）；`local-doc` 就在 `dev-cur` 本地。
+Reproduce with a real engine process plus a scripted model service.
 
-## 经过
+Session `s-skill` has two devices: `dev-cur` (the current executing device) and `dev-src` (the device
+where the skill is). The product's configuration delivers the skill list: `publish-ppt` at
+`/skills/publish-ppt` on `dev-src` (version `v3`); `local-doc` is local on `dev-cur`.
 
-1. 配置装载：清单里缺 `device` 的项、device 不在生效配置设备清单里的项、
-   两个同名项、version 为空串或含 `/` 的项各试一次——都在装载时拒绝，
-   报出字段位置（SW-01）。
-2. 系统提示只出现技能索引（`<available-skills>` XML：每技能一个
-   `<skill name="…">` 元素、描述转义后放元素内），正文不进系统提示；
-   清单为空时没有技能段（SW-02）。
-3. 模型第一次调 `Skill(publish-ppt)`：版本路径
-   `assets/skills/publish-ppt/v3/` 不存在 → `dev-src` 资产打包、
-   `dev-cur` 资产落地到该路径（包内附引擎生成的版本清单，SW-08 原语、DV-14），
-   交回 `SKILL.md` 正文与落地路径（SW-03）。将目标设备的数据根放在会话工作区内，分别验证直接加载、审批后加载和再次读取（SW-05）。
-4. 同版本第二次调用：版本路径已存在，不重传，直接读该路径的正文
-   （SW-04）。另派一个子代理和一个新会话读同一技能：同样直接命中
-   同一路径，不再搬运（SW-04 跨代理跨会话复用）。
-5. 产品把 version 换成 `v4` 下发：`v4` 路径不存在，整目录同步到新路径；
-   `v3` 目录原样保留（SW-04）。没写 version 的技能按 `v-default` 路径
-   同步一次后一直沿用（SW-01 缺省版本）。
-6. `Skill(local-doc)`：技能所在空间就是当前空间，不拷贝，直接读原目录
-   （SW-03）。
-7. `dev-src` 离线时再调 `Skill(publish-ppt)`（version 已换到不存在的路径）：
-   这次调用以 `DEVICE_UNREACHABLE` 失败并带原因，其他技能与其他工具不受
-   影响（SW-07）。
-8. 派遣一个定义里没写 `skills` 的子代理：它的配置里没有技能段，主代理的
-   清单对它不可见（SW-06）。
-9. 模型通过 `Bash` 等普通工具执行技能里的脚本，观察各工具的权限和沙箱策略。
-10. 恢复来源设备连接，在执行设备不提供命令沙箱的情况下重做加载。将默认 `paths.read.deny` 指向跨设备技能来源。将执行设备的 `permission.device_paths` 中的 `read.deny` 指向同设备技能原目录和资产目录，`write.deny` 指向资产目录，`write.allow` 仅覆盖工作区。保持产品设备授权和设备账户的实际读写权限，依次调用同设备 Skill、跨设备 Skill（使用新版本）和同版本已存在的 Skill。通过普通文件工具尝试读取和写入该副本，再请求带沙箱策略的 `Bash`。
-11. 保持上述路径策略，在人在场、态度谨慎时分别配置匹配 `Skill` 的 `allow`、`deny` 和 `ask`。对 `ask` 分别批准和拒绝，观察裁决和设备动作。
-12. 分别让产品设备授权拒绝来源打包、让设备账户无法向目标资产目录写入，再用新版本发起跨设备 Skill。
+## When
 
-## 应该看到
+1. Configuration loading: try once each an entry missing `device`, an entry whose device is not in the effective configuration's device list,
+   two same-named entries, and an entry whose version is an empty string or contains `/` — all are rejected at loading time,
+   reporting the field position (SW-01).
+2. The system prompt contains only the skill index (`<available-skills>` XML: one
+   `<skill name="…">` element per skill, with the escaped description inside the element); the body does not enter the system prompt;
+   with an empty list there is no skill section (SW-02).
+3. The model calls `Skill(publish-ppt)` for the first time: the version path
+   `assets/skills/publish-ppt/v3/` does not exist → `dev-src` packages the asset and
+   `dev-cur` lands the asset at that path (the package carries the engine-generated version manifest, the SW-08 primitive, DV-14),
+   and returns the `SKILL.md` body and the landing path (SW-03). Put the target device's data root inside the session workspace, and verify direct loading, loading after approval and reading again respectively (SW-05).
+4. A second call of the same version: the version path already exists, nothing is re-transferred, and the body is read directly from that path
+   (SW-04). Separately dispatch a subagent and a new session to read the same skill: they likewise hit the
+   same path directly, without transferring again (SW-04 reuse across agents and sessions).
+5. The product changes the version to `v4` and delivers it: the `v4` path does not exist, and the whole directory syncs to the new path;
+   the `v3` directory is kept as is (SW-04). A skill with no version written syncs once to the `v-default` path
+   and is reused from then on (SW-01 default version).
+6. `Skill(local-doc)`: the skill's workspace is the current workspace, so nothing is copied and the original directory is read directly
+   (SW-03).
+7. With `dev-src` offline, call `Skill(publish-ppt)` again (the version has been changed to a path that does not exist):
+   this call fails with `DEVICE_UNREACHABLE` carrying the reason, and the other skills and other tools are not
+   affected (SW-07).
+8. Dispatch a subagent whose definition does not declare `skills`: its configuration has no skill section, and the main agent's
+   list is not visible to it (SW-06).
+9. The model runs the script inside the skill through an ordinary tool such as `Bash`; observe each tool's permissions and sandbox policy.
+10. Restore the source device connection, and redo the loading while the executing device provides no command sandbox. Point the default `paths.read.deny` at the cross-device skill source. Point the `read.deny` of the executing device's `permission.device_paths` at the same-device skill's original directory and the asset directory, `write.deny` at the asset directory, and let `write.allow` cover only the workspace. Keep the product's device authorisation and the device account's actual read-write permissions, and call in turn a same-device Skill, a cross-device Skill (using a new version) and a Skill whose same version already exists. Try to read and write that copy through the ordinary file tools, then request a `Bash` carrying a sandbox policy.
+11. Keeping the above path policies, configure an `allow`, a `deny` and an `ask` matching `Skill` respectively while the person is present and the attitude is cautious. Approve and deny the `ask` respectively, and observe the adjudication and the device actions.
+12. Make the product's device authorisation refuse the source packaging, and separately make the device account unable to write the target asset directory, then initiate a cross-device Skill with a new version.
 
-- 装载拒绝发生在配置校验阶段，指明缺哪个字段、哪一项重名、哪个 version 非法（SW-01）。
-- 副本按版本路径定位：路径存在就直接读，明确缺失才同步一次；同名落地沿用已有副本。不保存同步记录，任何代理、会话与节点复用同一路径（SW-04、DV-14）。
-- 同步副本在产品管理的数据目录中，数据根与工作区重叠时也能发布和复用。版本变化发布新路径，旧版本目录保留。普通文件工具仍以当前工作目录解析相对路径（SW-04、SW-05）。
-- 离线只失败那一次调用、那一个技能，错误码 `DEVICE_UNREACHABLE`（SW-07）。
-- 子代理技能清单只看自己的代理定义（SW-06）。
-- 代理路径策略命中或执行设备缺少命令沙箱时，Skill 仍能读取同设备原目录、跨设备打包和发布完整副本，并在版本路径已存在时读取副本正文。后续普通文件工具访问同一副本时受显式路径拒绝约束。Bash 照常裁决并执行所需的沙箱策略。设备缺少所需沙箱时返回确定性拒绝（SW-03、PM-22、PM-23）。
-- 显式 `allow` 走普通工具裁决并放行，`deny` 拒绝，`ask` 挂起审批。仅在裁决放行后读取技能内容、打包或落地。拒绝时不发布副本（SW-03、PM-21、PM-24）。
-- 产品设备授权拒绝来源打包或设备账户无法写目标资产目录时，Skill 失败并保留失败原因，已发布副本不受影响，没有半成品路径交回（SW-03、DV-14）。
+## Then
 
-## 术语表
+- Loading rejection happens at the configuration validation stage, stating which field is missing, which entry is a duplicate name and which version is illegal (SW-01).
+- Copies are located by version path: if the path exists it is read directly, and it is synced once only when explicitly missing; a same-named landing reuses the existing copy. No sync record is kept, and any agent, session and node reuses the same path (SW-04, DV-14).
+- The synced copy is in the product-managed data directory, and it can be published and reused even when the data root overlaps the workspace. A version change publishes a new path, and the old version's directory is kept. Ordinary file tools still resolve relative paths against the current working directory (SW-04, SW-05).
+- Offline fails only that one call and that one skill, with the error code `DEVICE_UNREACHABLE` (SW-07).
+- A subagent's skill list looks only at its own agent definition (SW-06).
+- When the agent's path policy hits, or the executing device lacks a command sandbox, Skill can still read the same-device original directory, package across devices and publish a complete copy, and read the copy body when the version path already exists. When an ordinary file tool later accesses the same copy it is bound by the explicit path denials. Bash is adjudicated as usual and executes the required sandbox policy. When the device lacks the required sandbox it returns a deterministic refusal (SW-03, PM-22, PM-23).
+- An explicit `allow` goes through the ordinary tool adjudication and is released, `deny` denies, and `ask` suspends for approval. Skill content is read, packaged or landed only after the adjudication releases. On a denial no copy is published (SW-03, PM-21, PM-24).
+- When the product's device authorisation refuses the source packaging or the device account cannot write the target asset directory, Skill fails and keeps the failure reason, published copies are unaffected, and no half-finished path is returned (SW-03, DV-14).
 
-- **技能同步**：把技能目录从所在设备整目录搬到执行设备数据目录的版本路径，
-  是否搬运按该路径是否存在判断（SW-04）。
-- **版本路径**：`assets/skills/<名字>/<版本>/`，同名同版本副本的唯一位置（SW-04）。
-- **数据目录**：数据根的 `assets/`（DV-20），会话工作区
-  之外的落地位置（DV-14）。
+## Glossary
+
+- **Skill sync**: moving the skill directory as a whole from the device it is on to the version path in the executing device's data directory;
+  whether to transfer is judged by whether that path exists (SW-04).
+- **Version path**: `assets/skills/<name>/<version>/`, the only location of a same-name same-version copy (SW-04).
+- **Data directory**: `assets/` under the data root (DV-20), the landing location
+  outside the session workspace (DV-14).

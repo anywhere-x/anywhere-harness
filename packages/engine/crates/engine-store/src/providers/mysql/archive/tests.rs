@@ -25,7 +25,7 @@ const PRODUCT: ProductSource<'static> = ProductSource {
 };
 const FROZEN_TIME: f64 = 1_800_000_000.0;
 
-// @scenario archive-purge-current-identity@ca7e3cf606162e15
+// @scenario archive-purge-current-identity@f5a07613fcdb6d34
 #[tokio::test]
 async fn mysql_archive_cycles_use_journal_sequences_with_one_database_time() {
     let options: MySqlConnectOptions = env::var("ANYWHERE_TEST_MYSQL_URL")

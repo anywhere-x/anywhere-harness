@@ -1,35 +1,37 @@
 ---
 id: p1-agent-observation
-title: 同一会话的主代理和子代理独立续读
+title: The main agent and subagents of the same session continue reading independently
 proves: [SV-01, SV-02, SV-03]
 edge: [服务接口：同一会话分别观察主代理及两个子代理]
 ---
 
-# 同一会话的主代理和子代理独立续读
+# The main agent and subagents of the same session continue reading independently
 
-## 前提
+English | [中文](p1-agent-observation.zh.md)
 
-一个会话有主代理和两个已登记的子代理。主代理空闲，一个子代理仍在执行。每个代理的历史和最新标题不同，另一个产品也有相同的会话及代理编号。这组行为在 SQLite、PostgreSQL 和 MySQL 的部署分别验证。
+## Given
 
-## 经过
+A session has a main agent and two registered subagents. The main agent is idle and one subagent is still executing. Each agent's history and latest title differ, and another product has the same session and agent ids. This set of behaviours is verified separately on SQLite, PostgreSQL and MySQL deployments.
 
-1. 产品打开三个代理的首屏，分别翻页、查看完整 Run 和订阅实时进展，再读会话状态。用主代理的缺省请求与显式请求对照。
-2. 产品交换主代理、兄弟代理、其他会话和其他产品的游标，也将分页游标用于订阅。尝试读取尚未登记、已归档或没有授权的目标，并查询其他代理的 Run。
-3. 一个目标断线后用自己的观察游标接续。另一个目标丢失提交提示，随后收到迟到的实时预览。连接期间撤销一个观察者的访问权。
-4. 主代理回退后，产品使用回退前的分页和观察游标读取三个目标。随后归档并恢复会话，再用归档前的游标读取。产品也打开分叉历史中的来源代理详情，再撤销该来源的访问权。
+## When
 
-## 应该看到
+1. The product opens the first screens of the three agents, respectively paging, viewing complete Runs and subscribing to live progress, then reads the session status. Contrast the main agent's default request with an explicit request.
+2. The product swaps the cursors of the main agent, a sibling agent, another session and another product, and also uses a paging cursor for a subscription. Attempt to read a target not yet registered, archived or without authorisation, and query another agent's Run.
+3. One target disconnects and continues with its own observation cursor. Another target loses a commit hint and then receives a late live preview. During the connection revoke one observer's access right.
+4. After the main agent rewinds, the product reads the three targets with the pre-rewind paging and observation cursors. Then archive and restore the session, and read again with the pre-archive cursors. The product also opens the source agent's details in the forked history, then revokes that source's access right.
 
-- 所有快照携带同一真实主代理编号与创建元数据，并明确声明各自的观察目标。各目标读取自己的历史、Run、标题、收件箱和实时预览。主代理快照为 `idle`，会话状态和仍在执行的子代理快照为 `running`。缺省请求与显式读取主代理一致。待答复事项按 SV-12 的范围交付。
-- 游标格式、操作种类或范围不匹配时返回 `INVALID_ARGUMENT`。未知、尚未登记或无权观察的代理返回 `AGENT_NOT_FOUND`。目标没有指定 Run 时返回 `RUN_NOT_FOUND`。
-- 每个连接从自己的最近确认位置恢复。漏通知补档与相同提交位置的首屏和正常更新一致。迟到预览按条目的取代关系处理，预览不会推进观察游标。撤权后发送 `closed/access_revoked` 并停止交付。
-- 回退只使主代理旧游标失效。归档恢复使会话内各目标的旧游标失效。过期分页返回 `{"reset":{"reason":"history_changed"}}`，正常末页以 `before: null` 声明。失效订阅发送 `reset` 并结束，客户端重建该目标并废弃它在重建前发出的在途读取。
-- 分叉历史中的引用打开已授权的真实来源会话和代理。撤销来源访问权后无法继续读取或订阅。
+## Then
 
-## 术语表
+- All snapshots carry the same real main agent id and creation metadata, and explicitly declare their respective observation target. Each target reads its own history, Run, title, inbox and live preview. The main agent snapshot is `idle`, and the session status and the still-executing subagent's snapshot are `running`. The default request is consistent with an explicit read of the main agent. Pending-response items are delivered per the scope of SV-12.
+- A cursor whose format, operation kind or scope does not match returns `INVALID_ARGUMENT`. An unknown, not-yet-registered or unobservable agent returns `AGENT_NOT_FOUND`. A target without the designated Run returns `RUN_NOT_FOUND`.
+- Each connection recovers from its own most recently confirmed position. Catch-up after a missed notification is consistent with the first screen and normal updates at the same commit position. A late preview is handled by the entry's replacement relation, and previews do not advance the observation cursor. After revocation `closed/access_revoked` is sent and delivery stops.
+- A rewind invalidates only the main agent's old cursors. An archive restore invalidates the old cursors of every target in the session. An expired page returns `{"reset":{"reason":"history_changed"}}`, and a normal last page is declared with `before: null`. An invalidated subscription sends `reset` and ends, and the client rebuilds that target and discards the in-flight reads it issued before the rebuild.
+- A reference in the forked history opens the authorised real source session and agent. After the source's access right is revoked it can no longer be read or subscribed to.
 
-| 术语 | 含义 |
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| 观察目标 | 当前读取和订阅的代理 |
-| 分页游标 | 用于读取目标代理更早历史的引擎位置 |
-| 观察游标 | 用于接续目标代理订阅的引擎位置 |
+| observation target | the agent currently being read and subscribed to |
+| paging cursor | the engine position used to read the target agent's earlier history |
+| observation cursor | the engine position used to continue the target agent's subscription |

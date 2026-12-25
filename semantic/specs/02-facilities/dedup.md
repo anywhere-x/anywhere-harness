@@ -1,31 +1,35 @@
-# 请求去重
+# Request deduplication
 
-本章属于[运行设施规范](./README.md)。约束写法与编号规则见规范总览。
+English | [中文](dedup.zh.md)
 
-## 请求去重
+This chapter belongs to the [runtime facilities spec](./README.md). For how constraints are written and numbered, see the spec overview.
 
-接入层送来的每个请求都带请求编号。同一个请求重复送来，必须得到同一个结果。这件事不建表。
+## Request deduplication
 
-- **RQ-01** 会写流水或收件箱的请求，请求编号就是那一行的来源键：重复请求被 `UNIQUE(会话, 代理, 来源键)` 拦住，不产生写入；发消息的请求同时查收件箱表和流水（地基 IB-03）。响应从那一行重新算出。SK-03 的产品输入按会话只在待处理期间查重，同号返回原受理结果并保留首次受理的内容。读入或撤回后同号可复用。产品请求编号与入箱来源键分别保存，每条新输入有自己的来源键，读入时沿用该键。
-- **RQ-02** 创建会话以认证产品与请求编号查找该请求自身的创建事实，首次受理时分配会话编号。重试且内容一致时返回原回执，内容不一致时拒绝。分叉与派遣按各自的身份规则确定目标（F-01、SA-03）。主代理编号由新建请求或分叉契约确定（AG-02）。
-- **RQ-03** 不写流水的请求（只读）不需要去重。
-- **RQ-04** 被回退进死区的行仍占着来源键（RW-05）：回退后重发必须使用新的请求编号。
+Every request coming from the integration layer carries a request id. The same request sent twice MUST get the same result. This builds no table.
+
+- **RQ-01** For a request that writes the journal or the inbox, the request id is the source key of that row: a duplicate request is stopped by `UNIQUE(session, agent, source key)` and produces no write; a request that sends a message queries both the inbox table and the journal (foundation IB-03). The response is recomputed from that row. Product input of SK-03 is deduplicated by session only while it is pending; the same id returns the original admission result and keeps the content of the first admission. After intake or withdrawal the same id can be reused. The product request id and the inbox source key are stored separately; each new input has its own source key, and intake reuses that key.
+- **RQ-02** Creating a session looks up the creation fact of the request itself by the authenticated product and the request id, and allocates the session id on first admission. A retry with consistent content returns the original receipt; inconsistent content is refused. Fork and dispatch determine the target by their own identity rules (F-01, SA-03). The main agent id is determined by the creation request or the fork contract (AG-02).
+- **RQ-03** Requests that write no journal (read-only) need no deduplication.
+- **RQ-04** Rows rewound into the dead zone still occupy their source keys (RW-05): a resend after a rewind MUST use a new request id.
 
 ## 异常和边界场景
+
+本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。
 
 | 场景 | 结果 | 约束 |
 |---|---|---|
 | 同一个创建会话的请求送了两次 | 落到同一个会话 | RQ-02 |
 
-## 关键取舍
+## Key trade-offs
 
-- **请求去重不建表**：选了请求编号就是来源键，重复请求被唯一约束拦住，响应从那一行重新算出。否掉：另建“请求编号 → 响应”的去重表——来源键已经保证同一件事只记一次，再建表就是第二份事实，还要决定何时清理。
+- **Request deduplication builds no table**: chosen — the request id is the source key, a duplicate request is stopped by the unique constraint, and the response is recomputed from that row. Rejected: building a separate "request id → response" deduplication table — the source key already guarantees the same thing is recorded only once; a further table would be a second copy of the facts, and one would still have to decide when to clean it up.
 
-## 术语表
+## Glossary
 
-### 行业术语
+### Industry terms
 
-| 术语 | 定义 | 在本篇的用途 |
+| Term | Definition | Used in this chapter for |
 |---|---|---|
-| 唯一约束 | 数据库保证某几列组合不重复 | 来源键去重 |
-| 幂等 | 同一操作做多次与做一次结果相同 | 请求去重、投递只生效一次 |
+| unique constraint | The database guarantees that the combination of certain columns does not repeat | Source-key deduplication |
+| idempotent | Doing the same operation several times gives the same result as doing it once | Request deduplication, a delivery taking effect only once |

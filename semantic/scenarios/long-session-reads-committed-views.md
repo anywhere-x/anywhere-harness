@@ -1,34 +1,36 @@
 ---
 id: long-session-reads-committed-views
-title: 长会话继续运行时读取已提交视图
+title: A long session reads the committed views while it keeps running
 proves: [V-26, R-06, C-01, C-02]
 edge: [地基：长会话继续执行并观察最近变化]
 ---
 
-# 长会话继续运行时读取已提交视图
+# A long session reads the committed views while it keeps running
 
-## 前提
+English | [中文](long-session-reads-committed-views.zh.md)
 
-在 SQLite、PostgreSQL 和 MySQL 分别通过正常入口演练。同一会话已经积累大量历史，包含数百条已完成的子代理和后台进程记录。主代理仍在推进，另一个节点可以提交答复。用相同的当前状态和请求，在较短历史的会话做对照。
+## Given
 
-## 经过
+Rehearsed through the normal entries on SQLite, PostgreSQL and MySQL separately. The same session has accumulated a large amount of history, including several hundred completed subagent and background-process records. The main agent is still advancing, and another node can commit an answer. As a control, the same current state and request are exercised on a session with a shorter history.
 
-1. 用户打开首屏、翻一页历史并展开一个 Run。引擎继续执行工具并处理另一节点提交的答复。
-2. 用户保持主代理活动和后台进程目录打开。一个子代理完成并向主代理交回结果。随后一个后台进程结束，稍后以同一编号再次启动。用户分别查看较早的子代理与进程记录，并打开旧启动的日志。其中一次提交提示丢失，连接重连后续读。
-3. 增加无关历史，重复相同窗口和相同变化数量的操作。对照产品原有行为，记录数据库读写、事件载荷和从操作到界面可见的耗时。让一份已提交的回执丢失，按原编号重交。再让一批视图更新在提交前失败，观察原来已确认的内容。
-4. 用同一套数据库观测方式记录专用 Debug 入口的一次流水分页。
+## When
 
-## 应该看到
+1. The user opens the first screen, pages one page of history and expands one Run. The engine keeps executing tools and handles the answer committed by another node.
+2. The user keeps the main agent's activity and the background-process directory open. A subagent completes and hands its result back to the main agent. Then a background process ends and, a little later, starts again with the same id. The user views the earlier subagent and process records separately and opens the log of the old launch. In one of these a commit hint is lost, and reading continues after the connection reconnects.
+3. Unrelated history is added, and the operations are repeated with the same window and the same number of changes. The product's existing behaviour is compared as a control, recording database reads and writes, event payloads and the time from operation to visibility in the UI. A committed receipt is made to be lost and is re-committed by the original id. Then a batch of view updates is made to fail before commit, and the previously confirmed content is observed.
+4. One journal page of the dedicated Debug entry is recorded with the same database observation method.
 
-- 正常执行、结果回信、进程列表、历史页与补档均成功取得所需事实，整个常规调用链的流水读取数为零。
-- 长历史和短历史的对照使用相同的读取范围。普通读取的工作量由请求窗口和实际变化决定。子代理结案时，主代理活动更新只交付这个子代理的目录变化。后台进程结案时，进程目录只交付这次启动的变化。较早的记录分批读取。
-- 列表字段、结案状态、详情访问和断线恢复的结果与产品既有行为一致。单项结案的目录载荷随变化项数增长。对照记录包含维护视图的写入成本。
-- 重连后显示已提交的结果和进程结案。旧启动的日志仍按原启动身份定位，迟到结案不会更改新启动。按原编号重交只确认原结果。失败批次的草稿未进入已提交快照，水位仍对应上一份完整状态。
-- 专用 Debug 入口在授权范围内返回流水页，观测能记录到此次读取。
+## Then
 
-## 术语表
+- Ordinary execution, result replies, the process list, history pages and catch-up all successfully obtain the facts they need, and the journal read count of the whole ordinary call chain is zero.
+- The long-history and short-history controls use the same read range. The work of an ordinary read is determined by the request window and the actual changes. When a subagent closes, the main agent's activity update delivers only that subagent's directory changes. When a background process closes, the process directory delivers only this launch's changes. Earlier records are read in batches.
+- List fields, closure state, detail access and disconnected-recovery results match the product's existing behaviour. The directory payload of a single closure grows with the number of changed items. The control records include the write cost of maintaining the views.
+- After reconnecting, the committed result and the process closure are displayed. The log of the old launch is still located by the original launch identity, and a late closure does not change the new launch. Re-committing by the original id only confirms the original result. The drafts of the failed batch did not enter the committed snapshot, and the watermark still corresponds to the last complete state.
+- The dedicated Debug entry returns a journal page within its authorisation, and the observation can record this read.
 
-| 术语 | 含义 |
+## Glossary
+
+| Term | Meaning |
 |---|---|
-| 已提交视图 | 由同批事实更新、供常规操作查询的状态或条目 |
-| 补档 | 按已确认位置接续漏读的已提交变化 |
+| Committed view | State or entries updated by the same batch of facts, queried by ordinary operations |
+| Catch-up | Continuing from the confirmed position over the committed changes that were missed |

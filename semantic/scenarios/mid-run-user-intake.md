@@ -1,39 +1,33 @@
 ---
 id: mid-run-user-intake
-title: 中途读入的用户消息带显式时机声明
+title: A user message intaken mid-run carries an explicit intake-moment declaration
 proves: [M-11]
 edge: [地基：执行开始后用户消息在步边界被读入, 地基：归档后恢复会话]
 ---
 
-# 中途读入的用户消息带显式时机声明
+# A user message intaken mid-run carries an explicit intake-moment declaration
 
-## 前提
+English | [中文](mid-run-user-intake.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。主代理 `m` 的会话已开始一轮执行，
-模型第一次调用还开着，工具清单里有 `WaitMailbox`。
+## Given
 
-## 经过
+Reproduced with a real engine process and a scripted model service. The main agent `m`'s session has already begun a run, the model's first call is still open, and the tool manifest contains `WaitMailbox`.
 
-1. 执行开始的消息（任务本身）在 `run.started` 的同一次提交里读入。
-2. 模型第一次调用进行中，用户向同一会话提交第二条消息。Bash 在跑时命令让位转后台，
-   空闲时等待中的执行被收件箱完成唤醒；两种情况下这条消息都在下一个步边界读入。
-3. 观察下一次模型请求的 `input`：中途读入的用户消息渲染为
-   `<user received_at="…" mid_run="true">`，执行开始读入的那条只有 `received_at`。
-4. 对比 `input.received` 流水正文内嵌的消息列表与上下文视图行：两处同带
-   `mid_run: true`，与 wire 一致。
-5. 归档该会话再恢复，重建的上下文与模型 wire 保持同一标记。
-6. 对照：同一步边界读入的子代理结果仍渲染为 `<system-reminder kind="subagent_result" …>`，
-   不带 `mid_run`。
+## When
 
-## 应该看到
+1. The message that starts the run (the task itself) is intaken in the same commit as `run.started`.
+2. While the model's first call is in progress, the user submits a second message to the same session. With Bash running, the command yields and moves to the background; when idle, the waiting run is woken by the inbox completing; in both cases this message is intaken at the next step boundary.
+3. Observe the `input` of the next model request: the user message intaken mid-run renders as `<user received_at="…" mid_run="true">`, while the one intaken at run start has only `received_at`.
+4. Compare the message list embedded in the `input.received` journal body with the context view rows: both carry `mid_run: true`, consistent with the wire.
+5. Archive the session and then restore it; the rebuilt context and the model wire keep the same marker.
+6. Control: a subagent result intaken at the same step boundary still renders as `<system-reminder kind="subagent_result" …>`, without `mid_run`.
 
-- 时机声明由读入方在读入事务里打上，先于 `input.received` 正文编码；流水、视图、
-  wire 三处同源，不是任何消费方按位置推断的结果（M-11）。
-- 执行开始批读入的用户消息不带该字段；旧记录没有该字段按 false 处理。
-- 机器投递不加 `mid_run`：它们已有自己的 `kind`（M-07），子代理结果中途到达
-  属正常流。
+## Then
 
-## 术语表
+- The moment declaration is stamped by the intaking party in the intake transaction, before the `input.received` body is encoded; journal, view and wire come from the same source, and it is not something any consumer infers from position (M-11).
+- A user message intaken in the run-start batch does not carry the field; an old record without the field is treated as false.
+- A machine delivery does not get `mid_run`: they already have their own `kind` (M-07), and a subagent result arriving mid-run is normal flow.
 
-- **读入时机声明**：用户消息上的 `mid_run` 布尔字段，声明它由执行开始后的
-  步边界读入，而不是执行开始那次读入。
+## Glossary
+
+- **Intake-moment declaration**: the `mid_run` boolean field on a user message, declaring that it was intaken by a step boundary after the run started, not by the intake at run start.

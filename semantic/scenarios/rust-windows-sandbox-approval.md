@@ -1,20 +1,27 @@
 ---
 id: rust-windows-sandbox-approval
-title: Windows 模型命令获批后按冻结的写范围执行
+title: An approved Windows model command executes under the frozen write scope
 proves: [DV-09, DV-10, DV-41, PM-23, PM-24]
 ---
 
-## 前提
+English | [中文](rust-windows-sandbox-approval.zh.md)
 
-Windows 上真实 Rust Engine 和内置 Local Device，合成模型通过公开接口提出命令。配置允许写目录 A 和设备私有临时目录、显式读拒绝 B；规则要求用户批准本次命令。
+## Given
 
-## 经过
+On Windows, a real Rust Engine and the built-in Local Device; a synthetic model proposes a command through the
+public interface. The configuration allows writing directory A and the device's private temporary directory,
+explicitly denies reading B; the rules require the user to approve this command.
 
-1. 等待提交的审批记录；核对设备探测所得的能力字段和冻结的写根。
-2. 确认没有提前派遣，再批准原命令。
-3. 等待真实设备执行、回送模型结果并完成 Run。
+## When
 
-## 应该看到
+1. Wait for the approval record to be committed; check the capability fields and the frozen write roots obtained
+   from the device probe.
+2. Confirm nothing was dispatched early, then approve the original command.
+3. Wait for the real device execution, the model result being sent back and the Run completing.
 
-- 审批依据保留设备声明的完整部分写限制能力，不从操作系统类型补值。
-- 写入 A 成功，读取 B 成功，尝试写入 B 被拒绝。获批同一命令不放宽原写范围，模型收到执行结果。
+## Then
+
+- The approval basis keeps the complete partial-write-restriction capability the device declares, and does not
+  fill values in from the operating-system type.
+- Writing A succeeds, reading B succeeds, and an attempt to write B is refused. Approving the same command does
+  not loosen the original write scope, and the model receives the execution result.

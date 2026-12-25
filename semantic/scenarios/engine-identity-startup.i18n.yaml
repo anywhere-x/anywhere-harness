@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/engine-identity-startup.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/engine-identity-startup.md
+/:
+  en: 92ac8e8848178410
+  zh: ad22591141dc2f91
+/given:
+  en: 4edc375898fb07f4
+  zh: e703cbbb50a5ea51
+/when:
+  en: a5fed7a0cafca61f
+  zh: 3b849118728279b3
+/then:
+  en: 74770f89ee6e98a3
+  zh: 443c27284ac72b28
+/glossary:
+  en: d7b8c5cb59a31ede
+  zh: eb3a920db65bb402

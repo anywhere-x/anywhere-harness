@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/rewind-admission-race.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/rewind-admission-race.md
+/rewind-verifies-the-run-state-and-the-valid-lease-under-the-lock:
+  en: 42e79a6fda00cd6e
+  zh: 86061e57984e87e3
+/rewind-verifies-the-run-state-and-the-valid-lease-under-the-lock/given:
+  en: 222eaa1aa55804b6
+  zh: 424273fe9a93bf66
+/rewind-verifies-the-run-state-and-the-valid-lease-under-the-lock/when:
+  en: 938ad302ddd1c491
+  zh: b77f9f001ab90d8c
+/rewind-verifies-the-run-state-and-the-valid-lease-under-the-lock/then:
+  en: 139d60502bc96fb0
+  zh: db466c446a43e809
+/rewind-verifies-the-run-state-and-the-valid-lease-under-the-lock/glossary:
+  en: 1bb75baaf7f5a06b
+  zh: 17e1f2b5e93e3bfa

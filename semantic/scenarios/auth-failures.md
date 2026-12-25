@@ -1,43 +1,44 @@
 ---
 id: auth-failures
-title: 鉴权失败：无密钥 401、产品密钥调设备面、伪造 caller 无效
+title: Authentication failures: no key 401, a product key calling the device surface, a forged caller is invalid
 proves: [SK-09, SK-10]
 edge: [服务接口：产品面请求没带 JWT 或验签失败, 服务接口：请求体伪造 `caller`]
 ---
 
-# 鉴权失败：无密钥 401、产品密钥调设备面、伪造 caller 无效
+# Authentication failures: no key 401, a product key calling the device surface, a forged caller is invalid
 
-## 前提
+English | [中文](auth-failures.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。
+## Given
 
-产品后端 `product-a` 持有服务密钥；另一台设备 `dev-1` 的令牌只用于设备接入面。
-`GET /healthz` 匿名可读。
+Reproduce with a real engine process plus a scripted model service.
 
-## 经过
+The product backend `product-a` holds the service key; the token of another device `dev-1` is used only for the device access surface.
+`GET /healthz` is anonymously readable.
 
-1. 产品面请求不带 `Authorization` 头：401 `UNAUTHORIZED`，不落任何行（SK-09）。
-2. 带一把配置里没有的密钥：同样 401；读接口（时间线、上下文、子代理列表）
-   也要密钥，只有 `/healthz` 匿名（SK-09）。
-3. 拿产品密钥打设备名下的地址（如 `/internal/devices/**`）：`404`——引擎没有设备入站面，
-   设备是受控端，只应答引擎的请求、从不调用引擎（DV-05）；设备令牌只是引擎连设备时
-   带出去的出站凭证（SK-09），不会出现在任何入站请求里。
-4. 请求体里伪造 `caller` 字段：无效——会话编号仍按密钥认定的调用方推导，
-   带错也不改变身份（SK-09）。
-5. 请求体超限：`INVALID_ARGUMENT` 拒绝，不落任何行；时间线 `limit` 分页超上限
-   同样拒绝（SK-10）。
+## When
 
-## 应该看到
+1. A product-surface request carries no `Authorization` header: 401 `UNAUTHORIZED`, landing no row (SK-09).
+2. Carry a key not in the configuration: likewise 401; read interfaces (timeline, context, subagent list)
+   also require the key, and only `/healthz` is anonymous (SK-09).
+3. Use the product key to call an address under the device's name (such as `/internal/devices/**`): `404` — the engine has no device inbound surface,
+   a device is a controlled end that only answers the engine's requests and never calls the engine (DV-05); the device token is only the outbound credential
+   carried when the engine connects to the device (SK-09), and appears in no inbound request.
+4. Forge a `caller` field in the request body: invalid — the session id is still derived from the caller determined by the key,
+   and carrying a wrong one does not change the identity (SK-09).
+5. Over-limit request body: rejected as `INVALID_ARGUMENT`, landing no row; a timeline `limit` paging over the cap
+   is likewise rejected (SK-10).
 
-- 身份只来自 `Authorization: Bearer` 的服务密钥；产品面与设备面各认各的
-  （SK-09）。
-- 密钥在配置里只存引用（CF-07）；配置引用解析不出时服务面仍然设防
-  （fail-closed，SK-09）。
-- 被拒的请求不产生流水行、不改变任何状态（SK-09、SK-10）。
+## Then
 
-## 术语表
+- Identity comes only from the service key in `Authorization: Bearer`; the product surface and the device surface each recognise their own
+  (SK-09).
+- A key is stored in the configuration only as a reference (CF-07); when a configuration reference cannot be resolved the service surface is still defended
+  (fail-closed, SK-09).
+- A rejected request produces no journal row and changes no state (SK-09, SK-10).
 
-- **服务密钥**：部署配置为每个产品后端配的一把密钥，产品面唯一的身份凭证
-  （SK-09）。
-- **设备令牌**：部署配置 devices 段为每台设备配的令牌，设备接入面唯一的
-  身份凭证（SK-09）。
+## Glossary
+
+- **service key**: the one key the deployment configuration gives each product backend, the only identity credential of the product surface
+  (SK-09).
+- **device token**: the token the devices section of the deployment configuration gives each device, the only identity credential of the device access surface (SK-09).

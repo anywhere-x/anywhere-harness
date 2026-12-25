@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/live-commit-lease-receipt.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/live-commit-lease-receipt.md
+/:
+  en: 64e6e2b40a2aec8f
+  zh: 808a2605602d39d0
+/given:
+  en: dbf8e0e2bacc9121
+  zh: 45ef18ccab2d3a45
+/when:
+  en: 3fe4363aedf8ff3b
+  zh: 76d83a82f09c714d
+/then:
+  en: 7cb936ff7884e2ab
+  zh: b80e114d0a718aca
+/glossary:
+  en: 6eefcea81cc88b0f
+  zh: 8a3d892ff135a507

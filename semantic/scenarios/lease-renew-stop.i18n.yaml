@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/lease-renew-stop.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/lease-renew-stop.md
+/five-ways-to-lose-the-execution-right-while-advancing---a-long-call-a-database-disconnect-a-user-stop-a-bus-disconnect-a-lost-hint:
+  en: 29130f2b42c22b5c
+  zh: a68c9c0c5372c805
+/five-ways-to-lose-the-execution-right-while-advancing---a-long-call-a-database-disconnect-a-user-stop-a-bus-disconnect-a-lost-hint/given:
+  en: c233c1990b1f76f8
+  zh: fc7c31b7a171110b
+/five-ways-to-lose-the-execution-right-while-advancing---a-long-call-a-database-disconnect-a-user-stop-a-bus-disconnect-a-lost-hint/when:
+  en: 2ae93c053b6abfb6
+  zh: c4f08f9c665b8eb5
+/five-ways-to-lose-the-execution-right-while-advancing---a-long-call-a-database-disconnect-a-user-stop-a-bus-disconnect-a-lost-hint/then:
+  en: 4cc91f8ed41f4104
+  zh: f0a89845e9e327de
+/five-ways-to-lose-the-execution-right-while-advancing---a-long-call-a-database-disconnect-a-user-stop-a-bus-disconnect-a-lost-hint/glossary:
+  en: c11de58c94cffef4
+  zh: 33af63139d195fd7

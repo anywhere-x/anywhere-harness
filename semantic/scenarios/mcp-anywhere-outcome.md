@@ -1,27 +1,29 @@
 ---
 id: mcp-anywhere-outcome
-title: Anywhere MCP 单次调用声明结局
+title: A single Anywhere MCP call declares its outcome
 proves: [TL-10, A-08]
 edge: [工具与权限：调用结果声明 `anywhere-v1` 并返回合法的 `suspended`, 工具与权限：调用结果声明未知 `anywhere-*` 版本或违反出口字段契约]
 ---
 
-# Anywhere MCP 单次调用声明结局
+# A single Anywhere MCP call declares its outcome
 
-## 前提
+English | [中文](mcp-anywhere-outcome.zh.md)
 
-产品会话已配置一个可以通过 HTTP 发现和调用的 MCP 工具。引擎和模型通过实际 HTTP 请求调用夹具。
+## Given
 
-## 经过
+The product session has been configured with an MCP tool that can be discovered and called over HTTP. The engine and the model call the fixture through real HTTP requests.
 
-1. 工具源以标准 MCP 返回清单。一次调用在结果中声明 `anywhere-v1`，返回 `suspended` 和合法的待答复事项。
-2. 引擎重启后，产品用原事项编号提交答复。
-3. 调用结果声明未知的 `anywhere-*` 版本，或在 `anywhere-v1` 下返回契约不允许的字段组合。
+## When
 
-## 应该看到
+1. The tool source returns the manifest by standard MCP. One call declares `anywhere-v1` in its result, returning `suspended` and a legal pending item.
+2. After the engine restarts, the product submits an answer using the original item number.
+3. A call result declares an unknown `anywhere-*` version, or, under `anywhere-v1`, returns a field combination the contract does not allow.
 
-- 引擎向产品公开待答复事项，答复后原 Run 和原工具调用接续，工具正文为产品答复内容。
-- 未知版本和非法组合均以 `mcp_invalid_result` 结束当次调用，无待答复事项。工具源清单保持可用，Run 可以继续完成。
+## Then
 
-## 术语表
+- The engine exposes the pending item to the product; after the answer the original Run and the original tool call continue, and the tool body is the content of the product's answer.
+- The unknown version and the illegal combination both end that call with `mcp_invalid_result`, with no pending item. The tool source manifest stays available, and the Run can continue to completion.
 
-- **待答复事项**：挂起时由引擎生成编号的会话事项，产品使用该编号提交答复。
+## Glossary
+
+- **Pending item**: a session item whose number the engine generates on suspension; the product submits an answer using that number.

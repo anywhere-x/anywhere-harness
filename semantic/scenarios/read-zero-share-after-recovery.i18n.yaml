@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/read-zero-share-after-recovery.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/read-zero-share-after-recovery.md
+/:
+  en: 03c0e56f7d33d121
+  zh: 525ae59e04bd8cb2
+/given:
+  en: 2a881deeb98fe06b
+  zh: 42f77d5ef3a8824e
+/when:
+  en: 6fe5ebc5e1fcc964
+  zh: e818c6b9a0cf10b7
+/then:
+  en: d99161ce0eaec212
+  zh: 80259d98f67ef49f
+/glossary:
+  en: af517ab92ed826ad
+  zh: 5b33fc6f97122657

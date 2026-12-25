@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/session-resource-locators.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/session-resource-locators.md
+/the-session-selects-working-directories-and-system-resources-by-resource-locator:
+  en: 783458bce9e23285
+  zh: 41715d5789f623d4
+/the-session-selects-working-directories-and-system-resources-by-resource-locator/given:
+  en: f33787c50edf0022
+  zh: bcb0a97d44cd387f
+/the-session-selects-working-directories-and-system-resources-by-resource-locator/when:
+  en: ff7bda1d5732e961
+  zh: ddc66021ed07fd77
+/the-session-selects-working-directories-and-system-resources-by-resource-locator/then:
+  en: 90e4e30eba985c45
+  zh: 31141cf28713b865
+/the-session-selects-working-directories-and-system-resources-by-resource-locator/glossary:
+  en: 8e5bb6ae65aaacd4
+  zh: 7d0dfb3e76ee5e85

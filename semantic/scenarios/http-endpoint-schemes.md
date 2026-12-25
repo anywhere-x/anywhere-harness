@@ -1,29 +1,31 @@
 ---
 id: http-endpoint-schemes
-title: 网络端点不能通过其他协议读取引擎宿主文件
+title: A network endpoint cannot read engine host files through other protocols
 proves: [CF-26]
 edge: [地基：网络端点使用非 HTTP 协议或重定向到非 HTTP 地址]
 ---
 
-## 前提
+English | [中文](http-endpoint-schemes.zh.md)
 
-云端引擎禁止本地设备。产品可以声明模型、HTTP 设备、HTTP MCP 和钩子的网络地址；引擎宿主机上有一份只用于本场景的无敏感内容文件。
+## Given
 
-## 经过
+The cloud engine forbids local devices. The product may declare network addresses for models, HTTP devices, HTTP MCP and hooks; on the engine host there is one file containing nothing sensitive, used only for this scenario.
 
-1. 产品分别在主模型、子代理模型、审查模型和 HTTP 设备地址中声明文件、FTP、data 或缺失协议的地址，并通过 SDK、会话配置和设备直接操作入口提交。
-2. 在已有配置恢复及直接使用 HTTP 传输的路径中，尝试以非 HTTP 地址访问场景文件；合法 HTTP 服务另返回指向非 HTTP 地址的重定向。
-3. 使用合法 HTTP/HTTPS 地址，并让 HTTP 服务返回正常响应或相对 HTTP 重定向。
+## When
 
-## 应该看到
+1. The product declares file, FTP, data or protocol-less addresses in the main model, the subagent model, the review model and the HTTP device address separately, submitting them through the SDK, the session configuration and the direct device operation entry.
+2. In the paths of restoring an existing configuration and of using HTTP transport directly, an attempt is made to access the scenario file with a non-HTTP address; a legitimate HTTP service additionally returns a redirect pointing to a non-HTTP address.
+3. Legitimate HTTP/HTTPS addresses are used, and the HTTP service returns a normal response or a relative HTTP redirect.
 
-- 非法明文端点在提交配置时拒绝；传输加密值在 SDK 中保持不透明，但解封后的地址仍不能绕过引擎传输边界。
-- 主模型、子代理、审查、压缩、设备直接操作、HTTP MCP 及钩子的传输都拒绝非 HTTP 地址，不调用文件、FTP 或 data 协议处理器，不读取场景文件，不回显原地址或凭据。
-- 设备初始地址拒绝时明确未发送；已经收到 HTTP 重定向再拒绝时保留真实发送阶段，不把可能发生的操作解释为未执行。
-- 合法网络请求和 HTTP/HTTPS 重定向继续工作；本机回环、私网、单标签主机和动态端口不被额外禁止，程序资源与启动锁文件的现有行为不变。
+## Then
 
-## 术语表
+- Illegal plaintext endpoints are rejected when the configuration is submitted; a transport-encrypted value stays opaque in the SDK, but the address after unsealing still cannot bypass the engine's transport boundary.
+- The transports of the main model, subagents, review, compaction, direct device operation, HTTP MCP and hooks all reject non-HTTP addresses, calling no file, FTP or data protocol handler, reading the scenario file, and echoing neither the original address nor credentials.
+- When the device's initial address is rejected, it is explicit that nothing was sent; when a rejection comes after an HTTP redirect has been received, the real send stage is kept, and an operation that may have happened is not explained as not executed.
+- Legitimate network requests and HTTP/HTTPS redirects keep working; local loopback, private networks, single-label hosts and dynamic ports are not additionally forbidden, and the existing behaviour of program resources and the startup lock file is unchanged.
 
-- **网络端点**：引擎发出 HTTP 请求的目标地址。
-- **重定向**：HTTP 服务要求客户端改向另一个地址请求的响应。
-- **传输加密值**：产品用 `$enc` 声明、由引擎解密并重新封存的值。
+## Glossary
+
+- **Network endpoint**: the target address to which the engine issues an HTTP request.
+- **Redirect**: the response by which an HTTP service asks the client to request another address instead.
+- **Transport-encrypted value**: a value the product declares with `$enc`, which the engine decrypts and re-seals.

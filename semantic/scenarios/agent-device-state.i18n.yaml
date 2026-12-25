@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/agent-device-state.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/agent-device-state.md
+/each-agent-keeps-its-own-device-state-and-switching-follow-up-and-rewind-do-not-overwrite-one-another:
+  en: fb82462b77126783
+  zh: 8721efba8cebfcbd
+/each-agent-keeps-its-own-device-state-and-switching-follow-up-and-rewind-do-not-overwrite-one-another/given:
+  en: 6ffae7affcf040e6
+  zh: a3c777609ac55cc9
+/each-agent-keeps-its-own-device-state-and-switching-follow-up-and-rewind-do-not-overwrite-one-another/when:
+  en: 25f8deac6c265cd3
+  zh: 2b02a95cc985e9a2
+/each-agent-keeps-its-own-device-state-and-switching-follow-up-and-rewind-do-not-overwrite-one-another/then:
+  en: 4259d7bce5996d91
+  zh: 3b12554ed7895c7a
+/each-agent-keeps-its-own-device-state-and-switching-follow-up-and-rewind-do-not-overwrite-one-another/glossary:
+  en: d26ecf88912bd942
+  zh: 765acf6dc274ecf1

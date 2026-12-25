@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/mysql-cluster-admission.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mysql-cluster-admission.md
+/:
+  en: 315f085be974acf7
+  zh: 7e58d5f85a49ccdb
+/given:
+  en: abece6da2d742c9c
+  zh: 6fbe0ae72bcc6d25
+/when:
+  en: 132bb946720f9d71
+  zh: 031e8bc060abc4df
+/then:
+  en: 26684abbe3019ba1
+  zh: 90f747a2211ba5ae
+/glossary:
+  en: 366646e95a5a67ac
+  zh: bc32734a6d545522

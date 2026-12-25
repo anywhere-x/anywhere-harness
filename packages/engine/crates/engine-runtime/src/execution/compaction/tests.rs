@@ -34,7 +34,7 @@ fn user(content: &str) -> Message {
     })
 }
 
-// @scenario folded-context-body-release@fde53abd4584f63c
+// @scenario folded-context-body-release@10aeae6eca2cd4fe
 // @proves CP-03 CP-04 CP-07
 #[test]
 fn tail_cut_keeps_the_actual_row_index_and_does_not_split_a_call_group() {
@@ -99,8 +99,8 @@ fn tail_cut_keeps_the_actual_row_index_and_does_not_split_a_call_group() {
 }
 
 // @proves CP-05 CP-17 R-02
-// @scenario compaction-environment-baseline@001559ae09e9fd2c
-// @scenario compaction-summary-handoff@2ca0a2c1f95e4675
+// @scenario compaction-environment-baseline@17c4e0a5e800aeba
+// @scenario compaction-summary-handoff@1181979e82fbeae9
 #[tokio::test]
 async fn summary_retries_through_http_with_folded_history_and_keeps_usage() {
     timeout(LIMIT, async {

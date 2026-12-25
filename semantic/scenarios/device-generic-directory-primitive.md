@@ -1,30 +1,32 @@
 ---
 id: device-generic-directory-primitive
-title: 设备目录搬运原语不认识业务：任意相对路径落地，执行目录只验安全事实
+title: The device directory-transfer primitive knows no business: any relative path lands, and the execution directory has only its safety facts checked
 proves: [DV-14, DV-48]
 edge: [执行设备环境：多节点或多进程并发落地同名资产, 执行设备环境：资产落地时写文件失败或进程中断, 执行设备环境：资产包截断或条目路径冲突]
 ---
 
-## 前提
+English | [中文](device-generic-directory-primitive.zh.md)
 
-一台真实 Rust 设备通过本机私有 IPC 接受资产打包与落地请求，使用隔离的临时数据根。
-设备只实现通用目录归档（directory-v1）：保留空目录、文件字节与执行位，拒绝符号链接。
+## Given
 
-## 经过
+A real Rust device accepts asset pack and landing requests through local private IPC, using an isolated temporary data root.
+The device implements only generic directory archiving (directory-v1): keeping empty directories, file bytes and the execute bit, and rejecting symbolic links.
 
-1. 用不含任何资产前缀的相对路径（如 `plain/dir/v1`）落地一个合法目录包；再用 `assets/skills/example/v1` 落地另一个包。检查两次回执与目录内容。
-2. 提交带 format 字段的打包或落地请求、空 name、越界 name、含 `..` 的 name。
-3. 在数据根 `assets/` 下准备一个包目录用于 STDIO 启动：分别让它属主正确且 0o700、组可写、属主为其他账户、是符号链接，各尝试一次 `mcp.open`。
-4. 用段数不同但同样位于 `assets/` 下的私有目录（如 `assets/x/y`）作为包 cwd 尝试启动。
+## When
 
-## 应该看到
+1. Land a lawful directory package using a relative path containing no asset prefix at all (such as `plain/dir/v1`); then land another package using `assets/skills/example/v1`. Check both receipts and the directory contents.
+2. Submit a pack or landing request carrying a format field, an empty name, an out-of-bounds name, and a name containing `..`.
+3. Under the data root's `assets/`, prepare a package directory for a STDIO start: make it correctly owned and 0o700, group-writable, owned by another account, and a symbolic link in turn, attempting `mcp.open` once each time.
+4. Attempt a start using a private directory with a different number of segments but likewise under `assets/` (such as `assets/x/y`) as the package cwd.
 
-- 两次落地都成功：设备不校验前缀语义与段数，回执交回完整路径与包字节 SHA-256；目录内容与提交的包一致，空目录与执行位保留。
-- 带 format 字段、空或越界 name 按 INVALID_ARGUMENT 拒绝，不发布副本。
-- 属主正确且私有的目录启动成功；组可写、他账户属主、符号链接一律拒绝启动。
-- 段数不同的私有目录同样通过安全核验：设备不拼接也不推断 `mcp/<名>/<版本>` 布局，布局由调用方声明。
+## Then
 
-## 术语表
+- Both landings succeed: the device validates neither prefix semantics nor the number of segments, and the receipt hands back the complete path and the package bytes' SHA-256; the directory content agrees with the submitted package, and empty directories and the execute bit are kept.
+- A format field, an empty or an out-of-bounds name are rejected as INVALID_ARGUMENT, publishing no copy.
+- A correctly owned private directory starts successfully; group-writable, another account's ownership and a symbolic link are all refused a start.
+- A private directory with a different number of segments likewise passes the safety check: the device neither assembles nor infers the `mcp/<name>/<version>` layout; the layout is declared by the caller.
 
-- **通用目录搬运**：设备只认一种归档格式和数据根下的相对路径，资产类型、版本与清单归调用方（DV-14）。
-- **执行目录安全事实**：属主、权限位、非符号链接、位于数据根 assets/ 下（DV-48）。
+## Glossary
+
+- **Generic directory transfer**: the device recognises only one archive format and relative paths under the data root; asset type, version and manifest belong to the caller (DV-14).
+- **Execution-directory safety facts**: owner, permission bits, not a symbolic link, located under the data root's assets/ (DV-48).

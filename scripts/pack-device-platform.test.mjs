@@ -179,7 +179,11 @@ test("packs only the Device into a platform package whose tarball keeps the exec
       protocol: { protocol_version: protocol.protocol_version, contract_digest: protocol.contract_digest, local_ipc_version: protocol.local_ipc_version, local_frame_digest: protocol.local_frame_digest } });
 
   // The package directory: nothing but the executable, its manifest and the package manifest.
-  assert.deepEqual(readdirSync(out).sort(), ["anywhere-device-darwin-arm64-0.1.0.tgz", "bin", "manifest.json", "package.json"]);
+  // npm names the tarball from the package name it was given: `@scope/name` becomes `scope-name`. The name is the
+  // one asserted just above (and read from the package by the pack script), so a renamed package cannot leave a
+  // stale file name behind here.
+  const tarball = `${result.name.replace(/^@/, "").replace("/", "-")}-${deviceVersion}.tgz`;
+  assert.deepEqual(readdirSync(out).sort(), [tarball, "bin", "manifest.json", "package.json"]);
   const executable = join(out, "bin", "anywhere-device");
   assert.deepEqual(readFileSync(executable), dirs.deviceBytes);
   if (process.platform !== "win32") assert.equal(lstatSync(executable).mode & 0o111, 0o111);

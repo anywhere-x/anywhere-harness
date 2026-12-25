@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/environment-notice.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/environment-notice.md
+/environment-reminders---baseline-model-switch-device-switch-tool-source-failure-and-recovery:
+  en: 3510e3db2f8a6fba
+  zh: ea30df33d3a53a5b
+/environment-reminders---baseline-model-switch-device-switch-tool-source-failure-and-recovery/given:
+  en: e0775bd828885fb9
+  zh: 7ed7698099194aaf
+/environment-reminders---baseline-model-switch-device-switch-tool-source-failure-and-recovery/when:
+  en: 9432ea1951236204
+  zh: c93a1bb9063a1c7a
+/environment-reminders---baseline-model-switch-device-switch-tool-source-failure-and-recovery/then:
+  en: 90a8268e462df35c
+  zh: 5b36b84ec13ebcc0

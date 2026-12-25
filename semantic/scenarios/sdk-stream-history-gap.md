@@ -1,28 +1,30 @@
 ---
 id: sdk-stream-history-gap
-title: 历史读取与首次开流之间的提交不漏显示
+title: Commits between a history read and the first stream opening are not missed
 proves: [SV-03]
 ---
 
-# 历史读取与首次开流之间的提交不漏显示
+# Commits between a history read and the first stream opening are not missed
 
-## 前提
+English | [中文](sdk-stream-history-gap.zh.md)
 
-SDK 已从会话时间线首屏取得条目和观察游标。首屏读取与订阅建立之间又有事实提交。
+## Given
 
-## 经过
+The SDK has obtained entries and the observation cursor from the session timeline's first screen. Further facts are committed between the first-screen read and the establishment of the subscription.
 
-1. SDK 携带首屏的观察游标订阅，接收实时预览基线以及间隙提交。
-2. 收到一条实时预览后连接断开。SDK 重新订阅，接收断线后提交的条目。
-3. 服务端声明历史已变化，随后旧连接还有未消费的事件。SDK 读取新首屏并继续订阅。
+## When
 
-## 应该看到
+1. The SDK subscribes carrying the first screen's observation cursor, receiving the live-preview baseline and the gap commits.
+2. After receiving one live preview the connection disconnects. The SDK resubscribes, receiving the entries committed after the disconnect.
+3. The server declares that the history has changed, and the old connection then still has unconsumed events. The SDK reads a new first screen and continues subscribing.
 
-- 首次订阅在请求体中原样传递首屏游标。间隙提交立即进入首屏已有的时间线。
-- 断线接续原样传递最后一条已应用提交的游标。实时预览不推进游标，恢复后的提交仍进入原有时间线。
-- 收到 `reset` 后，从新首屏重建时间线，并使用新首屏游标订阅。重建前连接缓冲的事件不进入新时间线。
+## Then
 
-## 术语表
+- The first subscription passes the first-screen cursor as it is in the request body. The gap commits immediately enter the timeline already present from the first screen.
+- The disconnected continuation passes the cursor of the last applied commit as it is. Live previews do not advance the cursor, and the commits after recovery still enter the original timeline.
+- After receiving `reset`, the timeline is rebuilt from the new first screen, and the subscription uses the new first-screen cursor. Events buffered on the connection before the rebuild do not enter the new timeline.
 
-- 间隙提交：历史读取完成后、事件连接建立前产生的新事实。
-- 主动重新同步：放弃无法续用的位置，重新取得当前完整状态及缺失增量。
+## Glossary
+
+- gap commit: a new fact produced after the history read completes and before the event connection is established.
+- active resynchronisation: abandoning a position that cannot be continued, and obtaining the current complete state and the missing increments again.

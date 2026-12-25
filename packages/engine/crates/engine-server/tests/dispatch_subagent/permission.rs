@@ -10,7 +10,7 @@ use super::{Engine, MAIN, Responses, Sha256, Value, eventually, json, model_tool
 const PARENT: &str = "permission-parent";
 const CHILD: &str = "permission-child";
 
-// @scenario subagent-permission-widening-rejected@8a5fb431c81cadcb
+// @scenario subagent-permission-widening-rejected@ff40ad3aa39f2985
 // @proves CF-11 PM-25 PM-28
 #[tokio::test]
 async fn a_widening_child_permission_is_refused_by_field_and_creates_no_child() {

@@ -2,8 +2,8 @@
  * (semantic/specs/05-sdk/contracts/next-design-schemas/sessions/observation.schema.json).
  *
  * @proves SV-03 SV-13
- * @scenario live-incremental-frames@0b5e63499ef4339a
- * @scenario sdk-live-snapshot-lifecycle@cd53c41e79f257ae
+ * @scenario live-incremental-frames@c624f00c6a003ba9
+ * @scenario sdk-live-snapshot-lifecycle@f60de485ee20e416
  *
  * Run against the build output (npm run build first):
  *   node --test tests/observation.test.ts
@@ -11,8 +11,8 @@
  * Fixtures follow the examples in observation.md and the P0 story
  * semantic/scenarios/p0-first-message-observation.md. */
 import { describe, test } from "node:test";
-// @scenario p0-first-message-observation@06b15fb20f7dc2dc
-// @scenario p1-agent-observation@c1fb44534ff36b35
+// @scenario p0-first-message-observation@6e8064a90a9012f0
+// @scenario p1-agent-observation@8418366e218f1bbe
 import assert from "node:assert/strict";
 
 import {
@@ -271,7 +271,7 @@ describe("committed items merge by item_id and rev", () => {
   });
 
   test("a subagent row carries its own agent_name, and a wrong type refuses the whole frame", () => {
-    // @scenario subagent-agent-name@785862e38a4ce486
+    // @scenario subagent-agent-name@a589833aba8352e3
     // @proves BL-30 SA-06
     const child = (fields: Record<string, unknown>): ObservationOpening["snapshot"]["subagents"][number] => ({
       agent_id: "c-named", name: "explore", label: "Explorer", status: "idle", run_id: null,

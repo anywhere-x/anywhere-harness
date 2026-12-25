@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for semantic/specs/03-tools/README.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/03-tools/README.md
+/tools-and-permissions-manifest-orchestration-tools-permissions-hooks-and-the-ai-reviewer:
+  en: 77425e3e255a97ae
+  zh: 8fa2fca8d1e42c48
+/tools-and-permissions-manifest-orchestration-tools-permissions-hooks-and-the-ai-reviewer/chapters:
+  en: e2f5a11c31a7cc4f
+  zh: 2912f1a3d6f3c760
+/tools-and-permissions-manifest-orchestration-tools-permissions-hooks-and-the-ai-reviewer/layer:
+  en: 3ab969c0e89ab093
+  zh: 715b8cb0b069362a
+/tools-and-permissions-manifest-orchestration-tools-permissions-hooks-and-the-ai-reviewer/problems-and-goals:
+  en: 06b611db9ea8b3a1
+  zh: f2d1a23915e5a9cf
+/tools-and-permissions-manifest-orchestration-tools-permissions-hooks-and-the-ai-reviewer/scope-and-non-goals:
+  en: 6480c512908261a8
+  zh: 7311a3baa13979ab
+/tools-and-permissions-manifest-orchestration-tools-permissions-hooks-and-the-ai-reviewer/layer-assignment:
+  en: 099ebd96c6fedc8e
+  zh: d40e7017350464cb
+/tools-and-permissions-manifest-orchestration-tools-permissions-hooks-and-the-ai-reviewer/reuse-and-implementation-constraints:
+  en: 376b108d6630e57d
+  zh: b9e10e0ae970ab25
+/tools-and-permissions-manifest-orchestration-tools-permissions-hooks-and-the-ai-reviewer/acceptance-criteria:
+  en: 10e83804c3dc69a3
+  zh: c67cd1e0fff368ad
+/tools-and-permissions-manifest-orchestration-tools-permissions-hooks-and-the-ai-reviewer/candidate-deliverables:
+  en: e01b6c92df248428
+  zh: 845a33fa24853386
+/tools-and-permissions-manifest-orchestration-tools-permissions-hooks-and-the-ai-reviewer/glossary/terms-coined-here:
+  en: ec7cf8b371b87c05
+  zh: 434b72e4419b0356

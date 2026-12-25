@@ -317,15 +317,15 @@ fn assert_request(protocol: &str, body: &Value, with_tools: bool) {
     }
 }
 
-// @scenario tool-device-request-identities@a0b33ebd22e7c238
-// @scenario context-distribution@de9910b072cdf7c7
+// @scenario tool-device-request-identities@b4ebb9fb3baaedcb
+// @scenario context-distribution@b1d6ad87ead99b7c
 // @proves M-06 M-09 PV-04 SV-01
 #[tokio::test]
-// @scenario context-media-projection@2c81d25ecfdf2578
-// @scenario context-view-transforms@987a1974bae3bf5d
-// @scenario context-source-boundaries@0892a2515cf193ee
-// @scenario image-pipeline@f0235664307ff6d2
-// @scenario image-read-policy@fe0a5081b51234e9
+// @scenario context-media-projection@7a70e909d2888445
+// @scenario context-view-transforms@a64c8d2a68f1d8b5
+// @scenario context-source-boundaries@b463d2f73e388cf8
+// @scenario image-pipeline@1b9461ee5417cad8
+// @scenario image-read-policy@9b520b2ee32e64a0
 async fn user_and_tool_images_cross_real_http_after_reopening_committed_history() {
     const SSE: &str = "Content-Type: text/event-stream\r\n";
     for (protocol, endpoint, done, baseline) in [

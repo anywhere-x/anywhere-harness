@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/skill-loading-boundaries.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/skill-loading-boundaries.md
+/:
+  en: 73701e25cef77fad
+  zh: f5f5043850cbcb03
+/given:
+  en: 225ed5a05488fb41
+  zh: efc3693f72c5eaaf
+/when:
+  en: 74b8b5c8c038fe49
+  zh: 22ab4249e856c348
+/then:
+  en: dd178059e9ca6248
+  zh: 0a16245adb8c29e7
+/glossary:
+  en: 9514e98e49eca4e4
+  zh: aebea400b641d795

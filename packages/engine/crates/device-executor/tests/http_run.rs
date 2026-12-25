@@ -780,7 +780,7 @@ async fn until_async<T, F: Future<Output = Option<T>>>(what: &str, mut probe: im
 // ---------------------------------------------------------------------------
 
 // @proves DV-02 DV-26
-// @scenario process-log-archive@2de0fbd22a10729b
+// @scenario process-log-archive@f5e88d2a7b5e12d1
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_default_listener_serves_files_commands_processes_and_stdio() {
     let fixture = Fixture::new();
@@ -874,7 +874,7 @@ async fn https_keeps_its_observation_and_reverse_ipc_reaps_managed_work_on_eof()
     assert_eq!((code, stderr.as_str(), extra), (0, "", 0));
 }
 
-// @scenario rust-device-unsandboxed-paths@ab6a856680edf908
+// @scenario rust-device-unsandboxed-paths@2541f2f0886342af
 // @proves DV-12 DV-28 DV-34
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn unsandboxed_paths_use_account_permissions_over_https_and_reverse_ipc() {
@@ -1130,7 +1130,7 @@ async fn an_unsandboxed_launch_stays_refused_unless_the_host_profile_allows_it()
     assert_eq!((code, stderr.as_str(), extra), (0, "", 0));
 }
 
-// @scenario device-host-environment@0b150ad36e45a27a
+// @scenario device-host-environment@a585f1ece539a1bb
 // @proves DV-06 DV-30 DV-33
 #[test]
 fn explicit_redelivery_runs_twice_without_persisting_device_state() {
@@ -2197,7 +2197,7 @@ impl SecureCaller {
     }
 }
 
-// @scenario device-https-listener@3d5044e28e3a631c
+// @scenario device-https-listener@bf8398e289d39b79
 // @proves DV-43 DV-28 DV-32
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_run_profile_and_its_observations_apply_identically_over_tls() {

@@ -1,45 +1,47 @@
 ---
 id: subagent-agent-name
-title: 代理名称随创建事实固定：给了就用给的，没给取模板显示名
+title: The agent name is fixed with the creation fact - use what was given, otherwise take the template display name
 proves: [BL-30, SA-02, SA-06, BL-01, BL-03]
 edge: [地基：派遣时给了代理名称, 地基：派遣时没有给代理名称, 工具与权限：派遣的代理名称只含空白, 工具与权限：派遣的代理名称超长或含控制字符]
 ---
 
-# 代理名称随创建事实固定：给了就用给的，没给取模板显示名
+# The agent name is fixed with the creation fact - use what was given, otherwise take the template display name
 
-## 前提
+English | [中文](subagent-agent-name.zh.md)
 
-用一个真实引擎进程加脚本化模型服务复现。主代理 `m` 的生效配置里有两个子代理定义：
-`explore`（label 探索者）与 `reviewer`（label 审查员，省略了 label）。权限规则放行 `DispatchSubagent`。
-产品已订阅主代理的观察流。
+## Given
 
-## 经过
+Reproduce with a real engine process plus a scripted model service. The main agent `m`'s effective configuration has two subagent definitions:
+`explore` (label "探索者") and `reviewer` (label "审查员", with the label omitted). The permission rules release `DispatchSubagent`.
+The product has subscribed to the main agent's observation stream.
 
-1. 模型派遣第一个子代理：`template=explore`、`name=日志侦探`。子代理创建后，主代理调用 `ListSubagents`，
-   产品从公开目录读接口读取子代理目录，并从观察流收主代理快照里的子代理目录。
-2. 产品把 `explore` 的 label 从「探索者」改成「探路者」并让新配置生效，然后再读一次列表、目录读接口与观察流。
-3. 模型再按 `explore` 派遣一个子代理，这次不给 `name`；另按 `reviewer` 派遣一个，也不给 `name`。读列表与目录。
-4. 模型再派遣三次：一次 `name` 是空串，一次 `name` 是纯空白，一次 `name` 是带首尾空白的「 排查员 」。
-5. 模型按 `explore` 派遣两个子代理，`name` 都写「日志侦探」。
-6. 模型派遣时 `name` 写「🛠️ 修复-①」，读回它的代理名称。
-7. 模型再试三种不合规的 `name`：一个是 65 个字符，一个是 22 个汉字（66 字节），一个中间夹着换行符。
+## When
 
-## 应该看到
+1. The model dispatches the first subagent: `template=explore`, `name="日志侦探"`. After the subagent is created, the main agent calls `ListSubagents`,
+   the product reads the subagent directory from the public directory read surface, and receives the subagent directory in the main agent snapshot from the observation stream.
+2. The product changes the `explore` label from "探索者" to "探路者" and makes the new configuration take effect, then reads the list, the directory read surface and the observation stream once more.
+3. The model dispatches another subagent by `explore`, this time without `name`; and dispatches another by `reviewer`, likewise without `name`. Read the list and the directory.
+4. The model dispatches three more times: once with `name` as an empty string, once with `name` as pure whitespace, and once with `name` as " 排查员 " with leading and trailing spaces.
+5. The model dispatches two subagents by `explore`, both with `name` written as "日志侦探".
+6. The model dispatches with `name` written as "🛠️ 修复-①", and reads back its agent name.
+7. The model tries three more non-compliant `name`s: one of 65 characters, one of 22 Chinese characters (66 bytes), and one with a line break in the middle.
 
-- 第 1 步：列表、目录读接口与观察流里的子代理目录都显示「日志侦探」，三处一致；它的模板名仍是 `explore`，
-  模板的显示名仍是「探索者」——代理名称和模板显示名是两个字，不互相覆盖。
-- 第 2 步：已创建子代理的代理名称仍是「日志侦探」，不随模板 label 改动回写；此后新派且没给名称的子代理
-  取到的是新 label「探路者」。
-- 第 3 步：没给名称的两个子代理，代理名称分别是「探索者」和「审查员」——前者取模板当时的 label，
-  后者的模板省略了 label，取模板名。这两个名称同样随创建事实固定。
-- 第 4 步：空串与纯空白都按「没有给代理名称」处理，照常派遣、不报错，代理名称取模板显示名；带首尾空白的
-  那个照常派遣，代理名称去掉首尾空白后是「排查员」。
-- 第 5 步：两次派遣都成功，两个子代理的代理名称都是「日志侦探」，靠各自的子代理编号区分；没有一个被拒绝或被改名。
-- 第 6 步：代理名称原样是「🛠️ 修复-①」，不被翻译、转写或替换成问号。
-- 第 7 步：三次都在派发之前拒绝，错误码是 `invalid_params`；没有创建子代理、没有写投递，列表与目录里
-  没有多出任何一行。
+## Then
 
-## 术语表
+- Step 1: the list, the directory read surface and the subagent directory in the observation stream all show "日志侦探", consistent in all three places; its template name is still `explore`,
+  and the template's display name is still "探索者" — agent name and template display name are two fields, and neither overrides the other.
+- Step 2: the created subagent's agent name is still "日志侦探", and it is not written back when the template label changes; subagents newly dispatched from then on without a name
+  get the new label "探路者".
+- Step 3: the two subagents dispatched without a name have the agent names "探索者" and "审查员" respectively — the former takes the template's label at that time,
+  and the latter's template omits a label, so it takes the template name. These two names are likewise fixed with the creation fact.
+- Step 4: an empty string and pure whitespace are both handled as "no agent name given", the dispatch goes through as usual without an error, and the agent name takes the template display name; the one
+  with leading and trailing spaces is dispatched as usual, and its agent name, with the leading and trailing spaces removed, is "排查员".
+- Step 5: both dispatches succeed, and both subagents' agent names are "日志侦探", told apart by their own subagent ids; neither is rejected nor renamed.
+- Step 6: the agent name is as is "🛠️ 修复-①", not translated, transliterated or replaced with question marks.
+- Step 7: all three are rejected before dispatch with the error code `invalid_params`; no subagent is created, no delivery is written, and the list and the directory
+  gain no extra row.
 
-- **代理名称**：派遣时给这个子代理起的名字，随创建事实固定，只用于展示。
-- **模板名**：子代理定义的 `name`，派遣时用它选择按哪个定义新建子代理。
+## Glossary
+
+- **Agent name**: the name given to this subagent at dispatch; it is fixed with the creation fact and used only for display.
+- **Template name**: the subagent definition's `name`, used at dispatch to choose by which definition a new subagent is created.

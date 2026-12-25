@@ -377,7 +377,7 @@ fn linger(first: &str) -> String {
 ///
 /// @proves DV-02, DV-23
 #[test]
-// @scenario windows-device-shell@92941aa3e5b5da9e
+// @scenario windows-device-shell@9eccc62aac11e19f
 fn a_reverse_run_is_promised_with_the_real_shell_and_no_sandbox() {
     let root = Root::new();
     let mut device = Device::start(&root);
@@ -433,8 +433,8 @@ fn a_powershell_command_runs_in_the_named_directory() {
 
 /// @proves DV-21
 #[test]
-// @scenario windows-private-temporary@9543daf7431469b1
-// @scenario windows-device-shell@92941aa3e5b5da9e
+// @scenario windows-private-temporary@1991b7c07e98c4ff
+// @scenario windows-device-shell@9eccc62aac11e19f
 fn native_stdout_is_available_to_a_powershell_pipeline() {
     let root = Root::new();
     let mut device = Device::start(&root);
@@ -478,7 +478,7 @@ fn native_stdout_is_available_to_a_powershell_pipeline() {
 ///
 /// @proves DV-09
 #[test]
-// @scenario windows-sandbox-launch@08b52f5c23f39fb6
+// @scenario windows-sandbox-launch@209621cbf9727117
 fn a_sandboxed_request_is_refused_not_downgraded() {
     let root = Root::new();
     let mut device = Device::start(&root);
@@ -491,7 +491,7 @@ fn a_sandboxed_request_is_refused_not_downgraded() {
 /// An explicit probe measures the native restricted token and publishes the
 /// full write-only capability. A read of existing facts doesn't probe.
 #[test]
-// @scenario rust-windows-sandbox-multiple-roots@a9c76a63107e8e00
+// @scenario rust-windows-sandbox-multiple-roots@310ae5990c117de3
 fn a_native_probe_reports_the_complete_windows_sandbox_fact() {
     let root = Root::new();
     let mut device = Device::start(&root);
@@ -506,9 +506,9 @@ fn a_native_probe_reports_the_complete_windows_sandbox_fact() {
 }
 
 #[test]
-// @scenario rust-windows-sandbox-multiple-roots@a9c76a63107e8e00
-// @scenario windows-sandbox-policy@84e6b5742a715428
-// @scenario windows-sandbox-launch@08b52f5c23f39fb6
+// @scenario rust-windows-sandbox-multiple-roots@310ae5990c117de3
+// @scenario windows-sandbox-policy@5aa011810180c2d4
+// @scenario windows-sandbox-launch@209621cbf9727117
 fn a_probed_windows_sandbox_applies_to_foreground_and_background_commands() {
     let root = Root::new();
     for name in ["a", "b"] {
@@ -599,7 +599,7 @@ fn a_restricted_background_process_retains_termination_after_its_leader_exits() 
 }
 
 #[test]
-// @scenario windows-sandbox-launch@08b52f5c23f39fb6
+// @scenario windows-sandbox-launch@209621cbf9727117
 fn a_restricted_launch_validates_original_root_spellings_before_granting() {
     let root = Root::new();
     let first = root.path.join("中文 allowed");
@@ -672,7 +672,7 @@ fn a_restricted_launch_validates_original_root_spellings_before_granting() {
 }
 
 #[test]
-// @scenario windows-private-temporary@9543daf7431469b1
+// @scenario windows-private-temporary@1991b7c07e98c4ff
 fn each_windows_device_owns_its_private_temp_and_each_command_needs_write_authority() {
     struct TempMarker(PathBuf);
     impl Drop for TempMarker {
@@ -765,7 +765,7 @@ fn process_is_live(pid: u32) -> bool {
     String::from_utf8_lossy(&output.stdout).contains(&format!("\",\"{pid}\",\""))
 }
 
-// @scenario windows-sandbox-lifecycle@4460988ad9583976
+// @scenario windows-sandbox-lifecycle@2c13e37220a8ccc1
 #[test]
 fn restricted_reverse_lifecycle_delivers_stdin_eof_and_stops_a_foreground_timeout() {
     let root = Root::new();
@@ -795,7 +795,7 @@ fn restricted_reverse_lifecycle_delivers_stdin_eof_and_stops_a_foreground_timeou
     assert!(device.finish());
 }
 
-// @scenario windows-sandbox-lifecycle@4460988ad9583976
+// @scenario windows-sandbox-lifecycle@2c13e37220a8ccc1
 #[test]
 fn restricted_reverse_lifecycle_reaps_only_managed_processes_on_device_eof() {
     let root = Root::new();

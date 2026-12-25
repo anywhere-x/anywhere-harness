@@ -215,7 +215,7 @@ mod tests {
         assert!(StorageLocation::prepare(&path).is_ok());
     }
 
-    // @scenario node-lock-identity@3d646a8769d91945
+    // @scenario node-lock-identity@90b5121d1edffddf
     #[tokio::test]
     async fn already_stopping_closes_the_barrier_and_never_opens_storage() {
         let directory = tempfile::tempdir().unwrap();

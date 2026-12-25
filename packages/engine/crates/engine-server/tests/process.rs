@@ -1,9 +1,9 @@
 // @proves RT-05 RT-06 RT-07 RT-08 SK-12 SK-13 L-11 N-11 N-12
-// @scenario execution-workers-config@e7816fea18740fd0
-// @scenario sqlite-startup-fence@081b6f203cb64f59
-// @scenario waiter-stop-discovery@897e4707d99517dd
-// @scenario node-lock-identity@3d646a8769d91945
-// @scenario runtime-deployment-isomorphism@5e311920bf99f318
+// @scenario execution-workers-config@69e6fade8eb30d72
+// @scenario sqlite-startup-fence@374ce2186176bc21
+// @scenario waiter-stop-discovery@10b436fd9df4ebd5
+// @scenario node-lock-identity@90b5121d1edffddf
+// @scenario runtime-deployment-isomorphism@a67d8c9f83ff2cce
 use std::{
     env, fs,
     io::{BufRead, BufReader, ErrorKind, Read, Write},
@@ -396,7 +396,7 @@ fn assert_store_initialized(path: &Path) {
     assert_eq!(count, 0, "probes do not write execution facts");
 }
 
-// @scenario cluster-readiness@6a61b08d86c77263
+// @scenario cluster-readiness@20f5103e90fac2c5
 #[test]
 fn sdk_no_file_startup_announces_a_real_port_and_patrol_makes_it_ready() {
     let cwd = tempdir().unwrap();
@@ -420,7 +420,7 @@ fn sdk_no_file_startup_announces_a_real_port_and_patrol_makes_it_ready() {
     process.stop();
 }
 
-// @scenario sqlite-startup-schema-version@f830f81b1517492f
+// @scenario sqlite-startup-schema-version@1936df66d22b7929
 #[test]
 fn incompatible_sqlite_version_reports_both_versions_without_writing_the_database() {
     let cwd = tempdir().unwrap();
@@ -445,7 +445,7 @@ fn incompatible_sqlite_version_reports_both_versions_without_writing_the_databas
 }
 
 // @proves N-11 N-12
-// @scenario http-shutdown-ownership@13aa5e948750613d
+// @scenario http-shutdown-ownership@32080d2cf8c51b39
 #[test]
 fn shutdown_removes_the_ephemeral_sqlite_directory_after_releasing_both_locks() {
     let cwd = tempdir().unwrap();
@@ -556,7 +556,7 @@ components:\n  store:\n    type: sqlite\n    config:\n      path: '${RUST_ENGINE
     assert!(process.expect_exit().success());
 }
 
-// @scenario cluster-readiness@6a61b08d86c77263
+// @scenario cluster-readiness@20f5103e90fac2c5
 #[test]
 fn real_sqlite_lock_fails_both_probes_and_recovery_is_visible() {
     let cwd = tempdir().unwrap();
@@ -605,7 +605,7 @@ fn real_sqlite_lock_fails_both_probes_and_recovery_is_visible() {
     process.stop();
 }
 
-// @scenario http-shutdown-ownership@13aa5e948750613d
+// @scenario http-shutdown-ownership@32080d2cf8c51b39
 #[test]
 fn conflicting_local_instance_exits_and_shutdown_releases_the_guard() {
     let cwd = tempdir().unwrap();
@@ -621,7 +621,7 @@ fn conflicting_local_instance_exits_and_shutdown_releases_the_guard() {
     next.stop();
 }
 
-// @scenario execution-workers-config-reload@dc7f63bc7e816b6e
+// @scenario execution-workers-config-reload@62e7e05998456e69
 #[test]
 fn reloading_an_unchanged_config_takes_a_new_node_id_and_a_second_single_is_refused() {
     let cwd = tempdir().unwrap();
@@ -718,7 +718,7 @@ fn hardlinked_sqlite_file_is_rejected_before_the_alias_directory_gets_a_guard() 
 }
 
 #[test]
-// @scenario execution-workers-startup-barrier@512aaca863b212a3
+// @scenario execution-workers-startup-barrier@8a5751dd76b34f5f
 fn restart_after_crash_revokes_all_old_pages_before_readiness() {
     let cwd = tempdir().unwrap();
     let mut first = Process::spawn(&mut no_file_command(cwd.path()));
@@ -782,7 +782,7 @@ fn restart_after_crash_revokes_all_old_pages_before_readiness() {
     next.stop();
 }
 
-// @scenario cluster-readiness@6a61b08d86c77263
+// @scenario cluster-readiness@20f5103e90fac2c5
 #[test]
 fn recovery_error_drains_and_releases_the_deployment_guard() {
     use anywhere_engine_store::providers::sqlite::SqliteStore;
@@ -827,7 +827,7 @@ fn recovery_error_drains_and_releases_the_deployment_guard() {
     recovered.stop();
 }
 
-// @scenario cluster-readiness@6a61b08d86c77263
+// @scenario cluster-readiness@20f5103e90fac2c5
 #[test]
 fn drain_during_recovery_stops_before_the_next_page() {
     use anywhere_engine_store::providers::sqlite::SqliteStore;
@@ -897,7 +897,7 @@ fn drain_during_recovery_stops_before_the_next_page() {
 }
 
 #[test]
-// @scenario deployment-mode-guard@422aa75c28e781ee
+// @scenario deployment-mode-guard@98d1fce92de6bbc4
 fn invalid_config_fails_without_showing_input_or_opening_database() {
     let cwd = tempdir().unwrap();
     fs::write(
@@ -949,8 +949,8 @@ fn invalid_config_fails_without_showing_input_or_opening_database() {
 }
 
 #[test]
-// @scenario execution-workers-idempotent-config@2d3c8e3f1c3e725b
-// @scenario execution-workers-parallelism@016ff4162fb0bc25
+// @scenario execution-workers-idempotent-config@18e79fe5ae9e288c
+// @scenario execution-workers-parallelism@0039cb06e796c532
 fn retired_execution_worker_setting_fails_before_creating_local_storage() {
     let cwd = tempdir().unwrap();
     let config = json!({
@@ -1420,7 +1420,7 @@ fn assert_p0_completed_timeline<'a>(timeline: &'a Value, run_id: &str, reply: &s
     run
 }
 
-// @scenario database-offline-upgrade@c2e8af39d22f518f
+// @scenario database-offline-upgrade@68d356cab11cefa7
 #[test]
 fn database_upgrade_is_offline_explicit_and_fails_closed() {
     let cwd = tempdir().unwrap();

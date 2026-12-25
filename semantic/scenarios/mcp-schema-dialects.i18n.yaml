@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/mcp-schema-dialects.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/mcp-schema-dialects.md
+/an-mcp-tool-schema-is-validated-by-its-declared-dialect-and-an-unknown-dialect-is-refused-at-preparation:
+  en: 4d2054dabb73f9f7
+  zh: 568e02049b4878ec
+/an-mcp-tool-schema-is-validated-by-its-declared-dialect-and-an-unknown-dialect-is-refused-at-preparation/given:
+  en: 9553ac5db4566706
+  zh: cb10e5205d36a0fc
+/an-mcp-tool-schema-is-validated-by-its-declared-dialect-and-an-unknown-dialect-is-refused-at-preparation/when:
+  en: ac9f59c6dcb5c619
+  zh: 1a7dfbf09b210e88
+/an-mcp-tool-schema-is-validated-by-its-declared-dialect-and-an-unknown-dialect-is-refused-at-preparation/then:
+  en: e29def0bca013f92
+  zh: f1882b568e5eae98
+/an-mcp-tool-schema-is-validated-by-its-declared-dialect-and-an-unknown-dialect-is-refused-at-preparation/glossary:
+  en: eb63a30127893c60
+  zh: 37080672c0fac80c

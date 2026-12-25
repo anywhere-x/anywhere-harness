@@ -1,26 +1,28 @@
 ---
 id: session-resource-locators
-title: 会话按资源定位符选取工作目录与系统资源
+title: The session selects working directories and system resources by resource locator
 proves: [DV-49, SW-01, TL-28, TL-34]
 ---
 
-# 会话按资源定位符选取工作目录与系统资源
+# The session selects working directories and system resources by resource locator
 
-## 前提
+English | [中文](session-resource-locators.zh.md)
 
-产品为会话声明开发设备、工作空间、技能、STDIO MCP 和 HTTP MCP。
+## Given
 
-## 经过
+The product declares a development device, a workspace, skills, a STDIO MCP and an HTTP MCP for the session.
 
-1. 产品用 `file://` 声明工作根和技能来源，用下载地址声明 STDIO MCP 程序包。
-2. 产品另行提交有旧分字段、未知协议或不匹配传输方式的配置。
-3. 产品使用 `url` 和连接设备声明 HTTP MCP，另发送省略连接设备的声明。
+## When
 
-## 应该看到
+1. The product declares the working root and the skill source with `file://`, and declares the STDIO MCP program package with a download address.
+2. The product separately submits a configuration with legacy split fields, an unknown protocol or a mismatched transport.
+3. The product declares the HTTP MCP with `url` and the connecting device, and separately sends a declaration omitting the connecting device.
 
-- 合法的工作根和资源来源可以随配置受理，旧分字段和不支持的协议由提交契约拒绝。
-- HTTP MCP 的服务地址和连接设备独立表达，省略连接设备时没有设备引用。
+## Then
 
-## 术语表
+- A legal working root and resource source may be accepted with the configuration; legacy split fields and unsupported protocols are rejected by the submission contract.
+- The HTTP MCP's service address and connecting device are expressed independently, and omitting the connecting device leaves no device reference.
 
-- **资源定位符**：声明资源所在位置的 URI。
+## Glossary
+
+- **Resource locator**: a URI declaring where a resource is located.

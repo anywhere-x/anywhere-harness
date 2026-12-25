@@ -1,24 +1,26 @@
 ---
 id: asset-invalid-archive-preserves-copies
-title: 非法资产包不发布副本，已有副本和后续发布可用
+title: An illegal asset package publishes no copy; existing copies and later publications remain usable
 proves: [DV-14]
 edge: [执行设备环境：资产包截断或条目路径冲突]
 ---
 
-## 前提
+English | [中文](asset-invalid-archive-preserves-copies.zh.md)
 
-一台真实 Rust 设备通过本机私有 IPC 接受资产落地请求。该设备已在临时数据根发布一份技能副本，副本有正文、附属文件和清单。
+## Given
 
-## 经过
+A real Rust device accepts asset landing requests through local private IPC. The device has already published one skill copy in a temporary data root, the copy having a body, attached files and a manifest.
 
-1. 对同一技能分别提交截断包、带越界条目的包、带重复条目的包及文件与目录相互冲突的包。每次拒绝后检查发布目录及原副本。
-2. 对同一技能的新版本路径提交正文和附属文件均已变更的合法包。读取原副本和设备返回的新副本。
+## When
 
-## 应该看到
+1. For the same skill, submit in turn a truncated package, a package with an out-of-bounds entry, a package with duplicate entries, and a package whose file and directory conflict with each other. After each rejection check the publishing directory and the original copy.
+2. Submit a lawful package for a new version path of the same skill, with both the body and the attached files changed. Read the original copy and the new copy the device returns.
 
-- 每个非法请求都以 `INVALID_ARGUMENT` 拒绝，确定性为未执行。发布目录仍只包含原副本，原副本的正文、附属文件和清单字节不变。
-- 合法包在新版本路径生成完整副本，新目录包含对应的新正文、附属文件和清单，原副本完整保留。
+## Then
 
-## 术语表
+- Each illegal request is rejected with `INVALID_ARGUMENT`, certainty not executed. The publishing directory still contains only the original copy, and the body, attached-file and manifest bytes of the original copy are unchanged.
+- The lawful package produces a complete copy at the new version path; the new directory contains the corresponding new body, attached files and manifest, and the original copy is kept complete.
 
-- **副本**：一次资产落地成功后，设备返回的完整目录。
+## Glossary
+
+- **Copy**: the complete directory the device returns after one asset landing succeeds.

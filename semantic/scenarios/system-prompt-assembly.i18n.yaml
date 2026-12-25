@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/system-prompt-assembly.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/system-prompt-assembly.md
+/:
+  en: 62f5ab361b736fc8
+  zh: 768d1acfecb633be
+/given:
+  en: 5da11369174b9921
+  zh: b010df89ff250a2e
+/when:
+  en: a2ea9f75e615b32e
+  zh: ee9b9a0a1ac34712
+/then:
+  en: 0f0cf125b9d03368
+  zh: 197c17d3e185d014
+/glossary:
+  en: 9cd63dba0d0d59fe
+  zh: 4d97a6cb82a1d99f

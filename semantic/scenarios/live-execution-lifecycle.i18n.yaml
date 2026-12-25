@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/live-execution-lifecycle.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/live-execution-lifecycle.md
+/live-progress-is-kept-through-silence-and-uniformly-cleaned-up-at-run-end-or-takeover:
+  en: 182606dbc79aa3a6
+  zh: eb28ce120c722925
+/live-progress-is-kept-through-silence-and-uniformly-cleaned-up-at-run-end-or-takeover/given:
+  en: 40b06de766f5edf3
+  zh: 2b9bba31b09e12dd
+/live-progress-is-kept-through-silence-and-uniformly-cleaned-up-at-run-end-or-takeover/when:
+  en: 41b0a03f689c129c
+  zh: 97ec35d0474e5fb9
+/live-progress-is-kept-through-silence-and-uniformly-cleaned-up-at-run-end-or-takeover/then:
+  en: b182979a525afb6b
+  zh: f81a8398c2bbe18d
+/live-progress-is-kept-through-silence-and-uniformly-cleaned-up-at-run-end-or-takeover/glossary:
+  en: 8bae893ba8547594
+  zh: 2dfb0c4acc1103dd

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/admin-management-auth-receipts.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/admin-management-auth-receipts.md
+/:
+  en: dbc6d3729bc94cfd
+  zh: 539c9a0e4459711a
+/given:
+  en: e957eee3a8c04e90
+  zh: ef3fc68eea695a4c
+/when:
+  en: 90e0925bb547244b
+  zh: 006214de8409a902
+/then:
+  en: 2bd81cc3d4f89ada
+  zh: 872508a37fbeaedc
+/glossary:
+  en: 900d39ab81b43a70
+  zh: 1a0575721828de27

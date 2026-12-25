@@ -1,25 +1,27 @@
 ---
 id: subagent-description-validation
-title: 子代理职责说明必须是非空字符串
+title: A subagent's purpose description must be a non-empty string
 proves: [CF-11]
 edge: [地基：子代理定义缺 `description`（或非非空字符串）]
 ---
 
-# 子代理职责说明必须是非空字符串
+# A subagent's purpose description must be a non-empty string
 
-## 前提
+English | [中文](subagent-description-validation.zh.md)
 
-产品配置子代理定义，模型需要按职责说明决定派遣对象。
+## Given
 
-## 经过
+The product configures subagent definitions, and the model needs to decide dispatch targets by the purpose description.
 
-分别装载没有职责说明、空串、全空格、空值、数字和数组的子代理定义，并对照有效说明。
+## When
 
-## 应该看到
+Subagent definitions with no purpose description, an empty string, all whitespace, a null, a number and an array are loaded separately, and compared against a valid description.
 
-- 非法定义在装载时拒绝，错误位置精确到 `subagents[0].description`，不以名称替代职责（CF-11）。
-- 有效职责说明原样保留，显示名缺省仍由既定规则产生（CF-11）。
+## Then
 
-## 术语表
+- Illegal definitions are rejected at load, the error position being exact to `subagents[0].description`, and the name does not substitute for the purpose (CF-11).
+- A valid purpose description is kept as-is, and the display name default is still produced by the established rules (CF-11).
 
-- **职责说明**：子代理定义中给模型选择派遣对象的 `description` 字段。
+## Glossary
+
+- **Purpose description**: the `description` field in a subagent definition by which the model selects a dispatch target.

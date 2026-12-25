@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/sse-concurrent-http-admission.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/sse-concurrent-http-admission.md
+/:
+  en: f0429151d5fd55f9
+  zh: 8f5a19e432a51fbe
+/given:
+  en: bdfab5d972b907b7
+  zh: b9656de30e4306d4
+/when:
+  en: cbb2345f0bd3c4e3
+  zh: 10704fde15c8784c
+/then:
+  en: 0ef969083e648caa
+  zh: 57bd62775408a403

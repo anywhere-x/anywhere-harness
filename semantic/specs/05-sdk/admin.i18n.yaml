@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for semantic/specs/05-sdk/admin.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/05-sdk/admin.md
+/engine-admin-console:
+  en: d3594c99acc53cd7
+  zh: 5082564f9fa2819a
+/engine-admin-console/constraints:
+  en: 0afab8850760449f
+  zh: 4cdbf7fe26c621fd
+/engine-admin-console/configuration-and-startup:
+  en: 5ad60dc3649fc3cc
+  zh: 27b5d8976315b34d
+/engine-admin-console/setup-password-change-and-offline-reset:
+  en: fb2afd881fd75689
+  zh: c68b6415917f5b0c
+/engine-admin-console/http-and-pages:
+  en: 520281d8db352ac4
+  zh: 0f1b6a6833904c2f
+/engine-admin-console/异常和边界场景:
+  en: 46fc5563a259c091
+  zh: 71771fb158cfd2f9
+/engine-admin-console/glossary:
+  en: 7392da219843bd18
+  zh: d68c1e85c5ff5c00

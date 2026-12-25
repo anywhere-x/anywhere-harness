@@ -1,34 +1,32 @@
 ---
 id: summary-reading-guidance
-title: 摘要开头先说明这是较早回忆并引导继续阅读后续消息
+title: The start of a summary first states that it is an earlier recollection and guides reading on to the later messages
 proves: [M-08]
 edge: [地基：摘要已保存并重复发送给不同模型协议]
 ---
 
-## 前提
+English | [中文](summary-reading-guidance.zh.md)
 
-已有一份五章 Markdown 摘要，包含模型 A 等较早经历。其后保留的原始消息可能有新进展。
-摘要正文可能包含 XML 结构字符；背景继承的摘要可能没有原始覆盖行号。
+## Given
 
-## 经过
+There is already a five-chapter Markdown summary containing earlier experiences such as model A. The original messages kept after it may hold new developments. The summary body may contain XML structural characters; a summary inherited through background may have no original covered row numbers.
 
-1. 把同一摘要与后续消息发送给三种模型协议，检查模型实际读到的摘要内容。
-2. 重复发送同一摘要，再把摘要序列化并重新读回后发送。
-3. 将旧摘要纳入下一次压缩的输入，检查旧摘要的表达及其保存的正文。
+## When
 
-## 应该看到
+1. The same summary and the subsequent messages are sent to the three model protocols, checking what the model actually reads of the summary.
+2. The same summary is sent repeatedly, then serialised and read back before being sent.
+3. The old summary is taken into the input of the next compaction, checking its expression and its saved body.
 
-- 三种协议的摘要均以独立的 summary-info 标签包裹；标签内先有同一段引擎固定引导，
-  后面接原有五章正文。引导直接对智能体说明这是对较早经历的回忆、已经发生的事情被整理为摘要。
-- 引导说明摘要只概括较早的部分，读完后应继续按顺序阅读后面的消息；新进展、要求或变化
-  会补充或更新信息，应结合后面的消息判断当前情况，沿着已有进展继续。
-- 无论是否带覆盖行号，引导都存在；生成时间与覆盖属性沿用既有规则，标签外没有附加说明。
-- 原有正文保持不变，XML 结构字符被正确转义，不产生嵌套标签；后续消息仍处于摘要之后。
-- 同一摘要反复投影、序列化再读回，或作为旧摘要送入下一次压缩时，包装中的引导每次只有一份，
-  不被写回或累积到已保存的正文。
+## Then
 
-## 术语表
+- In all three protocols the summary is wrapped in a standalone summary-info tag; inside the tag the same fixed engine guidance comes first, followed by the original five-chapter body. The guidance tells the agent directly that this is a recollection of earlier experiences and that things that have already happened have been organised into a summary.
+- The guidance states that the summary only covers the earlier part, and that after reading it one should continue reading the following messages in order; new developments, requirements or changes will supplement or update the information, so the current situation should be judged together with the following messages and the existing progress carried on.
+- Whether or not covered row numbers are present, the guidance exists; the generation time and coverage attributes follow the existing rules, and there is no additional explanation outside the tag.
+- The original body stays unchanged, XML structural characters are correctly escaped, and no nested tags are produced; the subsequent messages still sit after the summary.
+- When the same summary is projected repeatedly, serialised and read back, or fed into the next compaction as an old summary, the guidance in the wrapping appears only once each time and is not written back into or accumulated on the saved body.
 
-| 术语 | 定义 |
+## Glossary
+
+| Term | Definition |
 |---|---|
-| 固定引导 | 引擎在摘要标签内、正文之前统一添加的阅读说明 |
+| Fixed guidance | the reading note the engine uniformly adds inside the summary tag, before the body |

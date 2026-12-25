@@ -1,30 +1,32 @@
 ---
 id: step-close-batch
-title: 步收尾把工具结果与步结束合为一次提交，缓冲不跨挂起存留
+title: The step wind-down merges the tool result and the step end into one commit, and the buffer does not survive a suspension
 proves: [C-03, C-05, C-07, S-02]
 edge: [地基：工具已交回结果、进程在步收尾提交前消失]
 ---
 
-# 步收尾把工具结果与步结束合为一次提交，缓冲不跨挂起存留
+# The step wind-down merges the tool result and the step end into one commit, and the buffer does not survive a suspension
 
-## 前提
+English | [中文](step-close-batch.zh.md)
 
-主代理一次执行的第 1 步派出一个普通同步工具，推进者持有租约。另一分支准备在步收尾提交前让推进节点消失。
+## Given
 
-## 经过
+Step 1 of a run of the main agent dispatches one ordinary synchronous tool, and the advancer holds the lease. Another branch is prepared to make the advancing node disappear before the step wind-down commits.
 
-1. 设备交回工具结果，工具插口把 `tool.ended` 记入待随行缓冲（按“已受理”返回），内核当步拿到结果继续。
-2. 步收尾提交把缓冲里的 `tool.ended` 与 `step.ended` 合为一次事务写入；执行照常进入下一步，直到终局。
-3. 派发下一个工具时缓冲非空：派发与阻塞开始、终局的提交把非空缓冲一并带走。
-4. 另一次执行在工具结果已入缓冲、步收尾尚未提交时失去推进节点，新节点接手。
+## When
 
-## 应该看到
+1. The device hands back the tool result, the tool socket records `tool.ended` in the pending-follow buffer (returning it as "accepted"), and the kernel continues with the result within the step.
+2. The step wind-down commit writes the `tool.ended` in the buffer and `step.ended` together in one transaction; the run goes on to the next step as usual, until the terminal.
+3. When the next tool is dispatched the buffer is non-empty: the commits of dispatch and block start, and of the terminal, carry the non-empty buffer away with them.
+4. In another run, the advancing node is lost after the tool result has entered the buffer but before the step wind-down commits, and a new node takes over.
 
-- 正常推进：`tool.ended` 与 `step.ended` 同一事务落地，流水行序与逐行提交时完全一致；派发仍是独立事务（副作用栅栏）。
-- 一个两步、单工具的执行，第一步的工具结果随步结束提交。第二步的纯文本答复无需派发、裁决或主动压缩，模型答复、步结束、Run 结案及租约释放在同一事务提交。
-- 挂起前缓冲清空：阻塞开始与终局提交把非空缓冲一并带走，缓冲不跨挂起存留。
-- 步收尾前进程消失：流水里没有这行 `tool.ended`（C-07），接手按“已派发无结果”结案，模型收到 `interrupted · unknown` 的工具结果（S-02），设备副作用不被重复派发。
+## Then
 
-## 术语表
+- Normal advancing: `tool.ended` and `step.ended` land in the same transaction, and the journal row order is exactly as with row-by-row commits; the dispatch is still its own transaction (side-effect fence).
+- In a two-step, single-tool run, the first step's tool result commits with the step end. The second step's plain-text reply needs no dispatch, adjudication or manual compaction, and the model reply, step end, Run closure and lease release commit in the same transaction.
+- The buffer is emptied before suspension: the block-start and terminal commits carry the non-empty buffer away with them, and the buffer does not survive a suspension.
+- The process disappears before the step wind-down: the journal has no `tool.ended` row (C-07), takeover closes it as "dispatched without result", the model receives a tool result of `interrupted · unknown` (S-02), and the device side effect is not dispatched again.
 
-- **待随行缓冲**：提交口里等待随下一次提交同事务落地的草稿行（C-05）。
+## Glossary
+
+- **Pending-follow buffer**: draft rows in the commit port waiting to land in the same transaction with the next commit (C-05).
