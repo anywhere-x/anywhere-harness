@@ -847,17 +847,19 @@ async function suiteMain(devPaths) {
     ) },
   ];
   const runtimeTests = tests("engine-runtime:test", "packages/engine-runtime", "tests/runtime.test.ts", "tests/launcher-isolation.test.ts",
-    "tests/spawn-error.test.ts", "tests/trusted-seed.test.ts", "tests/package-cold.test.ts", "tests/sync-engine.test.ts");
+    "tests/spawn-error.test.ts", "tests/trusted-seed.test.ts", "tests/package-cold.test.ts", "tests/sync-engine.test.ts",
+    "tests/platform-fallback.test.ts");
   const conversationBuilds = [build("conversation-data:build", "@anywhere-x/conversation-data"),
     build("conversation-skeleton:build", "@anywhere-x/conversation-skeleton")];
   const conversationTest = tests("conversation:test", ".", "packages/conversation-data/tests/*.test.mjs",
     "packages/conversation-skeleton/tests/*.test.mjs");
   const protocolTest = tests("device-protocol:test", "packages/device-protocol", "tests/*.test.mjs");
   const mockTest = tests("mock-model-and-native-staging:test", ".", "packages/mock-model/tests/*.test.mjs",
+    "packages/engine/tests/*.test.mjs",
     "scripts/stage-native-artifacts.test.mjs", "scripts/rust-test-scheduling.test.mjs",
     "scripts/with-cargo.test.mjs", "scripts/rust-target-cache.test.mjs",
     "scripts/test-engine-env.test.mjs",
-    "scripts/pack-device-platform.test.mjs", "scripts/benchmark-engine.test.mjs",
+    "scripts/pack-device-platform.test.mjs", "scripts/pack-engine-platform.test.mjs", "scripts/benchmark-engine.test.mjs",
     "scripts/benchmark.test.mjs", "scripts/cluster-selection.test.mjs", "scripts/test-engine-select.test.mjs",
     "scripts/worktree.test.mjs");
   // Native Node tests share the workspace's test phase once Cargo has

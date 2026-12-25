@@ -68,7 +68,8 @@ function captureStartupDiagnostic(stderr: NonNullable<ChildProcess["stderr"]>) {
 }
 
 export interface StartEngineOptions {
-  /** 引擎可执行文件路径。省略时读取宿主的 ANYWHERE_ENGINE_BIN；相对路径按宿主工作目录解析。 */
+  /** 引擎可执行文件路径（RT-03 两个来源之一：宿主指定）。省略时读取宿主的 ANYWHERE_ENGINE_BIN；两者都没有时，
+   * 解析当前平台的 npm 平台包 `@anywhere-x/engine-<os>-<cpu>` 里的可执行文件。相对路径按宿主工作目录解析。 */
   executablePath?: string;
   /** 引擎数据根（RT-07）：引擎实例的地盘——SQLite 库（配置里相对路径按它解析）、
    * 锁文件、临时配置都落在它下面。不给则用临时目录，停止时清理。
@@ -118,7 +119,7 @@ export interface StopResult {
  * 仅包含引擎在退出前报告的白名单诊断，供宿主写入人可读日志。
  */
 export async function startEngine(options: StartEngineOptions = {}): Promise<EngineProcess> {
-  const executable = engineExecutable(options);
+  const executable = await engineExecutable(options);
 
   // 数据根（RT-07）：相对路径只按宿主工作目录解析一次，配置与子进程共用此根；
   // 不给则临时目录（停止时清理），调用方目录在启动前创建并保留。
@@ -309,13 +310,42 @@ export async function stopEngine(engine: EngineProcess): Promise<StopResult> {
   return engine.stop();
 }
 
-function engineExecutable(options: Pick<StartEngineOptions, "executablePath">): string {
-  const executablePath = options.executablePath ?? process.env.ANYWHERE_ENGINE_BIN;
-  if (!executablePath?.trim()) {
-    throw new Error("未指定引擎可执行文件路径。请设置 StartEngineOptions.executablePath 或宿主环境变量 ANYWHERE_ENGINE_BIN。");
+/**
+ * 引擎可执行文件恰好来自两个来源之一，顺序固定（RT-03）：宿主指定（executablePath，省略时才读
+ * ANYWHERE_ENGINE_BIN；相对路径按宿主工作目录解析），否则当前平台的 npm 平台包。
+ * 不搜索 PATH，不在文件系统上按约定位置查找，不使用同级的源码或构建目录。
+ */
+async function engineExecutable(options: Pick<StartEngineOptions, "executablePath">): Promise<string> {
+  const designated = options.executablePath ?? process.env.ANYWHERE_ENGINE_BIN;
+  if (designated?.trim()) {
+    // Resolve against the host cwd before starting the child in its data directory.
+    return resolve(designated);
   }
-  // Resolve against the host cwd before starting the child in its data directory.
-  return resolve(executablePath);
+  // The entry package is an optional dependency: it is loaded only here, on the fallback path,
+  // so a host that designates its own engine never depends on it being installed.
+  let entry: typeof import("@anywhere-x/engine");
+  try {
+    entry = await import("@anywhere-x/engine");
+  } catch (error) {
+    throw new Error(noEngineSource(), { cause: error });
+  }
+  let executable: string;
+  try {
+    executable = await entry.engineExecutable();
+  } catch (error) {
+    // A missing platform package is "no source". Anything else (the executable is gone, cannot
+    // be read, or its manifest does not describe this platform) is handled like a designated
+    // executable that cannot be executed: the structured error is kept, no other source is tried.
+    if ((error as NodeJS.ErrnoException).code !== "ERR_ENGINE_PLATFORM_PACKAGE_MISSING") throw error;
+    throw new Error(noEngineSource(), { cause: error });
+  }
+  return executable;
+}
+
+function noEngineSource(): string {
+  return "未指定引擎可执行文件路径，当前平台也未安装可用的引擎平台包。"
+    + "请设置 StartEngineOptions.executablePath 或宿主环境变量 ANYWHERE_ENGINE_BIN，"
+    + "或安装当前平台的 @anywhere-x/engine-<os>-<cpu>。";
 }
 
 /** RT-10: explicit offline operation. Never infer a remote store from the host environment. */
@@ -324,7 +354,7 @@ export async function upgradeEngineDatabase(options: {
   dataDir: string;
   sqlitePath: string;
 }): Promise<void> {
-  const executable = engineExecutable(options);
+  const executable = await engineExecutable(options);
   const cwd = resolve(options.dataDir);
   if (!options.sqlitePath.trim() || options.sqlitePath === ":memory:") {
     throw new Error("升级需要指定本机 SQLite 文件。");

@@ -66,6 +66,8 @@
     "scripts/benchmark.mjs",
     "scripts/worktree.mjs",
     "scripts/pack-device-platform.mjs",
+    "scripts/pack-engine-platform.mjs",
+    "scripts/native-platform-package.mjs",
     "packages/mock-model/scenarios/**",
     "package.json",
     "package-lock.json",
@@ -556,6 +558,8 @@
       "scripts/benchmark.mjs",
       "scripts/worktree.mjs",
       "scripts/pack-device-platform.mjs",
+      "scripts/pack-engine-platform.mjs",
+      "scripts/native-platform-package.mjs",
       "package.json",
       "package-lock.json",
       "semantic/config.json",
@@ -602,7 +606,10 @@
       "packages/engine/crates/engine-server/src/shutdown.rs",
       "packages/engine-runtime/package.json",
       "packages/engine-runtime/src/**",
-      "packages/engine-runtime/tests/**"
+      "packages/engine-runtime/tests/**",
+      "packages/engine/package.json",
+      "packages/engine/src/**",
+      "packages/engine/tests/**"
     ],
     "钩子": [
       "packages/engine/crates/engine-server/src/pre_compact.rs",
@@ -719,7 +726,9 @@
     "scripts/cluster-selection.test.mjs",
     "scripts/worktree.test.mjs",
     "scripts/pack-device-platform.test.mjs",
+    "scripts/pack-engine-platform.test.mjs",
     "scripts/benchmark-engine.test.mjs",
+    "packages/engine/tests",
     ".agents/skills/develop-harness/tests"
   ],
   "results": ".harness/evidence",

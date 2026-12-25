@@ -1,0 +1,219 @@
+/* @proves RT-02 RT-03
+ * @scenario engine-runtime-platform-fallback@14e8d77c98a86140
+ * @scenario engine-runtime-missing-platform@5b1f6f4247694955
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { createEngineFixture, fixtureUrl, readFixtureReport } from "./engine-fixture.ts";
+
+// This file is packages/engine-runtime/tests/<file>: three levels up is the repository root.
+const repository = fileURLToPath(new URL("../../../", import.meta.url));
+const runtimeDirectory = join(repository, "packages/engine-runtime");
+const entryDirectory = join(repository, "packages/engine");
+const platform = process.platform;
+const arch = process.arch;
+const executableName = platform === "win32" ? "anywhere-engine.exe" : "anywhere-engine";
+const platformPackage = `@anywhere-x/engine-${platform}-${arch}`;
+const bothSources = /未指定引擎可执行文件路径.*StartEngineOptions\.executablePath.*ANYWHERE_ENGINE_BIN.*@anywhere-x\/engine-<os>-<cpu>/u;
+
+for (const key of Object.keys(process.env)) {
+  if (key.startsWith("ANYWHERE_")) delete process.env[key];
+}
+
+const digest = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
+
+/** The entries npm would ship for a workspace package: only those that exist in the built tree. */
+function shipped(source: string, names: string[]): string[] {
+  return names.filter((name) => existsSync(join(source, name)));
+}
+
+/**
+ * A consumer project outside the repository. Every dependency of the launcher is laid out the
+ * way `npm install` lays it out: real directories under node_modules, never a link into the
+ * repository, so nothing can resolve back to the development tree.
+ */
+function consumer(t: { after: (fn: () => void) => void }, { entry = true, platformPackage: withPlatformPackage = true }: {
+  entry?: boolean; platformPackage?: boolean;
+} = {}) {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), "runtime platform fallback "));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const scope = join(root, "node_modules", "@anywhere-x");
+  const copy = (name: string, source: string, files: string[]) => {
+    mkdirSync(join(scope, name), { recursive: true });
+    for (const file of files) cpSync(join(source, file), join(scope, name, file), { recursive: true });
+  };
+  copy("engine-runtime", runtimeDirectory, shipped(runtimeDirectory, ["dist", "package.json", "README.md"]));
+  copy("engine-sdk", join(repository, "packages/engine-sdk"), shipped(join(repository, "packages/engine-sdk"), ["dist", "package.json", "src"]));
+  if (entry) copy("engine", entryDirectory, shipped(entryDirectory, ["src", "package.json", "README.md"]));
+  const fixture = createEngineFixture();
+  let installed: string | undefined;
+  if (withPlatformPackage) {
+    installed = join(scope, `engine-${platform}-${arch}`);
+    const bin = join(installed, "bin");
+    mkdirSync(bin, { recursive: true });
+    // The platform package carries the executable itself, not a link to it.
+    cpSync(fixture.executablePath, join(bin, executableName));
+    chmodSync(join(bin, executableName), 0o755);
+    writeFileSync(join(installed, "manifest.json"), `${JSON.stringify({
+      schema_version: 1, platform, arch,
+      engine: { path: `bin/${executableName}`, version: "0.1.0", sha256: digest(readFileSync(join(bin, executableName))) },
+    }, null, 2)}\n`);
+    writeFileSync(join(installed, "package.json"), JSON.stringify({ name: platformPackage, version: "0.1.0", os: [platform], cpu: [arch] }));
+  }
+  return { root, installed, fixture, load: () => import(pathToFileURL(join(scope, "engine-runtime", "dist", "index.js")).href) as typeof import("../dist/index.js") };
+}
+
+test("the host designated nothing and the platform package is installed: its executable is the one started", async (t) => {
+  const world = consumer(t);
+  const launcher = await world.load();
+  const dataDir = join(world.root, "data");
+  mkdirSync(dataDir);
+  const engine = await launcher.startEngine({ dataDir });
+  try {
+    assert.equal(engine.baseUrl, fixtureUrl);
+    // The ready line came from the executable inside the platform package, started in the data root.
+    const report = readFixtureReport(join(dataDir, "fixture.json"));
+    assert.equal(realpathSync(report.cwd), realpathSync(dataDir));
+    assert.equal(report.deploymentId, null);
+  } finally {
+    await engine.stop();
+  }
+  // The package was read, never written to.
+  assert.equal(digest(readFileSync(join(world.installed!, "bin", executableName))), digest(readFileSync(world.fixture.executablePath)));
+});
+
+test("the platform package is resolved from process.platform and process.arch, never by trying another platform", async (t) => {
+  // Installed for the current platform is what the launcher must use. A package for another
+  // os/cpu sits beside it with a differently named executable; it must never be picked up.
+  const world = consumer(t);
+  const other = join(world.root, "node_modules", "@anywhere-x", `engine-${platform === "darwin" ? "linux" : "darwin"}-${arch === "arm64" ? "x64" : "arm64"}`);
+  mkdirSync(join(other, "bin"), { recursive: true });
+  writeFileSync(join(other, "bin", "anywhere-engine"), "#!/bin/sh\nexit 99\n", { mode: 0o755 });
+  writeFileSync(join(other, "manifest.json"), "{}");
+  const launcher = await world.load();
+  const engine = await launcher.startEngine({ dataDir: join(world.root, "data") });
+  try {
+    assert.equal(engine.baseUrl, fixtureUrl);
+  } finally {
+    await engine.stop();
+  }
+});
+
+test("a host designation takes precedence over an installed platform package", async (t) => {
+  const world = consumer(t);
+  const designated = join(world.root, "host engine", "anywhere-engine");
+  mkdirSync(join(world.root, "host engine"));
+  cpSync(world.fixture.executablePath, designated);
+  chmodSync(designated, 0o755);
+  // Make the platform package's executable distinguishable: it must not be the one that runs.
+  writeFileSync(join(world.installed!, "bin", executableName), "#!/bin/sh\nexit 99\n", { mode: 0o755 });
+  const launcher = await world.load();
+  // executablePath wins even with ANYWHERE_ENGINE_BIN set to something else.
+  process.env.ANYWHERE_ENGINE_BIN = join(world.root, "absent");
+  t.after(() => { delete process.env.ANYWHERE_ENGINE_BIN; });
+  const dataDir = join(world.root, "explicit");
+  mkdirSync(dataDir);
+  const engine = await launcher.startEngine({ executablePath: designated, dataDir });
+  try {
+    assert.equal(engine.baseUrl, fixtureUrl);
+    assert.equal(realpathSync(readFixtureReport(join(dataDir, "fixture.json")).cwd), realpathSync(dataDir));
+  } finally {
+    await engine.stop();
+  }
+  // ANYWHERE_ENGINE_BIN is read when executablePath is omitted, and still wins over the package.
+  process.env.ANYWHERE_ENGINE_BIN = designated;
+  const fromEnv = join(world.root, "from-env");
+  mkdirSync(fromEnv);
+  const second = await launcher.startEngine({ dataDir: fromEnv });
+  try {
+    assert.equal(second.baseUrl, fixtureUrl);
+  } finally {
+    await second.stop();
+  }
+  delete process.env.ANYWHERE_ENGINE_BIN;
+});
+
+test("a designation makes the entry package unnecessary: it is not loaded when the host names the executable", async (t) => {
+  // No entry package and no platform package at all: a host that ships its own engine must still
+  // be able to install and use the launcher.
+  const world = consumer(t, { entry: false, platformPackage: false });
+  const launcher = await world.load();
+  const run = async (options: Parameters<typeof launcher.startEngine>[0]) => {
+    const dataDir = join(world.root, `data-${readdirSync(world.root).length}`);
+    mkdirSync(dataDir);
+    const engine = await launcher.startEngine({ ...options, dataDir });
+    try {
+      assert.equal(engine.baseUrl, fixtureUrl);
+    } finally {
+      await engine.stop();
+    }
+  };
+  await run({ executablePath: world.fixture.executablePath });
+  process.env.ANYWHERE_ENGINE_BIN = world.fixture.executablePath;
+  t.after(() => { delete process.env.ANYWHERE_ENGINE_BIN; });
+  await run({});
+});
+
+// The usual shape of "not installed": the launcher and the entry package are there (npm installs
+// them everywhere), but no platform package for this os/cpu has been published or installed.
+test("the entry package is installed but the platform package of this platform is not: both sources are named", async (t) => {
+  const world = consumer(t, { entry: true, platformPackage: false });
+  const launcher = await world.load();
+  const dataDir = join(world.root, "must-not-create");
+  await assert.rejects(launcher.startEngine({ dataDir }), (error: Error) => {
+    assert.match(error.message, bothSources);
+    // The entry package's own error is the cause, not the public message.
+    assert.equal((error as NodeJS.ErrnoException & { cause?: NodeJS.ErrnoException }).cause?.code, "ERR_ENGINE_PLATFORM_PACKAGE_MISSING");
+    return true;
+  });
+  assert.equal(existsSync(dataDir), false, "the refused start created the data root");
+});
+
+test("no source at all names both sources and starts nothing", async (t) => {
+  const world = consumer(t, { entry: false, platformPackage: false });
+  const launcher = await world.load();
+  const dataDir = join(world.root, "must-not-create");
+  await assert.rejects(launcher.startEngine({ dataDir }), bothSources);
+  assert.equal(existsSync(dataDir), false, "the refused start created the data root");
+  assert.equal(existsSync(join(world.root, "node_modules", "@anywhere-x", "engine")), false, "the launcher fetched an engine by itself");
+});
+
+test("the platform package is installed but its manifest names another platform: refused before any process starts", async (t) => {
+  const world = consumer(t);
+  // The manifest is the producer's declaration; the directory name and the executable are untouched.
+  const manifestPath = join(world.installed!, "manifest.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  writeFileSync(manifestPath, JSON.stringify({ ...manifest, platform: platform === "darwin" ? "linux" : "darwin" }, null, 2));
+  const launcher = await world.load();
+  const dataDir = join(world.root, "mismatch");
+  mkdirSync(dataDir);
+  await assert.rejects(launcher.startEngine({ dataDir }), { code: "ERR_ENGINE_PLATFORM_PACKAGE_INVALID", message: /does not describe/u });
+  assert.equal(readdirSync(dataDir).length, 0, "the refused start wrote into the data root");
+  // A program on PATH is never a substitute, even with a platform package present but unusable.
+  assert.equal(existsSync(join(dataDir, "fixture.json")), false, "the mismatched executable was started");
+});
+
+// RT-03: an executable the platform package resolved to that is missing or cannot be run is
+// handled like a designated executable that cannot be run. That row keeps the operating system's
+// structured error (RT-05): the same code and path a host-designated missing file produces.
+test("the platform package's executable is gone: the spawn error is the operating system's, naming that file", async (t) => {
+  const world = consumer(t);
+  const gone = join(world.installed!, "bin", executableName);
+  rmSync(gone);
+  const launcher = await world.load();
+  const dataDir = join(world.root, "gone");
+  mkdirSync(dataDir);
+  await assert.rejects(launcher.startEngine({ dataDir }), (error: NodeJS.ErrnoException) => {
+    assert.equal(error.code, "ENOENT");
+    assert.equal(error.path, gone);
+    return true;
+  });
+  assert.equal(readdirSync(dataDir).length, 0);
+});

@@ -172,6 +172,8 @@
     "semantic/scenarios/sse-concurrent-http-admission.md",
     "semantic/scenarios/store-port-swap-mysql.md",
     "semantic/scenarios/store-port-swap.md",
+    "packages/engine/README.md",
+    "semantic/scenarios/engine-runtime-platform-fallback.md",
     "deploy/",
     ".agents/skills/bilingual-docs/",
     "semantic/scenarios/asset-concurrent-independent-copies.md",

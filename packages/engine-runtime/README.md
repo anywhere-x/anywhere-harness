@@ -1,8 +1,17 @@
 # `@anywhere-x/engine-runtime`
 
-Starts and stops an anywhere engine child process with the executable the host provides. This package does not distribute the engine. `startEngine()`
-reads the actual listen address from the child's stdout ready line `Engine started: http://…`; the host then reaches
-the engine's HTTP interface through `@anywhere-x/engine-sdk`.
+Starts and stops an anywhere engine child process. `startEngine()` reads the actual listen address from the child's stdout ready line
+`Engine started: http://…`; the host then reaches the engine's HTTP interface through `@anywhere-x/engine-sdk`.
+
+The engine executable comes from exactly one of two sources, in this order:
+
+1. The host designates it: `executablePath`, or `ANYWHERE_ENGINE_BIN` when that argument is omitted. This is what a packaged product
+   does when it ships its own engine.
+2. Otherwise the npm platform package `@anywhere-x/engine-<os>-<cpu>` of the current platform, resolved through the entry package
+   `@anywhere-x/engine` from `process.platform` and `process.arch`. Nothing is searched on `PATH` or anywhere else on the file system,
+   no sibling source tree or build directory is used, and no other platform's package is tried.
+
+This package itself carries only the Node launcher; the Rust engine is distributed only through the platform packages.
 
 ## Start and stop
 
@@ -18,7 +27,10 @@ await engine.stop();
 ```
 
 You can also set the environment variable `ANYWHERE_ENGINE_BIN` before starting the Node host and omit `executablePath`.
-The explicit argument wins; when neither is provided the call fails immediately. Relative paths resolve against the host's working directory at call time; `PATH` is not searched.
+The explicit argument wins. When the host designates neither and no platform package for the current platform is installed, the call fails
+before creating the data root or the child process, and the error names both sources. Relative paths resolve against the host's working
+directory at call time. A platform package whose manifest names another platform is refused before anything starts; one whose executable is
+missing or cannot be run fails with the operating system's spawn error, as a designated path would.
 Stopping is idempotent: it first asks the child to exit gracefully and terminates it forcibly only after a timeout.
 
 When startup times out or the engine exits before it is ready, `startEngine()` rejects with an `EngineStartupError` whose `message`
@@ -56,12 +68,16 @@ After a deletion, the tombstone of the session id and the product ownership are 
 ## Build and verify
 
 From the repository root, run `npm run build --workspace @anywhere-x/engine-runtime` to compile the launcher.
-`npm test --workspace @anywhere-x/engine-runtime` tests process management and configuration passing with Node child processes; no engine binary is needed.
+`npm test --workspace @anywhere-x/engine-runtime` tests process management, configuration passing and executable resolution with Node child
+processes; no engine binary is needed. The platform packages are built with `node scripts/pack-engine-platform.mjs` from a staging directory
+that `scripts/stage-native-artifacts.mjs` verified.
 
 ## Glossary
 
 | Term | Definition |
 |---|---|
 | Runtime entry | `startEngine` and `stopEngine`, used to manage an external engine process. |
+| Platform package | `@anywhere-x/engine-<os>-<cpu>`, an npm package carrying the engine executable of one platform and its manifest. |
+| Entry package | `@anywhere-x/engine`, which names the platform packages and resolves the current platform's executable. |
 | Ready line | The line printed to stdout once the engine has started, carrying the actual listen address. |
 | Data root | The working directory of the engine child process, and where relative data paths and the temporary configuration land. |

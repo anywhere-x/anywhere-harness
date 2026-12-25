@@ -46,11 +46,13 @@ function assertPrivateConfig(file: string): void {
   for (const rule of acl.rules) assert.deepEqual({ allow: rule.allow, full: rule.full, inherited: rule.inherited }, { allow: true, full: true, inherited: false });
 }
 
-// @scenario engine-runtime-missing-platform@7c4158249063865e
-test("未指定可执行文件路径时明确报错，且不创建数据根", async () => {
+// @scenario engine-runtime-missing-platform@5b1f6f4247694955
+test("宿主未指定引擎、当前平台也没有平台包时明确报错并指出两个来源，且不创建数据根", async () => {
+  // The fixture executable is on disk and named in the CHILD's environment; neither is a way to
+  // designate the engine, and no platform package for this platform is installed in this checkout.
   const dataDir = join(root, "must-not-create");
   await assert.rejects(startEngine({ dataDir, env: { ANYWHERE_ENGINE_BIN: executablePath } }),
-    /未指定引擎可执行文件路径.*StartEngineOptions\.executablePath.*ANYWHERE_ENGINE_BIN/);
+    /未指定引擎可执行文件路径.*StartEngineOptions\.executablePath.*ANYWHERE_ENGINE_BIN.*@anywhere-x\/engine-<os>-<cpu>/u);
   assert.equal(existsSync(dataDir), false);
 });
 
