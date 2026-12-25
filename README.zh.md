@@ -110,8 +110,8 @@
 
 | 想知道 | 读 |
 |---|---|
-| 怎么把产品接进来、SDK 怎么用 | [产品接入手册](.agents/skills/product-integration/SKILL.md) |
-| 引擎为什么不管用户、会话、模型——每条边界的完整论证 | [设计取舍：哪些事交给产品，为什么](.agents/skills/product-integration/references/design-decisions.md) |
+| 怎么把产品接进来、SDK 怎么用 | [产品接入手册](docs/integration/README.md) |
+| 引擎为什么不管用户、会话、模型——每条边界的完整论证 | [设计取舍：哪些事交给产品，为什么](docs/integration/references/design-decisions.md) |
 | 三条原则的约束原文 | [全局原则](semantic/specs/01-foundation/principles.md) |
 | 接口契约 | [服务接口规范](semantic/specs/05-sdk/README.md)及其[机器契约](semantic/specs/05-sdk/contracts/openapi.json) |
 | 权限怎么配 | [权限规范](semantic/specs/03-tools/permissions.md) |

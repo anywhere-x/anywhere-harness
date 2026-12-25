@@ -8,7 +8,7 @@
 
 ## 1. 挂载最小页面
 
-完成[前端安装](../SKILL.md)后，复制 [frontend.ts](../assets/frontend.ts) 到支持 TypeScript 和 CSS 导入的浏览器应用，接好[两条产品读路由](integration-checks.md)。样例只把 `text` 作为纯文本写入 DOM，其他卡片显示种类，适合先验证数据是否走通。不要把模型输出直接交给 `innerHTML`。
+完成[前端安装](../README.md)后，复制 [frontend.ts](../assets/frontend.ts) 到支持 TypeScript 和 CSS 导入的浏览器应用，接好[两条产品读路由](integration-checks.md)。样例只把 `text` 作为纯文本写入 DOM，其他卡片显示种类，适合先验证数据是否走通。不要把模型输出直接交给 `innerHTML`。
 
 ```ts
 import { mountChat, RelayError } from './frontend.js';

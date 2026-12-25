@@ -18,7 +18,7 @@ JWT, only the address and the source of credentials differ.
 The desktop host uses `startEngine` from `@anywhere-x/sdk-runtime` with the packaged `anywhere-engine`
 path and the product's engine data directory. The returned `baseUrl` is the actual listener
 address. Cloud products use their provisioned address and credentials. For an isolated local
-startup, see [engine forms](../../../.agents/skills/product-integration/references/engine-forms.md).
+startup, see [engine forms](../../../docs/integration/references/engine-forms.md).
 
 ---
 
@@ -374,7 +374,7 @@ try {
 The SDK's types give you **shape** only. To understand why each item is the way it is -- when the
 configuration takes effect, how `rev` is merged, what the tool card and run card
 payloads mean, and when each of the 28 error codes appears -- read
-`.agents/skills/product-integration/` in the engine repo: SKILL.md is the router, and the five
+`docs/integration/` in the engine repo: `README.md` is the router, and the five
 chapter files under `references/` provide the integration details (engine-forms / session-flow /
 request-config / views-and-events / errors-and-reliability).
 Permission fields take [PM-25, PM-26, PM-28](../../../semantic/specs/03-tools/permissions.md) as

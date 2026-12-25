@@ -2,9 +2,9 @@
 
 Java 17+ 后端连接已部署的 Anywhere Harness 服务。使用 JDK HTTP 客户端、JCA 和 Jackson，不启动本机引擎、不打包原生程序、不访问产品或引擎数据库。
 
-- [Java 接入与方法对照](../../.agents/skills/product-integration/references/java-sdk.md)
-- [不使用 SDK：HTTP API、认证与 SSE](../../.agents/skills/product-integration/references/http-api.md)
-- [产品会话目录与授权](../../.agents/skills/product-integration/references/session-flow.md#产品如何管理会话目录)
+- [Java 接入与方法对照](../../docs/integration/references/java-sdk.md)
+- [不使用 SDK：HTTP API、认证与 SSE](../../docs/integration/references/http-api.md)
+- [产品会话目录与授权](../../docs/integration/references/session-flow.md#产品如何管理会话目录)
 
 ## 构建与测试
 

@@ -90,8 +90,8 @@ Both shapes run the same code, the same interfaces and the same behaviour contra
 
 | To know | Read |
 |---|---|
-| How to connect a product, how to use the SDK | [Product integration handbook](.agents/skills/product-integration/SKILL.md) |
-| The full argument for every boundary — users, sessions, models | [Design decisions: what is left to the product and why](.agents/skills/product-integration/references/design-decisions.md) |
+| How to connect a product, how to use the SDK | [Product integration handbook](docs/integration/README.md) |
+| The full argument for every boundary — users, sessions, models | [Design decisions: what is left to the product and why](docs/integration/references/design-decisions.md) |
 | The constraints behind the three principles | [Global principles](semantic/specs/01-foundation/principles.md) |
 | The interface contract | [Service interface specification](semantic/specs/05-sdk/README.md) and its [machine contract](semantic/specs/05-sdk/contracts/openapi.json) |
 | How to configure permissions | [Permission specification](semantic/specs/03-tools/permissions.md) |
