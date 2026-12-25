@@ -1,0 +1,1431 @@
+{
+  "title": "服务接口 · OpenAPI 契约",
+  "spec": "../README.md",
+  "format_version": 1,
+  "openapi": "3.1.0",
+  "info": {
+    "title": "anywhere 引擎服务接口",
+    "version": "1.0.0",
+    "summary": "产品与设备接入引擎的唯一边界：会话、消息、等待答复、停止、回退、归档、视图、实时推送（SSE）。"
+  },
+  "server": "部署配置里的监听地址（如 http://127.0.0.1:8787）；产品面路径以 /v1 开头，均不含服务器根。",
+  "conventions": {
+    "json": "除 stream 外全部 application/json；请求体缺 JSON 就是空对象。",
+    "errors": "拒绝一律 {error, detail}，归档被拒另带 blockers（SK-07）。目录见 x-errors。",
+    "body_fields": {
+      "session_id": "会话编号（SK-01 由调用方 + 请求编号确定性推出）",
+      "agent_id": "代理编号（主代理由产品给，默认 m；子代理由派遣调用编号推出）",
+      "process_id": "后台进程编号（从会话进程目录取得，DO-12）",
+      "workspace": "所有 /v1/devices/* 请求携带工作空间定义 {id, path, device}，其中 device 是完整的 DeviceConfig。写文件时放在 multipart 的 meta 中（DO-01）。",
+      "authorization_context_id": "所有 /v1/devices/* 请求必填。由产品为本次直接设备操作声明的授权上下文。写文件时放在 multipart 的 meta 中。",
+      "device": "workspace.device 与请求配置的 devices.list[] 共用 request-config.schema.json 的 DeviceConfig。local 使用 id/type/root，http 另带 base_url 和加密 token，ws 另带 endpoint 和加密 token（DO-01）。产品负责维护设备的长期身份。",
+      "workspace.device.device_id / config.devices.list[].device_id": "可选，仅用于 type=http。产品为本次设备声明提供期望的 Device v11 编号，1–128 个可见 ASCII 字符（0x21–0x7E），区分大小写。匿名探测得到的 device_id 与本次声明不符时，拒绝连接并禁止发送设备令牌（DV-40）。",
+      "workspace.device.tls_ca_pem / config.devices.list[].tls_ca_pem": "可选，仅用于 type=http 且 base_url 为 HTTPS 的设备。传入由一个或多个 X.509 CA CERTIFICATE PEM 块组成的公开 ASCII 字符串，至多 65536 字节，不接受私钥、其它 PEM 对象或空值。该 bundle 是这台设备的唯一根池。省略时 HTTPS 使用系统根池，显式 HTTP 仍可使用。HTTPS 的 v11 探测与操作共用标准 TLS 校验，证书验证失败为 DEVICE_TLS_VERIFICATION_FAILED。HTTPS 不跟随重定向或降级至明文。旧 HTTP 仅保留同源 GET 重定向，v11 POST 不跟随重定向（DV-39）。",
+      "config.devices.list[].exec.env": "Agent脚本环境：变量名到string或{$enc:string}；会话/设备隔离，每轮完整快照；引擎只注入Agent exec及其后台子进程，不传MCP/files/model；用户Terminal不由引擎注入，是否继承由产品决定，继承时由产品在terminal.open请求里携带同一份表；加密值入站封存为$secret，临时出站解密，所有值不进入环境提醒",
+      "exec.env": "设备执行请求的字面string map，覆盖基础进程环境但不修改设备全局；拒绝NUL、名称等号与Windows大小写重复"
+    },
+    "url_params": "路径只由资源名与动作名组成，标识符、设备定义、分页游标一律进 body（SK-12）；读接口也是 POST。仅 GET /healthz、GET /readyz 与 GET /v1/transport-key 无参数。"
+  },
+  "x-security": {
+    "schemes": {
+      "productJwt": "普通产品JWT（HTTP Bearer，RS256）。iss/product_auth_version/product_key_version显式声明，aud=anywhere-engine或含该项的数组，0<exp-iat<=300秒；当前enabled、公钥与双版本必须匹配。拒purpose/sub/deployment_id与未知claims。",
+      "productJwtOrIdentityProbe": "仅GET /v1/product-identity：普通JWT读取产品事实；product_identity_probe专用六字段claims，aud=anywhere-engine:identity-probe、nonce>=128随机bit、寿命<=60s。probe验当前enabled/公钥，只返回产品/版本/revision与nonce，不产生业务principal。",
+      "localProductRegistration": "仅auth.allow_product_registration=true开放匿名本地注册；必须回环监听。false（默认）关闭注册，返回404 NOT_FOUND；管理员入口开放并独立认证。"
+    },
+    "rules": [
+      "GET /healthz 与 GET /readyz 匿名。",
+      "GET /v1/transport-key 匿名（加密不是认证，CF-17）。",
+      "POST /v1/products只在auth.allow_product_registration=true的回环本地宿主开放，false默认返回404 NOT_FOUND。",
+      "GET /v1/product-identity独立识别显式product identity probe或普通JWT；probe只读产品事实，不访问业务路由。",
+      "POST /v1/products/rotate-key 必须带当前产品JWT；普通轮换递增key版本，不改变已accepted来源的auth版本。",
+      "/v1/** 产品业务接口（上述之外）必须带产品 JWT：缺失、验签失败、过期或产品未注册都是 UNAUTHORIZED。专用 WS 接入在 hello 帧验证正常产品 JWT，节点 dispatch 只验证独立路由 bearer；两者均不授设备执行权，设备操作继续逐次验证自己的凭证（DV-05、DE-01、DE-06）。",
+      "会话创建请求体不接受 caller。引擎使用已验证 JWT 的 product_id。"
+    ]
+  },
+  "x-errors": {
+    "code_fields": [
+      "error",
+      "detail",
+      "blockers",
+      "details",
+      "dispatch_stage",
+      "result_certainty"
+    ],
+    "execution_evidence_schema": {
+      "$ref": "result-certainty.schema.json#/$defs/execution_evidence"
+    },
+    "device_mutation_http": {
+      "$ref": "result-certainty.schema.json#/x-device-mutation-http"
+    },
+    "catalog": [
+      {
+        "code": "FORBIDDEN",
+        "status": 403,
+        "when": "产品认证已成立，但请求的来源主体、既有会话来源或创建/发送/分叉重试身份不匹配；不得借另一用户或accepted来源继续操作。缺失或不合法principal仍按UNAUTHORIZED(401)拒绝。",
+        "routes": [
+          "/sessions/inputs/submit"
+        ],
+        "constraints": [
+          "DI-03",
+          "DI-04",
+          "SK-09"
+        ],
+        "paths": []
+      },
+      {
+        "code": "UNAUTHORIZED",
+        "status": 401,
+        "when": "凭证问题：没带产品 JWT、验签失败、已过期或产品未注册/停用/版本失效（CF-16、SK-09）。注册默认关闭按NOT_FOUND返回404。",
+        "routes": [
+          "（产品面的全部路由，除 /healthz）"
+        ],
+        "constraints": [
+          "CF-16",
+          "SK-09"
+        ],
+        "paths": []
+      },
+      {
+        "code": "INVALID_ARGUMENT",
+        "status": 400,
+        "when": "请求参数不成样子：request_id 含 U+0000；block_id 或 outcome 缺失；历史接口的 limit 不是 1 到 100 的整数或分页游标不合法、订阅游标不合法、观测接口缺 session_id 或使用非法 agent_id；放弃清单的项缺 agent_id / process_id；答复的结论不在所属种类的封闭集合里、或答复的阻塞种类不对。",
+        "routes": [
+          "/sessions/create",
+          "/sessions/inputs/submit",
+          "/v1/sessions/{sid}/resolve",
+          "/v1/sessions/{sid}/processes/abandon",
+          "/sessions/search",
+          "/sessions/timeline/read",
+          "/sessions/updates/subscribe",
+          "/v1/journal"
+        ]
+      },
+      {
+        "code": "INVALID_BACKGROUND",
+        "status": 400,
+        "when": "创建会话的公开背景消息形状或工具批次配对不合法。details 给出位置和原因。",
+        "routes": ["/sessions/create"],
+        "constraints": ["SK-01"]
+      },
+      {
+        "code": "INVALID_CONFIG",
+        "status": 400,
+        "when": "请求配置校验不过：字段路径在 detail 的 field 里。响应另有 field 字段。",
+        "routes": [
+          "/sessions/inputs/submit"
+        ]
+      },
+      {
+        "code": "AGENT_NOT_FOUND",
+        "status": 400,
+        "when": "停止或观测（历史接口、事件流）的目标代理不在会话里。",
+        "routes": [
+          "/v1/sessions/{sid}/stop",
+          "/sessions/timeline/read",
+          "/sessions/updates/subscribe",
+          "/v1/journal"
+        ]
+      },
+      {
+        "code": "STORAGE_CORRUPTED",
+        "status": 500,
+        "when": "时间线工具卡补全时引用的结束行缺失、摘要不符，或行类型/调用归属不符；整次读取失败，只返回固定安全说明，不输出原始正文、摘要、SQL或异常文本。",
+        "routes": [
+          "/sessions/timeline/read"
+        ],
+        "constraints": [
+          "J-02",
+          "SV-01"
+        ]
+      },
+      {
+        "code": "JOURNAL_FORMAT_UNSUPPORTED",
+        "status": 500,
+        "when": "时间线工具卡补全时引用的结束行格式高于当前引擎支持版本；固定安全错误，不伪装成缺结果、不回传原始行。",
+        "routes": [
+          "/sessions/timeline/read"
+        ],
+        "constraints": [
+          "J-02",
+          "SV-01"
+        ]
+      },
+      {
+        "code": "RUN_NOT_FOUND",
+        "status": 400,
+        "when": "历史接口带 run_id 读一次执行，这个代理没有这次执行（SV-02）。",
+        "routes": [
+          "/sessions/timeline/read"
+        ]
+      },
+      {
+        "code": "SESSION_NOT_FOUND",
+        "status": 400,
+        "when": "分叉、回退或归档的来源会话不存在，或同代控制操作的会话不存在于调用产品的范围内。",
+        "routes": [
+          "/sessions/inputs/withdraw",
+          "/sessions/stop",
+          "/sessions/blocks/respond",
+          "/sessions/fork",
+          "/sessions/rewind",
+          "/sessions/archive",
+          "/sessions/restore",
+          "/sessions/delete"
+        ]
+      },
+      {
+        "code": "REQUEST_CONFLICT",
+        "status": 400,
+        "status_by_route": {"/sessions/create": 409, "/sessions/fork": 409, "/sessions/rewind": 409, "/sessions/archive": 409},
+        "when": "同一请求编号已落库但内容不同：建会话指纹不一致、会话已存在且不是这次分叉请求留下的。",
+        "routes": [
+          "/sessions/create",
+          "/sessions/fork",
+          "/sessions/rewind",
+          "/sessions/archive"
+        ]
+      },
+      {
+        "code": "BLOCK_NOT_FOUND",
+        "status": 400,
+        "when": "会话内的待答复事项不存在或已关闭。",
+        "routes": ["/sessions/blocks/respond"],
+        "constraints": ["SK-08", "SV-06"]
+      },
+      {
+        "code": "INPUT_NOT_FOUND",
+        "status": 400,
+        "when": "指定的输入已读入、已撤回、从未入箱或待处理输入的到达序号不符。",
+        "routes": ["/sessions/inputs/withdraw"],
+        "constraints": ["SK-04", "IB-07"]
+      },
+      {
+        "code": "AGENT_BUSY",
+        "status": 400,
+        "when": "回退要求主代理空闲且没有有效执行租约（RW-02）；已取得租约但尚未写执行开始也拒绝。",
+        "routes": [
+          "/sessions/rewind"
+        ]
+      },
+      {
+        "code": "NOT_A_SUBAGENT",
+        "status": 400,
+        "when": "停子代理的目标是主代理：主代理走 /sessions/stop，单目标子代理入口只接受子代理（SK-05）。",
+        "routes": [
+          "/v1/sessions/subagents/stop"
+        ]
+      },
+      {
+        "code": "ARCHIVE_DELETE_DISABLED",
+        "status": 403,
+        "when": "部署server.allow_archive_delete未显式允许产品提前删除归档内容。",
+        "routes": [
+          "/sessions/delete"
+        ],
+        "constraints": [
+          "SK-07",
+          "AR-04"
+        ]
+      },
+      {
+        "code": "SESSION_NOT_ARCHIVED",
+        "status": 400,
+        "when": "请求提前删除本产品尚未归档的热会话；不能删热事实。",
+        "routes": [
+          "/sessions/delete"
+        ],
+        "constraints": [
+          "SK-07",
+          "AR-01"
+        ]
+      },
+      {
+        "code": "ARCHIVE_BLOCKED",
+        "status": 400,
+        "when": "当前会话不满足归档前提。error.details 带 activity、pending_block_count、queued_input_count。显式 close_active=true 按 AR-15 原子收尾。",
+        "routes": [
+          "/sessions/archive"
+        ]
+      },
+      {
+        "code": "CONTEXT_TOO_LARGE",
+        "status": 400,
+        "when": "当前上下文超过投影输入资源限额，或完整成功响应的 JSON 编码超过 16777216 字节。响应不包含部分背景或预览，普通产品 JSON 请求体限制仍按 SK-10。",
+        "routes": [
+          "/v1/sessions/context"
+        ],
+        "constraints": [
+          "SV-14",
+          "SK-10"
+        ]
+      },
+      {
+        "code": "PAYLOAD_TOO_LARGE",
+        "status": 413,
+        "when": "文件上传内容或 multipart 封装超过 DO-07 明确的上限时按 413 返回，不写入文件。普通产品 JSON 请求不设传输字节上限（SK-10），上下文限额在入模型与压缩阶段控制；管理 API 仍按 admin.schema.json 的独立上限与错误契约处理。时间线的 limit 超过分页上限是 400 INVALID_ARGUMENT。",
+        "routes": [
+          "/v1/devices/files/write"
+        ]
+      },
+      {
+        "code": "NOT_FOUND",
+        "status": 404,
+        "when": "路径不是上面任何一条路由。",
+        "routes": [
+          "（其余一切路径）"
+        ]
+      },
+      {
+        "code": "ENGINE_UNAVAILABLE",
+        "status": 503,
+        "when": "进程正在排空退出，或需要持有的部署 guard 未持有。已鉴权产品请求在解码正文、调用处理器或写入事实之前拒绝。默认关闭的本地产品注册仍按 NOT_FOUND 返回。状态码不声明自动重发安全。代理执行权仍由数据库租约裁定。",
+        "routes": [
+          "（产品面的全部 POST 路由）"
+        ],
+        "constraints": [
+          "N-12",
+          "N-15"
+        ],
+        "paths": []
+      },
+      {
+        "code": "RESULT_UNKNOWN",
+        "status": 503,
+        "when": "设备已收到或可能已收到副作用操作，调用方缺失可信完成回执。图片物化遇此结果时，消息不受理。",
+        "routes": [
+          "/sessions/inputs/submit",
+          "/v1/devices/files/write",
+          "/v1/devices/files/mkdir",
+          "/v1/devices/files/delete",
+          "/v1/devices/files/move",
+          "/v1/devices/exec"
+        ]
+      },
+      {
+        "code": "DEVICE_UNAVAILABLE",
+        "status": 503,
+        "when": "用户消息的图片无法开始物化或设备明确拒绝物化（SK-11），消息未受理。设备操作无法连接设备时返回此错误，探活请求按 DO-05 报告 reachable: false。",
+        "routes": [
+          "/sessions/inputs/submit",
+          "/v1/devices/files/list",
+          "/v1/devices/files/stat",
+          "/v1/devices/files/read",
+          "/v1/devices/files/write",
+          "/v1/devices/files/mkdir",
+          "/v1/devices/files/delete",
+          "/v1/devices/files/move",
+          "/v1/devices/exec",
+          "/v1/sessions/{sid}/processes/stop"
+        ]
+      },
+      {
+        "code": "DEVICE_NOT_FOUND",
+        "status": 400,
+        "when": "请求工作空间指向的 Device 不存在或无法与预期设备身份匹配（DO-01）。",
+        "routes": [
+          "/v1/devices/probe",
+          "/v1/devices/files/list",
+          "/v1/devices/files/stat",
+          "/v1/devices/files/read",
+          "/v1/devices/files/write",
+          "/v1/devices/files/mkdir",
+          "/v1/devices/files/delete",
+          "/v1/devices/files/move",
+          "/v1/devices/exec"
+        ]
+      },
+      {
+        "code": "DEVICE_UNSUPPORTED",
+        "status": 400,
+        "when": "设备不具备所请求的能力，例如 Shell 或原子仅新建（DO-07、DO-09、DV-02）。",
+        "routes": [
+          "/v1/devices/files/write",
+          "/v1/devices/exec"
+        ]
+      },
+      {
+        "code": "PATH_NOT_FOUND",
+        "status": 400,
+        "when": "读、列目录、移动或写入无法按设备系统顺序访问所需的路径（DO-06、DO-07、DO-08）。",
+        "routes": [
+          "/v1/devices/files/read",
+          "/v1/devices/files/list",
+          "/v1/devices/files/move",
+          "/v1/devices/files/write"
+        ]
+      },
+      {
+        "code": "PATH_EXISTS",
+        "status": 400,
+        "when": "建目录时已有同名文件；移动的目标已存在且没给 overwrite（DO-08）。",
+        "routes": [
+          "/v1/devices/files/mkdir",
+          "/v1/devices/files/move"
+        ]
+      },
+      {
+        "code": "NOT_A_FILE",
+        "status": 400,
+        "when": "文件操作的路径是目录，或写入路径没有末段文件名（DO-06、DO-07）。",
+        "routes": [
+          "/v1/devices/files/read",
+          "/v1/devices/files/write"
+        ]
+      },
+      {
+        "code": "NOT_A_DIRECTORY",
+        "status": 400,
+        "when": "列目录的路径不是目录（DO-06）。",
+        "routes": [
+          "/v1/devices/files/list"
+        ]
+      },
+      {
+        "code": "FILE_CONFLICT",
+        "status": 400,
+        "when": "写文件要求仅新建时，目标名称已存在，原条目保留（DO-07、DV-16）。",
+        "routes": [
+          "/v1/devices/files/write"
+        ]
+      },
+      {
+        "code": "PROCESS_NOT_FOUND",
+        "status": 400,
+        "when": "该会话、代理既无活动登记，也无自己的后台启动声明（DO-13）。",
+        "routes": [
+          "/v1/sessions/{sid}/agents/{aid}/processes/{pid}/log"
+        ]
+      },
+      {
+        "code": "PROCESS_LOG_UNAVAILABLE",
+        "status": 400,
+        "when": "原受控日志不可用且无路径，非零原流游标不能用于文件回退，或文件快照超过 2 MiB／打开时长度变化（DO-13、BP-12）。已建立 SSE 时以同码错误帧关流，非零回退提示从 offset=0 新开观察。",
+        "routes": [
+          "/v1/sessions/processes/log"
+        ]
+      },
+      {
+        "code": "DEVICE_UNREACHABLE",
+        "status": 400,
+        "when": "设备连接失败、超时或响应读取断线；仅返回固定安全说明（EX-04）。",
+        "routes": [
+          "/v1/sessions/processes/log"
+        ]
+      },
+      {
+        "code": "DEVICE_TLS_VERIFICATION_FAILED",
+        "status": 400,
+        "when": "设备 HTTPS 证书的信任链、主机名或有效期验证失败。握手阶段失败为 not_sent/not_executed。探活保持 HTTP 200 并返回 reachable=false 与此错误码。",
+        "constraints": [
+          "DV-39"
+        ],
+        "routes": [
+          "/v1/devices/probe",
+          "/v1/devices/exec"
+        ]
+      },
+      {
+        "code": "MODEL_CONFIG_REQUIRED",
+        "status": 400,
+        "when": "执行点发现这个代理从没读入过带配置的消息（CF-01 修订：没有兜底模型——产品没给配置就拒绝，不回落部署默认）。",
+        "constraints": [
+          "CF-01"
+        ]
+      },
+      {
+        "code": "SESSION_ARCHIVED",
+        "status": 400,
+        "when": "对已归档会话做受理期需要热会话的操作（停止、撤回、答复、发消息受理复验等）。",
+        "routes": [
+          "/sessions/inputs/withdraw",
+          "/v1/sessions/subagents/stop",
+          "/sessions/inputs/submit"
+        ],
+        "constraints": [
+          "SK-07",
+          "AR-01"
+        ]
+      }
+    ]
+  },
+  "paths": {
+    "/v1/device-endpoints/connect": {
+      "get": {
+        "summary": "专用反向 WS 接入，不是产品业务 API 或设备执行授权",
+        "security": "first-frame-product-jwt",
+        "x-transport": "websocket",
+        "request": {
+          "$ref": "device-endpoints.schema.json#/$defs/hello"
+        },
+        "response": {
+          "$ref": "device-endpoints.schema.json#/$defs/connected"
+        },
+        "constraints": [
+          "DE-01",
+          "DE-02",
+          "DE-04",
+          "DE-06"
+        ]
+      }
+    },
+    "/v1/device-endpoints/dispatch": {
+      "post": {
+        "summary": "持连接节点上的一次有界内部 JSON RPC；普通 SDK 不直接调用",
+        "security": "device-route-bearer",
+        "request": {
+          "$ref": "device-endpoints.schema.json#/$defs/dispatch"
+        },
+        "response": {
+          "$ref": "device-endpoints.schema.json#/$defs/response"
+        },
+        "constraints": [
+          "DE-03",
+          "DE-05",
+          "DE-06"
+        ]
+      }
+    },
+    "/admin": {
+      "get": {
+        "operation": "readAdminLoginPage",
+        "security": "anonymous",
+        "constraints": [
+          "AM-01",
+          "AM-02",
+          "AM-03"
+        ],
+        "summary": "独立管理登录页；只交付静态页面，不授管理员权限，不要求已有管理员cookie，也不接受产品JWT/bootstrap/device凭证作为管理身份。实际管理API、静态别名与资产、传输规则均由admin.schema.json单源声明。",
+        "media": "text/html; charset=utf-8",
+        "request": {},
+        "response": {
+          "200": "已启用管理面且通过部署传输/来源gate时返回真实index.html；即使尚未初始化管理员也可显示登录页，初始化仍仅允许受信CLI。响应含no-store、CSP与nosniff。",
+          "403": "传输或来源gate拒绝，例如不符合TLS/显式loopback开发规则、外部Origin/Host/Sec-Fetch-Site，或携带Authorization；错误体引用管理error契约。",
+          "404": "auth.allow_product_registration=true时返回ADMIN_DISABLED；false开放独立认证管理入口，缺必要初始化配置时启动明确失败。"
+        },
+        "responses": {
+          "200": {
+            "description": "真实管理登录页面；读取页面不建立管理员授权。",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "管理传输、来源或凭证类型被拒绝；具体规则只由管理契约声明。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "https://anywhere.invalid/engine/admin/v1/admin.schema.json#/$defs/error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ADMIN_DISABLED：未配置管理服务或显式禁用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "https://anywhere.invalid/engine/admin/v1/admin.schema.json#/$defs/error"
+                }
+              }
+            }
+          }
+        },
+        "x-admin-routes": {
+          "$ref": "https://anywhere.invalid/engine/admin/v1/admin.schema.json#/x-routes"
+        },
+        "x-static-assets": {
+          "$ref": "https://anywhere.invalid/engine/admin/v1/admin.schema.json#/x-static-assets"
+        },
+        "x-admin-transport": {
+          "$ref": "https://anywhere.invalid/engine/admin/v1/admin.schema.json#/x-transport"
+        },
+        "x-admin-errors": {
+          "$ref": "https://anywhere.invalid/engine/admin/v1/admin.schema.json#/x-errors"
+        },
+        "errors": []
+      }
+    },
+    "/v1/product-identity": {
+      "get": {
+        "operation": "productIdentity",
+        "security": "productJwtOrIdentityProbe",
+        "constraints": [
+          "DI-01",
+          "DI-03",
+          "DI-04",
+          "CF-17"
+        ],
+        "summary": "产品事实只读面。普通已认证JWT返回product_id/auth/key/revision与能力声明；purpose=product_identity_probe仅此入口验证并额外返回probe_nonce，不产生业务AuthPrincipal。无部署身份字段。",
+        "request": {},
+        "response": {
+          "normal": "deployment-identity.schema.json#/$defs/identity_response（产品编号、auth/key/revision与能力；无部署或用户字段）",
+          "probe": "deployment-identity.schema.json#/$defs/identity_probe_response（额外probe_nonce exact echo）"
+        },
+        "response_schema": {
+          "oneOf": [
+            {
+              "$ref": "deployment-identity.schema.json#/$defs/identity_response"
+            },
+            {
+              "$ref": "deployment-identity.schema.json#/$defs/identity_probe_response"
+            }
+          ]
+        },
+        "errors": [
+          "UNAUTHORIZED",
+          "FORBIDDEN",
+          "DEVICE_UNAVAILABLE"
+        ]
+      }
+    },
+    "/sessions/create": {
+      "post": {
+        "operation": "createSessionNext",
+        "security": "productKey",
+        "constraints": ["SK-01", "SK-09"],
+        "summary": "创建空闲会话。相同产品的同号同内容请求返回同一创建回执。",
+        "request": {
+          "$ref": "next-design-schemas/sessions/create.schema.json#/$defs/request"
+        },
+        "response": {
+          "$ref": "next-design-schemas/sessions/create.schema.json#/$defs/response"
+        },
+        "error_details": {
+          "INVALID_BACKGROUND": {
+            "$ref": "next-design-schemas/sessions/create.schema.json#/$defs/backgroundError"
+          }
+        },
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "INVALID_BACKGROUND", "REQUEST_CONFLICT", "SESSION_ARCHIVED", "ENGINE_UNAVAILABLE"]
+      }
+    },
+    "/sessions/inputs/submit": {
+      "post": {
+        "operation": "submitSessionInput",
+        "security": "productKey",
+        "constraints": ["SK-03", "SK-09", "SK-11", "SK-14", "CP-10", "CP-11", "IB-03", "TL-05"],
+        "summary": "持久受理会话输入。相同请求编号只在目标会话的待处理产品输入中查重。产品通过 workspaces.active 和对应空间的 path 声明工作位置。主代理和子代理的内置工具白名单均不可启用实验性 ChangeDirectory 或 SwitchWorkspace。",
+        "request": {"$ref": "next-design-schemas/sessions/submit.schema.json#/$defs/request"},
+        "response": {"$ref": "next-design-schemas/sessions/submit.schema.json#/$defs/response"},
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "INVALID_CONFIG", "SESSION_NOT_FOUND", "SESSION_ARCHIVED", "FORBIDDEN", "DEVICE_UNAVAILABLE", "RESULT_UNKNOWN", "ENGINE_UNAVAILABLE"]
+      }
+    },
+    "/sessions/inputs/read": {
+      "post": {
+        "operation": "readSessionInput",
+        "security": "productKey",
+        "constraints": ["SK-03", "SK-09", "V-26"],
+        "summary": "在当前授权会话内按原编号读取产品输入的待处理、已读、拒绝或未知状态。",
+        "request": {"$ref": "next-design-schemas/sessions/input-receipt.schema.json#/$defs/request"},
+        "response": {"$ref": "next-design-schemas/sessions/input-receipt.schema.json#/$defs/response"},
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "STORAGE_CORRUPTED", "DEVICE_UNAVAILABLE"]
+      }
+    },
+    "/sessions/inputs/withdraw": {
+      "post": {
+        "operation": "withdrawSessionInput",
+        "security": "productKey",
+        "constraints": ["SK-04", "SK-09", "IB-07"],
+        "summary": "撤回同一产品会话中仍待处理的输入。提供到达序号时，在同一事务匹配原请求编号和到达序号。撤回与读入互斥，成功删除与更新观察版本在同一事务提交。",
+        "request": {"$ref": "next-design-schemas/sessions/withdraw.schema.json#/$defs/request"},
+        "response": {"$ref": "next-design-schemas/sessions/withdraw.schema.json#/$defs/response"},
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "SESSION_NOT_FOUND", "SESSION_ARCHIVED", "INPUT_NOT_FOUND", "ENGINE_UNAVAILABLE"]
+      }
+    },
+    "/sessions/fork": {
+      "post": {
+        "operation": "forkSessionFromCheckpoint",
+        "security": "productKey",
+        "constraints": ["SK-02", "F-07", "F-10", "F-11", "F-12", "F-13"],
+        "summary": "按时间线声明的检查点逐行复制会话前缀，返回同号分叉请求原来创建的目标。",
+        "request": {"$ref": "next-design-schemas/sessions/fork.schema.json#/$defs/request"},
+        "response": {"$ref": "next-design-schemas/sessions/fork.schema.json#/$defs/response"},
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "SESSION_NOT_FOUND", "REQUEST_CONFLICT", "ENGINE_UNAVAILABLE"]
+      }
+    },
+    "/sessions/rewind": {
+      "post": {
+        "operation": "rewindSessionFromCheckpoint",
+        "security": "productKey",
+        "constraints": ["RW-01", "RW-02", "RW-04", "RW-06", "RW-09", "RW-11", "SK-09"],
+        "summary": "按时间线声明的检查点回退会话。原请求已经完成时返回原成功结果。",
+        "request": {"$ref": "next-design-schemas/sessions/rewind.schema.json#/$defs/request"},
+        "response": {"$ref": "next-design-schemas/sessions/rewind.schema.json#/$defs/response"},
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "SESSION_NOT_FOUND", "SESSION_ARCHIVED", "AGENT_BUSY", "REQUEST_CONFLICT", "ENGINE_UNAVAILABLE"]
+      }
+    },
+    "/sessions/archive": {
+      "post": {
+        "operation": "archiveSessionNext",
+        "security": "productKey",
+        "constraints": ["SK-07", "SK-09", "AR-01", "AR-12", "AR-13", "AR-15"],
+        "summary": "默认检查归档前提。显式 close_active=true 时原子收尾并归档。同号同模式返回原回执，异模式返回 REQUEST_CONFLICT。",
+        "request": {"$ref": "next-design-schemas/sessions/archive-lifecycle.schema.json#/$defs/archiveRequest"},
+        "response": {"$ref": "next-design-schemas/sessions/archive-lifecycle.schema.json#/$defs/archiveResponse"},
+        "error_details": {
+          "ARCHIVE_BLOCKED": {"$ref": "next-design-schemas/sessions/archive-lifecycle.schema.json#/$defs/archiveBlocked"}
+        },
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "SESSION_NOT_FOUND", "ARCHIVE_BLOCKED", "REQUEST_CONFLICT", "ENGINE_UNAVAILABLE"]
+      }
+    },
+    "/sessions/restore": {
+      "post": {
+        "operation": "restoreSession",
+        "security": "productKey",
+        "constraints": ["SK-07", "SK-09", "AR-08", "AR-10", "AR-13"],
+        "summary": "恢复已归档会话。同号重试返回已提交的恢复结果。",
+        "request": {"$ref": "next-design-schemas/sessions/archive-lifecycle.schema.json#/$defs/request"},
+        "response": {"$ref": "next-design-schemas/sessions/archive-lifecycle.schema.json#/$defs/restoreResponse"},
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "SESSION_NOT_FOUND", "ENGINE_UNAVAILABLE"]
+      }
+    },
+    "/sessions/delete": {
+      "post": {
+        "operation": "deleteSession",
+        "security": "productKey",
+        "constraints": ["SK-07", "SK-09", "AR-01", "AR-04", "AR-05"],
+        "summary": "在部署允许时永久删除已归档的会话。删除后的写操作返回 SESSION_NOT_FOUND。",
+        "request": {"$ref": "next-design-schemas/sessions/archive-lifecycle.schema.json#/$defs/request"},
+        "response": {"$ref": "next-design-schemas/sessions/archive-lifecycle.schema.json#/$defs/deleteResponse"},
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "SESSION_NOT_FOUND", "SESSION_NOT_ARCHIVED", "ARCHIVE_DELETE_DISABLED", "ENGINE_UNAVAILABLE"]
+      }
+    },
+    "/sessions/stop": {
+      "post": {
+        "operation": "stopSessionRun",
+        "security": "productKey",
+        "constraints": ["SK-05", "S-05", "S-06", "L-06"],
+        "summary": "按会话和运行编号停止主代理的活跃 Run。目标已结案时返回 not_active。",
+        "request": {"$ref": "next-design-schemas/sessions/stop.schema.json#/$defs/request"},
+        "response": {"$ref": "next-design-schemas/sessions/stop.schema.json#/$defs/response"},
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "SESSION_NOT_FOUND", "ENGINE_UNAVAILABLE"]
+      }
+    },
+    "/sessions/blocks/respond": {
+      "post": {
+        "operation": "respondToSessionBlock",
+        "security": "productKey",
+        "constraints": ["SK-08", "SK-09", "SV-06"],
+        "summary": "答复会话中开放的待答复事项。首份有效答复、关闭事项与可选的主代理配置更新入箱在同一事务提交。",
+        "request": {"$ref": "next-design-schemas/sessions/respond.schema.json#/$defs/request"},
+        "response": {"$ref": "next-design-schemas/sessions/respond.schema.json#/$defs/response"},
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "SESSION_NOT_FOUND", "BLOCK_NOT_FOUND", "INVALID_CONFIG", "ENGINE_UNAVAILABLE"]
+      }
+    },
+    "/sessions/status/read": {
+      "post": {
+        "operation": "readSessionStatuses",
+        "security": "productKey",
+        "constraints": ["SK-09", "SV-01"],
+        "summary": "在同一读事务中查询一批会话的生命周期，汇总各会话全部已登记代理的活动状态和待答复事项数量。",
+        "request": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/statusReadRequest"},
+        "response": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/statusReadResponse"},
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "STORAGE_CORRUPTED", "JOURNAL_FORMAT_UNSUPPORTED", "DEVICE_UNAVAILABLE"]
+      }
+    },
+    "/sessions/hooks/diagnostics/read": {
+      "post": {
+        "operation": "readHookDiagnostics",
+        "security": "productKey",
+        "constraints": ["SK-09", "HK-06"],
+        "summary": "读取 single 部署中指定代理的本进程同步钩子诊断。",
+        "request": {
+          "session_id": "会话编号（必填）",
+          "agent_id": "观察目标代理编号（必填）"
+        },
+        "response": {
+          "session_id": "会话编号",
+          "agent_id": "已授权的观察目标代理编号",
+          "hook_diagnostics": "数组，每项为 {timing, id, call_count, failure_count, last_failure_reason}。pre_compact 项可以另带 last_reply_title，为最近一次有效答复的脱敏标题（至多 512 个 UTF-8 字节）。最近失败原因为 timeout、unreachable、invalid response、cannot unseal auth secret 或 null。没有保留记录时为 []。"
+        },
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "DEVICE_UNAVAILABLE"]
+      }
+    },
+    "/sessions/search": {
+      "post": {
+        "operation": "searchSessions",
+        "security": "productKey",
+        "constraints": ["SK-09", "SV-01", "SV-02", "V-26"],
+        "summary": "仅搜索清单内主代理公开对话的正文。",
+        "request": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/searchRequest"},
+        "response": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/searchResponse"},
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "STORAGE_CORRUPTED", "DEVICE_UNAVAILABLE"]
+      }
+    },
+    "/sessions/timeline/read": {
+      "post": {
+        "operation": "readSessionTimeline",
+        "security": "productKey",
+        "constraints": ["SK-09", "SV-01", "SV-02"],
+        "summary": "读取指定代理的一致首屏、更早的时间线条目或指定 Run 的完整条目。省略代理编号时读取主代理。",
+        "request": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/timelineReadRequest"},
+        "response": {"oneOf": [
+          {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/opening"},
+          {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/historyPage"},
+          {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/historyReset"},
+          {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/runDetail"}
+        ]},
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "RUN_NOT_FOUND", "STORAGE_CORRUPTED", "JOURNAL_FORMAT_UNSUPPORTED", "DEVICE_UNAVAILABLE"]
+      }
+    },
+    "/sessions/subagents/read": {
+      "post": {
+        "operation": "readSessionSubagents",
+        "security": "productKey",
+        "constraints": ["SK-09", "SA-06", "SV-10", "V-26"],
+        "summary": "按代理编号分页读取当前会话的直属子代理。游标归属于产品、会话和主代理。回退或恢复后重读第一页。",
+        "request": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/subagentPageRequest"},
+        "response": {"oneOf": [
+          {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/subagentPage"},
+          {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/historyReset"}
+        ]},
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "STORAGE_CORRUPTED", "DEVICE_UNAVAILABLE"]
+      }
+    },
+    "/sessions/updates/subscribe": {
+      "post": {
+        "operation": "subscribeSessionUpdates",
+        "security": "productKey",
+        "constraints": ["SK-09", "SV-03", "MB-02"],
+        "request": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/subscribeRequest"},
+        "response": {"media": "text/event-stream", "events": {
+          "update": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/update"},
+          "live_snapshot": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/liveSnapshot"},
+          "live": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/live"},
+          "live_remove": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/liveRemove"},
+          "reset": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/reset"},
+          "closed": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/closed"}
+        }},
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "ENGINE_UNAVAILABLE", "DEVICE_UNAVAILABLE"],
+        "consumption": "仅 update 携带 SSE id。整帧应用后原样确认，重连时放入同一代理的请求体。reset 后重读该代理首屏。"
+      }
+    },
+    "/v1/sessions/processes/abandon": {
+      "post": {
+        "operation": "abandonProcesses",
+        "security": "productKey",
+        "constraints": [
+          "SK-06",
+          "BP-05"
+        ],
+        "summary": "用户放弃后台进程：一个事务删登记行，不停设备上的进程。清单原样来自归档拒绝时的 blockers；已不在的按已放弃处理。",
+        "request": {
+          "session_id": "会话编号（必填；SK-12：标识符只进 body）",
+          "processes": "数组，每项 {agent_id, process_id}（必填且非空）"
+        },
+        "response": {
+          "status": "abandoned",
+          "abandoned": "本次放弃的清单 [{agent_id, process_id}]"
+        },
+        "errors": [
+          "INVALID_ARGUMENT"
+        ]
+      }
+    },
+    "/v1/sessions/subagents/stop": {
+      "post": {
+        "operation": "stopSubagent",
+        "security": "productKey",
+        "constraints": [
+          "SK-05",
+          "S-06",
+          "O-04"
+        ],
+        "summary": "停一个子代理：只写一条停止投递就返回 stopping，不收回执行权、不在入口写流水行；真的收尾发生在投递生效那一刻（已空闲就只删投递），进度看视图。主代理的停止走 /sessions/stop，两者收尾面不同。",
+        "request": {
+          "session_id": "会话编号（必填；SK-12：标识符只进 body）",
+          "agent_id": "子代理编号（必填）"
+        },
+        "response": {
+          "status": "stopping",
+          "agent_id": "子代理编号"
+        },
+        "errors": [
+          "UNAUTHORIZED",
+          "INVALID_ARGUMENT",
+          "AGENT_NOT_FOUND",
+          "NOT_A_SUBAGENT"
+        ]
+      }
+    },
+    "/v1/sessions/context": {
+      "post": {
+        "operation": "readContext",
+        "security": "productKey",
+        "constraints": [
+          "SV-01",
+          "V-17",
+          "SV-14",
+          "SV-15",
+          "V-19",
+          "SK-10"
+        ],
+        "summary": "模型上下文的当前开发者调试读面：同份系统位、活条目、生效配置和已解析工具清单，经真实调用的排序与Provider转换生成请求和明确的来源卡片。不应用 CF-30（model_output_redaction 模型输出脱敏，既有 CF-29 工具返回脱敏不变）；由产品自管开发者访问授权，不增加引擎角色或接口参数。图片实际读取后仅省略长字节；不启动执行或保存历史请求。完整成功响应的 JSON 编码（含 entries、background_messages、system_messages、wire 及外层字段）最多 16777216 字节，超过时按 CONTEXT_TOO_LARGE 拒绝整次读取。",
+        "request": {
+          "session_id": "会话编号（必填；SK-12：标识符只进 body）",
+          "agent_id": "代理编号（必填）"
+        },
+        "response": {
+          "session_id": "会话编号",
+          "agent_id": "代理编号",
+          "projection_status": {
+            "type": "string",
+            "enum": ["available", "no_effective_config", "projection_unavailable"],
+            "description": "必填。available 带 wire。no_effective_config 表示尚无生效配置。projection_unavailable 表示已声明的同 Run 清单缺失、不一致、无法读取或超过清单补全上限。后两种均省略 wire，仍交回同一快照的 entries 与 background_messages。完整响应和一般投影资源超限仍按 CONTEXT_TOO_LARGE。"
+          },
+          "background_messages": "可直接用于 createSessionNext.background_messages 的背景消息数组（SV-14、F-09；格式见 background-messages.schema.json），与rev同一读取快照。取当前active上下文，不含未读/实时/折叠原文；排除系统位、结构化环境提醒和旧背景边界；保留事实提醒、摘要、正文和当前已提交的工具调用及结果，不因未闭合而裁剪或补造；创建时完整性不合法则拒绝，产品自行决定闭合或裁剪。完全省略continuation并清空reasoning，摘要covered_until清空；非空末尾仅一条确定性背景边界。附件及全文仅保留引用，不复制文件和权限；无生效配置时仍返回。不得用entries的展示id或wire原生请求回灌。",
+          "entries": "当前活条目的原始消息数组，每条另带 id=context:<entry_key>；仅作来源目录，不由前端转换或按下标对位",
+          "system_messages": "当前系统位原始消息数组，每条带生产方声明的 source 与稳定 id=system:<source>:<同来源序号>；仅作来源目录。读面合成的压缩留档目录提醒不是已提交活条目，生产方在同目录下以稳定 id=system:compaction-archive-directory:0 交付自己的来源记录，卡片的 source_ids 引用该 id",
+          "rev": "当前代理读取版本；系统位、生效配置、活条目及工具清单属于同一份读取状态",
+          "wire": {
+            "provider": "当前协议名",
+            "model": "当前模型型号",
+            "request": "同一转换链生成的原生请求。TL-05：静态工具声明不得装载实验性 ChangeDirectory 或 SwitchWorkspace。授权读面保留附件引用并明确标注未读取的媒体。实际读取成功且进入请求的图片可以呈现已省略字节的内容块，实际读取失败保持降级。",
+            "cards": "有序卡片数组：{id,kind,source_ids:string[],entries:ContextModelEntry[],media:ContextMedia[],status:emitted|not_emitted|overridden,reason:string}。一工具结果拆出的tool文字消息与user图片消息属于同卡。kind取原始来源的六类消息角色，配置覆盖为configuration。卡片按首个模型条目排序，零输出放尾部；卡片另带preview与tokens_estimated（其模型条目估算之和）",
+            "entry": "ContextModelEntry={id,path:(string|integer)[],role:string|null,kind:string,source_ids:string[]}；path以wire.request为根，只引用实际生成的值；全局顺序由entries的生成位置保留，前端不得改请求排序；每条另带label、preview、blocks和tokens_estimated、tokens_note。tokens_estimated包含原生文本与协议结构JSON的UTF-8字节/4向上取整，以及实际读取图片的ceil(宽/32)×ceil(高/32)通用近似；不按图片文件字节数或base64长度估算。tokens_note只声明近似值、非供应商真实用量与未计入的图片或加密推理，不向界面展示计算方法；顶层原生reasoning条目的encrypted_content是供应商不透明续接密文，不按传输字节估算token，保留可见摘要与已知结构估算并标注其推理占用未知；只有原生字段适用，工具参数或正文中的同名业务JSON仍计为文本。原生消息角色包括developer，其图片同样排除载荷字节并按未知图片声明；尺寸未知的图片明确标注未计入；失败、不支持、被覆盖的图片不加图片估算。blocks由Provider按实际原生字段生成：text/reasoning携text，tool_call携name/call_id/arguments，image携label，data携value；前端不重新解释协议或XML身份",
+            "media": "ContextMedia={source_id,device_id,path,mime_type,filename,status:included|unsupported|omitted|read_failed,size:integer|null}。included 表示本次实际读取并纳入最终请求，size 为实读字节数。unsupported 表示运行时或当前模型的 input_types 不支持该附件。omitted 表示授权读面保留附件引用，未从 Device 读取字节，size 为 null，分布 complete=false。read_failed 表示实际尝试读取后失败。媒体状态不从正文推断。",
+            "note": "当前输入与图片字节省略的展示说明，前端必须显示；不声称是历史请求",
+            "token_distribution": "当前输入分布 {total_estimated:integer,parts:[{kind:system_prompt|builtin_tools|mcp_tools|skills|context,tokens_estimated:integer}],unattributed_tokens:integer,complete:boolean,basis:usage|estimate}。parts 按上述顺序固定五项、每项只带 kind 与估算值，名称文案由产品按 kind 自己渲染（系统提示词、内置工具、MCP 工具、技能清单、上下文），引擎不下发 label；技能不重复计入系统，图片并入上下文。有效 SV-09 used 是标准总量（usage加后续增量）；按原始分项权重统一缩放，整数余数分配，五项加未分类严格等于标准总量。used未知时以完整原始估算作标准并声明basis=estimate，否则basis=usage。界面上下总数必须使用同一响应的标准总量，不各自取整或反向覆盖代理事实。工具来源由注册生产方明确声明 builtin/mcp，不从名称或缺字段推断；未声明、CF-20 覆盖的自由工具定义计为未分类，图片尺寸未知、原生加密推理占用未知或存在未分类时 complete=false；真实usage标准总量不因密文未知而丢弃或改写。各项只计算最终请求；前端只按声明展示≈结果及分段比例，不展示算法、不重拼分类。浮层和总览可见时读取，切换身份拒绝旧响应，读取失败不覆盖实测总量。",
+            "tool_tokens_estimated": "当前最终request.tools整份JSON的UTF-8字节数除4向上取整；没有工具为0，包含说明和参数结构，CF-20覆盖后计算",
+            "tool_tokens_note": "估算方法的人话说明，由后端提供；不是供应商计费或真实用量",
+            "content_tokens": "每卡片和模型条目声明原生文本与协议结构JSON的UTF-8字节/4向上估算，图片字节剔除，图片token未计时明确说明。模型的TPS、TTFT、总耗时与输入/输出/缓存真实用量仍取原始AssistantMessage，和上下文占用估算分开显示",
+            "system_tokens_estimated": "当前最终原生请求中系统提示词的UTF-8字节/4估算；系统提示条目整行打开原有三Tab弹窗，外部并列显示此值与工具清单总估算",
+            "system_sections": "系统提示词章节数组：{id,source:engine|persona|skills|product|config|system,content,chars,estimated_tokens}。source 由生产方声明来源（引擎约束 / 会话提示词 / 技能清单 / 子代理定义清单 / 配置直接给的系统字段 / 未声明来源的通用系统消息），章节标题由产品按 source 自己渲染，引擎不下发 title；内容由Provider生成当前请求时声明，CF-20覆盖后反映实际系统字段，前端不重新拼章节正文。原有系统提示词弹窗继续分章/全量拼接/工具清单三Tab，仅增加外部与工具内容栏总token估算"
+          }
+        },
+        "errors": [
+          "UNAUTHORIZED",
+          "INVALID_ARGUMENT",
+          "AGENT_NOT_FOUND",
+          "CONTEXT_TOO_LARGE"
+        ]
+      }
+    },
+    "/v1/sessions/context-entries": {
+      "post": {
+        "operation": "readContextEntries",
+        "security": "productKey",
+        "constraints": [
+          "SV-01",
+          "SV-14"
+        ],
+        "summary": "引擎当前会话上下文消息的独立开发者读面：返回同一读取快照中的活跃模型消息，不包含系统提示词、wire projection 或产品侧 background 概念。不应用 CF-30（model_output_redaction 模型输出脱敏，既有 CF-29 工具返回脱敏不变）；由产品自管开发者访问授权，不增加引擎角色或接口参数。",
+        "request": {
+          "session_id": "会话编号（必填；SK-12：标识符只进 body）",
+          "agent_id": "代理编号（必填）"
+        },
+        "response": {
+          "session_id": "会话编号",
+          "agent_id": "代理编号",
+          "rev": "当前代理读取版本",
+          "entries": "按模型上下文顺序返回的完整活跃消息数组，包括环境提醒、用户、助手、工具调用和工具结果；每条带稳定且不透明的 id，不返回系统提示词",
+          "source_anchor": "可选 {context_entry_id:string, seq:integer, idx:integer, entry_key:string, run_id:string|null}。与 entries 和 rev 取自同一授权快照。辨认最近三个 Run 及其间松散条目中，仍在当前上下文且可关联实际时间线卡片的最后一条消息。工具结果指向实际合并后的工具卡位置。没有可定位的卡片时省略。调用方直接消费位置字段，不解析 entry id。"
+        },
+        "errors": [
+          "UNAUTHORIZED",
+          "INVALID_ARGUMENT",
+          "AGENT_NOT_FOUND"
+        ]
+      }
+    },
+    "/v1/devices/probe": {
+      "post": {
+        "operation": "probeDevice",
+        "security": "productKey",
+        "constraints": [
+          "DO-05",
+          "DV-02"
+        ],
+        "summary": "当场读取设备能力，交回可达性、延迟、协议版本、能力、设备根和按请求读取的系统信息。连不上交回 reachable: false 和设备侧错误码。引擎不缓存探活结果，也不为此后台轮询设备。",
+        "request": {
+          "workspace": "工作空间定义（必填，DO-01）：{id, path, device}。device 共用 request-config.schema.json 的 DeviceConfig。HTTPS 可声明 tls_ca_pem。",
+          "capabilities_only": "可选布尔值，缺省 false。为 true 时省略 system_info。完整探测从同一次握手投影系统信息。非布尔值按 INVALID_ARGUMENT 拒绝。"
+        },
+        "response": {
+          "reachable": "是否连得上",
+          "latency_ms": "本次请求的设备查询耗时（连不上时没有）",
+          "protocol_version": "设备自报告的协议版本（连不上时没有）",
+          "capabilities": "设备 v11 能力事实（连不上时没有）。directories 保存真实存在的设备绝对路径，directory_status 独立报告每项状态（DV-27）。scan_no_follow_symlinks 为 true 时，扫描不跟随文件或目录符号链接，辅助 .gitignore 不解引用，目录列举使用 lstat。缺失且读拒绝非空时扫描拒绝。",
+          "system_info": "完整探活读取的 os、arch 与 shell（DV-21）。无 shell 能力时 shell 为空串。只读取能力或连不上时省略此字段。",
+          "root": "设备根的绝对路径，产品的文件选择器从这里开始（连不上时没有）",
+          "error": "设备侧错误码（reachable: false 时有）",
+          "detail": "设备给出的那一句（reachable: false 时有，例如协议版本过旧）"
+        },
+        "errors": [
+          "UNAUTHORIZED",
+          "INVALID_ARGUMENT",
+          "DEVICE_NOT_FOUND"
+        ]
+      }
+    },
+    "/v1/devices/files/list": {
+      "post": {
+        "operation": "listDeviceFiles",
+        "security": "productKey",
+        "constraints": [
+          "DO-06",
+          "DO-04"
+        ],
+        "summary": "批量列目录：paths 数组按原顺序逐项交回，单项失败带这一项的错误码，不挡整批。路径按设备根解析（DO-04）。",
+        "request": {
+          "workspace": "工作空间定义 {id, path, device}（必填，DO-01）。",
+          "paths": "目录路径数组（必填，1 到 200 项）"
+        },
+        "response": {
+          "results": "按原顺序逐项：[{path, ok, entries | error}]；每项 entries 为 [{name, type, size, modified_at}]"
+        },
+        "errors": [
+          "UNAUTHORIZED",
+          "INVALID_ARGUMENT",
+          "DEVICE_NOT_FOUND",
+          "DEVICE_UNAVAILABLE"
+        ]
+      }
+    },
+    "/v1/devices/files/stat": {
+      "post": {
+        "operation": "statDeviceFiles",
+        "security": "productKey",
+        "constraints": [
+          "DO-06",
+          "DO-04"
+        ],
+        "summary": "批量查文件事实：paths 数组按原顺序逐项交回；不存在的路径交回 exists: false，不是错误。with_hash 为 true 时文件项另带 content_hash。",
+        "request": {
+          "workspace": "工作空间定义 {id, path, device}（必填，DO-01）。",
+          "paths": "路径数组（必填，1 到 200 项）",
+          "with_hash": "文件项是否另带内容 SHA-256（选填，缺省 false）"
+        },
+        "response": {
+          "results": "按原顺序逐项：[{path, ok, stat | error}]；外层 path 是原请求参数。成功 stat 必有 {exists, resolved_path}，resolved_path 是设备按文件原语同一过程声明的完整真实绝对路径；exists:false 也必须提供。存在时另带 type、size、modified_at，按请求另带 content_hash。"
+        },
+        "errors": [
+          "UNAUTHORIZED",
+          "INVALID_ARGUMENT",
+          "DEVICE_NOT_FOUND",
+          "DEVICE_UNAVAILABLE"
+        ]
+      }
+    },
+    "/v1/devices/files/read": {
+      "post": {
+        "operation": "readDeviceFile",
+        "security": "productKey",
+        "constraints": [
+          "DO-06",
+          "DO-04"
+        ],
+        "summary": "按范围读原始字节：响应正文就是文件字节，X-File-Size 头给文件总长。length 缺省读到末尾，单次上限 16 MiB、超过按上限截短；路径是目录按 NOT_A_FILE 拒绝。",
+        "request": {
+          "workspace": "工作空间定义 {id, path, device}（必填，DO-01）。",
+          "path": "文件路径（必填）",
+          "offset": "起始字节（选填，缺省 0）",
+          "length": "读多少字节（选填，缺省读到末尾；单次上限 16 MiB）"
+        },
+        "response": "原始字节（application/octet-stream），响应头 X-File-Size 为文件总长",
+        "errors": [
+          "UNAUTHORIZED",
+          "INVALID_ARGUMENT",
+          "DEVICE_NOT_FOUND",
+          "DEVICE_UNAVAILABLE",
+          "PATH_NOT_FOUND",
+          "NOT_A_FILE"
+        ]
+      }
+    },
+    "/v1/devices/files/write": {
+      "post": {
+        "operation": "writeDeviceFile",
+        "security": "productKey",
+        "constraints": [
+          "DO-07",
+          "DO-11",
+          "DO-04"
+        ],
+        "summary": "写原始字节（DO-07）。multipart/form-data 包含 JSON meta 与原始字节 content，元数据只进请求体（SK-12）。内容上限 50 MiB。设备按系统账户权限创建父目录并发布完整文件。普通写入以最后一次成功发布为准。显式 create_new=true 时由系统原语排他发布，同名返回 FILE_CONFLICT 并保留原条目。成功交回 size、content_hash、modified_at。",
+        "request": {
+          "meta": "multipart/form-data 的 JSON 部分（必填）：{workspace, authorization_context_id, path, request_id, create_new?}。元数据只进 body（SK-12）。",
+          "content": "multipart/form-data 的二进制部分（必填）：要写入的原始字节，上限 50 MiB"
+        },
+        "response": {
+          "size": "已发布字节数，须与本次提交的字节数一致",
+          "content_hash": "已发布内容的小写十六进制 SHA-256，须与本次提交的字节一致",
+          "modified_at": "修改时间"
+        },
+        "result_certainty": "成功响应只包含成功回执。引擎从配对且确定完成的 Device 回执投影结果。拒绝及失败沿用显式 dispatch_stage 和 result_certainty。请求已经发出且不能验证回执时，SDK 返回 RESULT_UNKNOWN，等待调用方显式提交新操作。",
+        "errors": [
+          "UNAUTHORIZED",
+          "INVALID_ARGUMENT",
+          "PAYLOAD_TOO_LARGE",
+          "DEVICE_NOT_FOUND",
+          "DEVICE_UNAVAILABLE",
+          "FILE_CONFLICT",
+          "RESULT_UNKNOWN"
+        ],
+        "content_type": "multipart/form-data"
+      }
+    },
+    "/v1/devices/files/mkdir": {
+      "post": {
+        "operation": "makeDeviceDir",
+        "security": "productKey",
+        "constraints": [
+          "DO-08",
+          "DO-04"
+        ],
+        "summary": "递归建目录：已存在且是目录算成功；已存在且是文件按 PATH_EXISTS 拒绝。",
+        "request": {
+          "workspace": "工作空间定义 {id, path, device}（必填，DO-01）。",
+          "path": "目录路径（必填）"
+        },
+        "response": {
+          "status": "created"
+        },
+        "errors": [
+          "UNAUTHORIZED",
+          "INVALID_ARGUMENT",
+          "DEVICE_NOT_FOUND",
+          "DEVICE_UNAVAILABLE",
+          "PATH_EXISTS"
+        ]
+      }
+    },
+    "/v1/devices/files/delete": {
+      "post": {
+        "operation": "deleteDevicePath",
+        "security": "productKey",
+        "constraints": [
+          "DO-08",
+          "DO-04"
+        ],
+        "summary": "删文件或整棵目录：不存在交回 deleted: false，不报错。",
+        "request": {
+          "workspace": "工作空间定义 {id, path, device}（必填，DO-01）。",
+          "path": "目标路径（必填）"
+        },
+        "response": {
+          "deleted": "是否真的删了东西"
+        },
+        "errors": [
+          "UNAUTHORIZED",
+          "INVALID_ARGUMENT",
+          "DEVICE_NOT_FOUND",
+          "DEVICE_UNAVAILABLE"
+        ]
+      }
+    },
+    "/v1/devices/files/move": {
+      "post": {
+        "operation": "moveDevicePath",
+        "security": "productKey",
+        "constraints": [
+          "DO-08",
+          "DO-11",
+          "DO-04"
+        ],
+        "summary": "移动或改名：来源不存在按 PATH_NOT_FOUND 拒绝；目标已存在且没给 overwrite: true 按 PATH_EXISTS 拒绝；来源与目标都按 DO-04 解析。",
+        "request": {
+          "workspace": "工作空间定义 {id, path, device}（必填，DO-01）。",
+          "from": "来源路径（必填）",
+          "to": "目标路径（必填）",
+          "overwrite": "目标已存在时是否覆盖（选填，缺省 false）",
+          "request_id": "请求编号（必填；与调用方一起确定性推出调用编号，DO-11）"
+        },
+        "response": {
+          "status": "moved"
+        },
+        "errors": [
+          "UNAUTHORIZED",
+          "INVALID_ARGUMENT",
+          "DEVICE_NOT_FOUND",
+          "DEVICE_UNAVAILABLE",
+          "PATH_NOT_FOUND",
+          "PATH_EXISTS"
+        ]
+      }
+    },
+    "/v1/devices/exec": {
+      "post": {
+        "operation": "execDeviceCommand",
+        "security": "productKey",
+        "constraints": [
+          "DO-09",
+          "DO-10",
+          "DO-11",
+          "DO-04"
+        ],
+        "summary": "执行一条命令并等结果：stdout 与 stderr 按到达顺序合并，上限 1 MiB、超出保留开头并标 truncated。超时由设备结束命令并交回 timed_out: true（如实的结果，不是拒绝）。所有设备提供命令执行；实际环境不满足请求要求时返回 DEVICE_UNSUPPORTED，不回退到其他设备。产品按 DO-10 决定是否随请求下发沙箱策略；不下发不代表设备或引擎替产品补策略。",
+        "request": {
+          "workspace": "工作空间定义 {id, path, device}（必填，DO-01）。",
+          "request_id": "请求编号（必填；与调用方一起确定性推出调用编号，DO-11）",
+          "command": "命令（必填）",
+          "cwd": "工作目录（选填，缺省设备根，按 DO-04 解析）",
+          "timeout_ms": "超时毫秒（选填，缺省 30000，上限 600000，超过按 INVALID_ARGUMENT 拒绝）",
+          "apply_sandbox": "本次是否应用设备报告的命令沙箱（选填；产品策略决定）",
+          "sandbox_paths": "本次沙箱的路径策略（选填；仅在 apply_sandbox=true 时有意义）",
+          "outside_sandbox": "是否请求在沙箱外运行（选填；产品策略决定，设备不根据缺省值猜测）"
+        },
+        "response": {
+          "exit_code": "退出码",
+          "output": "合并输出（开头 1 MiB）",
+          "truncated": "输出是否被截短",
+          "timed_out": "是否超时被设备结束"
+        },
+        "errors": [
+          "UNAUTHORIZED",
+          "INVALID_ARGUMENT",
+          "DEVICE_NOT_FOUND",
+          "DEVICE_UNAVAILABLE",
+          "DEVICE_UNSUPPORTED"
+        ]
+      }
+    },
+    "/v1/sessions/processes/directory": {
+      "post": {
+        "operation": "readProcessDirectory",
+        "security": "productKey",
+        "constraints": [
+          "DO-12",
+          "BP-01",
+          "V-26"
+        ],
+        "summary": "分页读取会话后台进程目录，或按已保存的观察游标补齐变化。当前登记的设备状态仅在打开目录或读取登记页时探测。",
+        "request": {
+          "session_id": "会话编号（必填）",
+          "before": "可选分页游标，适用范围及分页种类由服务端绑定",
+          "observation_cursor": "可选观察游标，与 before 互斥"
+        },
+        "response": {
+          "opening": "无游标时返回 {registered, history, observation_cursor}。每页最多 64 条。",
+          "page": "分页返回 {page}。页为 {entries, before}，before 为可空游标。",
+          "changes": "补档返回 {entries, observation_cursor}。每项为 ProcessRecord 加 revision，补档最多 256 项。",
+          "reset": "目录代次已变或补档超出上限时返回 {reset: {reason: directory_changed}}。"
+        },
+        "errors": [
+          "INVALID_ARGUMENT",
+          "UNAUTHORIZED",
+          "AGENT_NOT_FOUND"
+        ]
+      }
+    },
+    "/v1/sessions/processes/directory/updates": {
+      "post": {
+        "operation": "streamProcessDirectory",
+        "security": "productKey",
+        "constraints": ["DO-12", "BP-01", "V-26"],
+        "summary": "从会话进程目录游标续读按启动身份更新的记录。",
+        "request": {
+          "session_id": "会话编号（必填）",
+          "observation_cursor": "首屏或最近已应用批次的观察游标（必填）"
+        },
+        "response": "text/event-stream。changes 携带 {entries, observation_cursor}，reset 携带 {reason: directory_changed}，closed 携带 {reason: authorization_revoked | session_unavailable | engine_unavailable}。",
+        "errors": ["INVALID_ARGUMENT", "UNAUTHORIZED", "AGENT_NOT_FOUND"]
+      }
+    },
+    "/v1/sessions/processes/log": {
+      "post": {
+        "operation": "streamProcessLog",
+        "security": "productKey",
+        "constraints": [
+          "DO-13",
+          "BP-01",
+          "BP-07"
+        ],
+        "summary": "进程日志事件流：活动登记或同代理自己的启动声明给出设备与持久日志路径。结案和设备重启不抹去已存档路径，原设备按当前授权读取。旧声明无路径时核对原设备与Runtime后直接读原process.log，不额外要求process.status；句柄明确不存在时按PROCESS_LOG_UNAVAILABLE拒绝。输出与游标按字节续读；末尾发end(exited)，设备不可达发end(device_unreachable)。日志读取不结算进程。",
+        "media": "text/event-stream",
+        "request": {
+          "session_id": "会话编号（必填；SK-12：标识符只进 body）",
+          "agent_id": "代理编号（必填）",
+          "process_id": "进程编号（必填）",
+          "call_id": "启动调用编号（选填，非空字符串）。指定时只选择该代理自己的精确启动声明或同 call 的登记，后续同 PID 登记不得覆盖；旧句柄被后续启动替代时只读捕获日志路径，无路径按 PROCESS_LOG_UNAVAILABLE 拒绝。不指定保持活动登记优先；无登记且多次启动归属冲突时按 PROCESS_NOT_FOUND 拒绝。",
+          "offset": "起始字节位置（选填，缺省 0）"
+        },
+        "response": "text/event-stream：log 事件 {data, base_offset, next_offset, mode?}；新响应始终声明实际首字节 base_offset，大于请求 offset 明确表示原流缺口，next_offset 保持该坐标域的累计位置。原 process.log 使用原流坐标；首次从 offset=0 进入文件回退时声明 mode=file_snapshot，在单次观察内固定最多 2 MiB 的物理文件快照，不切回原流，普通文件读授权持续有效。新观察的非零 offset 无法解释为文件坐标，或快照超过 2 MiB 时，error 事件 {code: PROCESS_LOG_UNAVAILABLE, detail} 后关流；非零旧游标提示从 0 新开观察。不得解析截断说明推断映射。end 事件 {reason: exited | device_unreachable}；原流缺口不作为错误结束。",
+        "errors": [
+          "UNAUTHORIZED",
+          "PROCESS_NOT_FOUND",
+          "PROCESS_LOG_UNAVAILABLE",
+          "DEVICE_UNREACHABLE",
+          "AGENT_NOT_FOUND"
+        ]
+      }
+    },
+    "/v1/sessions/processes/stop": {
+      "post": {
+        "operation": "stopProcess",
+        "security": "productKey",
+        "constraints": [
+          "DO-14",
+          "BP-03",
+          "BP-07"
+        ],
+        "summary": "按登记行的原设备和 Runtime 停止进程。提供 call_id 时必须与当前登记启动调用精确一致，否则在任何设备操作前按 PROCESS_NOT_FOUND 拒绝。未提供且登记不存在交回 not_found。同一稳定设备明确声明原 Runtime 已结束时，经 BP-03 幂等结算原登记为 lost、wake=false，交回 already_ended 和 reason=runtime_ended；不向新 Runtime 发停止，也不声明旧 OS 进程已清理。不同稳定设备按 DEVICE_NOT_FOUND 拒绝；其他 Runtime 归属无法确认按 PROCESS_NOT_FOUND 拒绝。正常停止不删登记，结局由等待者结算；设备上已无进程交回 already_ended，设备断线保留其真实错误码。",
+        "request": {
+          "session_id": "会话编号（必填；SK-12：标识符只进 body）",
+          "agent_id": "代理编号（必填）",
+          "process_id": "进程编号（必填）",
+          "call_id": "启动调用编号（选填；非空字符串；只与当前登记行精确比较，不从历史启动声明恢复停止权限）"
+        },
+        "response": {
+          "status": "stopped | not_found | already_ended",
+          "reason?": "runtime_ended（原设备明确声明原执行环境结束；结算lost，不声明OS清理）"
+        },
+        "errors": [
+          "UNAUTHORIZED",
+          "INVALID_ARGUMENT",
+          "PROCESS_NOT_FOUND",
+          "DEVICE_UNAVAILABLE"
+        ]
+      }
+    },
+    "/readyz": {
+      "get": {
+        "operation": "readiness",
+        "constraints": [
+          "SK-13",
+          "N-12"
+        ],
+        "summary": "匿名就绪检查。数据库、实时基础设施、巡检与集群部署必配项就绪且未排空时为 200，否则 503。响应只含检查结果和聚合诊断。",
+        "request": {},
+        "response": {
+          "ok": "所有适用检查均通过",
+          "checks": "{store,realtime,recovery,patrol,configuration,accepting: boolean, mode_guard: boolean|null}。recovery 报告当前形态的启动恢复屏障是否已开放。提供部署 guard 时 mode_guard 报告实际持有状态。未提供 guard 时为 null，该项不参与就绪判定。",
+          "configuration": "部署方显式配置的必需条件是否成立，不含值",
+          "diagnostics": "Tokio 调度线程数、活动推进数、巡检轮数及失败数、提示和通知丢弃数、连接池和待投递聚合指标，不含配置或凭据"
+        },
+        "errors": []
+      }
+    },
+    "/healthz": {
+      "get": {
+        "operation": "health",
+        "summary": "存活、数据库连通与这个进程实际选了哪些实现（部署配置声明的类型）。数据库连不上时 ok=false、HTTP 503——编排器据此摘流量。",
+        "request": {},
+        "response": {
+          "ok": "存活且数据库连得通",
+          "store": "ok | unreachable",
+          "components": "{组件名: 实现类型}"
+        },
+        "errors": []
+      }
+    },
+    "/v1/products": {
+      "post": {
+        "operation": "registerProduct",
+        "security": "localProductRegistration",
+        "constraints": [
+          "CF-16"
+        ],
+        "summary": "仅显式true回环宿主开放。新ID创建；已有ID原子轮换key+revision，保留名称、status、auth与全部历史。disabled保持停用。当前成功响应交付当次新私钥，无日志或持久私钥缓存；丢响应可带原ID再轮换。",
+        "request": {
+          "name": "产品名（必填）",
+          "product_id": "产品编号（选填，缺省引擎生成 prod- 前缀）"
+        },
+        "response": {
+          "product_id": "产品编号（JWT 的 iss）",
+          "name": "产品名",
+          "private_key_pem": "私钥 PEM（只此一次返回，引擎不留）",
+          "transport_public_key_pem": "传输公钥 PEM（加密配置里的敏感值用，CF-17）"
+        },
+        "errors": [
+          "NOT_FOUND",
+          "INVALID_ARGUMENT",
+          "REQUEST_CONFLICT",
+          "DEVICE_UNAVAILABLE"
+        ]
+      }
+    },
+    "/v1/products/rotate-key": {
+      "post": {
+        "operation": "rotateProductKey",
+        "security": "productJwt",
+        "constraints": [
+          "CF-16"
+        ],
+        "summary": "普通产品轮换：必须当前JWT与显式record/auth/key CAS；只key+revision递增，已接受来源保持。当前首次成功响应交付私钥，重试只回非秘密receipt；安全恢复另走管理员。",
+        "request": {
+          "request_id": "稳定意图编号",
+          "expected_product_auth_version": "当前auth正十进字符串",
+          "expected_product_key_version": "当前key正十进字符串",
+          "expected_product_revision": "当前产品记录CAS revision正十进字符串"
+        },
+        "response": {
+          "receipt": "admin.schema.json#/$defs/receipt，含product_revision",
+          "private_key_pem": "仅首次成功响应"
+        },
+        "response_schema": {
+          "$ref": "admin.schema.json#/$defs/mutation_response"
+        },
+        "errors": [
+          "UNAUTHORIZED",
+          "ADMIN_INVALID_ARGUMENT",
+          "ADMIN_REQUEST_CONFLICT",
+          "ADMIN_AUDIT_UNAVAILABLE",
+          "ADMIN_STORE_UNAVAILABLE"
+        ]
+      }
+    },
+    "/v1/transport-key": {
+      "get": {
+        "operation": "getTransportKey",
+        "security": "anonymous",
+        "constraints": [
+          "CF-17"
+        ],
+        "summary": "匿名传输公钥发现。transport_key_revision由SPKI DER SHA256生产；不返回部署身份或identity revision。完整结构只引用deployment-identity.schema.json#/$defs/transport_discovery。",
+        "request": {},
+        "response": {
+          "engine_api_version": "实际引擎API声明，不从设备/SDK版本猜测",
+          "transport_key_revision": "sha256-spki-der:<64位小写hex>",
+          "public_key_pem": "RSA-2048或更强的传输公钥PEM",
+          "algorithm": "rsa-oaep-sha256+aes-256-gcm"
+        },
+        "response_schema": {
+          "$ref": "deployment-identity.schema.json#/$defs/transport_discovery"
+        },
+        "errors": [
+          "DEVICE_UNAVAILABLE"
+        ]
+      }
+    },
+    "/v1/journal": {
+      "post": {
+        "operation": "readJournal",
+        "security": "productKey",
+        "constraints": [
+          "J-01",
+          "J-02",
+          "SK-12",
+          "SV-15"
+        ],
+        "summary": "Debug 专用公开流水分页。按产品归属与代理身份鉴权，以索引 SQL 限量读取。普通状态与文档读取不得调用。",
+        "request": {
+          "session_id": "会话编号（必填；SK-12：标识符只进 body）",
+          "agent_id": "代理编号（必填）",
+          "limit": "可选正整数，默认100，大于500按500计；bool、字符串、小数、非正数拒绝",
+          "before_seq": "可选正整数，读取seq严格小于此值的行，null等同省略"
+        },
+        "limits": {
+          "maxStoredRowBytes": 1048576,
+          "maxStoredPageBytes": 4194304
+        },
+        "response": {
+          "session_id": "会话编号",
+          "agent_id": "代理编号",
+          "items": "行数组，按序号降序，每项 {seq, type, run_id, step, source_key, occurred_at, payload}。payload 保留持久公开字段，无普通卡片预览或补值。Provider 续传载荷仅保留存在标记。input.received 的 config 保留首份配置或 CF-21 差分，隐去凭据、信封、请求头、环境变量、MCP 私有 meta 和模型扩展。配置 URL 隐去用户信息、查询串和片段。tools.resolved 的 sources 按原顺序携带 name、kind、status 和 tools。每项工具包含 name、title、description、read_only、完整 JSON 对象 input_schema。失败来源的 tools 为空。私有 detail、原始标注与适配器字段保留在内部。正文超过 1 MiB 时保留坐标且 payload 为 {status: 'too_large'}。step 是提交口盖的步号（C-10），代理级与执行级的行没有。",
+          "page": "{has_more,next_before_seq}，行数到达 limit 或下一条会使本页正文超过 4 MiB 时分页。存在后续行时游标为本页最后一个序号，无下一页则游标为 null。"
+        },
+        "errors": [
+          "UNAUTHORIZED",
+          "INVALID_ARGUMENT",
+          "AGENT_NOT_FOUND",
+          "STORAGE_CORRUPTED",
+          "JOURNAL_FORMAT_UNSUPPORTED"
+        ]
+      }
+    }
+  }
+}

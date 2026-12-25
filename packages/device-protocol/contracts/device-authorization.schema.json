@@ -1,0 +1,570 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://anywhere.invalid/device/v11/device-authorization.schema.json",
+  "title": "Unified Device v11 authorization — authoritative shared definitions",
+  "description": "设备认证结构的唯一定义；操作、SDK、HTTP及WS仅引用。结构有效不证明设备凭证、身份或授权已验证。管理面定义是正式设计契约，不声明相关API已实施。",
+  "$comment": "Authoritative protocol definitions. No defaults may create credential identity, session or authority. Runtime support requires independent implementation tests; this schema is not an acceptance claim. .invalid is an identifier, never a network endpoint.",
+  "$ref": "#/$defs/authorization_envelope",
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 19,
+      "description": "权威生成的正十进版本字符串，接收方另校验<=2^63-1；按整数比较，不按字典序。禁止缺失时补0或猜hash。"
+    },
+    "auth_revalidation_interval_ms": {
+      "title": "唯一授权重验时限定义",
+      "description": "只读长流在每次外发批次前重验，并在空闲时按此间隔重验。允许更快，禁止放宽上界；到期/撤销关闭观察不代表kill后台。产品长流与设备长流各自从各自权威重验。",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5000,
+      "default": 5000
+    },
+    "auth_context": {
+      "title": "唯一调用来源与归属上下文",
+      "description": "kind仅agent_session/direct_device。不是设备凭证；不能因产品/会话/节点声明而授设备执行权。connection_id仅产品目录，不在本wire。device_ref仅配置引用，不是稳定device_id。",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/agent_session_context"
+        },
+        {
+          "$ref": "#/$defs/direct_device_context"
+        }
+      ]
+    },
+    "agent_session_context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "product_id",
+        "product_auth_version",
+        "product_key_version",
+        "session_id",
+        "agent_id"
+      ],
+      "properties": {
+        "kind": {
+          "const": "agent_session"
+        },
+        "product_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "product_auth_version": {
+          "$ref": "#/$defs/version"
+        },
+        "product_key_version": {
+          "$ref": "#/$defs/version"
+        },
+        "session_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "agent_id": {
+          "$ref": "#/$defs/identifier"
+        }
+      }
+    },
+    "direct_device_context": {
+      "description": "无Agent会话。直连HTTP/Local可无产品身份；经引擎WS路由必须带全部产品字段。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "authorization_context_id"
+      ],
+      "properties": {
+        "kind": {
+          "const": "direct_device"
+        },
+        "authorization_context_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "product_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "product_auth_version": {
+          "$ref": "#/$defs/version"
+        },
+        "product_key_version": {
+          "$ref": "#/$defs/version"
+        }
+      },
+      "dependentRequired": {
+        "product_id": [
+          "product_auth_version",
+          "product_key_version"
+        ],
+        "product_auth_version": [
+          "product_id",
+          "product_key_version"
+        ],
+        "product_key_version": [
+          "product_id",
+          "product_auth_version"
+        ]
+      }
+    },
+    "transport_envelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "$enc"
+      ],
+      "properties": {
+        "$enc": {
+          "type": "string",
+          "minLength": 1,
+          "writeOnly": true
+        }
+      }
+    },
+    "sealed_envelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "$secret"
+      ],
+      "properties": {
+        "$secret": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kid",
+            "nonce",
+            "ct"
+          ],
+          "properties": {
+            "kid": {
+              "$ref": "#/$defs/identifier"
+            },
+            "nonce": {
+              "type": "string",
+              "minLength": 1,
+              "writeOnly": true
+            },
+            "ct": {
+              "type": "string",
+              "minLength": 1,
+              "writeOnly": true
+            }
+          }
+        }
+      }
+    },
+    "device_auth": {
+      "title": "设备验证材料；不与产品认证版本混用",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/bearer_device_auth"
+        },
+        {
+          "$ref": "#/$defs/local_process_auth"
+        }
+      ]
+    },
+    "bearer_device_auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scheme",
+        "credential"
+      ],
+      "properties": {
+        "scheme": {
+          "const": "bearer"
+        },
+        "credential": {
+          "description": "product_to_engine必须$enc，engine_persisted必须$secret，device_dispatch仅临时明文TLS发送；状态由authorization_envelope约束。不得打印/写普通响应。",
+          "writeOnly": true,
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "$ref": "#/$defs/transport_envelope"
+            },
+            {
+              "$ref": "#/$defs/sealed_envelope"
+            }
+          ]
+        },
+        "credential_id": {
+          "$ref": "#/$defs/identifier",
+          "description": "仅Runtime生成/返回的公开身份。opaque token没有此字段时可省略，Runtime验token后解析权威记录；消费方不得补0或用tokenhash推导。"
+        },
+        "credential_version": {
+          "$ref": "#/$defs/version",
+          "description": "设备当前权威版本，不是product_auth_version。随credential_id成对出现。"
+        }
+      },
+      "dependentRequired": {
+        "credential_id": [
+          "credential_version"
+        ],
+        "credential_version": [
+          "credential_id"
+        ]
+      }
+    },
+    "local_process_auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scheme",
+        "host_binding_id"
+      ],
+      "properties": {
+        "scheme": {
+          "const": "local_process"
+        },
+        "host_binding_id": {
+          "$ref": "#/$defs/identifier",
+          "description": "仅非秘密诊断引用，字符串不授信。真正授权来自宿主不可序列化capability/受OS保护IPC，经Runtime同一auth gate验证。HTTP/WS拒绝此scheme。"
+        }
+      }
+    },
+    "authorization_envelope": {
+      "description": "单次操作认证部分，不定义操作名/参数或路由。Device操作信封组合本定义，不能用public metadata当token。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stage",
+        "transport",
+        "auth_context",
+        "device_auth"
+      ],
+      "properties": {
+        "stage": {
+          "enum": [
+            "product_to_engine",
+            "engine_persisted",
+            "device_dispatch",
+            "local_dispatch"
+          ]
+        },
+        "transport": {
+          "enum": [
+            "local",
+            "http",
+            "ws"
+          ]
+        },
+        "auth_context": {
+          "$ref": "#/$defs/auth_context"
+        },
+        "device_auth": {
+          "$ref": "#/$defs/device_auth"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "stage": {
+                "const": "product_to_engine"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "device_auth": {
+                "properties": {
+                  "scheme": {
+                    "const": "bearer"
+                  },
+                  "credential": {
+                    "$ref": "#/$defs/transport_envelope"
+                  }
+                },
+                "required": [
+                  "credential"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "stage": {
+                "const": "engine_persisted"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "device_auth": {
+                "properties": {
+                  "scheme": {
+                    "const": "bearer"
+                  },
+                  "credential": {
+                    "$ref": "#/$defs/sealed_envelope"
+                  }
+                },
+                "required": [
+                  "credential"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "stage": {
+                "const": "device_dispatch"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "device_auth": {
+                "properties": {
+                  "scheme": {
+                    "const": "bearer"
+                  },
+                  "credential": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "credential"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "stage": {
+                "const": "local_dispatch"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "transport": {
+                "const": "local"
+              },
+              "device_auth": {
+                "$ref": "#/$defs/local_process_auth"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "device_auth": {
+                "properties": {
+                  "scheme": {
+                    "const": "bearer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "transport": {
+                "const": "ws"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "auth_context": {
+                "required": [
+                  "product_id",
+                  "product_auth_version",
+                  "product_key_version"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "credential_record": {
+      "description": "仅由Runtime在已认证解析/本机所有者初始化后返回的公开记录，不含token、不具授权能力。已有opaque token在Runtime注册时产生；调用方不合成。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device_id",
+        "credential_id",
+        "credential_version",
+        "authorization_subject_id",
+        "policy_version",
+        "status",
+        "expires_at"
+      ],
+      "properties": {
+        "device_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "credential_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "credential_version": {
+          "$ref": "#/$defs/version"
+        },
+        "authorization_subject_id": {
+          "$ref": "#/$defs/identifier",
+          "description": "设备认可的主体。多个会话共享一个宽token不因此成为设备可分辨主体。"
+        },
+        "policy_version": {
+          "$ref": "#/$defs/version"
+        },
+        "status": {
+          "enum": [
+            "active",
+            "revoked",
+            "expired"
+          ]
+        },
+        "expires_at": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "product_identity_probe_claims": {
+      "$ref": "https://anywhere.invalid/engine/identity/v1/deployment-identity.schema.json#/$defs/identity_probe_claims"
+    },
+    "product_jwt_claims": {
+      "$ref": "https://anywhere.invalid/engine/identity/v1/deployment-identity.schema.json#/$defs/product_jwt_claims"
+    },
+    "product_record": {
+      "description": "目标产品管理公开事实；引擎按产品租户隔离，不承载产品内部用户策略。不含private key/device secret。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "product_id",
+        "name",
+        "status",
+        "product_auth_version",
+        "product_key_version",
+        "public_key_fingerprint"
+      ],
+      "properties": {
+        "product_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "status": {
+          "enum": [
+            "enabled",
+            "disabled"
+          ]
+        },
+        "product_auth_version": {
+          "$ref": "#/$defs/version"
+        },
+        "product_key_version": {
+          "$ref": "#/$defs/version"
+        },
+        "public_key_fingerprint": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "management_mutation": {
+      "description": "目标状态变更/恢复/轮换输入的公共部分；实际API为草案，CAS与同请求指纹语义由存储保证。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "request_id",
+        "product_id",
+        "expected_product_auth_version",
+        "expected_product_key_version",
+        "action"
+      ],
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "product_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "expected_product_auth_version": {
+          "$ref": "#/$defs/version"
+        },
+        "expected_product_key_version": {
+          "$ref": "#/$defs/version"
+        },
+        "action": {
+          "enum": [
+            "enable",
+            "disable",
+            "recover_key",
+            "rotate_own_key"
+          ]
+        }
+      }
+    },
+    "management_receipt": {
+      "description": "幂等重试只返回此非秘密回执；private_key_pem不允许出现。响应丢失使用管理员新request_id+CAS恢复同product的新钥。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "request_id",
+        "product_id",
+        "product_auth_version",
+        "product_key_version",
+        "result",
+        "delivery"
+      ],
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "product_id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "product_auth_version": {
+          "$ref": "#/$defs/version"
+        },
+        "product_key_version": {
+          "$ref": "#/$defs/version"
+        },
+        "result": {
+          "enum": [
+            "created",
+            "enabled",
+            "disabled",
+            "rotated",
+            "recovered"
+          ]
+        },
+        "delivery": {
+          "enum": [
+            "first_response_only",
+            "not_applicable"
+          ]
+        }
+      }
+    }
+  }
+}

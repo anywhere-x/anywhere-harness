@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for deploy/configuration.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write deploy/configuration.md
+/engine-release-configuration-reference:
+  en: 1b8c29e81324c4fe
+  zh: ea39e0e75209609b
+/engine-release-configuration-reference/startup-and-nodes:
+  en: c7fc9734245025cf
+  zh: 24dceb77217dfe56
+/engine-release-configuration-reference/multi-instance-address-injection:
+  en: b23459ca152066ae
+  zh: 7b779df3cd5f9c0f
+/engine-release-configuration-reference/multi-instance-address-injection/kubernetes:
+  en: f2d51205adb0a7e7
+  zh: e04e2b2c55c6a17b
+/engine-release-configuration-reference/multi-instance-address-injection/compose-systemd-or-other-orchestrators:
+  en: d90a95e724183e01
+  zh: 6b36aa2c91c0a623
+/engine-release-configuration-reference/concurrency-and-background-work:
+  en: 154eab16ad9835bc
+  zh: ff6d771f4b514db0
+/engine-release-configuration-reference/database:
+  en: 432a97240f7d6f71
+  zh: 8194a9b065d9ea2a
+/engine-release-configuration-reference/database/server-requirements:
+  en: 76c75d0fe1cc08e1
+  zh: 8f9798e97b4e80c4
+/engine-release-configuration-reference/database/capacity-planning:
+  en: c9b7ebfcdb38810e
+  zh: 2119b9f1b5d64c24
+/engine-release-configuration-reference/redis:
+  en: 1040dddf0ef679cf
+  zh: 1bf03c591aa4e415
+/engine-release-configuration-reference/keys-and-the-admin-console:
+  en: 4b678b4b0661a999
+  zh: eff87124fbbeb065
+/engine-release-configuration-reference/compose-inputs:
+  en: 78e2e891b4c4a7b8
+  zh: 6c54059cc1ae3870
+/engine-release-configuration-reference/glossary:
+  en: ff0c056259e5249c
+  zh: 3fedc156bfcdaf0f

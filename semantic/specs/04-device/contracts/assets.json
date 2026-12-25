@@ -1,0 +1,80 @@
+{
+  "format_version": 1,
+  "protocol_version": 10,
+  "constraints": [
+    "DV-04",
+    "DV-14",
+    "DV-48",
+    "SW-04",
+    "SW-05",
+    "SW-08",
+    "TL-34"
+  ],
+  "directory_v1": {
+    "format": "directory-v1",
+    "platforms": ["macos", "linux"],
+    "pack_request": ["root", "path"],
+    "pack_result": ["delivery", "byte_length", "content_hash", "data_b64 or stream_id"],
+    "unpack_request": ["root", "name (relative path under the data root, declared by the caller)", "data_b64"],
+    "unpack_result": ["path", "content_hash"],
+    "archive_header": "ASCII DIRV followed by uint8 version 1",
+    "entry_format": [
+      "uint8 kind (0 directory, 1 regular file)",
+      "uint16_le Unix execute bits (0 for directories, subset of octal 0111 for files)",
+      "uint32_le UTF-8 path byte length",
+      "UTF-8 relative path",
+      "uint64_le content byte length (0 for directories)",
+      "content bytes"
+    ],
+    "directories": "Each descendant directory has its own entry, including empty directories. The archive root is implicit.",
+    "regular_files": "Preserve bytes and execute bits. The destination grants owner read and write.",
+    "other_file_types": "Reject symbolic links and special entries.",
+    "content_hash": "SHA-256 of the complete encoded archive bytes.",
+    "destination": "<root>/<name>/",
+    "name_validation": "generic path safety only: nonempty relative segments, no escaping, no . or .., no separator ambiguity; segment count, prefix semantics and manifest files belong to the caller",
+    "publication": "Validate all entries before filesystem writes. Publish the complete private tree with one directory rename; when the destination already exists, discard this staging tree and return the existing directory path."
+  },
+  "asset_pack": {
+    "request": {
+      "path": "source directory path",
+      "root": "absolute data root",
+      "call_id": "opaque request identity"
+    },
+    "response": {
+      "data_b64": "base64 encoded packed directory"
+    },
+    "manifest": "the caller (engine) includes any manifest file as an ordinary archive member before transfer; the device neither generates nor reserves manifest names"
+  },
+  "asset_unpack": {
+    "request": {
+      "name": "nonempty relative path under the data root, fully declared by the caller",
+      "data_b64": "base64 encoded packed directory",
+      "root": "absolute data root",
+      "call_id": "opaque request identity"
+    },
+    "response": {
+      "path": "absolute path of the complete published (or already existing) directory",
+      "content_hash": "SHA-256 of the submitted archive bytes"
+    },
+    "destination": "<root>/<name>/",
+    "publication": "write all entries in a private staging directory, then rename on the same filesystem; when the destination already exists, remove this staging directory and return the existing path without modifying it",
+    "same_name_contract": "the producer guarantees identical content for the same asset path; the device does not compare content",
+    "concurrency": "concurrent requests for the same asset path publish exactly one complete copy; the others reuse it; repeated transfer is allowed",
+    "failure": "never return a staging directory or modify an existing copy; remove this request's staging directory on handled failure; process death may leave unused staging directories",
+    "invalid_argument": [
+      "empty or escaping asset name",
+      "invalid or missing base64 data",
+      "truncated packed entry",
+      "invalid UTF-8 path",
+      "empty, absolute or escaping entry path",
+      "device-native rooted paths, alternate streams, reserved device names or filename-normalization aliases",
+      "duplicate or file/directory-conflicting entry paths"
+    ]
+  },
+  "package_launch_safety": {
+    "constraint": "DV-48",
+    "checks": ["directory owned by the device process effective account", "no group or other permissions", "not a symbolic link", "under assets/ of the request data root"],
+    "layout": "the caller declares the full cwd in mcp.open; the device never derives or infers segment counts or prefix semantics",
+    "grant": "canonical JSON [name, command, env_entries, version]"
+  }
+}

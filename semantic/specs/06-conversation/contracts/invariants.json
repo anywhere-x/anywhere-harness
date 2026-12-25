@@ -1,0 +1,10 @@
+{
+  "title": "对话展示 · 不变量清单",
+  "format_version": 1,
+  "items": [
+    { "id": "CVD-01", "owner": "对话数据层", "checks": ["test"], "status": "有效" },
+    { "id": "CVD-02", "owner": "对话数据层", "checks": ["test"], "status": "有效" },
+    { "id": "CVS-01", "owner": "对话骨架", "checks": ["test"], "status": "有效" },
+    { "id": "CVS-02", "owner": "对话骨架", "checks": ["test"], "status": "有效" }
+  ]
+}

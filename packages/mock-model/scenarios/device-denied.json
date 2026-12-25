@@ -1,0 +1,36 @@
+{
+  "description": "The session has no usable current device: command tools are rejected before dispatch, and the second-turn model sees the reason and settles",
+  "turns": [
+    {
+      "response": {
+        "tool_calls": [
+          {
+            "id": "c1",
+            "name": "Bash",
+            "arguments": {
+              "command": "ls"
+            }
+          }
+        ],
+        "finished_reason": "tool_calls",
+        "usage": {
+          "prompt_tokens": 5,
+          "completion_tokens": 2,
+          "total_tokens": 7
+        }
+      }
+    },
+    {
+      "response": {
+        "text": "This session has no current device yet, so I am not running anything",
+        "finished_reason": "stop",
+        "usage": {
+          "prompt_tokens": 9,
+          "completion_tokens": 4,
+          "total_tokens": 13
+        }
+      }
+    }
+  ],
+  "scenario": "device-execution"
+}

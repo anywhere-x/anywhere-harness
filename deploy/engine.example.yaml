@@ -1,0 +1,62 @@
+# 云端 Engine 的完整配置样例。复制到仓库外，替换占位符后只读挂载。
+# 配置必须可被容器 UID/GID 10001 读取。各字段与容量计算见 configuration.md。
+server:
+  deployment_mode: cluster
+  host: 0.0.0.0                       # 容器监听地址。引擎本身默认 127.0.0.1
+  port: 8787                          # 镜像 Compose 探针和端口映射使用该端口
+  local_devices: deny                 # 集群必须显式禁止本机 Device
+  # local_runtime 只用于受信本机宿主。集群中省略。
+
+  max_active_runs: 256                # 每节点在途 Run 上限，1..512
+  secret_preparation_slots: 8         # 每节点并行解密准备数，1..32
+  session_idle_retry_interval_s: 1    # 会话空闲回执重试间隔，单位秒，须为正有限数
+  archive_retention_s: 604800         # 归档保留 7 天，单位秒，须为正有限数
+  allow_archive_delete: false         # 是否允许产品提前永久删除归档内容
+  log_dir: null                       # 默认仅 stdout/stderr。文件日志需可写的绝对目录
+
+  # 集群启用反向 Device 时填写。以下两种写法选一种。
+  # Kubernetes / 多实例：每个实例注入自己的直达地址，见 configuration.md。
+  # device_rpc_url: "${ANYWHERE_DEVICE_RPC_URL}"
+  # 固定地址示例：要求 IP 字面值和显式端口，使用节点直达地址。
+  # device_rpc_url: "http://192.0.2.10:8787"
+
+  # 集群节点共享的持久传输私钥，由部署方注入。
+  transport_key: |
+    REPLACE_WITH_SHARED_TRANSPORT_PRIVATE_PEM
+  master_keys:
+    active: current                   # 新密文使用的 kid
+    keys:
+      - kid: current
+        key: "REPLACE_WITH_SHARED_BASE64_MASTER_KEY"  # 32 字节经 Base64 编码
+      # 只在仍需解开旧数据时保留历史 kid 与对应的 key。
+      # - kid: previous
+      #   key: "REPLACE_WITH_PREVIOUS_BASE64_MASTER_KEY"
+
+components:
+  store:
+    type: postgres                    # MySQL 时改为 mysql，并按下方说明替换 dsn
+    config:
+      dsn: "postgresql://USER:PASSWORD@postgres.example.internal:5432/anywhere"
+      schema: public                  # 仅 PostgreSQL；改用 MySQL 时删除此行
+      # MySQL dsn 示例："mysql://USER:PASSWORD@mysql.example.internal:3306/anywhere"
+      min_pool_size: 1                # 每节点预热连接数，0..max_pool_size
+      max_pool_size: 16               # 每节点业务连接上限；按全体副本及数据库额度核算
+      statement_cache_size: 256       # 每连接预编译缓存，1..4096；MySQL 按全库总额度核算
+  message_bus:
+    type: redis
+    config:
+      host: redis.example.internal    # 所有节点用同一 Redis 端点
+      port: 6379                      # YAML 必须显式填写端口，1..65535
+      db: 0                           # 默认 0；同一部署的节点须一致
+      password: "REPLACE_WITH_REDIS_PASSWORD"  # Redis 未启用鉴权时可省略
+
+auth:
+  allow_product_registration: false   # 集群必须显式关闭公开注册
+  # 启用管理台时取消以下注释，并替换实际公开 HTTPS Origin 和初始密码。
+  # admin:
+  #   origin: "https://engine.example.com"
+  #   initial_password: "REPLACE_WITH_INITIAL_ADMIN_PASSWORD"
+  #   trusted_proxy_cidrs:             # 仅填引擎实际看到的 TLS 入口地址或网段
+  #     - "192.0.2.20/32"
+  #   allow_insecure_loopback: false   # 明文回环例外仅用于开发
+  #   allow_insecure_http: false       # 通用明文例外仅用于开发

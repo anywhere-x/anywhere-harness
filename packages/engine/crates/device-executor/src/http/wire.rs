@@ -1,0 +1,501 @@
+use serde::{Deserialize, Deserializer};
+use serde_json::{Map, Value, value::RawValue};
+
+use super::credentials::Authorization;
+use crate::{fingerprint::Projection, local_ipc::PROTOCOL_VERSION, strict_json};
+
+pub(super) const BAD_REQUEST: ParseError =
+    ParseError("INVALID_ARGUMENT", "Invalid Device v11 request");
+const OPERATIONS: &str =
+    include_str!("../../../../../device-protocol/contracts/device-operations.schema.json");
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ParseError(pub(super) &'static str, pub(super) &'static str);
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Envelope {
+    protocol_version: u32,
+    pub(super) device_id: String,
+    #[serde(default, deserialize_with = "present")]
+    pub(super) runtime_instance_id: Option<String>,
+    pub(super) request_id: String,
+    pub(super) operation: String,
+    pub(super) authorization: Authorization,
+    #[serde(default, deserialize_with = "present")]
+    pub(super) admission_clock_id: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    pub(super) admission_sample_id: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    pub(super) admission_deadline_at: Option<String>,
+    // Schema::parse installs the already decoded params without a Value round trip.
+    #[serde(skip)]
+    pub(super) params: Map<String, Value>,
+}
+
+pub(super) struct Schema {
+    pub(super) operations: Vec<String>,
+    pub(super) file_mutation_grants: Vec<String>,
+}
+
+impl Schema {
+    pub(super) fn load() -> Option<Self> {
+        let schema: Value = serde_json::from_str(OPERATIONS).ok()?;
+        let vocabulary = schema.pointer("/$defs/operation/enum")?.as_array()?;
+        let grants = schema.pointer("/$defs/file_mutation_grant/enum")?.as_array()?;
+        Some(Self {
+            file_mutation_grants: grants.iter().map(|item| item.as_str().map(str::to_owned)).collect::<Option<_>>()?,
+            operations: vocabulary
+                .iter()
+                .map(|item| item.as_str().map(str::to_owned))
+                .collect::<Option<_>>()?,
+        })
+    }
+
+    pub(super) fn knows_grant(&self, operation: &str) -> bool {
+        self.operations.iter().chain(&self.file_mutation_grants).any(|name| name == operation)
+    }
+
+    pub(super) fn parse(&self, bytes: &[u8]) -> Result<Envelope, ParseError> {
+        let raw: &RawValue = serde_json::from_slice(bytes).map_err(|_| BAD_REQUEST)?;
+        let Value::Object(mut object) =
+            strict_json::decode(raw, strict_json::Numbers::Device).map_err(|_| BAD_REQUEST)?
+        else {
+            return Err(BAD_REQUEST);
+        };
+        match object.get("protocol_version").and_then(Value::as_u64) {
+            Some(value) if value == u64::from(PROTOCOL_VERSION) => (),
+            Some(value) if value < u64::from(PROTOCOL_VERSION) => {
+                return Err(ParseError(
+                    "DEVICE_PROTOCOL_TOO_OLD",
+                    "Device protocol 11 is required",
+                ));
+            }
+            Some(_) => {
+                return Err(ParseError(
+                    "DEVICE_PROTOCOL_INCOMPATIBLE",
+                    "Device protocol is incompatible",
+                ));
+            }
+            None => return Err(BAD_REQUEST),
+        }
+        let Some(Value::Object(params)) = object.remove("params") else {
+            return Err(BAD_REQUEST);
+        };
+        let request = Envelope {
+            params,
+            ..serde_json::from_value(Value::Object(object)).map_err(|_| BAD_REQUEST)?
+        };
+        if !self.operations.contains(&request.operation)
+            || !id(&request.device_id)
+            || !id(&request.request_id)
+            || request
+                .runtime_instance_id
+                .as_ref()
+                .is_some_and(|value| !id(value))
+            || !request.authorization.is_valid()
+        {
+            return Err(BAD_REQUEST);
+        }
+        match (
+            &request.admission_clock_id,
+            &request.admission_sample_id,
+            &request.admission_deadline_at,
+        ) {
+            (None, None, None) if request.operation == "capabilities" => (),
+            (Some(clock), Some(sample), Some(deadline))
+                if id(clock) && id(sample) && super::clock::parse_time(deadline).is_some() => {}
+            _ => return Err(BAD_REQUEST),
+        }
+        if request.operation != "capabilities" && request.runtime_instance_id.is_none() {
+            return Err(BAD_REQUEST);
+        }
+        if !valid_params(&request.operation, &request.params) {
+            return Err(BAD_REQUEST);
+        }
+        Ok(request)
+    }
+}
+
+impl Envelope {
+    /// Plain capability reads never start a sandbox probe.
+    pub(super) fn probes_sandbox(&self) -> bool {
+        self.operation == "capabilities" && self.params.get("probe_sandbox") == Some(&Value::Bool(true))
+    }
+
+    /// The DV-29 fingerprint of this original validated request. The ten-key
+    /// projection and the RFC 8785 + SHA-256 digest live in
+    /// [`crate::fingerprint`] so the private Local binding computes the same
+    /// value from the same original request.
+    pub(super) fn fingerprint(&self) -> Result<String, ParseError> {
+        Projection {
+            protocol_version: self.protocol_version,
+            device_id: Some(&self.device_id),
+            runtime_instance_id: self.runtime_instance_id.as_deref(),
+            request_id: &self.request_id,
+            operation: &self.operation,
+            params: &self.params,
+            admission_clock_id: self.admission_clock_id.as_deref(),
+            admission_sample_id: self.admission_sample_id.as_deref(),
+            admission_deadline_at: self.admission_deadline_at.as_deref(),
+            auth_identity: self.authorization.context_projection(),
+        }
+        .digest()
+        .map_err(|_| BAD_REQUEST)
+    }
+
+    pub(super) fn is_mcp_tool_call(&self) -> bool {
+        self.operation == "mcp.send"
+            && self.params.get("message").and_then(|value| value.get("method"))
+                .and_then(Value::as_str) == Some("tools/call")
+    }
+
+    pub(super) fn file_mutation(&self) -> Option<crate::local_ipc::mutation::ExecFileMutation> {
+        if self.operation == "exec" && self.params.contains_key("file_mutation") {
+            return serde_json::from_value(Value::Object(self.params.clone())).ok();
+        }
+        None
+    }
+
+    pub(super) fn dispatch_params(&self) -> Result<Box<RawValue>, ParseError> {
+        // The v11 envelope was authenticated and paired before dispatch. Check
+        // the original binding here, then pass only the Runtime to execution.
+        if matches!(self.operation.as_str(), "terminal.status" | "process.status" | "process.wait" | "process.terminate") {
+            match (self.params.get("original_device_id"), self.params.get("original_runtime_instance_id")) {
+                (None, None) => (),
+                (Some(Value::String(stable)), Some(Value::String(runtime))) if id(stable) && id(runtime) => {
+                    if stable != &self.device_id {
+                        let code = if self.operation == "terminal.status" { "RUNTIME_INSTANCE_MISMATCH" } else { "PERMISSION_DENIED" };
+                        return Err(ParseError(code, "Original resource belongs to another Device"));
+                    }
+                    let mut params = self.params.clone();
+                    params.remove("original_device_id");
+                    return serde_json::value::to_raw_value(&params).map_err(|_| BAD_REQUEST);
+                }
+                _ => return Err(BAD_REQUEST),
+            }
+        }
+        serde_json::value::to_raw_value(&self.params).map_err(|_| BAD_REQUEST)
+    }
+}
+
+// The HTTP slice only dispatches these parameter shapes. Operations with no
+// installed handler are rejected at the capability gate before filesystem I/O.
+fn valid_params(operation: &str, params: &Map<String, Value>) -> bool {
+    const PATHS: &[&str] = &["root", "path"];
+    let only = |keys: &[&str]| params.keys().all(|key| keys.contains(&key.as_str()));
+    let path = |key: &str| {
+        params
+            .get(key)
+            .and_then(Value::as_str)
+            .is_some_and(valid_path)
+    };
+    let optional = |key: &str, validate: fn(&Value) -> bool| params.get(key).is_none_or(validate);
+    let root = || {
+        path("root")
+            && params["root"]
+                .as_str()
+                .is_some_and(|path| std::path::Path::new(path).is_absolute())
+    };
+    let with_path = || root() && path("path");
+    match operation {
+        "exec" if params.contains_key("file_mutation") => {
+            root() && serde_json::from_value::<crate::local_ipc::mutation::ExecFileMutation>(
+                Value::Object(params.clone()),
+            ).is_ok()
+        }
+        "capabilities" => only(&["probe_sandbox"]) && optional("probe_sandbox", Value::is_boolean),
+        "file.list" => {
+            only(PATHS) && with_path()
+        }
+        // One generic directory archive (DV-14). A `format` member belongs to
+        // no version of these two operations and is refused as unknown.
+        "asset.pack" => only(&["root", "path"]) && with_path(),
+        "asset.unpack" => {
+            only(&["root", "name", "data_b64"])
+                && root()
+                && params
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .is_some_and(|name| !name.is_empty())
+                && params
+                    .get("data_b64")
+                    .and_then(Value::as_str)
+                    .is_some_and(base64_shape)
+        }
+        "search" => {
+            only(&["root", "path", "pattern", "include", "max_matches"])
+                && with_path()
+                && params.get("pattern").is_some_and(Value::is_string)
+                && params.get("include").is_some_and(Value::is_string)
+                && params
+                    .get("max_matches")
+                    .and_then(Value::as_u64)
+                    .is_some_and(|count| (1..=50_000).contains(&count))
+        }
+        "glob" => {
+            only(&["root", "path", "pattern"])
+                && with_path()
+                && params.get("pattern").is_some_and(Value::is_string)
+        }
+        "file.stat" => {
+            only(&["root", "path", "with_hash"])
+                && with_path()
+                && optional("with_hash", Value::is_boolean)
+        }
+        "file.read" => {
+            let anchor = params.get("start_line").or_else(|| params.get("tail_lines"));
+            only(&["root", "path", "offset", "length", "with_metadata", "start_line", "tail_lines"])
+                && optional("with_metadata", Value::is_boolean)
+                && anchor.is_none_or(|n| safe_offset(n) && n != 0
+                    && !(params.contains_key("start_line") && params.contains_key("tail_lines"))
+                    && params.get("with_metadata") == Some(&Value::Bool(true))
+                    && params.get("offset").and_then(Value::as_u64) == Some(0)
+                    && params.contains_key("length"))
+                && with_path()
+                && params.get("offset").is_some_and(safe_offset)
+                && optional("length", safe_offset)
+        }
+        "file.write" => {
+            only(&["root", "path", "data_b64", "create_new"])
+                && with_path()
+                && params
+                    .get("data_b64")
+                    .and_then(Value::as_str)
+                    .is_some_and(base64_shape)
+                && optional("create_new", Value::is_boolean)
+        }
+        _ => true,
+    }
+}
+
+fn valid_path(value: &str) -> bool {
+    !value.is_empty() && !value.contains('\0')
+}
+
+fn safe_offset(value: &Value) -> bool {
+    value
+        .as_u64()
+        .is_some_and(|number| number <= 9_007_199_254_740_991)
+}
+
+fn base64_shape(value: &str) -> bool {
+    if !value.len().is_multiple_of(4) {
+        return false;
+    }
+    let unpadded = value.trim_end_matches('=');
+    value.len() - unpadded.len() <= 2
+        && unpadded
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/'))
+}
+
+/// Whether `value` is 64 lower-case hex digits: the one shape of every
+/// digest on the wire (bearer, CA, artifact, contract, leaf). The one
+/// predicate; every module reads a digest through it.
+pub(super) fn digest(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f'))
+}
+
+/// Lower-case hex of `bytes`, two digits each. The one encoder every digest
+/// and fingerprint on the wire is printed through, so no two of them can
+/// disagree about case or width.
+///
+/// Its readers are the manual listener, the active leaf and install
+/// management, which build only on macOS and Linux; a host without them
+/// (`http_unavailable.rs`) compiles the encoder but reads no digest through it.
+#[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
+pub(super) fn hex(bytes: impl AsRef<[u8]>) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let bytes = bytes.as_ref();
+    let mut text = String::with_capacity(bytes.len() * 2);
+    for &byte in bytes {
+        text.push(DIGITS[(byte >> 4) as usize] as char);
+        text.push(DIGITS[(byte & 0x0f) as usize] as char);
+    }
+    text
+}
+
+pub(super) fn id(value: &str) -> bool {
+    !value.is_empty()
+        && value.chars().nth(256).is_none()
+        && !value.bytes().any(|byte| byte < 32 || byte == 127)
+}
+
+pub(super) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn mcp_send(arguments: &str) -> String {
+        format!(
+            r#"{{
+                "protocol_version":11,"device_id":"fixture","runtime_instance_id":"fixture-runtime",
+                "request_id":"fixture-call","operation":"mcp.send",
+                "admission_clock_id":"fixture-clock","admission_sample_id":"fixture-sample",
+                "admission_deadline_at":"2026-01-01T00:00:00Z",
+                "authorization":{{"stage":"device_dispatch","transport":"ws",
+                    "auth_context":{{"kind":"agent_session","product_id":"fixture-product",
+                        "session_id":"fixture-session","agent_id":"main",
+                        "product_auth_version":"1","product_key_version":"1"}},
+                    "device_auth":{{"scheme":"bearer","credential":"fixture"}}}},
+                "params":{{"instance_id":"fixture-mcp","timeout_s":2.5,
+                    "message":{{"jsonrpc":"2.0","id":"tool-1","method":"tools/call",
+                        "params":{{"name":"fixture","arguments":{arguments}}}}}}}
+            }}"#
+        )
+    }
+
+    // @proves DV-26 DV-28 DV-29
+    #[test]
+    fn original_network_binding_is_checked_before_dispatching_runtime_only_params() {
+        for op in ["terminal.status", "process.status", "process.wait", "process.terminate"] {
+            let mut request = Schema::load().unwrap().parse(mcp_send("{}").as_bytes()).unwrap();
+            request.operation = op.into();
+            let handle = if op == "terminal.status" { "terminal_id" } else { "process_id" };
+            request.params = Map::from_iter([
+                (handle.to_owned(), json!("handle")),
+                ("original_runtime_instance_id".into(), json!("original-runtime")),
+            ]);
+            assert_eq!(request.dispatch_params().unwrap_err().0, "INVALID_ARGUMENT");
+            request.params.insert("original_device_id".into(), json!("other"));
+            let expected = if op == "terminal.status" { "RUNTIME_INSTANCE_MISMATCH" } else { "PERMISSION_DENIED" };
+            assert_eq!(request.dispatch_params().unwrap_err().0, expected);
+            request.params.insert("original_device_id".into(), json!("fixture"));
+            let before = request.fingerprint().unwrap();
+            let params: Value = serde_json::from_str(request.dispatch_params().unwrap().get()).unwrap();
+            assert_eq!(params, json!({(handle):"handle", "original_runtime_instance_id":"original-runtime"}));
+            assert_eq!(request.fingerprint().unwrap(), before);
+        }
+    }
+
+    /// The HTTP fingerprint bytes are unchanged by moving the projection and
+    /// digest into `crate::fingerprint`: this digest was captured from the
+    /// listener before the move.
+    ///
+    /// @proves DV-29 TL-09
+    #[test]
+    fn http_wire_fingerprint_bytes_are_pinned() {
+        let schema = Schema::load().unwrap();
+        let request = schema
+            .parse(mcp_send(r#"{"nested":[-0.125,1.0,18446744073709551615]}"#).as_bytes())
+            .unwrap();
+        assert_eq!(
+            request.fingerprint().unwrap(),
+            "0ea1464989ad3454b9698c488d70ecc540c9aef7a07cdc36a49a50bf77e3ef62"
+        );
+    }
+
+    /// The same anchor for an `exec` request carrying a real admission clock
+    /// sample. Its digest also predates the move.
+    ///
+    /// @proves DV-29
+    #[test]
+    fn http_exec_fingerprint_bytes_are_pinned() {
+        let schema = Schema::load().unwrap();
+        let request = schema
+            .parse(
+                br#"{"protocol_version":11,"device_id":"dev-local-1","runtime_instance_id":"runtime-7",
+                "request_id":"req-exec-1","operation":"exec",
+                "admission_clock_id":"clock-1","admission_sample_id":"sample-1",
+                "admission_deadline_at":"2026-05-01T00:00:00Z",
+                "authorization":{"stage":"device_dispatch","transport":"http",
+                    "auth_context":{"kind":"direct_device","authorization_context_id":"ctx-9"},
+                    "device_auth":{"scheme":"bearer","credential":"fixture"}},
+                "params":{"root":"/tmp/device-root","command":"printf ok","cwd":"/tmp/device-root",
+                    "timeout_ms":5000,"max_output_bytes":4096,"background_on_budget":true,
+                    "policy":{"sandbox":"none","sandbox_paths":[]}}}"#,
+            )
+            .unwrap();
+        assert_eq!(
+            request.fingerprint().unwrap(),
+            "5edc5e4e4f1f5caffcd3c0626cd47c7341964b50d10e811eaacffb614fd8459c"
+        );
+    }
+
+    // @proves DV-29 TL-09
+    #[test]
+    fn mcp_json_envelope_preserves_wire_values_and_fingerprint() {
+        let schema = Schema::load().unwrap();
+        let decimal = mcp_send(r#"{"nested":[-0.125,1.0,18446744073709551615]}"#);
+        let equivalent = mcp_send(r#"{"nested":[-125e-3,1,18446744073709551615]}"#);
+        let request = schema.parse(decimal.as_bytes()).unwrap();
+        let equivalent = schema.parse(equivalent.as_bytes()).unwrap();
+        let values = &request.params["message"]["params"]["arguments"]["nested"];
+        assert_eq!(values[0].as_f64(), Some(-0.125));
+        assert_eq!(values[1].as_f64(), Some(1.0));
+        assert_eq!(values[2].as_u64(), Some(u64::MAX));
+        assert_eq!(request.params["timeout_s"], json!(2.5));
+        assert_eq!(request.fingerprint().unwrap(), equivalent.fingerprint().unwrap());
+    }
+
+    // @proves DV-29 TL-09
+    #[test]
+    fn mcp_json_envelope_preserves_literal_objects_and_rejects_duplicate_members() {
+        let schema = Schema::load().unwrap();
+        let input = mcp_send(r#"{"nested":[{"$serde_json::private::Number":"-0.125"}]}"#);
+        let request = schema.parse(input.as_bytes()).unwrap();
+        let args = &request.params["message"]["params"]["arguments"];
+        assert_eq!(args, &json!({"nested":[{"$serde_json::private::Number":"-0.125"}]}));
+        assert_ne!(
+            request.fingerprint().unwrap(),
+            schema.parse(mcp_send(r#"{"nested":[-0.125]}"#).as_bytes()).unwrap().fingerprint().unwrap()
+        );
+        let duplicate = mcp_send(r#"{"nested":[{"key":-0.125,"\u006bey":2}]}"#);
+        assert!(schema.parse(duplicate.as_bytes()).is_err());
+    }
+
+    /// One v11 request for an asset operation, with the given params: the
+    /// admitted envelope of `mcp_send` with its operation and params replaced.
+    fn asset_request(operation: &str, params: Value) -> String {
+        let mut body: Value = serde_json::from_str(&mcp_send("{}")).unwrap();
+        body["operation"] = json!(operation);
+        body["params"] = params;
+        body.to_string()
+    }
+
+    /// The HTTP slice admits exactly one archive format and no `format`
+    /// member on either asset primitive (DV-14): the parameter shape is
+    /// `additionalProperties: false` in the contract, and this gate reads the
+    /// same rule, so a request carrying the retired member is refused by the
+    /// Device itself before any handler or filesystem I/O.
+    ///
+    /// @proves DV-14
+    #[test]
+    fn asset_requests_refuse_a_format_member_on_the_http_wire() {
+        let schema = Schema::load().unwrap();
+        let root = if cfg!(windows) { "C:/device-root" } else { "/tmp/device-root" };
+        let pack = json!({"root":root, "path":format!("{root}/src")});
+        let unpack = json!({"root":root, "name":"assets/skills/example/v1", "data_b64":"RElSVg=="});
+        // Controls: the shapes the contract admits are admitted.
+        assert!(schema.parse(asset_request("asset.pack", pack.clone()).as_bytes()).is_ok());
+        assert!(schema.parse(asset_request("asset.unpack", unpack.clone()).as_bytes()).is_ok());
+        for (operation, mut params) in [
+            ("asset.pack", pack),
+            ("asset.unpack", unpack.clone()),
+        ] {
+            params["format"] = json!("mcp-directory-v1");
+            assert!(
+                schema.parse(asset_request(operation, params.clone()).as_bytes()).is_err(),
+                "{operation} carried a format member through the wire gate"
+            );
+            params["format"] = json!("skill-v1");
+            assert!(schema.parse(asset_request(operation, params).as_bytes()).is_err());
+        }
+        // The name is checked for shape only (a nonempty string): whether it
+        // is a safe path is the unpack handler's own question.
+        let mut empty = unpack.clone();
+        empty["name"] = json!("");
+        assert!(schema.parse(asset_request("asset.unpack", empty).as_bytes()).is_err());
+        assert!(schema.parse(asset_request("asset.unpack", unpack).as_bytes()).is_ok());
+    }
+}

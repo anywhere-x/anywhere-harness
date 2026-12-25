@@ -1,0 +1,1854 @@
+{
+  "title": "引擎地基 · 流水类型注册表",
+  "spec": "../journal-types.md",
+  "format_version": 1,
+  "vocab": {
+    "scope": {
+      "agent": "代理级：行的所属执行与第几步为空",
+      "run": "执行级：带所属执行，第几步为空",
+      "step": "步级及步内：带所属执行与第几步"
+    },
+    "commit": {
+      "alone": "到达时单独提交（via=resolve 表示经由阻塞模块的 resolve 写入）",
+      "with": "与 of 指定的行同一事务提交（copied_prefix = 分叉复制的前缀，restored_rows = 取消归档放回的流水）",
+      "point": "本身就是提交点 point",
+      "follow": "不单独提交：到达时进入提交口的待随行缓冲（返回已受理），跟随 until 指定的下一个提交点同一事务进流水。step.started 与同一步的 model.call 必须同一批落库；model.call 的落点是派发之前、阻塞开始、每步结束、压缩开始或执行结束。正常推进中 tool.ended 的落点就是本步收尾（C-03）。挂起或终局的提交点到来时缓冲随它们同事务落地；进程消失时缓冲随之消失，已形成但未落库的 model.call 等于没发生（C-05、C-07）"
+    },
+    "commit_points": {
+      "run_start": "执行开始",
+      "step_boundary": "步边界",
+      "tools_resolved": "动态工具就绪",
+      "before_dispatch": "派发之前",
+      "block_start": "阻塞开始",
+      "step_end": "每步结束",
+      "compaction_start": "压缩开始",
+      "compaction_end": "压缩结束",
+      "run_end": "执行结束"
+    },
+    "write": {
+      "lease": "必须带有效租约凭证",
+      "free": "不需要租约"
+    },
+    "field_types": {
+      "string": "字符串",
+      "integer": "整数",
+      "number": "数值（整数或浮点数）",
+      "boolean": "布尔",
+      "timestamp": "时间点",
+      "enum": "取值见 values",
+      "object": "对象，细节见 desc",
+      "object_or_null": "对象或 null，细节见 desc",
+      "string_or_object": "字符串或对象，细节见 desc",
+      "array": "数组，元素见 items 或 desc",
+      "message": "一条内核消息（SystemMessage / UserMessage / SystemReminder / SummaryInfo / AssistantMessage / ToolMessage）；AssistantMessage与ToolMessage可带system_reminders数组（缺省为空且为空时不序列化），每项是SystemReminder，正文content保持原文不拼XML；SystemReminder可带by=user|parent，未声明为不带发起者。M-07、M-09规定投影时转义并格式化；Attachment 可带设备文件资源定位符 uri，并可带 tokens_estimated 非负整数，生产方按实际图片尺寸声明，缺省 null 表示未知，合法 0 不等同缺失；物化、收件箱、消息和工具结果必须原样透传此字段；工具大结果卸载由引擎追加 SystemReminder(kind=tool_result_offloaded)，payload 明确声明 {device_id,path,uri?,mime_type:text/plain,size:UTF-8字节数}，content 给出同一落点和分段 Read 指引；保存失败改为 kind=tool_result_offload_failed，不声明成功引用，工具原结局与附带副作用声明不因卸载失败被改写（TL-19）；文本分段Read追加SystemReminder(kind=file_read_range)，payload为{offset,next_offset,size,eof}，分别是本段起始字节、下一段字节位置、本段实际字节数与是否已读到末尾。另带文件总字节数file_size和修改时间modified_at，已知行号的非空页带start_line、end_line，有后续内容带next_range，UTF-8字符不跨段截断。起点向前补齐时另带requested_offset（原请求字节位置），终点向后补齐时另带target_end（补齐前本页的右开字节位置），content说明各处调整（TL-19）",
+      "messages": "按顺序的内核消息列表",
+      "coordinate": "条目坐标 (行号, 行内序号)"
+    },
+    "view": {
+      "context": {
+        "desc": "这一行给模型上下文带什么：messages = content.messages 逐条展开（N 条）；message = content.message 一条；summary = 成功压缩的一条摘要；summary_and_notice = 成功压缩的摘要一条 + 压缩点提醒一条（CP-18）；none = 不带",
+        "values": [
+          "messages",
+          "message",
+          "summary",
+          "none",
+          "summary_and_notice"
+        ]
+      },
+      "timeline": {
+        "desc": "这一行给消息时间线带什么：content_cards = 按消息内容各一张卡（N 张；`model.call` 的思考与正文卡另带这一行的 timing，SV-09——`text_first_ms - first_token_ms` 即思考时长，产品不自己拼时钟）；input_card = 1 张输入卡（按 `content.kind` 定类别：`user_message` 为用户消息卡，机器投递为收件箱消息卡，`system_notice` 时不出）；tool_card = 1 张工具卡；tool_card_patch = 并进对应工具卡的补丁；compaction_card = 1 张压缩卡；run_card = 1 张执行卡（按执行编号）；run_card_patch = 并进这次执行的执行卡；fork_card = 1 张分叉分割线（条目类别 session.forked，载荷 source_session_id、checkpoint_id 与 copied_through_seq，点击返回来源会话该执行末尾）；rejected_input_card = 1 张被拒输入卡（条目类别 input.rejected，载荷 request_id、input_kind、received_at 与安全 error{code,message}，code 固定 INVALID_CONFIG；不进模型上下文，不改变代理状态）；mcp_source_warning = 有失败的 MCP 工具源时出 1 张通知卡；none = 不出卡",
+        "values": [
+          "content_cards",
+          "input_card",
+          "tool_card",
+          "tool_card_patch",
+          "compaction_card",
+          "mcp_source_warning",
+          "run_card",
+          "run_card_patch",
+          "fork_card",
+          "rejected_input_card",
+          "none"
+        ]
+      },
+      "agent": "这一行允许改 view_agent 的列；字段在场才更新：带配置的读入更新 config/config_seq，并按 workspaces.active 同步空间；session.created/tool.ended 的 workspaces 声明同步空间与当前有效配置的 active，但不改变 config_seq。",
+      "tool_state": "这一行的 content 是否携带 tool_state_update（TS-09）；声明为否的类型带上它就是越界，提交口拒绝。折叠本身只认字段在不在（注册表缺失时同样工作）"
+    },
+    "producers": {
+      "values": [
+        "environment"
+      ],
+      "desc": "步边界生产方的 source 名（R-11）；input.received.source 只能是 inbox 或这里的名字，新增生产方必须登记在这一段"
+    },
+    "notice_titles": {
+      "scope": "SystemReminder / Notice 的 kind 到冻结英文 title 的对照（i18n key）。title 是产品本地化的 key：全局唯一、措辞冻结，改措辞按契约变更对待；kind 仍是唯一身份，代码分支不得用 title。",
+      "values": {
+        "system_notice": "System Notice",
+        "file_read_range": "Text Read Range",
+        "tool_result_offloaded": "Tool Result Offloaded",
+        "tool_result_offload_failed": "Tool Result Offload Failed",
+        "context_compacted": "Context Compacted",
+        "injection_footer": "Inherited Context Boundary",
+        "run_failed": "Previous Run Failed",
+        "run_interrupted": "Previous Run Interrupted",
+        "run_truncated": "Previous Run Truncated",
+        "tool_interrupted": "Tool Interrupted",
+        "model_init": "Current Model",
+        "model_switch": "Model Switched",
+        "permission_init": "Current Permission",
+        "permission_switch": "Permission Switched",
+        "workspace_init": "Current Workspace",
+        "workspace_switch": "Workspace Switched",
+        "workspace_list_change": "Workspaces Changed",
+        "tool_unavailable": "Tool Source Unavailable",
+        "tool_recovered": "Tool Source Recovered",
+        "environment_notice": "Environment Notice",
+        "end_vetoed": "End Vetoed"
+      }
+    }
+  },
+  "row_fields": [
+    {
+      "name": "product_code",
+      "type": "string",
+      "desc": "产品编码，取认证身份或已授权的内部投递身份"
+    },
+    {
+      "name": "session_id",
+      "type": "string",
+      "desc": "会话：主代理和它的子代理共用"
+    },
+    {
+      "name": "agent_id",
+      "type": "string",
+      "desc": "代理：会话内唯一；主代理由产品给，子代理由派遣调用编号推出"
+    },
+    {
+      "name": "seq",
+      "type": "integer",
+      "desc": "会话流水序号（J-03）：同一产品的同一会话共用。由提交口从会话主行分配，代理的实际序号之间可以有其他代理的行"
+    },
+    {
+      "name": "type",
+      "type": "enum",
+      "desc": "本注册表中的类型之一"
+    },
+    {
+      "name": "run_id",
+      "type": "string",
+      "desc": "所属执行；scope=agent 时为空"
+    },
+    {
+      "name": "step",
+      "type": "integer",
+      "desc": "第几步（C-10）：step.started = 本次执行已落库的 step.started 条数 + 1，其余步级行 = 之前最近一条 step.started 的步号，步边界输入行 = 上一步的步号（执行开始为 0）；按执行计，不跨执行连续；scope≠step 时为空；由提交口统一盖，生产方不写"
+    },
+    {
+      "name": "source_key",
+      "type": "string",
+      "desc": "来源键。在生产该事实的产品、会话和代理内唯一；会话分叉保留原键，按 F-13 排除在目标重试身份之外"
+    },
+    {
+      "name": "occurred_at",
+      "type": "timestamp",
+      "desc": "发生时间"
+    },
+    {
+      "name": "format_version",
+      "type": "integer",
+      "desc": "流水行格式版本（J-02）。当前读入递归配置修补的 input.received 写入 4，其余新行写入 3。版本 2 起保留空配置差异，版本 3 起按生效配置清单合并空间状态（CF-21、DV-08）。按来源行版本回放、重算幂等基线并复制。"
+    },
+    {
+      "name": "content",
+      "type": "object",
+      "desc": "内容，字段见各类型 content"
+    },
+    {
+      "name": "content_digest",
+      "type": "string",
+      "desc": "内容的非空校验摘要。取已保存内容字节的 SHA-256 前 8 字节，编码为 16 位小写十六进制。"
+    }
+  ],
+  "types": [
+    {
+      "order": 1,
+      "type": "session.created",
+      "group": "代理",
+      "level": 0,
+      "scope": "agent",
+      "commit": {
+        "kind": "alone"
+      },
+      "write": "free",
+      "content": {
+        "parent_agent_id": {
+          "type": "string",
+          "required": false,
+          "desc": "子代理：同一产品和会话内发起派遣的主代理编号"
+        },
+        "parent_call_id": {
+          "type": "string",
+          "required": false,
+          "desc": "子代理：派遣它的调用编号"
+        },
+        "name": {
+          "type": "string",
+          "required": false,
+          "desc": "子代理：派遣时选定的模板名；三个字段同时出现"
+        },
+        "agent_name": {
+          "type": "string",
+          "required": false,
+          "desc": "子代理：派遣时声明的代理名称，原样保存、不本地化，随创建事实固定（BL-30）。历史行缺失表示当时未声明，产品可退回模板显示名。"
+        },
+        "task_title": {
+          "type": "string",
+          "required": false,
+          "desc": "子代理：派遣方规范化的首条任务标题，与派遣和首次入箱声明相同；历史缺失保留未知（SA-02）。"
+        },
+        "workspaces": {
+          "type": "object",
+          "required": false,
+          "desc": "子代理：派遣时刻照抄的主代理空间状态 {current_workspace_id, list: [{id, cwd}]}，子代理的起点（执行设备环境规范 DV-08）；主代理无"
+        },
+        "messages": {
+          "type": "messages",
+          "required": false,
+          "desc": "背景上下文：继承背景派遣的子代理（F-03）或产品声明 background_messages 的新主代理（F-09）生来带着的有序内核消息数组；仅随唯一 session.created 行写入，每条生成一条上下文条目，不出时间线卡片、不复制来源流水、不创建历史执行或工具状态。主代理创建入参省略/null/[]均为无背景；非空数组须符合 background-messages.schema.json，工具调用与结果完整配对，禁止系统位、私有 continuation 和 reasoning。产品上下文读面导出规范见服务接口 SV-14；目标模型/权限/设备由后续请求配置声明，不从背景恢复。"
+        },
+        "metadata": {
+          "type": "object",
+          "required": false,
+          "desc": "创建主代理时的产品会话元数据（V-25）不可变，消息级 metadata 不覆盖；标准 JSON 对象，省略/null为未声明，空对象保留，不进入模型上下文。子代理由引擎生产方声明 permission_policy: inherit|custom 与 permission_fragment: null|object（PM-25）：null 明确表示继承，缺键表示原声明未知；片段保留原定义权限，不存合并结果。随创建事实写入，之后仅在子代理读入带配置用户消息时按该消息 metadata 中同名两键更新，其他元数据不变；重建、回退、归档保留该顺序。"
+        },
+        "product_id": {
+          "type": "string",
+          "required": false,
+          "desc": "创建产品身份，由服务鉴权入口声明"
+        },
+        "source_principal": {
+          "type": "object",
+          "required": false,
+          "desc": "已验证的三项产品来源product_id/product_auth_version/product_key_version；与config/origin分开，创建时确定不可变产品创建者与当前来源（DI-03、DI-04）。旧legacy事实不补来源。"
+        },
+        "frozen_permission": {
+          "type": "object",
+          "required": false,
+          "desc": "历史派遣权限快照；已退役，不再生产或用于配置派生、摄入及回显，当前权限唯一取本代理已读 config（PM-25、CF-11）。旧存储列保留，不作库迁移。"
+        }
+      },
+      "rules": [
+        "T-02",
+        "T-03",
+        "C-04",
+        "SA-02",
+        "DV-08",
+        "F-03",
+        "F-04",
+        "V-12"
+      ],
+      "view": {
+        "context": "messages",
+        "timeline": "none",
+        "agent": [
+          "workspaces",
+          "config",
+          "context_used",
+          "creation_state",
+          "parent_agent_id",
+          "parent_call_id",
+          "definition_name",
+          "agent_name",
+          "product_id",
+          "source_principal",
+          "creation_principal",
+          "metadata",
+          "dispatch_run"
+        ],
+        "tool_state": false
+      }
+    },
+    {
+      "order": 2,
+      "type": "run.started",
+      "group": "执行",
+      "level": 1,
+      "scope": "run",
+      "commit": {
+        "kind": "point",
+        "point": "run_start"
+      },
+      "write": "lease",
+      "content": {
+        "title": {
+          "type": "string",
+          "required": true,
+          "desc": "执行标题：执行开始那次读入里按到达顺序最早的可唤醒消息的标题，可以为空（IB-11）"
+        },
+        "purpose": {
+          "type": "enum",
+          "values": ["normal", "compaction_only"],
+          "required": true,
+          "default": "normal",
+          "desc": "执行开始的生产方按同批实际读入声明用途（CP-12）；只为压缩启动为compaction_only，其余为normal。接手只认声明；已提交本执行压缩结局后直接compaction_done，不重复压缩。"
+        },
+        "trigger": {
+          "type": "object",
+          "required": true,
+          "desc": "唤醒这次执行的那条消息：执行开始那次读入里按到达顺序最早的可唤醒消息（任何消息类别），{kind, request_id}。kind 是消息类别（DC-05），request_id 取自产品请求编号或跨代理投递编号（SV-08、SV-10）"
+        },
+        "trigger_input_seq": {
+          "type": "integer",
+          "required": false,
+          "desc": "同批唤醒输入的 input.received 行号。新执行开始时必写，旧行可缺省。折叠页按该坐标点查且不受产品请求编号复用影响（V-21、SV-02、SK-03）。"
+        }
+      },
+      "pair": {
+        "role": "start",
+        "ends": [
+          "run.ended"
+        ]
+      },
+      "rules": [
+        "K-03",
+        "T-10",
+        "IB-11",
+        "V-05"
+      ],
+      "view": {
+        "context": "none",
+        "timeline": "run_card",
+        "agent": [
+          "status",
+          "run_id",
+          "last_title",
+          "suspended",
+          "last_outcome",
+          "step",
+          "tool_sources",
+          "stage",
+          "started_at",
+          "finished_at",
+          "first_round_started_at",
+          "dispatch_run",
+          "last_reason",
+          "result_preview"
+        ],
+        "tool_state": false
+      }
+    },
+    {
+      "order": 3,
+      "type": "input.received",
+      "group": "输入",
+      "level": 1,
+      "scope": "step",
+      "commit": {
+        "kind": "point",
+        "point": "step_boundary"
+      },
+      "write": "lease",
+      "source_key": "收件箱读入的行沿用收件箱行的来源键：用户请求编号，或机器投递生产方的事件编号；步边界生产方的行是 {source}:{执行编号}:{步号}（R-11）；引擎代同步钩子写的注入行是 hook:{处理者编号}:{执行编号}:{读入点}（HK-10、HK-14）",
+      "content": {
+        "kind": {
+          "type": "enum",
+          "values": [
+            "user_message",
+            "subagent_result",
+            "subagent_message",
+            "background_process",
+            "system_notice",
+            "config_update"
+          ],
+          "required": true,
+          "desc": "生产方声明的输入类别（DC-05）。user_message 来自真人用户或子代理的主代理（SA-08）。config_update 是独立配置更新。机器投递和系统通知以带标题的 SystemReminder 提供给模型。主动压缩以 input.kind=compact 声明。"
+        },
+        "source": {
+          "type": "string",
+          "required": true,
+          "desc": "谁把它交给代理：inbox = 收件箱读入；其余值 = 步边界生产方的 source 名（R-11，如 environment）"
+        },
+        "input": {
+          "type": "object",
+          "required": false,
+          "desc": "独立配置更新与主动压缩的规范化输入。独立配置更新必带 {kind: config_update}。主动压缩必带 kind=compact，可带摘要要求。"
+        },
+        "received_at": {
+          "type": "number",
+          "required": false,
+          "desc": "独立配置更新与主动压缩必带的首次成功入箱时间，使用数据库 epoch 秒。普通用户消息在消息的 timestamp 中保留该时间。"
+        },
+        "inbox_arrival": {
+          "type": "integer",
+          "required": false,
+          "desc": "用户消息读入时记录原收件箱行的到达序号（SV-07、SV-08）。早期行可缺省。"
+        },
+        "title": {
+          "type": "string",
+          "required": false,
+          "desc": "消息或通知的标题。用户消息生产方可声明，省略时取正文前 50 个字符。独立配置更新和公开主动压缩行省略。"
+        },
+        "messages": {
+          "type": "messages",
+          "required": false,
+          "desc": "消息或通知读入时保存的消息列表。常规收件箱消息读入保存一条，附件仍在消息里（M-06）。用户消息 timestamp 保存首次成功入箱的数据库 epoch 秒（IB-02、M-10）。重试沿用原值，历史缺失或 0 表示未知。独立配置更新和公开主动压缩行省略。"
+        },
+        "mid_run": {
+          "type": "boolean",
+          "required": false,
+          "desc": "已开始执行后的步边界读入用户消息（包括父代理续发）时，与 messages[0].mid_run 同时写 true，供时间线卡片透传；执行开始批、机器投递与旧记录省略（M-11）。"
+        },
+        "wake": {
+          "type": "boolean",
+          "required": false,
+          "desc": "收件箱投递是否唤醒，适用时从收件箱行原样保存。独立配置更新省略。"
+        },
+        "config": {
+          "type": "object",
+          "required": false,
+          "when": "kind=user_message|config_update",
+          "desc": "流水格式 1 至 3 的配置字段。完整配置首次保存封存后的正文，后续按当前生效配置记录顶层差异 {__delta__: true, changed, removed}，基线包含工具切换后的 active（CF-21）。当前公开输入配置等值或沿用时省略变化，保留原配置及来源。旧格式已提交的空差异按原格式折叠。首次派遣在收件箱保留冻结的完整子配置。流水格式 3 起按生效的 workspaces.list 折叠清单，只继承同编号且声明 path、device 均不变的 cwd，首次派遣保留其声明的继承位置（DV-08）。内部续发声明的 changed 和 removed 均不含 workspaces，removed 也不含 model。显式选模在 changed.model 写入冻结的完整模型定义和实际思考档位，changed.context 写入模型窗口；省略模型时按读入时已生效的模型、档位与窗口继续。续发另带 workspace_fallback:{workspaces,state}，冻结主代理发送时的完整空间定义与空间状态。版本 3 起，读入按最新设备清单移除子代理无有效设备的空间，并保留其他空间及目录。当前设备移除时最多加入冻结的备用活跃空间。若同编号的子代理空间仍有效，仅在声明路径和设备相同时选用其现有目录；冲突的备用不可用。最终流水保存配置差异。加入备用时，workspace_state:{current_workspace_id,list:[{id,cwd}]} 只声明其冻结目录，其他空间目录继续折叠自目标代理状态。发现设备移除时，最终配置差异外壳的 workspace_fallback_result 声明 {reason:device_removed,previous_workspace_id,workspace_id,applied:boolean}，并由 input.received.tool_state_update.workspace_fallback 附 request_id 声明同一结果，供环境提醒消费；applied=false 表示没有有效备用；版本 3 清空活跃空间，旧版本保留原不可用位置。true 表示实际采用备用。未发现移除不产生该结果。重投从原读入前活流水重算相同配置与空间状态（SA-05、DV-08）。"
+        },
+        "config_patch": {
+          "type": "object",
+          "required": false,
+          "when": "kind=user_message|config_update",
+          "desc": "流水格式 4 的递归配置差异，与 config 互斥。引擎在读入时对基线应用封存后的补丁，再记录基线与合成结果间的实际差异。普通对象逐字段记录，数组、标量、null 和封存信封整体记录。remove 用 JSON Pointer 记录删除的对象成员。首次配置以空对象为基线，等值时省略此字段并保留配置来源。重放按原行版本和顺序应用（CF-21）。"
+        },
+        "compaction_intent": {
+          "type": "boolean",
+          "required": true,
+          "when": "kind=user_message",
+          "default": false,
+          "desc": "压缩意图：这条用户消息请求一次压缩（CP-11），由生产方显式声明。运行中可在当前步完成收尾前专项读入；读入后先压缩再继续当前步，该步工具不因压缩停摆，不新增或更换 run_id/step/调用编号（CP-13）。普通用户消息为 false。"
+        },
+        "into_model_input": {
+          "type": "boolean",
+          "required": false,
+          "desc": "是否添加模型输入。普通用户消息为 true。独立配置更新必带 false，空闲会话内提交可省略行外 run_id 和 step。公开主动压缩以结构化 input 声明指令，可省略此字段。历史用户消息按其压缩意图和该字段恢复（CF-06、CP-11）。"
+        },
+        "request_id": {
+          "type": "string",
+          "required": false,
+          "desc": "适用时沿用输入身份。产品输入必带原请求编号，跨代理投递用投递编号，后台进程通知用生产方事件编号（IB-02、IB-04）。时间线和执行触发信息按该编号关联。来源身份由 origin 信封声明。"
+        },
+        "metadata": {
+          "type": "object",
+          "required": false,
+          "desc": "消息元数据（IB-12），标准 JSON 对象，省略/null为未声明、空对象保留；经收件箱原样读入并参与幂等比较、时间线与未读回显，不进入模型上下文。产品自定义键不参与权限、调度、唤醒及来源认证，也不覆盖代理创建元数据。子代理配置投递的引擎保留键 permission_policy: inherit|custom、permission_fragment: null|object 由发送方同时声明（PM-25、CF-11）；null 明确继承、缺键未知；仅在带配置 user_message 读入时更新代理 metadata 中同名两键，不从有效权限或当前定义推断来源。已发送内容在重试、晚投递与重启后保持原样。"
+        },
+        "origin": {
+          "type": "object",
+          "required": false,
+          "desc": "投递生产方声明的来源信封，与 UserMessage.origin 的说话者类别独立。内部 user_message 为 {agent_id: 父代理编号}，只由跨代理投递写入，公共消息入口不接受 origin 且按 SA-08 拒绝直接给子代理发用户消息；权限来源 metadata 仅在该 agent_id 与本代理 parent_agent_id 相等时摄入，不信任普通消息或产品自定义 metadata。subagent_message/subagent_result 为 {agent_id: 非空字符串}；background_process 为 {process_id: 非空字符串, device_id: 字符串, call_id: 非空字符串, outcome: completed|failed|stopped|lost}，可选 started_at、finished_at（epoch 秒）与 duration_ms（设备 monotonic 实测毫秒），各字段为有限非负数或 null；started_at 可单独声明，非空结束时间或耗时要求三项完整非空，同一信封原子保存，不以墙钟差值替代或校验 monotonic 耗时；仅保存设备真实声明，不从登记、结算或消费时间补推，缺失视为未知。runtime_ended 通知额外且必须完整携带 {reason: runtime_ended,stable_device_id,runtime_instance_id}，outcome=lost、wake=false，由后台结算生产方独占声明；此明确后台来源不主动唤醒或解除 running run 的收件箱等待，不改变普通 wake=false progress 对已运行 run 的既有行为，正常步边界仍读入。device_id 原样取登记行，call_id 是完整启动调用身份，不拆解。仅允许对应类别的这些字段；非对象、字段缺失、未知字段或跨类别错配拒绝。真实生产者必须填写，手工投递可不带；不从来源键、request_id、标题或正文补推。收件箱存为规范排序的 JSON，未读与已读幂等比较均包含；读入原样放入此字段及 SystemReminder.payload.origin，时间线与未读收件箱读面保留；恢复、重建不变。M-07 模型提醒仅将这个信封的已定义字段转义成 XML 属性，其他 payload 不导出。"
+        },
+        "source_principal": {
+          "type": "object",
+          "required": false,
+          "desc": "收件箱中已校验的五字段执行授权来源，原样读入并参与幂等比较。生效配置实际变化时记录本次输入的授权来源。机器投递只保留来源标记（DI-04、CF-04）。模型消息与公开输入卡省略该字段。"
+        },
+        "hook_run_id": {
+          "type": "string",
+          "required": false,
+          "when": "kind=system_notice",
+          "desc": "同步钩子生产方明确声明注入所属执行；读入原样保存，用于同执行生命周期清理，不从来源键推断。普通消息不带。"
+        },
+        "tool_state_update": {
+          "type": "object",
+          "required": false,
+          "when": "kind=system_notice|user_message",
+          "desc": "步边界生产方声明的工具状态更新：键 → 新值，新值为空表示删除这个键；与 tool.ended 上的同名字段同一种折叠（TS-09、R-11）。内部续发读入时根据明确的 config.workspace_fallback_result，仅生成 workspace_fallback:{request_id,reason:device_removed,previous_workspace_id,workspace_id,applied}，供下一环境边界消费；不从用户正文或自定义 metadata 推断。"
+        }
+      },
+      "rules": [
+        "T-06",
+        "D-02",
+        "CF-02",
+        "CF-03",
+        "CF-06",
+        "CF-07",
+        "CF-21",
+        "DC-05",
+        "SA-08",
+        "IB-04",
+        "IB-05",
+        "CP-10",
+        "CP-11",
+        "C-10",
+        "R-10",
+        "R-11",
+        "T-24",
+        "SV-08"
+      ],
+      "view": {
+        "context": "messages",
+        "timeline": "input_card",
+        "agent": [
+          "config_seq",
+          "config",
+          "workspaces",
+          "context_used",
+          "config_request_id",
+          "config_occurred_at",
+          "source_principal",
+          "metadata"
+        ],
+        "tool_state": true
+      }
+    },
+    {
+      "order": 4,
+      "type": "input.rejected",
+      "group": "输入",
+      "level": 1,
+      "scope": "agent",
+      "commit": {
+        "kind": "alone"
+      },
+      "write": "free",
+      "source_key": "沿用收件箱行的来源键（与 input.received 相同）：用户请求编号，或机器投递生产方的事件编号；同一来源键成功读入与拒绝只提交一种",
+      "content": {
+        "request_id": {
+          "type": "string",
+          "required": true,
+          "desc": "被拒输入的原请求编号（IB-02、SV-08）：在时间线关联原回执；与 input.received 的 request_id 同义"
+        },
+        "received_at": {
+          "type": "timestamp",
+          "required": true,
+          "desc": "收件箱保存的首次入箱时刻（IB-02），原样取收件箱行，不以拒绝发生的 occurred_at 补造；显示用户看到的提交时间"
+        },
+        "kind": {
+          "type": "enum",
+          "values": ["message", "compact", "config_update"],
+          "required": true,
+          "desc": "被拒的输入类别：显示失败的是哪类输入。时间线投影把它发布为 input_kind"
+        },
+        "error": {
+          "type": "object",
+          "required": true,
+          "desc": "配置读入时的校验结论 {code, message}：code 固定 INVALID_CONFIG，message 是非空白的可公开安全说明，不含配置值、凭证或原始异常。原始请求、配置值和诊断异常另有受控读面，不进本行。"
+        }
+      },
+      "rules": [
+        "IB-04",
+        "IB-05",
+        "SV-01"
+      ],
+      "view": {
+        "context": "none",
+        "timeline": "rejected_input_card",
+        "agent": [],
+        "tool_state": false
+      }
+    },
+    {
+      "order": 5,
+      "type": "tools.resolved",
+      "group": "执行",
+      "level": 1,
+      "scope": "run",
+      "commit": {
+        "kind": "point",
+        "point": "tools_resolved"
+      },
+      "write": "lease",
+      "content": {
+        "mode": {
+          "type": "enum",
+          "values": ["initial", "delta"],
+          "required": true,
+          "desc": "initial 建立本次执行的初始清单。delta 在步边界更新发生变化的来源"
+        },
+        "sources": {
+          "type": "array",
+          "required": true,
+          "items": {
+            "kind": {
+              "type": "string",
+              "required": true,
+              "desc": "来源种类"
+            },
+            "name": {
+              "type": "string",
+              "required": true,
+              "desc": "工具源名字"
+            },
+            "status": {
+              "type": "enum",
+              "values": [
+                "ok",
+                "failed",
+                "removed"
+              ],
+              "required": true,
+              "desc": "removed 仅用于 delta，表示从当前清单移除来源"
+            },
+            "tools": {
+              "type": "array",
+              "required": false,
+              "when": "status=ok",
+              "desc": "规范化后的工具清单"
+            },
+            "config_seq": {
+              "type": "integer",
+              "required": false,
+              "when": "status=ok",
+              "desc": "显式 MCP 清单可引用同一产品、会话和代理此前保存该定义的配置应用行。写引用时省略 tools"
+            },
+            "definition_seq": {
+              "type": "integer",
+              "required": false,
+              "when": "status=ok",
+              "desc": "引用同一产品、会话和代理中更早直接保存同名同类来源定义的 tools.resolved 行。成功来源在 tools、config_seq、definition_seq 中只写一项"
+            },
+            "reason": {
+              "type": "string",
+              "required": false,
+              "when": "status=failed",
+              "desc": "失败原因"
+            },
+            "detail": {
+              "type": "object",
+              "required": false,
+              "desc": "归各工具源模块定义，地基不解释"
+            }
+          },
+          "desc": "每个工具源一条记录。initial 允许空数组，delta 至少一项"
+        }
+      },
+      "rules": [
+        "T-07",
+        "TS-03",
+        "TS-04",
+        "TS-05",
+        "TS-06",
+        "TS-07"
+      ],
+      "view": {
+        "context": "none",
+        "timeline": "mcp_source_warning",
+        "agent": [
+          "tool_sources",
+          "context_used"
+        ],
+        "tool_state": false
+      }
+    },
+    {
+      "order": 6,
+      "type": "step.started",
+      "group": "步",
+      "level": 2,
+      "scope": "step",
+      "commit": {
+        "kind": "follow",
+        "until": "next_point"
+      },
+      "write": "lease",
+      "content": {},
+      "pair": {
+        "role": "start",
+        "ends": [
+          "step.ended"
+        ]
+      },
+      "rules": [
+        "C-05",
+        "T-10"
+      ],
+      "view": {
+        "context": "none",
+        "timeline": "none",
+        "agent": [
+          "step"
+        ],
+        "tool_state": false
+      }
+    },
+    {
+      "order": 7,
+      "type": "model.call",
+      "group": "模型",
+      "level": 3,
+      "scope": "step",
+      "commit": {
+        "kind": "follow",
+        "until": "next_point",
+        "lands_at": ["compaction_start"]
+      },
+      "write": "lease",
+      "content": {
+        "attempts": {
+          "type": "integer",
+          "required": true,
+          "desc": "这次问模型一共尝试了几次，从 1 起；接手后重新问时从 1 重新计。S-05 半截输出使用采集时可追溯的尝试序号。"
+        },
+        "outcome": {
+          "type": "enum",
+          "values": [
+            "completed",
+            "failed",
+            "interrupted"
+          ],
+          "required": true,
+          "desc": "这次问模型的最终结局：拿到完整回答 / 不再重试的失败 / 被停止打断。正在问模型才从 live 文档收拢半截输出。模型已完整回答但尚未落库时，持有缓冲的同一进程先取出正文与思考再丢弃缓冲；停止节点不是持有者或缓冲已不在时，与正在问模型同一条规则：从 live 文档收拢；全空就不写 model.call，不写空正文的 model.call(interrupted)。工具调用不写入。实时预览只负责落库前展示（S-05、L-09）"
+        },
+        "message": {
+          "type": "message",
+          "required": false,
+          "when": "outcome=completed|interrupted",
+          "desc": "AssistantMessage；interrupted 且回答尚未完成时是半截输出，从 live 文档收拢（正文/思考截至打断点，finished_reason 为 interrupted）；interrupted 且完成态已在待随行缓冲时，仅缓冲持有进程先取出该完成态的正文与思考，工具调用不写入 tool_calls；停止节点不是持有者或缓冲已不在时，与正在问模型同一条规则：从 live 文档收拢；全空就不写 model.call，不写空正文的 model.call(interrupted)。正文只有模型原话、不拼中断说明（那是模型上下文投影的产物）；正在问模型且只有思考与半截工具调用时正文为空，半截工具调用不进 tool_calls（参数不完整）；当前步没有任何输出时缺省；工具调用可带 title，取本步实际工具声明的展示标题，供时间线投影使用。持久消息不含 continuation 或 context_identity。Provider 交出的续接载荷 {source, payload} 仅由执行进程内存保存，以当前执行编号和提交回执/上下文备料生产方明确声明的稳定坐标 (session_id, agent_id, seq, idx) 关联助手回答；内存消息的 context_identity 只由该坐标生产，不从正文、工具编号或时间推断身份。只在同一执行内为仍活跃且正文未改写的匹配来源消息补回；执行结束、失去执行权或重开库后不恢复，内核不解读，公开读面不得展开。"
+        },
+        "usage": {
+          "type": "object",
+          "required": false,
+          "when": "outcome=completed",
+          "desc": "用量；prompt_tokens、completion_tokens、total_tokens 缺失时保留未知（null），不得补成真实 0；仅完整的非负整数输入和输出可校准上下文基线"
+        },
+        "context_archive_seq": {
+          "type": "integer",
+          "required": false,
+          "when": "outcome=completed",
+          "desc": "CP-20：请求使用的压缩留档目录末条流水序号，空目录为 0"
+        },
+        "timing": {
+          "type": "object",
+          "required": false,
+          "when": "outcome=completed|interrupted",
+          "desc": "模型端口测得的耗时（SV-09），只量最后一次尝试：{first_token_ms, text_first_ms, duration_ms}；first_token_ms 是请求发出到第一个流式片段（思考也算），text_first_ms 是请求发出到第一个正文片段（没有正文为 null，两者之差就是思考时长），duration_ms 是请求发出到调用结束（interrupted 时是到打断点）"
+        },
+        "failure_kind": {
+          "type": "enum",
+          "values": [
+            "context_overflow",
+            "retryable",
+            "fatal"
+          ],
+          "required": false,
+          "when": "outcome=failed",
+          "desc": "最后一次尝试的失败类别，由适配器声明（DC-03）；retryable 与 fatal 均经过配置的重试预算；context_overflow 按 R-05 处理"
+        },
+        "reason": {
+          "type": "string",
+          "required": false,
+          "when": "outcome=failed",
+          "desc": "最后一次尝试的安全失败原因码"
+        },
+        "retries": {
+          "type": "array",
+          "required": true,
+          "desc": "排过的重试，按发生顺序；没有重试为空数组。长度 = attempts − 1。S-05 半截输出的 live 快照未提供可追溯的重试明细时为空数组，即使 attempts 大于 1。禁止补造失败原因或退避时长。",
+          "items": {
+            "failure_kind": {
+              "type": "enum",
+              "values": [
+                "retryable",
+                "fatal"
+              ],
+              "required": true,
+              "desc": "这次失败的原始类别；retryable 与 fatal 均按 R-02 的统一预算重试，context_overflow 交给压缩"
+            },
+            "reason": {
+              "type": "string",
+              "required": true,
+              "desc": "这次失败的安全原因码"
+            },
+            "retry_after_ms": {
+              "type": "integer",
+              "required": true,
+              "desc": "引擎实际等的时间（适配器建议值或退避默认值）"
+            },
+            "transport": {
+              "type": "object",
+              "required": false,
+              "desc": "本次可重试尝试的封存传输记录；不保存未声明头或明文值。"
+            }
+          }
+        },
+        "stopped_by": {
+          "type": "string",
+          "required": false,
+          "when": "outcome=interrupted",
+          "desc": "停止发起者（user / parent，S-05）：这次问模型是被谁打断的；模型上下文投影按它生成中断说明，正文里不拼"
+        },
+        "partial_source": {
+          "type": "enum",
+          "values": [
+            "buffered_model",
+            "live_display"
+          ],
+          "required": false,
+          "when": "outcome=interrupted",
+          "desc": "CF-30、S-05：中断收拢输出的非文本来源声明（不保存第二份正文）。buffered_model 表示来自推进节点私有缓冲的模型原文，时间线投影与重建按该步生效配置执行 CF-30 脱敏；live_display 表示跨节点拿不到私有缓冲时从已按 CF-30 脱敏的 live 可见进展收拢，不假称模型原文，投影与历史重建不再双重替换。",
+          "see": "config.md CF-30"
+        },
+        "transport": {
+          "type": "object",
+          "required": false,
+          "desc": "统一传输记录：{source, run_id, data}；data 为主密钥封存的声明响应头及最新转发值，只按产品映射采集；来源、任务和调用用途隔离。重试条目同样可带 transport，未声明响应头时不产生该字段。"
+        }
+      },
+      "rules": [
+        "R-02",
+        "R-05",
+        "R-06",
+        "C-05",
+        "T-10",
+        "DC-03"
+      ],
+      "view": {
+        "context": "message",
+        "timeline": "content_cards",
+        "agent": [
+          "last_call",
+          "context_used",
+          "tool_calls",
+          "result_preview"
+        ],
+        "tool_state": false
+      }
+    },
+    {
+      "order": 8,
+      "type": "hook.applied",
+      "group": "钩子",
+      "level": 3,
+      "scope": "step",
+      "commit": {
+        "kind": "point",
+        "point": "before_dispatch"
+      },
+      "write": "lease",
+      "content": {
+        "hook_id": {
+          "type": "string",
+          "required": true,
+          "desc": "被采纳答复的处理者配置编号；跨轮状态的键 hook:{hook_id} 由它构成（HK-15）"
+        },
+        "hook_event": {
+          "type": "enum",
+          "required": true,
+          "values": [
+            "step_boundary",
+            "pre_tool",
+            "approval",
+            "pre_compact",
+            "stop"
+          ]
+        },
+        "event_id": {
+          "type": "string",
+          "required": true,
+          "desc": "本次回调身份，串起回调与已采纳事实"
+        },
+        "boundary_id": {
+          "type": "string",
+          "required": false,
+          "desc": "step_boundary 必填：本次读入边界身份（读入点与锚）"
+        },
+        "operation_id": {
+          "type": "string",
+          "required": false,
+          "desc": "pre_compact 必填：本次压缩操作身份"
+        },
+        "call_id": {
+          "type": "string",
+          "required": false,
+          "desc": "pre_tool、approval 必填，其他环节禁止：针对的工具调用编号"
+        },
+        "action": {
+          "type": "enum",
+          "required": true,
+          "values": [
+            "pass",
+            "inject",
+            "rewrite",
+            "allow",
+            "deny",
+            "veto"
+          ],
+          "desc": "最终采纳的动作；pass 无状态更新时省略整行"
+        },
+        "arguments": {
+          "type": "object",
+          "required": false,
+          "desc": "rewrite 必填：已校验的完整替换参数"
+        },
+        "title": {
+          "type": "string",
+          "required": false,
+          "desc": "step_boundary 的 inject 必填：注入提示标题"
+        },
+        "text": {
+          "type": "string",
+          "required": false,
+          "desc": "inject 或 veto 必填：已采纳的提示或续做要求"
+        },
+        "state": {
+          "type": "object_or_null",
+          "required": false,
+          "desc": "该钩子自身命名空间的完整替换（对象）或清除（null）；pass 必填，其余动作可选。写入校验在采纳前完成（HK-15）"
+        }
+      },
+      "rules": [
+        "HK-04",
+        "HK-08",
+        "HK-15",
+        "C-09"
+      ],
+      "view": {
+        "context": "none",
+        "timeline": "tool_card_patch",
+        "agent": [],
+        "tool_state": true
+      }
+    },
+    {
+      "order": 9,
+      "type": "approval.started",
+      "group": "审批",
+      "level": 3,
+      "scope": "step",
+      "commit": {
+        "kind": "point",
+        "point": "block_start"
+      },
+      "write": "lease",
+      "content": {
+        "block_id": {
+          "type": "string",
+          "required": true,
+          "desc": "阻塞编号"
+        },
+        "call_id": {
+          "type": "string",
+          "required": true
+        },
+        "reason": {
+          "type": "object",
+          "required": true,
+          "default": {},
+          "desc": "为什么要审批：判定依据（含理由，PM-11）。审批被拒或超时时照抄进 tool.ended。审批接续从冻结的工具参数和原步父配置解析续发的模型与档位。"
+        },
+        "reviewer": {
+          "type": "enum",
+          "values": [
+            "user",
+            "ai"
+          ],
+          "required": true,
+          "default": "user",
+          "desc": "谁来审：user = 人（PM-24），ai = AI 审查员（RV-05）；界面据此显示“等待你审批”或“AI 正在审批”"
+        },
+        "deadline": {
+          "type": "timestamp",
+          "required": false,
+          "desc": "截止时间；reviewer=ai 时必有，= 开始时间 + reviewer.timeout_s（RV-05）"
+        },
+        "action": {
+          "type": "object",
+          "required": true,
+          "desc": "完整待审批动作。call_id 使用本行字段，name 必须匹配原调用；参数是钩子改写并校验后的完整值。恢复以本审批行的 seq/format_version 定位历史配置，不回退最新设备或原模型参数。仅 name/title/arguments 可投影到普通读面，解析路径、命令执行事实和设备目录事实只用于内部恢复。MCP 调用另保存 mcp_execution，明确传输类型、原工作空间与实际启动目录。",
+          "fields": {
+            "name": {
+              "type": "string",
+              "required": true
+            },
+            "title": {
+              "type": "string",
+              "required": true
+            },
+            "arguments": {
+              "type": "object",
+              "required": true
+            },
+            "resolved_paths": {
+              "type": "object",
+              "required": false,
+              "desc": "CopyFile 的原批准端点，结构同 tool.dispatched.resolved_paths。"
+            },
+            "resolved_file": {
+              "type": "object",
+              "required": false,
+              "desc": "FileTool 的原批准路径，结构同 tool.dispatched.resolved_file。"
+            },
+            "bash_execution": {
+              "type": "object",
+              "required": false,
+              "desc": "Bash 必需。与直接派发的 tool.dispatched.bash_execution 形状相同，记录获批后实际使用的设备、工作目录与沙箱路径。"
+            },
+            "device_directories": {
+              "type": "object",
+              "required": false,
+              "desc": "按设备编号冻结原批准动作的目录与运行事实：{device_id: {directories, os, sandbox, workspace?, scan_no_follow_symlinks}}。directories 是执行设备报告的目录用途状态与真实路径。判权、沙箱执行和审批恢复使用同一快照。无法按当前契约验证批准动作时拒绝派发。设备历史配置以本审批开始行为锚点。目录事实仅保存在审批动作中。"
+            },
+            "mcp_execution": {
+              "type": "object",
+              "required": false,
+              "desc": "MCP 执行事实：source_name, transport, workspace_id, device_id, workspace_cwd, cwd。固定设备 HTTP 和显式设备 STDIO 都按真实认证设备冻结 connection_identity:{binding_id,device_id,runtime_instance_id}。结构见 ../../04-device/contracts/devices.json 的 mcp_execution。派发与恢复核对真实绑定、物理设备、Runtime 和当前授权。引擎直连 HTTP 省略 connection_identity。"
+            }
+          }
+        }
+      },
+      "pair": {
+        "role": "start",
+        "ends": [
+          "approval.ended"
+        ]
+      },
+      "rules": [
+        "T-11",
+        "T-20",
+        "T-22",
+        "T-23",
+        "A-01",
+        "D-04",
+        "RV-05"
+      ],
+      "view": {
+        "context": "none",
+        "timeline": "tool_card_patch",
+        "agent": [
+          "status",
+          "suspended",
+          "blocks",
+          "tool_calls"
+        ],
+        "tool_state": false
+      }
+    },
+    {
+      "order": 10,
+      "type": "approval.ended",
+      "group": "审批",
+      "level": 3,
+      "scope": "step",
+      "commit": {
+        "kind": "alone",
+        "via": "resolve"
+      },
+      "write": "free",
+      "source_key": "阻塞编号",
+      "content": {
+        "block_id": {
+          "type": "string",
+          "required": true
+        },
+        "call_id": {
+          "type": "string",
+          "required": true,
+          "desc": "这次审批所属的调用编号，与 approval.started 相同；时间线按它并进工具卡（V-13）"
+        },
+        "outcome": {
+          "type": "enum",
+          "values": [
+            "approved",
+            "rejected",
+            "timed_out",
+            "cancelled",
+            "unavailable"
+          ],
+          "required": true,
+          "desc": "unavailable 只用于 reviewer=ai：审查调用出错或输出形状不对（RV-06）"
+        },
+        "reason": {
+          "type": "string",
+          "required": false,
+          "desc": "人答复时给的理由（可选，SV-06）、AI 审查员的理由，或 unavailable 的失败原因；拒绝时拼进 tool.ended 正文（PM-11）"
+        },
+        "review": {
+          "type": "object",
+          "required": false,
+          "when": "outcome=approved|rejected",
+          "desc": "reviewer=ai 时必有：risk（low/medium/high）、模型名、用量（RV-05、RV-07）"
+        }
+      },
+      "pair": {
+        "role": "end",
+        "starts": "approval.started"
+      },
+      "rules": [
+        "C-04",
+        "T-11",
+        "A-02",
+        "D-04",
+        "D-05",
+        "RV-05",
+        "RV-06"
+      ],
+      "view": {
+        "context": "none",
+        "timeline": "tool_card_patch",
+        "agent": [
+          "blocks"
+        ],
+        "tool_state": false
+      }
+    },
+    {
+      "order": 11,
+      "type": "tool.dispatched",
+      "group": "工具",
+      "level": 3,
+      "scope": "step",
+      "commit": {
+        "kind": "point",
+        "point": "before_dispatch"
+      },
+      "write": "lease",
+      "content": {
+        "call_id": {
+          "type": "string",
+          "required": true
+        },
+        "dispatched_at": {
+          "type": "number",
+          "required": false,
+          "desc": "历史派发正文中的 epoch 秒，保留解码。新派发的时间由存储端在同行 occurred_at 声明，工具结果、接手与停止均以同行时间为准。"
+        },
+        "block_id": {
+          "type": "string",
+          "required": false,
+          "desc": "审批派发必填，引用同一会话、执行、步和调用的已获批事项。冻结动作在 approval.started.action。"
+        },
+        "arguments": {
+          "type": "object",
+          "required": false,
+          "desc": "仅用于读取早期内嵌生效参数的派发行。现行直接派发使用 arguments_source。"
+        },
+        "arguments_source": {
+          "type": "string_or_object",
+          "required": false,
+          "desc": "直接派发必填。model_call 引用本步同一调用的原始参数，{hook_seq} 引用本次调用已采纳的 hook.applied 改写。审批派发使用 block_id，禁止此字段。"
+        },
+        "resolved_paths": {
+          "type": "object",
+          "required": false,
+          "desc": "直接派发 CopyFile 时必需：{source: {device_id, resolved_path}, target: {device_id, resolved_path}}。两端设备编号与设备 stat 声明的完整真实绝对路径供判权、复制和审批恢复共用。权限规则以 arguments_source 引用的生效参数匹配。审批路径从 approval.started.action 原样取得，历史设备配置以审批开始行为锚点。直接派发以本行之前的配置为锚点。"
+        },
+        "resolved_file": {
+          "type": "object",
+          "required": false,
+          "desc": "批量补丁与移动另带 patch_paths，按操作顺序完整冻结每个源路径与紧随其后的移动目标路径，重复路径按出现次数保留；resolved_path 是首项。FileTool 必需：{producer: 'file_tool', mode: 'read'|'write', parameter: 'path', device_id, resolved_path, workspace_path}。模式由既有 edits_files/read_only 生效属性明确声明，parameter 对应工具声明的 path；路径由同设备 stat7 生产。workspace_path 必须在场，需要工作目录边界时为同设备真实绝对路径，不需要时由生产者显式写 null；不得按缺字段猜默认。判权、执行和审批恢复共用，不含凭证明文，不改变 CopyFile 的 resolved_paths。 审批路径从 approval.started.action 原样取得，历史设备配置以审批开始行为锚点；直接允许路径以本派发行之前的配置为锚点。"
+        },
+        "bash_execution": {
+          "type": "object",
+          "required": false,
+          "desc": "直接派发 Bash 时必需。device_id 为生效配置里的设备编号，stable_device_id 为经认证的设备身份，cwd 为设备声明的真实绝对工作目录。sandbox_paths 必须在场，为 null 或含 writable、write_denied、read_denied 三个已展开路径数组的对象。四个字段均必填。审批派发使用原批准动作中的事实。命令执行事实为内部字段。"
+        },
+        "allow_basis": {
+          "type": "object",
+          "required": false,
+          "desc": "直接派发的放行依据（PM-11）。审批派发通过 block_id 关联审批开始和结案事实。"
+        },
+        "child_agent_id": {
+          "type": "string",
+          "required": false,
+          "desc": "派遣子代理时：由调用编号按 SA-14 推导的子代理编号"
+        },
+        "mcp_execution": {
+          "type": "object",
+          "required": false,
+          "desc": "直接派发的 MCP 执行事实。审批派发从批准动作取得该事实。固定设备 HTTP 冻结 binding_id、认证物理 device_id 和 runtime_instance_id，恢复和发出设备请求前均复验。"
+        }
+      },
+      "pair": {
+        "role": "start",
+        "ends": [
+          "tool.ended"
+        ]
+      },
+      "rules": [
+        "T-11",
+        "T-20",
+        "T-22",
+        "T-23",
+        "R-03",
+        "S-02",
+        "SA-01",
+        "SA-02",
+        "SA-03",
+        "PM-11",
+        "HK-04"
+      ],
+      "view": {
+        "context": "none",
+        "timeline": "tool_card",
+        "agent": [
+          "stage",
+          "tool_calls"
+        ],
+        "tool_state": false
+      }
+    },
+    {
+      "order": 12,
+      "type": "wait.started",
+      "group": "等待",
+      "level": 3,
+      "scope": "step",
+      "commit": {
+        "kind": "point",
+        "point": "block_start"
+      },
+      "write": "lease",
+      "content": {
+        "block_id": {
+          "type": "string",
+          "required": true,
+          "desc": "阻塞编号"
+        },
+        "call_id": {
+          "type": "string",
+          "required": true
+        },
+        "awaiting": {
+          "type": "enum",
+          "values": [
+            "external_result",
+            "inbox"
+          ],
+          "required": true,
+          "desc": "等什么；inbox = 收件箱等待（A-06），external_result = 工具等待（A-08）"
+        },
+        "lease_released": {
+          "type": "boolean",
+          "required": false,
+          "desc": "仅提交口在同一事务释放租约时写入 true。缺省表示本批未释放。该字段参与批次回执校验（L-05、C-02）"
+        },
+        "deadline": {
+          "type": "timestamp",
+          "required": false,
+          "desc": "截止时间"
+        },
+        "block": {
+          "type": "object",
+          "required": false,
+          "when": "awaiting=external_result",
+          "desc": "产品工具挂起时声明的 {kind, payload}（如提问与表单），引擎原样记录、不解读（工具与权限规范 TL-10）"
+        }
+      },
+      "pair": {
+        "role": "start",
+        "ends": [
+          "wait.ended"
+        ]
+      },
+      "rules": [
+        "T-11",
+        "T-20",
+        "T-23",
+        "D-04",
+        "SA-01",
+        "A-06",
+        "A-08"
+      ],
+      "view": {
+        "context": "none",
+        "timeline": "tool_card_patch",
+        "agent": [
+          "status",
+          "suspended",
+          "blocks"
+        ],
+        "tool_state": false
+      }
+    },
+    {
+      "order": 13,
+      "type": "wait.ended",
+      "group": "等待",
+      "level": 3,
+      "scope": "step",
+      "commit": {
+        "kind": "alone",
+        "via": "resolve"
+      },
+      "write": "free",
+      "source_key": "阻塞编号",
+      "content": {
+        "block_id": {
+          "type": "string",
+          "required": true
+        },
+        "call_id": {
+          "type": "string",
+          "required": true,
+          "desc": "这次等待所属的调用编号，与 wait.started 相同；时间线按它并进工具卡（V-13）"
+        },
+        "outcome": {
+          "type": "enum",
+          "values": [
+            "resolved",
+            "timed_out",
+            "cancelled"
+          ],
+          "required": true
+        },
+        "result": {
+          "type": "object",
+          "required": false,
+          "when": "outcome=resolved",
+          "desc": "用户回答、外部结果，或“收件箱有内容”（不带正文）"
+        }
+      },
+      "pair": {
+        "role": "end",
+        "starts": "wait.started"
+      },
+      "rules": [
+        "C-04",
+        "T-11",
+        "A-03",
+        "D-04",
+        "D-05"
+      ],
+      "view": {
+        "context": "none",
+        "timeline": "tool_card_patch",
+        "agent": [
+          "blocks"
+        ],
+        "tool_state": false
+      }
+    },
+    {
+      "order": 14,
+      "type": "tool.ended",
+      "group": "工具",
+      "level": 3,
+      "scope": "step",
+      "commit": {
+        "kind": "follow",
+        "until": "next_point"
+      },
+      "write": "lease",
+      "content": {
+        "call_id": {
+          "type": "string",
+          "required": true
+        },
+        "outcome": {
+          "type": "enum",
+          "values": [
+            "completed",
+            "failed",
+            "denied",
+            "interrupted"
+          ],
+          "required": true
+        },
+        "interruption": {
+          "type": "enum",
+          "values": [
+            "not_started",
+            "unknown"
+          ],
+          "required": false,
+          "when": "outcome=interrupted",
+          "desc": "从没交出去 / 已交出去、结果不明"
+        },
+        "message": {
+          "type": "message",
+          "required": true,
+          "desc": "工具结果消息。上下文投影按本行occurred_at声明timestamp，并按原派发时间声明可空duration_ms；duration_ms是调用历时，排除审批、包含工具自身等待，原message正文不改。"
+        },
+        "deny_basis": {
+          "type": "object",
+          "required": false,
+          "when": "outcome=denied",
+          "desc": "拒绝依据（PM-11）：与 allow_basis 同形——判定结论与来源、处置开关、谁拒的（判定 / 钩子 / 人 / AI 审查员 / 人不在场）与理由；理由同时出现在 message 正文"
+        },
+        "child_agent_id": {
+          "type": "string",
+          "required": false,
+          "desc": "派遣子代理时：按 SA-14 推导的子代理编号"
+        },
+        "text_result_policy": {
+          "type": "enum",
+          "values": [
+            "source_bounded"
+          ],
+          "required": false,
+          "desc": "工具源通过 ToolOutcome.declarations 声明正文已经按运行时分配的字符额度在源头分页；Runtime 只依据该声明跳过通用裁剪与卸载，不按工具名判断。缺省沿用通用卸载策略。声明随 tool.ended 持久保存；续读位置与剩余内容由工具源准确声明（TL-19、TL-20）。"
+        },
+        "tool_state_update": {
+          "type": "object",
+          "required": false,
+          "when": "outcome=completed|failed",
+          "desc": "工具源声明的工具状态更新：键 → 新值，新值为空表示删除这个键（TS-09）"
+        },
+        "state": {
+          "type": "object_or_null",
+          "required": false,
+          "when": "outcome=completed",
+          "desc": "Anywhere MCP 按工具全名整体替换的状态。null 清除，省略保持。按调用顺序提交，下一次派发读取已提交结果（TS-09）。"
+        },
+        "error": {
+          "type": "object",
+          "required": false,
+          "when": "outcome=failed|interrupted",
+          "desc": "生产方声明的安全可展示错误 {code, detail, dispatch_stage?, result_certainty?, current?, limit?, retryable?}。SA-16 活动上限错误的 code=subagent_capacity_exceeded，current/limit 为整数且 retryable=true，与模型收到的结构化错误同源。code 沿既有错误身份（设备连接失败为 DEVICE_UNREACHABLE），产品按字段本地化，不解析 message 正文。dispatch_stage=not_sent|sent 与 result_certainty=not_executed|unknown|known 必须一起由生产方声明；sent 包含可能部分发送，无可信操作响应只能 unknown；unknown 使用 outcome=interrupted/interruption=unknown，不能按连接错误推断未执行。detail 不携带原始异常、URL、凭据或未脱敏内容；未知结果提示可能已执行、先核查，禁止建议盲目重试。折叠原样保留在工具卡 payload.error。"
+        },
+        "background_process": {
+          "type": "object",
+          "required": false,
+          "when": "outcome=completed",
+          "desc": "工具源声明启动了后台进程或把命令转到后台：{process_id, device_id, log_path, note, reason, started_at?, command?, cwd?}。command 与 cwd 是启动时按 CF-30 脱敏的命令和工作目录展示值。started_at 是设备启动响应声明的真实启动 epoch 秒，可为 null；缺失不从工具流水时间补推。其余为进程编号（设备给出）、进程所在设备、启动响应声明的完整日志绝对路径（空串明确表示未落盘）、这次进程的说明、转后台的原因。日志路径随流水持久保留，结案删除活动登记或设备重启不删除这份读取依据；不得从正文提取路径或按当前数据根重拼。另有 stable_device_id/runtime_instance_id，必须原样取经过认证的启动响应，持久标记执行环境归属；历史无证据声明不得补猜当前 Runtime。reason 只有两个取值：budget = 前台预算到期，inbox = 执行中收件箱来了新消息、命令让位（执行设备环境规范 DV-18；登记只按这条声明做，BP-01、BP-02）"
+        },
+        "workspaces": {
+          "type": "object",
+          "required": false,
+          "when": "outcome=completed",
+          "desc": "核心工具声明这次调用改了本代理的空间状态：改完后的完整 {current_workspace_id, list: [{id, cwd}]}；视图按它整体替换，不看工具名、不读正文（执行设备环境规范 DV-08）"
+        },
+        "file_changes": {
+          "type": "array",
+          "required": false,
+          "desc": "批量补丁及移动的逐文件回执，和 file_change 互斥，按输入顺序，每个文件段一项，最多 32 段。移动先写目标、后删除源；目标已确认写入但源删除失败或结果未知时，该段分为目标的已完成 created/modified 和源的 failed/interrupted deleted 两项，此时最多 33 项。每项同 file_change，另含 outcome=completed|failed|interrupted|skipped；change 另允许 moved，此时 from_path 是原路径、path 是目标。历史回执中已移动但后续编辑未完成时，移动的 outcome=completed，另以 edit_outcome=failed|interrupted 声明编辑结果。未确认项行数为空、差异为空且 patch_truncated=true，不计入已完成汇总。已确认项即使整批失败也保留。"
+        },
+        "file_change": {
+          "type": "object",
+          "required": false,
+          "when": "outcome=completed",
+          "desc": "写入文件的工具成功结束时声明的文件变更（工具与权限 TL-16）：{path, device_id?, uri?, change: created|modified|deleted, added, removed, patch, patch_truncated}。device_id 是真实写入设备编号，由 Write/Edit/apply_patch 的调用绑定 resolved_file.device_id 声明，不得取当前空间；历史缺少身份时省略。公开投影原样保留 device_id 和按调用引用声明的 uri，内部权限事实不公开。历史结果没有 device_id 时保持缺省，不回查补齐，不在启动时全量重建已有视图。added 与 removed 是整数；旧文本或新文本超过 1 MiB（1048576 字节）或 20000 行而未计算时为 null，同时 patch 为空串、patch_truncated 为 true。二进制或写入前读取失败则不带。模型看到的结果正文不带 patch。折叠原样并进工具卡载荷 payload.file_change"
+        },
+        "stopped_by": {
+          "type": "enum",
+          "values": [
+            "user",
+            "parent"
+          ],
+          "required": false,
+          "when": "outcome=interrupted|denied",
+          "desc": "停止发起者（S-05）：user=用户停止，parent=主代理停止。停止收尾补的两种结局（中断、审批取消）都结构化带上——时间线工具卡按它区分两种停止，产品不靠 message 文案去认"
+        }
+      },
+      "pair": {
+        "role": "end",
+        "starts": "tool.dispatched",
+        "start_optional": true
+      },
+      "rules": [
+        "T-11",
+        "T-12",
+        "T-14",
+        "T-20",
+        "T-22",
+        "M-03",
+        "S-03",
+        "SA-01",
+        "SA-02",
+        "TS-09",
+        "BP-02",
+        "PM-11",
+        "DV-08",
+        "TL-16"
+      ],
+      "view": {
+        "context": "message",
+        "timeline": "tool_card",
+        "agent": [
+          "workspaces",
+          "stage",
+          "config",
+          "context_used",
+          "tool_calls"
+        ],
+        "tool_state": true
+      }
+    },
+    {
+      "order": 15,
+      "type": "step.ended",
+      "group": "步",
+      "level": 2,
+      "scope": "step",
+      "commit": {
+        "kind": "point",
+        "point": "step_end"
+      },
+      "write": "lease",
+      "content": {
+        "outcome": {
+          "type": "enum",
+          "values": [
+            "completed",
+            "failed",
+            "interrupted"
+          ],
+          "required": true
+        },
+        "reason": {
+          "type": "string",
+          "required": false,
+          "when": "outcome=failed",
+          "desc": "这一步失败的原因。收尾方拿得到内核交回的异常时写入；完成与被停止不带（R-05）"
+        }
+      },
+      "pair": {
+        "role": "end",
+        "starts": "step.started"
+      },
+      "rules": [
+        "T-10",
+        "M-03"
+      ],
+      "view": {
+        "context": "none",
+        "timeline": "none",
+        "agent": [],
+        "tool_state": false
+      }
+    },
+    {
+      "order": 16,
+      "type": "context.compaction",
+      "group": "上下文",
+      "level": 2,
+      "scope": "run",
+      "commit": {
+        "kind": "point",
+        "point": "compaction_end"
+      },
+      "write": "lease",
+      "content": {
+        "outcome": {
+          "type": "enum",
+          "values": [
+            "completed",
+            "failed",
+            "interrupted",
+            "skipped"
+          ],
+          "required": true
+        },
+        "trigger": {
+          "type": "enum",
+          "values": [
+            "predictive",
+            "reactive",
+            "manual"
+          ],
+          "required": true,
+          "desc": "这次压缩的触发方式：预判 / 被动 / 主动（CP-02）"
+        },
+        "cut": {
+          "type": "coordinate",
+          "required": false,
+          "when": "outcome=completed",
+          "desc": "切点：模型上下文视图里第一个保留原文的条目（CP-03、CP-04）"
+        },
+        "summary": {
+          "type": "string",
+          "required": false,
+          "when": "outcome=completed",
+          "desc": "Markdown 交接摘要（CP-17）：引擎默认提示词要求按顺序使用 Current Goal and Progress、Key Decisions and Constraints、Open Items and Next Steps、Key References、Current Environment 五个二级标题。正文只总结被折叠片段。环境章只列该片段中最后明确声明的环境项，完全没有环境事实时写 None。后续保留原文里的明确变更继续生效"
+        },
+        "message": {
+          "type": "message",
+          "required": false,
+          "when": "outcome=completed",
+          "desc": "压缩点提醒（CP-18）：生产方直接对智能体说明摘要是较早对话的回忆，后面保留的原始消息继续补充或更新这些信息；读到本提醒只表示此处发生压缩，不把模型、权限、设备、工作目录或任务进度退回摘要旧状态，摘要生成得晚不代表内容更新，后来新增的消息正常处理。正文只附原文留档设备与路径供 Read 回查，不包含压缩条目数、流水行号或触发原因等诊断附注；触发方式与切点仍由结构化字段记录"
+        },
+        "reason": {
+          "type": "string",
+          "required": false,
+          "when": "outcome=failed|skipped",
+          "desc": "失败或跳过的显示文本。主动请求的活条目都能放进保留预算时，结局为 skipped，新写入的正文为 Context fits within the reserve budget. Compaction was skipped.，产品按 outcome 本地化（CP-16）"
+        },
+        "intent_through": {
+          "type": "integer",
+          "required": false,
+          "when": "trigger=manual",
+          "desc": "这次主动压缩消费到的流水行号：行号不大于它的 input.received 压缩意图都已消费，不再触发压缩（完成、失败、被停止、跳过都算消费，CP-09、CP-14、CP-16）。消费这件事不另设流水类型，就记在这个字段上（CP-10）"
+        },
+        "model": {
+          "type": "string",
+          "required": false,
+          "desc": "摘要所用模型"
+        },
+        "usage": {
+          "type": "object",
+          "required": false,
+          "desc": "摘要所用用量"
+        },
+        "hook_notes": {
+          "type": "array",
+          "required": false,
+          "items": {
+            "id": {
+              "type": "string",
+              "required": true,
+              "desc": "处理者编号"
+            },
+            "text": {
+              "type": "string",
+              "required": true,
+              "desc": "要求摘要保留的内容"
+            }
+          },
+          "desc": "压缩前钩子（HK-12）要求摘要保留的内容：每条 {id, text}，按处理者声明顺序；无论结局如何都带上（CP-05）"
+        },
+        "archive": {
+          "type": "object",
+          "required": true,
+          "when": "outcome=completed",
+          "fields": {
+            "name": {
+              "type": "string",
+              "required": true,
+              "desc": "摘要模型在 YAML 头声明、经引擎校验的留档标题"
+            },
+            "uri": {
+              "type": "string",
+              "required": true,
+              "desc": "设备文件定位符"
+            },
+            "device_id": {
+              "type": "string",
+              "required": true,
+              "desc": "压缩时当前设备的明确编号"
+            },
+            "path": {
+              "type": "string",
+              "required": true,
+              "desc": "设备确认的 Markdown 留档绝对路径。新留档位于产品配置的数据根下的 sessions/<session_id>/compaction/，读面使用已提交的原位置"
+            }
+          },
+          "desc": "CP-19：被替换上下文已成功留档的位置；必须先留档成功，再提交完成行"
+        },
+        "operation_id": {
+          "type": "string",
+          "required": true,
+          "desc": "本次压缩的稳定身份；进行时由生产方随执行权登记，停止方沿用，重试收尾不得重复"
+        }
+      },
+      "rules": [
+        "T-10",
+        "CP-03",
+        "CP-04",
+        "CP-05",
+        "CP-06",
+        "CP-09",
+        "CP-12",
+        "CP-16",
+        "CP-18",
+        "CP-19"
+      ],
+      "view": {
+        "context": "summary_and_notice",
+        "timeline": "compaction_card",
+        "agent": [
+          "context_used"
+        ],
+        "tool_state": false
+      }
+    },
+    {
+      "order": 17,
+      "type": "run.ended",
+      "group": "执行",
+      "level": 1,
+      "scope": "run",
+      "commit": {
+        "kind": "point",
+        "point": "run_end"
+      },
+      "write": "lease",
+      "content": {
+        "outcome": {
+          "type": "enum",
+          "values": [
+            "completed",
+            "failed",
+            "interrupted"
+          ],
+          "required": true
+        },
+        "stop_reason": {
+          "type": "object",
+          "required": true,
+          "desc": "终止原因（R-05）：所有结局唯一的原因字段。kind 是机器枚举（七值：completed 的 model_completed / compaction_done / max_steps_reached / max_wall_s_reached，failed，停止的 user_stopped / parent_stopped）——图标与逻辑分支用；text 是人话——时间线执行卡直接展示、模型提醒正文从它派生，两处同源不漂移。产品不再分别读 reason / stopped_by",
+          "fields": {
+            "kind": {
+              "type": "enum",
+              "values": [
+                "model_completed",
+                "compaction_done",
+                "max_steps_reached",
+                "max_wall_s_reached",
+                "failed",
+                "user_stopped",
+                "parent_stopped"
+              ],
+              "required": true,
+              "desc": "机器判定：为什么终止。failed 的详细异常在 text 里；停止两值区分用户停止与主代理停止"
+            },
+            "text": {
+              "type": "string",
+              "required": true,
+              "desc": "人话原因：时间线直接展示。失败时含异常原文；预算到顶不写具体上限值（上限是配置，写死会变假话）"
+            }
+          }
+        },
+        "message": {
+          "type": "message",
+          "required": false,
+          "when": "outcome=failed|interrupted",
+          "desc": "执行结束提醒：带标题的 SystemReminder，kind 为 run_failed、run_interrupted 或 run_truncated，文案由生产方共用的模板给出（R-12）。failed 与 interrupted 必带；预算到顶的 completed（stop_reason 为 max_steps_reached 或 max_wall_s_reached）同样必带——模型下一轮要知道上一轮被截断、任务没做完，其余 completed 不带（判据在生产方的 run_ended_content，注册表的 when 只表达单字段条件）"
+        }
+      },
+      "pair": {
+        "role": "end",
+        "starts": "run.started"
+      },
+      "rules": [
+        "K-14",
+        "T-10",
+        "T-13",
+        "C-01",
+        "L-05",
+        "D-07",
+        "S-05",
+        "SA-04",
+        "DC-07",
+        "R-12"
+      ],
+      "view": {
+        "context": "message",
+        "timeline": "run_card_patch",
+        "agent": [
+          "status",
+          "last_outcome",
+          "suspended",
+          "stage",
+          "context_used",
+          "finished_at",
+          "first_round_finished_at",
+          "dispatch_run",
+          "last_reason",
+          "last_completed"
+        ],
+        "tool_state": false
+      }
+    },
+    {
+      "order": 18,
+      "type": "session.forked",
+      "group": "代理",
+      "level": 0,
+      "scope": "agent",
+      "commit": {
+        "kind": "with",
+        "of": "copied_prefix"
+      },
+      "write": "free",
+      "content": {
+        "inherited_subagents": {
+          "type": "array",
+          "required": true,
+          "desc": "F-07：本次实际复制前缀中有明确 child 回执的静态历史引用；新分叉总是声明数组（含空数组），旧事实不回填。不建立当前子代理关系，按最终 source_session_id+agent_id 去重。",
+          "items": {
+            "source_session_id": {"type": "string", "required": true, "desc": "最终真正来源的引擎会话编号"},
+            "agent_id": {"type": "string", "required": true, "desc": "原子代理编号"},
+            "name": {"type": "string", "required": true, "desc": "首次派遣参数中的模板名"},
+            "task_title": {"type": "string", "required": true, "desc": "首次派遣标题；未声明时取 task 前50字符"}
+          }
+        },
+        "source_session_id": {
+          "type": "string",
+          "required": true,
+          "desc": "同产品内的来源会话"
+        },
+        "checkpoint_id": {
+          "type": "string",
+          "required": true,
+          "desc": "本次选中的来源检查点"
+        },
+        "copied_through_seq": {
+          "type": "integer",
+          "required": true,
+          "desc": "复制前缀末行的原序号，正整数且等于本行序号减一"
+        },
+        "request_id": {
+          "type": "string",
+          "required": true,
+          "desc": "本次分叉请求编号"
+        },
+        "source_principal": {
+          "type": "object",
+          "required": true,
+          "desc": "经认证的本次分叉请求来源，保留复制前缀的配置写入来源。"
+        },
+        "message": {
+          "type": "message",
+          "required": true,
+          "desc": "F-08：可信分叉边界提醒，声明来源、复制位置和目标身份。"
+        }
+      },
+      "rules": [
+        "F-07",
+        "F-08",
+        "F-10",
+        "F-11",
+        "F-12",
+        "F-13"
+      ],
+      "view": {
+        "context": "message",
+        "timeline": "fork_card",
+        "agent": ["inherited_subagents"],
+        "tool_state": false
+      }
+    },
+    {
+      "order": 19,
+      "type": "session.rewound",
+      "group": "代理",
+      "level": 0,
+      "scope": "agent",
+      "commit": {"kind": "alone"},
+      "write": "free",
+      "content": {
+        "to_seq": {"type": "integer", "required": true, "desc": "回退边界的会话流水序号。0 表示会话起点，重建时保留创建背景。"},
+        "checkpoint_id": {"type": "string", "required": true, "desc": "原请求使用的检查点"},
+        "request_id": {"type": "string", "required": true, "desc": "原回退请求编号"}
+      },
+      "rules": ["C-04", "T-05", "RW-01", "RW-02", "RW-03", "RW-04", "RW-06", "RW-09"],
+      "view": {"context": "none", "timeline": "none", "agent": [], "tool_state": false}
+    },
+    {
+      "order": 20,
+      "type": "session.archived",
+      "group": "代理",
+      "level": 0,
+      "scope": "agent",
+      "commit": {"kind": "alone"},
+      "write": "free",
+      "content": {
+        "cleanup_after": {"type": "number", "required": true, "desc": "归档事务确定的清理时刻，单位为 Unix 秒"},
+        "request_id": {"type": "string", "required": false, "desc": "仅主代理标记保存会话归档请求编号"},
+        "close_active": {"type": "boolean", "required": true, "desc": "本次请求采用的收尾模式，用于确认重试"}
+      },
+      "rules": ["C-04", "T-05", "AR-02", "AR-03", "AR-04", "AR-13", "AR-15"],
+      "view": {"context": "none", "timeline": "none", "agent": [], "tool_state": false}
+    },
+    {
+      "order": 21,
+      "type": "session.restored",
+      "group": "代理",
+      "level": 0,
+      "scope": "agent",
+      "commit": {"kind": "with", "of": "restored_rows"},
+      "write": "free",
+      "content": {
+        "archived_seq": {"type": "integer", "required": true, "desc": "同一代理本次恢复的归档标记原序号"},
+        "request_id": {"type": "string", "required": false, "desc": "仅主代理标记保存会话恢复请求编号"}
+      },
+      "rules": ["C-04", "AR-08", "AR-10", "AR-13"],
+      "view": {"context": "none", "timeline": "none", "agent": [], "tool_state": false}
+    }
+  ]
+}

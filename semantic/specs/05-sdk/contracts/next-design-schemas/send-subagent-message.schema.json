@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SendSubagentMessage",
+  "description": "给已有的子智能体追加任务。显式选择在该任务读入时生效。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["agent_id", "task_title", "task"],
+  "properties": {
+    "agent_id": {"type": "string", "minLength": 1, "description": "已有的子智能体编号。"},
+    "task_title": {"type": "string", "pattern": "\\S", "description": "任务标题。"},
+    "task": {"type": "string", "description": "追加任务的正文。"},
+    "model": {"type": "string", "pattern": "^\\S+:[^\\s:]+$", "description": "Optional for automatic model selection: copy a model ID and thinking level from the current model notice (for example deepseek:high) if the follow-up task needs a different model. A display name also works when exactly one listed model carries it. Omit to keep the child's effective model and thinking level. For fixed models or inheritFixed, omit this argument."}
+  }
+}

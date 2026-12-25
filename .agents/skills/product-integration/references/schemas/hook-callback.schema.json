@@ -1,0 +1,222 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "会话 Hook 回调请求与同步答复草案",
+  "$ref": "#/$defs/request",
+  "$defs": {
+    "nonBlank": {"type": "string", "pattern": "\\S"},
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event", "event_id", "session_id", "payload"],
+      "properties": {
+        "event": {"type": "string"},
+        "event_id": {"$ref": "#/$defs/nonBlank"},
+        "session_id": {"$ref": "#/$defs/nonBlank"},
+        "agent_id": {"$ref": "#/$defs/nonBlank"},
+        "delivery_id": {"$ref": "#/$defs/nonBlank"},
+        "truncated": {"const": true},
+        "payload": {"type": "object"},
+        "state": {
+          "$ref": "state.schema.json#/$defs/projection",
+          "description": "同步回调按 state_reads 选出的已提交状态。外层键为来源 Hook 的配置 id。"
+        }
+      },
+      "oneOf": [
+        {"$ref": "#/$defs/syncRequest"},
+        {
+          "required": ["delivery_id"],
+          "properties": {
+            "delivery_id": true,
+            "agent_id": false,
+            "state": false,
+            "event": {"const": "session_idle"},
+            "payload": {"$ref": "#/$defs/sessionIdlePayload"}
+          }
+        }
+      ],
+      "if": {"required": ["truncated"]},
+      "then": {"properties": {"event": {"enum": ["pre_tool", "approval"]}}}
+    },
+    "syncRequest": {
+      "type": "object",
+      "required": ["agent_id"],
+      "properties": {"agent_id": true, "delivery_id": false},
+      "oneOf": [
+        {"properties": {"event": {"const": "step_boundary"}, "payload": {"$ref": "#/$defs/stepBoundaryPayload"}}},
+        {"properties": {"event": {"const": "pre_tool"}, "payload": {"$ref": "#/$defs/toolPayload"}}},
+        {"properties": {"event": {"const": "approval"}, "payload": {"$ref": "#/$defs/approvalPayload"}}},
+        {"properties": {"event": {"const": "pre_compact"}, "payload": {"$ref": "#/$defs/preCompactPayload"}}},
+        {"properties": {"event": {"const": "stop"}, "payload": {"$ref": "#/$defs/stopPayload"}}}
+      ]
+    },
+    "stepBoundaryPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["phase", "pending_inputs", "context_compacted"],
+      "properties": {
+        "phase": {"enum": ["initial", "before_step"]},
+        "pending_inputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["request_id", "kind"],
+            "properties": {
+              "request_id": {"$ref": "#/$defs/nonBlank"},
+              "kind": {"enum": ["message", "compact", "config_update"]},
+              "title": {"type": "string"},
+              "text": {"type": "string"},
+              "instruction": {"type": "string"}
+            }
+          }
+        },
+        "context_compacted": {"type": "boolean"}
+      }
+    },
+    "toolPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["call_id", "tool_name", "arguments"],
+      "properties": {
+        "call_id": {"$ref": "#/$defs/nonBlank"},
+        "tool_name": {"$ref": "#/$defs/nonBlank"},
+        "arguments": {"type": "object"}
+      }
+    },
+    "approvalPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["call_id", "tool_name", "arguments", "requested_reviewer", "reason"],
+      "properties": {
+        "call_id": {"$ref": "#/$defs/nonBlank"},
+        "tool_name": {"$ref": "#/$defs/nonBlank"},
+        "arguments": {"type": "object"},
+        "requested_reviewer": {"enum": ["human", "ai"]},
+        "reason": {"type": "string"}
+      }
+    },
+    "preCompactPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["trigger"],
+      "properties": {
+        "trigger": {"enum": ["threshold", "manual", "overflow"]},
+        "request_id": {"$ref": "#/$defs/nonBlank"}
+      },
+      "if": {"properties": {"trigger": {"const": "manual"}}},
+      "then": {"required": ["request_id"], "properties": {"request_id": true}},
+      "else": {"properties": {"request_id": false}}
+    },
+    "stopPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["last_assistant_text"],
+      "properties": {"last_assistant_text": {"type": ["string", "null"]}}
+    },
+    "sessionIdlePayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["activity"],
+      "properties": {"activity": {"const": "idle"}}
+    },
+    "stateUpdate": {"$ref": "state.schema.json#/$defs/update"},
+    "pass": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action"],
+      "properties": {
+        "action": {"const": "pass"},
+        "state": {"$ref": "#/$defs/stateUpdate"}
+      }
+    },
+    "deny": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action", "reason"],
+      "properties": {
+        "action": {"const": "deny"},
+        "reason": {"$ref": "#/$defs/nonBlank"},
+        "state": {"$ref": "#/$defs/stateUpdate"}
+      }
+    },
+    "stepBoundaryResponse": {
+      "oneOf": [
+        {"$ref": "#/$defs/pass"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["action", "title", "text"],
+          "properties": {
+            "action": {"const": "inject"},
+            "title": {"$ref": "#/$defs/nonBlank"},
+            "text": {"$ref": "#/$defs/nonBlank"},
+            "state": {"$ref": "#/$defs/stateUpdate"}
+          }
+        }
+      ]
+    },
+    "preToolResponse": {
+      "oneOf": [
+        {"$ref": "#/$defs/pass"},
+        {"$ref": "#/$defs/deny"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["action", "arguments"],
+          "properties": {
+            "action": {"const": "rewrite"},
+            "arguments": {"type": "object"},
+            "state": {"$ref": "#/$defs/stateUpdate"}
+          }
+        }
+      ]
+    },
+    "approvalResponse": {
+      "oneOf": [
+        {"$ref": "#/$defs/pass"},
+        {"$ref": "#/$defs/deny"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["action"],
+          "properties": {
+            "action": {"const": "allow"},
+            "reason": {"$ref": "#/$defs/nonBlank"},
+            "state": {"$ref": "#/$defs/stateUpdate"}
+          }
+        }
+      ]
+    },
+    "preCompactResponse": {
+      "oneOf": [
+        {"$ref": "#/$defs/pass"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["action", "text"],
+          "properties": {
+            "action": {"const": "inject"},
+            "text": {"$ref": "#/$defs/nonBlank"},
+            "title": {"$ref": "#/$defs/nonBlank"},
+            "state": {"$ref": "#/$defs/stateUpdate"}
+          }
+        }
+      ]
+    },
+    "stopResponse": {
+      "oneOf": [
+        {"$ref": "#/$defs/pass"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["action", "text"],
+          "properties": {
+            "action": {"const": "veto"},
+            "text": {"$ref": "#/$defs/nonBlank"},
+            "state": {"$ref": "#/$defs/stateUpdate"}
+          }
+        }
+      ]
+    }
+  }
+}

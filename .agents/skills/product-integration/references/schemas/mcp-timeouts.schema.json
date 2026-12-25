@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "单个 MCP 服务的分阶段超时",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "initialize_s": {"$ref": "#/$defs/seconds", "description": "建立连接，或准备程序包并启动进程，直到完成 MCP 初始化的总限时。"},
+    "list_tools_s": {"$ref": "#/$defs/seconds", "description": "一次工具清单读取的总限时，包含分页。"},
+    "call_tool_s": {"$ref": "#/$defs/seconds", "description": "单次工具调用至最终响应的总限时。"}
+  },
+  "$defs": {
+    "seconds": {"type": "number", "exclusiveMinimum": 0}
+  }
+}

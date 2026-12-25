@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://anywhere.invalid/device/v11/local-observation.schema.json",
+  "title": "Private Local IPC observation extension",
+  "$comment": "Uses the inherited, host-authorized device pipes and the existing length-prefixed Local IPC framing. The public v11 operation set and digest do not include this extension. Local checks the Runtime on every frame. A stream belongs to its process or terminal and its issuing Local Runtime connection. At most sixteen open observations of each kind and one pending demand per stream are allowed. A pending demand waits up to fifteen seconds for output or an exit notification, without occupying the ordinary request slot. Correlate each reply by request_id, operation and runtime_instance_id. An observation end or observation.close releases the stream. EOF of the owning pipes releases the Runtime and its observations.",
+  "$defs": {
+    "ready_extension": {
+      "type": "object",
+      "properties": {
+        "terminal_follow": { "type": "boolean" },
+        "shell": { "$ref": "device-operations.schema.json#/$defs/facts/properties/shell" },
+        "shell_syntax": { "$ref": "device-operations.schema.json#/$defs/facts/properties/shell_syntax" }
+      },
+      "dependentRequired": { "shell": ["shell_syntax"], "shell_syntax": ["shell"] },
+      "$comment": "New Local executors explicitly declare terminal_follow. Missing or false means unavailable. True requires the terminal operations and the private observation controls. The two shell fields describe an actual verified launch and are both omitted without one."
+    },
+    "request": { "$ref": "device-local-frame.schema.json#/$defs/observation_request" },
+    "close_result": { "$ref": "device-local-frame.schema.json#/$defs/observation_close_result" },
+    "next_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event"],
+      "properties": {
+        "event": {
+          "oneOf": [
+            { "$ref": "device-operations.schema.json#/$defs/stream_event" },
+            { "type": "null" }
+          ]
+        }
+      },
+      "$comment": "A completed, known Local reply carries one v11 stream_event, with at most 16384 decoded bytes per data event. Sequence starts at 1 for each subscription and increments once per delivered event. The Local byte window retains up to 1048576 bytes per terminal and declares discarded bytes as gap events. At the idle wait deadline the reply carries event:null without changing the cursor or sequence. A pending request whose stream was cancelled is rejected with TERMINAL_NOT_FOUND. observation.close detaches the observation and declares resource_effect:none."
+    }
+  }
+}

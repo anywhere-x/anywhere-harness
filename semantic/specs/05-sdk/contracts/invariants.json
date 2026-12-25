@@ -1,0 +1,604 @@
+{
+  "title": "服务接口 · 不变量清单",
+  "format_version": 1,
+  "items": [
+    {
+      "id": "DE-01",
+      "owner": "设备操作入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DE-02",
+      "owner": "存储端口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DE-03",
+      "owner": "存储端口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DE-04",
+      "owner": "设备与能力",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DE-05",
+      "owner": "设备与能力",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DE-06",
+      "owner": "设备与能力",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "AM-01",
+      "owner": "引擎管理后台",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "AM-02",
+      "owner": "引擎管理后台",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "AM-03",
+      "owner": "引擎管理后台",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "AM-04",
+      "owner": "引擎管理后台",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "AM-05",
+      "owner": "引擎管理后台",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DI-01",
+      "owner": "部署身份与产品认证",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "DI-02",
+      "owner": "部署身份与产品认证",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DI-03",
+      "owner": "部署身份与产品认证",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DI-04",
+      "owner": "部署身份与产品认证",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SK-14",
+      "owner": "会话与消息入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SK-13",
+      "owner": "会话与消息入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SK-01",
+      "owner": "会话与消息入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SK-02",
+      "owner": "会话与消息入口",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 主线复审（现行源码与定向、冻结验收记录核对）",
+        "digest": "d3c15017a65fbd70"
+      }
+    },
+    {
+      "id": "SK-03",
+      "owner": "会话与消息入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SK-04",
+      "owner": "会话与消息入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SK-05",
+      "owner": "会话与消息入口",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 主线复审（现行源码与定向、冻结验收记录核对）",
+        "digest": "81d1fe81462a77f3"
+      }
+    },
+    {
+      "id": "SK-06",
+      "owner": "会话与消息入口",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "7f2e8e0f013a748e"
+      }
+    },
+    {
+      "id": "SK-07",
+      "owner": "会话与消息入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SV-01",
+      "owner": "读视图与收通知",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 跨仓复审",
+        "digest": "03923a9ded281268"
+      }
+    },
+    {
+      "id": "SV-02",
+      "owner": "读视图与收通知",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 自审（授权清单、三库主代理筛选、按坐标翻页与公开正文定位）",
+        "digest": "fa01eacb2dd26dda"
+      }
+    },
+    {
+      "id": "SV-03",
+      "owner": "读视图与收通知",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 跨仓复审及真实增量帧回归",
+        "digest": "9c1f629d8e2fb6a6"
+      }
+    },
+    {
+      "id": "SV-04",
+      "owner": "读视图与收通知",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 主线复审（现行源码与定向、冻结验收记录核对）",
+        "digest": "192260a8b6c7907e"
+      }
+    },
+    {
+      "id": "SV-05",
+      "owner": "读视图与收通知",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "AI核对-负责人",
+        "digest": "ad1da16cd6f22e88"
+      }
+    },
+    {
+      "id": "SV-06",
+      "owner": "读视图与收通知",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 主线复审（现行源码与定向、冻结验收记录核对）",
+        "digest": "6314a28ed1ea4acf"
+      }
+    },
+    {
+      "id": "SV-07",
+      "owner": "读视图与收通知",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SV-08",
+      "owner": "读视图与收通知",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SV-09",
+      "owner": "读视图与收通知",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SV-10",
+      "owner": "读视图与收通知",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SV-11",
+      "owner": "读视图与收通知",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SV-12",
+      "owner": "读视图与收通知",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SV-13",
+      "owner": "读视图与收通知",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SV-14",
+      "owner": "读视图与收通知",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SV-15",
+      "owner": "读视图与收通知",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SK-08",
+      "owner": "会话与消息入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SK-09",
+      "owner": "会话与消息入口",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex：核对 Anywhere JWT、双版本验证、事务身份、回环注册与反向设备身份边界",
+        "digest": "d72455e84fba0b5c"
+      }
+    },
+    {
+      "id": "SK-10",
+      "owner": "会话与消息入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SK-11",
+      "owner": "会话与消息入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DO-01",
+      "owner": "设备操作入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DO-02",
+      "owner": "设备操作入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DO-03",
+      "owner": "设备操作入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DO-04",
+      "owner": "设备操作入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DO-05",
+      "owner": "设备操作入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DO-06",
+      "owner": "设备操作入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DO-07",
+      "owner": "设备操作入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DO-08",
+      "owner": "设备操作入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DO-09",
+      "owner": "设备操作入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DO-10",
+      "owner": "设备操作入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DO-11",
+      "owner": "设备操作入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DO-12",
+      "owner": "设备操作入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DO-13",
+      "owner": "设备操作入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DO-14",
+      "owner": "设备操作入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DO-15",
+      "owner": "设备操作入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SK-12",
+      "owner": "会话与消息入口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RT-01",
+      "owner": "运行时分发",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RT-02",
+      "owner": "运行时分发",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RT-03",
+      "owner": "运行时分发",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RT-04",
+      "owner": "运行时分发",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RT-05",
+      "owner": "运行时分发",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RT-06",
+      "owner": "运行时分发",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RT-07",
+      "owner": "运行时分发",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RT-08",
+      "owner": "运行时分发",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RT-10",
+      "owner": "运行时分发",
+      "checks": ["test"],
+      "status": "有效"
+    },
+    {
+      "id": "RT-09",
+      "owner": "运行时分发",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    }
+  ]
+}

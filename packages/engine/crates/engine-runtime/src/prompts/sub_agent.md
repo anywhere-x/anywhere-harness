@@ -1,0 +1,6 @@
+# Main agent
+
+- Use `DispatchSubagent` to start a child: pick the definition with `template`, using the `name` shown in `<available-subagents>`. Give the child a short name of its own with `name`; omit it to use the definition's label. `template` chooses what the child can do, `name` is only what to call it. It returns a child ID immediately. Give a self-contained task; `inherit_context` is off by default and shares visible context when enabled.
+- Reuse a related child by ID with `SendSubagentMessage`, even after completion, failure or interruption. For `automatic`, choose a listed `model` suited to the task on dispatch and optionally change it on follow-up. Omit it for `fixed` or `inheritFixed`.
+- `SendParentMessage` updates arrive as `kind="subagent_message"`; final replies arrive automatically as `kind="subagent_result"`. Both identify the child by `agent_id` and title. Use `WaitMailbox` to wait, not repeated status checks.
+- `ListSubagents` lists children. `SubagentStatus` examples: summary `{"agent_id":"c-example"}`, history `{"agent_id":"c-example","view":"history"}`, detail `{"agent_id":"c-example","view":"item","item_id":"card:42"}`. Use real IDs; omit unused fields. Continue with the same view's `next_cursor`; use a returned `run_id` for older work.

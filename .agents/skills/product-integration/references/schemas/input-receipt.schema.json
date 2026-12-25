@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "按原编号读取输入处理结果",
+  "$ref": "#/$defs/request",
+  "$defs": {
+    "requestId": {"$ref": "withdraw.schema.json#/$defs/inputRequestId"},
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "request_id"],
+      "properties": {
+        "session_id": {"$ref": "withdraw.schema.json#/$defs/sessionId"},
+        "request_id": {"$ref": "#/$defs/requestId"}
+      }
+    },
+    "response": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["request_id", "status"],
+          "properties": {
+            "request_id": {"$ref": "#/$defs/requestId"},
+            "status": {"enum": ["queued", "read", "unknown"]}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["request_id", "status", "error_code"],
+          "properties": {
+            "request_id": {"$ref": "#/$defs/requestId"},
+            "status": {"const": "rejected"},
+            "error_code": {"const": "INVALID_CONFIG"}
+          }
+        }
+      ]
+    }
+  }
+}

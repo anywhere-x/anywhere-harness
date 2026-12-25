@@ -1,0 +1,1122 @@
+{
+  "title": "工具与权限 · 不变量清单",
+  "format_version": 1,
+  "items": [
+    {
+      "id": "TL-01",
+      "owner": "工具与清单",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-02",
+      "owner": "工具与清单",
+      "checks": [
+        "review"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-03",
+      "owner": "工具与清单",
+      "checks": [
+        "test",
+        "gate"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-04",
+      "owner": "工具与清单",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-05",
+      "owner": "工具与清单",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "b5fa3fc71b8f07a4"
+      }
+    },
+    {
+      "id": "TL-06",
+      "owner": "工具与清单",
+      "checks": [
+        "gate"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-01",
+      "owner": "派遣子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-02",
+      "owner": "派遣子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-03",
+      "owner": "派遣子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-04",
+      "owner": "派遣子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-05",
+      "owner": "续发",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-06",
+      "owner": "续发",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "7b9cbdcd72c90a4a"
+      }
+    },
+    {
+      "id": "BL-07",
+      "owner": "续发",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-08",
+      "owner": "停止子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-09",
+      "owner": "停止子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-10",
+      "owner": "停止子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-11",
+      "owner": "停止子代理",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "35e16ad540873b8b"
+      }
+    },
+    {
+      "id": "BL-18",
+      "owner": "查看子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-19",
+      "owner": "查看子代理",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex（2026-12-05，核对三库已提交目录、派遣标题与定义名、主代理配置提示及 ListSubagents 回归）",
+        "digest": "c7f2cebc357496b3"
+      }
+    },
+    {
+      "id": "BL-20",
+      "owner": "查看子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-21",
+      "owner": "查看子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-22",
+      "owner": "收件箱等待",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "AI核对-2026-11批量（test证据pass+实现对照）",
+        "digest": "9a91f4556f1cd1d4"
+      }
+    },
+    {
+      "id": "BL-12",
+      "owner": "收件箱等待",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "审查修复",
+        "digest": "9f776e384538ef40"
+      }
+    },
+    {
+      "id": "BL-13",
+      "owner": "收件箱等待",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-14",
+      "owner": "收件箱等待",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "79112adebdf611cb"
+      }
+    },
+    {
+      "id": "BL-15",
+      "owner": "发消息给主代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-16",
+      "owner": "发消息给主代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-17",
+      "owner": "发消息给主代理",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "27512cff4bc89426"
+      }
+    },
+    {
+      "id": "PM-01",
+      "owner": "权限规则",
+      "checks": [
+        "review"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PM-02",
+      "owner": "权限规则",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PM-03",
+      "owner": "权限规则",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "PM-04",
+      "owner": "权限规则",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "AI核对-负责人",
+        "digest": "d6c2e64c10f91523"
+      }
+    },
+    {
+      "id": "PM-05",
+      "owner": "权限规则",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PM-06",
+      "owner": "权限规则",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "AI核对-负责人",
+        "digest": "090690e9197792b2"
+      }
+    },
+    {
+      "id": "PM-07",
+      "owner": "权限规则",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "PM-08",
+      "owner": "权限规则",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "PM-09",
+      "owner": "权限规则",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "PM-10",
+      "owner": "权限规则",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "PM-11",
+      "owner": "权限规则",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PM-12",
+      "owner": "权限规则",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "PM-13",
+      "owner": "权限规则",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PM-14",
+      "owner": "权限规则",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "PM-16",
+      "owner": "权限",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "PM-17",
+      "owner": "权限",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "PM-18",
+      "owner": "权限",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "PM-19",
+      "owner": "权限",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "PM-20",
+      "owner": "权限规则",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PM-21",
+      "owner": "权限规则",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PM-22",
+      "owner": "权限规则",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PM-23",
+      "owner": "权限规则",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PM-24",
+      "owner": "权限规则",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PM-25",
+      "owner": "权限规则",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PM-26",
+      "owner": "权限规则",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PM-27",
+      "owner": "权限规则",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PM-28",
+      "owner": "权限规则",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "HK-01",
+      "owner": "钩子",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "HK-02",
+      "owner": "钩子",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex：核对五类同步回调契约、压缩接手身份、状态投影、预览限长和空正文回归",
+        "digest": "18fe22533a23bf27"
+      }
+    },
+    {
+      "id": "HK-03",
+      "owner": "钩子",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "HK-04",
+      "owner": "钩子",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "HK-05",
+      "owner": "钩子",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "HK-06",
+      "owner": "钩子",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "HK-07",
+      "owner": "钩子",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "HK-08",
+      "owner": "钩子",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "HK-15",
+      "owner": "钩子",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "HK-09",
+      "owner": "钩子",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "AI核对-2026-11批量（test证据pass+实现对照）",
+        "digest": "52709dcb94cf48c1"
+      }
+    },
+    {
+      "id": "HK-10",
+      "owner": "钩子",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "HK-11",
+      "owner": "钩子",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "HK-12",
+      "owner": "钩子",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "HK-13",
+      "owner": "钩子",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "HK-14",
+      "owner": "钩子",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RV-01",
+      "owner": "AI 审查员",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RV-02",
+      "owner": "AI 审查员",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RV-03",
+      "owner": "AI 审查员",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RV-04",
+      "owner": "AI 审查员",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RV-05",
+      "owner": "AI 审查员",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RV-06",
+      "owner": "AI 审查员",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RV-07",
+      "owner": "AI 审查员",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "AD-01",
+      "owner": "裁决 hook",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "AD-02",
+      "owner": "裁决 hook",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "AD-03",
+      "owner": "裁决 hook",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "AD-04",
+      "owner": "裁决 hook",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "AD-05",
+      "owner": "裁决 hook",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "AD-06",
+      "owner": "裁决 hook",
+      "checks": [
+        "gate"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "AD-07",
+      "owner": "裁决 hook",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "TL-07",
+      "owner": "工具源",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-08",
+      "owner": "工具源",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-09",
+      "owner": "工具源",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-10",
+      "owner": "工具源",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SW-01",
+      "owner": "技能",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SW-02",
+      "owner": "技能",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SW-03",
+      "owner": "技能",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SW-04",
+      "owner": "技能",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SW-05",
+      "owner": "技能",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SW-06",
+      "owner": "技能",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SW-07",
+      "owner": "技能",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SW-08",
+      "owner": "技能",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-11",
+      "owner": "工具源",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-12",
+      "owner": "工具源",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-13",
+      "owner": "工具与清单",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-14",
+      "owner": "工具状态",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "TL-15",
+      "owner": "工具与清单",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-16",
+      "owner": "工具源",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-17",
+      "owner": "工具源",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-18",
+      "owner": "工具与清单",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "TL-19",
+      "owner": "工具结果卸载",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-20",
+      "owner": "工具结果卸载",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-21",
+      "owner": "工具源",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-22",
+      "owner": "工具源",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-23",
+      "owner": "工具源",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-24",
+      "owner": "工具源",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-25",
+      "owner": "工具源",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-26",
+      "owner": "工具源",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-27",
+      "owner": "工具源",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-28",
+      "owner": "工具源",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-29",
+      "owner": "设备与能力",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-30",
+      "owner": "工具源",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-31",
+      "owner": "工具与清单",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-32",
+      "owner": "工具源",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-33",
+      "owner": "工具源",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-34",
+      "owner": "工具源",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-35",
+      "owner": "工具源",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "TL-36",
+      "owner": "工具与清单",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "TL-37",
+      "owner": "工具与清单",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TL-38",
+      "owner": "工具与清单",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-23",
+      "owner": "查看子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-24",
+      "owner": "查看子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-25",
+      "owner": "查看子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-26",
+      "owner": "查看子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-27",
+      "owner": "查看子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-28",
+      "owner": "查看子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-29",
+      "owner": "查看子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "BL-30",
+      "owner": "派遣子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "工具与同步 Hook 的业务状态",
+  "$ref": "#/$defs/update",
+  "$defs": {
+    "nonBlank": {"type": "string", "pattern": "\\S"},
+    "fields": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/nonBlank"}
+    },
+    "reads": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"$ref": "#/$defs/nonBlank"},
+      "additionalProperties": {"$ref": "#/$defs/fields"}
+    },
+    "projection": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"$ref": "#/$defs/nonBlank"},
+      "additionalProperties": {
+        "type": "object",
+        "minProperties": 1,
+        "propertyNames": {"$ref": "#/$defs/nonBlank"}
+      }
+    },
+    "update": {
+      "type": ["object", "null"],
+      "propertyNames": {"$ref": "#/$defs/nonBlank"},
+      "description": "任何更新都须有 state_writes 声明。对象整体替换生产者自己的状态，null 清除整份状态。引擎在提交时检查返回对象的键和本次被删除的旧键均在声明中。"
+    }
+  }
+}

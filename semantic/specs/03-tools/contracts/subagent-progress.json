@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Subagent observation (BL-18, BL-20, BL-23..BL-28)",
+  "description": "Compact directory and summary/history/item inspection from committed views. List rows carry each child's effective model identity (id, name, thinking_level only). No model connections or credentials, live output or private reasoning.",
+  "budgets": {
+    "recent_rows": 60,
+    "recent_rounds": 3,
+    "tools_per_round": 4,
+    "summary_chars": 240,
+    "tool_name_chars": 80,
+    "tool_intent_chars": 120,
+    "title_chars": 160,
+    "display_name_chars": 160,
+    "list_agents": 10,
+    "list_json_chars": 12000,
+    "history_items": 20,
+    "history_preview_chars": 240,
+    "item_chunk_chars": 6000,
+    "detail_json_chars": 16000,
+    "cursor_chars": 4096
+  },
+  "facts": {
+    "directory": "Stable agent_id keyset pages, scoped to session and parent and bounded by first-page maximum id. No recent rounds. Latest work preview only. Page states are a single snapshot; additions are discovered by a fresh traversal. Latest work is selected by last_seq,seq,idx, because tool cards update in place.",
+    "recent": "Latest three recorded steps of the selected run in at most recent_rows timeline entries, oldest first. Each message or tool has an item_id. Only assistant content, tool name, explicit outcome and intent are allowed. Unknown kinds are not copied.",
+    "history": "Ascending coordinate pages within a fixed run and upper coordinate. Cursor carries scoped identity, initial revision and run-card coordinate. An update inside the range or changed run identity explicitly expires the cursor; appended entries outside the bound wait for a fresh read.",
+    "item": "Point-read selected record from the committed timeline projection. Full detail and its result and argument declarations are read from the committed detail projection (view_subagent_detail_source, whose model-output fields are written already masked under that step's effective CF-30 config at commit and rebuild time, matching view_timeline and V-03) with integrity and call-ownership checks inside the same authorized snapshot (V-13, V-26), before allowlisting/redaction/sorted JSON/digest/pagination. Internal source coordinates never enter safe content. Missing or corrupt projections report storage_corrupted. Unsupported persisted formats report history_format_unsupported. Both errors use fixed safe details. Cursor binds session,parent,child,run,item,revision,safe-content digest and offset. Concatenate text chunks to parse the complete safe JSON object. source_content distinguishes recorded text from explicitly external full text or failed offload, preserving only allowlisted producer file references and Read byte ranges. has_more describes this safe record, not the original source file. Device files require normal device authorization and are never read automatically.",
+    "redaction": "Before clipping or chunking, remove sensitive keys recursively and scrub credential lines, private key blocks, JWTs, common credential prefixes, sensitive URLs and known secret values from effective configuration and inspected payload. Never expose reasoning, continuation, metadata, configuration, attachments bytes, state updates or resolved device facts. Unknown fields never auto-pass.",
+    "budget": "All responses stay within machine budgets and Runtime text_result_char_limit, declare source_bounded, and never advance a cursor when budget cannot fit an item. A successful read that cannot fit any record returns empty text and a structured subagent_read_budget reminder to retry the same arguments. No source state is consumed.",
+    "status_failure_budget": "A failed SubagentStatus read keeps its failed outcome at every allowance. If the error does not fit the tool text allowance, a subagent_read_error reminder carries the same public code and safe detail. If even the JSON code cannot fit, the tool text is empty."
+  },
+  "inputs": {
+    "list": {
+      "type": "object",
+      "properties": {
+        "cursor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "Omit on the first page. To continue, copy the returned next_cursor exactly."
+        }
+      },
+      "additionalProperties": false
+    },
+    "status": {
+      "type": "object",
+      "properties": {
+        "agent_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Child ID from DispatchSubagent or ListSubagents."
+        },
+        "view": {
+          "type": "string",
+          "enum": [
+            "summary",
+            "history",
+            "item"
+          ],
+          "default": "summary",
+          "description": "Summary shows recent work; history lists records; item expands one record."
+        },
+        "run_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "For older work, copy run_id or previous_run_id. Omit for the latest run, an item or a continuation."
+        },
+        "item_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Only for item: copy item_id from summary or history."
+        },
+        "cursor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "Only to continue history or item: copy next_cursor from the same view. Omit to restart."
+        }
+      },
+      "required": [
+        "agent_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "errors": [
+    "invalid_params",
+    "agent_not_found",
+    "run_not_found",
+    "item_not_found",
+    "cursor_expired",
+    "storage_corrupted",
+    "history_format_unsupported"
+  ],
+  "allowed_kinds": [
+    "run",
+    "input.received",
+    "inbox.message",
+    "model.call.content",
+    "model.call.tool_call",
+    "tool.dispatched",
+    "tool.ended",
+    "approval.started",
+    "approval.ended",
+    "wait.started",
+    "wait.ended"
+  ],
+  "tool_fields": [
+    "call_id",
+    "name",
+    "title",
+    "arguments",
+    "outcome"
+  ],
+  "message_fields": [
+    "content"
+  ],
+  "block_fields": [
+    "reason",
+    "awaiting",
+    "reviewer",
+    "outcome"
+  ],
+  "source_content_default": {
+    "status": "recorded"
+  },
+  "result_reminders": {
+    "tool_result_offloaded": {
+      "status": "external",
+      "fields": [
+        "device_id",
+        "path",
+        "mime_type",
+        "size"
+      ]
+    },
+    "tool_result_offload_failed": {
+      "status": "unavailable",
+      "fields": []
+    },
+    "file_read_range": {
+      "fields": [
+        "offset",
+        "next_offset",
+        "size",
+        "eof",
+        "requested_offset",
+        "target_end",
+        "file_size",
+        "modified_at",
+        "start_line",
+        "end_line",
+        "next_range"
+      ]
+    }
+  },
+  "usage_hints": {
+    "list": "First page: call ListSubagents with {} and omit cursor. Each row carries the child's current effective model (id, name, thinking_level). To continue, copy its non-null next_cursor exactly. Never fill unused fields with placeholders.",
+    "summary": "For the latest summary, send only agent_id (or agent_id and view=\"summary\"); omit cursor, item_id and run_id. For an older execution, use a real returned run_id. Never use placeholders such as dot, dummy, latest, braces, empty strings or null.",
+    "history": "For the first history page, send only agent_id and view=\"history\"; omit cursor, item_id and run_id. To select older work, use a real returned run_id or previous_run_id. For continuation, copy the returned non-null next_cursor exactly; item_id must still be omitted. Never invent placeholder values.",
+    "item": "For the first item page, send agent_id, view=\"item\" and a real item_id returned by summary/history; omit cursor and run_id. Continue the same item_id with the returned non-null next_cursor. Never invent placeholder values."
+  }
+}

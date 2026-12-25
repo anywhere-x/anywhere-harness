@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write README.md
+/anywhere-harness:
+  en: cfc8b3e8c028b7ee
+  zh: 59764824ae8b846c
+/anywhere-harness/what-it-does:
+  en: c33bcb1b7b0beb16
+  zh: 59562ba844773815
+/anywhere-harness/what-we-are-not:
+  en: 0f4567e5e0bb8b68
+  zh: 8efa86236c923865
+/anywhere-harness/why-it-is-designed-this-way:
+  en: e1c397198dc0dbe8
+  zh: 64c1610aea22a816
+/anywhere-harness/why-it-is-designed-this-way/what-a-thing-is-is-only-what-its-producer-wrote-down:
+  en: 84b9f0f2d4341e7c
+  zh: 84be77d14f8c7230
+/anywhere-harness/why-it-is-designed-this-way/facts-live-only-in-the-database-the-bus-only-says-come-and-look:
+  en: a8d36ec8ce41244b
+  zh: 49404c6182e9b367
+/anywhere-harness/why-it-is-designed-this-way/one-run-keeps-one-view-in-memory:
+  en: 0cb0b9f48ffd85d9
+  zh: 37e01c3b40583650
+/anywhere-harness/why-it-is-designed-this-way/the-engineproduct-boundary:
+  en: c48040dee7c5268f
+  zh: ad61e55b22a50a2f
+/anywhere-harness/trade-offs-at-a-glance:
+  en: bbe812ebcdbef073
+  zh: 071458f0d61d08ce
+/anywhere-harness/deployment-shapes:
+  en: 40efb103fe493511
+  zh: 63147564d0126bd2
+/anywhere-harness/going-deeper:
+  en: abef28f4bb1828fc
+  zh: e620e1caad116017
+/anywhere-harness/taking-part:
+  en: 0830a7059e3a7665
+  zh: ed5270eda65bedd3
+/anywhere-harness/specification-layers:
+  en: c5147afbcb39655f
+  zh: 8596dbff4b9d73c4
+/anywhere-harness/glossary:
+  en: 380980c4269514d6
+  zh: e01aae99656a3105

@@ -1,0 +1,74 @@
+[package]
+name = "anywhere-device-job-windows"
+description = "Windows Job Object ownership for one launched process tree (DV-07, DV-11, DV-19)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# Compiles `LeaderControl`, a terminate-capable duplicate of the leader handle
+# that exists only so an integration test can clean up after deliberately
+# dropping its `Tree`. Off by default: a production build has exactly one route
+# to terminate, through the `Tree`, and this is not it.
+test-cleanup = []
+
+[target.'cfg(target_os = "windows")'.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+zeroize = "1"
+# Every feature below is already resolved in the workspace `Cargo.lock` as
+# `windows-sys 0.61.2`; adding one adds no package and no download.
+windows-sys = { version = "=0.61.2", default-features = false, features = [
+    "Wdk_Foundation",
+    "Wdk_Storage_FileSystem",
+    "Win32_Foundation",
+    "Win32_NetworkManagement_NetManagement",
+    "Win32_System_IO",
+    "Win32_System_Com",
+    "Win32_Globalization",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Cryptography",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Pipes",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_System_WindowsProgramming",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# This crate does NOT opt into `[lints] workspace = true`. The workspace sets
+# `unsafe_code = "forbid"`, which cargo delivers on the rustc command line
+# (`-F unsafe-code`), where no in-source attribute can override it (E0453).
+# The whole point of this crate is to hold the Windows FFI modules that need
+# `unsafe`, so it carries its own narrower contract instead: the crate root
+# denies `unsafe` (lib.rs), and exactly three modules, `job`, `conpty` and
+# `file_access`, allow it. Adding a module that uses `unsafe` is a compile
+# error unless that module also opts in, which makes the audited surface
+# those modules.
+#
+# `Win32_System_Console` and `Win32_System_LibraryLoader` are here for the
+# pseudoconsole: the first only for the `HPCON` / `COORD` types, because
+# `windows-sys` 0.61.2 does not even declare `CreatePseudoConsole` and its two
+# siblings — they are resolved at run time (`conpty::Api`) so a pre-1809 host
+# loads the binary instead of failing in the loader.
+#
+# `Win32_Security_Authorization`, `Win32_Storage_FileSystem` and
+# `Win32_System_WindowsProgramming` are here for `file_access`: reading and
+# reinstalling a file's owner, group and discretionary access list
+# (`GetSecurityInfo` / `SetSecurityInfo`) and renaming a file by its handle
+# (`NtSetInformationFile`). These are the only calls `file_access`
+# makes from them; nothing else in Win32 is linked in for it.
+#
+# Every other crate in the workspace still inherits `forbid` unchanged.
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"

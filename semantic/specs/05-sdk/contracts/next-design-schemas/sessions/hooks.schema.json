@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "执行配置中的 Hook 数组",
+  "description": "每个 Hook 的 id 在数组内唯一，由引擎检查。",
+  "type": "array",
+  "items": {"$ref": "#/$defs/hook"},
+  "$defs": {
+    "hook": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "event", "mode", "url"],
+      "properties": {
+        "id": {"type": "string", "pattern": "\\S"},
+        "event": {"type": "string"},
+        "mode": {"enum": ["sync", "async"]},
+        "url": {"type": "string", "pattern": "^https?://[^/\\s?#]+[^\\s]*(?![\\s\\S])"},
+        "headers": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+(?![\\s\\S])"},
+          "additionalProperties": {"anyOf": [
+            {"type": "string"},
+            {"$ref": "submit.schema.json#/$defs/EncryptedConfigValue"}
+          ]},
+          "patternProperties": {
+            "^[Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]$|^[Cc][Oo][Oo][Kk][Ii][Ee]$|^[Pp][Rr][Oo][Xx][Yy]-[Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]$":
+              {"$ref": "submit.schema.json#/$defs/EncryptedConfigValue"}
+          }
+        },
+        "timeout_s": {"type": "number", "exclusiveMinimum": 0},
+        "max_retries": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "on_failure": {"type": "string"},
+        "state_reads": {
+          "$ref": "../state.schema.json#/$defs/reads",
+          "description": "同步 Hook 按自身配置 id 声明要读取的状态字段。引擎检查声明的来源是否与该 Hook 的 id 匹配。"
+        },
+        "state_writes": {"$ref": "../state.schema.json#/$defs/fields"}
+      },
+      "oneOf": [
+        {
+          "required": ["timeout_s", "on_failure"],
+          "properties": {
+            "mode": {"const": "sync"},
+            "event": {"enum": ["pre_tool", "approval"]},
+            "timeout_s": true,
+            "max_retries": false,
+            "on_failure": {"enum": ["pass", "deny"]}
+          }
+        },
+        {
+          "required": ["timeout_s", "on_failure"],
+          "properties": {
+            "mode": {"const": "sync"},
+            "event": {"enum": ["step_boundary", "pre_compact", "stop"]},
+            "timeout_s": true,
+            "max_retries": false,
+            "on_failure": {"enum": ["pass", "fail"]}
+          }
+        },
+        {
+          "properties": {
+            "mode": {"const": "async"},
+            "event": {"const": "session_idle"},
+            "timeout_s": {"default": 5},
+            "max_retries": {"default": 0},
+            "on_failure": false,
+            "state_reads": false,
+            "state_writes": false
+          }
+        }
+      ]
+    }
+  }
+}

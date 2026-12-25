@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN" data-lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>语义地图</title>
+<script type="module" src="i18n-boot.js"></script>
+<style>
+  :root { --ok: #2f9e6b; --bad: #d9822b; --none: #c9ccd1; --ink: #1f2328; --mute: #6a737d; --line: #e5e7eb; --bg: #f7f8fa; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--ink); background: var(--bg); }
+  header { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: baseline; padding: 16px 28px; background: #fff; border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 18px; }
+  header .root { flex-basis: 100%; color: var(--mute); font-family: ui-monospace, monospace; font-size: 12px; }
+  nav { display: flex; gap: 4px; }
+  nav a { padding: 3px 12px; border-radius: 6px; color: var(--ink); text-decoration: none; }
+  nav a.on { background: #eef0f3; font-weight: 600; }
+  .lang { display: inline-flex; gap: 2px; margin-left: 4px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  .lang button { font: inherit; font-size: 12px; padding: 1px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--mute); cursor: pointer; }
+  .lang button.on { background: #e3f4ec; color: #1d6b47; font-weight: 600; }
+  .lang button:focus-visible { outline: 2px solid #0b62c4; outline-offset: 1px; }
+  #q { width: 16em; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+  a { color: #0b62c4; }
+  .state { display: inline-block; padding: 0 8px; border-radius: 4px; font-size: 12px; background: #eef0f3; white-space: nowrap; }
+  .state.s-闭环 { background: #e3f4ec; color: #1d6b47; }
+  .state.s-有证据未通过 { background: #fdeee0; color: #9a5512; }
+  .state.s-缺证据 { background: #eef0f3; color: var(--mute); }
+  .state.s-待集群验证 { background: #e7f0fb; color: #1d4f91; }
+  .tags { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+  .tag { padding: 2px 10px; border-radius: 999px; font-size: 12px; background: #eef0f3; }
+  .tag.ok { background: #e3f4ec; color: #1d6b47; }
+  .tag.bad { background: #fdeee0; color: #9a5512; }
+  main { max-width: 1080px; margin: 0 auto; padding: 24px 28px 60px; display: grid; gap: 20px; }
+  .error { padding: 12px 16px; border-radius: 8px; background: #fdecec; color: #8a1f1f; white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 12px; }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 18px 22px; }
+  section h2 { margin: 0 0 14px; font-size: 15px; }
+  .hero { display: flex; gap: 28px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 14px; }
+  .num { font-size: 30px; font-weight: 600; line-height: 1.1; }
+  .num small { display: block; font-size: 12px; font-weight: 400; color: var(--mute); }
+  .bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--none); }
+  .bar i { display: block; }
+  .s-闭环 { background: var(--ok); } .s-有证据未通过 { background: var(--bad); } .s-缺证据 { background: var(--none); } .s-待集群验证 { background: #7eaae0; }
+  .legend { display: flex; gap: 16px; margin-top: 8px; color: var(--mute); font-size: 12px; }
+  .legend b { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  .rows { display: grid; grid-template-columns: 9em 1fr 11em; gap: 10px 14px; align-items: center; }
+  .rows .count { color: var(--mute); font-size: 12px; text-align: right; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { text-align: left; padding: 7px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+  td:first-child, td:nth-child(2) { white-space: nowrap; }
+  th { font-weight: 500; color: var(--mute); font-size: 12px; border-top: 0; }
+  code { font-family: ui-monospace, monospace; font-size: 12px; white-space: nowrap; }
+  .empty { color: var(--mute); }
+  footer { color: var(--mute); font-size: 12px; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">语义地图</h1>
+  <nav id="nav"></nav>
+  <form id="search"><input id="q" type="search" placeholder="搜编号或原文，回车"></form>
+  <span class="lang" id="lang" role="group" aria-label="Language / 语言"></span>
+  <div class="tags" id="tags"></div>
+  <span class="root" id="root"></span>
+</header>
+<main id="main"><p class="empty" id="boot">正在计算地图…</p></main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

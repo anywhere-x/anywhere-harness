@@ -1,0 +1,1376 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "会话状态、时间线与订阅",
+  "$ref": "#/$defs/timelineReadRequest",
+  "$defs": {
+    "searchRequest": {
+      "type": "object", "additionalProperties": false, "required": ["session_ids", "query"],
+      "properties": {
+        "session_ids": {"type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/nonBlank"}},
+        "query": {"type": "string", "maxLength": 128, "pattern": "\\S"}
+      }
+    },
+    "searchResponse": {
+      "type": "object", "additionalProperties": false, "required": ["hits"],
+      "properties": {"hits": {"type": "array", "maxItems": 96, "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["session_id", "item_id", "run_id", "kind", "snippet", "snippet_offset", "offset", "length"],
+        "properties": {
+          "session_id": {"$ref": "#/$defs/nonBlank"}, "item_id": {"$ref": "#/$defs/nonBlank"},
+          "run_id": {"$ref": "#/$defs/nonBlank"}, "kind": {"enum": ["input", "assistant_message"]},
+          "snippet": {"type": "string", "maxLength": 288}, "snippet_offset": {"type": "integer", "minimum": 0, "maximum": 80}, "offset": {"type": "integer", "minimum": 0},
+          "length": {"type": "integer", "minimum": 1}
+        }
+      }}}
+    },
+    "nonBlank": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "cursor": {
+      "$ref": "#/$defs/nonBlank"
+    },
+    "before": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/cursor"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "subagentPageRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session_id"
+      ],
+      "properties": {
+        "session_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "after": {
+          "$ref": "#/$defs/cursor"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 64
+        }
+      }
+    },
+    "subagentPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "after"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "agent-stream.schema.json#/$defs/committedSubagent"
+          }
+        },
+        "after": {
+          "$ref": "#/$defs/before"
+        }
+      }
+    },
+    "statusReadRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session_ids"
+      ],
+      "properties": {
+        "session_ids": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/nonBlank"
+          }
+        }
+      }
+    },
+    "statusReadResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "session_id",
+                  "result",
+                  "lifecycle",
+                  "activity",
+                  "main_agent_id",
+                  "pending_block_count"
+                ],
+                "properties": {
+                  "session_id": {
+                    "$ref": "#/$defs/nonBlank"
+                  },
+                  "result": {
+                    "const": "ok"
+                  },
+                  "lifecycle": {
+                    "$ref": "#/$defs/lifecycle"
+                  },
+                  "activity": {
+                    "$ref": "#/$defs/activity"
+                  },
+                  "main_agent_id": {
+                    "$ref": "#/$defs/nonBlank"
+                  },
+                  "pending_block_count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "summary": {
+                    "$ref": "#/$defs/sessionStatusSummary"
+                  }
+                },
+                "if": {
+                  "properties": {
+                    "lifecycle": {
+                      "const": "active"
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "summary"
+                  ]
+                },
+                "else": {
+                  "not": {
+                    "required": [
+                      "summary"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "session_id",
+                  "result"
+                ],
+                "properties": {
+                  "session_id": {
+                    "$ref": "#/$defs/nonBlank"
+                  },
+                  "result": {
+                    "const": "not_found"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "sessionStatusSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rev",
+        "working",
+        "agent_rev",
+        "last_completed",
+        "last_outcome",
+        "last_activity_at",
+        "attention"
+      ],
+      "properties": {
+        "rev": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Committed observation revision of the main agent."
+        },
+        "working": {
+          "type": "boolean",
+          "description": "A Run has started or a child is dispatched. Machine waits remain work."
+        },
+        "agent_rev": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Main agent document revision used with the last successful Run."
+        },
+        "last_completed": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/observedCompletion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_outcome": {
+          "enum": [
+            "completed",
+            "failed",
+            "interrupted",
+            null
+          ]
+        },
+        "last_activity_at": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "attention": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sessionStatusAttention"
+          }
+        }
+      }
+    },
+    "sessionStatusAttention": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "agent_id",
+        "block_id",
+        "kind"
+      ],
+      "properties": {
+        "agent_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "block_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "kind": {
+          "enum": [
+            "approval",
+            "question"
+          ]
+        }
+      }
+    },
+    "timelineReadRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session_id"
+      ],
+      "properties": {
+        "session_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "agent_id": {
+          "$ref": "#/$defs/nonBlank",
+          "description": "Observation target. Omit to select the actual main agent."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20,
+          "description": "Maximum number of Runs in a history page."
+        },
+        "expand_recent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 0,
+          "description": "Number of newest Runs on the opening page to return in full."
+        },
+        "before": {
+          "$ref": "#/$defs/cursor",
+          "description": "History cursor issued for this product, session, and target agent."
+        },
+        "run_id": {
+          "$ref": "#/$defs/nonBlank"
+        }
+      },
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "run_id"
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "before"
+                ]
+              },
+              {
+                "required": [
+                  "limit"
+                ]
+              },
+              {
+                "required": [
+                  "expand_recent"
+                ]
+              }
+            ]
+          },
+          {
+            "required": [
+              "before",
+              "expand_recent"
+            ]
+          }
+        ]
+      }
+    },
+    "subscribeRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session_id",
+        "observation_cursor"
+      ],
+      "properties": {
+        "session_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "agent_id": {
+          "$ref": "#/$defs/nonBlank",
+          "description": "Observation target. Omit to select the actual main agent."
+        },
+        "observation_cursor": {
+          "$ref": "#/$defs/cursor",
+          "description": "Subscription cursor issued for this product, session, and target agent."
+        }
+      }
+    },
+    "lifecycle": {
+      "enum": [
+        "active",
+        "archived"
+      ]
+    },
+    "activity": {
+      "enum": [
+        "idle",
+        "running"
+      ]
+    },
+    "contextUsage": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "used",
+        "window",
+        "compact_at",
+        "basis",
+        "complete",
+        "reason"
+      ],
+      "properties": {
+        "used": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "window": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "compact_at": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "basis": {
+          "enum": [
+            "usage",
+            "estimate"
+          ]
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "reason": {
+          "enum": [
+            null,
+            "projection_unavailable"
+          ]
+        }
+      }
+    },
+    "observedModel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "provider"
+      ],
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "thinking_level": {
+          "type": "string"
+        }
+      }
+    },
+    "observedPermission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "preset",
+        "name",
+        "presence",
+        "attitude"
+      ],
+      "properties": {
+        "preset": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "presence": {
+          "enum": [
+            "attended",
+            "unattended"
+          ]
+        },
+        "attitude": {
+          "enum": [
+            "cautious",
+            "proceed",
+            "ai_review"
+          ]
+        }
+      }
+    },
+    "observedWorkspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "cwd",
+        "list"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "cwd": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "cwd_uri": {"type": "string", "pattern": "^file://"},
+        "list": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "cwd"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/nonBlank"
+              },
+              "cwd": {
+                "$ref": "#/$defs/nonBlank"
+              },
+              "root_uri": {"type": "string", "pattern": "^file://"},
+              "cwd_uri": {"type": "string", "pattern": "^file://"},
+              "device": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "observedCompletion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "outcome",
+        "ended_at"
+      ],
+      "properties": {
+        "run_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "outcome": {
+          "const": "completed"
+        },
+        "ended_at": {
+          "type": "number"
+        }
+      }
+    },
+    "observedStage": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "call_ids"
+      ],
+      "properties": {
+        "kind": {
+          "const": "tool"
+        },
+        "call_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/nonBlank"
+          }
+        }
+      }
+    },
+    "observedToolSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "kind",
+        "status",
+        "reason",
+        "tool_count"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "kind": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "failed"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "tool_count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "observedInheritedSubagent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_session_id",
+        "agent_id",
+        "name",
+        "task_title"
+      ],
+      "properties": {
+        "source_session_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "agent_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "name": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "task_title": {
+          "type": "string"
+        }
+      }
+    },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "agent_id",
+        "rev",
+        "status",
+        "suspended",
+        "stage",
+        "tool_sources",
+        "inherited_subagents",
+        "context_usage"
+      ],
+      "properties": {
+        "agent_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "status": {
+          "$ref": "#/$defs/activity"
+        },
+        "last_title": {
+          "type": "string"
+        },
+        "last_outcome": {
+          "enum": [
+            "completed",
+            "failed",
+            "interrupted"
+          ]
+        },
+        "suspended": {
+          "type": "boolean"
+        },
+        "stage": {
+          "$ref": "#/$defs/observedStage"
+        },
+        "tool_sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/observedToolSource"
+          }
+        },
+        "inherited_subagents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/observedInheritedSubagent"
+          }
+        },
+        "run_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "model_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "thinking_level": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "config_request_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "model": {
+          "$ref": "#/$defs/observedModel"
+        },
+        "permission": {
+          "$ref": "#/$defs/observedPermission"
+        },
+        "workspace": {
+          "$ref": "#/$defs/observedWorkspace"
+        },
+        "last_completed": {
+          "$ref": "#/$defs/observedCompletion"
+        },
+        "context_usage": {
+          "$ref": "#/$defs/contextUsage"
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "running"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "run_id"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "run_id"
+          ]
+        }
+      }
+    },
+    "snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session_id",
+        "lifecycle",
+        "activity",
+        "main_agent_id",
+        "agent_id",
+        "rev",
+        "agents",
+        "subagents",
+        "subagents_rev",
+        "queued_inputs",
+        "pending_blocks"
+      ],
+      "properties": {
+        "session_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/lifecycle"
+        },
+        "activity": {
+          "$ref": "#/$defs/activity",
+          "description": "Activity of the observation target."
+        },
+        "main_agent_id": {
+          "$ref": "#/$defs/nonBlank",
+          "description": "Actual main agent of the session."
+        },
+        "agent_id": {
+          "$ref": "#/$defs/nonBlank",
+          "description": "Agent selected for this observation."
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Committed observation revision of the selected agent. Compare revisions within the same authorized observation target."
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "status_summary": {
+          "$ref": "#/$defs/sessionStatusSummary",
+          "description": "Sidebar summary at this revision for a main-agent observation."
+        },
+        "agents": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "$ref": "#/$defs/agent"
+          }
+        },
+        "subagents": {
+          "type": "array",
+          "items": {
+            "$ref": "agent-stream.schema.json#/$defs/committedSubagent"
+          }
+        },
+        "subagents_rev": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "queued_inputs": {
+          "type": "array",
+          "description": "Unread inbox entries for the observed agent (SV-07, CF-30). On the parent's public snapshot, subagent_result and subagent_message keep envelope metadata and declare content as \"\" (and subagent_message also sets title to \"\"); parent model intake keeps the original text unchanged.",
+          "items": {
+            "type": "object"
+          }
+        },
+        "pending_blocks": {
+          "type": "array",
+          "description": "Open product-answerable blocks of the selected agent. The main agent also receives blocks of its registered direct children.",
+          "items": {
+            "$ref": "agent-stream.schema.json#/$defs/committedPendingItem"
+          }
+        }
+      }
+    },
+    "item": {
+      "type": "object",
+      "required": [
+        "item_id",
+        "rev",
+        "kind"
+      ],
+      "properties": {
+        "item_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "idx": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "kind": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "message_kind": {
+          "description": "Delivery kind of an inbox.message card (V-23, SV-08, CF-30). On the parent's public timeline, subagent_result and subagent_message keep envelope metadata with content \"\" (and subagent_message also sets title to \"\"); background_process keeps CF-29-redacted title and content.",
+          "enum": [
+            "subagent_result",
+            "subagent_message",
+            "background_process"
+          ]
+        },
+        "failed_sources": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "reason"
+            ],
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/nonBlank"
+              },
+              "reason": {
+                "$ref": "#/$defs/nonBlank"
+              }
+            }
+          }
+        },
+        "agent_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "run_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "trigger_entry_key": {
+          "$ref": "#/$defs/nonBlank",
+          "description": "On a Run card, the exact committed timeline item that woke this Run, if one is declared."
+        },
+        "inbox_arrival": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Arrival number of the inbox row consumed into this user message card."
+        },
+        "rewind_checkpoint_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "fork_checkpoint_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "replaces": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonBlank"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["trigger_entry_key"]
+          },
+          "then": {
+            "properties": {
+              "kind": { "const": "run" }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["inbox_arrival"]
+          },
+          "then": {
+            "properties": {
+              "kind": { "const": "input" }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "inbox.message"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "message_kind"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "tools.resolved"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "failed_sources"
+            ]
+          }
+        }
+      ]
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item"
+      }
+    },
+    "opening": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "snapshot",
+        "items",
+        "before",
+        "observation_cursor"
+      ],
+      "properties": {
+        "snapshot": {
+          "$ref": "#/$defs/snapshot"
+        },
+        "items": {
+          "$ref": "#/$defs/items"
+        },
+        "before": {
+          "$ref": "#/$defs/before"
+        },
+        "subagents_after": {
+          "$ref": "#/$defs/before",
+          "description": "Next direct-child directory page after the first page embedded in this opening."
+        },
+        "complete_run_ids": {
+          "type": "array",
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/nonBlank"
+          }
+        },
+        "observation_cursor": {
+          "$ref": "#/$defs/cursor"
+        }
+      }
+    },
+    "historyPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "before"
+      ],
+      "properties": {
+        "items": {
+          "$ref": "#/$defs/items"
+        },
+        "before": {
+          "$ref": "#/$defs/before"
+        }
+      }
+    },
+    "historyReset": {
+      "type": "object",
+      "description": "The history cursor belongs to the authorized agent and its history has been rebuilt. Read a fresh opening for that agent.",
+      "additionalProperties": false,
+      "required": [
+        "reset"
+      ],
+      "properties": {
+        "reset": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reason"
+          ],
+          "properties": {
+            "reason": {
+              "const": "history_changed"
+            }
+          }
+        }
+      }
+    },
+    "runDetail": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run",
+        "items"
+      ],
+      "properties": {
+        "run": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/item"
+            },
+            {
+              "required": [
+                "agent_id",
+                "run_id"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "run"
+                }
+              }
+            }
+          ]
+        },
+        "items": {
+          "$ref": "#/$defs/items"
+        }
+      }
+    },
+    "update": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "dependentRequired": {
+        "subagent_changes": [
+          "snapshot"
+        ]
+      },
+      "properties": {
+        "snapshot": {
+          "$ref": "#/$defs/snapshot"
+        },
+        "upsert_items": {
+          "$ref": "#/$defs/items"
+        },
+        "subagent_changes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "upsert",
+            "remove"
+          ],
+          "properties": {
+            "upsert": {
+              "type": "array",
+              "items": {
+                "$ref": "agent-stream.schema.json#/$defs/committedSubagent"
+              }
+            },
+            "remove": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/nonBlank"
+              }
+            }
+          }
+        }
+      },
+      "if": {
+        "required": [
+          "subagent_changes"
+        ]
+      },
+      "then": {
+        "properties": {
+          "snapshot": {
+            "properties": {
+              "subagents": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "live": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "agent_id",
+        "rev",
+        "op"
+      ],
+      "properties": {
+        "agent_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "rev": {
+          "$ref": "#/$defs/safeRevision"
+        },
+        "op": {
+          "oneOf": [
+            { "$ref": "#/$defs/livePut" },
+            { "$ref": "#/$defs/liveAppend" },
+            { "$ref": "#/$defs/livePatch" }
+          ]
+        }
+      }
+    },
+    "livePut": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["put"],
+      "properties": {
+        "put": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["item"],
+          "properties": {
+            "item": { "$ref": "#/$defs/liveItem" }
+          }
+        }
+      }
+    },
+    "liveAppend": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["append"],
+      "properties": {
+        "append": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["key", "field", "offset", "text"],
+          "properties": {
+            "key": { "$ref": "#/$defs/nonBlank" },
+            "field": { "enum": ["text", "arguments"] },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "text": { "type": "string" },
+            "dropped": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "stats": { "$ref": "#/$defs/liveStats" }
+          }
+        }
+      }
+    },
+    "livePatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["patch"],
+      "properties": {
+        "patch": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["key", "set"],
+          "properties": {
+            "key": { "$ref": "#/$defs/nonBlank" },
+            "set": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "ended_at": { "type": "number" },
+                "remaining_s": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "liveSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/liveItem"
+          }
+        }
+      }
+    },
+    "liveRemove": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "item_ids"
+      ],
+      "properties": {
+        "item_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/nonBlank"
+          }
+        }
+      }
+    },
+    "reset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "reason": {
+          "$ref": "#/$defs/nonBlank"
+        }
+      }
+    },
+    "closed": {
+      "type": "object",
+      "description": "Final SSE event without an id. Only stream_unavailable allows retry from the last acknowledged observation cursor.",
+      "additionalProperties": false,
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "reason": {
+          "enum": [
+            "access_revoked",
+            "protocol_error",
+            "storage_corrupted",
+            "journal_format_unsupported",
+            "stream_unavailable"
+          ]
+        }
+      }
+    },
+    "liveItem": {
+      "type": "object",
+      "required": [
+        "item_id",
+        "agent_id",
+        "kind"
+      ],
+      "properties": {
+        "item_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "agent_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "kind": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "run_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "started_at": {
+          "type": "number"
+        },
+        "text": {
+          "type": "string"
+        },
+        "dropped": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "arguments": {
+          "type": "string"
+        },
+        "call_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "name": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "title": {
+          "type": "string"
+        },
+        "stats": {
+          "$ref": "#/$defs/liveStats"
+        },
+        "ended_at": {
+          "type": "number"
+        },
+        "remaining_s": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "liveStats": {
+      "type": "object",
+      "required": [
+        "output_tokens",
+        "estimated"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "first_token_ms": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "output_tokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "tokens_per_s": {
+          "type": ["number", "null"]
+        },
+        "estimated": {
+          "type": "boolean"
+        }
+      }
+    },
+    "safeRevision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    }
+  }
+}

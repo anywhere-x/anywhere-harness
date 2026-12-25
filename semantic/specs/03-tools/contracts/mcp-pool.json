@@ -1,0 +1,73 @@
+{
+  "format_version": 1,
+  "constraints": ["TL-21", "TL-22", "TL-23", "TL-24", "TL-25", "TL-26", "TL-33", "TL-34"],
+  "stateful": {
+    "type": "boolean",
+    "transports": {
+      "http": {"default": false, "allowed": [false, true]},
+      "stdio": {"default": true, "allowed": [true]}
+    },
+    "normalization": "config loader owns the only defaulting function; raw McpSource uses that function; non-booleans including null are invalid"
+  },
+  "http": {
+    "negotiation": {
+      "first": "streamable http initialize POSTed to the configured URL",
+      "fallback_trigger_status": [404, 405, 415],
+      "fallback": "legacy http+sse: GET the configured URL for the event stream, resolve the message endpoint from the first endpoint event (relative paths resolved against the configured URL), POST JSON-RPC there, read responses and notifications from the stream",
+      "no_fallback_for": [401, 403, "5xx", "network failure", "timeout"],
+      "judgement": "structured HTTP status code only; never parse error bodies",
+      "budget": "both attempts share one initialize timeout budget",
+      "pool_key": "negotiated transport never enters the pool key; a new connection restarts negotiation from streamable http",
+      "close": "legacy connections drop the event stream and release locally; no DELETE",
+      "invalidation": "event stream break or message endpoint 404 invalidates the connection per TL-26; no automatic replay"
+    },
+    "scope": "without connect_from_device: engine process global pool; with connect_from_device: the selected Device Runtime owns the physical pool across engine nodes, isolated by current authenticated device authorization domain and Runtime",
+    "connect_from_device": {"type": "string", "optional": true, "reference": "same request devices.list[].id", "resolution": "fixed connector independent of current workspace; no workspace membership required; omitted means engine direct; explicit failure never falls back", "loopback": "selected device local network namespace", "authorization": "every device operation is currently authorized; upstream MCP headers grant no device authority and device authorization grants no upstream authority"},
+    "timeout_s": {"type": "number", "exclusiveMinimum": 0, "maximum": 300, "default": 30, "finite": true, "scope": "single request total deadline including response reads; not startup_timeout", "normalization": "config loader owns defaulting; direct sources share the same function; stdio rejects this HTTP-only field"},
+    "cancellation": {"method": "notifications/cancelled", "params": {"requestId": "original JSON-RPC request.id, never tool call_id", "reason": "execution cancelled"}, "binding": "same effective URL, required connection headers, negotiated protocol and protocol session as original request", "cleanup": "abort only this request connection and waiter; never close shared client/pool or DELETE protocol session", "authority": "best effort only; no rollback, no termination confirmation, no restored journal write authority; S-01 remains unknown"},
+    "key": ["transport", "stateful", "effective_url", "effective_headers", "effective_timeout_s", "other_effective_connection_parameters"],
+    "stateful_key_extra": ["session_id"],
+    "device_key": ["authenticated_device_authorization_domain", "runtime_instance", "device_binding", "transport", "stateful", "effective_url", "effective_headers", "effective_timeout_s"],
+    "device_stateful_key_extra": ["session_id"],
+    "device_excluded": ["name", "meta", "agent_id", "run_id", "workspace", "root", "tool_arguments", "discovery_result"],
+    "excluded": ["name", "meta", "agent_id", "run_id", "tool_arguments", "discovery_result"],
+    "normalization": "unseal before matching; header names are case insensitive, object order irrelevant, values preserved; omitted and equivalent effective defaults match; secret resealing does not change identity",
+    "close": {
+      "with_protocol_session": "standard DELETE to original MCP endpoint with MCP protocol session id and required connection headers",
+      "without_protocol_session": "local release only",
+      "unsupported_status": 405,
+      "unsupported_behavior": "release locally; do not retry tool calls"
+    }
+  },
+  "stdio": {
+    "scope": "engine session and real device binding",
+    "key": ["session_id", "device_binding", "transport", "effective_command", "effective_env", "resolved_cwd"],
+    "retained_key_dimensions": ["name"],
+    "excluded": ["meta", "agent_id", "run_id", "tool_arguments", "discovery_result"],
+    "normalization": "unseal env before matching; object order irrelevant, argv order significant; cwd is device-declared real path; identical display device ids do not imply identical binding",
+    "close": "pool eviction closes the physical protocol connection and process; consumer close does not close a shared instance",
+    "package": {
+      "declaration": {"name": "MCP name, single path segment", "source_uri": "file URI or HTTP(S) ZIP URL", "version": "optional single path segment; omitted or null means v-default; empty or invalid segment rejected at load"},
+      "same_version_contract": "the product guarantees identical content per version and bumps version on content changes; the engine never compares source content",
+      "copy_path": "<device data root>/assets/mcp/<name>/<version>/",
+      "reuse": "existing directory is used as cwd without pack or transfer; explicit PATH_NOT_FOUND triggers one sync (obtain directory-v1 by asset_pack or ZIP conversion, then asset_unpack, existing destination reused); still missing or other device errors fail this call",
+      "no_record": "no package sync record; no per-source-Runtime or per-connection namespacing; all sessions and nodes share the same path",
+      "open_params": {"name": "package name", "version": "declared or defaulted version"},
+      "launch_grant": "canonical JSON [name, command, env_entries, version]",
+      "transfer_receipt": "asset_unpack still returns the archive SHA-256 for engine transfer verification"
+    }
+  },
+  "lifecycle": {
+    "owner": "pool; consumers borrow and never close shared resources",
+    "singleflight": "same-key concurrent acquisition converges on one creation and initialize",
+    "idle_lease_seconds": 120,
+    "renew_on": ["acquire", "request_start", "request_end"],
+    "active": "increment on request start; decrement on success, failure or cancellation",
+    "evict_when": "idle for at least idle_lease_seconds and active equals zero",
+    "invalid": "remove invalid resource; fail current call without replay; a later explicit call may create and initialize a new resource",
+    "shutdown": "whole engine or device Runtime owner may release its own pool; borrowed owner resources are not destroyed"
+  },
+  "discovery": "unchanged TS-05/TS-06: one completed success or failure per agent run and source name; pool sharing never shares discovery results across runs",
+  "call_context": "each request uses current calling agent identity and meta, never the identity or meta of the pool creator",
+  "secrecy": "keys and unsealed connection parameters never appear in ordinary responses or logs"
+}

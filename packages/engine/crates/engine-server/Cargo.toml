@@ -1,0 +1,120 @@
+[package]
+name = "anywhere-engine-server"
+description = "Anywhere Engine application process and HTTP listener"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "anywhere-engine"
+path = "src/main.rs"
+
+# An end-to-end regression: the real Engine talking to the real Rust Device (`anywhere-device
+# http`) over the v11 HTTP protocol. The test spawns the Device binary itself, which the plain
+# `cargo test --workspace` stage does not hand to another package's test target, so the target
+# is gated behind this feature and runs in its own stage (scripts/test-engine.mjs,
+# `engine-server:device-receipt`) right after the Device binary is built. Without the feature
+# Cargo neither builds nor runs it, so rust-workspace and rust-fast stay as they are. Never
+# `#[ignore]`: the suite's evidence counts a skipped case as a failure. `--all-features` turns
+# the feature on and therefore runs the test; it then requires `ANYWHERE_TEST_DEVICE_BIN` and
+# fails — never skips — without it.
+[[test]]
+name = "node_device_receipt"
+path = "tests/node_device_receipt.rs"
+required-features = ["node-device-receipt"]
+
+# P0 terminal faults at the exact cut point on this generation's main-agent
+# text close. The engine child these tests spawn must carry
+# `anywhere_engine_store::exact_fault`, so the target needs the
+# `exact-fault-hooks` feature and the suite runs it in its own instrumented stage
+# (scripts/test-engine.mjs, `engine-server:p0-exact-fault`). Without the feature
+# Cargo neither builds nor runs it, so the default `process` target and the
+# shipped engine stay free of the hooks. Never `#[ignore]`.
+[[test]]
+name = "p0_exact_fault"
+path = "tests/p0_exact_fault.rs"
+required-features = ["exact-fault-hooks"]
+
+# P0 terminal faults at the exact cut point on the real cluster deployment
+# (PostgreSQL/MySQL + Redis), with two independent Engine nodes. Like
+# `p0_exact_fault` the engine child must carry
+# `anywhere_engine_store::exact_fault`, and it also needs the disposable
+# loopback services that `tests/cluster_support/run.mjs --p0-exact-fault`
+# provisions, so the target requires both features. Without them Cargo neither
+# builds nor runs it. Never `#[ignore]`.
+[[test]]
+name = "p0_cluster"
+path = "tests/p0_cluster.rs"
+required-features = ["exact-fault-hooks", "database-contract-tests"]
+
+# Crash semantics of the step-boundary notice commit and of the combined
+# dispatch batch, on the SQLite `single` engine (kill → restart → resume).
+# Like `p0_exact_fault` the engine child it spawns must carry
+# `anywhere_engine_store::exact_fault`, so the target needs the
+# `exact-fault-hooks` feature. Without it Cargo neither builds nor runs it, so
+# the default `process` target and the shipped engine stay free of the hooks.
+# Never `#[ignore]`.
+[[test]]
+name = "p0_boundary_fault"
+path = "tests/p0_boundary_fault.rs"
+required-features = ["exact-fault-hooks"]
+
+[features]
+database-contract-tests = [
+    "anywhere-engine-runtime/bench-io-wait",
+    "anywhere-engine-store/database-contract-tests",
+]
+# Internal test fixtures only: deterministic stop points on this generation's
+# main-agent text close, defined in `anywhere-engine-store`
+# (`src/exact_fault.rs`). The `p0_exact_fault` integration test opts in with
+# `--features exact-fault-hooks` so the engine child it spawns carries the
+# hooks; no shipped or default build does.
+exact-fault-hooks = ["anywhere-engine-store/exact-fault-hooks"]
+node-device-receipt = []
+
+[dependencies]
+anywhere-engine-core.workspace = true
+anywhere-engine-runtime.workspace = true
+anywhere-engine-store.workspace = true
+base64 = "0.22"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+rand = "0.8"
+redis = { version = "=0.32.7", default-features = false, features = ["tokio-comp", "script"] }
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+ring = "0.17"
+rsa = { version = "0.9.10", features = ["pem"] }
+rustls = { version = "0.23", default-features = false, features = ["std"] }
+serde = "1"
+serde_json = "1"
+serde_json_canonicalizer = "0.4.1"
+serde-saphyr = "0.0.16"
+scrypt = { version = "0.11", default-features = false, features = ["simple"] }
+sha2 = { version = "0.10", features = ["oid"] }
+subtle = "2.6"
+tempfile = "3"
+tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
+zeroize = "1"
+zip = { version = "=4.6.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[target.'cfg(windows)'.dependencies]
+winapi-util = "=0.1.11"
+
+[dev-dependencies]
+anywhere-engine-runtime = { workspace = true, features = ["test-model-commit-pause"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
+sqlx-core = { version = "=0.8.6", default-features = false, features = ["_rt-tokio", "_tls-rustls-ring-webpki"] }
+sqlx-mysql = { version = "=0.8.6", default-features = false }
+sqlx-postgres = { version = "=0.8.6", default-features = false }
+tokio = { workspace = true, features = ["test-util"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { version = "1", features = ["process"] }
+
+[lints]
+workspace = true

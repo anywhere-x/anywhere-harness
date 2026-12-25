@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://anywhere.invalid/engine/background-messages/v1",
+  "title": "产品初始化背景消息数组",
+  "description": "F-09/SV-14：可回灌的内核消息数组，只写入 session.created.messages；不复制流水或执行状态。省略/null/[]表示无背景；JSON对象键顺序无关，数组顺序有语义。私有推理续接、思考块和源摘要坐标不属于本格式。",
+  "type": ["array", "null"],
+  "items": { "$ref": "#/$defs/message" },
+  "$defs": {
+    "json": { "oneOf": [
+      { "type": ["string", "number", "boolean", "null"] },
+      { "type": "array", "items": { "$ref": "#/$defs/json" } },
+      { "type": "object", "additionalProperties": { "$ref": "#/$defs/json" } }
+    ] },
+    "attachment": {
+      "type": "object", "additionalProperties": false, "required": ["device_id", "path"],
+      "properties": {
+        "device_id": { "type": "string" }, "path": { "type": "string" }, "uri": { "type": "string", "pattern": "^file://" },
+        "mime_type": { "type": "string" }, "filename": { "type": "string" },
+        "size": { "type": "integer", "minimum": 0 },
+        "tokens_estimated": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "tool_call": {
+      "type": "object", "additionalProperties": false, "required": ["id", "name"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 }, "name": { "type": "string", "minLength": 1 },
+        "arguments": { "type": "object", "additionalProperties": { "$ref": "#/$defs/json" } },
+        "side_effect": { "type": "boolean" }
+      }
+    },
+    "usage": {
+      "type": ["object", "null"], "additionalProperties": false,
+      "properties": {
+        "prompt_tokens": { "type": ["integer", "null"], "minimum": 0 },
+        "completion_tokens": { "type": ["integer", "null"], "minimum": 0 },
+        "total_tokens": { "type": ["integer", "null"], "minimum": 0 },
+        "cached_tokens": { "type": "integer", "minimum": 0 },
+        "cache_creation_tokens": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "common": {
+      "type": "object", "required": ["role", "content"],
+      "properties": {
+        "role": { "type": "string" }, "content": { "type": "string" },
+        "timestamp": { "type": "number", "minimum": 0 },
+        "metadata": { "type": "object", "additionalProperties": { "$ref": "#/$defs/json" } }
+      }
+    },
+    "reminder": {
+      "allOf": [{ "$ref": "#/$defs/common" }], "unevaluatedProperties": false,
+      "properties": {
+        "role": { "const": "system-reminder" }, "title": { "type": "string" },
+        "kind": { "type": "string" }, "by": { "enum": ["", "user", "parent"] },
+        "payload": { "type": "object", "additionalProperties": { "$ref": "#/$defs/json" } }
+      }
+    },
+    "user": {
+      "allOf": [{ "$ref": "#/$defs/common" }], "unevaluatedProperties": false,
+      "properties": {
+        "role": { "const": "user" }, "origin": { "enum": ["user", "product", "api", "agent"] },
+        "agent_id": { "type": "string" }, "kind": { "enum": ["", "round", "result", "followup", "notice"] },
+        "attachments": { "type": "array", "items": { "$ref": "#/$defs/attachment" } }
+      }
+    },
+    "assistant": {
+      "allOf": [{ "$ref": "#/$defs/common" }], "unevaluatedProperties": false,
+      "properties": {
+        "role": { "const": "assistant" },
+        "tool_calls": { "type": "array", "items": { "$ref": "#/$defs/tool_call" } },
+        "reasoning": { "type": "string" },
+        "continuation": { "type": "object", "maxProperties": 0 },
+        "usage": { "$ref": "#/$defs/usage" }, "model": { "type": "string" },
+        "finished_reason": { "type": "string" },
+        "latency_ms": { "type": "number", "minimum": 0 }, "ttft_ms": { "type": "number", "minimum": 0 },
+        "throughput_tps": { "type": "number", "minimum": 0 }, "reasoning_ms": { "type": "number", "minimum": 0 },
+        "content_ms": { "type": "number", "minimum": 0 }, "tool_ms": { "type": "number", "minimum": 0 },
+        "system_reminders": { "type": "array", "items": { "$ref": "#/$defs/reminder" } }
+      }
+    },
+    "tool": {
+      "allOf": [{ "$ref": "#/$defs/common" }], "unevaluatedProperties": false,
+      "required": ["tool_call_id", "tool_name"],
+      "properties": {
+        "role": { "const": "tool" }, "tool_call_id": { "type": "string", "minLength": 1 },
+        "tool_name": { "type": "string", "minLength": 1 }, "is_error": { "type": "boolean" },
+        "execution_time_ms": { "type": "number", "minimum": 0 },
+        "duration_ms": { "type": ["number", "null"], "minimum": 0 },
+        "outcome": { "enum": ["completed", "failed", "denied", "interrupted", "invalid_params", "unknown"] },
+        "attachments": { "type": "array", "items": { "$ref": "#/$defs/attachment" } },
+        "system_reminders": { "type": "array", "items": { "$ref": "#/$defs/reminder" } }
+      }
+    },
+    "summary": {
+      "allOf": [{ "$ref": "#/$defs/common" }], "unevaluatedProperties": false,
+      "properties": { "role": { "const": "summary-info" }, "covered_until": { "type": "null" } }
+    },
+    "message": { "oneOf": [
+      { "$ref": "#/$defs/user" }, { "$ref": "#/$defs/assistant" },
+      { "$ref": "#/$defs/tool" }, { "$ref": "#/$defs/reminder" }, { "$ref": "#/$defs/summary" }
+    ] }
+  },
+  "x-runtime-rules": [
+    "标准JSON：所有对象键为字符串；所有数字有限；拒绝未知字段、非JSON值和循环结构。",
+    "每个assistant工具调用编号非空且在背景中唯一；紧随其后的连续tool消息必须恰好完整覆盖该批调用，名称匹配，不得缺少、重复、落单或跨批引用；结果顺序可由统一Provider排序入口按声明顺序规范化。",
+    "导出只取已提交active上下文；去系统位、结构化环境提醒和旧背景边界；保留事实提醒以及当前已提交的工具调用和结果，不因未闭合而裁剪或补造。仅创建时校验完整配对，闭合与裁剪由产品决定；省略continuation并清空reasoning；summary-info.covered_until清空；非空背景末尾恰好一条通用injection_footer边界，时间不按读取时刻变化。",
+    "创建将规范化背景仅保存为session.created.messages；不建立历史工具执行、子代理、后台进程、审批或配置归属。附件和工具全文只保存引用，不复制文件或权限。产品 JSON 请求不设固定字节上限；context window 由引擎正常 compaction 处理，不在创建请求侧静默截断数组。"
+  ]
+}

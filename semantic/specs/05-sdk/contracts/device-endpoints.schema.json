@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://anywhere.invalid/engine/device-endpoints/v1/device-endpoints.schema.json",
+  "title": "Authenticated reverse Device v11 connections and database-owned routing",
+  "$comment": "devices.list[].id is a request-local reference. endpoint is an opaque stable locator, never operation authority. Device v11 device_id/runtime_instance_id remain the resource identities. No execution/result ledger or automatic replay exists in this layer.",
+  "routes": {
+    "connect": {
+      "method": "GET", "path": "/v1/device-endpoints/connect", "query": false,
+      "authentication": "hello authenticates an existing product host. device_hello registers or reconnects an independent Device with its own random 256-bit reconnect credential; never an operation grant.",
+      "client_url_policy": {
+        "loopback_ws_hostnames": ["localhost", "127.0.0.1", "[::1]"],
+        "allowInsecureWebSocket": {"type": "boolean", "default": false}
+      }
+    },
+    "dispatch": {
+      "method": "POST", "path": "/v1/device-endpoints/dispatch", "query": false,
+      "authentication": "Bearer random per-connection routing credential, sealed in the shared master keyring, independent of product signing/auth versions. Only the routing credential authenticates this route.",
+      "resource_limits": {
+        "admission": "Authenticate request headers before reading the body. Apply the frame size and request deadline to each request independently.",
+        "reply": "Correlate replies by request ID. Only a response paired to mcp.send with JSON-RPC method tools/call may individually exceed frame_bytes. A lost reply after Device dispatch is sent/unknown.",
+        "lifetime": "Keep the HTTP response attached to its own request until it is written or discarded. Shutdown stops admission and cancels pending reads."
+      },
+      "response_clock": {
+        "header": "x-anywhere-device-clock-ms",
+        "when": "Successful correlated internal identity response",
+        "domain": "Elapsed whole milliseconds measured by the socket owner's monotonic clock since the current connection was registered. Sample before replying. A new connection creates a new origin.",
+        "max_rate_error_ppm": 1000,
+        "conversion": "Record the caller's local Instant after receiving the clock sample. Add the floor of the remaining original window at that observation times 999/1001 to the owner sample. Exchange this cutoff only with the same connection generation. Reject if the original deadline or the monotonic evidence cannot authorize a send."
+      }
+    }
+  },
+  "limits": {
+    "frame_bytes": 33554432, "mcp_tools_call_response_frame_bytes": 76546048, "hello_bytes": 65536, "hello_timeout_s": 5,
+    "connections_per_node": 256,
+    "heartbeat_interval_s": 2, "idle_timeout_s": 10,
+    "auth_revalidation_interval_s": 2, "authorization_max_staleness_s": 5,
+    "connection_ttl_s": 10, "observation_wait_ms": 1000,
+    "cleanup_batch": 128, "rpc_base_timeout_s": 35, "operation_timeout_margin_s": 10,
+    "reconnect_delay_ms": 500, "reconnect_max_delay_ms": 10000,
+    "close_timeout_ms": 35000
+  },
+  "close_codes": {"policy_violation": 4008, "message_too_big": 4009, "backpressure": 4013, "internal_error": 4011},
+  "persistence": {
+    "owner": "integration layer (DB-03); shared Store port, SQLite, PostgreSQL and MySQL",
+    "binding_table": {"name": "device_endpoint_bindings", "primary_key": ["endpoint"], "unique": [["product_id", "device_id"], ["reconnect_digest"]], "fields": ["endpoint", "binding_kind", "product_id", "device_id", "reconnect_digest", "created_at"]},
+    "connection_table": {"name": "device_endpoint_connections", "primary_key": ["endpoint"], "fields": ["endpoint", "connection_id", "runtime_instance_id", "owner_node_id", "rpc_url", "rpc_credential", "product_auth_version", "product_key_version", "connected_at", "expires_at"]},
+    "binding": "For device_hello, the unique SHA-256 of the decoded credential identifies an independent binding. A supplied endpoint must already match; missing confirmation recovers the original endpoint. For a product host, absent hello.endpoint atomically gets or creates by authenticated (product_id, self-declared stable device_id); a supplied endpoint must already bind that exact pair. If hello specifies an endpoint the connected acknowledgement must echo that exact endpoint. The connector rejects a mismatch before persistence or dispatch. Saving an existing binding is idempotent only for the same endpoint. A fresh authenticated connection atomically replaces the old current connection. No human takeover or fallback identity.",
+    "fencing": "Random connection_id is the connection generation. Renewal and removal compare endpoint AND connection_id; a late close cannot remove its successor. Replacement cannot authorize old Runtime resources. Route lookup returns only unexpired connections. Database time alone writes/compares expiry. Cleanup removes at most cleanup_batch expired rows per call and never deletes bindings.",
+    "rpc_credential": "JSON $secret envelope of an independent random 256-bit routing bearer. Shared master keyring required for admission and remote dispatch. It never contains or derives from product JWT/device bearer. No plaintext secret logs or ordinary responses.",
+    "forwarding": "Any execution node/worker reads the current database route and sends at most one bounded JSON RPC to the owning socket node. Redis remains a lossy hint bus. Endpoint alone selects a connection. The authenticated caller need not be the registering product. Owner rechecks connection generation, registration and caller versions before sending bytes. The Device verifies its own bearer and scopes resources by authenticated caller. No redirect/retry/replay after a route change or lost result. Cross-node URL is explicit server.device_rpc_url; single listener uses its actual bound address.",
+    "authorization": "Product-hosted sessions revalidate current product existence/enabled/original auth and key versions without reapplying JWT expiry, at most every five seconds; new connections always check JWT signature/lifetime/current versions. Every Device request still presents a fresh current device bearer to the Runtime; routing does not verify or replace that authority. DB unavailability fails closed."
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1, "maxLength": 512},
+    "endpoint": {"type": "string", "pattern": "^dep_[A-Za-z0-9_-]{32,128}$"},
+    "connection_id": {"type": "string", "pattern": "^dcn_[A-Za-z0-9_-]{32,128}$"},
+    "hello": {
+      "type": "object", "additionalProperties": false, "required": ["type", "token", "device_id", "runtime_instance_id"],
+      "properties": {"type": {"const": "hello"}, "token": {"type": "string", "minLength": 1, "maxLength": 32768}, "device_id": {"$ref": "#/$defs/text"}, "runtime_instance_id": {"$ref": "#/$defs/text"}, "endpoint": {"$ref": "#/$defs/endpoint"}}
+    },
+    "device_hello": {
+      "type":"object", "additionalProperties":false,
+      "required":["type","reconnect_token","device_id","runtime_instance_id"],
+      "properties":{
+        "type":{"const":"device_hello"},
+        "reconnect_token":{"type":"string","pattern":"^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$","writeOnly":true},
+        "device_id":{"$ref":"#/$defs/text"}, "runtime_instance_id":{"$ref":"#/$defs/text"},
+        "endpoint":{"$ref":"#/$defs/endpoint"}
+      }
+    },
+    "connected": {
+      "type": "object", "additionalProperties": false, "required": ["type", "endpoint", "connection_id"],
+      "properties": {"type": {"const": "connected"}, "endpoint": {"$ref": "#/$defs/endpoint"}, "connection_id": {"$ref": "#/$defs/connection_id"}}
+    },
+    "request": {
+      "type": "object", "additionalProperties": false, "required": ["type", "id", "method", "path"],
+      "properties": {"type": {"const": "request"}, "id": {"$ref": "#/$defs/text"}, "method": {"enum": ["GET", "POST"]}, "path": {"enum": ["/v1/device/identity", "/v1/device", "/v1/device/observations/next", "/v1/device/observations/close"]}, "body": {"type": "object"}},
+      "oneOf": [
+        {"properties": {"method": {"const": "GET"}, "path": {"const": "/v1/device/identity"}}, "not": {"required": ["body"]}},
+        {"required": ["body"], "properties": {"method": {"const": "POST"}, "path": {"const": "/v1/device"}}},
+        {"required": ["body"], "properties": {"method": {"const": "POST"}, "path": {"const": "/v1/device/observations/next"}, "body": {"$ref": "#/$defs/observe_next"}}},
+        {"required": ["body"], "properties": {"method": {"const": "POST"}, "path": {"const": "/v1/device/observations/close"}, "body": {"$ref": "#/$defs/observe_close"}}}
+      ]
+    },
+    "observe_next": {"type": "object", "additionalProperties": false, "required": ["stream_id", "authorization", "wait_ms"], "properties": {"stream_id": {"$ref": "#/$defs/text"}, "authorization": {"type": "object"}, "wait_ms": {"type": "integer", "minimum": 0, "maximum": 1000}}},
+    "observe_close": {"type": "object", "additionalProperties": false, "required": ["stream_id", "authorization"], "properties": {"stream_id": {"$ref": "#/$defs/text"}, "authorization": {"type": "object"}}},
+    "transport_error": {"type": "object", "additionalProperties": false, "required": ["code", "detail", "dispatch_stage", "result_certainty"], "properties": {"code": {"$ref": "#/$defs/text"}, "detail": {"type": "string", "maxLength": 1024}, "dispatch_stage": {"enum": ["not_sent", "sent"]}, "result_certainty": {"enum": ["not_executed", "known", "unknown"]}}, "$comment": "Only trusted explicit evidence can declare not_sent/not_executed. Lost/invalid responses after send remain sent/unknown. Transport exceptions never substitute for a complete authenticated v11 response."},
+    "response": {
+      "type": "object", "additionalProperties": false, "required": ["type", "id"],
+      "properties": {"type": {"const": "response"}, "id": {"$ref": "#/$defs/text"}, "body": {"type": "object"}, "error": {"$ref": "#/$defs/transport_error"}},
+      "oneOf": [{"required": ["body"], "not": {"required": ["error"]}}, {"required": ["error"], "not": {"required": ["body"]}}]
+    },
+    "frame": {"oneOf": [{"$ref": "#/$defs/hello"}, {"$ref": "#/$defs/device_hello"}, {"$ref": "#/$defs/connected"}, {"$ref": "#/$defs/request"}, {"$ref": "#/$defs/response"}]},
+    "dispatch": {
+      "type": "object", "additionalProperties": false, "required": ["endpoint", "connection_id", "caller", "frame"],
+      "properties": {
+        "endpoint": {"$ref": "#/$defs/endpoint"},
+        "connection_id": {"$ref": "#/$defs/connection_id"},
+        "caller": {
+          "type": "object", "additionalProperties": false, "required": ["id", "auth_version", "key_version"],
+          "properties": {
+            "id": {"$ref": "#/$defs/text"},
+            "auth_version": {"type": "integer", "minimum": 1},
+            "key_version": {"type": "integer", "minimum": 1}
+          }
+        },
+        "frame": {"$ref": "#/$defs/request"},
+        "send_before_ms": {
+          "type": "integer", "minimum": 0, "maximum": 9007199254740991,
+          "description": "Exclusive send cutoff on the current socket owner's monotonic connection clock. Required when forwarding an operation with an original dispatch deadline. Omitted for ordinary transport-only budgets. The owner applies it through the final socket send boundary. After a complete send, both local and forwarded calls await the paired reply within the existing operation transport budget. The field stays in the internal RPC envelope."
+        }
+      }
+    }
+  }
+}

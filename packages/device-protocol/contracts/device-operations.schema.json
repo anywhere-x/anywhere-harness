@@ -1,0 +1,4330 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://anywhere.invalid/device/v11/device-operations.schema.json",
+  "title": "Unified Device protocol v11 — authoritative operation contract",
+  "$comment": "Device execution protocol. Request IDs correlate responses, not persistent admission or replay. Controlled endpoints do not retain request receipts or automatically retry side effects.",
+  "x-http-binding": {
+    "request_path": "/v1/device",
+    "request_method": "POST",
+    "request_media_type": "application/json",
+    "max_json_bytes": 33554432,
+    "mcp_tools_call_response_max_json_bytes": 76546048,
+    "mcp_tools_call_response_semantics": "Only the response correlated to a Device mcp.send request whose JSON-RPC method is tools/call may use the larger response limit. The ordinary limit still applies to requests and all other responses.",
+    "response_media_type": "application/json",
+    "device_response_http_status": 200,
+    "device_rejected": "An effective DeviceRequest rejected by current authorization/policy/conflict returns a full DeviceResponse state=rejected and closed error at HTTP200; HTTP status is not an execution outcome.",
+    "http_layer_errors": {
+      "malformed_or_schema_invalid": 400,
+      "unsupported_media_type": 415,
+      "body_too_large": 413,
+      "runtime_not_ready": 503
+    },
+    "error_shape": "{error:{code,detail}} before any device admission; never echo the raw input or secrets",
+    "stream_accept": "text/event-stream",
+    "stream_operations": [
+      "process.log",
+      "terminal.output"
+    ],
+    "stream_semantics": "Same POST with follow=true and explicit Accept:text/event-stream: first event:response contains the complete DeviceResponse, then event:stream contains one stream_event. Rejection remains JSON. Closing the HTTP response body releases only its observation. Reconnect creates a fresh observation request_id with original resource/byte cursor; no new execution.",
+    "identity_path": "/v1/device/identity",
+    "identity_method": "GET",
+    "identity_ref": "#/$defs/identity_handshake",
+    "identity_semantics": "Anonymous non-secret TLS-source discovery, never execution authority. A client lacking device_id uses this explicit device-produced candidate, then an authenticated capabilities DeviceRequest to the same endpoint must match candidate device/runtime/digest before pinning. No URL/name/token inference; no fake session. Local ready metadata and WS verified hello already provide device identity.",
+    "legacy_paths": "No v10 /file/* or /exec aliases for v11. Explicitly reject incompatible protocol/binding."
+  },
+  "x-client-defaults": {
+    "exec": {
+      "timeout_ms": 30000,
+      "max_output_bytes": 1048576,
+      "background_on_budget": false
+    },
+    "policy": {
+      "apply_sandbox": false,
+      "outside_sandbox": false
+    },
+    "file_read": {
+      "offset": 0
+    },
+    "file_stat": {
+      "with_hash": false
+    },
+    "file_move": {
+      "overwrite": false
+    },
+    "terminal_output": {
+      "offset": 0,
+      "follow": false
+    },
+    "authority": "Client-friendly defaults only complete explicit wire declarations. They grant no permission, do not disable device-local scope/sandbox refusal, and never replace Model/Agent permissions."
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/response"
+    },
+    {
+      "$ref": "#/$defs/stream_event"
+    },
+    {
+      "$ref": "#/$defs/facts"
+    }
+  ],
+  "$defs": {
+    "identity_handshake": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol_version",
+        "device_id",
+        "runtime_instance_id",
+        "contract_digest"
+      ],
+      "properties": {
+        "protocol_version": {
+          "const": 11
+        },
+        "device_id": {
+          "$ref": "#/$defs/id"
+        },
+        "runtime_instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "contract_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "$comment": "Only non-secret identity discovery. TLS source plus authenticated capabilities matching is required before binding; this object grants no device operation authority."
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "decimal": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$"
+    },
+    "auth_context": {
+      "$ref": "device-authorization.schema.json#/$defs/auth_context"
+    },
+    "authorization": {
+      "$ref": "device-authorization.schema.json#/$defs/authorization_envelope"
+    },
+    "auth_revalidation_interval_ms": {
+      "$ref": "device-authorization.schema.json#/$defs/auth_revalidation_interval_ms"
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\u0000]+$"
+    },
+    "absolute_path": {
+      "$ref": "#/$defs/path",
+      "$comment": "Target-device OS validates full POSIX, drive or UNC absolute path. A host-OS regex must not replace target validation."
+    },
+    "bytes": {
+      "type": "string",
+      "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$",
+      "contentEncoding": "base64"
+    },
+    "env": {
+      "type": "object",
+      "propertyNames": {
+        "minLength": 1,
+        "pattern": "^[^=\u0000]+$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[^\u0000]*$"
+      },
+      "$comment": "Windows rejects duplicate case-insensitive names. Values never enter ordinary responses/logs."
+    },
+    "operation": {
+      "type": "string",
+      "enum": [
+        "capabilities",
+        "file.stat",
+        "file.list",
+        "file.read",
+        "file.write",
+        "search",
+        "glob",
+        "asset.pack",
+        "asset.unpack",
+        "exec",
+        "exec.yield",
+        "exec.log",
+        "process.status",
+        "process.log",
+        "process.wait",
+        "process.terminate",
+        "mcp.open",
+        "mcp.send",
+        "mcp.close_owner",
+        "terminal.open",
+        "terminal.status",
+        "terminal.input",
+        "terminal.resize",
+        "terminal.output",
+        "terminal.close"
+      ]
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "detail"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": [
+            "INVALID_ARGUMENT",
+            "DEVICE_PROTOCOL_TOO_OLD",
+            "DEVICE_PROTOCOL_INCOMPATIBLE",
+            "DEVICE_PROTOCOL_VIOLATION",
+            "DEVICE_UNSUPPORTED",
+            "DEVICE_UNREACHABLE",
+            "DEVICE_UNAVAILABLE",
+            "CREDENTIAL_INVALID",
+            "CREDENTIAL_ROTATED",
+            "PERMISSION_DENIED",
+            "AUTHORIZATION_REVOKED",
+            "PATH_NOT_FOUND",
+            "PATH_EXISTS",
+            "NOT_A_FILE",
+            "NOT_A_DIRECTORY",
+            "FILE_CONFLICT",
+            "CROSS_DEVICE_MOVE_UNSUPPORTED",
+            "PROCESS_NOT_FOUND",
+            "TERMINAL_NOT_FOUND",
+            "TERMINAL_STATE_INVALID",
+            "MCP_INSTANCE_NOT_FOUND",
+            "MCP_LOCATION_FAILED",
+            "MCP_START_FAILED",
+            "MCP_INITIALIZE_FAILED",
+            "MCP_UNREACHABLE",
+            "MCP_INVALID_RESPONSE",
+            "REQUEST_CONFLICT",
+            "REQUEST_EXPIRED",
+            "ADMISSION_TIME_UNCERTAIN",
+            "ADMISSION_CLOCK_UNVERIFIABLE",
+            "RESULT_UNKNOWN",
+            "RUNTIME_INSTANCE_MISMATCH",
+            "RESOURCE_EXHAUSTED"
+          ]
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 2048
+        }
+      },
+      "$comment": "Closed target identities; DEV-004 maps existing lowercase Python MCP/not_found and transport errors once, not by parsing detail. No execution result is inferred from transport failure."
+    },
+    "admission_clock_sample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "domain",
+        "clock_id",
+        "sample_id",
+        "runtime_instance_id",
+        "probe_request_id",
+        "device_sent_at",
+        "sample_expires_at",
+        "precision_ms",
+        "max_rate_error_ppm",
+        "default_admission_horizon_ms",
+        "max_admission_horizon_ms"
+      ],
+      "properties": {
+        "domain": {
+          "const": "device_runtime_monotonic"
+        },
+        "clock_id": {
+          "$ref": "#/$defs/id"
+        },
+        "sample_id": {
+          "$ref": "#/$defs/id"
+        },
+        "runtime_instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "probe_request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "device_sent_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "sample_expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "precision_ms": {
+          "const": 1
+        },
+        "max_rate_error_ppm": {
+          "const": 1000
+        },
+        "default_admission_horizon_ms": {
+          "const": 30000
+        },
+        "max_admission_horizon_ms": {
+          "const": 300000
+        }
+      },
+      "$comment": "Authenticated device-produced sample in a per-runtime MONOTONIC domain. RFC3339 fields are domain labels, not claims of synchronized UTC/wall clocks. Runtime binds sample_id to clock/instance/current verified subject and retains it 330s. First logical caller sets immutable D=device_sent_at+h, default h=30s, max h=300s. Local/direct HTTP require no Engine/PG. Verify probe correlation, authenticated origin, source continuity and bounded rate/precision. New admission only if device-domain now upper bound < D; crossing D rejects ADMISSION_TIME_UNCERTAIN; unverifiable clock/sample rejects ADMISSION_CLOCK_UNVERIFIABLE."
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol_version",
+        "device_id",
+        "request_id",
+        "operation",
+        "authorization",
+        "params"
+      ],
+      "properties": {
+        "protocol_version": {
+          "const": 11
+        },
+        "device_id": {
+          "$ref": "#/$defs/id"
+        },
+        "runtime_instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "admission_clock_id": {
+          "$ref": "#/$defs/id"
+        },
+        "admission_sample_id": {
+          "$ref": "#/$defs/id"
+        },
+        "admission_deadline_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "operation": {
+          "$ref": "#/$defs/operation"
+        },
+        "authorization": {
+          "$ref": "device-authorization.schema.json#/$defs/authorization_envelope"
+        },
+        "params": {
+          "type": "object"
+        }
+      },
+      "$comment": "Device requests correlate operations and responses. Identity, current authorization, runtime pinning and admission deadline are checked before execution. There is no persisted request acceptance, result replay or recovery interface. A missing response does not prove non-execution.",
+      "dependentRequired": {
+        "admission_clock_id": [
+          "admission_sample_id",
+          "admission_deadline_at"
+        ],
+        "admission_sample_id": [
+          "admission_clock_id",
+          "admission_deadline_at"
+        ],
+        "admission_deadline_at": [
+          "admission_clock_id",
+          "admission_sample_id"
+        ]
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "capabilities"
+              }
+            }
+          },
+          "else": {
+            "required": [
+              "runtime_instance_id",
+              "admission_clock_id",
+              "admission_sample_id",
+              "admission_deadline_at"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "capabilities"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "probe_sandbox": {
+                    "type": "boolean"
+                  }
+                },
+                "$comment": "Only bounded command admission requests the active sandbox check. Ordinary discovery and admission-clock sampling report cached or unverified sandbox state without starting a process."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "file.list"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/path_params"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "file.stat"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/stat_params"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "file.read"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/read_params"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "file.write"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/write_params"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "search"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/search_params"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "glob"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/glob_params"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "asset.pack"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/asset_pack_params"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "asset.unpack"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/asset_params"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "exec"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/exec_request_params"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "exec.yield"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/exec_yield_params"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "exec.log"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/exec_log_params"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "enum": [
+                  "process.status",
+                  "process.wait",
+                  "process.terminate"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/process_params"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "process.log"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/process_log_params"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "mcp.open"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/mcp_open_params"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "mcp.send"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/mcp_send_params"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "mcp.close_owner"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "owner"
+                ],
+                "properties": {
+                  "owner": {
+                    "$ref": "#/$defs/id"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "terminal.open"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/terminal_open_params"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "terminal.status"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/terminal_status_params"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "terminal.close"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/terminal_params"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "terminal.input"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/terminal_input_params"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "terminal.resize"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/terminal_resize_params"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "terminal.output"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/terminal_output_params"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "path_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root",
+        "path"
+      ],
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        }
+      }
+    },
+    "stat_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root",
+        "path"
+      ],
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "with_hash": {
+          "type": "boolean"
+        }
+      }
+    },
+    "read_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root",
+        "path",
+        "offset"
+      ],
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        },
+        "with_metadata": {
+          "type": "boolean"
+        },
+        "start_line": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "tail_lines": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "length": {
+          "$ref": "#/$defs/offset"
+        }
+      },
+      "allOf": [
+        {
+          "not": {
+            "required": [
+              "start_line",
+              "tail_lines"
+            ]
+          }
+        },
+        {
+          "if": {
+            "anyOf": [
+              {
+                "required": [
+                  "start_line"
+                ]
+              },
+              {
+                "required": [
+                  "tail_lines"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "required": [
+              "with_metadata",
+              "length"
+            ],
+            "properties": {
+              "offset": {
+                "const": 0
+              },
+              "with_metadata": {
+                "const": true
+              }
+            }
+          }
+        }
+      ],
+      "$comment": "with_metadata requests modified_at from the opened file. A single optional 1-based line anchor or last-N-lines anchor selects the actual offset on Device, counting LF and ignoring a terminal empty fragment. Omitting length reads at most 16 MiB. The dispatcher bounds each range read. Size and bytes come from the same open handle. The Device account's operating system permissions apply. root resolves relative paths."
+    },
+    "write_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root",
+        "path",
+        "data_b64"
+      ],
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "data_b64": {
+          "$ref": "#/$defs/bytes"
+        },
+        "create_new": {
+          "type": "boolean",
+          "default": false,
+          "description": "Atomically create a new entry. An occupied name returns FILE_CONFLICT and leaves the entry unchanged."
+        }
+      },
+      "$comment": "Ordinary writes publish the complete file. The last successful publication determines its contents. Device account operating system permissions apply. Large payloads use authenticated bounded streams under this same request."
+    },
+    "search_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root",
+        "path",
+        "pattern",
+        "include",
+        "max_matches"
+      ],
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "pattern": {
+          "type": "string"
+        },
+        "include": {
+          "type": "string"
+        },
+        "max_matches": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50000
+        }
+      }
+    },
+    "glob_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root",
+        "path",
+        "pattern"
+      ],
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "pattern": {
+          "type": "string"
+        }
+      }
+    },
+    "asset_pack_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root",
+        "path"
+      ],
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        }
+      },
+      "$comment": "Generic directory archive (directory-v1): preserves empty directories, file bytes and Unix execute bits; rejects symlinks and special entries. The device has no asset-type branches; manifests are ordinary members supplied by the caller."
+    },
+    "asset_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root",
+        "name",
+        "data_b64"
+      ],
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data_b64": {
+          "$ref": "#/$defs/bytes"
+        }
+      },
+      "$comment": "name is a relative path under the data root fully declared by the caller (e.g. assets/skills/<name>/<version> or assets/mcp/<name>/<version>). The device validates generic path safety only; segment count, prefix semantics and manifest files belong to the caller. Publication renames the complete staging tree onto that path; an existing destination is reused unchanged."
+    },
+    "sandbox_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "apply_sandbox",
+        "outside_sandbox"
+      ],
+      "properties": {
+        "apply_sandbox": {
+          "type": "boolean"
+        },
+        "outside_sandbox": {
+          "type": "boolean"
+        },
+        "sandbox_paths": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "writable": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/path"
+              }
+            },
+            "write_denied": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/path"
+              }
+            },
+            "read_denied": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/path"
+              }
+            }
+          }
+        }
+      },
+      "$comment": "Request may only narrow device-local/current-credential authority. Device credentials and credential-directory exclusions are not permission allowlists."
+    },
+    "exec_request_params": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/exec_params"
+        },
+        {
+          "$ref": "#/$defs/exec_file_params"
+        }
+      ]
+    },
+    "exec_file_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root",
+        "file_mutation"
+      ],
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "file_mutation": {
+          "$ref": "#/$defs/file_mutation"
+        }
+      },
+      "$comment": "Fixed filesystem commands. Paths are data and the Device checks the grant for the selected file action."
+    },
+    "file_mutation_grant": {
+      "enum": [
+        "file.mkdir",
+        "file.move",
+        "file.delete"
+      ]
+    },
+    "operation_grant": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/operation"
+        },
+        {
+          "$ref": "#/$defs/file_mutation_grant"
+        }
+      ]
+    },
+    "file_mutation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "path"
+          ],
+          "properties": {
+            "action": {
+              "enum": [
+                "mkdir",
+                "delete",
+                "unlink"
+              ]
+            },
+            "path": {
+              "$ref": "#/$defs/path"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "from",
+            "to",
+            "overwrite"
+          ],
+          "properties": {
+            "action": {
+              "const": "move"
+            },
+            "from": {
+              "$ref": "#/$defs/path"
+            },
+            "to": {
+              "$ref": "#/$defs/path"
+            },
+            "overwrite": {
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "exec_operation_result": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/exec_result"
+        },
+        {
+          "$ref": "#/$defs/ok_result"
+        },
+        {
+          "$ref": "#/$defs/delete_result"
+        }
+      ]
+    },
+    "exec_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root",
+        "command",
+        "cwd",
+        "timeout_ms",
+        "max_output_bytes",
+        "background_on_budget",
+        "policy"
+      ],
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cwd": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600000
+        },
+        "max_output_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16777216
+        },
+        "background_on_budget": {
+          "type": "boolean"
+        },
+        "output_observation_key": {
+          "$ref": "#/$defs/digest",
+          "$comment": "Optional per-dispatch cryptographically random 32-byte key encoded as lowercase hex. It is private to the Device and caller and must never appear in logs, results, or public events. Only available when exec.log is advertised."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "env": {
+          "$ref": "#/$defs/env"
+        },
+        "policy": {
+          "$ref": "#/$defs/sandbox_policy"
+        }
+      }
+    },
+    "exec_yield_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "original_request_id",
+        "request_fingerprint",
+        "yield_grace_ms"
+      ],
+      "properties": {
+        "original_request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "request_fingerprint": {
+          "$ref": "#/$defs/digest"
+        },
+        "yield_grace_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5000
+        }
+      },
+      "$comment": "A currently authorized control targets an active exec in the same runtime. It changes neither the original execution budget nor the physical process. No completed request history is kept."
+    },
+    "exec_yield_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "original_request_id",
+        "requested_reason",
+        "status"
+      ],
+      "properties": {
+        "original_request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "requested_reason": {
+          "const": "inbox"
+        },
+        "status": {
+          "enum": [
+            "yield_requested",
+            "already_backgrounded",
+            "already_ended",
+            "not_found"
+          ]
+        },
+        "process_id": {
+          "$ref": "#/$defs/id"
+        },
+        "effective_reason": {
+          "enum": [
+            "budget",
+            "inbox"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "already_backgrounded"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "process_id",
+              "effective_reason"
+            ]
+          }
+        }
+      ],
+      "$comment": "yield_requested confirms the control event was delivered, not background completion. The original exec result confirms reason=inbox if this request won; budget/exit races return actual facts. not_found is not proof the original never executed. Final background completion is confirmed by the original exec result. All HTTP operations, including exec.yield, use POST /v1/device; no /exec/yield v11 alias."
+    },
+    "exec_log_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "original_request_id",
+        "output_observation_key",
+        "offset",
+        "max_bytes",
+        "wait_ms"
+      ],
+      "properties": {
+        "original_request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "output_observation_key": {
+          "$ref": "#/$defs/digest"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "wait_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5000
+        }
+      },
+      "$comment": "Read-only observation on the same Device Runtime. Each request requires current authorization and matches the original authenticated subject, exec request ID, and observation key. The bounded wait ends on available bytes or observer deadline. No effect on command or original receipt."
+    },
+    "exec_log_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "original_request_id",
+        "status",
+        "base_offset",
+        "next_offset",
+        "data_b64"
+      ],
+      "properties": {
+        "original_request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "status": {
+          "enum": [
+            "active",
+            "unavailable"
+          ]
+        },
+        "base_offset": {
+          "$ref": "#/$defs/offset"
+        },
+        "next_offset": {
+          "$ref": "#/$defs/offset"
+        },
+        "data_b64": {
+          "$ref": "#/$defs/bytes",
+          "maxLength": 10924
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "unavailable"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data_b64": {
+            "const": ""
+          }
+        }
+      },
+      "$comment": "For active observations, requested offset <= base_offset <= next_offset and next_offset - base_offset equals decoded byte length, at most max_bytes. A larger base_offset declares a gap. A cursor beyond the accumulated output is invalid. Unavailable targets return no data and both offsets equal the requested cursor. Unavailable is neutral and never declares the command stopped, failed, or transferred."
+    },
+    "process_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "process_id"
+      ],
+      "dependentRequired": {
+        "original_runtime_instance_id": [
+          "original_device_id"
+        ],
+        "original_device_id": [
+          "original_runtime_instance_id"
+        ]
+      },
+      "properties": {
+        "process_id": {
+          "$ref": "#/$defs/id"
+        },
+        "original_device_id": {
+          "$ref": "#/$defs/id"
+        },
+        "original_runtime_instance_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "$comment": "process.status may query the persisted original stable device/runtime pair under CURRENT authenticated authority. Same stable device explicitly declares runtime_ended when the original Runtime no longer owns execution. This is not proof of OS process cleanup. Never infer it from transport failure or RUNTIME_INSTANCE_MISMATCH. Other process operations must target the current resource."
+    },
+    "process_log_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "process_id",
+        "offset",
+        "max_bytes",
+        "wait_ms",
+        "follow"
+      ],
+      "properties": {
+        "process_id": {
+          "$ref": "#/$defs/id"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 262144
+        },
+        "wait_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 30000
+        },
+        "follow": {
+          "type": "boolean"
+        }
+      }
+    },
+    "mcp_open_params": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/mcp_open_stdio_params"
+        },
+        {
+          "$ref": "#/$defs/mcp_open_http_params"
+        }
+      ],
+      "$comment": "Run-device MCP sessions only. owner is checked within the current authenticated authorization namespace."
+    },
+    "mcp_open_stdio_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root",
+        "owner",
+        "name",
+        "command",
+        "env",
+        "cwd"
+      ],
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "owner": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "$ref": "#/$defs/id"
+        },
+        "command": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "env": {
+          "$ref": "#/$defs/env"
+        },
+        "cwd": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "package": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "version"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 255,
+              "pattern": "^(?!\\.{1,2}(?![\\s\\S]))[^/:\\\\\\u0000]+(?![\\s\\S])"
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "pattern": "^(?!\\.{1,2}(?![\\s\\S]))[^/:\\\\\\u0000]+(?![\\s\\S])"
+            }
+          }
+        },
+        "initialize_timeout_s": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 300
+        }
+      },
+      "$comment": "When supplied, initialize_timeout_s bounds process launch and both initialization steps. Package cwd is caller-declared in full; the device verifies DV-48 safety facts (owned by the device account, no group/other permissions, not a symlink, under assets/ of the request data root) and never derives layout from name/version. The producer guarantees identical content per version. The device judges no launch approval: a caller holding this scope can already run arbitrary commands (DV-48)."
+    },
+    "mcp_open_http_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "transport",
+        "root",
+        "owner",
+        "name",
+        "url",
+        "headers",
+        "timeout_s",
+        "stateful"
+      ],
+      "properties": {
+        "transport": {
+          "const": "http"
+        },
+        "root": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "owner": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "$ref": "#/$defs/id"
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://[^\\s]+$"
+        },
+        "headers": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "$comment": "Effective decrypted connection headers, with unique case-insensitive names; MCP protocol/session headers are Runtime-managed. Never returned or logged. Device authorization and upstream header authorization are independent."
+        },
+        "timeout_s": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 300
+        },
+        "initialize_timeout_s": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 300
+        },
+        "stateful": {
+          "type": "boolean"
+        }
+      },
+      "$comment": "The selected run Runtime connects to HTTP(S), including its own loopback. No cwd, workspace switch, fallback or automatic retry. When supplied, initialize_timeout_s is the total time for both initialization requests. Otherwise timeout_s applies to each request. Pool key includes the current authenticated authorization domain, effective URL, headers, timeouts, stateful and, only when stateful, owner session namespace."
+    },
+    "mcp_send_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instance_id",
+        "message",
+        "timeout_s"
+      ],
+      "properties": {
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "message": {
+          "type": "object",
+          "required": [
+            "jsonrpc",
+            "method"
+          ],
+          "properties": {
+            "jsonrpc": {
+              "const": "2.0"
+            },
+            "method": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "timeout_s": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 300
+        }
+      },
+      "$comment": "Preserve JSON-RPC IDs and serialized message boundaries; never replay tools/call after timeout as if it were a log cursor."
+    },
+    "terminal_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "terminal_id"
+      ],
+      "properties": {
+        "terminal_id": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "terminal_status_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "terminal_id"
+      ],
+      "dependentRequired": {
+        "original_device_id": [
+          "original_runtime_instance_id"
+        ],
+        "original_runtime_instance_id": [
+          "original_device_id"
+        ]
+      },
+      "properties": {
+        "terminal_id": {
+          "$ref": "#/$defs/id"
+        },
+        "original_device_id": {
+          "$ref": "#/$defs/id"
+        },
+        "original_runtime_instance_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "$comment": "Read-only observation of the original terminal under current authenticated authority. A replacement Runtime on the same stable device may explicitly declare runtime_ended. This grants no old handle control or proof of OS process termination."
+    },
+    "terminal_runtime_ended": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "terminal_id",
+        "device_id",
+        "runtime_instance_id",
+        "state",
+        "reason"
+      ],
+      "properties": {
+        "terminal_id": {
+          "$ref": "#/$defs/id"
+        },
+        "device_id": {
+          "$ref": "#/$defs/id"
+        },
+        "runtime_instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "state": {
+          "const": "lost"
+        },
+        "reason": {
+          "const": "runtime_ended"
+        }
+      }
+    },
+    "terminal_open_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root",
+        "cwd",
+        "cols",
+        "rows",
+        "policy"
+      ],
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "cwd": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cols": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "env": {
+          "$ref": "#/$defs/env"
+        },
+        "policy": {
+          "$ref": "#/$defs/sandbox_policy"
+        }
+      }
+    },
+    "terminal_input_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "terminal_id",
+        "input_id",
+        "data_b64"
+      ],
+      "properties": {
+        "terminal_id": {
+          "$ref": "#/$defs/id"
+        },
+        "input_id": {
+          "$ref": "#/$defs/id"
+        },
+        "data_b64": {
+          "$ref": "#/$defs/bytes"
+        }
+      }
+    },
+    "terminal_resize_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "terminal_id",
+        "resize_seq",
+        "cols",
+        "rows"
+      ],
+      "properties": {
+        "terminal_id": {
+          "$ref": "#/$defs/id"
+        },
+        "resize_seq": {
+          "$ref": "#/$defs/decimal"
+        },
+        "cols": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      }
+    },
+    "terminal_output_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "terminal_id",
+        "offset",
+        "follow"
+      ],
+      "properties": {
+        "terminal_id": {
+          "$ref": "#/$defs/id"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        },
+        "follow": {
+          "type": "boolean"
+        }
+      }
+    },
+    "fingerprint_auth_identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "product_id",
+        "session_id",
+        "agent_id",
+        "authorization_context_id"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "agent_session",
+            "direct_device"
+          ]
+        },
+        "product_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "session_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "agent_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "authorization_context_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "agent_session"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "product_id": {
+                "$ref": "#/$defs/id"
+              },
+              "session_id": {
+                "$ref": "#/$defs/id"
+              },
+              "agent_id": {
+                "$ref": "#/$defs/id"
+              },
+              "authorization_context_id": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "session_id": {
+                "type": "null"
+              },
+              "agent_id": {
+                "type": "null"
+              },
+              "authorization_context_id": {
+                "$ref": "#/$defs/id"
+              }
+            }
+          }
+        }
+      ],
+      "$comment": "Derived HASH PROJECTION ONLY. Copy stable identity fields from ORIGINAL validated auth_context; absent fields become null only here. Product auth/key versions are excluded."
+    },
+    "request_fingerprint_projection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol_version",
+        "device_id",
+        "runtime_instance_id",
+        "request_id",
+        "operation",
+        "params",
+        "admission_clock_id",
+        "admission_sample_id",
+        "admission_deadline_at",
+        "auth_identity"
+      ],
+      "properties": {
+        "protocol_version": {
+          "const": 11
+        },
+        "device_id": {
+          "$ref": "#/$defs/id"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "$ref": "#/$defs/operation"
+        },
+        "params": {
+          "type": "object"
+        },
+        "auth_identity": {
+          "$ref": "#/$defs/fingerprint_auth_identity"
+        },
+        "runtime_instance_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "admission_clock_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "admission_sample_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "admission_deadline_at": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "$comment": "SINGLE fingerprint definition: lowercase_hex(SHA256(UTF8(RFC8785_JCS(projection)))). params is the exact original validated wire params, including root/requested policy, no later realpath/default/current-policy rewrite. Only authenticated bootstrap capabilities may project absent instance/clock/deadline as null. Exclude product_auth_version, product_key_version, device_auth in full (credentials/id/version/encryption), authorization stage/transport, route/fence/generation/node/URL/connection_id, and current policy/credential metadata. Current authorization is independently revalidated; never substitute new versions into original projection. RFC8785 requires finite IEEE754/I-JSON, no duplicate JSON names or lone surrogates, UTF16 key ordering, ECMAScript number serialization and no Unicode normalization; arbitrary JSON.stringify insertion order is not canonicalization."
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "time": {
+      "type": "string",
+      "format": "date-time",
+      "maxLength": 40
+    },
+    "ok_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ok"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        }
+      }
+    },
+    "file_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "type",
+        "size",
+        "modified_at"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "enum": [
+            "file",
+            "dir",
+            "symlink"
+          ]
+        },
+        "size": {
+          "$ref": "#/$defs/offset"
+        },
+        "modified_at": {
+          "$ref": "#/$defs/time"
+        }
+      }
+    },
+    "stat_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "exists",
+        "resolved_path"
+      ],
+      "properties": {
+        "exists": {
+          "type": "boolean"
+        },
+        "resolved_path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "type": {
+          "enum": [
+            "file",
+            "dir",
+            "symlink"
+          ]
+        },
+        "size": {
+          "$ref": "#/$defs/offset"
+        },
+        "modified_at": {
+          "$ref": "#/$defs/time"
+        },
+        "content_hash": {
+          "$ref": "#/$defs/digest"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "exists": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "type",
+              "size",
+              "modified_at"
+            ]
+          }
+        }
+      ]
+    },
+    "list_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entries"
+      ],
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/file_entry"
+          }
+        }
+      }
+    },
+    "file_read_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "delivery",
+        "size",
+        "byte_length",
+        "offset",
+        "next_offset",
+        "eof"
+      ],
+      "properties": {
+        "delivery": {
+          "enum": [
+            "inline",
+            "stream"
+          ]
+        },
+        "size": {
+          "$ref": "#/$defs/offset"
+        },
+        "byte_length": {
+          "$ref": "#/$defs/offset"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        },
+        "next_offset": {
+          "$ref": "#/$defs/offset"
+        },
+        "eof": {
+          "type": "boolean"
+        },
+        "data_b64": {
+          "$ref": "#/$defs/bytes"
+        },
+        "stream_id": {
+          "$ref": "#/$defs/id"
+        },
+        "modified_at": {
+          "$ref": "#/$defs/time"
+        },
+        "content_hash": {
+          "$ref": "#/$defs/digest"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "delivery": {
+                "const": "inline"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "data_b64"
+            ],
+            "not": {
+              "required": [
+                "stream_id"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "stream_id"
+            ],
+            "not": {
+              "required": [
+                "data_b64"
+              ]
+            }
+          }
+        }
+      ],
+      "$comment": "size is total file size from same handle; byte_length is this range. next_offset=offset+byte_length, decoded size matches byte_length; eof derived from the observed file. Stream completion does not authorize a different read."
+    },
+    "write_result": {
+      "type": "object",
+      "$comment": "Publication receipt. The consumer checks the paired request, Device and Runtime identities, then compares size and content_hash to the byte count and SHA-256 of the submitted bytes. A mismatched receipt leaves publication unknown.",
+      "additionalProperties": false,
+      "required": [
+        "ok",
+        "size",
+        "content_hash",
+        "modified_at"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "size": {
+          "$ref": "#/$defs/offset"
+        },
+        "content_hash": {
+          "$ref": "#/$defs/digest"
+        },
+        "modified_at": {
+          "$ref": "#/$defs/time"
+        }
+      }
+    },
+    "delete_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "deleted"
+      ],
+      "properties": {
+        "deleted": {
+          "type": "boolean"
+        }
+      }
+    },
+    "search_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "matches",
+        "truncated",
+        "skipped_oversized",
+        "budget_exceeded"
+      ],
+      "properties": {
+        "matches": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "line_number",
+              "line"
+            ],
+            "properties": {
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "line_number": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "line": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "skipped_oversized": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "budget_exceeded": {
+          "type": "boolean"
+        }
+      }
+    },
+    "glob_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "paths",
+        "truncated",
+        "budget_exceeded"
+      ],
+      "properties": {
+        "paths": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "budget_exceeded": {
+          "type": "boolean"
+        }
+      }
+    },
+    "asset_pack_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "delivery",
+        "byte_length",
+        "content_hash"
+      ],
+      "properties": {
+        "delivery": {
+          "enum": [
+            "inline",
+            "stream"
+          ]
+        },
+        "byte_length": {
+          "$ref": "#/$defs/offset"
+        },
+        "content_hash": {
+          "$ref": "#/$defs/digest"
+        },
+        "data_b64": {
+          "$ref": "#/$defs/bytes"
+        },
+        "stream_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "delivery": {
+                "const": "inline"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "data_b64"
+            ],
+            "not": {
+              "required": [
+                "stream_id"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "stream_id"
+            ],
+            "not": {
+              "required": [
+                "data_b64"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "asset_unpack_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "content_hash"
+      ],
+      "properties": {
+        "content_hash": {
+          "$ref": "#/$defs/digest"
+        },
+        "path": {
+          "$ref": "#/$defs/absolute_path"
+        }
+      }
+    },
+    "exec_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "outcome",
+        "output",
+        "exit_code",
+        "truncated",
+        "timed_out",
+        "backgrounded"
+      ],
+      "properties": {
+        "outcome": {
+          "enum": [
+            "completed",
+            "failed",
+            "backgrounded"
+          ]
+        },
+        "output": {
+          "type": "string"
+        },
+        "exit_code": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "timed_out": {
+          "type": "boolean"
+        },
+        "backgrounded": {
+          "type": "boolean"
+        },
+        "process_id": {
+          "$ref": "#/$defs/id"
+        },
+        "log_path": {
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "budget",
+            "inbox"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "backgrounded": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "process_id",
+              "log_path",
+              "reason"
+            ],
+            "properties": {
+              "outcome": {
+                "const": "backgrounded"
+              },
+              "timed_out": {
+                "const": false
+              },
+              "exit_code": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "outcome": {
+                "enum": [
+                  "completed",
+                  "failed"
+                ]
+              }
+            },
+            "not": {
+              "required": [
+                "process_id"
+              ]
+            }
+          }
+        }
+      ],
+      "$comment": "Operation completion is distinct from command success. Output is UTF-8 text projection; truncation cannot terminate the command. Empty log_path explicitly declares no on-disk copy."
+    },
+    "runtime_cleanup_report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cleanup_status",
+        "reason",
+        "unverified_groups",
+        "signals_sent"
+      ],
+      "properties": {
+        "cleanup_status": {
+          "enum": [
+            "complete",
+            "cleanup_unverified"
+          ]
+        },
+        "reason": {
+          "enum": [
+            "no_unverified_groups",
+            "group_ownership_unverifiable"
+          ]
+        },
+        "unverified_groups": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "signals_sent": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "cleanup_status": {
+                "const": "complete"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "unverified_groups": {
+                "const": 0
+              },
+              "reason": {
+                "const": "no_unverified_groups"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "unverified_groups": {
+                "minimum": 1
+              },
+              "reason": {
+                "const": "group_ownership_unverifiable"
+              }
+            }
+          }
+        }
+      ],
+      "$comment": "Host close diagnostic about MANAGED groups only, never a command exit outcome or a statement that nonmanaged services survive. signals_sent counts explicit managed group termination signals in this close operation, excluding ordinary FD-induced SIGPIPE or command exits. Nonmanaged resources acquire no Runtime-close signal authority; their output read FDs still end with the observation/host lifetime and ordinary EPIPE/SIGPIPE/EOF may result. Independent services own output redirection/service-manager lifetime. POSIX managed unreaped direct children use one owner lock for poll/reap/isolation/signal. No other host waiter or SIGCHLD auto-reap may reap those children. A reaped leader never authorizes a historical group signal; unverifiable remaining descendants are reported with fixed non-secret fields. Does not guarantee escaped groups or owner SIGKILL cleanup. Windows retains its existing launch and has no new group-cleanup guarantee."
+    },
+    "process_runtime_ended_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "process_id",
+        "device_id",
+        "runtime_instance_id",
+        "reason",
+        "wake"
+      ],
+      "properties": {
+        "process_id": {
+          "$ref": "#/$defs/id"
+        },
+        "device_id": {
+          "$ref": "#/$defs/id"
+        },
+        "runtime_instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "reason": {
+          "const": "runtime_ended"
+        },
+        "wake": {
+          "const": false
+        }
+      },
+      "$comment": "Explicit terminal lifecycle fact about the ORIGINAL Runtime, produced after current same-device authentication. Execution environment ended; no exit code, stopped assertion or claim of successful physical cleanup. The engine stores one lost notification with this reason/wake, deletes the original registration atomically, and never wakes or creates a run for it."
+    },
+    "process_status_result": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/process_current_status_result"
+        },
+        {
+          "$ref": "#/$defs/process_runtime_ended_result"
+        }
+      ]
+    },
+    "process_timing": {
+      "type": "object",
+      "$comment": "Optional for older devices. A running process may declare only its start. Exit timing is an atomic tuple; no ordering constraint on wall clocks because they may move backwards. Runtime loss leaves timing unknown.",
+      "allOf": [
+        {
+          "if": {
+            "anyOf": [
+              {
+                "required": [
+                  "finished_at"
+                ],
+                "properties": {
+                  "finished_at": {
+                    "type": "number"
+                  }
+                }
+              },
+              {
+                "required": [
+                  "duration_ms"
+                ],
+                "properties": {
+                  "duration_ms": {
+                    "type": "number"
+                  }
+                }
+              }
+            ]
+          },
+          "then": {
+            "required": [
+              "started_at",
+              "finished_at",
+              "duration_ms"
+            ],
+            "properties": {
+              "started_at": {
+                "type": "number"
+              },
+              "finished_at": {
+                "type": "number"
+              },
+              "duration_ms": {
+                "type": "number",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "const": "running"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "finished_at": {
+                "type": "null"
+              },
+              "duration_ms": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "process_current_status_result": {
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/process_timing"
+        }
+      ],
+      "additionalProperties": false,
+      "required": [
+        "process_id",
+        "state",
+        "exit_code",
+        "terminated",
+        "base_offset",
+        "next_offset",
+        "log_path",
+        "log_complete"
+      ],
+      "properties": {
+        "process_id": {
+          "$ref": "#/$defs/id"
+        },
+        "state": {
+          "enum": [
+            "running",
+            "exited",
+            "stopped",
+            "lost"
+          ]
+        },
+        "exit_code": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "terminated": {
+          "type": "boolean"
+        },
+        "base_offset": {
+          "$ref": "#/$defs/offset"
+        },
+        "next_offset": {
+          "$ref": "#/$defs/offset"
+        },
+        "log_path": {
+          "type": "string"
+        },
+        "log_complete": {
+          "type": "boolean"
+        },
+        "started_at": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "$comment": "Device process launch wall clock, epoch seconds; optional for older devices."
+        },
+        "finished_at": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "$comment": "Wall clock captured by the real process exit observer; null while running or unknown."
+        },
+        "duration_ms": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Fixed monotonic elapsed milliseconds captured at process exit; null while running or unknown. Never derived from wall clocks, log EOF or registry retirement."
+        }
+      }
+    },
+    "process_wait_result": {
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/process_timing"
+        }
+      ],
+      "additionalProperties": false,
+      "required": [
+        "process_id",
+        "exit_code",
+        "terminated",
+        "log_path"
+      ],
+      "properties": {
+        "process_id": {
+          "$ref": "#/$defs/id"
+        },
+        "exit_code": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "terminated": {
+          "type": "boolean"
+        },
+        "log_path": {
+          "type": "string"
+        },
+        "started_at": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "$comment": "Device process launch wall clock, epoch seconds; optional for older devices."
+        },
+        "finished_at": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "$comment": "Wall clock captured by the real process exit observer; null when unknown."
+        },
+        "duration_ms": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "$comment": "Fixed monotonic elapsed milliseconds captured at process exit; null when unknown."
+        }
+      }
+    },
+    "process_terminate_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "process_id",
+        "status",
+        "exit_code",
+        "terminated"
+      ],
+      "properties": {
+        "process_id": {
+          "$ref": "#/$defs/id"
+        },
+        "status": {
+          "enum": [
+            "stopped",
+            "stopping",
+            "already_ended",
+            "not_found"
+          ]
+        },
+        "exit_code": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "terminated": {
+          "type": "boolean"
+        }
+      }
+    },
+    "process_log_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "process_id",
+        "base_offset",
+        "next_offset"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "snapshot",
+            "follow"
+          ]
+        },
+        "process_id": {
+          "$ref": "#/$defs/id"
+        },
+        "base_offset": {
+          "$ref": "#/$defs/offset"
+        },
+        "next_offset": {
+          "$ref": "#/$defs/offset"
+        },
+        "data_b64": {
+          "$ref": "#/$defs/bytes"
+        },
+        "exited": {
+          "type": "boolean"
+        },
+        "log_complete": {
+          "type": "boolean"
+        },
+        "stream_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "snapshot"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "data_b64",
+              "exited",
+              "log_complete"
+            ],
+            "not": {
+              "required": [
+                "stream_id"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "stream_id"
+            ],
+            "not": {
+              "required": [
+                "data_b64"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "mcp_open_result": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/mcp_open_stdio_result"
+        },
+        {
+          "$ref": "#/$defs/mcp_open_http_result"
+        }
+      ]
+    },
+    "mcp_open_stdio_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instance_id",
+        "resolved_cwd",
+        "capabilities"
+      ],
+      "properties": {
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "resolved_cwd": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "capabilities": {
+          "type": "object"
+        }
+      }
+    },
+    "mcp_open_http_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "transport",
+        "instance_id",
+        "capabilities"
+      ],
+      "properties": {
+        "transport": {
+          "const": "http"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "capabilities": {
+          "type": "object"
+        }
+      },
+      "$comment": "Initialized Runtime-owned HTTP MCP session. No process directory or connection secrets are exposed."
+    },
+    "mcp_send_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "message"
+      ],
+      "properties": {
+        "message": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "$comment": "Null is only the message of an accepted notification, never a bare null Device result."
+    },
+    "terminal_open_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "terminal_id",
+        "device_id",
+        "state",
+        "cols",
+        "rows"
+      ],
+      "properties": {
+        "terminal_id": {
+          "$ref": "#/$defs/id"
+        },
+        "device_id": {
+          "$ref": "#/$defs/id"
+        },
+        "state": {
+          "const": "running"
+        },
+        "cols": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      }
+    },
+    "terminal_status_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "terminal_id",
+        "state",
+        "cols",
+        "rows",
+        "exit_code"
+      ],
+      "properties": {
+        "terminal_id": {
+          "$ref": "#/$defs/id"
+        },
+        "state": {
+          "enum": [
+            "running",
+            "exited",
+            "closed",
+            "failed",
+            "lost"
+          ]
+        },
+        "cols": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "exit_code": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
+    "terminal_input_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "terminal_id",
+        "input_id",
+        "accepted",
+        "duplicate"
+      ],
+      "properties": {
+        "terminal_id": {
+          "$ref": "#/$defs/id"
+        },
+        "input_id": {
+          "$ref": "#/$defs/id"
+        },
+        "accepted": {
+          "const": true
+        },
+        "duplicate": {
+          "type": "boolean"
+        }
+      }
+    },
+    "terminal_resize_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "terminal_id",
+        "resize_seq",
+        "cols",
+        "rows",
+        "applied"
+      ],
+      "properties": {
+        "terminal_id": {
+          "$ref": "#/$defs/id"
+        },
+        "resize_seq": {
+          "$ref": "#/$defs/decimal"
+        },
+        "cols": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "applied": {
+          "type": "boolean"
+        }
+      }
+    },
+    "terminal_output_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "terminal_id"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "snapshot",
+            "follow"
+          ]
+        },
+        "terminal_id": {
+          "$ref": "#/$defs/id"
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/stream_event"
+          }
+        },
+        "stream_id": {
+          "$ref": "#/$defs/id"
+        },
+        "base_offset": {
+          "$ref": "#/$defs/offset"
+        },
+        "next_offset": {
+          "$ref": "#/$defs/offset"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "snapshot"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "events"
+            ],
+            "not": {
+              "required": [
+                "stream_id"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "stream_id",
+              "base_offset",
+              "next_offset"
+            ],
+            "not": {
+              "required": [
+                "events"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "terminal_close_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "terminal_id",
+        "state"
+      ],
+      "properties": {
+        "terminal_id": {
+          "$ref": "#/$defs/id"
+        },
+        "state": {
+          "enum": [
+            "closed",
+            "exited",
+            "lost"
+          ]
+        }
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device_id",
+        "runtime_instance_id",
+        "request_id",
+        "operation",
+        "request_fingerprint",
+        "state"
+      ],
+      "properties": {
+        "device_id": {
+          "$ref": "#/$defs/id"
+        },
+        "runtime_instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "$ref": "#/$defs/operation"
+        },
+        "request_fingerprint": {
+          "$ref": "#/$defs/digest"
+        },
+        "state": {
+          "enum": [
+            "rejected",
+            "accepted",
+            "running",
+            "completed",
+            "failed",
+            "cancelled",
+            "unknown"
+          ]
+        },
+        "result": {
+          "type": "object"
+        },
+        "error": {
+          "$ref": "#/$defs/error"
+        },
+        "stream_id": {
+          "$ref": "#/$defs/id"
+        },
+        "result_certainty": {
+          "default": "unknown",
+          "enum": [
+            "not_executed",
+            "known",
+            "unknown"
+          ],
+          "description": "The producer declares result certainty. For file.write, exec, and terminal.open, not_executed proves the operation did not take effect and known accompanies a completed result. An omitted failure certainty means unknown and forbids automatic resend."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "enum": [
+                  "rejected",
+                  "failed",
+                  "unknown"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "error"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "completed"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "result"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "capabilities"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/facts"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "file.stat"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/stat_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "file.list"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/list_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "file.read"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/file_read_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "file.write"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/write_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "enum": [
+                  "mcp.close_owner"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/ok_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "search"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/search_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "glob"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/glob_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "asset.pack"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/asset_pack_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "asset.unpack"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/asset_unpack_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "exec"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/exec_operation_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "exec.yield"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/exec_yield_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "exec.log"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/exec_log_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "process.status"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/process_status_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "process.log"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/process_log_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "process.wait"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/process_wait_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "process.terminate"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/process_terminate_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "mcp.open"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/mcp_open_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "mcp.send"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/mcp_send_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "terminal.open"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/terminal_open_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "terminal.status"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/terminal_status_result"
+                  },
+                  {
+                    "$ref": "#/$defs/terminal_runtime_ended"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "terminal.input"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/terminal_input_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "terminal.resize"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/terminal_resize_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "terminal.output"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/terminal_output_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "terminal.close"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/terminal_close_result"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "enum": [
+                  "file.write",
+                  "exec",
+                  "terminal.open"
+                ]
+              }
+            },
+            "required": [
+              "operation"
+            ]
+          },
+          "then": {
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "state": {
+                      "enum": [
+                        "accepted",
+                        "running",
+                        "unknown",
+                        "cancelled"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "result_certainty": {
+                      "const": "unknown"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "state": {
+                      "const": "completed"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "result_certainty": {
+                      "const": "known"
+                    }
+                  },
+                  "required": [
+                    "result_certainty"
+                  ],
+                  "not": {
+                    "required": [
+                      "error"
+                    ]
+                  }
+                },
+                "else": {
+                  "not": {
+                    "required": [
+                      "result"
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "result_certainty"
+                  ],
+                  "properties": {
+                    "result_certainty": {
+                      "const": "not_executed"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "not": {
+                            "const": "RESULT_UNKNOWN"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "state": {
+                      "enum": [
+                        "rejected"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "result_certainty": {
+                      "const": "not_executed"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "state": {
+                      "enum": [
+                        "failed"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "result_certainty": {
+                      "enum": [
+                        "not_executed",
+                        "unknown"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "$comment": "One authenticated operation response. Request IDs and fingerprints correlate content; they do not grant replay or recovery guarantees. Nonzero command exit is an operation-completed result. Device implementations do not automatically retry unknown side effects."
+    },
+    "cursor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "base_offset",
+        "next_offset"
+      ],
+      "properties": {
+        "base_offset": {
+          "$ref": "#/$defs/offset"
+        },
+        "next_offset": {
+          "$ref": "#/$defs/offset"
+        }
+      },
+      "$comment": "Absolute byte positions; target validates base_offset <= next_offset and payload decoded length. Not Unicode character counts."
+    },
+    "stream_event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stream_id",
+        "seq",
+        "kind"
+      ],
+      "properties": {
+        "stream_id": {
+          "$ref": "#/$defs/id"
+        },
+        "seq": {
+          "$ref": "#/$defs/decimal"
+        },
+        "kind": {
+          "enum": [
+            "data",
+            "gap",
+            "end",
+            "error"
+          ]
+        },
+        "base_offset": {
+          "$ref": "#/$defs/offset"
+        },
+        "next_offset": {
+          "$ref": "#/$defs/offset"
+        },
+        "data_b64": {
+          "$ref": "#/$defs/bytes"
+        },
+        "state": {
+          "enum": [
+            "exited",
+            "stopped",
+            "closed",
+            "failed",
+            "lost",
+            "completed",
+            "cancelled"
+          ]
+        },
+        "exit_code": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "error": {
+          "$ref": "#/$defs/error"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "data"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "base_offset",
+              "next_offset",
+              "data_b64"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "gap"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "base_offset",
+              "next_offset"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "end"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "state"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "error"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "error"
+            ]
+          }
+        }
+      ],
+      "$comment": "Routing wrapper supplies device/runtime/request/generation. seq orders this subscription only; resource byte cursor survives reconnection within the same runtime. An error/observation cancellation is not process termination. MCP is a message RPC, not a replayable byte stream."
+    },
+    "directory_name": {
+      "enum": [
+        "home",
+        "tmp",
+        "desktop",
+        "downloads",
+        "documents",
+        "pictures",
+        "music",
+        "movies"
+      ]
+    },
+    "directories": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/directory_name"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/absolute_path"
+      }
+    },
+    "directory_status": {
+      "type": "object",
+      "required": [
+        "home",
+        "tmp",
+        "desktop",
+        "downloads",
+        "documents",
+        "pictures",
+        "music",
+        "movies"
+      ],
+      "propertyNames": {
+        "$ref": "#/$defs/directory_name"
+      },
+      "additionalProperties": {
+        "enum": [
+          "available",
+          "missing",
+          "unsupported",
+          "error",
+          "unknown"
+        ]
+      }
+    },
+    "sandbox_features": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "read_deny",
+        "write_deny",
+        "multiple_write_roots",
+        "enforcement"
+      ],
+      "properties": {
+        "read_deny": {
+          "type": "boolean"
+        },
+        "write_deny": {
+          "type": "boolean"
+        },
+        "multiple_write_roots": {
+          "type": "boolean"
+        },
+        "enforcement": {
+          "enum": [
+            "full",
+            "partial"
+          ]
+        }
+      },
+      "$comment": "Explicit command-sandbox enforcement dimensions; file-tool permission checks are independent. Other v11 mechanisms may omit this declaration; consumers must not invent partial capabilities from the device OS."
+    },
+    "facts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol_version",
+        "contract_digest",
+        "device_id",
+        "runtime_instance_id",
+        "runtime_version",
+        "os",
+        "arch",
+        "shell",
+        "directories",
+        "directory_status",
+        "sandbox",
+        "sandbox_reason",
+        "scan_no_follow_symlinks",
+        "request_dedupe",
+        "admission_clock"
+      ],
+      "properties": {
+        "protocol_version": {
+          "const": 11
+        },
+        "contract_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "device_id": {
+          "$ref": "#/$defs/id"
+        },
+        "runtime_instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "runtime_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "os": {
+          "enum": [
+            "darwin",
+            "linux",
+            "windows",
+            "posix"
+          ]
+        },
+        "arch": {
+          "type": "string",
+          "minLength": 1
+        },
+        "shell": {
+          "type": "string"
+        },
+        "shell_syntax": {
+          "type": "string",
+          "description": "Device-declared command syntax; never inferred by consumers from OS or executable name."
+        },
+        "directories": {
+          "$ref": "#/$defs/directories"
+        },
+        "directory_status": {
+          "$ref": "#/$defs/directory_status"
+        },
+        "sandbox": {
+          "enum": [
+            "seatbelt",
+            "bubblewrap",
+            "windows-acl-write",
+            "none"
+          ]
+        },
+        "sandbox_features": {
+          "$ref": "#/$defs/sandbox_features"
+        },
+        "sandbox_reason": {
+          "type": "string"
+        },
+        "scan_no_follow_symlinks": {
+          "type": "boolean"
+        },
+        "request_dedupe": {
+          "const": false
+        },
+        "credential_record": {
+          "$ref": "device-authorization.schema.json#/$defs/credential_record"
+        },
+        "admission_clock": {
+          "$ref": "#/$defs/admission_clock_sample"
+        },
+        "terminal_input_dedupe_window": {
+          "const": 4096
+        },
+        "file_create_new": {
+          "type": "boolean",
+          "default": false,
+          "description": "The Runtime supports atomic exclusive publication for file.write with create_new=true."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "sandbox"
+            ],
+            "properties": {
+              "sandbox": {
+                "const": "windows-acl-write"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "sandbox_features"
+            ],
+            "properties": {
+              "sandbox_features": {
+                "properties": {
+                  "read_deny": {
+                    "const": false
+                  },
+                  "write_deny": {
+                    "const": false
+                  },
+                  "multiple_write_roots": {
+                    "const": true
+                  },
+                  "enforcement": {
+                    "const": "partial"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "directory_status": {
+                "properties": {
+                  "home": {
+                    "const": "available"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "directories": {
+                "required": [
+                  "home"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "directories": {
+                "not": {
+                  "required": [
+                    "home"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "directory_status": {
+                "properties": {
+                  "tmp": {
+                    "const": "available"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "directories": {
+                "required": [
+                  "tmp"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "directories": {
+                "not": {
+                  "required": [
+                    "tmp"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "directory_status": {
+                "properties": {
+                  "desktop": {
+                    "const": "available"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "directories": {
+                "required": [
+                  "desktop"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "directories": {
+                "not": {
+                  "required": [
+                    "desktop"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "directory_status": {
+                "properties": {
+                  "downloads": {
+                    "const": "available"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "directories": {
+                "required": [
+                  "downloads"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "directories": {
+                "not": {
+                  "required": [
+                    "downloads"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "directory_status": {
+                "properties": {
+                  "documents": {
+                    "const": "available"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "directories": {
+                "required": [
+                  "documents"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "directories": {
+                "not": {
+                  "required": [
+                    "documents"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "directory_status": {
+                "properties": {
+                  "pictures": {
+                    "const": "available"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "directories": {
+                "required": [
+                  "pictures"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "directories": {
+                "not": {
+                  "required": [
+                    "pictures"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "directory_status": {
+                "properties": {
+                  "music": {
+                    "const": "available"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "directories": {
+                "required": [
+                  "music"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "directories": {
+                "not": {
+                  "required": [
+                    "music"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "directory_status": {
+                "properties": {
+                  "movies": {
+                    "const": "available"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "directories": {
+                "required": [
+                  "movies"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "directories": {
+                "not": {
+                  "required": [
+                    "movies"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ],
+      "$comment": "Same-snapshot semantic invariant: for each directory name status=available iff directories[name] exists as a real existing absolute directory; all other statuses forbid a path. DEV-003/011 validator enforces this cross-map relation, target OS path rules and complete required operation profiles. No old {status,path} values in directories."
+    }
+  }
+}

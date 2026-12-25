@@ -1,0 +1,54 @@
+{
+  "purpose": "Drive the parent side of the synthetic benchmark through a file write, child dispatch, and inbox wait.",
+  "turns": [
+    {
+      "response": {
+        "tool_calls": [
+          {
+            "id": "bench-write",
+            "name": "Write",
+            "arguments": {
+              "path": "draft.txt",
+              "content": "benchmark workflow draft\n"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "response": {
+        "tool_calls": [
+          {
+            "id": "bench-dispatch",
+            "name": "DispatchSubagent",
+            "arguments": {
+              "template": "bench-review",
+              "task_title": "Review benchmark draft",
+              "task": "Read draft.txt and report the synthetic review result."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "response": {
+        "tool_calls": [
+          {
+            "id": "bench-wait",
+            "name": "WaitMailbox",
+            "arguments": {
+              "wait_for": "Await file review",
+              "timeout_ms": 15000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "required_subagent_result": "benchmark review complete",
+      "response": {
+        "text": "benchmark workflow complete"
+      }
+    }
+  ]
+}

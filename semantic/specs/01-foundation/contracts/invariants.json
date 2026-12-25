@@ -1,0 +1,2916 @@
+{
+  "title": "引擎地基 · 不变量清单",
+  "format_version": 1,
+  "items": [
+    {
+      "id": "AG-01",
+      "owner": "会话与代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "AG-02",
+      "owner": "会话与代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "AG-03",
+      "owner": "会话与代理",
+      "checks": [
+        "gate",
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 主线（共享序号三库实测、写入归属与生命周期事务核对）",
+        "digest": "2e2fdf017813c921"
+      }
+    },
+    {
+      "id": "ARC-01",
+      "owner": "门禁脚本",
+      "checks": [
+        "gate"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "ARC-02",
+      "owner": "门禁脚本",
+      "checks": [
+        "gate"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "ARC-03",
+      "owner": "门禁脚本",
+      "checks": [
+        "gate"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "ARC-04",
+      "owner": "门禁脚本",
+      "checks": [
+        "gate"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "ARC-05",
+      "owner": "门禁脚本",
+      "checks": [
+        "gate"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DC-01",
+      "owner": "全局原则",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "4794cc476c3372e3"
+      }
+    },
+    {
+      "id": "DC-02",
+      "owner": "提交口",
+      "checks": [
+        "registry",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "step3-owner",
+        "digest": "5a5cf51d79d17bff"
+      }
+    },
+    {
+      "id": "DC-03",
+      "owner": "内核消息",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex独立审查员 /root/review_observation（2026-11-14 DC-03调用链核对）",
+        "digest": "2b0a8275e7d24297"
+      }
+    },
+    {
+      "id": "DC-04",
+      "owner": "工具源",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DC-05",
+      "owner": "投递",
+      "checks": [
+        "registry",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "901bd92a092e3e71"
+      }
+    },
+    {
+      "id": "DC-06",
+      "owner": "视图",
+      "checks": [
+        "gate",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "0a2725c3606cb22d"
+      }
+    },
+    {
+      "id": "DC-07",
+      "owner": "停止与接手",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex code-reviewer（2026-11-14：interrupted停止来源、user/parent传播与停止竞争断言；实现及测试断言静态实审，未运行测试）",
+        "digest": "44539db74862c72c"
+      }
+    },
+    {
+      "id": "MB-01",
+      "owner": "门禁脚本",
+      "checks": [
+        "gate"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "MB-02",
+      "owner": "推进与唤醒",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "09ed709faa2c45c2"
+      }
+    },
+    {
+      "id": "MB-03",
+      "owner": "推进与唤醒",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "AI核对-2026-11（停止提示只置标记、wake/patrol 均经 decide 回库三表重读、载荷只带编号）",
+        "digest": "e7c17281b84f1475"
+      }
+    },
+    {
+      "id": "MB-04",
+      "owner": "门禁脚本",
+      "checks": [
+        "gate"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "MB-05",
+      "owner": "视图",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "73fafcc9d02daefb"
+      }
+    },
+    {
+      "id": "MB-06",
+      "owner": "Runtime",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "AI核对-2026-11批量（测试全pass+实现抽样对照）",
+        "digest": "10883074b4b49d6a"
+      }
+    },
+    {
+      "id": "MB-07",
+      "owner": "停止与接手",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 主线（停止提示归属与三库持久投递复核，SQLite 真实 HTTP 停止与旧提示隔离）",
+        "digest": "994362da567dd009"
+      }
+    },
+    {
+      "id": "MB-08",
+      "owner": "基础设施端口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "J-01",
+      "owner": "流水",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex：核对三库追加、归档恢复与回退前缀及行为回归",
+        "digest": "b4639eb49c4b32e5"
+      }
+    },
+    {
+      "id": "J-02",
+      "owner": "流水",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex，核对三库写入版本、摘要约束、重放和校验回归",
+        "digest": "d3f77dabcbc2dbcf"
+      }
+    },
+    {
+      "id": "J-03",
+      "owner": "流水",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex：核对三库会话序号约束、分配、重交及历史边界",
+        "digest": "c4c23e07c922436a"
+      }
+    },
+    {
+      "id": "J-04",
+      "owner": "流水",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 主线（核对三库来源键、原批重交及分叉前缀）",
+        "digest": "8e110d6aa3c88c77"
+      }
+    },
+    {
+      "id": "J-05",
+      "owner": "流水",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "f4e3f5c0c7685cfd"
+      }
+    },
+    {
+      "id": "J-06",
+      "owner": "流水",
+      "checks": [
+        "registry"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "J-07",
+      "owner": "流水",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "C-01",
+      "owner": "提交口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "C-02",
+      "owner": "提交口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "C-03",
+      "owner": "提交口",
+      "checks": [
+        "registry"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "C-04",
+      "owner": "提交口",
+      "checks": [
+        "registry",
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "C-05",
+      "owner": "提交口",
+      "checks": [
+        "registry",
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "C-06",
+      "owner": "提交口",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "C-07",
+      "owner": "提交口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "C-08",
+      "owner": "提交口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "C-09",
+      "owner": "提交口",
+      "checks": [
+        "registry"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "T-01",
+      "owner": "流水嵌套",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "37a66fe13d64ae3f"
+      }
+    },
+    {
+      "id": "T-02",
+      "owner": "流水嵌套",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex（2026-12-05，核对三库主代理首行、派遣创建分配会话序号及分叉保留前缀）",
+        "digest": "994ec05a8832191e"
+      }
+    },
+    {
+      "id": "T-03",
+      "owner": "流水嵌套",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex（2026-12-05，核对三库背景内嵌创建事实、入箱顺序及创建归档回归）",
+        "digest": "20c1c710f7c90796"
+      }
+    },
+    {
+      "id": "T-04",
+      "owner": "流水嵌套",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "T-05",
+      "owner": "流水嵌套",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex（2026-12-05，核对三库回退空闲检查及归档先收尾执行再写标记）",
+        "digest": "4a9c396bd52f4e83"
+      }
+    },
+    {
+      "id": "T-06",
+      "owner": "流水嵌套",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex code-reviewer（2026-11-14：step.started唯一步号递增，Runtime日志及手动压缩同一步断言；实现及测试断言静态实审，未运行测试）",
+        "digest": "ce537622a9a594e0"
+      }
+    },
+    {
+      "id": "T-07",
+      "owner": "流水嵌套",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "step3-owner",
+        "digest": "cde58b8bdea9ff98"
+      }
+    },
+    {
+      "id": "T-24",
+      "owner": "流水嵌套",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "T-25",
+      "owner": "嵌套与先后",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "T-10",
+      "owner": "流水成对",
+      "checks": [
+        "registry",
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "T-11",
+      "owner": "流水成对",
+      "checks": [
+        "registry",
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "独立 reviewer：审批前置与派发后置最终复审 pass",
+        "digest": "aabe55e906348f64"
+      }
+    },
+    {
+      "id": "T-12",
+      "owner": "流水成对",
+      "checks": [
+        "registry",
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "独立 reviewer：审批前置与派发后置最终复审 pass",
+        "digest": "625e75ba2fac549b"
+      }
+    },
+    {
+      "id": "T-13",
+      "owner": "流水成对",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "T-14",
+      "owner": "流水成对",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "fork_accept_engine A5 PASS; independent 121/121, 53.7s; results 7920ea88bf4ae6c1; approved 1174048f7d17eaf4",
+        "digest": "1174048f7d17eaf4"
+      }
+    },
+    {
+      "id": "T-20",
+      "owner": "流水成对",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "独立AI reviewer：OpenAI Codex GPT-6.1-sol；C c-715bdf6370c3；2026-11-10",
+        "digest": "78ea221a0c6b0fef"
+      }
+    },
+    {
+      "id": "T-21",
+      "owner": "流水成对",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "a1d6bd246345a07a"
+      }
+    },
+    {
+      "id": "T-22",
+      "owner": "流水成对",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "a0dccf9f2fc6e41a"
+      }
+    },
+    {
+      "id": "T-23",
+      "owner": "流水成对",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "独立 reviewer：审批前置与派发后置最终复审 pass",
+        "digest": "58e4c337ff6fb204"
+      }
+    },
+    {
+      "id": "K-01",
+      "owner": "内核接口",
+      "checks": [
+        "gate"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "K-02",
+      "owner": "内核接口",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "c9f7e0a45ad86b34"
+      }
+    },
+    {
+      "id": "K-03",
+      "owner": "内核接口",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "050f0baa14596ba0"
+      }
+    },
+    {
+      "id": "K-04",
+      "owner": "内核接口",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "c62d54f3d1628cff"
+      }
+    },
+    {
+      "id": "K-05",
+      "owner": "内核接口",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "e793f28e483064f6"
+      }
+    },
+    {
+      "id": "K-06",
+      "owner": "内核接口",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "645f02b8a3fceb57"
+      }
+    },
+    {
+      "id": "K-10",
+      "owner": "内核主循环",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "K-11",
+      "owner": "内核主循环",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "K-12",
+      "owner": "内核主循环",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "K-13",
+      "owner": "内核主循环",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "K-14",
+      "owner": "内核主循环",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "独立AI reviewer：OpenAI Codex GPT-6.1-sol；C c-715bdf6370c3；2026-11-10",
+        "digest": "d2ad5efe9a5336c3"
+      }
+    },
+    {
+      "id": "K-15",
+      "owner": "内核主循环",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "9481cf83f58d898a"
+      }
+    },
+    {
+      "id": "K-16",
+      "owner": "内核主循环",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "3cfa34f93399efff"
+      }
+    },
+    {
+      "id": "K-17",
+      "owner": "内核主循环",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "K-18",
+      "owner": "内核主循环",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "2b3d68cfe4bd5e0d"
+      }
+    },
+    {
+      "id": "K-19",
+      "owner": "内核主循环",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "0e1203d76b50af97"
+      }
+    },
+    {
+      "id": "M-01",
+      "owner": "内核消息",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "M-02",
+      "owner": "内核消息",
+      "checks": [
+        "gate"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "M-03",
+      "owner": "内核消息",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "M-05",
+      "owner": "内核消息",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "AI核对-2026-11批量（test证据pass+实现对照）",
+        "digest": "eb3d01758b3be36d"
+      }
+    },
+    {
+      "id": "M-04",
+      "owner": "内核消息",
+      "checks": [
+        "test",
+        "gate",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "场景覆盖实现者",
+        "digest": "d8483910f7679539"
+      }
+    },
+    {
+      "id": "M-06",
+      "owner": "内核消息",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "M-07",
+      "owner": "内核消息",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "M-08",
+      "owner": "内核消息",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "M-09",
+      "owner": "内核消息",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "R-01",
+      "owner": "Runtime",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "R-02",
+      "owner": "Runtime",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "step3-owner",
+        "digest": "1fb81aaa81bb2e31"
+      }
+    },
+    {
+      "id": "R-03",
+      "owner": "Runtime",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "R-04",
+      "owner": "Runtime",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 主线复审（现行源码与定向、冻结验收记录核对）",
+        "digest": "78c8bc9e6abd17e6"
+      }
+    },
+    {
+      "id": "R-05",
+      "owner": "Runtime",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "R-06",
+      "owner": "Runtime",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "step3-owner",
+        "digest": "28a51fd9532be110"
+      }
+    },
+    {
+      "id": "R-07",
+      "owner": "Runtime",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "c0d6f73fdbd2aae9"
+      }
+    },
+    {
+      "id": "R-08",
+      "owner": "Runtime",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "18c7777df169214b"
+      }
+    },
+    {
+      "id": "R-09",
+      "owner": "Runtime",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划1.6实现者",
+        "digest": "65834e21585a903f"
+      }
+    },
+    {
+      "id": "R-10",
+      "owner": "Runtime",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "R-11",
+      "owner": "Runtime",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "R-12",
+      "owner": "Runtime",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "V-01",
+      "owner": "视图",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "V-02",
+      "owner": "视图",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "7480085704ebcb24"
+      }
+    },
+    {
+      "id": "V-03",
+      "owner": "视图",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "V-04",
+      "owner": "视图",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex（核对 DB-04 正常启动拒绝旧库、离线升级与开发库边界）",
+        "digest": "e5380e52d8529f72"
+      }
+    },
+    {
+      "id": "V-05",
+      "owner": "视图",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "65e1927870557513"
+      }
+    },
+    {
+      "id": "V-19",
+      "owner": "视图",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "V-20",
+      "owner": "视图",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "V-21",
+      "owner": "视图",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "V-22",
+      "owner": "视图",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 主线（模型插口计时与两类公开卡片投影复核）",
+        "digest": "bc16704fe24b986e"
+      }
+    },
+    {
+      "id": "V-23",
+      "owner": "视图",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "V-24",
+      "owner": "视图",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "V-18",
+      "owner": "视图",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "V-10",
+      "owner": "条目坐标",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "6e60f82d256cf669"
+      }
+    },
+    {
+      "id": "V-11",
+      "owner": "条目坐标",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Anywhere AI 独立审查 c-df7a039b77ea（plan07，完整正文与实现回归核对通过）",
+        "digest": "bdbffb37ceda83ee"
+      }
+    },
+    {
+      "id": "V-12",
+      "owner": "条目坐标",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex：核对三库创建和读入条目投影及流水重建",
+        "digest": "dce32b0c3708a288"
+      }
+    },
+    {
+      "id": "V-13",
+      "owner": "条目坐标",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Anywhere AI（压缩卡 40960 字节有界预览：projection_fields 实现对照 + timeline-long-compaction-text 场景与超限截断单测，随 456b56a5 整轮 pass 运行）",
+        "digest": "d35a67dfd80adfec"
+      }
+    },
+    {
+      "id": "V-14",
+      "owner": "条目坐标",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "ffa78d1acf6fcbdd"
+      }
+    },
+    {
+      "id": "V-15",
+      "owner": "条目坐标",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "AI核对-负责人",
+        "digest": "4df7680b668e4771"
+      }
+    },
+    {
+      "id": "V-16",
+      "owner": "条目坐标",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "AI核对-2026-11批量（test证据pass+实现对照）",
+        "digest": "95644404dfea4d49"
+      }
+    },
+    {
+      "id": "V-17",
+      "owner": "条目坐标",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-01",
+      "owner": "配置",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-02",
+      "owner": "配置",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-03",
+      "owner": "配置",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-04",
+      "owner": "配置",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "独立reviewer-2026-11-03",
+        "digest": "9c9d163d32507133"
+      }
+    },
+    {
+      "id": "CF-05",
+      "owner": "配置",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "1a38cfef26969e7c"
+      }
+    },
+    {
+      "id": "CF-06",
+      "owner": "配置",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "49df5bb4e27e0569"
+      }
+    },
+    {
+      "id": "CF-07",
+      "owner": "配置",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-08",
+      "owner": "配置",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-09",
+      "owner": "配置",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "CF-10",
+      "owner": "配置",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "配置大修实现者",
+        "digest": "96f75879a09291d8"
+      }
+    },
+    {
+      "id": "CF-11",
+      "owner": "配置",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-12",
+      "owner": "部署配置",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 主线复审（现行源码与定向、冻结验收记录核对）",
+        "digest": "34067e39fa9de106"
+      }
+    },
+    {
+      "id": "CF-13",
+      "owner": "部署配置",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-14",
+      "owner": "部署配置",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-15",
+      "owner": "部署配置",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-16",
+      "owner": "配置",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-17",
+      "owner": "配置",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-18",
+      "owner": "配置",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "CF-19",
+      "owner": "配置",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-20",
+      "owner": "配置",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-21",
+      "owner": "配置",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-22",
+      "owner": "配置",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-23",
+      "owner": "配置",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TS-01",
+      "owner": "工具源",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "ee839b039b2c588c"
+      }
+    },
+    {
+      "id": "TS-02",
+      "owner": "工具源",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 核对清单装配、首次调用连接及声明清单的真实 HTTP 回归",
+        "digest": "19ac905c59991c1d"
+      }
+    },
+    {
+      "id": "TS-03",
+      "owner": "工具源",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 核对初始提交、声明与发现分流、清单回显及双库接手回归",
+        "digest": "6bff2c78423fa61f"
+      }
+    },
+    {
+      "id": "TS-04",
+      "owner": "工具源",
+      "checks": [
+        "gate"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TS-05",
+      "owner": "工具源",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "review_mcp_lifecycle",
+        "digest": "8498efca129aac5c"
+      }
+    },
+    {
+      "id": "TS-06",
+      "owner": "工具源",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TS-07",
+      "owner": "工具源",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 核对失败来源隔离、已提交流水事实、公开通知及模型提醒",
+        "digest": "6c847a773d4d1b6e"
+      }
+    },
+    {
+      "id": "TS-08",
+      "owner": "工具源",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "b472102509e20876"
+      }
+    },
+    {
+      "id": "TS-09",
+      "owner": "工具状态",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TS-10",
+      "owner": "工具状态",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "222837f797491260"
+      }
+    },
+    {
+      "id": "TS-11",
+      "owner": "工具状态",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "4c3b9a6995cc0ef7"
+      }
+    },
+    {
+      "id": "A-01",
+      "owner": "阻塞模块",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "A-02",
+      "owner": "阻塞模块",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "A-03",
+      "owner": "阻塞模块",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "A-04",
+      "owner": "阻塞模块",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "A-05",
+      "owner": "阻塞模块",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "A-07",
+      "owner": "阻塞模块",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "A-06",
+      "owner": "阻塞模块",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "D-01",
+      "owner": "投递",
+      "checks": [
+        "gate"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "D-02",
+      "owner": "投递",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "D-03",
+      "owner": "投递",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "AI核对-2026-11批量（测试全pass+实现抽样对照）",
+        "digest": "f85194e0e78d09be"
+      }
+    },
+    {
+      "id": "D-04",
+      "owner": "投递",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "D-05",
+      "owner": "投递",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "D-06",
+      "owner": "投递",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "D-07",
+      "owner": "投递",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "IB-01",
+      "owner": "收件箱",
+      "checks": [
+        "gate"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "IB-02",
+      "owner": "收件箱",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "IB-03",
+      "owner": "收件箱",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "IB-04",
+      "owner": "收件箱",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "IB-05",
+      "owner": "收件箱",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "IB-06",
+      "owner": "收件箱",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "IB-07",
+      "owner": "收件箱",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "IB-08",
+      "owner": "收件箱",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "a78c664c5851ab08"
+      }
+    },
+    {
+      "id": "IB-09",
+      "owner": "回退",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "5818bcc683cb11a4"
+      }
+    },
+    {
+      "id": "IB-10",
+      "owner": "收件箱",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "IB-11",
+      "owner": "收件箱",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "IB-12",
+      "owner": "收件箱",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "W-01",
+      "owner": "推进与唤醒",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "W-02",
+      "owner": "推进与唤醒",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "W-03",
+      "owner": "推进与唤醒",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "W-04",
+      "owner": "推进与唤醒",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "W-05",
+      "owner": "推进与唤醒",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "W-06",
+      "owner": "推进与唤醒",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "W-07",
+      "owner": "推进与唤醒",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "W-08",
+      "owner": "推进与唤醒",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "e7cf19b19703d8a9"
+      }
+    },
+    {
+      "id": "W-09",
+      "owner": "推进与唤醒",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "S-01",
+      "owner": "停止与接手",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "S-02",
+      "owner": "停止与接手",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "step3-owner",
+        "digest": "d6eef83f5b6c5bf4"
+      }
+    },
+    {
+      "id": "S-03",
+      "owner": "停止与接手",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "e1ce4fba05f1778f"
+      }
+    },
+    {
+      "id": "S-04",
+      "owner": "停止与接手",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "负责人（Q-0014 裁决落地复核）",
+        "digest": "24ae1eb693f92d11"
+      }
+    },
+    {
+      "id": "S-05",
+      "owner": "停止与接手",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "S-06",
+      "owner": "停止与接手",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "S-07",
+      "owner": "停止与接手",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CP-01",
+      "owner": "压缩",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CP-02",
+      "owner": "压缩",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CP-03",
+      "owner": "压缩",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CP-04",
+      "owner": "压缩",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CP-05",
+      "owner": "压缩",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CP-06",
+      "owner": "压缩",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CP-07",
+      "owner": "压缩",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "653162252f9a07bc"
+      }
+    },
+    {
+      "id": "CP-08",
+      "owner": "压缩",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "fb53594d76add51b"
+      }
+    },
+    {
+      "id": "CP-09",
+      "owner": "压缩",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "fork_accept_engine PASS; independent 118/118, 52.6s; results 604a4862dee4; approved 268a1980035a0d0a",
+        "digest": "268a1980035a0d0a"
+      }
+    },
+    {
+      "id": "CP-10",
+      "owner": "压缩",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CP-11",
+      "owner": "压缩",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CP-12",
+      "owner": "压缩",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CP-13",
+      "owner": "压缩",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CP-14",
+      "owner": "压缩",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CP-15",
+      "owner": "压缩",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CP-16",
+      "owner": "压缩",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CP-17",
+      "owner": "压缩",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 核对摘要提示词、保留原文的先后语义、环境提醒及真实模型请求回归",
+        "digest": "465a9a963907ebc5"
+      }
+    },
+    {
+      "id": "CP-18",
+      "owner": "压缩",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RW-01",
+      "owner": "回退",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RW-02",
+      "owner": "回退",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RW-03",
+      "owner": "回退",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RW-04",
+      "owner": "回退",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RW-05",
+      "owner": "回退",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RW-06",
+      "owner": "回退",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RW-07",
+      "owner": "回退边界",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "0c6685e6902c33b4"
+      }
+    },
+    {
+      "id": "RW-08",
+      "owner": "回退边界",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "fff05554ed10ac93"
+      }
+    },
+    {
+      "id": "RW-09",
+      "owner": "回退边界",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 核对三库原回退事实、公开回执、产品分阶段重试及行为回归",
+        "digest": "b8a5d0f6ade261ca"
+      }
+    },
+    {
+      "id": "RW-10",
+      "owner": "回退边界",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RW-11",
+      "owner": "回退边界",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RW-12",
+      "owner": "回退边界",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "V-25",
+      "owner": "视图",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "V-26",
+      "owner": "视图",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "F-01",
+      "owner": "分叉与注入背景",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "F-02",
+      "owner": "分叉与注入背景",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "F-03",
+      "owner": "分叉与注入背景",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "F-04",
+      "owner": "分叉与注入背景",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "F-05",
+      "owner": "分叉与注入背景",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "F-06",
+      "owner": "分叉与注入背景",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "F-07",
+      "owner": "分叉与注入背景",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "F-08",
+      "owner": "分叉与注入背景",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "F-09",
+      "owner": "分叉与注入背景",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "F-10",
+      "owner": "分叉与注入背景",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "F-11",
+      "owner": "分叉与注入背景",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "F-12",
+      "owner": "分叉与注入背景",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "F-13",
+      "owner": "分叉与注入背景",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SA-01",
+      "owner": "子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SA-02",
+      "owner": "子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SA-03",
+      "owner": "子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SA-04",
+      "owner": "子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SA-05",
+      "owner": "子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SA-06",
+      "owner": "子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SA-07",
+      "owner": "子代理",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "code-reviewer c-ccc0f06adbf3，2026-11-15，活动身份仅由既有运行状态、投递与收件箱去重，无独立计数或队列表，实审通过",
+        "digest": "23586e2de83f19c4"
+      }
+    },
+    {
+      "id": "SA-08",
+      "owner": "子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SA-09",
+      "owner": "子代理",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "SA-10",
+      "owner": "子代理",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "SA-11",
+      "owner": "子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SA-12",
+      "owner": "子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SA-14",
+      "owner": "子代理编号",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SA-15",
+      "owner": "子代理编号",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SA-17",
+      "owner": "子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SA-16",
+      "owner": "子代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "SA-13",
+      "owner": "发消息给主代理",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "AR-01",
+      "owner": "归档",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "AR-02",
+      "owner": "归档",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "AR-03",
+      "owner": "归档",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "AR-04",
+      "owner": "归档",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 主线及 cloud_archive_retire（2026-12-05，核对三库清理锁内复查、全会话清空与清除记号、删除策略及回归断言）",
+        "digest": "51816400a1062c10"
+      }
+    },
+    {
+      "id": "AR-05",
+      "owner": "归档",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "AR-06",
+      "owner": "归档",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "AR-07",
+      "owner": "归档",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "AR-08",
+      "owner": "归档",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "AR-09",
+      "owner": "归档",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "AR-10",
+      "owner": "归档",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "AR-11",
+      "owner": "归档",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "AR-12",
+      "owner": "归档",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "AR-13",
+      "owner": "归档",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 主线及 cloud_archive_retire（2026-12-05，核对三库按会话事务归档与恢复、生命周期回执重放及清除竞争）",
+        "digest": "21beee1901c12db5"
+      }
+    },
+    {
+      "id": "AR-14",
+      "owner": "归档",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "AR-16",
+      "owner": "存储端口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "AR-17",
+      "owner": "存储端口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DB-01",
+      "owner": "门禁脚本",
+      "checks": [
+        "gate"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DB-02",
+      "owner": "提交口",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "6b50aad02b1ab8c2"
+      }
+    },
+    {
+      "id": "C-10",
+      "owner": "提交口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DB-04",
+      "owner": "存储端口",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "DB-03",
+      "owner": "后台进程",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex（2026-12-05，核对接入表职责、共享 Store 端口、三库产品版本核验、连接原子替换与旧代次隔离断言）",
+        "digest": "ecb100124612e33f"
+      }
+    },
+    {
+      "id": "A-08",
+      "owner": "阻塞模块",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PV-01",
+      "owner": "模型供应商协议",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PV-02",
+      "owner": "模型供应商协议",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PV-03",
+      "owner": "模型供应商协议",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PV-04",
+      "owner": "模型供应商协议",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PV-05",
+      "owner": "模型供应商协议",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RS-01",
+      "owner": "全局原则",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "AI核对-2026-11批量（test证据pass+实现对照）",
+        "digest": "447dd3be1328e3ac"
+      }
+    },
+    {
+      "id": "RS-02",
+      "owner": "全局原则",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "AI核对-2026-11批量（test证据pass+实现对照）",
+        "digest": "bbfb9b0862ed8016"
+      }
+    },
+    {
+      "id": "RS-03",
+      "owner": "全局原则",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "AI核对-2026-11批量（test证据pass+实现对照）",
+        "digest": "c2e543d5c3e24795"
+      }
+    },
+    {
+      "id": "RS-04",
+      "owner": "全局原则",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "AI核对-2026-11批量（test证据pass+实现对照）",
+        "digest": "00b5ea097c53ad5b"
+      }
+    },
+    {
+      "id": "CP-19",
+      "owner": "压缩",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CP-20",
+      "owner": "压缩",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "M-10",
+      "owner": "全局原则",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "M-11",
+      "owner": "全局原则",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-24",
+      "owner": "全局原则",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PV-06",
+      "owner": "模型供应商协议",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-25",
+      "owner": "全局原则",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PV-07",
+      "owner": "模型供应商协议",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PV-08",
+      "owner": "模型供应商协议",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PV-09",
+      "owner": "模型供应商协议",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PV-11",
+      "owner": "模型供应商协议",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PV-10",
+      "owner": "模型供应商协议",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "PV-12",
+      "owner": "模型供应商协议",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "AR-15",
+      "owner": "归档",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-26",
+      "owner": "配置",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-27",
+      "owner": "部署配置",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-28",
+      "owner": "工具执行",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-29",
+      "owner": "配置",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "CF-30",
+      "owner": "配置",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "TM-01",
+      "owner": "遥测与诊断",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "TM-02",
+      "owner": "遥测与诊断",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "TM-03",
+      "owner": "遥测与诊断",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "TM-04",
+      "owner": "遥测与诊断",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "TM-05",
+      "owner": "遥测与诊断",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    }
+  ]
+}

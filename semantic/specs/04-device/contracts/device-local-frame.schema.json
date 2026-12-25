@@ -1,0 +1,247 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://anywhere.invalid/device/v11/device-local-frame.schema.json",
+  "title": "Private stdio Device frame",
+  "$comment": "The frame between one Engine or Node SDK process and the Device child it started on a private inherited stdio channel. It is not the HTTP v11 request: there is no authorization envelope and no admission clock. Pairing is measured at the ready handshake through ipc_version and local_frame_digest, never assumed from co-packaging. A mismatched peer is rejected at the handshake; no dual-stack reading of an older frame is kept. Changing this frame requires raising ipc_version and shipping Engine, Device and Node SDK in the same implementation batch.",
+  "x-local-binding": {
+    "ipc_version": 6,
+    "protocol_version": 11,
+    "digest_field": "local_frame_digest",
+    "pairing": "Engine Ready::verify and Node SDK checkReady must both require the exact ipc_version and local_frame_digest before any request is sent. The Device reports both in its ready frame. An Engine additionally requires runtime_version to equal its own crate version."
+  },
+  "x-local-identity": {
+    "launch": ["local-ipc"],
+    "reply_correlation": ["runtime_instance_id", "request_id", "operation"],
+    "status_origin": ["original_runtime_instance_id"],
+    "terminal_open_result": ["terminal_id", "state", "cols", "rows"],
+    "scope": "The inherited channel selects one Runtime. The host alone owns the device reference and binding; neither is part of the ready frame, requests, replies, or fingerprint."
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/local_request"
+    },
+    {
+      "$ref": "#/$defs/observation_request"
+    },
+    {
+      "$ref": "#/$defs/local_ready"
+    }
+  ],
+  "$defs": {
+    "local_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol_version",
+        "runtime_instance_id",
+        "request_id",
+        "operation",
+        "auth_identity",
+        "params"
+      ],
+      "properties": {
+        "protocol_version": {
+          "const": 11
+        },
+        "runtime_instance_id": {
+          "$ref": "device-operations.schema.json#/$defs/id"
+        },
+        "request_id": {
+          "$ref": "device-operations.schema.json#/$defs/id"
+        },
+        "operation": {
+          "$ref": "device-operations.schema.json#/$defs/operation"
+        },
+        "auth_identity": {
+          "$ref": "device-operations.schema.json#/$defs/fingerprint_auth_identity"
+        },
+        "params": {
+          "type": "object"
+        },
+        "page": {
+          "type": "object"
+        }
+      },
+      "$comment": "auth_identity is copied by the producer from its own validated auth context using the same five-key projection as the HTTP request. It is a hash projection only: the Device does not re-verify the context on this channel, because the peer is the process that started it and current authorization is rechecked by the producer on every operation. The Local binding pages file.list through the optional page member without changing the v11 operation params."
+    },
+    "observation_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocol_version", "runtime_instance_id", "request_id", "operation", "params"],
+      "properties": {
+        "protocol_version": { "const": 11 },
+        "runtime_instance_id": { "$ref": "device-operations.schema.json#/$defs/id" },
+        "request_id": { "$ref": "device-operations.schema.json#/$defs/id" },
+        "operation": { "enum": ["observation.next", "observation.close"] },
+        "params": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["stream_id"],
+          "properties": { "stream_id": { "$ref": "device-operations.schema.json#/$defs/id" } }
+        }
+      },
+      "$comment": "At most 8192 bytes. The private channel retains authority over the stream opened on that channel. The controls carry neither an authorization projection nor a page."
+    },
+    "observation_close_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stream_id", "observation", "resource_effect"],
+      "properties": {
+        "stream_id": { "$ref": "device-operations.schema.json#/$defs/id" },
+        "observation": { "enum": ["cancelled", "not_found"] },
+        "resource_effect": { "const": "none" }
+      }
+    },
+    "local_ready": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "ipc_version",
+        "protocol_version",
+        "contract_digest",
+        "local_frame_digest",
+        "runtime_instance_id",
+        "runtime_version",
+        "os",
+        "arch",
+        "sandbox",
+        "sandbox_reason",
+        "request_dedupe",
+        "file_stat_hash",
+        "file_create_new",
+        "max_frame_bytes",
+        "max_file_bytes",
+        "max_file_write_bytes",
+        "directories"
+      ],
+      "properties": {
+        "type": {
+          "const": "ready"
+        },
+        "ipc_version": {
+          "const": 6
+        },
+        "protocol_version": {
+          "const": 11
+        },
+        "contract_digest": {
+          "$ref": "device-operations.schema.json#/$defs/digest"
+        },
+        "local_frame_digest": {
+          "$ref": "device-operations.schema.json#/$defs/digest"
+        },
+        "runtime_instance_id": {
+          "$ref": "device-operations.schema.json#/$defs/id"
+        },
+        "runtime_version": {
+          "$ref": "device-operations.schema.json#/$defs/id"
+        },
+        "os": {
+          "enum": [
+            "darwin",
+            "linux",
+            "windows",
+            "posix"
+          ]
+        },
+        "arch": {
+          "$ref": "device-operations.schema.json#/$defs/id"
+        },
+        "sandbox": {
+          "enum": [
+            "none",
+            "seatbelt",
+            "bubblewrap",
+            "windows-acl-write"
+          ]
+        },
+        "sandbox_reason": {
+          "type": "string"
+        },
+        "shell": {
+          "$ref": "device-operations.schema.json#/$defs/id"
+        },
+        "shell_syntax": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "$comment": "DV-21's syntax statement is a sentence, not an identifier, so it is not bounded by $defs/id's 256. The Device refuses NUL separately. Both the Device and the SDK read this ceiling from the generated schema, so no second copy of 512 exists in code."
+        },
+        "terminal_follow": {
+          "type": "boolean"
+        },
+        "request_dedupe": {
+          "const": false
+        },
+        "file_stat_hash": {
+          "type": "boolean"
+        },
+        "file_create_new": {
+          "type": "boolean"
+        },
+        "max_frame_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_file_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_file_write_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "directories": {
+          "$ref": "device-operations.schema.json#/$defs/directories"
+        }
+      },
+      "$comment": "The Device reports ipc_version and local_frame_digest so the producer can prove pairing before sending. contract_digest stays the HTTP operations digest and is unchanged by this frame. terminal_follow, shell and shell_syntax are optional; every other member is required."
+    },
+    "local_request_fingerprint_projection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol_version",
+        "runtime_instance_id",
+        "request_id",
+        "operation",
+        "params",
+        "admission_clock_id",
+        "admission_sample_id",
+        "admission_deadline_at",
+        "auth_identity"
+      ],
+      "properties": {
+        "protocol_version": {
+          "const": 11
+        },
+        "runtime_instance_id": {
+          "$ref": "device-operations.schema.json#/$defs/id"
+        },
+        "request_id": {
+          "$ref": "device-operations.schema.json#/$defs/id"
+        },
+        "operation": {
+          "$ref": "device-operations.schema.json#/$defs/operation"
+        },
+        "params": {
+          "type": "object"
+        },
+        "admission_clock_id": {
+          "type": "null"
+        },
+        "admission_sample_id": {
+          "type": "null"
+        },
+        "admission_deadline_at": {
+          "type": "null"
+        },
+        "auth_identity": {
+          "$ref": "device-operations.schema.json#/$defs/fingerprint_auth_identity"
+        }
+      },
+      "$comment": "The private-channel request fingerprint uses the nine declared keys and RFC 8785 canonicalization, so exec.yield locates the original exec by the same function on every transport. The private stdio channel has no admission clock producer, so the three admission keys are constant null here. The private channel does not project a device identifier. The HTTP admission clock semantics (DV-31) are unchanged and do not apply to this channel. runtime_instance_id is required on this channel, unlike the HTTP capabilities discovery."
+    }
+  }
+}

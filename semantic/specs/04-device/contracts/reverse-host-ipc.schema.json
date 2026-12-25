@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://anywhere.invalid/device/v11/reverse-host-ipc.schema.json",
+  "title": "Private reverse Device host IPC",
+  "$comment": "The trusted Node host and its Rust child use a uint32 BE length and one UTF-8 JSON object per frame. Receipts use the same id and exactly one of result or error. The host owns the WS connection and endpoint. The child owns identity, admission, execution and resource authority. This contract is private and excluded from the public v11 digest.",
+  "x-frame-limits": {
+    "frame_bytes": 33554432,
+    "mcp_tools_call_response_frame_bytes": 76546048,
+    "scope": "Only a success receipt paired to a dispatch of mcp.send with the JSON-RPC method tools/call may use the larger response limit."
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "method", "params"],
+  "properties": {
+    "id": { "$ref": "#/$defs/id" },
+    "method": { "enum": ["initialize", "dispatch", "observe_authorize", "observe_next", "observe_cancel", "observe_detach"] },
+    "params": {}
+  },
+  "allOf": [
+    { "if": { "properties": { "method": { "const": "initialize" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/initialize" } } } },
+    { "if": { "properties": { "method": { "const": "dispatch" } } }, "then": { "properties": { "params": { "$ref": "device-operations.schema.json#/$defs/request" } } } },
+    { "if": { "properties": { "method": { "enum": ["observe_authorize", "observe_next", "observe_cancel"] } } }, "then": { "properties": { "params": { "$ref": "#/$defs/authorized_observation" } } } },
+    { "if": { "properties": { "method": { "const": "observe_detach" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/host_detach" } } } }
+  ],
+  "$defs": {
+    "id": { "$ref": "device-authorization.schema.json#/$defs/identifier" },
+    "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "initialize": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ipc_version", "device_id", "credential_sha256", "operations"],
+      "properties": {
+        "ipc_version": { "const": 3 },
+        "device_id": { "$ref": "#/$defs/id" },
+        "credential_sha256": { "$ref": "#/$defs/digest", "writeOnly": true },
+        "operations": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "device-operations.schema.json#/$defs/operation_grant" } },
+        "run": { "$ref": "#/$defs/run" }
+      },
+      "$comment": "Exactly once as the first RPC, bounded to 8192 bytes. Success carries exactly ipc_version and v11 identity. The executor verifies native shell and any configured PTY, and installs the managed MCP pool. Operations describe trusted host policy, not token tiers. Each call carries its own verified authorization context. Replacement retains the stable Device ID and creates a new Runtime instance."
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allow_unsandboxed", "enable_pty", "allow_http_mcp", "stdio_cwd"],
+      "properties": {
+        "allow_unsandboxed": { "type": "boolean" },
+        "enable_pty": { "type": "boolean" },
+        "allow_http_mcp": { "type": "boolean" },
+        "stdio_cwd": { "$ref": "device-operations.schema.json#/$defs/absolute_path" }
+      },
+      "$comment": "The host explicitly grants whole-host paths for command launches. stdio_cwd anchors the policy domain; mcp.open supplies the actual cwd (DV-02, DV-48): the Device verifies the directory's own filesystem facts and does not judge whether a launch was approved by the caller, because a caller holding this scope can already run arbitrary commands. HTTP MCP uses its immutable Device scope and caller authorization domain."
+    },
+    "authorized_observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stream_id", "authorization"],
+      "properties": {
+        "stream_id": { "$ref": "#/$defs/id" },
+        "authorization": { "$ref": "device-authorization.schema.json#/$defs/authorization_envelope" }
+      },
+      "$comment": "Current device_dispatch/ws bearer and immutable caller context are verified in the child before every observation operation and each delivered batch. Next carries one event or null on an idle timeout. A cancel only removes the observation."
+    },
+    "host_detach": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stream_id"],
+      "properties": { "stream_id": { "$ref": "#/$defs/id" } },
+      "$comment": "This idempotent private host action detaches a stream on WS teardown. EOF closes the owning Device Runtime."
+    }
+  }
+}

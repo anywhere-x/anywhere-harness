@@ -1,0 +1,23 @@
+{
+  "description": "Succeeds after two rate limits: verifies the model port's backoff retry (R-02)",
+  "turns": [
+    {
+      "error": {
+        "type": "rate_limit",
+        "times": 2
+      }
+    },
+    {
+      "response": {
+        "text": "the retry succeeded",
+        "finished_reason": "stop",
+        "usage": {
+          "prompt_tokens": 8,
+          "completion_tokens": 3,
+          "total_tokens": 11
+        }
+      }
+    }
+  ],
+  "purpose": "model port test fixture: rate-limit retry"
+}

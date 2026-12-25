@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "develop-harness/semantic-map",
+  "title": "语义地图（map.mjs --json 的输出）",
+  "description": "语义地图的唯一机器契约，供可视化和其他工具消费。地图每次现算，不存文件。所有 file 字段都是相对仓库根目录、用 / 分隔的路径。还没有读取方时直接修改、不升版本；有了读取方之后，字段的增删改才提升 format。",
+  "type": "object",
+  "required": ["format", "source", "specs", "modules", "constraints", "edges", "scenarios", "issues"],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": "semantic-map/2" },
+    "source": {
+      "description": "这张地图依据的输入状态",
+      "type": "object",
+      "required": ["digest", "results", "gates"],
+      "additionalProperties": false,
+      "properties": {
+        "digest": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "当前代码与测试的指纹" },
+        "results": { "enum": ["当前", "过期", "无"], "description": "测试结果文件是否对应当前指纹；过期和无时，测试类证据一律是未运行" },
+        "gates": { "$ref": "#/$defs/result", "description": "check.mjs 的整体结果。门禁和注册表类证据各自采用对应扩展的执行结果。" }
+      }
+    },
+    "specs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "dir", "files"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "dir": { "type": "string" },
+          "files": {
+            "description": "章节文件，README.md 在首位，其余按文件名排序",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["file", "title"],
+              "additionalProperties": false,
+              "properties": { "file": { "type": "string" }, "title": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
+    "modules": {
+      "description": "归属模块：约束登记表里出现过的 owner，加上 config.owners 里声明的模块",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "paths", "started", "constraints", "states"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "paths": { "type": "array", "items": { "type": "string" }, "description": "config.owners 里的代码路径 glob" },
+          "started": { "type": "boolean", "description": "已有代码文件匹配 paths；已开工模块里不闭环的约束是阻塞项" },
+          "constraints": { "type": "integer", "minimum": 0, "description": "有效约束条数" },
+          "states": {
+            "type": "object",
+            "required": ["闭环", "有证据未通过", "缺证据", "待集群验证"],
+            "additionalProperties": false,
+            "properties": {
+              "闭环": { "type": "integer", "minimum": 0 },
+              "有证据未通过": { "type": "integer", "minimum": 0 },
+              "缺证据": { "type": "integer", "minimum": 0 },
+              "待集群验证": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
+    "constraints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "spec", "file", "section", "text", "refs", "owner", "checks", "status", "state", "evidence"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Z]{1,3}-\\d{2}$" },
+          "spec": { "type": "string", "description": "规范名" },
+          "file": { "type": "string", "description": "约束原文所在的章节文件" },
+          "section": { "type": "string", "description": "所在小节，写成 `二级标题` 或 `二级标题 / 三级标题`" },
+          "text": { "type": "string", "description": "约束原文（不含编号）" },
+          "refs": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[A-Z]{1,3}-\\d{2}$" },
+            "description": "原文里引用的其他约束编号，按出现顺序去重，不含自己；按 owner 汇总即得模块之间的引用关系"
+          },
+          "owner": { "type": "string" },
+          "checks": { "type": "array", "items": { "enum": ["test", "gate", "registry", "review"] } },
+          "status": { "enum": ["有效", "已废除"] },
+          "state": {
+            "description": "落实状态。缺证据：某种要求的检查方式没有可用证据（缺测试的场景不算可用，绑定指纹对不上视同缺测试）；闭环：每种都有可用证据且可用证据全部 pass；其余为有证据未通过。已废除时为 null",
+            "enum": ["闭环", "有证据未通过", "缺证据", "待集群验证", null]
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["check", "source", "ref", "result"],
+              "additionalProperties": false,
+              "properties": {
+                "check": { "enum": ["test", "gate", "registry", "review"] },
+                "source": {
+                  "enum": ["scenario", "test", "extension", "review"],
+                  "description": "scenario：proves 含此约束的场景，ref 是场景 id；test：带 @proves 的测试文件；extension：导出 proves 的扩展检查模块；review：人工核对记录，ref 是核对人"
+                },
+                "ref": { "type": "string" },
+                "result": { "$ref": "#/$defs/result" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "edges": {
+      "description": "规范“异常和边界场景”表的每一行",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["key", "spec", "file", "name", "refs", "scenarios"],
+        "additionalProperties": false,
+        "properties": {
+          "key": { "type": "string", "description": "`规范名：异常场景名`，场景的 edge 字段引用它" },
+          "spec": { "type": "string" },
+          "file": { "type": "string" },
+          "name": { "type": "string" },
+          "refs": { "type": "array", "items": { "type": "string" }, "description": "最后一列写的约束编号" },
+          "scenarios": { "type": "array", "items": { "type": "string" }, "description": "edge 含这一行的场景 id" }
+        }
+      }
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "file", "proves", "edge", "tests", "result"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "file": { "type": "string" },
+          "proves": { "type": "array", "items": { "type": "string" } },
+          "edge": { "type": "array", "items": { "type": "string" } },
+          "tests": { "type": "array", "items": { "type": "string" }, "description": "用指纹吻合的 @scenario 绑定标记了它的测试文件；缺指纹或指纹与当前故事不一致的绑定不在这里" },
+          "result": { "$ref": "#/$defs/result", "description": "没有指纹吻合的绑定时是缺测试，此时它不算可用证据" }
+        }
+      }
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "kind", "status", "found_by", "refs", "scenario", "file"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string", "description": "正文第一个 `# ` 标题；没有时为空字符串" },
+          "kind": { "enum": ["实现偏差", "规范缺口", "规范矛盾", "待裁决", "改进想法"] },
+          "status": { "enum": ["未解决", "已解决", "接受风险", "待完善"] },
+          "found_by": { "enum": ["扫描", "开发", "评审"] },
+          "refs": { "type": "array", "items": { "type": "string" } },
+          "scenario": { "type": ["string", "null"] },
+          "decided_by": { "type": "string", "minLength": 1 },
+          "file": { "type": "string" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "result": {
+      "enum": ["pass", "fail", "未运行", "缺测试", "需重新核对", "待集群验证"],
+      "description": "pass / fail：最近一次结果；未运行：没有对应当前代码指纹的结果；缺测试：场景没有指纹吻合的测试绑定（缺指纹或绑定指纹对不上都不算）；需重新核对：核对之后约束原文已改"
+    }
+  }
+}

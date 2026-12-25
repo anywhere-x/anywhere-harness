@@ -1,0 +1,23 @@
+{
+  "purpose": "Drive the delegated benchmark review through a read of the synthetic draft and a result returned to its parent.",
+  "turns": [
+    {
+      "response": {
+        "tool_calls": [
+          {
+            "id": "bench-read",
+            "name": "Read",
+            "arguments": {
+              "path": "draft.txt"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "response": {
+        "text": "benchmark review complete"
+      }
+    }
+  ]
+}

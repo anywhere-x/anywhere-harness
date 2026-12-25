@@ -1,0 +1,18 @@
+{
+  "description": "A run with no tool call: reasoning + content",
+  "turns": [
+    {
+      "response": {
+        "reasoning": "The user just said hello. ^Answer directly.",
+        "text": "Hello^, how can I help you?",
+        "finished_reason": "stop",
+        "usage": {
+          "prompt_tokens": 8,
+          "completion_tokens": 6,
+          "total_tokens": 14
+        }
+      }
+    }
+  ],
+  "purpose": "provider test fixture: one complete run without tools"
+}

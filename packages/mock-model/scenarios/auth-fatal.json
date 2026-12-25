@@ -1,0 +1,11 @@
+{
+  "description": "Authentication failure: not retryable, fail fast",
+  "turns": [
+    {
+      "error": {
+        "type": "auth"
+      }
+    }
+  ],
+  "purpose": "provider test fixture: an authentication failure is not retryable"
+}

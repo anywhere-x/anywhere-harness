@@ -1,0 +1,509 @@
+import assert from "node:assert/strict";
+import childProcess from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
+  realpathSync, rmSync, statSync, symlinkSync, writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { stageNativeArtifacts } from "./stage-native-artifacts.mjs";
+
+const protocol = JSON.parse(readFileSync(new URL("../packages/device-protocol/contracts/manifest.json", import.meta.url)));
+const engineVersion = "4.2.1";
+const deviceVersion = "5.0.0-beta.1";
+const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+function mockCargo(t, beforeReturn = () => {}) {
+  const packages = [
+    { id: "device", version: deviceVersion, targets: [{ kind: ["bin"], name: "anywhere-device" }] },
+    { id: "engine", version: engineVersion, targets: [{ kind: ["bin"], name: "anywhere-engine" }] },
+  ];
+  t.mock.method(childProcess, "spawnSync", (command, args) => {
+    assert.equal(command, "cargo");
+    assert.deepEqual(args, ["metadata", "--no-deps", "--locked", "--offline", "--format-version=1"]);
+    beforeReturn();
+    return { status: 0, stdout: JSON.stringify({ packages, workspace_members: ["device", "engine"] }) };
+  });
+}
+
+function paths(t) {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), "native stage test-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const engine = join(root, "engine");
+  const device = join(root, "device");
+  const stage = join(root, "stage");
+  for (const directory of [engine, device, stage]) mkdirSync(directory);
+  return { root, engine, device, stage };
+}
+
+function args({ engine, device, stage }, ...extra) {
+  return ["--engine-dir", engine, "--device-dir", device, "--staging-dir", stage, ...extra];
+}
+
+function fixture(platform, arch, variant = {}) {
+  if (platform === "darwin") {
+    const bytes = Buffer.alloc(128);
+    bytes.writeUInt32LE(0xfeedfacf, 0);
+    bytes.writeUInt32LE(arch === "arm64" ? 0x0100000c : 0x01000007, 4);
+    bytes.writeUInt32LE(variant.fileType ?? 2, 12);
+    bytes.writeUInt32LE(2, 16);
+    bytes.writeUInt32LE(48, 20);
+    bytes.writeUInt32LE(0x32, 32); // LC_BUILD_VERSION
+    bytes.writeUInt32LE(24, 36);
+    bytes.writeUInt32LE(variant.applePlatform ?? 1, 40);
+    bytes.writeUInt32LE(0x80000028, 56); // LC_MAIN
+    bytes.writeUInt32LE(24, 60);
+    bytes.writeBigUInt64LE(80n, 64);
+    return bytes;
+  }
+  if (platform === "linux") {
+    const bytes = Buffer.alloc(128);
+    bytes.set([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, variant.osAbi ?? 0]);
+    bytes.writeUInt16LE(variant.fileType ?? 3, 16); // ET_DYN for PIE
+    bytes.writeUInt16LE(arch === "arm64" ? 183 : 62, 18);
+    bytes.writeUInt32LE(1, 20);
+    bytes.writeBigUInt64LE(variant.entry ?? 0x400078n, 24);
+    bytes.writeBigUInt64LE(64n, 32);
+    bytes.writeUInt16LE(64, 52);
+    bytes.writeUInt16LE(56, 54);
+    bytes.writeUInt16LE(1, 56);
+    bytes.writeUInt32LE(1, 64); // PT_LOAD
+    bytes.writeUInt32LE(5, 68); // PF_R | PF_X
+    bytes.writeBigUInt64LE(0x400000n, 80);
+    bytes.writeBigUInt64LE(0x400000n, 88);
+    bytes.writeBigUInt64LE(128n, 96);
+    bytes.writeBigUInt64LE(128n, 104);
+    bytes.writeBigUInt64LE(4096n, 112);
+    return bytes;
+  }
+  const offset = 4096;
+  const section = offset + 24 + 112;
+  const data = section + 40;
+  const bytes = Buffer.alloc(data + 1);
+  bytes.write("MZ", 0);
+  bytes.writeUInt32LE(variant.peOffset ?? offset, 0x3c);
+  bytes.write("PE\0\0", offset);
+  bytes.writeUInt16LE(arch === "arm64" ? 0xaa64 : 0x8664, offset + 4);
+  bytes.writeUInt16LE(1, offset + 6);
+  bytes.writeUInt16LE(112, offset + 20);
+  bytes.writeUInt16LE(variant.characteristics ?? 2, offset + 22);
+  bytes.writeUInt16LE(0x20b, offset + 24); // PE32+
+  bytes.writeUInt32LE(variant.peEntry ?? 0x1000, offset + 24 + 16);
+  bytes.writeUInt16LE(3, offset + 24 + 68);
+  bytes.write(".text", section);
+  bytes.writeUInt32LE(2, section + 8); // VirtualSize includes a zero-filled byte.
+  bytes.writeUInt32LE(0x1000, section + 12);
+  bytes.writeUInt32LE(1, section + 16);
+  bytes.writeUInt32LE(data, section + 20);
+  bytes.writeUInt32LE(variant.sectionFlags ?? 0x60000020, section + 36); // readable executable code
+  return bytes;
+}
+
+function putArtifacts(dirs, platform, engine, device = engine, mode = 0o751) {
+  const extension = platform === "win32" ? ".exe" : "";
+  const engineName = `anywhere-engine${extension}`;
+  const deviceName = `anywhere-device${extension}`;
+  writeFileSync(join(dirs.engine, engineName), engine);
+  writeFileSync(join(dirs.device, deviceName), device);
+  chmodSync(join(dirs.engine, engineName), mode);
+  chmodSync(join(dirs.device, deviceName), mode);
+  return { engineName, deviceName };
+}
+
+for (const [platform, arch, target] of [
+  ["darwin", "arm64", "aarch64-apple-darwin"],
+  ["darwin", "x64", "x86_64-apple-darwin"],
+  ["linux", "arm64", "aarch64-unknown-linux-gnu"],
+  ["linux", "x64", "x86_64-unknown-linux-musl"],
+  ["win32", "arm64", "aarch64-pc-windows-msvc"],
+  ["win32", "x64", "x86_64-pc-windows-gnu"],
+]) {
+  test(`stages ${platform}/${arch} using binary bytes and workspace metadata`, (t) => {
+    mockCargo(t);
+    const dirs = paths(t);
+    const engine = fixture(platform, arch, { fileType: platform === "linux" ? 2 : undefined });
+    const device = fixture(platform, arch);
+    device[device.length - 1] = 1;
+    const mode = platform === "win32" ? 0o640 : 0o751;
+    const { engineName, deviceName } = putArtifacts(dirs, platform, engine, device, mode);
+    // Exercise both explicit triple checking and platform inference independent of process.platform/arch.
+    stageNativeArtifacts(args(dirs, ...(arch === "x64" ? ["--target", target] : [])));
+
+    assert.deepEqual(readdirSync(dirs.stage).sort(), ["bin", "manifest.json"]);
+    assert.deepEqual(readdirSync(join(dirs.stage, "bin")).sort(), [deviceName, engineName]);
+    assert.deepEqual(JSON.parse(readFileSync(join(dirs.stage, "manifest.json"))), {
+      schema_version: 1, platform, arch,
+      engine: { path: `bin/${engineName}`, version: engineVersion, sha256: digest(engine) },
+      device: { path: `bin/${deviceName}`, version: deviceVersion, sha256: digest(device) },
+      device_protocol: { protocol_version: protocol.protocol_version, contract_digest: protocol.contract_digest, local_ipc_version: protocol.local_ipc_version, local_frame_digest: protocol.local_frame_digest },
+    });
+    for (const [name, bytes] of [[engineName, engine], [deviceName, device]]) {
+      const output = join(dirs.stage, "bin", name);
+      assert.deepEqual(readFileSync(output), bytes);
+      if (process.platform !== "win32") assert.equal(statSync(output).mode & 0o777, mode);
+    }
+    assert.throws(() => stageNativeArtifacts(args(dirs)), /empty/);
+    assert.deepEqual(readFileSync(join(dirs.stage, "bin", engineName)), engine);
+  });
+}
+
+for (const [name, platform, device, expected] of [
+  ["shell script", "darwin", Buffer.from("#!/bin/sh\nexit 0\n"), /native executable/],
+  ["fat Mach-O", "darwin", Buffer.from("cafebabe00000001", "hex"), /native executable/],
+  ["truncated Mach-O", "darwin", fixture("darwin", "arm64").subarray(0, 24), /truncated/],
+  ["Mach-O dylib", "darwin", fixture("darwin", "arm64", { fileType: 6 }), /Mach-O/],
+  ["iOS Mach-O", "darwin", fixture("darwin", "arm64", { applePlatform: 2 }), /macOS/],
+  ["ELF without entry point", "linux", fixture("linux", "arm64", { entry: 0n }), /ELF/],
+  ["ELF with foreign OS ABI", "linux", fixture("linux", "arm64", { osAbi: 9 }), /ELF/],
+  ["PE with invalid header offset", "win32", fixture("win32", "arm64", { peOffset: 0xffffffff }), /truncated/],
+  ["PE DLL", "win32", fixture("win32", "arm64", { characteristics: 0x2002 }), /PE/],
+  ["PE entry point in zero-filled section data", "win32", fixture("win32", "arm64", { peEntry: 0x1001 }), /PE entry point.*executable file data/],
+  ["PE entry point in a non-executable section", "win32", fixture("win32", "arm64", { sectionFlags: 0x40000040 }), /PE entry point.*executable file data/],
+  ["PE without .exe suffix", "darwin", fixture("win32", "arm64"), /suffix/],
+  ["different architecture", "darwin", fixture("darwin", "x64"), /same platform and architecture/],
+  ["different platform", "darwin", fixture("linux", "arm64"), /same platform and architecture/],
+]) {
+  test(`rejects ${name} before writing`, (t) => {
+    mockCargo(t);
+    const dirs = paths(t);
+    putArtifacts(dirs, platform, fixture(platform, "arm64"), device);
+    assert.throws(() => stageNativeArtifacts(args(dirs)), expected);
+    assert.deepEqual(readdirSync(dirs.stage), []);
+  });
+}
+
+test("checks the Cargo target against the header and rejects unsupported triples", (t) => {
+  mockCargo(t);
+  const dirs = paths(t);
+  putArtifacts(dirs, "linux", fixture("linux", "arm64"));
+  assert.throws(() => stageNativeArtifacts(args(dirs, "--target", "x86_64-unknown-linux-gnu")), /target.*linux\/x64/);
+  assert.throws(() => stageNativeArtifacts(args(dirs, "--target", "aarch64-linux-android")), /unsupported Cargo target/i);
+  assert.deepEqual(readdirSync(dirs.stage), []);
+});
+
+test("fails closed on missing, ambiguous, or non-executable inputs", (t) => {
+  mockCargo(t);
+  const dirs = paths(t);
+  const bytes = fixture("darwin", "arm64");
+  assert.throws(() => stageNativeArtifacts(args(dirs)), /missing.*anywhere-engine/i);
+  putArtifacts(dirs, "darwin", bytes, bytes, 0o644);
+  if (process.platform !== "win32") {
+    assert.throws(() => stageNativeArtifacts(args(dirs)), /execute permission/);
+    putArtifacts(dirs, "darwin", bytes);
+  }
+  writeFileSync(join(dirs.engine, "anywhere-engine.exe"), fixture("win32", "arm64"));
+  assert.throws(() => stageNativeArtifacts(args(dirs)), /ambiguous.*anywhere-engine/i);
+  assert.deepEqual(readdirSync(dirs.stage), []);
+});
+
+test("refuses symlinked artifacts, directories, and ancestors", (t) => {
+  mockCargo(t);
+  const dirs = paths(t);
+  const bytes = fixture("darwin", "arm64");
+  putArtifacts(dirs, "darwin", bytes);
+  const alias = join(dirs.root, "alias");
+  symlinkSync(dirs.root, alias, "junction");
+  assert.throws(() => stageNativeArtifacts(args({ ...dirs, engine: join(alias, "engine") })), /symlink/);
+  assert.throws(() => stageNativeArtifacts(args({ ...dirs, stage: join(alias, "stage") })), /symlink/);
+
+  const linkDir = join(dirs.root, "link-source");
+  mkdirSync(linkDir);
+  const linkedBin = join(linkDir, "anywhere-device");
+  if (process.platform === "win32") symlinkSync(dirs.device, linkedBin, "junction");
+  else symlinkSync(join(dirs.device, "anywhere-device"), linkedBin);
+  assert.throws(() => stageNativeArtifacts(args({ ...dirs, device: linkDir })), /symlink/);
+  assert.deepEqual(readdirSync(dirs.stage), []);
+});
+
+test("requires unique explicit directories and never creates the staging root", (t) => {
+  const dirs = paths(t);
+  assert.throws(() => stageNativeArtifacts(args(dirs, "--staging-dir", dirs.stage)), /duplicate/);
+  assert.throws(() => stageNativeArtifacts(args({ ...dirs, engine: "" })), /--engine-dir/);
+  const missing = join(dirs.root, "absent");
+  assert.throws(() => stageNativeArtifacts(args({ ...dirs, stage: missing })), /ENOENT/);
+  assert.equal(existsSync(missing), false);
+});
+
+test("leaves an existing manifest and its directory unchanged", (t) => {
+  const dirs = paths(t);
+  const manifest = join(dirs.stage, "manifest.json");
+  writeFileSync(manifest, "existing manifest\n");
+  assert.throws(() => stageNativeArtifacts(args(dirs)), /empty/);
+  assert.deepEqual(readdirSync(dirs.stage), ["manifest.json"]);
+  assert.equal(readFileSync(manifest, "utf8"), "existing manifest\n");
+});
+
+test("preserves a competing entry created during validation", (t) => {
+  const dirs = paths(t);
+  const existing = join(dirs.stage, "bin");
+  mockCargo(t, () => writeFileSync(existing, "other writer\n"));
+  putArtifacts(dirs, "darwin", fixture("darwin", "arm64"));
+  assert.throws(() => stageNativeArtifacts(args(dirs)), /empty|EEXIST/);
+  assert.deepEqual(readdirSync(dirs.stage), ["bin"]);
+  assert.equal(readFileSync(existing, "utf8"), "other writer\n");
+});
+
+test("rolls back the staging files if a source changes during the copy", (t) => {
+  const dirs = paths(t);
+  putArtifacts(dirs, "darwin", fixture("darwin", "arm64"));
+  mockCargo(t, () => writeFileSync(join(dirs.device, "anywhere-device"), Buffer.alloc(0)));
+  assert.throws(() => stageNativeArtifacts(args(dirs)), /source changed during staging/);
+  assert.deepEqual(readdirSync(dirs.stage), []);
+  assert.deepEqual(readFileSync(join(dirs.engine, "anywhere-engine")), fixture("darwin", "arm64"));
+});
+
+test("uses a failing CLI exit status for invalid arguments", () => {
+  const script = new URL("./stage-native-artifacts.mjs", import.meta.url);
+  const result = childProcess.spawnSync(process.execPath, ["--", fileURLToPath(script)], { encoding: "utf8" });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Usage: .*stage-native-artifacts/);
+});
+
+// ---- explicit single-Device mode ------------------------------------------------------------
+// The Device is the only artifact. Everything that guarded the two-artifact path still applies
+// (header, suffix, execute bit, symlink, atomic write); the target must be stated because no
+// second executable remains to cross-check it, and version + protocol come from one source root.
+
+function putDevice(dirs, platform, arch, bytes, mode = 0o751) {
+  const name = `anywhere-device${platform === "win32" ? ".exe" : ""}`;
+  writeFileSync(join(dirs.device, name), bytes);
+  chmodSync(join(dirs.device, name), mode);
+  return name;
+}
+
+/** A second source root whose version and protocol are independent of the live tree's. */
+function otherRoot(t, { protocol: contract = protocol, version = deviceVersion } = {}) {
+  const source = mkdtempSync(join(realpathSync(tmpdir()), "native stage source-"));
+  t.after(() => rmSync(source, { recursive: true, force: true }));
+  mkdirSync(join(source, "packages", "device-protocol", "contracts"), { recursive: true });
+  writeFileSync(join(source, "packages", "device-protocol", "contracts", "manifest.json"), JSON.stringify(contract));
+  mkdirSync(join(source, "packages", "engine"), { recursive: true });
+  return { source, version };
+}
+
+/** cargo metadata is answered from the workspace the script asked about (options.cwd). */
+function mockCargoPerRoot(t, versions) {
+  t.mock.method(childProcess, "spawnSync", (command, args, options) => {
+    assert.equal(command, "cargo");
+    assert.deepEqual(args, ["metadata", "--no-deps", "--locked", "--offline", "--format-version=1"]);
+    const version = versions.get(realpathSync(options.cwd)) ?? versions.get(options.cwd);
+    assert.ok(version, `cargo metadata was asked about an unexpected workspace: ${options.cwd}`);
+    return { status: 0, stdout: JSON.stringify({
+      packages: [
+        { id: "device", version, targets: [{ kind: ["bin"], name: "anywhere-device" }] },
+        // Deliberately no engine package: a Device-only workspace is enough for this mode.
+      ],
+      workspace_members: ["device"],
+    }) };
+  });
+}
+
+const liveWorkspace = fileURLToPath(new URL("../packages/engine", import.meta.url));
+
+for (const [platform, arch, target, name] of [
+  ["darwin", "arm64", "aarch64-apple-darwin", "anywhere-device"],
+  ["linux", "x64", "x86_64-unknown-linux-gnu", "anywhere-device"],
+  ["win32", "arm64", "aarch64-pc-windows-msvc", "anywhere-device.exe"],
+]) {
+  test(`--device-only stages ${platform}/${arch} as a Device-only v1 manifest from a named source root`, (t) => {
+    const other = otherRoot(t, { version: "9.8.7-hotfix.1" });
+    const dirs = paths(t);
+    mockCargoPerRoot(t, new Map([[join(other.source, "packages", "engine"), "9.8.7-hotfix.1"], [liveWorkspace, deviceVersion]]));
+    const bytes = fixture(platform, arch, platform === "linux" ? { fileType: 3 } : {});
+    const deviceName = putDevice(dirs, platform, arch, bytes);
+
+    stageNativeArtifacts(["--device-only", "--device-dir", dirs.device, "--staging-dir", dirs.stage, "--target", target,
+      "--engine-root", other.source]);
+
+    // No engine was required, none is listed, and no engine file exists in the staging directory.
+    assert.deepEqual(readdirSync(dirs.stage).sort(), ["bin", "manifest.json"]);
+    assert.deepEqual(readdirSync(join(dirs.stage, "bin")), [deviceName]);
+    const manifest = JSON.parse(readFileSync(join(dirs.stage, "manifest.json"), "utf8"));
+    assert.deepEqual(manifest, {
+      schema_version: 1, platform, arch,
+      device: { path: `bin/${deviceName}`, version: "9.8.7-hotfix.1", sha256: digest(bytes) },
+      device_protocol: { protocol_version: protocol.protocol_version, contract_digest: protocol.contract_digest, local_ipc_version: protocol.local_ipc_version, local_frame_digest: protocol.local_frame_digest },
+    });
+    assert.equal("engine" in manifest, false);
+    assert.deepEqual(readFileSync(join(dirs.stage, "bin", deviceName)), bytes);
+    if (process.platform !== "win32") assert.equal(statSync(join(dirs.stage, "bin", deviceName)).mode & 0o777, 0o751);
+  });
+}
+
+test("--device-only reads version and protocol from the live tree when no source root is named", (t) => {
+  const dirs = paths(t);
+  const asked = [];
+  mockCargoPerRoot(t, new Map([[liveWorkspace, deviceVersion]]));
+  t.mock.method(childProcess, "spawnSync", (command, args, options) => {
+    asked.push(options.cwd);
+    assert.equal(realpathSync(options.cwd), realpathSync(liveWorkspace));
+    return { status: 0, stdout: JSON.stringify({ packages: [
+      { id: "device", version: deviceVersion, targets: [{ kind: ["bin"], name: "anywhere-device" }] },
+    ], workspace_members: ["device"] }) };
+  });
+  putDevice(dirs, "darwin", "arm64", fixture("darwin", "arm64"));
+  stageNativeArtifacts(["--device-only", "--device-dir", dirs.device, "--staging-dir", dirs.stage, "--target", "aarch64-apple-darwin"]);
+  assert.deepEqual(asked, [liveWorkspace]);
+  const manifest = JSON.parse(readFileSync(join(dirs.stage, "manifest.json"), "utf8"));
+  assert.deepEqual(manifest.device_protocol, { protocol_version: protocol.protocol_version, contract_digest: protocol.contract_digest, local_ipc_version: protocol.local_ipc_version, local_frame_digest: protocol.local_frame_digest });
+  assert.equal(manifest.device.version, deviceVersion);
+});
+
+test("--device-only refuses a source root whose contract differs from the script's own tree, and writes nothing", (t) => {
+  // Only the HTTP digest differs; the IPC pair stays valid so this test isolates the HTTP-authority
+  // comparison rather than tripping the IPC validation first.
+  const foreign = { ...protocol, contract_digest: "0".repeat(64) };
+  const other = otherRoot(t, { protocol: foreign });
+  const dirs = paths(t);
+  let metadataAsked = 0;
+  mockCargoPerRoot(t, new Map([]));
+  t.mock.method(childProcess, "spawnSync", () => { metadataAsked += 1; return { status: 1, stdout: "" }; });
+  putDevice(dirs, "darwin", "arm64", fixture("darwin", "arm64"));
+
+  assert.throws(() => stageNativeArtifacts(["--device-only", "--device-dir", dirs.device, "--staging-dir", dirs.stage,
+    "--target", "aarch64-apple-darwin", "--engine-root", other.source]),
+  /--engine-root's device-protocol contract differs from this script's tree/);
+  // Refused before the executable was even opened: no verified manifest, no bytes, no metadata read.
+  assert.deepEqual(readdirSync(dirs.stage), []);
+  assert.equal(metadataAsked, 0);
+});
+
+test("--device-only refuses a source root without a well-formed contract, and a missing workspace", (t) => {
+  const dirs = paths(t);
+  putDevice(dirs, "darwin", "arm64", fixture("darwin", "arm64"));
+  // A malformed contract in the selected root is not a contract.
+  const malformed = otherRoot(t, { protocol: { protocol_version: "11", contract_digest: "not-a-digest" } });
+  assert.throws(() => stageNativeArtifacts(["--device-only", "--device-dir", dirs.device, "--staging-dir", dirs.stage,
+    "--target", "aarch64-apple-darwin", "--engine-root", malformed.source]), /Invalid device-protocol contract manifest/);
+  assert.deepEqual(readdirSync(dirs.stage), []);
+  // A root without the contract file at all.
+  const empty = mkdtempSync(join(realpathSync(tmpdir()), "native stage source-"));
+  t.after(() => rmSync(empty, { recursive: true, force: true }));
+  assert.throws(() => stageNativeArtifacts(["--device-only", "--device-dir", dirs.device, "--staging-dir", dirs.stage,
+    "--target", "aarch64-apple-darwin", "--engine-root", empty]), /ENOENT/);
+  assert.deepEqual(readdirSync(dirs.stage), []);
+});
+
+test("--device-only requires an explicit target and rejects one the executable's header contradicts", (t) => {
+  const dirs = paths(t);
+  mockCargoPerRoot(t, new Map([[liveWorkspace, deviceVersion]]));
+  putDevice(dirs, "darwin", "arm64", fixture("darwin", "arm64"));
+  assert.throws(() => stageNativeArtifacts(["--device-only", "--device-dir", dirs.device, "--staging-dir", dirs.stage]),
+    /--device-only requires --target/);
+  assert.throws(() => stageNativeArtifacts(["--device-only", "--device-dir", dirs.device, "--staging-dir", dirs.stage,
+    "--target", "x86_64-unknown-linux-gnu"]), /Cargo target requires linux\/x64, found darwin\/arm64/);
+  assert.throws(() => stageNativeArtifacts(["--device-only", "--device-dir", dirs.device, "--staging-dir", dirs.stage,
+    "--target", "aarch64-linux-android"]), /Unsupported Cargo target/);
+  assert.deepEqual(readdirSync(dirs.stage), []);
+});
+
+test("--device-only and --engine-dir are mutually exclusive; the two-artifact default still requires the engine", (t) => {
+  mockCargo(t);
+  const dirs = paths(t);
+  putDevice(dirs, "darwin", "arm64", fixture("darwin", "arm64"));
+  putArtifacts(dirs, "darwin", fixture("darwin", "arm64"), fixture("darwin", "arm64"));
+  assert.throws(() => stageNativeArtifacts(["--device-only", "--engine-dir", dirs.engine, "--device-dir", dirs.device,
+    "--staging-dir", dirs.stage, "--target", "aarch64-apple-darwin"]), /--device-only cannot be combined with --engine-dir/);
+  assert.deepEqual(readdirSync(dirs.stage), []);
+  // Without the flag nothing changed: a missing engine is still the failure it always was.
+  const only = paths(t);
+  putDevice(only, "darwin", "arm64", fixture("darwin", "arm64"));
+  // Without the flag nothing changed: the engine directory is still required, and naming an
+  // empty one still fails on the missing engine exactly as before.
+  assert.throws(() => stageNativeArtifacts(["--device-dir", only.device, "--staging-dir", only.stage]), /--engine-dir is required/);
+  // paths() created an empty engine directory; an empty one is exactly the "missing engine" case.
+  assert.throws(() => stageNativeArtifacts(["--engine-dir", only.engine, "--device-dir", only.device, "--staging-dir", only.stage,
+    "--target", "aarch64-apple-darwin"]), /missing.*anywhere-engine/i);
+  assert.deepEqual(readdirSync(only.stage), []);
+});
+
+test("the two-artifact mode refuses an engine source override instead of silently reading the live tree", (t) => {
+  mockCargo(t);
+  const dirs = paths(t);
+  const other = otherRoot(t);
+  const bytes = fixture("darwin", "arm64");
+  putArtifacts(dirs, "darwin", bytes, bytes);
+  assert.throws(() => stageNativeArtifacts(["--engine-dir", dirs.engine, "--device-dir", dirs.device,
+    "--staging-dir", dirs.stage, "--engine-root", other.source]), /--engine-root requires --device-only/);
+  assert.deepEqual(readdirSync(dirs.stage), []);
+});
+
+test("--device-only keeps the shared guards: no execute bit, a symlinked executable, a non-empty staging directory", (t) => {
+  mockCargoPerRoot(t, new Map([[liveWorkspace, deviceVersion]]));
+  const dirs = paths(t);
+  const bytes = fixture("darwin", "arm64");
+  // The execute bit and the symlink refusal are POSIX guards; on Windows the same test still
+  // exercises the platform-independent refusal of a non-empty staging directory below.
+  if (process.platform !== "win32") {
+    putDevice(dirs, "darwin", "arm64", bytes, 0o644);
+    assert.throws(() => stageNativeArtifacts(["--device-only", "--device-dir", dirs.device, "--staging-dir", dirs.stage,
+      "--target", "aarch64-apple-darwin"]), /execute permission/);
+    assert.deepEqual(readdirSync(dirs.stage), []);
+    rmSync(join(dirs.device, "anywhere-device"));
+    const elsewhere = join(dirs.root, "real-device");
+    writeFileSync(elsewhere, bytes, { mode: 0o755 });
+    symlinkSync(elsewhere, join(dirs.device, "anywhere-device"));
+    assert.throws(() => stageNativeArtifacts(["--device-only", "--device-dir", dirs.device, "--staging-dir", dirs.stage,
+      "--target", "aarch64-apple-darwin"]), /must not be a symlink/);
+    assert.deepEqual(readdirSync(dirs.stage), []);
+  } else {
+    putDevice(dirs, "darwin", "arm64", bytes);
+  }
+  writeFileSync(join(dirs.stage, "occupied"), "");
+  assert.throws(() => stageNativeArtifacts(["--device-only", "--device-dir", dirs.device, "--staging-dir", dirs.stage,
+    "--target", "aarch64-apple-darwin"]), /--staging-dir must be empty/);
+  assert.deepEqual(readdirSync(dirs.stage), ["occupied"]);
+});
+
+// ---- the private stdio frame identity travels with the staged manifest ----------------------
+// packaging checks only the four declared fields; it never inspects the executable's own IPC
+// version (there is nothing in a Mach-O/ELF/PE header that names it). A contract that cannot
+// state them, or a staging directory whose source root states different ones, is refused.
+
+/** A staging source root whose contract states the given four fields (defaults: the live ones). */
+function contractRoot(t, overrides = {}, { drop = [] } = {}) {
+  const source = mkdtempSync(join(realpathSync(tmpdir()), "native stage contract-"));
+  t.after(() => rmSync(source, { recursive: true, force: true }));
+  mkdirSync(join(source, "packages", "device-protocol", "contracts"), { recursive: true });
+  mkdirSync(join(source, "packages", "engine"), { recursive: true });
+  const document = {
+    protocol_version: protocol.protocol_version, contract_digest: protocol.contract_digest,
+    operation_count: protocol.operation_count,
+    local_ipc_version: protocol.local_ipc_version, local_frame_digest: protocol.local_frame_digest,
+    ...overrides,
+  };
+  for (const key of drop) delete document[key];
+  writeFileSync(join(source, "packages", "device-protocol", "contracts", "manifest.json"), JSON.stringify(document));
+  return source;
+}
+
+for (const [label, document, expected] of [
+  ["an ipc version the contract does not declare", { local_ipc_version: protocol.local_ipc_version + 1 }, /differs from this script's tree/],
+  ["a different frame digest", { local_frame_digest: "a".repeat(64) }, /differs from this script's tree/],
+]) {
+  test(`--device-only refuses a source root with ${label}, and writes nothing`, (t) => {
+    const dirs = paths(t);
+    mockCargoPerRoot(t, new Map([]));
+    t.mock.method(childProcess, "spawnSync", () => ({ status: 1, stdout: "" }));
+    putDevice(dirs, "darwin", "arm64", fixture("darwin", "arm64"));
+    const source = contractRoot(t, document);
+    assert.throws(() => stageNativeArtifacts(["--device-only", "--device-dir", dirs.device, "--staging-dir", dirs.stage,
+      "--target", "aarch64-apple-darwin", "--engine-root", source]), expected);
+    assert.deepEqual(readdirSync(dirs.stage), []);
+  });
+}
+
+for (const missing of ["local_ipc_version", "local_frame_digest"]) {
+  test(`refuses a contract that omits ${missing} instead of staging a manifest without it`, (t) => {
+    const dirs = paths(t);
+    putDevice(dirs, "darwin", "arm64", fixture("darwin", "arm64"));
+    const source = contractRoot(t, {}, { drop: [missing] });
+    assert.throws(() => stageNativeArtifacts(["--device-only", "--device-dir", dirs.device, "--staging-dir", dirs.stage,
+      "--target", "aarch64-apple-darwin", "--engine-root", source]),
+    /no valid local_ipc_version \/ local_frame_digest/);
+    assert.deepEqual(readdirSync(dirs.stage), []);
+  });
+}

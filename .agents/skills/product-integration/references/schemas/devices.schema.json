@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "会话设备清单",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "list": {"type": ["array", "null"], "items": {"$ref": "#/$defs/device"}}
+  },
+  "$defs": {
+    "deviceFileUri": {"type": "string", "maxLength": 4096, "pattern": "^file://(?:[A-Za-z0-9._~-]|%[0-9A-Fa-f]{2})+/[^?#\\\\\\u0000-\\u0020]*(?![\\s\\S])"},
+    "assetSourceUri": {"anyOf": [{"$ref": "#/$defs/deviceFileUri"}, {"type": "string", "maxLength": 4096, "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://[^/\\s?#]+[^\\s#]*(?![\\s\\S])"}]},
+    "assetVersion": {"type": ["string", "null"], "minLength": 1, "maxLength": 255, "pattern": "^(?!\\.{1,2}$)[^/\\\\:\\u0000-\\u001F\\u007F]+(?![\\s\\S])"},
+    "nonBlank": {"type": "string", "pattern": "\\S"},
+    "absolutePathShape": {
+      "type": "string",
+      "pattern": "^(?:/|[A-Za-z]:[\\\\/]|\\\\\\\\[^\\\\/\\u0000]+[\\\\/][^\\\\/\\u0000]+)[^\\u0000]*(?![\\s\\S])"
+    },
+    "encryptedValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["$enc"],
+      "properties": {"$enc": {"$ref": "#/$defs/nonBlank"}}
+    },
+    "exec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "env": {
+          "type": "object",
+          "propertyNames": {"minLength": 1, "not": {"enum": ["$enc", "$secret"]}, "pattern": "^[^=\\u0000]+(?![\\s\\S])"},
+          "additionalProperties": {
+            "oneOf": [
+              {"type": "string", "pattern": "^[^\\u0000]*(?![\\s\\S])"},
+              {"$ref": "#/$defs/encryptedValue"}
+            ]
+          }
+        }
+      }
+    },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "root"],
+      "properties": {
+        "id": {"$ref": "#/$defs/nonBlank"},
+        "type": {"enum": ["local", "http", "ws"]},
+        "root": {"$ref": "#/$defs/absolutePathShape"},
+        "base_url": {"type": "string", "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://[^/\\s?#]+[^\\s]*(?![\\s\\S])"},
+        "token": {"$ref": "#/$defs/encryptedValue"},
+        "endpoint": {"$ref": "#/$defs/nonBlank"},
+        "device_id": {"type": "string", "pattern": "^[!-~]{1,128}(?![\\s\\S])"},
+        "tls_ca_pem": {"type": "string", "minLength": 1, "maxLength": 65536},
+        "name": {"type": "string"},
+        "description": {"type": "string"},
+        "exec": {"$ref": "#/$defs/exec"}
+      },
+      "oneOf": [
+        {
+          "required": ["base_url", "token"],
+          "properties": {"type": {"const": "http"}, "base_url": true, "token": true, "endpoint": false},
+          "if": {"properties": {"tls_ca_pem": true}, "required": ["tls_ca_pem"]},
+          "then": {"properties": {"base_url": {"type": "string", "pattern": "^[Hh][Tt][Tt][Pp][Ss]://"}}}
+        },
+        {
+          "required": ["endpoint", "token"],
+          "properties": {"type": {"const": "ws"}, "endpoint": true, "token": true, "base_url": false, "device_id": false, "tls_ca_pem": false}
+        },
+        {
+          "properties": {"type": {"const": "local"}, "base_url": false, "endpoint": false, "device_id": false, "tls_ca_pem": false}
+        }
+      ]
+    }
+  }
+}

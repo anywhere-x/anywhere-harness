@@ -1,0 +1,24 @@
+{
+  "name": "@anywhere-x/device",
+  "version": "0.1.6",
+  "license": "MIT",
+  "description": "Standalone Anywhere Device host, Node API and CLI",
+  "type": "module",
+  "engines": { "node": ">=22.16" },
+  "bin": { "anywhere-device": "./src/cli.js" },
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": { ".": { "types": "./src/index.d.ts", "default": "./src/index.js" } },
+  "files": ["src", "README.md"],
+  "scripts": { "test": "node --test tests/*.test.mjs" },
+  "dependencies": { "@anywhere-x/sdk": "0.6.6", "@anywhere-x/device-protocol": "0.1.2" },
+  "optionalDependencies": {
+    "@anywhere-x/device-darwin-arm64": "0.1.0",
+    "@anywhere-x/device-darwin-x64": "0.1.0",
+    "@anywhere-x/device-linux-arm64": "0.1.0",
+    "@anywhere-x/device-linux-x64": "0.1.0",
+    "@anywhere-x/device-win32-arm64": "0.1.0",
+    "@anywhere-x/device-win32-x64": "0.1.0"
+  },
+  "publishConfig": { "access": "public" }
+}

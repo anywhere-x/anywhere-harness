@@ -1,0 +1,12 @@
+{
+  "description": "Always rate limited: verifies that the model port hands back model.call(failed) once retries are exhausted",
+  "turns": [
+    {
+      "error": {
+        "type": "rate_limit",
+        "times": 99
+      }
+    }
+  ],
+  "purpose": "model_port test fixture: retries exhausted"
+}

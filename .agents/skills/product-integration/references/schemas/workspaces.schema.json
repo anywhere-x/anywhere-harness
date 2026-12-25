@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "会话工作空间声明",
+  "$ref": "#/$defs/workspaceFields",
+  "type": "object",
+  "dependentSchemas": {
+    "active": {
+      "required": ["list"],
+      "properties": {"list": {"type": "array", "minItems": 1}}
+    }
+  },
+  "$defs": {
+    "workspaceFields": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "active": {"$ref": "#/$defs/nonBlank"},
+        "list": {"type": ["array", "null"], "items": {"$ref": "#/$defs/workspace"}}
+      },
+      "dependentSchemas": {
+        "active": {"properties": {"list": {"type": "array", "minItems": 1}}}
+      }
+    },
+    "nonBlank": {"type": "string", "pattern": "\\S"},
+    "workspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "root_uri"],
+      "properties": {
+        "id": {"$ref": "#/$defs/nonBlank"},
+        "root_uri": {"$ref": "devices.schema.json#/$defs/deviceFileUri"},
+        "name": {"type": "string"}
+      }
+    }
+  }
+}

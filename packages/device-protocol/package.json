@@ -1,0 +1,51 @@
+{
+  "name": "@anywhere-x/device-protocol",
+  "version": "0.1.2",
+  "license": "MIT",
+  "private": false,
+  "type": "module",
+  "publishConfig": { "access": "public" },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "contracts",
+    "README.md",
+    "package.json"
+  ],
+  "description": "Authoritative Device v11 bindings, validation, canonical identity and client interfaces",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./v11": {
+      "types": "./dist/v11.d.ts",
+      "import": "./dist/v11.js",
+      "default": "./dist/v11.js"
+    },
+    "./contracts/*": "./contracts/*"
+  },
+  "scripts": {
+    "build": "node scripts/build-contracts.mjs && tsc -p tsconfig.json && tsc --noEmit --strict --skipLibCheck --target ES2022 --module NodeNext --moduleResolution NodeNext tests/non-default-horizon.ts tests/friendly-context-types.ts",
+    "test": "npm run build && node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
+    "json-canonicalize": "2.0.0",
+    "jsonc-parser": "^3.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  },
+  "typesVersions": {
+    "*": {
+      "v11": [
+        "dist/v11.d.ts"
+      ]
+    }
+  }
+}

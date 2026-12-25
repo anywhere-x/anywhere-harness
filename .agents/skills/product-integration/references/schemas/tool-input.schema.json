@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Anywhere MCP 工具入口扩展草案",
+  "description": "校验 tools/call 的 params。接收工具的入口声明通过 $defs/toolDefinition 校验。name 使用 MCP 工具原名。state_reads 和注入的 state 使用引擎工具全名，例如 docs.search。",
+  "$ref": "#/$defs/callParams",
+  "$defs": {
+    "nonBlank": {"type": "string", "pattern": "\\S"},
+    "contextFields": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"enum": ["session_id", "agent_id", "call_id", "workspace_id", "workspace_device", "workspace_cwd"]}
+    },
+    "stateReads": {"$ref": "state.schema.json#/$defs/reads"},
+    "context": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "session_id": {"$ref": "#/$defs/nonBlank"},
+        "agent_id": {"$ref": "#/$defs/nonBlank"},
+        "call_id": {"$ref": "#/$defs/nonBlank"},
+        "workspace_id": {"$ref": "#/$defs/nonBlank"},
+        "workspace_device": {"$ref": "#/$defs/nonBlank"},
+        "workspace_cwd": {"$ref": "#/$defs/nonBlank"}
+      }
+    },
+    "state": {"$ref": "state.schema.json#/$defs/projection"},
+    "toolDefinition": {
+      "type": "object",
+      "required": ["name", "inputSchema"],
+      "properties": {
+        "name": {"$ref": "#/$defs/nonBlank"},
+        "title": {"type": "string"},
+        "description": {"type": "string"},
+        "inputSchema": {"type": "object"},
+        "annotations": {
+          "type": "object",
+          "properties": {"title": {"type": "string"}, "readOnlyHint": {"type": "boolean"}}
+        },
+        "_meta": {
+          "type": "object",
+          "properties": {
+            "anywhere/input": {
+              "type": "object",
+              "required": ["protocol"],
+              "properties": {"protocol": {"$ref": "#/$defs/nonBlank"}},
+              "if": {"properties": {"protocol": {"const": "anywhere-v1"}}},
+              "then": {
+                "additionalProperties": false,
+                "properties": {
+                  "protocol": {"const": "anywhere-v1"},
+                  "context_fields": {"$ref": "#/$defs/contextFields"},
+                  "state_reads": {"$ref": "#/$defs/stateReads"},
+                    "state_writes": {"$ref": "state.schema.json#/$defs/fields", "description": "Calls that replace the same tool state or read overlapping declared fields execute in their relative model order. Dependent dispatch uses committed state."}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "callParams": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": {"$ref": "#/$defs/nonBlank"},
+        "arguments": {"type": "object"},
+        "_meta": {
+          "type": "object",
+          "properties": {
+            "anywhere/input": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["protocol"],
+              "properties": {
+                "protocol": {"const": "anywhere-v1"},
+                "context": {"$ref": "#/$defs/context"},
+                "state": {"$ref": "#/$defs/state"}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

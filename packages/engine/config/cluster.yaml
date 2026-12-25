@@ -1,0 +1,43 @@
+# Multi-node deployment (CF-12..CF-15, N-12, SK-13).
+# Each Rust engine process runs its own HTTP service and Tokio scheduler.
+# PostgreSQL and Redis provide shared facts and realtime hints. Multiple nodes
+# use ordinary lease expiry and compete in the database.
+# Usage: anywhere-engine --config packages/engine/config/cluster.yaml
+# Supply every referenced environment variable before startup (CF-14).
+
+server:
+  deployment_mode: cluster
+  host: 0.0.0.0
+  port: 8787
+  local_devices: deny
+  transport_key: ${ANYWHERE_TRANSPORT_PRIVATE_KEY_PEM}
+  master_keys:
+    active: ${ANYWHERE_MASTER_KEY_ACTIVE_KID}
+    keys:
+      - kid: ${ANYWHERE_MASTER_KEY_ACTIVE_KID}
+        key: ${ANYWHERE_MASTER_KEY_ACTIVE}
+
+auth:
+  allow_product_registration: false
+
+components:
+  store:
+    type: postgres
+    config:
+      dsn: ${ANYWHERE_POSTGRES_DSN}
+      # The default schema is public. Declare another schema to isolate deployments.
+      # schema: anywhere
+      # min_pool_size: 1
+      # max_pool_size: 16
+      # statement_cache_size: 256
+      # For MySQL 8+, set store.type to mysql, use a mysql:// DSN with an
+      # explicit database name, and omit schema.
+  message_bus:
+    type: redis
+    config:
+      host: ${ANYWHERE_REDIS_HOST}
+      port: 6379
+      db: 0
+      password: ${ANYWHERE_REDIS_PASSWORD}
+
+# See cluster-production.yaml for optional staging and production settings.

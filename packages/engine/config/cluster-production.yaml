@@ -1,0 +1,60 @@
+# Production / staging multi-node deployment template.
+# Usage: anywhere-engine --config packages/engine/config/cluster-production.yaml
+# Each Rust process has its own node ID, HTTP listener, and Tokio scheduler.
+# Shared infrastructure and keys are identical across nodes. Each instance supplies
+# its own ANYWHERE_DEVICE_RPC_URL so peers can reach its device sockets when assembled.
+# Inject values through the deployment environment or a secret manager.
+
+server:
+  deployment_mode: cluster
+  host: 0.0.0.0
+  port: 8787
+  local_devices: deny
+  # Node concurrency limits (EW-01), read at startup. Adjust active Run slots
+  # for overlapping parent and child Runs. Size decryption slots to the CPU budget.
+  # max_active_runs: 256           # 1..512 in-flight Run advancement tasks
+  # secret_preparation_slots: 8    # 1..32 concurrent decrypt-and-reseal jobs
+  # Per-instance numeric-IP origin for the internal listener. The loader validates
+  # this declaration. The current process does not assemble a device RPC listener.
+  device_rpc_url: ${ANYWHERE_DEVICE_RPC_URL}
+  # All nodes share this transport private key so $enc envelopes can be decrypted
+  # after a load balancer routes a request to any node.
+  transport_key: ${ANYWHERE_TRANSPORT_PRIVATE_KEY_PEM}
+  # Keep historical kids while ciphertext written with them remains in the journal.
+  master_keys:
+    keys:
+      - kid: ${ANYWHERE_MASTER_KEY_ACTIVE_KID}
+        key: ${ANYWHERE_MASTER_KEY_ACTIVE}
+      - kid: ${ANYWHERE_MASTER_KEY_PREVIOUS_KID}
+        key: ${ANYWHERE_MASTER_KEY_PREVIOUS}
+    active: ${ANYWHERE_MASTER_KEY_ACTIVE_KID}
+
+components:
+  store:
+    type: postgres
+    config:
+      dsn: ${ANYWHERE_POSTGRES_DSN}
+      schema: ${ANYWHERE_POSTGRES_SCHEMA}
+      min_pool_size: 1
+      max_pool_size: 16
+      # statement_cache_size: 256   # 1..4096 prepared statements per connection
+  message_bus:
+    type: redis
+    config:
+      host: ${ANYWHERE_REDIS_HOST}
+      port: 6379
+      db: 0
+      password: ${ANYWHERE_REDIS_PASSWORD}
+
+auth:
+  allow_product_registration: false
+  # The loader validates these administrator settings. Administrative endpoints
+  # require assembly of the management service.
+  admin:
+    origin: ${ANYWHERE_ADMIN_ORIGIN}
+    initial_password: ${ANYWHERE_ADMIN_INITIAL_PASSWORD}
+    # Exact transport-peer network of the TLS ingress. The ingress overwrites
+    # X-Forwarded-Proto with one https value; untrusted peer headers stay denied.
+    # Add explicit list entries if the deployment uses more than one proxy CIDR.
+    trusted_proxy_cidrs:
+      - ${ANYWHERE_ADMIN_TRUSTED_PROXY_CIDR}

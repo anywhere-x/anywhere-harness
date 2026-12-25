@@ -1,0 +1,24 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://anywhere.invalid/engine/deployment/v1/server-concurrency.schema.json",
+  "title": "Server concurrency settings",
+  "description": "EW-01 / CF-13. Validates the concurrency fields inside the deployment server object. Other server settings are validated separately by the deployment loader.",
+  "type": "object",
+  "properties": {
+    "max_active_runs": {
+      "description": "Maximum in-flight Run advancement tasks on this node. The retired execution_workers setting counted processes.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 512,
+      "default": 256
+    },
+    "secret_preparation_slots": {
+      "description": "Maximum concurrent session request configuration decrypt-and-reseal jobs. Size to the deployment CPU budget within the engine's blocking pool limit.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 32,
+      "default": 8
+    },
+    "execution_workers": false
+  }
+}

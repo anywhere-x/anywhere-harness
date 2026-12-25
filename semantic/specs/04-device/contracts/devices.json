@@ -1,0 +1,145 @@
+{
+  "format_version": 1,
+  "protocol_version": 11,
+  "wire_schema": "device-operations.schema.json",
+  "authorization_schema": "device-authorization.schema.json",
+  "wire_authority": "wire_schema owns the Device request, response, operation, clock, fingerprint and recovery definitions",
+  "constraints": [
+    "DV-02",
+    "DV-03",
+    "DV-04",
+    "DV-08",
+    "DV-23",
+    "DV-24",
+    "DV-25",
+    "DV-35",
+    "DV-51",
+    "TL-23",
+    "TL-24",
+    "TL-25",
+    "TL-26"
+  ],
+  "device": {
+    "operations": "All Devices provide files, search, assets, shell, processes, STDIO MCP and fixed HTTP MCP independent of transport. One operation credential, no token tiers. Per-call authentication, ownership, sandbox and explicit host restrictions still apply.",
+    "root": "absolute request data root used to resolve relative file paths; command cwd is supplied separately",
+    "reference": "devices.list[].id selects a definition in the effective session configuration only; it is not a binding, credential or reuse key",
+    "address": {"local": "host runtime", "http": "base_url", "ws": "endpoint"},
+    "binding_id": "opaque transport target; resource reuse additionally requires matching effective authorization, runtime and operation-specific facts, not the reference or display name; not exposed in ordinary responses"
+  },
+  "stdio": {
+    "config": {
+      "name": "source identity",
+      "transport": "stdio",
+      "stateful": "boolean, default true; false is invalid; normative defaults in ../../03-tools/contracts/mcp-pool.json",
+      "command": "nonempty argv array",
+      "env": "optional explicit environment values",
+      "cwd": "optional absolute path; absent uses calling agent current workspace cwd"
+    },
+    "instance_key": [
+      "name",
+      "transport",
+      "command",
+      "effective_env",
+      "resolved_cwd"
+    ],
+    "namespace": [
+      "opaque_session_owner",
+      "device_binding"
+    ],
+    "owner_scope": "authenticated session namespace; same session main/subagent and later runs share; agent_id and run_id excluded; do not weaken device authorization",
+    "lifecycle": "pool-owned; consumer close does not call close_owner; acquire/request start/request end renew idle lease; evict only when idle for 120 seconds and active zero; invalid resources removed without replay",
+    "open": {
+      "request": [
+        "owner",
+        "name",
+        "command",
+        "env",
+        "cwd",
+        "root",
+        "call_id"
+      ],
+      "response": [
+        "instance_id",
+        "resolved_cwd",
+        "capabilities"
+      ],
+      "dedupe": "acquire by owner+key and renew a live instance; never replay an expired handle from generic response memory"
+    },
+    "send": {
+      "request": [
+        "instance_id",
+        "message",
+        "timeout_s",
+        "call_id"
+      ],
+      "response": "JSON-RPC response or null for notification"
+    },
+    "close_owner": {
+      "request": [
+        "owner",
+        "call_id"
+      ],
+      "response": {
+        "ok": true
+      }
+    },
+    "discovery": "one completed ok or failed result per agent/run/source name; device refusal is failed; switching never re-lists",
+    "startup": "lazy on actual invocation, except first discovery with no recorded result",
+    "failure_phases": [
+      "location",
+      "start",
+      "initialize",
+      "invoke"
+    ],
+    "idle_lease_seconds": 120
+  },
+  "http_mcp": {
+    "config": {"transport": "http", "connect_from_device": "optional nonempty reference to same request devices.list[].id; forbidden for stdio", "stateful": "boolean, default false", "timeout_s": "effective request deadline from ../../03-tools/contracts/mcp-pool.json"},
+    "binding": "explicit device is a fixed connector and need not belong to a workspace; omission uses the engine; loopback belongs to the connector; no fallback",
+    "open": {"request": ["transport=http", "owner", "name", "url", "headers", "timeout_s", "stateful", "root"], "response": ["transport=http", "instance_id", "capabilities"]},
+    "authorization": "current device authorization on every operation, independently of upstream MCP connection headers; only authenticated namespace enters the Runtime pool key",
+    "pool": "Runtime owns singleflight, wire ids, initialize, negotiated protocol session, close and 120-second idle lease; effective URL/headers/timeout/stateful plus authorization domain isolate sessions; stateful adds session owner; engine facades never own physical sessions",
+    "cancellation": "notifications/cancelled targets the actual physical JSON-RPC id on the original session; cancelling one HTTP request does not close or DELETE the shared session",
+    "errors": "preserve typed dispatch_stage and result_certainty through DeviceError, McpError and ToolError; missing responses remain unknown and are never replayed"
+  },
+  "copy_file": {
+    "arguments": [
+      "source_path",
+      "target_path"
+    ],
+    "resolution": "only nonempty source_path and target_path; each independently accepts a plain path on the active workspace Device or a file:// Device locator; the named Device must be referenced by an available workspace"
+  },
+  "write": {
+    "publication": "complete atomic file publication with the Device account's operating system rights; ordinary writes use the last successful publication; create_new=true uses atomic exclusive publication"
+  },
+  "mcp_execution": {
+    "required": [
+      "source_name",
+      "transport",
+      "workspace_id",
+      "device_id",
+      "workspace_cwd",
+      "cwd"
+    ],
+    "http": "device_id is the fixed configured connector reference or null for engine direct; workspace_id/workspace_cwd describe the calling agent location independently (null without a workspace); cwd is null",
+    "stdio": "device_id records the configured runtime selected by the required top-level model argument $device_id; the engine removes $device_id before forwarding the original MCP arguments. cwd is the Device-confirmed startup path; workspace_id/workspace_cwd describe the calling agent location independently and may be null",
+    "connection_identity": {
+      "type": "object",
+      "required": ["binding_id", "device_id", "runtime_instance_id"],
+      "fields": {"binding_id": "opaque non-secret real adapter binding", "device_id": "authenticated physical device identity from device facts, not the configured reference", "runtime_instance_id": "authenticated Runtime identity from the same facts"},
+      "presence": "required for fixed-device HTTP and explicit-device STDIO execution; omitted for engine-direct HTTP",
+      "secrecy": "internal approval and dispatch evidence only; never connection credentials, URL or headers"
+    },
+    "restoration": "transport and definitions come from approval.started.action and the sealed configuration before approval; device execution captures connection_identity from authenticated facts and verifies it after restoration and against the immutable mcp.open/mcp.send request; current device authorization remains independently required"
+  },
+  "process_wait": {
+    "response": {
+      "exit_code": "required integer or explicit null; absence is DEVICE_PROTOCOL_VIOLATION",
+      "terminated": "required boolean",
+      "started_at": "optional number or null; launch wall clock in epoch seconds",
+      "finished_at": "optional number or null; real exit observer wall clock in epoch seconds; null while running",
+      "duration_ms": "optional nonnegative number or null; fixed monotonic launch-to-exit elapsed milliseconds; null while running"
+    },
+    "invariant": "missing facts never imply lost or stopped; exit timing is a complete nonnull tuple or unknown, never inferred from log EOF, registry retirement or observation time; timing is Runtime-local until the engine persists it, and a new Runtime cannot recover it from old log files"
+  }
+}

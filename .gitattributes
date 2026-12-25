@@ -1,0 +1,5 @@
+# Generated contracts are byte-checked; host checkout settings must not rewrite them.
+/packages/sdk-typescript/src/generated/*.ts text eol=lf
+/packages/device-protocol/src/generated.ts text eol=lf
+/packages/device-protocol/contracts/*.json text eol=lf
+/packages/sdk-typescript/contracts/request-config.schema.json text eol=lf

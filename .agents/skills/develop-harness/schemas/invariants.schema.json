@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "develop-harness/invariants",
+  "title": "semantic/specs/<规范>/contracts/invariants.json",
+  "description": "约束登记表：每条约束的归属模块、检查方式和状态。约束原文、所在文件和章节只在规范正文里，由脚本读取，不在这里重复。",
+  "type": "object",
+  "required": ["title", "format_version", "items"],
+  "additionalProperties": false,
+  "properties": {
+    "title": { "type": "string", "minLength": 1 },
+    "format_version": { "const": 1 },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "owner", "checks", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Z]{1,3}-\\d{2}$" },
+          "owner": { "type": "string", "minLength": 1, "description": "归属模块；对应 config.owners 的键" },
+          "checks": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "enum": ["test", "gate", "registry", "review"],
+              "description": "test = 场景或测试；gate = 静态门禁；registry = 机器契约 + 扩展检查；review = 人工核对"
+            }
+          },
+          "status": { "enum": ["有效", "已废除"], "description": "落实进度不在这里，由 map.mjs 现算" },
+          "reviewed": {
+            "description": "人工核对记录，只允许出现在 checks 含 review 的约束上；由 map.mjs --review 写入",
+            "type": "object",
+            "required": ["by", "digest"],
+            "additionalProperties": false,
+            "properties": {
+              "by": { "type": "string", "minLength": 1 },
+              "digest": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "核对时约束原文的 sha256 前 16 位" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

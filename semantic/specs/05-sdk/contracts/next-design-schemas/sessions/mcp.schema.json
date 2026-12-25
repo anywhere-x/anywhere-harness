@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "会话 MCP 服务声明草案",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "transport"],
+  "properties": {
+    "name": {"$ref": "#/$defs/nonBlank"},
+    "transport": {"enum": ["http", "stdio"]},
+    "connect_from_device": {"$ref": "#/$defs/nonBlank"},
+    "timeouts": {"$ref": "mcp-timeouts.schema.json"},
+    "timeout_s": {
+      "description": "现行 HTTP 单请求总限时，含响应读取。省略时为 30 秒。分阶段限时使用 timeouts。",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 300
+    },
+    "meta": {
+      "description": "业务元数据，经引擎过滤保留字段后随工具调用发送。",
+      "$ref": "#/$defs/configObject"
+    },
+    "tools": {
+      "type": "array",
+      "description": "产品预先解析的完整工具清单，使用 MCP 工具原名。提供时跳过工具发现，空数组表示没有可用工具。",
+      "items": {"$ref": "../mcp/tool-input.schema.json#/$defs/toolDefinition"}
+    },
+    "url": {"type": "string", "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://[^/\\s?#]+[^\\s]*(?![\\s\\S])"},
+    "headers": {"type": "object", "additionalProperties": {"$ref": "#/$defs/configString"}},
+    "stateful": {"type": "boolean"},
+    "command": {
+      "type": "array",
+      "minItems": 1,
+      "prefixItems": [{"$ref": "#/$defs/nonBlank"}],
+      "items": {"type": "string", "pattern": "^[^\\u0000]*(?![\\s\\S])"}
+    },
+    "env": {"type": "object", "additionalProperties": {"$ref": "#/$defs/configString"}},
+    "cwd": {"$ref": "devices.schema.json#/$defs/absolutePathShape"},
+    "source_uri": {"$ref": "devices.schema.json#/$defs/assetSourceUri"},
+    "version": {"$ref": "devices.schema.json#/$defs/assetVersion"}
+  },
+  "not": {"required": ["timeout_s", "timeouts"]},
+  "oneOf": [
+    {
+      "required": ["url"],
+      "properties": {"transport": {"const": "http"}, "url": true, "command": false, "env": false, "cwd": false, "source_uri": false, "version": false}
+    },
+    {
+      "required": ["command"],
+      "properties": {"transport": {"const": "stdio"}, "connect_from_device": false, "command": true, "url": false, "headers": false, "stateful": false, "timeout_s": false},
+      "dependentRequired": {"version": ["source_uri"]},
+      "if": {"required": ["source_uri"]},
+      "then": {"properties": {"cwd": false}}
+    }
+  ],
+  "$defs": {
+    "nonBlank": {"type": "string", "pattern": "\\S"},
+    "configString": {"oneOf": [{"type": "string"}, {"$ref": "devices.schema.json#/$defs/encryptedValue"}]},
+    "configObject": {
+      "type": "object",
+      "propertyNames": {"not": {"enum": ["$enc", "$secret"]}},
+      "additionalProperties": {"$ref": "#/$defs/configValue"}
+    },
+    "configValue": {
+      "anyOf": [
+        {"$ref": "devices.schema.json#/$defs/encryptedValue"},
+        {"$ref": "#/$defs/configObject"},
+        {"type": "array", "items": {"$ref": "#/$defs/configValue"}},
+        {"type": ["string", "number", "boolean", "null"]}
+      ]
+    }
+  }
+}

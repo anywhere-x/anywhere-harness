@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Anywhere MCP 工具结果扩展草案",
+  "description": "校验 tools/call 的 result 对象。MCP content 块的具体结构仍按标准 MCP 校验。",
+  "type": "object",
+  "required": ["content"],
+  "properties": {
+    "content": {"type": "array"},
+    "structuredContent": {"type": "object"},
+    "isError": {"type": "boolean"},
+    "_meta": {"type": "object"}
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": ["_meta"],
+        "properties": {
+          "_meta": {
+            "type": "object",
+            "required": ["protocol"],
+            "properties": {"protocol": {"type": "string", "pattern": "^anywhere-"}}
+          }
+        }
+      },
+      "then": {"properties": {"_meta": {"$ref": "#/$defs/anywhereMeta"}}}
+    },
+    {
+      "if": {
+        "required": ["isError", "_meta"],
+        "properties": {
+          "isError": {"const": true},
+          "_meta": {
+            "type": "object",
+            "required": ["protocol", "outcome"],
+            "properties": {"protocol": {"const": "anywhere-v1"}, "outcome": true}
+          }
+        }
+      },
+      "then": {"properties": {"_meta": {"type": "object", "properties": {"outcome": {"const": "failed"}}}}}
+    }
+  ],
+  "$defs": {
+    "anywhereMeta": {
+      "type": "object",
+      "required": ["protocol", "outcome"],
+      "properties": {
+        "protocol": {"const": "anywhere-v1"},
+        "outcome": {"enum": ["completed", "failed", "suspended"]},
+        "block": {"$ref": "#/$defs/block"},
+        "state": {"$ref": "state.schema.json#/$defs/update"}
+      },
+      "oneOf": [
+        {"properties": {"outcome": {"const": "completed"}, "block": false}},
+        {"properties": {"outcome": {"const": "failed"}, "block": false, "state": false}},
+        {
+          "required": ["block"],
+          "properties": {"outcome": {"const": "suspended"}, "block": true, "state": false}
+        }
+      ]
+    },
+    "block": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "payload"],
+      "properties": {
+        "kind": {"type": "string", "pattern": "\\S"},
+        "payload": {"type": "object"},
+        "deadline_at": {"type": "number", "minimum": 0}
+      }
+    }
+  }
+}

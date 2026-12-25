@@ -1,0 +1,61 @@
+[package]
+name = "anywhere-device-executor"
+description = "Device primitives executed on the host"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+private-http-shell-test = []
+
+[[example]]
+name = "http-shell-fixture"
+path = "tests/fixtures/http_shell_fixture.rs"
+required-features = ["private-http-shell-test"]
+
+[dependencies]
+base64 = "0.22"
+getrandom = "0.4"
+hmac = "0.12"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+regex = "=1.12.4"
+# The Device HTTPS listener. `ring` is the workspace's only crypto provider; the
+# default provider would pull aws-lc-sys and a second C build into the Device.
+# `tls12` is named here, not inherited: the listener accepts TLS 1.2 and 1.3
+# callers by its own declaration, and must not go 1.3-only if another
+# dependency stops enabling that feature.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+reqwest = { version = "=0.12.28", default-features = false, features = ["rustls-tls"] }
+rustls-pki-types = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+serde_json_canonicalizer = "=0.4.1"
+sha2 = "0.10"
+subtle = "2.6"
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+rustix = { version = "1.1.6", features = ["fs", "process", "pty", "termios", "event", "pipe"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+exacl = "=0.13.0"
+objc2 = "0.6.4"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSFileManager", "NSPathUtilities", "NSURL"] }
+
+# The Windows Job Object owner, a separate crate that holds the one `unsafe`
+# surface the Device touches. This crate keeps `unsafe_code = "forbid"`
+# (workspace lints); the Job crate has its own narrower contract. Windows
+# only: the crate is empty elsewhere, and so is the dependency edge.
+[target.'cfg(target_os = "windows")'.dependencies]
+anywhere-device-job-windows.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

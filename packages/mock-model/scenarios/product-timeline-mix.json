@@ -1,0 +1,47 @@
+{
+  "description": "One run covering every timeline stage: reasoning + content + two synchronous tools (Bash with live output), a failing tool, and the final answer after rate-limit backoff; then another run with only reasoning and content",
+  "turns": [
+    {
+      "response": {
+        "reasoning": "Let me look first^ at what the workspace holds",
+        "text": "I will list the directory first^, then read a file.",
+        "tool_calls": [
+          {"id": "c1", "name": "Bash", "arguments": {"command": "printf 'one\\ntwo\\n'; ls", "intent": "list the workspace"}},
+          {"id": "c2", "name": "Read", "arguments": {"path": "a.txt"}}
+        ],
+        "finished_reason": "tool_calls",
+        "usage": {"prompt_tokens": 10, "completion_tokens": 8, "total_tokens": 18}
+      }
+    },
+    {
+      "response": {
+        "reasoning": "Then confirm^ a file that does not exist",
+        "tool_calls": [
+          {"id": "c3", "name": "Read", "arguments": {"path": "missing.txt"}}
+        ],
+        "finished_reason": "tool_calls",
+        "usage": {"prompt_tokens": 20, "completion_tokens": 5, "total_tokens": 25}
+      }
+    },
+    {
+      "error": {"type": "rate_limit", "times": 1}
+    },
+    {
+      "response": {
+        "reasoning": "Summarize^ the results",
+        "text": "Done: ^a.txt has content, ^missing.txt does not exist.",
+        "finished_reason": "stop",
+        "usage": {"prompt_tokens": 30, "completion_tokens": 9, "total_tokens": 39}
+      }
+    },
+    {
+      "response": {
+        "reasoning": "A short^ answer",
+        "text": "Sure^, anything else?",
+        "finished_reason": "stop",
+        "usage": {"prompt_tokens": 40, "completion_tokens": 4, "total_tokens": 44}
+      }
+    }
+  ],
+  "purpose": "product frontend fixture: records a real SSE frame sequence and the final timeline, verifying that live integration matches the history projection"
+}

@@ -1,0 +1,35 @@
+# Local deployment (CF-12..CF-15, N-11, L-11).
+# One Rust engine process runs HTTP, scheduling, and observation on Tokio.
+# Usage: anywhere-engine --config packages/engine/config/single.yaml
+# Relative SQLite paths are resolved from the process's working directory.
+
+server:
+  deployment_mode: single
+  host: 127.0.0.1
+  port: 8787
+  # This setting allows a host to provide local device execution. The process
+  # advertises that capability only when it has a working local device adapter.
+  local_devices: allow
+  # Separate optional keys for transport and configuration sealing.
+  # master_keys:
+  #   active: current
+  #   keys:
+  #     - kid: current
+  #       key: ${ANYWHERE_MASTER_KEY}
+  # transport_key: ${ANYWHERE_TRANSPORT_KEY}
+
+auth:
+  allow_product_registration: true
+
+components:
+  store:
+    type: sqlite
+    config:
+      # Explicit :memory: uses a temporary SQLite database in the data directory.
+      path: engine.db
+  message_bus:
+    type: in_process
+    config: {}
+
+# Models, devices, and skills are supplied per request (CF-01, RS-01).
+# A ${VARIABLE} used in a value must be set before starting (CF-14).

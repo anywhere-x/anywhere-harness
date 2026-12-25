@@ -1,0 +1,871 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "提交输入的数据结构",
+  "$ref": "#/$defs/request",
+  "$defs": {
+    "nonBlank": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "positiveSeconds": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "modelFields": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "name": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "provider": {
+          "enum": [
+            "openai-chat",
+            "openai-responses",
+            "anthropic-messages",
+            null
+          ]
+        },
+        "base_url": {
+          "type": "string",
+          "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://[^/\\s?#]+[^\\s]*(?![\\s\\S])"
+        },
+        "context_window_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "max_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "supports_custom_tools": {
+          "type": "boolean",
+          "default": true,
+          "description": "Responses only: allow custom tools. False uses function tools for file writes. Never sent as a provider parameter."
+        },
+        "input_types": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/nonBlank"
+          }
+        },
+        "temperature": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "extra_body": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "extra_headers": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/EncryptedConfigValue"
+              }
+            ]
+          }
+        },
+        "response_header_forwarding": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "timeout_s": {
+          "$ref": "#/$defs/positiveSeconds"
+        },
+        "output_idle_timeout_s": {
+          "$ref": "#/$defs/positiveSeconds"
+        },
+        "max_retries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "EncryptedConfigValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "$enc"
+      ],
+      "properties": {
+        "$enc": {
+          "$ref": "#/$defs/nonBlank"
+        }
+      }
+    },
+    "catalogModel": {
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/modelFields"
+        }
+      ],
+      "required": [
+        "id",
+        "name",
+        "base_url"
+      ],
+      "unevaluatedProperties": false,
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "api_key": {
+          "$ref": "#/$defs/EncryptedConfigValue"
+        },
+        "default_thinking_level": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "thinking_levels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/nonBlank"
+              },
+              "temperature": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "extra_body": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "media_type",
+        "data"
+      ],
+      "properties": {
+        "media_type": {
+          "enum": [
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "image/gif"
+          ]
+        },
+        "data": {
+          "type": "string",
+          "minLength": 4,
+          "contentEncoding": "base64",
+          "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?(?![\\s\\S])"
+        }
+      }
+    },
+    "message": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "text"
+      ],
+      "properties": {
+        "kind": {
+          "const": "message"
+        },
+        "text": {
+          "type": "string",
+          "description": "产品提交的正文，引擎原样加入模型的 user 包裹（M-09、SK-03）。"
+        },
+        "title": {
+          "type": "string"
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/image"
+          }
+        },
+        "metadata": {
+          "type": "object"
+        }
+      },
+      "anyOf": [
+        {
+          "properties": {
+            "text": {
+              "$ref": "#/$defs/nonBlank"
+            }
+          }
+        },
+        {
+          "required": [
+            "images"
+          ],
+          "properties": {
+            "images": {
+              "type": "array",
+              "minItems": 1
+            }
+          }
+        }
+      ]
+    },
+    "compact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "const": "compact"
+        },
+        "instruction": {
+          "type": "string"
+        }
+      }
+    },
+    "configUpdate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "const": "config_update"
+        }
+      }
+    },
+    "modelPolicyFields": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "thinking_level": {
+          "$ref": "#/$defs/nonBlank"
+        }
+      }
+    },
+    "contextLimit": {
+      "oneOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "string",
+          "pattern": "^[0-9]+(?:\\.[0-9]+)?%(?![\\s\\S])"
+        }
+      ]
+    },
+    "agentConfigFields": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "system_prompt": {
+          "type": "string"
+        },
+        "model_policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/modelPolicyFields"
+            },
+            {
+              "enum": [
+                "automatic",
+                "inheritFixed"
+              ]
+            }
+          ]
+        },
+        "budget": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max_steps": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "max_wall_s": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "exclusiveMinimum": 0
+            }
+          }
+        },
+        "permission": {
+          "$ref": "#/$defs/agentPermissionFields"
+        },
+        "tools": {
+          "$ref": "#/$defs/toolSelection"
+        },
+        "mcps": {
+          "anyOf": [
+            {
+              "const": "all"
+            },
+            {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/nonBlank"
+              }
+            }
+          ],
+          "description": "TL-38: MCP service selection for this subagent. \"all\" and omission both inherit the parent's effective services; an array is an exact set (empty inherits nothing); every name must exist in the session's mcps."
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "$ref": "skill.schema.json"
+          }
+        },
+        "context": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "trigger_ratio": {
+              "type": "number"
+            },
+            "reserve_ratio": {
+              "type": "number"
+            },
+            "tool_result_limit": {
+              "$ref": "#/$defs/contextLimit"
+            },
+            "tool_result_batch_limit": {
+              "$ref": "#/$defs/contextLimit"
+            },
+            "user_message_limit": {
+              "$ref": "#/$defs/contextLimit"
+            },
+            "compaction_prompt": {
+              "$ref": "#/$defs/nonBlank"
+            }
+          }
+        }
+      }
+    },
+    "agentConfigPatch": {
+      "$ref": "#/$defs/agentConfigFields",
+      "properties": {
+        "model_policy": {
+          "$ref": "#/$defs/modelPolicyFields"
+        }
+      }
+    },
+    "agentConfig": {
+      "$ref": "#/$defs/agentConfigPatch",
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "model_policy": {
+          "type": "object",
+          "required": [
+            "model_id"
+          ],
+          "properties": {
+            "model_id": true
+          }
+        }
+      }
+    },
+    "subagentConfig": {
+      "$ref": "#/$defs/agentConfigFields",
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "model_policy": {
+          "if": {
+            "type": "object"
+          },
+          "then": {
+            "required": [
+              "model_id"
+            ]
+          }
+        }
+      }
+    },
+    "pathList": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/nonBlank"
+      }
+    },
+    "toolSelection": {
+      "description": "TL-37: exact built-in tool selection. The literal \"all\" and omission both mean the role's full built-in set. Empty array: no built-in tools at all. A pure-exclusion array (every element '!'-prefixed) selects that set minus the named tools. A plain array lists exactly the included tools. Mixing both forms in one array is rejected; other string values are rejected. MCP tool names do not appear here.",
+      "anyOf": [
+        {
+          "const": "all"
+        },
+        {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^!?\\S+$",
+            "not": {
+              "enum": [
+                "!"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "permissionPathFields": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "write": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allow": {
+              "$ref": "#/$defs/pathList"
+            },
+            "deny": {
+              "$ref": "#/$defs/pathList"
+            }
+          }
+        },
+        "read": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "deny": {
+              "$ref": "#/$defs/pathList"
+            }
+          }
+        }
+      }
+    },
+    "permissionRule": {
+      "type": "object",
+      "required": [
+        "tools",
+        "decision"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "tools": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "agents": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "match": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "decision": {
+          "enum": [
+            "allow",
+            "ask",
+            "deny"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "permissionCommonFields": {
+      "type": "object",
+      "properties": {
+        "preset": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "paths": {
+          "$ref": "#/$defs/permissionPathFields"
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/permissionRule"
+          }
+        }
+      }
+    },
+    "agentPermissionFields": {
+      "$ref": "#/$defs/permissionCommonFields",
+      "type": "object",
+      "unevaluatedProperties": false,
+      "properties": {
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "decision": {
+                "enum": [
+                  "ask",
+                  "deny"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "sessionPermissionFields": {
+      "$ref": "#/$defs/permissionCommonFields",
+      "type": "object",
+      "unevaluatedProperties": false,
+      "properties": {
+        "presence": {
+          "enum": [
+            "attended",
+            "unattended"
+          ]
+        },
+        "attitude": {
+          "enum": [
+            "cautious",
+            "proceed",
+            "ai_review"
+          ]
+        },
+        "device_paths": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/permissionPathFields"
+          }
+        },
+        "reviewer": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "system_prompt": {
+              "$ref": "#/$defs/nonBlank"
+            },
+            "timeout_s": {
+              "$ref": "#/$defs/positiveSeconds"
+            },
+            "model": {
+              "$ref": "#/$defs/modelFields",
+              "type": "object",
+              "unevaluatedProperties": false,
+              "properties": {
+                "api_key": {
+                  "$ref": "#/$defs/EncryptedConfigValue"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "configFields": {
+      "type": "object",
+      "properties": {
+        "devices": {
+          "$ref": "devices.schema.json"
+        },
+        "workspaces": {
+          "$ref": "workspaces.schema.json"
+        },
+        "hooks": {
+          "$ref": "hooks.schema.json"
+        },
+        "mcps": {
+          "type": "array",
+          "items": {
+            "$ref": "mcp.schema.json"
+          },
+          "description": "每份会话配置中的 MCP 服务 name 必须唯一。引擎检查跨条目重名。"
+        },
+        "agent": {
+          "$ref": "#/$defs/agentConfig"
+        },
+        "subagents": {
+          "type": "array",
+          "description": "可派遣的子智能体定义。model_policy 接受 automatic、inheritFixed 或固定模型对象。续发省略选模时保留目标已生效的模型、档位和窗口。",
+          "items": {
+            "$ref": "#/$defs/subagentConfig"
+          }
+        },
+        "max_running_subagents": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/catalogModel"
+          }
+        },
+        "subagent_model_ids": {
+          "description": "允许派遣和续发显式选择的模型 ID，须引用 models。省略沿用 models 全部条目，空数组禁止显式选模。",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        },
+        "permission": {
+          "$ref": "#/$defs/sessionPermissionFields",
+          "type": "object",
+          "properties": {
+            "reviewer": {
+              "type": "object",
+              "required": [
+                "model",
+                "timeout_s"
+              ],
+              "properties": {
+                "model": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "base_url"
+                  ]
+                }
+              }
+            }
+          },
+          "if": {
+            "required": [
+              "attitude"
+            ],
+            "properties": {
+              "attitude": {
+                "const": "ai_review"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "reviewer"
+            ]
+          }
+        },
+        "model_output_redaction": {
+          "description": "CF-30：可选的模型输出遮蔽词清单，仅作用于普通用户展示面（按步先遮后截的时间线公开投影、live 实时预览，以及取该 Run 已脱敏终答卡的子代理目录 result_preview；生成投影不落流水镜像，历史重建等价），命中清单字面词或 CF-29 声明密值的内容替换为 [redacted]。不作用于工具返回（CF-29 不变）、工具实际执行参数与开发者上下文两接口（/v1/sessions/context、/v1/sessions/context-entries）。省略或 null 表示无额外词项。",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EncryptedConfigValue"
+            },
+            {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/EncryptedConfigValue"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "configPatch": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "description": "入口校验已给出的字段。逐层合并对象，整体替换数组、标量和 null。必填字段的完整性及引用在合并后校验。",
+      "properties": {
+        "devices": {
+          "$ref": "devices.schema.json"
+        },
+        "workspaces": {
+          "$ref": "workspaces.schema.json#/$defs/workspaceFields"
+        },
+        "hooks": {
+          "$ref": "hooks.schema.json"
+        },
+        "mcps": {
+          "$ref": "#/$defs/configFields/properties/mcps"
+        },
+        "agent": {
+          "$ref": "#/$defs/agentConfigPatch"
+        },
+        "subagents": {
+          "$ref": "#/$defs/configFields/properties/subagents"
+        },
+        "max_running_subagents": {
+          "$ref": "#/$defs/configFields/properties/max_running_subagents"
+        },
+        "models": {
+          "$ref": "#/$defs/configFields/properties/models"
+        },
+        "subagent_model_ids": {
+          "$ref": "#/$defs/configFields/properties/subagent_model_ids"
+        },
+        "permission": {
+          "$ref": "#/$defs/sessionPermissionFields"
+        },
+        "model_output_redaction": {
+          "$ref": "#/$defs/configFields/properties/model_output_redaction"
+        },
+        "remove": {
+          "description": "要删除的对象成员。每项为从配置根开始的 JSON Pointer。数组整体处理。会话权限声明必须保留。引擎校验路径和写删冲突。",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "not": {
+            "contains": {
+              "const": "/permission"
+            }
+          },
+          "items": {
+            "type": "string",
+            "pattern": "^(?:/(?:[^~/]|~[01])*)+(?![\\s\\S])"
+          }
+        }
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session_id",
+        "input"
+      ],
+      "properties": {
+        "session_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "request_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "input": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/message"
+            },
+            {
+              "$ref": "#/$defs/compact"
+            },
+            {
+              "$ref": "#/$defs/configUpdate"
+            }
+          ]
+        },
+        "config": {
+          "$ref": "#/$defs/configFields",
+          "type": "object",
+          "required": [
+            "permission"
+          ],
+          "unevaluatedProperties": false,
+          "description": "完整的期望配置，必须声明会话权限。省略其他字段即取消原声明，缺省值由各字段的契约决定。"
+        },
+        "config_patch": {
+          "$ref": "#/$defs/configPatch"
+        }
+      },
+      "not": {
+        "required": [
+          "config",
+          "config_patch"
+        ]
+      },
+      "if": {
+        "properties": {
+          "input": {
+            "$ref": "#/$defs/configUpdate"
+          }
+        }
+      },
+      "then": {
+        "anyOf": [
+          {
+            "required": [
+              "config"
+            ]
+          },
+          {
+            "required": [
+              "config_patch"
+            ]
+          }
+        ]
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "request_id",
+        "status"
+      ],
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/nonBlank"
+        },
+        "status": {
+          "const": "accepted"
+        }
+      }
+    }
+  }
+}

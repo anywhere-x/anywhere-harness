@@ -1,0 +1,33 @@
+{
+  "description": "Two tool calls in one turn: verifies that streaming deltas distinguish each call by index",
+  "turns": [
+    {
+      "response": {
+        "tool_calls": [
+          {
+            "id": "c1",
+            "name": "Read",
+            "arguments": {
+              "path": "a.py"
+            }
+          },
+          {
+            "id": "c2",
+            "name": "Bash",
+            "arguments": {
+              "command": "ls"
+            }
+          }
+        ],
+        "finished_reason": "tool_calls"
+      }
+    },
+    {
+      "response": {
+        "text": "both calls came back",
+        "finished_reason": "stop"
+      }
+    }
+  ],
+  "purpose": "provider/kernel test fixture: two tool calls in the same step (multiple calls are not multiple turns)"
+}

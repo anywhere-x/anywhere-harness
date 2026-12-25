@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://anywhere.invalid/engine/result-certainty/v1/result-certainty.schema.json",
+  "title": "Producer-declared dispatch stage and result certainty",
+  "$defs": {
+    "execution_evidence": {
+      "type": "object",
+      "required": ["dispatch_stage", "result_certainty"],
+      "properties": {
+        "dispatch_stage": {"enum": ["not_sent", "sent"]},
+        "result_certainty": {"enum": ["not_executed", "unknown", "known"]}
+      },
+      "description": "The producer declares stage and certainty together. sent includes a possible partial send; without a trusted operation response certainty is unknown. Neither text nor HTTP status proves execution."
+    },
+    "device_mutation_failure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["error", "detail", "dispatch_stage", "result_certainty"],
+      "properties": {
+        "error": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,79}$"},
+        "detail": {"type": "string"},
+        "dispatch_stage": {"enum": ["not_sent", "sent"]},
+        "result_certainty": {"enum": ["not_executed", "unknown", "known"]}
+      },
+      "if": {"properties": {"dispatch_stage": {"const": "not_sent"}}},
+      "then": {"properties": {"result_certainty": {"const": "not_executed"}}},
+      "description": "A paired terminal failure can carry unknown execution certainty and a specific producer error code. The receiver preserves both fields."
+    }
+  },
+  "x-device-mutation-http": {
+    "method": "POST",
+    "paths": ["/v1/devices/files/mkdir", "/v1/devices/files/delete", "/v1/devices/files/move", "/v1/devices/exec"],
+    "success": "HTTP 200 and the closed operation result shape in openapi.json",
+    "failure": {"status_min": 400, "status_max": 599, "body": {"$ref": "#/$defs/device_mutation_failure"}},
+    "redirect": "error",
+    "description": "The response is paired by the original HTTP request. Once the SDK starts HTTP dispatch, a missing or invalid outcome or loss of current authority produces RESULT_UNKNOWN/sent/unknown."
+  },
+  "x-resend-safety": "Transport failure does not imply safe resend. SDK retryable defaults to false; only an explicit request-level safe resend declaration permits true. Automatic device resend is prohibited; an explicit Direct invocation is a new operation with fresh admission evidence even when the caller reuses an old ID. No request ledger or exactly-once promise."
+}

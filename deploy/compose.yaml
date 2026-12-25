@@ -1,0 +1,24 @@
+services:
+  engine:
+    image: ${ANYWHERE_ENGINE_IMAGE:?Set ANYWHERE_ENGINE_IMAGE to the Engine image tag or digest}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - type: bind
+        source: ${ANYWHERE_ENGINE_CONFIG:?Set ANYWHERE_ENGINE_CONFIG to the deployment YAML path}
+        target: /etc/anywhere/engine.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      - "${ANYWHERE_ENGINE_BIND_ADDRESS:-127.0.0.1}:${ANYWHERE_ENGINE_PORT:-8787}:8787"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--output", "/dev/null", "--max-time", "3", "http://127.0.0.1:8787/readyz"]
+      interval: 10s
+      timeout: 4s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+    stop_grace_period: 45s

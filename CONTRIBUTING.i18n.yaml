@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for CONTRIBUTING.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write CONTRIBUTING.md
+/contributing:
+  en: d41ead601ea98ca9
+  zh: 9302cad2696f38c6
+/contributing/first-understand-how-this-repository-works:
+  en: 73cfb5a5a834b32a
+  zh: 6906eca298f032e4
+/contributing/setting-up:
+  en: 9abb5e74d596dc44
+  zh: 2acb5851feaaacf2
+/contributing/how-a-change-goes/1-align-work-out-what-to-change:
+  en: 3131d9bf80c1ea14
+  zh: d39c08c307fb52f8
+/contributing/how-a-change-goes/2-change-the-specification:
+  en: c702d5944da8fdd5
+  zh: 1adbc34136a4284d
+/contributing/how-a-change-goes/3-write-the-scenario:
+  en: 02e0511a4c37a764
+  zh: 0ffeea971b8936db
+/contributing/how-a-change-goes/4-write-the-failing-test-first:
+  en: 4d3bd20cc415a7cf
+  zh: 785f082b214a2a1b
+/contributing/how-a-change-goes/5-implement:
+  en: 811bbaf9a86ec4f4
+  zh: b77efdb980e6c86a
+/contributing/how-a-change-goes/6-verify:
+  en: a734c86c560a696d
+  zh: 646f12797c7c3375
+/contributing/changing-documentation:
+  en: 08759f99b456e677
+  zh: d333d7b2d98cf9e4
+/contributing/command-reference:
+  en: 66230b38a7ad799b
+  zh: a3f16cc6392d1954
+/contributing/a-few-rules-to-know:
+  en: 5f6399bdf9225887
+  zh: cfe09ed40edb565b
+/contributing/glossary:
+  en: 69bd7ed0fe3b6e61
+  zh: 6397a9c672a3608c

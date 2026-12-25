@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "停止会话当前工作",
+  "$ref": "#/$defs/request",
+  "$defs": {
+    "nonBlank": {"type": "string", "pattern": "\\S"},
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "run_id"],
+      "properties": {
+        "session_id": {"$ref": "#/$defs/nonBlank"},
+        "run_id": {"$ref": "#/$defs/nonBlank"}
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "status"],
+      "properties": {
+        "run_id": {"$ref": "#/$defs/nonBlank"},
+        "status": {"enum": ["accepted", "not_active"]}
+      }
+    }
+  }
+}

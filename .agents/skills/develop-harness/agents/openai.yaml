@@ -1,0 +1,6 @@
+interface:
+  display_name: "开发 Harness"
+  short_description: "对齐需求，维护规范和登记表的一致"
+  default_prompt: "Use $develop-harness to align this change, update the spec and registries, and run check.mjs."
+policy:
+  allow_implicit_invocation: true

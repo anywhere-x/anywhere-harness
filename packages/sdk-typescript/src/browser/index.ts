@@ -1,0 +1,71 @@
+/* Browser SDK entry for product-proxied session observation. */
+export { SseParser, connectProcessDirectory, connectSessionUpdates, AGENT_STREAM_LIMITS } from "../stream.js";
+export type { ConnectOptions, SseConnection } from "../stream.js";
+export { observeSession, SessionObservationClosedError } from "../session-observer.js";
+export { TransportError } from "../errors.js";
+export { emptyLiveDocument, applyLiveOp, TOOL_OUTPUT_TAIL } from "../live.js";
+export type { LiveApplyResult } from "../live.js";
+export { emptyObservation, applyObservationOpening, applyObservationHistoryPage, applyObservationFrame,
+         observationHistoryRequest, observationTimeline, observationPreviews, observationCursor,
+         historyResetShape, openingShape, pageShape, runDetailShape } from "../observation.js";
+export type { ObservationState, ObservationSnapshot, ObservationAgent, ObservationSubagent, ObservationItem, ObservationOpening, ObservationHistoryPage, ObservationHistoryReset,
+              ObservationRunDetail, ObservationUpdate, ObservationPreview, ObservationFrame, ObservationResult, ObservationReject } from "../observation.js";
+export type {
+  DeviceDirectoryName,
+  DeviceDirectoryFact,
+  DeviceDirectories,
+  PermissionPaths,
+  CompletedRun, AgentStatusSummary, WaitItem, WaitsSnapshot,
+  TimelineItem,
+  RunCardPayload,
+  ForkCardPayload,
+  FileChange,
+  ToolCardPayload,
+  ToolFailure,
+  BackgroundProcessDeclaration,
+  DocsEvent,
+  LiveEvent,
+  LiveOp,
+  LiveDocument,
+  LiveItem,
+  LiveStats,
+  LiveTextItem,
+  LiveThinkingItem,
+  LiveToolCallItem,
+  LiveToolOutputItem,
+  LiveModelAttemptItem,
+  LiveMcpPrepareItem,
+  LiveModelRetryWaitItem,
+  LiveCompactionItem,
+  InboxItem,
+  InboxSnapshot,
+  BackgroundMessage,
+  BackgroundMessageBase,
+  BackgroundAttachment,
+  BackgroundUserMessage,
+  BackgroundAssistantMessage,
+  BackgroundToolMessage,
+  BackgroundReminder,
+  BackgroundSummaryMessage,
+  MessageMetadata,
+  InboxMessageCardPayload,
+  ToolSourceResult,
+  AgentStage,
+  AgentModel,
+  AgentPermission,
+  AgentWorkspace,
+  AgentWorkspaceEntry,
+  ContextUsage,
+  LastCall,
+  AgentTodo,
+  AgentSnapshot,
+  InheritedSubagent,
+  PendingAgentConfig,
+  DispatchRun,
+  SubagentsSnapshot,
+  ProcessesSnapshot,
+  PendingItem,
+  PendingSnapshot,
+} from "../types.js";
+
+export { deviceFileUri, parseDeviceFileUri } from "../resource-locator.js";

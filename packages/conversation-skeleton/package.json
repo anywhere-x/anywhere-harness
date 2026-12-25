@@ -1,0 +1,33 @@
+{
+  "name": "@anywhere-x/conversation-skeleton",
+  "version": "0.1.2",
+  "license": "MIT",
+  "type": "module",
+  "publishConfig": { "access": "public" },
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./classic": {
+      "types": "./dist/classic.d.ts",
+      "default": "./dist/classic.js"
+    },
+    "./classic.css": "./classic.css"
+  },
+  "files": [
+    "dist",
+    "classic.css"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test \"tests/*.test.mjs\""
+  },
+  "dependencies": {
+    "@anywhere-x/conversation-data": "0.1.2"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  }
+}

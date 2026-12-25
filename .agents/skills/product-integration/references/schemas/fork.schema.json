@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "会话分叉",
+  "$ref": "#/$defs/request",
+  "$defs": {
+    "nonBlank": {"type": "string", "pattern": "\\S"},
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "request_id", "checkpoint_id"],
+      "properties": {
+        "session_id": {"$ref": "#/$defs/nonBlank"},
+        "request_id": {"$ref": "#/$defs/nonBlank"},
+        "checkpoint_id": {"$ref": "#/$defs/nonBlank"}
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "request_id", "main_agent_id", "status"],
+      "properties": {
+        "session_id": {"$ref": "#/$defs/nonBlank"},
+        "request_id": {"$ref": "#/$defs/nonBlank"},
+        "main_agent_id": {"$ref": "#/$defs/nonBlank"},
+        "status": {"const": "created"}
+      }
+    }
+  }
+}

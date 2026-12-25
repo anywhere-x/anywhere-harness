@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/request",
+  "$defs": {
+    "nonBlank": {"type": "string", "pattern": "\\S"},
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "block_id", "response"],
+      "not": {"required": ["config", "config_patch"]},
+      "properties": {
+        "session_id": {"$ref": "#/$defs/nonBlank"},
+        "block_id": {"$ref": "#/$defs/nonBlank"},
+        "config": {"$ref": "submit.schema.json#/$defs/request/properties/config"},
+        "config_patch": {"$ref": "submit.schema.json#/$defs/configPatch"},
+        "response": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "decision"],
+              "properties": {
+                "kind": {"const": "approval"},
+                "decision": {"enum": ["approved", "rejected"]},
+                "reason": {"type": "string"}
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "outcome", "content"],
+              "properties": {
+                "kind": {"const": "tool_result"},
+                "outcome": {"const": "resolved"},
+                "content": {"type": "string"}
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "outcome"],
+              "properties": {
+                "kind": {"const": "tool_result"},
+                "outcome": {"const": "cancelled"}
+              }
+            }
+          ]
+        }
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["block_id", "status"],
+      "properties": {
+        "block_id": {"$ref": "#/$defs/nonBlank"},
+        "status": {"const": "recorded"}
+      }
+    }
+  }
+}

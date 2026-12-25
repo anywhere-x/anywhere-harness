@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Stop-subagent delivery content (O-04, S-05)",
+  "type": "object",
+  "required": ["stopped_by"],
+  "properties": {
+    "stopped_by": {
+      "type": "string",
+      "enum": ["user", "parent"],
+      "description": "Actual stop initiator: product user or the main agent's StopSubagent tool. Required; no default."
+    },
+    "source_principal": {"type": "object"},
+    "hint_run_id": {"type": "string"}
+  },
+  "additionalProperties": false
+}

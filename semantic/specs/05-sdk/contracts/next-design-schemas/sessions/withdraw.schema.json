@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "撤回待处理输入",
+  "$ref": "#/$defs/request",
+  "$defs": {
+    "inputRequestId": {"type": "string", "pattern": "\\S", "not": {"pattern": "\\u0000"}},
+    "sessionId": {"type": "string", "pattern": "\\S", "not": {"pattern": "[\\u0000-\\u001F\\u007F]"}},
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "input_request_id"],
+      "properties": {
+        "session_id": {"$ref": "#/$defs/sessionId"},
+        "input_request_id": {"$ref": "#/$defs/inputRequestId"},
+        "expected_arrival": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input_request_id", "status"],
+      "properties": {
+        "input_request_id": {"$ref": "#/$defs/inputRequestId"},
+        "status": {"const": "withdrawn"}
+      }
+    }
+  }
+}

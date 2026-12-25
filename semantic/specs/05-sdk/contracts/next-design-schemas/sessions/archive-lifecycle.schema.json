@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "会话归档、恢复和删除",
+  "$ref": "#/$defs/request",
+  "$defs": {
+    "nonBlank": {"type": "string", "pattern": "\\S"},
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "request_id"],
+      "properties": {
+        "session_id": {"$ref": "#/$defs/nonBlank"},
+        "request_id": {"$ref": "#/$defs/nonBlank"}
+      }
+    },
+    "archiveRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "request_id"],
+      "properties": {
+        "session_id": {"$ref": "#/$defs/nonBlank"},
+        "request_id": {"$ref": "#/$defs/nonBlank"},
+        "close_active": {"type": "boolean", "default": false, "description": "显式 true 按 AR-15 在同一事务内收尾并归档。省略或 false 时只检查归档前提。"}
+      }
+    },
+    "receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "request_id", "status"],
+      "properties": {
+        "session_id": {"$ref": "#/$defs/nonBlank"},
+        "request_id": {"$ref": "#/$defs/nonBlank"},
+        "status": {"enum": ["archived", "restored", "deleted"]}
+      }
+    },
+    "archiveResponse": {
+      "$ref": "#/$defs/receipt",
+      "properties": {"status": {"const": "archived"}}
+    },
+    "restoreResponse": {
+      "$ref": "#/$defs/receipt",
+      "properties": {"status": {"const": "restored"}}
+    },
+    "deleteResponse": {
+      "$ref": "#/$defs/receipt",
+      "properties": {"status": {"const": "deleted"}}
+    },
+    "archiveBlocked": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["activity", "pending_block_count", "queued_input_count"],
+      "properties": {
+        "activity": {"$ref": "observation.schema.json#/$defs/activity"},
+        "pending_block_count": {"type": "integer", "minimum": 0},
+        "queued_input_count": {"type": "integer", "minimum": 0}
+      }
+    }
+  }
+}

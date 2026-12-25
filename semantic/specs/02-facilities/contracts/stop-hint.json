@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "停止提示：只定位权威事实，不传执行凭证",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "product_id", "session_id", "agent_id", "run_id", "delivery_id"],
+  "properties": {
+    "kind": {"const": "stopped"},
+    "product_id": {"type": "string", "minLength": 1, "description": "目标代理所属产品，取自生产时已验证的目标行；调度器按(产品, 会话, 代理)定位推进任务，不从会话与代理编号反查产品，也没有缺省产品"},
+    "session_id": {"type": "string"},
+    "agent_id": {"type": "string"},
+    "run_id": {"type": ["string", "null"], "description": "生产时明确观察到的执行；底层执行权没有所属执行时显式为null"},
+    "delivery_id": {"type": ["string", "null"], "description": "null表示直接收回提示，消费者只核对数据库中的执行权；非null表示提前提示，必须核对该持久stop_subagent投递、目标及content.hint_run_id，不改变投递实际取权后停止当前执行的语义；停止主代理不产生子代理停止投递或提示"}
+  }
+}

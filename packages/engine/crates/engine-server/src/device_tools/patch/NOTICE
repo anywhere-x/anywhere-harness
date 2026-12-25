@@ -1,0 +1,12 @@
+OpenAI Codex
+Copyright 2025 OpenAI
+
+This project includes code derived from [Ratatui](https://github.com/ratatui/ratatui), licensed under the MIT license.
+Copyright (c) 2016-2022 Florian Dehau
+Copyright (c) 2023-2025 The Ratatui Developers
+
+Portions of codex-rs/apply-patch and codex-rs/core, upstream revision
+c38deaad741577294d6fc4769532ec6c3d07dc79, https://github.com/openai/codex
+Apache-2.0, see LICENSE. Anywhere adapts module imports, path handling,
+errors, file I/O and test fixtures. The grammar is the single-environment
+freeform tool declaration. The executor uses the selected Device.

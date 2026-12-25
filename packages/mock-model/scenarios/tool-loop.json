@@ -1,0 +1,55 @@
+{
+  "description": "Gives the final answer after two turns of tool calls: verifies the session cursor advancing across turns",
+  "turns": [
+    {
+      "response": {
+        "tool_calls": [
+          {
+            "id": "c1",
+            "name": "Bash",
+            "arguments": {
+              "command": "ls"
+            }
+          }
+        ],
+        "finished_reason": "tool_calls",
+        "usage": {
+          "prompt_tokens": 10,
+          "completion_tokens": 5,
+          "total_tokens": 15
+        }
+      }
+    },
+    {
+      "response": {
+        "tool_calls": [
+          {
+            "id": "c2",
+            "name": "Read",
+            "arguments": {
+              "path": "a.py"
+            }
+          }
+        ],
+        "finished_reason": "tool_calls",
+        "usage": {
+          "prompt_tokens": 20,
+          "completion_tokens": 6,
+          "total_tokens": 26
+        }
+      }
+    },
+    {
+      "response": {
+        "text": "both tools finished",
+        "finished_reason": "stop",
+        "usage": {
+          "prompt_tokens": 30,
+          "completion_tokens": 8,
+          "total_tokens": 38
+        }
+      }
+    }
+  ],
+  "purpose": "provider/end-to-end test fixture: final answer after two turns of tools"
+}

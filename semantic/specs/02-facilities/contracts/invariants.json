@@ -1,0 +1,638 @@
+{
+  "title": "运行设施 · 不变量清单",
+  "format_version": 1,
+  "items": [
+    {
+      "id": "N-01",
+      "owner": "节点与时钟",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "2c75b94f8331666d"
+      }
+    },
+    {
+      "id": "N-02",
+      "owner": "节点与时钟",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 主线复审（现行源码与定向、冻结验收记录核对）",
+        "digest": "c807d9a7284d77dd"
+      }
+    },
+    {
+      "id": "N-03",
+      "owner": "节点与时钟",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex（部署形态与启动恢复独立审查）",
+        "digest": "778b9cd0665ccca7"
+      }
+    },
+    {
+      "id": "N-04",
+      "owner": "节点与时钟",
+      "checks": [
+        "test",
+        "gate"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "N-05",
+      "owner": "节点与时钟",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "c4afc9246409a457"
+      }
+    },
+    {
+      "id": "N-07",
+      "owner": "基础设施端口",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex（2026-12-05，核对三种装配、共用执行入口、显式恢复授权及工具派发与阻塞的时钟来源）",
+        "digest": "d41f72e055f87ea1"
+      }
+    },
+    {
+      "id": "N-08",
+      "owner": "存储端口",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 独立审查 c-7f1a9a5ba386（2026-11-12，原生故障复验）",
+        "digest": "d91f40c2827634b3"
+      }
+    },
+    {
+      "id": "N-09",
+      "owner": "存储端口",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 独立审查 c-7f1a9a5ba386（2026-11-12，分类与事务所有权复验）",
+        "digest": "cb40d65dd7c42950"
+      }
+    },
+    {
+      "id": "N-06",
+      "owner": "节点与时钟",
+      "checks": [
+        "gate"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "N-10",
+      "owner": "节点与时钟",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex：核对启动随机编号、租约持有者、诊断和 SQLite 节点锁调用链及重启回归",
+        "digest": "f76c37e431b997b7"
+      }
+    },
+    {
+      "id": "N-11",
+      "owner": "节点与时钟",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 主线复审（现行源码与定向、冻结验收记录核对）",
+        "digest": "605da3b81d9e7e94"
+      }
+    },
+    {
+      "id": "L-01",
+      "owner": "租约",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "L-02",
+      "owner": "租约",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "L-03",
+      "owner": "租约",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "L-04",
+      "owner": "租约",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "L-05",
+      "owner": "租约",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "L-06",
+      "owner": "租约",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "code-reviewer c-5b8b22285094（2026-11-22，独立核对停止强收、提交保护和失权退出）",
+        "digest": "456387f57a410629"
+      }
+    },
+    {
+      "id": "L-07",
+      "owner": "租约",
+      "checks": [
+        "gate",
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "a19879f3873e64c9"
+      }
+    },
+    {
+      "id": "L-08",
+      "owner": "租约",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "5e0412baca5a1c0a"
+      }
+    },
+    {
+      "id": "L-09",
+      "owner": "租约",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "L-10",
+      "owner": "租约",
+      "checks": [
+        "review",
+        "test"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "d978eb54a50cf160"
+      }
+    },
+    {
+      "id": "L-11",
+      "owner": "租约",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "code-reviewer c-5b8b22285094（2026-11-22，独立核对本地恢复屏障、集群到期接手和停止租约持有者）",
+        "digest": "6fba833a78b77299"
+      }
+    },
+    {
+      "id": "P-01",
+      "owner": "巡检",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "P-02",
+      "owner": "巡检",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "P-03",
+      "owner": "巡检",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "83ac1a60c67beb2f"
+      }
+    },
+    {
+      "id": "P-04",
+      "owner": "巡检",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "P-05",
+      "owner": "巡检",
+      "checks": [
+        "gate"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "O-01",
+      "owner": "跨代理投递",
+      "checks": [
+        "test",
+        "gate"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "O-02",
+      "owner": "跨代理投递",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "O-03",
+      "owner": "跨代理投递",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "O-04",
+      "owner": "跨代理投递",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "O-05",
+      "owner": "跨代理投递",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "独立AI reviewer：OpenAI Codex GPT-6.1-sol；C c-715bdf6370c3；2026-11-10",
+        "digest": "acbb05ae17212927"
+      }
+    },
+    {
+      "id": "O-06",
+      "owner": "跨代理投递",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "O-07",
+      "owner": "投递运维",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex 独立完整条文核对 c-7f1a9a5ba386（2026-11-12；双库1024次失败与41项回归）",
+        "digest": "aa722790932f582e"
+      }
+    },
+    {
+      "id": "O-08",
+      "owner": "跨代理投递",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "O-09",
+      "owner": "投递运维",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "O-10",
+      "owner": "投递运维",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "32f36ec45a5e0bda"
+      }
+    },
+    {
+      "id": "O-11",
+      "owner": "投递运维",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "6033f6e71cadbe89"
+      }
+    },
+    {
+      "id": "H-01",
+      "owner": "对外异步通知",
+      "checks": [
+        "test",
+        "gate"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "H-02",
+      "owner": "对外异步通知",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "H-03",
+      "owner": "对外异步通知",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "H-04",
+      "owner": "对外异步通知",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "H-05",
+      "owner": "对外异步通知",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "H-06",
+      "owner": "对外异步通知",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "H-07",
+      "owner": "对外异步通知",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "H-08",
+      "owner": "对外异步通知",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "H-09",
+      "owner": "对外异步通知",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "H-10",
+      "owner": "对外异步通知",
+      "checks": [
+        "review"
+      ],
+      "status": "已废除"
+    },
+    {
+      "id": "RQ-01",
+      "owner": "请求去重",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "e47ffa78d478111e"
+      }
+    },
+    {
+      "id": "RQ-02",
+      "owner": "请求去重",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "RQ-03",
+      "owner": "请求去重",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "e50abcb82f7261f8"
+      }
+    },
+    {
+      "id": "RQ-04",
+      "owner": "请求去重",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "整改计划5.2实现者",
+        "digest": "217ca12ce1bc59f6"
+      }
+    },
+    {
+      "id": "TB-01",
+      "owner": "门禁脚本",
+      "checks": [
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "AI核对-run.py接入SDK测试",
+        "digest": "2c12b017766a3be9"
+      }
+    },
+    {
+      "id": "TB-02",
+      "owner": "门禁脚本",
+      "checks": [
+        "gate"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "N-14",
+      "owner": "存储端口",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex（2026-12-05，核对 PostgreSQL 外层预算、连接归还与关闭、解析子进程回收及提交回执丢失用例）",
+        "digest": "d9cdcbc94bd6b059"
+      }
+    },
+    {
+      "id": "N-13",
+      "owner": "基础设施端口",
+      "checks": [
+        "test",
+        "review"
+      ],
+      "status": "有效",
+      "reviewed": {
+        "by": "Codex（2026-12-05，核对执行核心共用路径、两类恢复授权及三种部署的同号输入回归）",
+        "digest": "e4190c38d1a0d46c"
+      }
+    },
+    {
+      "id": "N-12",
+      "owner": "节点与时钟",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "N-15",
+      "owner": "节点与时钟",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "EW-01",
+      "owner": "执行进程",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "EW-02",
+      "owner": "执行进程",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "EW-03",
+      "owner": "执行进程",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "EW-04",
+      "owner": "执行进程",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "EW-05",
+      "owner": "执行进程",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    },
+    {
+      "id": "EW-06",
+      "owner": "执行进程",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
+    }
+  ]
+}

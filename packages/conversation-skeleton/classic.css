@@ -1,0 +1,105 @@
+/* Scroll geometry never translates: only the clipped visual layer moves. Its sibling pins
+   keep their unanimated anchors, including during FLIP retargets and entry/exit overlap. */
+[data-hv="motion-clip"] { overflow: clip; display: flow-root; }
+[data-hv-state="entering"] { animation: hv-fade var(--hv-enter-ms, 260ms) ease both; }
+[data-hv="entry-row"][data-hv-state="entering"] { animation: none; --hv-enter-offset: 100%; }
+[data-hv="entry-row"][data-hv-kind="userMessage"][data-hv-state="entering"] { --hv-enter-offset: var(--size-1-5, 6px); }
+[data-hv="entry-row"][data-hv-state="entering"] > [data-hv="motion-clip"] > [data-hv="motion"] {
+  animation: hv-enter var(--hv-enter-ms, 260ms) cubic-bezier(0.33, 1, 0.68, 1) both;
+}
+/* Registry entry markers may be nested under the row's entry marker: play motion once. */
+[data-hv="entry-row"] [data-hv="entry"][data-hv-state="entering"] { animation: none; }
+@keyframes hv-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hv-enter {
+  from { opacity: 0; transform: translateY(var(--hv-enter-offset, 8px)); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+[data-hv="entry-row"], [data-hv="fold"], [data-hv="run-block-head"] { transition: opacity 160ms ease; }
+/* The exit is a height collapse on the outer node; inner content only shifts up slightly. The clipping boundary
+   tightens with the row height and always stays below the title. clip-path only clips painting and keeps the
+   absolute pin's scroll envelope, so it must not become overflow:hidden. Opacity and the entry's residual
+   displacement continue from their current visual values, and cancelling the exit restores natural layout. */
+[data-hv-state="leaving"] {
+  box-sizing: border-box;
+  min-height: 0;
+  clip-path: inset(0 -32px 0 -32px);
+  opacity: 0;
+  height: 0;
+  margin-bottom: 0;
+  pointer-events: none;
+  transition: none;
+  animation: hv-exit var(--hv-exit-ms, 260ms) cubic-bezier(0.33, 1, 0.68, 1) both;
+}
+[data-hv="entry-row"][data-hv-state="leaving"] > [data-hv="motion-clip"] > [data-hv="motion"] {
+  animation: hv-exit-content var(--hv-exit-ms, 260ms) cubic-bezier(0.33, 1, 0.68, 1) both;
+}
+@keyframes hv-exit {
+  from {
+    opacity: var(--hv-exit-from-opacity, 1);
+    transform: var(--hv-exit-from-transform, translateY(0));
+    margin-bottom: var(--hv-exit-from-margin, 0);
+    height: var(--hv-exit-h, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(0);
+    height: 0;
+    margin-bottom: 0;
+  }
+}
+@keyframes hv-exit-content {
+  from { opacity: var(--hv-exit-content-opacity, 1); transform: var(--hv-exit-content-transform, translateY(0)); }
+  to { opacity: 0; transform: translateY(-6px); }
+}
+
+/* Run block */
+[data-hv="run-block"] { margin-bottom: var(--space-4, 16px); }
+
+[data-hv="run-block-body"] { display: grid; padding:var(--space-2-5, 10px) 0; grid-template-rows: 1fr; transition: grid-template-rows var(--hv-fold-ms, 180ms) ease; }
+/* Collapse = the collapsible area's height goes to zero (same feel as FoldPanel); the pin area stays visible */
+[data-hv="run-block-fold"] {
+  display: grid; grid-template-rows: 1fr;
+  transition: grid-template-rows var(--hv-fold-ms, 200ms) ease;
+}
+[data-hv="run-block-fold"] > [data-hv="run-block-inner"] { overflow: hidden; min-height: 0; }
+/* **A grid item's min-width:auto grows the track to the minimum content width**: the thinking preview row is
+   white-space:nowrap (minimum content width = the whole line), so the overflow propagates inner → fold → body layer
+   by layer and widens the whole block and container horizontally.
+   Pin it to 0 so the width is decided by the container alone; overlong inner rows scroll or ellipsize themselves
+   (think-preview has its own overflow-x:auto). Same for min-height (the clipping condition of the collapse animation). */
+[data-hv="run-block-body"] > *,
+[data-hv="run-block-fold"] > *,
+[data-hv="fold-body"] > * { min-width: 0; }
+[data-hv="run-block"][data-hv-collapsed="true"] [data-hv="run-block-fold"] { grid-template-rows: 0fr; }
+@media (prefers-reduced-motion: reduce) {
+  [data-hv="run-block-fold"],
+  [data-hv="run-block"][data-hv-ended="true"] > [data-hv="run-block-head"]::after { transition: none; }
+}
+[data-hv="run-block-inner"] { overflow: hidden; }
+
+/* Fold group */
+/* Fold group: **the container carries no decoration** — the header and spacing are the original ExplorationGroup's
+   business (it has .exploration-group / .exploration-header styles). Only the expand/collapse height transition is
+   handled here. */
+[data-hv="fold"] { margin: 0; padding: 0; background: none; border: 0; }
+/* Spacer bar ([data-hv="pin"]): positioning and structural semantics are inlined by the skeleton (absolute / pinned
+   to the top / pointer-events:none), so the host needs no rules at all — the height is delivered through the
+   --hv-pin-h variable (see pinVars in the script), shared by entries, fold groups, run blocks and user messages. */
+[data-hv="fold-head"] { display: block; width: 100%; padding: var(--timeline-item-half-gap, 9px) 0; background: none; border: 0; text-align: left; }
+
+/* Process rows that will join a fold group: aligned to the in-group indent up front (the marker comes from the data layer, not from guessing at the position) */
+[data-hv="entry-row"][data-hv-indent="1"] { padding-left: var(--space-4-25, 17px); }
+[data-hv="fold-body"] {
+  display: grid;
+  grid-template-rows: 0fr;
+  padding-left: var(--space-4-25, 17px);
+  box-sizing: border-box;
+  transition: grid-template-rows var(--hv-fold-ms, 180ms) ease;
+}
+[data-hv="fold"][data-hv-expanded="true"] [data-hv="fold-body"] { grid-template-rows: 1fr; }
+[data-hv="fold-inner"] { overflow: hidden; }
+
+/* One outer rhythm for cards and process summaries, including entries inside expanded groups.
+   Keep padding on the head (not the collapsible body) so a closed group has no empty body gap. */
+[data-hv="entry"] { padding: var(--timeline-item-half-gap, 9px) 0; }
+[data-hv="entry-row"][data-hv-kind="userMessage"] [data-hv="entry"] { padding: var(--space-1-5, 6px) 0; }

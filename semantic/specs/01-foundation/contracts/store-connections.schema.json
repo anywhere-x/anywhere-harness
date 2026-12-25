@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://anywhere.invalid/engine/deployment/v1/store-connections.schema.json",
+  "title": "Store connection settings",
+  "description": "CF-13. Validates the connection fields inside components.store.config for postgres and mysql. The deployment loader validates dsn and schema separately and rejects min_pool_size above max_pool_size.",
+  "type": "object",
+  "properties": {
+    "min_pool_size": {
+      "description": "Connections opened before the node serves.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "default": 1
+    },
+    "max_pool_size": {
+      "description": "Maximum business connections on this node.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "default": 16
+    },
+    "statement_cache_size": {
+      "description": "Prepared statements kept per connection. MySQL shares max_prepared_stmt_count across every connection of every node.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4096,
+      "default": 256
+    }
+  }
+}

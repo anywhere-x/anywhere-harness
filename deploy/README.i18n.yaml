@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for deploy/README.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write deploy/README.md
+/engine-image-deployment:
+  en: 939fe46e2e0470d2
+  zh: a231f29d0d779b44
+/engine-image-deployment/building-and-publishing:
+  en: 986cbdecaa128431
+  zh: 90225c6bf2d01990
+/engine-image-deployment/starting-a-deployment:
+  en: b717d8203417b279
+  zh: 1d33475610840ca9
+/engine-image-deployment/glossary:
+  en: bf6deeb23a2db763
+  zh: a877451ba85eaecc

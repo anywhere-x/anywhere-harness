@@ -1,0 +1,537 @@
+//! O-05: run the same Store delivery path for commit signals and periodic repair.
+
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::Arc,
+    time::Duration,
+};
+
+use anywhere_engine_store::store::{
+    CrossAgentDeliveryStore, DeliveryCandidate, DeliveryClaim, DeliveryCursor, DeliveryEffect, DeliveryFailure, DeliveryScanBoundary,
+    BlockPatrolChange, BlockingStore, MessageAdmission, StoreError,
+};
+use futures_util::{StreamExt, stream::FuturesUnordered};
+use tokio::{
+    sync::{Notify, watch},
+    task::JoinHandle,
+    time::{Instant, Interval, MissedTickBehavior, interval_at},
+};
+use crate::{
+    bench_trace::{PRODUCT_ID, Trace},
+    bus_publication::Publications,
+    committed_docs::CommitCue,
+    engine_store::session_admission,
+    maintenance::{ProgressRetirements, publish_block_resolution},
+    message_bus::{Hint, MessageBus, ObservationEvent, SharedMessageBus, Target},
+    recovery::RecoveryBarrier,
+    shutdown, stop_observation,
+};
+
+const PAGE_SIZE: usize = 32;
+const SCAN_REFILL: usize = 8;
+/// Rows one pump may hold reserved at once (executing, queued or being read):
+/// one full page plus one refill page. With a budget of one page the refill
+/// scan waited until nine rows of the current page had finished; the next
+/// batch of sessions then paid the reservation round trip from a standstill.
+/// One page stays the locked window (`PAGE_SIZE`); this only moves the scan.
+const RESERVATION_BUDGET: usize = PAGE_SIZE + PAGE_SIZE;
+const PATROL_INTERVAL: Duration = Duration::from_secs(5);
+const FAULT_INTERVAL: Duration = Duration::from_secs(30);
+const FAULT_LIMIT: usize = 16;
+
+/// One pending signal is enough: the scan reads all accepted work through its DB watermark.
+#[derive(Clone)]
+pub(crate) struct DeliveryWake(Arc<Notify>);
+
+impl DeliveryWake {
+    /// Call after the outer Store commit succeeds. Delivery runs on the pump task.
+    pub(crate) fn trigger(&self) {
+        self.0.notify_one();
+    }
+
+    /// Test fixture: a wake nobody pumps. Only the notify tests need it.
+    #[cfg(test)]
+    pub(crate) fn detached() -> Self {
+        Self(Arc::new(Notify::new()))
+    }
+}
+
+pub(crate) fn start_delivery_pump<S: CrossAgentDeliveryStore + BlockingStore + 'static>(
+    store: S,
+    bus: Publications,
+    observation: SharedMessageBus,
+    retirements: ProgressRetirements,
+    recovery: RecoveryBarrier,
+    stopping: watch::Receiver<bool>,
+    holder: Arc<str>,
+    trace: Option<Arc<Trace>>,
+) -> (DeliveryWake, JoinHandle<()>) {
+    // Repair once on opening the barrier, then spread the periodic reads across nodes.
+    let phase = Duration::from_millis(1 + rand::random::<u64>() % 5_000);
+    let patrol = interval_at(Instant::now() + phase, PATROL_INTERVAL);
+    spawn_pump(store, bus, observation, retirements, recovery, stopping, holder, patrol, trace)
+}
+
+fn spawn_pump<S: CrossAgentDeliveryStore + BlockingStore + 'static>(
+    store: S,
+    bus: Publications,
+    observation: SharedMessageBus,
+    retirements: ProgressRetirements,
+    recovery: RecoveryBarrier,
+    mut stopping: watch::Receiver<bool>,
+    holder: Arc<str>,
+    mut patrol: Interval,
+    trace: Option<Arc<Trace>>,
+) -> (DeliveryWake, JoinHandle<()>) {
+    let wake = DeliveryWake(Arc::new(Notify::new()));
+    let cue = wake.clone();
+    patrol.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let worker = tokio::spawn(async move {
+        let recovered = tokio::select! {
+            biased;
+            () = shutdown::wait(&mut stopping) => false,
+            recovered = recovery.wait() => recovered,
+        };
+        if !recovered {
+            return;
+        }
+
+        let parallelism = if S::PARALLEL_SESSIONS {
+            S::DELIVERY_PARALLELISM.clamp(1, PAGE_SIZE)
+        } else {
+            1
+        };
+        // A single writer applies one row at a time, so a second reserved page
+        // would only wait in the queue and age its claim tokens.
+        let budget = if S::PARALLEL_SESSIONS { RESERVATION_BUDGET } else { PAGE_SIZE };
+        let worker_stopping = stopping.clone();
+        let mut scan = None;
+        let mut scan_requested = true;
+        let mut pages = FuturesUnordered::new();
+        let mut pending: VecDeque<DeliveryWork> = VecDeque::new();
+        let mut sessions = HashMap::new();
+        let mut active = FuturesUnordered::new();
+        let mut diagnostics = FuturesUnordered::new();
+        let mut next_diagnostics = Instant::now();
+
+        while !is_stopping(&stopping) {
+            // Take the first waiting row for a free session. Earlier rows from that
+            // session stay ahead of it even if they came from a different page.
+            while active.len() < parallelism {
+                let Some(index) = pending.iter().position(|(candidate, _)| {
+                    !sessions.contains_key(&candidate.session_id)
+                }) else {
+                    break;
+                };
+                let work = pending.remove(index).expect("waiting delivery");
+                let session = work.0.session_id.clone();
+                sessions.insert(session.clone(), work.0.cursor.recorded_seq);
+                let delivery = deliver(
+                    &store, &bus, observation.as_ref(), &retirements, &cue, &worker_stopping,
+                    &holder, trace.as_deref(), work,
+                );
+                // W13: one delivery end to end, from the pump starting it to its
+                // effect being applied. With the trace feature off `timed` is the
+                // bare `await`.
+                let delivery = crate::bench_trace::timed_on(trace.as_deref(), crate::bench_trace::WaitKind::DeliverWhole, delivery);
+                active.push(async move {
+                    delivery.await;
+                    session
+                });
+            }
+
+            // Count executing rows as well as pending ones against the reservation
+            // limit. Refill before the last session from the previous page finishes.
+            let room = budget - active.len() - pending.len();
+            if scan_requested && pages.is_empty() && room >= SCAN_REFILL.min(parallelism)
+                && (pending.len() < parallelism || active.len() < parallelism)
+            {
+                let mut round = scan.take();
+                let store = &store;
+                let stopping = &worker_stopping;
+                #[cfg(feature = "database-contract-tests")]
+                let page_trace = trace.clone();
+                pages.push(async move {
+                    // W13: time one page read and count the rows it returned.
+                    // With the feature off no clock is read and `page` is the
+                    // bare await's result.
+                    #[cfg(feature = "database-contract-tests")]
+                    let page = {
+                        let started = std::time::Instant::now();
+                        let page = read_page(store, &mut round, room.min(PAGE_SIZE), stopping).await;
+                        if let Some(trace) = &page_trace {
+                            trace.pump_page(crate::bench_trace::nanos_since(started), page.as_ref().map_or(0, |rows| rows.len()));
+                        }
+                        page
+                    };
+                    #[cfg(not(feature = "database-contract-tests"))]
+                    let page = read_page(store, &mut round, room.min(PAGE_SIZE), stopping).await;
+                    (round, page)
+                });
+                scan_requested = false;
+            }
+
+            // W13: the pump's two gauges, read once per loop. With the trace
+            // feature off this is not compiled, and nothing here is awaited.
+            #[cfg(feature = "database-contract-tests")]
+            if let Some(trace) = &trace {
+                trace.report_pump_depths(active.len(), pending.len());
+            }
+            tokio::select! {
+                biased;
+                () = shutdown::wait(&mut stopping) => break,
+                Some(session) = active.next() => {
+                    sessions.remove(&session);
+                }
+                Some((round, page)) = pages.next() => {
+                    scan = round;
+                    // On a page read error keep the cursor and retry on patrol.
+                    if let Ok(page) = page {
+                        scan_requested = scan.is_some();
+                        for work in page {
+                            let (candidate, claim) = &work;
+                            let position = candidate.cursor.recorded_seq;
+                            if let Some(waiting) = pending.iter_mut().find(|(row, _)| row.cursor.recorded_seq == position) {
+                                // A fresh reservation may replace an expired token while queued.
+                                if claim.is_some() {
+                                    *waiting = work;
+                                }
+                            } else if claim.is_some() || sessions.get(&candidate.session_id) != Some(&position) {
+                                pending.push_back(work);
+                            }
+                        }
+                    }
+                }
+                _ = patrol.tick() => {
+                    scan_requested |= pages.is_empty();
+                    if diagnostics.is_empty() && Instant::now() >= next_diagnostics {
+                        diagnostics.push(async {
+                            if !is_stopping(&worker_stopping) {
+                                report_faults(&store).await;
+                            }
+                        });
+                        next_diagnostics = Instant::now() + FAULT_INTERVAL;
+                    }
+                }
+                Some(()) = diagnostics.next() => {}
+                // Keep a cue received during a scan for the next watermark.
+                () = cue.0.notified(), if scan.is_none() && pages.is_empty() && !scan_requested => {
+                    scan_requested = true;
+                }
+            }
+        }
+
+        // Drain operations already polled. The pump starts no queued effect on
+        // shutdown. Unused reservations become eligible again when they expire.
+        tokio::join!(
+            async { while active.next().await.is_some() {} },
+            pages.next(),
+            diagnostics.next(),
+        );
+    });
+    (wake, worker)
+}
+
+struct Scan {
+    until: DeliveryScanBoundary,
+    after: Option<DeliveryCursor>,
+}
+
+async fn read_page(
+    store: &impl CrossAgentDeliveryStore,
+    scan: &mut Option<Scan>,
+    limit: usize,
+    stopping: &watch::Receiver<bool>,
+) -> Result<Vec<DeliveryWork>, StoreError> {
+    if is_stopping(stopping) {
+        return Ok(Vec::new());
+    }
+    let round = match scan {
+        Some(round) => round,
+        None => {
+            let Some(until) = store.begin_delivery_scan().await? else { return Ok(Vec::new()) };
+            scan.insert(Scan { until, after: None })
+        }
+    };
+    if is_stopping(stopping) {
+        return Ok(Vec::new());
+    }
+    let page = store.delivery_page(round.until, round.after, limit).await?;
+    if page.len() < limit {
+        *scan = None;
+    } else {
+        round.after = page.last().map(|(candidate, _)| candidate.cursor);
+    }
+    Ok(page)
+}
+
+type DeliveryWork = (DeliveryCandidate, Option<DeliveryClaim>);
+
+async fn deliver(
+    store: &(impl CrossAgentDeliveryStore + BlockingStore),
+    bus: &Publications,
+    observation: &dyn MessageBus,
+    retirements: &ProgressRetirements,
+    cue: &DeliveryWake,
+    stopping: &watch::Receiver<bool>,
+    holder: &str,
+    trace: Option<&Trace>,
+    (candidate, reserved): DeliveryWork,
+) {
+    if is_stopping(stopping) {
+        return;
+    }
+    let claim = match reserved {
+        Some(claim) => claim,
+        None => {
+            let Ok(Some(claim)) = store.claim_delivery_candidate(&candidate).await else { return };
+            claim
+        }
+    };
+    if is_stopping(stopping) {
+        return;
+    }
+    let live = if let Some(scope) = &claim.stop_scope {
+        stop_observation::capture(
+            observation,
+            Target {
+                product_id: &scope.product_id,
+                session_id: &scope.session_id,
+                agent_id: &scope.agent_id,
+            },
+        )
+        .await
+        .filter(|output| scope.expected_run_id.as_deref().is_none_or(|run| run == output.run_id))
+    } else {
+        None
+    };
+    if is_stopping(stopping) {
+        return;
+    }
+    let buffered = claim.stop_scope.as_ref().and_then(|scope| {
+        scope
+            .expected_run_id
+            .as_deref()
+            .or(scope.hint_run_id.as_deref())
+            .and_then(|run_id| {
+                anywhere_engine_runtime::execution::read_stop_partial(
+                    &scope.session_id,
+                    &scope.agent_id,
+                    run_id,
+                )
+            })
+    });
+    let partial = buffered.as_ref().map(|read| read.output.clone()).or(live);
+    if let Some(scope) = &claim.stop_scope
+        && let Some(run_id) = &scope.hint_run_id
+    {
+        bus.hint(Hint::Stopped {
+            product_id: scope.product_id.clone(),
+            session_id: scope.session_id.clone(),
+            agent_id: scope.agent_id.clone(),
+            run_id: Some(run_id.clone()),
+            delivery_id: Some(claim.delivery_id.clone()),
+        });
+    }
+    // Let a started Store operation finish before the pump's join returns.
+    // Acknowledge only the effect returned by the outer committed transaction.
+    // W13: two clocks, one around the session admission gate and one around
+    // the whole apply call (routing read, group wait and group write, which
+    // the pump cannot see apart). With the trace feature off `timed` is the
+    // bare `await` and no clock is read.
+    let applied = {
+        let admission = crate::bench_trace::timed_on(
+            trace,
+            crate::bench_trace::WaitKind::DeliverAdmission,
+            session_admission().acquire_session(&candidate.session_id),
+        );
+        let _admission = admission.await;
+        crate::bench_trace::timed_on(trace, crate::bench_trace::WaitKind::DeliverApply, async {
+            store.apply_delivery_with_partial(&claim, holder, partial.as_ref()).await
+        })
+        .await
+    };
+    match applied {
+        Ok(effect) => {
+            if let Some(read) = &buffered
+                && let DeliveryEffect::Applied { stopped_run: Some(stopped), .. } = &effect
+                && stopped.run_id == read.output.run_id
+            {
+                read.release_if_unchanged();
+            }
+            if let Some(trace) = trace
+                && let DeliveryEffect::Applied { session_id, agent_id, inbox: Some(receipt), .. } = &effect
+                && matches!(receipt.admission, MessageAdmission::Delivered(_))
+                && let Some(versions) = receipt.projection
+            {
+                trace.inbox_committed(
+                    session_id, agent_id, &claim.delivery_id, versions.committed, std::time::Instant::now(),
+                );
+            }
+            // A-06 / C-04: only a committed admission can prompt a separate
+            // observation. A failure here must never retry the delivery.
+            let fast_wait = match &effect {
+                DeliveryEffect::Applied {
+                    session_id, agent_id, inbox: Some(receipt), ..
+                } if receipt.wake.is_none() && receipt.projection.is_some() => {
+                    // W13: time the separate wait-resolution transaction. With
+                    // the trace feature off `timed` is the bare `await`.
+                    crate::bench_trace::timed_on(trace, crate::bench_trace::WaitKind::DeliverResolve, async {
+                        store
+                            .resolve_inbox_wait(&receipt.product_id, session_id, agent_id)
+                            .await
+                            .ok()
+                            .flatten()
+                    })
+                    .await
+                }
+                _ => None,
+            };
+            if let Some(change) = &fast_wait {
+                if let Some(trace) = trace.filter(|_| change.product_id == PRODUCT_ID) {
+                    trace.inbox_wait_ended(&change.session_id, &change.agent_id, change.version, std::time::Instant::now());
+                }
+            }
+            if publish_effect(bus, retirements, fast_wait.as_ref(), effect) {
+                // The stop committed a hand-back after the current watermark.
+                cue.trigger();
+            }
+        }
+        // An uncertain commit might have taken effect. At claim expiry a fresh
+        // scan uses only durable rows, and the Store fences any late claimant.
+        Err(StoreError::CommitUnknown(_)) => {}
+        Err(_) if !is_stopping(stopping) => {
+            let _ = store.retry_delivery(&claim).await;
+        }
+        Err(_) => {}
+    }
+}
+
+/// The inbox receipt and the immediate wait resolution can share one
+/// authorized interval only for consecutive revisions of the same target.
+/// Neither a separate transaction nor a later read proves adjacency.
+fn combined_interval(effect: &DeliveryEffect, change: &BlockPatrolChange) -> Option<CommitCue> {
+    let DeliveryEffect::Applied { session_id, agent_id, inbox: Some(receipt), .. } = effect else {
+        return None;
+    };
+    let versions = receipt.projection?;
+    let revision = i64::try_from(change.version.revision).ok()?;
+    if change.product_id != receipt.product_id || change.session_id != *session_id || change.agent_id != *agent_id
+        || !matches!(receipt.admission, MessageAdmission::Delivered(_)) || receipt.wake.is_some()
+        || versions.previous >= versions.committed || versions.committed.checked_add(1)? != revision
+    {
+        return None;
+    }
+    CommitCue::new(versions.previous, revision)
+}
+
+/// W-09. Queue disposable publications and leave actual advancement to the scheduler.
+fn publish_effect(
+    bus: &Publications, retirements: &ProgressRetirements, fast_wait: Option<&BlockPatrolChange>, effect: DeliveryEffect,
+) -> bool {
+    let combined = fast_wait.and_then(|change| combined_interval(&effect, change));
+    if let Some(change) = fast_wait {
+        if combined.is_none() {
+            publish_block_resolution(
+                bus, &change.product_id, &change.session_id, &change.agent_id, change.version, change.wake,
+            );
+        } else if change.wake {
+            // Scheduling is independent of publishing the two document revisions.
+            bus.hint(Hint::Wake {
+                product_id: change.product_id.clone(), session_id: change.session_id.clone(),
+                agent_id: change.agent_id.clone(),
+            });
+        }
+    }
+    let DeliveryEffect::Applied {
+        session_id,
+        agent_id,
+        inbox,
+        stopped_run,
+        ..
+    } = effect
+    else {
+        return false;
+    };
+    if let Some(receipt) = inbox {
+        let target = Target { product_id: &receipt.product_id, session_id: &session_id, agent_id: &agent_id };
+        if let Some(versions) = receipt.projection {
+            // SV-10: a delivery to a subagent also changes its parent's
+            // directory. Reserve the slot for both notifications together.
+            if let Some(commit) = combined.or_else(|| CommitCue::new(versions.previous, versions.committed)) {
+                bus.committed_with_parent(target, commit);
+            } else {
+                bus.parent(target, None);
+            }
+        }
+        if let Some(wake) = receipt.wake {
+            bus.hint(Hint::Wake {
+                product_id: wake.product_id,
+                session_id: wake.session_id,
+                agent_id: wake.agent_id,
+            });
+        } else if receipt.projection.is_some() && fast_wait.is_none_or(|change| !change.wake) {
+            // The first resolution may leave another Inbox wait in the same
+            // step. The observer also retries a missed or failed first probe.
+            bus.observe_inbox(target);
+        }
+    }
+    let Some(stopped) = stopped_run else {
+        return false;
+    };
+    // The stop receipt provides a Run identity and the stopped agent's product,
+    // both declared by the applying transaction. The authorized reader checks
+    // the committed view for its revision, and live retirement owns its fence.
+    let target = Target { product_id: &stopped.product_id, session_id: &session_id, agent_id: &agent_id };
+    // The stop committed the terminal fact. Retire the run's live progress on
+    // the same fast path a normal commit uses — waiting for the periodic sweep
+    // would leave tool cards "executing" for seconds after the stopped banner.
+    retirements.request(anywhere_engine_runtime::run_state::RunIdentity {
+        product_id: stopped.product_id.clone(),
+        session_id: session_id.clone(),
+        agent_id: agent_id.clone(),
+        run_id: stopped.run_id.clone(),
+    });
+    if stopped.session_became_idle {
+        bus.session_became_idle(target, &stopped.run_id, stopped.version);
+    }
+    bus.observe(target, ObservationEvent::Refresh);
+    // SV-10: a stopped subagent has changed state; its parent's pipe is told too.
+    bus.parent(target, None);
+    bus.hint(Hint::Stopped {
+        product_id: stopped.product_id,
+        session_id,
+        agent_id,
+        run_id: Some(stopped.run_id),
+        delivery_id: None,
+    });
+    true
+}
+
+fn is_stopping(stopping: &watch::Receiver<bool>) -> bool {
+    *stopping.borrow() || stopping.has_changed().is_err()
+}
+
+async fn report_faults(store: &impl CrossAgentDeliveryStore) {
+    let Ok(faults) = store.delivery_faults(FAULT_LIMIT).await else {
+        return;
+    };
+    for fault in faults {
+        let reason = match fault.last_failure {
+            Some(DeliveryFailure::DeliveryFailed) => "DELIVERY_FAILED",
+            Some(DeliveryFailure::WaitingForPredecessor) => "WAITING_FOR_PREDECESSOR",
+            None => "none",
+        };
+        eprintln!(
+            "[delivery-pump] id={:?} kind={} attempts={} reason={} waiting_seconds={:.1}",
+            fault.delivery_id,
+            fault.kind.as_str(),
+            fault.attempts,
+            reason,
+            fault.waiting_seconds,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests;

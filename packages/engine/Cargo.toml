@@ -1,0 +1,47 @@
+[workspace]
+resolver = "3"
+exclude = ["vendor/sqlx-postgres", "vendor/sqlx-core"]
+members = [
+    "crates/device-executor",
+    "crates/device-job-windows",
+    "crates/engine-core",
+    "crates/engine-runtime",
+    "crates/engine-server",
+    "crates/engine-store",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[workspace.dependencies]
+anywhere-device-executor = { path = "crates/device-executor" }
+anywhere-device-job-windows = { path = "crates/device-job-windows" }
+anywhere-engine-core = { path = "crates/engine-core" }
+anywhere-engine-runtime = { path = "crates/engine-runtime" }
+anywhere-engine-store = { path = "crates/engine-store" }
+tokio = { version = "1", default-features = false }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[patch.crates-io]
+sqlx-core = { path = "vendor/sqlx-core" }
+sqlx-postgres = { path = "vendor/sqlx-postgres" }
+
+# Raw Cargo (including the product launcher) writes outside the managed test
+# cache. Avoid retaining per-edit object files there. The test driver sets its
+# own line information and incremental policy inside its bounded cache.
+[profile.dev]
+debug = 0
+incremental = false
+
+# Cargo's default test profile inherits dev. Optimize RSA key generation in
+# both test harnesses and the real debug engine launched by integration tests.
+[profile.dev.package.num-bigint-dig]
+opt-level = 3
+
+[profile.dev.package.rsa]
+opt-level = 3
