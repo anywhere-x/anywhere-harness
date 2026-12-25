@@ -13,7 +13,7 @@ test('ordinary install and ci link the SDK workspaces without native platform pa
   const root = mkdtempSync(join(tmpdir(), 'workspace-platforms-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const manifest = readJson(join(repo, 'package.json'));
-  const workspaces = ['device-protocol', 'sdk-typescript', 'sdk-runtime'].map(directory => ({
+  const workspaces = ['device-protocol', 'engine-sdk', 'engine-runtime'].map(directory => ({
     directory,
     manifest: readJson(join(repo, 'packages', directory, 'package.json')),
   }));

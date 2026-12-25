@@ -12,9 +12,9 @@ function artifact(directory, defaultPath, file) {
 }
 // Use the SDK's internal connector and Rust adapter to inject faults after real Device dispatch.
 // Both modules come from the same SDK dist and share one IpcError class.
-const bridgeFile = artifact(process.env.ANYWHERE_REVERSE_FIXTURE_SDK_DIST, '../../../../sdk-typescript/dist/reverse-device.js', 'reverse-device.js');
-const runtimeFile = artifact(process.env.ANYWHERE_REVERSE_FIXTURE_SDK_DIST, '../../../../sdk-typescript/dist/rust-reverse-runtime.js', 'rust-reverse-runtime.js');
-const sdkFile = artifact(process.env.ANYWHERE_REVERSE_FIXTURE_SDK_DIST, '../../../../sdk-typescript/dist/product-auth.js', 'product-auth.js');
+const bridgeFile = artifact(process.env.ANYWHERE_REVERSE_FIXTURE_SDK_DIST, '../../../../engine-sdk/dist/reverse-device.js', 'reverse-device.js');
+const runtimeFile = artifact(process.env.ANYWHERE_REVERSE_FIXTURE_SDK_DIST, '../../../../engine-sdk/dist/rust-reverse-runtime.js', 'rust-reverse-runtime.js');
+const sdkFile = artifact(process.env.ANYWHERE_REVERSE_FIXTURE_SDK_DIST, '../../../../engine-sdk/dist/product-auth.js', 'product-auth.js');
 const protocolFile = pathToFileURL(createRequire(bridgeFile).resolve('@anywhere-x/device-protocol/v11'));
 const [{ ReverseDeviceConnector, validateConnectionOptions }, { RustReverseRuntime },
   { DEVICE_ENDPOINT_ROUTES, makeAdmissionFields }, { generateKeyPair, sealValue, signJwt }] =

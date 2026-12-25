@@ -159,7 +159,7 @@
 经 `AnywhereClient` 直接做设备操作时，另在构造参数中给出产品明确授权的 `authorizationContextId`，不可从 JWT、会话或设备名推算。传入的是 `WorkspaceDefinition = { id, path, device }`，不是会话里的 `root_uri` 对象，也不能只传设备编号。下面的 `client` 必须已经绑定这份授权：
 
 ```ts
-import type { AnywhereClient, WorkspaceDefinition } from '@anywhere-x/sdk';
+import type { AnywhereClient, WorkspaceDefinition } from '@anywhere-x/engine-sdk';
 
 export async function inspect(client: AnywhereClient, workspace: WorkspaceDefinition) {
   const probe = await client.probeDevice(workspace);

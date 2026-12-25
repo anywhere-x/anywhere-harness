@@ -13,7 +13,7 @@
 创建前由产品保存创建意图和唯一 `createId`，例如由服务端生成 `crypto.randomUUID()`。同一产品下不同成员的创建意图不能仅凭客户端提供的同号请求合并。创建不发送首条消息，也不会启动 Run。创建响应丢失时，用同一连接、同一编号和相同请求内容恢复。
 
 ```ts
-import type { AnywhereClient } from '@anywhere-x/sdk';
+import type { AnywhereClient } from '@anywhere-x/engine-sdk';
 
 export async function create(client: AnywhereClient, createId: string) {
   const { session_id, main_agent_id } = await client.createSessionNext({ request_id: createId });
@@ -52,7 +52,7 @@ export async function create(client: AnywhereClient, createId: string) {
 以下续发示例的前提是配置已生效，且当前操作者有权使用这套执行上下文。共享会话中不能因为允许发言就自动沿用另一成员的模型、工具和设备授权。无法保证资源隔离时，不在原上下文续发。
 
 ```ts
-import type { AnywhereClient } from '@anywhere-x/sdk';
+import type { AnywhereClient } from '@anywhere-x/engine-sdk';
 
 export function sendNext(client: AnywhereClient, sessionId: string, requestId: string, text: string) {
   return client.submitSessionInput({
@@ -92,7 +92,7 @@ export function sendNext(client: AnywhereClient, sessionId: string, requestId: s
 只适用于[显式开放回环注册](engine-forms.md)的本机宿主。宿主先保存稳定的 `productId`，串行注册，立即把返回的私钥交给密钥库。不要输出注册响应；连接已有服务不执行此步骤。
 
 ```ts
-import { registerProduct } from '@anywhere-x/sdk';
+import { registerProduct } from '@anywhere-x/engine-sdk';
 
 export async function provisionLocal(baseUrl: string, productId: string,
   saveSecret: (id: string, pem: string) => Promise<void>) {

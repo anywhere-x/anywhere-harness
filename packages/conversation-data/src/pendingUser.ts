@@ -1,4 +1,4 @@
-import type { InboxItem } from "@anywhere-x/sdk/browser";
+import type { InboxItem } from "@anywhere-x/engine-sdk/browser";
 /** Project the current inbox into unread user messages. A committed card
  * can take over the matching row using the producer-declared arrival number. */
 import type { ConversationEntry } from "./entries.js";

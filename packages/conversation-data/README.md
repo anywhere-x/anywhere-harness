@@ -1,7 +1,7 @@
 # `@anywhere-x/conversation-data`
 
 Turns the engine's timeline items into ordered, layout-independent conversation entries. It reads
-what `@anywhere-x/sdk` returns and decides nothing about how a conversation looks.
+what `@anywhere-x/engine-sdk` returns and decides nothing about how a conversation looks.
 
 ## Install
 
@@ -9,7 +9,7 @@ what `@anywhere-x/sdk` returns and decides nothing about how a conversation look
 npm install @anywhere-x/conversation-data
 ```
 
-It depends on `@anywhere-x/sdk`; install that as well if your code imports from it directly.
+It depends on `@anywhere-x/engine-sdk`; install that as well if your code imports from it directly.
 
 ## Usage
 
@@ -38,4 +38,4 @@ history pages and run details behind those projections.
 
 - [Integration handbook](https://github.com/anywhere-x/anywhere-harness/blob/main/docs/integration/README.md)
 - [Views and events](https://github.com/anywhere-x/anywhere-harness/blob/main/docs/integration/references/views-and-events.md)
-- [`@anywhere-x/sdk`](https://github.com/anywhere-x/anywhere-harness/blob/main/packages/sdk-typescript/README.md)
+- [`@anywhere-x/engine-sdk`](https://github.com/anywhere-x/anywhere-harness/blob/main/packages/engine-sdk/README.md)

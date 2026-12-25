@@ -18,10 +18,10 @@
 
 ## 可选：宿主管理本机引擎进程
 
-`@anywhere-x/sdk-runtime` 是启动器，不附带二进制。产品准备目标平台的 `anywhere-engine`、需要时的 `anywhere-device` 和隔离的应用数据目录。新安装生成并安全保存传输私钥及主密钥环，主密钥是 Base64 编码的 32 字节随机值；已有目录必须复用原材料。下面是只开对话、不开本机设备的最小启动函数。`keys` 由宿主密钥管理提供。
+`@anywhere-x/engine-runtime` 是启动器，不附带二进制。产品准备目标平台的 `anywhere-engine`、需要时的 `anywhere-device` 和隔离的应用数据目录。新安装生成并安全保存传输私钥及主密钥环，主密钥是 Base64 编码的 32 字节随机值；已有目录必须复用原材料。下面是只开对话、不开本机设备的最小启动函数。`keys` 由宿主密钥管理提供。
 
 ```ts
-import { startEngine, upgradeEngineDatabase } from '@anywhere-x/sdk-runtime';
+import { startEngine, upgradeEngineDatabase } from '@anywhere-x/engine-runtime';
 
 export async function startLocal(executablePath: string, dataDir: string, keys: {
   transportPrivatePem: string;

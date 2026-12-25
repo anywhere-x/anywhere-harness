@@ -6,7 +6,7 @@ import { dirname, isAbsolute, join, parse } from 'node:path';
 import { homedir } from 'node:os';
 import { isIP } from 'node:net';
 import { createInterface } from 'node:readline';
-import { createIndependentDevice, createRustReverseDevice } from '@anywhere-x/sdk';
+import { createIndependentDevice, createRustReverseDevice } from '@anywhere-x/engine-sdk';
 import {
   DEVICE_ENDPOINT_ROUTES,
   DEVICE_CONTRACT_DIGEST,

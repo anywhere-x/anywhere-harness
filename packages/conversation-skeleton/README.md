@@ -10,7 +10,7 @@ the render hooks for its own cards.
 npm install @anywhere-x/conversation-skeleton
 ```
 
-It depends on `@anywhere-x/conversation-data`, which depends on `@anywhere-x/sdk`. Mounting a view
+It depends on `@anywhere-x/conversation-data`, which depends on `@anywhere-x/engine-sdk`. Mounting a view
 requires a DOM; deriving rows does not.
 
 ## Usage

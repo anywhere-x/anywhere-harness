@@ -12,7 +12,7 @@ npm test
 
 - `test:env` 只检查现有平台解释器、manifest 声明的依赖及测试客户端，不连 PostgreSQL/Redis、不实例化 Store。通过后直接复用，不创建 venv、不重复安装依赖。
 - `check` 检查规范、契约、结构、场景绑定和登记表一致性；它通过不等于业务测试或人工核对通过。
-- `npm test` 等价于 `python3 packages/engine/tests/run.py`，先按依赖顺序清理并构建 device-protocol、device-runtime、sdk-typescript、sdk-runtime，再探测必需服务、收集和运行 Python/Node 测试，保存真实结果。
+- `npm test` 等价于 `python3 packages/engine/tests/run.py`，先按依赖顺序清理并构建 device-protocol、device-runtime、engine-sdk、engine-runtime，再探测必需服务、收集和运行 Python/Node 测试，保存真实结果。
 - 系统 `python3` 只引导运行器，实际引擎使用平台 Runtime 自带的解释器。默认验证不依赖 Playwright，不自动准备浏览器。管理后台页面改动在整轮结束后执行 `npm run browser:check` 和 `npm run test:admin-browser`。专项入口只将真实浏览器结果和对应场景记入同一输入指纹的整轮结果，不改写整轮结论。两个入口应顺序运行。
 - 共享 SDK `dist` 会被删除重建。同一工作树的 `npm test` 与 `npm run build:test` 共用操作系统锁，后启动的运行器直接报错退出，保留当前一轮的产物和报告。引擎构建和测试结束后再运行产品构建及依赖 SDK 的产品测试。最终整轮运行期间保持验证输入不变。
 
@@ -34,7 +34,7 @@ npm run build:test
 
 运行器参数的唯一实现为 `packages/engine/tests/run.py`，可直接 `--help` 查询。当前默认测试阶段预算 120 秒、时长上限 80 秒、单文件期限 60 秒、启动期限 5 秒、每包构建期限 120 秒；文件并发为逻辑 CPU 数的 80%（向下取整，最少一个），给本机留出余量，可用 `-j` 显式指定。预算是硬上限，到期即终止仍在运行的文件；时长上限只在全部文件结束后判定，超过时各文件结果照常记录，但本轮判失败。普通任务优先启动未测量过的文件，同为未测量时先安排已知耗时较长的集成测试。已有耗时的文件按 `.harness/test-durations.json` 中上次通过的耗时从长到短启动。独占探针等并行任务结束后执行。记录缺失或损坏只影响顺序。Python 测试文件超过单文件期限时，运行器先请它打印全部线程调用栈，再终止整个进程组，失败输出保留完整栈。测试子进程的字节码缓存写在 `.harness/python-bytecode`，源码树不产生 `__pycache__`。默认值有变化时同步本说明，不凭历史文档加大超时。
 
-构建按依赖顺序逐个清理各包的 `dist` 并执行构建。`device-protocol` 本轮构建成功后，`device-runtime` 使用 `build:deps-ready`。`sdk-runtime` 的构建还会构建管理台并同步引擎源码。任一构建失败，运行器回收该任务的进程，停止后续构建和测试。
+构建按依赖顺序逐个清理各包的 `dist` 并执行构建。`device-protocol` 本轮构建成功后，`device-runtime` 使用 `build:deps-ready`。`engine-runtime` 的构建还会构建管理台并同步引擎源码。任一构建失败，运行器回收该任务的进程，停止后续构建和测试。
 
 测试按隔离能力并发。运行器声明为 exclusive 的任务按实际调度规则独占。用例内部修改模块全局时钟或共享进程状态时，必须隔离该修改窗口，不能与其他 case 相互覆盖；局部隔离不应关闭无关并发。
 

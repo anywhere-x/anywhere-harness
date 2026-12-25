@@ -6,14 +6,14 @@ This chapter belongs to the [service interface spec](./README.md). For how const
 
 ## Runtime distribution
 
-`@anywhere-x/sdk` wraps the HTTP interface. A product that only connects to a remote engine needs only that package.
-`@anywhere-x/sdk-runtime` provides `startEngine` and `stopEngine`, which start the local engine with a Rust executable delivered or deployed by the host. The runtime package depends on `@anywhere-x/sdk`, and once ready hands the connection information to `AnywhereClient` to use.
+`@anywhere-x/engine-sdk` wraps the HTTP interface. A product that only connects to a remote engine needs only that package.
+`@anywhere-x/engine-runtime` provides `startEngine` and `stopEngine`, which start the local engine with a Rust executable delivered or deployed by the host. The runtime package depends on `@anywhere-x/engine-sdk`, and once ready hands the connection information to `AnywhereClient` to use.
 
 - **RT-01** The runtime entry only does process management: spawn the engine child process, wait for readiness, hand back the connection information,
   stop. It does not embed the engine, make no in-process calls and cache no engine state — the same principle as the entry layer
   (translate only, decide nothing). Between engine and product there is still only the HTTP service interface (the remaining chapters of this spec),
   and runtime distribution creates no second call path.
-- **RT-02** The host is responsible for delivering a Rust engine executable suited to the target operating system and architecture. The npm release of `@anywhere-x/sdk-runtime` contains only the artifacts of the Node launcher, the documentation and the package manifest. Neither SDK package contains the engine, and the launcher does not depend on interpreter platform sub-packages. A host release MUST NOT contain development databases and their WAL/SHM, node locks, caches, runtime data, development-machine configuration or credentials. Engine-required assets are delivered per RT-09.
+- **RT-02** The host is responsible for delivering a Rust engine executable suited to the target operating system and architecture. The npm release of `@anywhere-x/engine-runtime` contains only the artifacts of the Node launcher, the documentation and the package manifest. Neither SDK package contains the engine, and the launcher does not depend on interpreter platform sub-packages. A host release MUST NOT contain development databases and their WAL/SHM, node locks, caches, runtime data, development-machine configuration or credentials. Engine-required assets are delivered per RT-09.
 - **RT-03** Use the `executablePath` of `startEngine` to designate the engine executable. The Node host's `ANYWHERE_ENGINE_BIN` is read only when that parameter is omitted. A relative path is resolved against the host working directory at call time. When the chosen path is unset, empty or whitespace only, startup MUST be rejected before creating the data root or the child process, naming both designation entries. It MUST NOT search `PATH` or retry with another program.
 - **RT-04** When no `config` is provided, the launcher uses the engine's environment configuration entry and provides `ANYWHERE_DEPLOYMENT=single` to the child process as the default value. The host may explicitly override that value through `options.env`. `single` uses SQLite and the in-process bus and connects to no external database or Redis. When a complete `config` is provided, `server.deployment_mode` is kept and assembled by the engine. The PostgreSQL or MySQL and Redis required by `cluster` are provided by the deployer; the launcher installs none of these services and replaces no deployment mode.
 - **RT-05** The connection information is handed back only when a complete ready line ending with a newline, starting with `Engine started: ` and carrying the actual HTTP listening address is received on the child process stdout. On timeout, or when the process exits at startup, startup is rejected, reporting the timeout or the actual exit code and signal, guessing no port and not retrying. The child process's raw stderr is not concatenated into the public error, to avoid leaking configuration and credentials. When the designated executable does not exist or cannot be executed, the startup Promise MUST keep the operating system's structured spawn error, which the host can catch. The failure path waits for the child process stdio to close and cleans up only the automatically created data root.
@@ -80,7 +80,7 @@ The compilation registered in this table can be verified from source. Acceptance
 
 | Term | Definition | Used for |
 |---|---|---|
-| Runtime entry | `startEngine` and `stopEngine` of `@anywhere-x/sdk-runtime` | Starting and stopping the engine process on the product side |
+| Runtime entry | `startEngine` and `stopEngine` of `@anywhere-x/engine-runtime` | Starting and stopping the engine process on the product side |
 | host | The product process that calls the runtime entry | Providing the engine executable path and deployment parameters |
 | data root | The working directory of the engine child process | Deciding where relative data paths and the temporary configuration land |
 | ready line | The complete line printed to stdout when the engine finishes starting, carrying the actual listening address | Deciding readiness (RT-05) |

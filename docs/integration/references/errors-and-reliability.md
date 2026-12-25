@@ -12,7 +12,7 @@
 | `RequestConfigValidationError` | `issues[].path / keyword` | 请求发出前校验失败；只记录字段路径和校验类别，不落配置内容 |
 | 正常返回 | `accepted`、`not_active`、`reachable: false`、`exists: false` 等 | 是有业务含义的结果，不靠 `catch` 识别。批量设备读逐项检查错误 |
 
-服务端按自己的错误契约向前端返回脱敏 `code` 和可用恢复提示。可从 `@anywhere-x/sdk` 的 `ERROR_CODES` 查完整目录，不能把产品自定义错误冒充引擎错误。浏览器示例的 `RelayError` 只保留 HTTP 状态；产品需要细分时，在 `reject` 里解析经过白名单筛选的结构化错误。
+服务端按自己的错误契约向前端返回脱敏 `code` 和可用恢复提示。可从 `@anywhere-x/engine-sdk` 的 `ERROR_CODES` 查完整目录，不能把产品自定义错误冒充引擎错误。浏览器示例的 `RelayError` 只保留 HTTP 状态；产品需要细分时，在 `reject` 里解析经过白名单筛选的结构化错误。
 
 ## 2. 回执丢失：创建和提交不是同一套去重规则
 

@@ -2,7 +2,7 @@
 import {
   connectSessionUpdates, observeSession, openingShape, pageShape, historyResetShape,
   runDetailShape, TransportError, type InboxItem,
-} from '@anywhere-x/sdk/browser';
+} from '@anywhere-x/engine-sdk/browser';
 import { projectInboxItem, sessionTimelineEntries, TimelineSync } from '@anywhere-x/conversation-data';
 import { startSessionObservation, projectSessionLive, type ObservationCallbacks } from '@anywhere-x/conversation-data/observation';
 import { ConversationStore, ConversationView } from '@anywhere-x/conversation-skeleton';

@@ -10,7 +10,7 @@
     "check": "node .agents/skills/develop-harness/scripts/check.mjs",
     "check:i18n": "node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs",
     "test:i18n": "node --test .agents/skills/bilingual-docs/tests/*.test.mjs",
-    "build": "npm run sync:contracts && npm run build -w @anywhere-x/sdk-runtime && npm run build:conversation && npm run build:admin",
+    "build": "npm run sync:contracts && npm run build -w @anywhere-x/engine-runtime && npm run build:conversation && npm run build:admin",
     "build:conversation": "npm run build -w @anywhere-x/conversation-data && npm run build -w @anywhere-x/conversation-skeleton",
     "build:admin": "npm run build --workspace @anywhere-x/admin-console",
     "test": "node scripts/test-engine.mjs suite",

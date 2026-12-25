@@ -62,16 +62,16 @@ Anywhere Harness 是代理执行引擎，负责让代理持续完成工作：调
 
 ```sh
 # Node 后端；浏览器只用观察协议时也只需安装此包，导入 /browser
-npm install --save-exact @anywhere-x/sdk@0.6.1
+npm install --save-exact @anywhere-x/engine-sdk@0.6.1
 # 需要统一对话条目时，在前端追加
 npm install --save-exact @anywhere-x/conversation-data@0.1.1
 # 需要分组、折叠或 DOM 骨架时，在前端追加
 npm install --save-exact @anywhere-x/conversation-skeleton@0.1.1
 # 仅自行管理本机引擎进程的宿主追加，Rust 可执行文件另备
-npm install --save-exact @anywhere-x/sdk-runtime@0.1.1
+npm install --save-exact @anywhere-x/engine-runtime@0.1.1
 ```
 
-`@anywhere-x/sdk/browser`、`@anywhere-x/conversation-data/observation`、`@anywhere-x/conversation-skeleton/classic` 和 `classic.css` 都是包的导出路径，不单独安装。SDK 依赖 `@anywhere-x/device-protocol@0.1.1`；仅直接导入时才把它加为直接依赖。提交应用锁文件，干净安装用 `npm ci`。排查版本差异时，以目标应用的锁定版本、服务声明的版本和随附字段契约为准。
+`@anywhere-x/engine-sdk/browser`、`@anywhere-x/conversation-data/observation`、`@anywhere-x/conversation-skeleton/classic` 和 `classic.css` 都是包的导出路径，不单独安装。SDK 依赖 `@anywhere-x/device-protocol@0.1.1`；仅直接导入时才把它加为直接依赖。提交应用锁文件，干净安装用 `npm ci`。排查版本差异时，以目标应用的锁定版本、服务声明的版本和随附字段契约为准。
 
 ## 术语表
 

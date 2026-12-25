@@ -11,8 +11,8 @@ const npmCommand = npm ? process.execPath : "npm";
 const npmBuild = npm ? [npm, "run", "build"] : ["run", "build"];
 const steps = [
   ["device-protocol (manifest + generated TS)", npmCommand, npmBuild, "packages/device-protocol"],
-  ["sdk-typescript (generated schemas and types)", npmCommand, npmBuild, "packages/sdk-typescript"],
-  ["sdk-typescript request config check", process.execPath, ["scripts/build-config-contract.mjs", "--check"], "packages/sdk-typescript"],
+  ["engine-sdk (generated schemas and types)", npmCommand, npmBuild, "packages/engine-sdk"],
+  ["engine-sdk request config check", process.execPath, ["scripts/build-config-contract.mjs", "--check"], "packages/engine-sdk"],
 ];
 
 for (const [label, command, args, cwd] of steps) {

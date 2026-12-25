@@ -478,8 +478,8 @@ function sdkCheck(source) {
   contract['x-errors'].catalog = [{ code: 'KNOWN' }];
   // This fixture varies the error catalogue. The request configuration check
   // still validates the real, read-only contract and generated SDK files.
-  const clientPath = join(root, 'packages/sdk-typescript/src/client.ts');
-  const errorsPath = join(root, 'packages/sdk-typescript/src/errors.ts');
+  const clientPath = join(root, 'packages/engine-sdk/src/client.ts');
+  const errorsPath = join(root, 'packages/engine-sdk/src/errors.ts');
   const failures = [];
   checkSdk({ root, sem, options: {},
     specs: [{ name: '服务接口', dir: specDir }],

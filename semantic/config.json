@@ -343,7 +343,7 @@
       "packages/engine/src/api/http_transport.py",
       "packages/engine/src/api/http_server.py",
       "packages/engine/src/main.py",
-      "packages/sdk-typescript/src/**"
+      "packages/engine-sdk/src/**"
     ],
     "会话与消息入口": [
       "packages/engine/crates/engine-server/src/http/**",
@@ -354,9 +354,9 @@
       "packages/engine/src/sdk/**",
       "packages/sdk-java/pom.xml",
       "packages/sdk-java/src/**",
-      "packages/sdk-typescript/src/**",
-      "packages/sdk-typescript/tests/**",
-      "packages/sdk-typescript/scripts/**"
+      "packages/engine-sdk/src/**",
+      "packages/engine-sdk/tests/**",
+      "packages/engine-sdk/scripts/**"
     ],
     "读视图与收通知": [
       "packages/engine/crates/engine-server/src/bus_publication.rs",
@@ -381,17 +381,17 @@
       "packages/engine/src/api/observe.py",
       "packages/engine/src/api/context_usage.py",
       "packages/sdk-java/src/**",
-      "packages/sdk-typescript/src/browser/**",
-      "packages/sdk-typescript/src/client.ts",
-      "packages/sdk-typescript/src/cursor.ts",
-      "packages/sdk-typescript/src/errors.ts",
-      "packages/sdk-typescript/src/generated/agent-stream-contract.ts",
-      "packages/sdk-typescript/src/http.ts",
-      "packages/sdk-typescript/src/index.ts",
-      "packages/sdk-typescript/src/live.ts",
-      "packages/sdk-typescript/src/product-auth.ts",
-      "packages/sdk-typescript/src/stream.ts",
-      "packages/sdk-typescript/src/types.ts",
+      "packages/engine-sdk/src/browser/**",
+      "packages/engine-sdk/src/client.ts",
+      "packages/engine-sdk/src/cursor.ts",
+      "packages/engine-sdk/src/errors.ts",
+      "packages/engine-sdk/src/generated/agent-stream-contract.ts",
+      "packages/engine-sdk/src/http.ts",
+      "packages/engine-sdk/src/index.ts",
+      "packages/engine-sdk/src/live.ts",
+      "packages/engine-sdk/src/product-auth.ts",
+      "packages/engine-sdk/src/stream.ts",
+      "packages/engine-sdk/src/types.ts",
       "packages/engine/src/api/reads.py",
       "packages/engine/src/api/debug.py"
     ],
@@ -489,7 +489,7 @@
       "packages/admin-console/package.json",
       "packages/admin-console/src/**",
       "packages/admin-console/vite.config.mjs",
-      "packages/sdk-typescript/src/generated/engine-admin-contract.ts",
+      "packages/engine-sdk/src/generated/engine-admin-contract.ts",
       "semantic/specs/05-sdk/contracts/admin.schema.json",
       "packages/engine/tests/test_admin_management.py",
       "packages/engine/tests/test_admin_management_postgres.py",
@@ -600,9 +600,9 @@
     "运行时分发": [
       "packages/engine/crates/engine-server/src/config.rs",
       "packages/engine/crates/engine-server/src/shutdown.rs",
-      "packages/sdk-runtime/package.json",
-      "packages/sdk-runtime/src/**",
-      "packages/sdk-runtime/tests/**"
+      "packages/engine-runtime/package.json",
+      "packages/engine-runtime/src/**",
+      "packages/engine-runtime/tests/**"
     ],
     "钩子": [
       "packages/engine/crates/engine-server/src/pre_compact.rs",
@@ -752,9 +752,9 @@
     "target_inputs": [
       {
         "targets": [
-          "packages/sdk-typescript/tests/product-identity-rust.test.ts",
-          "packages/sdk-runtime/tests/archive-config.test.ts",
-          "packages/sdk-runtime/tests/rust-engine.integration.test.ts",
+          "packages/engine-sdk/tests/product-identity-rust.test.ts",
+          "packages/engine-runtime/tests/archive-config.test.ts",
+          "packages/engine-runtime/tests/rust-engine.integration.test.ts",
           "packages/engine/crates/engine-server/src/product_device/ws_smoke.mjs",
           "packages/device/tests/*.test.mjs",
           "packages/engine/crates/engine-server/tests/device_endpoint_public.test.mjs",
@@ -770,8 +770,8 @@
       },
       {
         "targets": [
-          "packages/sdk-typescript/tests/device-local*.test.ts",
-          "packages/sdk-typescript/tests/reverse-device-*.test.mjs",
+          "packages/engine-sdk/tests/device-local*.test.ts",
+          "packages/engine-sdk/tests/reverse-device-*.test.mjs",
           "packages/engine/crates/device-executor/tests/http_mcp_loopback.test.mjs",
           "packages/engine/crates/engine-server/src/product_device/ws_smoke.mjs",
           "packages/device/tests/*.test.mjs",
@@ -793,9 +793,9 @@
           "packages/engine/crates/device-executor/tests/http_mcp_loopback.test.mjs"
         ],
         "inputs": [
-          "packages/sdk-typescript/package.json",
-          "packages/sdk-typescript/src/**",
-          "packages/sdk-typescript/scripts/**",
+          "packages/engine-sdk/package.json",
+          "packages/engine-sdk/src/**",
+          "packages/engine-sdk/scripts/**",
           "packages/device-protocol/package.json",
           "packages/device-protocol/src/**",
           "packages/device-protocol/scripts/**"
@@ -804,7 +804,7 @@
       {
         "targets": [
           "packages/engine/crates/engine-server/tests/*.rs",
-          "packages/sdk-runtime/tests/rust-engine.integration.test.ts",
+          "packages/engine-runtime/tests/rust-engine.integration.test.ts",
           "packages/mock-model/tests/*.mjs"
         ],
         "inputs": [
@@ -917,7 +917,7 @@
       "windows-sandbox-launch",
       "windows-sandbox-lifecycle",
       "windows-sandbox-policy",
-      "windows-sdk-runtime",
+      "windows-engine-runtime",
       "rust-windows-sandbox-multiple-roots",
       "rust-windows-sandbox-invalid-root",
       "rust-windows-sandbox-embedded",
@@ -937,7 +937,7 @@
       "packages/engine/crates/device-executor/tests/windows_reverse_run.rs",
       "packages/engine/crates/device-job-windows/src/sandbox_token.rs",
       "packages/engine/crates/engine-server/tests/local_runtime/windows_sandbox.rs",
-      "packages/sdk-runtime/tests/windows-packed-runtime.test.ts"
+      "packages/engine-runtime/tests/windows-packed-runtime.test.ts"
     ],
     "constraints": [
       "DV-41"
@@ -976,7 +976,7 @@
     {
       "module": "sdk-contract.mjs",
       "options": {
-        "sdkDir": "packages/sdk-typescript/src",
+        "sdkDir": "packages/engine-sdk/src",
         "spec": "服务接口"
       }
     }

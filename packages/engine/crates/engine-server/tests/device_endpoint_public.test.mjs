@@ -957,12 +957,12 @@ const sessionBackgroundBudget = Number(process.env.ANYWHERE_TEST_WS_SESSION_PROC
 assert.ok(sessionBackgroundBudget === 1_000 || (sessionProcess && sessionBackgroundBudget === 5_000),
   'the session process fixture uses a 1000 ms or 5000 ms foreground budget');
 const executor = `Rust reverse IPC (${rustRun ? 'execution authorized' : 'host denies exec'})`;
-const sdkEntry = nodeArtifact('ANYWHERE_REVERSE_FIXTURE_SDK_DIST', 'index.js', '../../../../sdk-typescript/dist/index.js');
+const sdkEntry = nodeArtifact('ANYWHERE_REVERSE_FIXTURE_SDK_DIST', 'index.js', '../../../../engine-sdk/dist/index.js');
 const protocolEntry = createRequire(sdkEntry).resolve('@anywhere-x/device-protocol/v11');
 const { canonicalJson, requestFingerprint } = await import(pathToFileURL(protocolEntry).href);
 const { createRustReverseDevice } = await import(sdkEntry.href);
 const { sealValue, signJwt } = await import(nodeArtifact('ANYWHERE_REVERSE_FIXTURE_SDK_DIST',
-  'product-auth.js', '../../../../sdk-typescript/dist/product-auth.js'));
+  'product-auth.js', '../../../../engine-sdk/dist/product-auth.js'));
 
 for (const backend of ['postgres', 'mysql']) {
   test(`${backend} + Redis: signed public API routes to the WS owner and fences replacements (${executor})`,

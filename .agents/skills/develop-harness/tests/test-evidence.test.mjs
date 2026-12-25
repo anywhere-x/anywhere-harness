@@ -864,18 +864,18 @@ test('the formal driver builds a fresh SDK once before Rust reverse tests load i
     put('semantic/config.json', JSON.stringify({ ...config, tests: ['packages/*/tests/**', dirname(productDeviceFile), 'scripts/rust-test-scheduling.test.mjs'] }));
     mkdirSync(join(root, 'packages/engine'), { recursive: true });
     if (stale) {
-      put('packages/sdk-typescript/dist/index.js', 'export const sdk = "stale";');
-      put('packages/sdk-typescript/dist/obsolete.js', 'throw new Error("obsolete SDK")');
+      put('packages/engine-sdk/dist/index.js', 'export const sdk = "stale";');
+      put('packages/engine-sdk/dist/obsolete.js', 'throw new Error("obsolete SDK")');
     }
     const passingTest = 'import { test } from "node:test";\ntest("executed", () => {});';
-    const reverseFiles = ['rust', 'sdk'].map(name => `packages/sdk-typescript/tests/reverse-device-${name}.test.mjs`);
+    const reverseFiles = ['rust', 'sdk'].map(name => `packages/engine-sdk/tests/reverse-device-${name}.test.mjs`);
     for (const file of reverseFiles) put(file, `import { sdk } from '../dist/index.js';
       import assert from 'node:assert/strict';
       import { basename } from 'node:path';
       import { test } from 'node:test';
       test('the reverse fixture gets a fresh SDK and the built Device in its own workspace', () => {
         assert.equal(sdk, 'fresh');
-        assert.equal(basename(process.cwd()), 'sdk-typescript');
+        assert.equal(basename(process.cwd()), 'engine-sdk');
         assert.equal(basename(process.env.ANYWHERE_TEST_DEVICE_BIN), 'anywhere-device${exeSuffix}');
       });`);
     put(productDeviceFile, `import assert from 'node:assert/strict';
@@ -892,13 +892,13 @@ test('the formal driver builds a fresh SDK once before Rust reverse tests load i
         assert.equal(readFileSync(process.env.PRODUCT_DEVICE_RUST_DEVICE_BIN, 'utf8'), 'anywhere-device');
       });`);
     for (const testPath of [
-      'packages/device-protocol/tests/protocol.test.mjs', 'packages/sdk-typescript/tests/sdk.test.ts',
-      'packages/sdk-typescript/tests/sdk.test.mjs', 'packages/sdk-runtime/tests/runtime.test.ts',
-      'packages/sdk-runtime/tests/launcher-isolation.test.ts', 'packages/sdk-runtime/tests/spawn-error.test.ts',
-      'packages/sdk-runtime/tests/trusted-seed.test.ts', 'packages/sdk-runtime/tests/rust-engine.integration.test.ts',
-      'packages/sdk-runtime/tests/package-cold.test.ts', 'packages/sdk-runtime/tests/sync-engine.test.ts',
-      'packages/sdk-runtime/tests/archive-config.test.ts',
-      'packages/sdk-runtime/tests/windows-packed-runtime.test.ts',
+      'packages/device-protocol/tests/protocol.test.mjs', 'packages/engine-sdk/tests/sdk.test.ts',
+      'packages/engine-sdk/tests/sdk.test.mjs', 'packages/engine-runtime/tests/runtime.test.ts',
+      'packages/engine-runtime/tests/launcher-isolation.test.ts', 'packages/engine-runtime/tests/spawn-error.test.ts',
+      'packages/engine-runtime/tests/trusted-seed.test.ts', 'packages/engine-runtime/tests/rust-engine.integration.test.ts',
+      'packages/engine-runtime/tests/package-cold.test.ts', 'packages/engine-runtime/tests/sync-engine.test.ts',
+      'packages/engine-runtime/tests/archive-config.test.ts',
+      'packages/engine-runtime/tests/windows-packed-runtime.test.ts',
       ...['lane_a', 'lane_b', 'media_revoked', 'media_ws', 'media_http'].map(
         name => `packages/engine/crates/engine-server/tests/fixed_http_mcp_reverse_${name}.test.mjs`),
       'packages/engine/crates/device-executor/tests/http_mcp_loopback.test.mjs',
@@ -909,7 +909,7 @@ test('the formal driver builds a fresh SDK once before Rust reverse tests load i
       'scripts/benchmark.test.mjs', 'scripts/cluster-selection.test.mjs', 'scripts/test-engine-select.test.mjs',
       'scripts/worktree.test.mjs',
     ]) put(testPath, passingTest);
-    put('packages/sdk-typescript/tests/sdk.test.ts', `
+    put('packages/engine-sdk/tests/sdk.test.ts', `
       import assert from 'node:assert/strict';
       import { basename } from 'node:path';
       import { test } from 'node:test';
@@ -954,8 +954,8 @@ test('the formal driver builds a fresh SDK once before Rust reverse tests load i
       import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
       const [, script, , workspace] = process.argv.slice(2);
       appendFileSync('calls.log', workspace + ' ' + script + '\\n');
-      if (workspace === '@anywhere-x/sdk') {
-        const dist = 'packages/sdk-typescript/dist';
+      if (workspace === '@anywhere-x/engine-sdk') {
+        const dist = 'packages/engine-sdk/dist';
         rmSync(dist, { recursive: true, force: true });
         mkdirSync(dist, { recursive: true });
         writeFileSync(dist + '/index.js', 'export const sdk = "fresh";');
@@ -966,7 +966,7 @@ test('the formal driver builds a fresh SDK once before Rust reverse tests load i
     });
     assert.equal(run.status, 0, run.stdout + run.stderr);
     assert.deepEqual(readFileSync(join(root, 'calls.log'), 'utf8').trim().split('\n'), [
-      '@anywhere-x/device-protocol build', '@anywhere-x/sdk build', '@anywhere-x/sdk-runtime build',
+      '@anywhere-x/device-protocol build', '@anywhere-x/engine-sdk build', '@anywhere-x/engine-runtime build',
       'anywhere-device',
       'anywhere-engine',
       ...(process.platform === 'darwin' ? ['http-shell-fixture'] : []),
@@ -979,7 +979,7 @@ test('the formal driver builds a fresh SDK once before Rust reverse tests load i
     for (const file of reverseFiles) {
       assert.equal(evidence.results['test:' + file], 'pass');
       assert.deepEqual(evidence.stages.filter(stage => stage.files?.[file]).map(stage => stage.name),
-        ['sdk-typescript:rust-reverse:test']);
+        ['engine-sdk:rust-reverse:test']);
     }
   });
 });
@@ -1145,7 +1145,7 @@ test('the cluster suite records the complete macOS SQLite target before starting
   }
   assert.equal(afterWorkspace[0].name, 'cluster:store-contracts');
   assert.equal(afterWorkspace[0].status, 'fail');
-  assert.equal(evidence.stages.find(stage => stage.name === 'sdk-typescript:build').status, 'not_run');
+  assert.equal(evidence.stages.find(stage => stage.name === 'engine-sdk:build').status, 'not_run');
 });
 
 test('regenerating identical Device contracts keeps both Cargo feature graphs fresh', t => {

@@ -1,4 +1,4 @@
-import type { ReverseDeviceBridge, RustReverseDeviceOptions } from '@anywhere-x/sdk';
+import type { ReverseDeviceBridge, RustReverseDeviceOptions } from '@anywhere-x/engine-sdk';
 
 interface Common {
   /** Absolute private directory; defaults to the current user's application state. */

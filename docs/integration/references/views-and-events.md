@@ -36,7 +36,7 @@ export function openPanel(panel: HTMLElement, session: { session_id: string; mai
 
 | 层 | 输入 → 输出 | 不要做什么 |
 |---|---|---|
-| `@anywhere-x/sdk/browser` | `observeSession({ readOpening, connect, onPreviewSnapshot }, sessionId, signal)` → `ObservationState`；`connectSessionUpdates` 发送 POST | 不导入 Node SDK 运行时代码，不给浏览器签产品 JWT，不使用只能发 GET 的原生 `EventSource` |
+| `@anywhere-x/engine-sdk/browser` | `observeSession({ readOpening, connect, onPreviewSnapshot }, sessionId, signal)` → `ObservationState`；`connectSessionUpdates` 发送 POST | 不导入 Node SDK 运行时代码，不给浏览器签产品 JWT，不使用只能发 GET 的原生 `EventSource` |
 | `@anywhere-x/conversation-data/observation` | `startSessionObservation` 协调同一组 `states / readOlder / readRun`；`onState` 提供状态、完整 Run 集合、历史起点和更新来源 | 不把已合并状态再次作为原始事件输入；`onPreviewSnapshot` 要传给 `observeSession` |
 | `@anywhere-x/conversation-data` | `sessionTimelineEntries(state.items.values())`、`projectSessionLive`、`projectInboxItem` 和 `completeRunIds` → `TimelineSync.setSessionState` → `ConversationEntry[]` | 不另写时序合并，不用正文匹配待发气泡。`projectSessionLive` 实际从 `/observation` 导入 |
 | `@anywhere-x/conversation-skeleton/classic` | `classic.project(entries, extras?)` → `TimelineNode[]` | 不向风格传 JWT、SSE 帧或引擎对象 |

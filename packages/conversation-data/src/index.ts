@@ -6,8 +6,8 @@ export { projectInboxItem, pendingUserNodes, type PendingInboxRow } from "./pend
 export { inboxNodeKey } from "./nodeKeys.js";
 import { parseStopReason } from "./stopReason.js";
 import { inboxNodeKey } from "./nodeKeys.js";
-import type { ToolCardPayload, InboxMessageCardPayload, EngineReminder, LiveDocument, LiveItem, TimelineItem, TimelinePage, TimelineRun as SdkTimelineRun, TimelineRunGroup } from "@anywhere-x/sdk";
-import type { ObservationItem } from "@anywhere-x/sdk/browser";
+import type { ToolCardPayload, InboxMessageCardPayload, EngineReminder, LiveDocument, LiveItem, TimelineItem, TimelinePage, TimelineRun as SdkTimelineRun, TimelineRunGroup } from "@anywhere-x/engine-sdk";
+import type { ObservationItem } from "@anywhere-x/engine-sdk/browser";
 
 /** Scope covered by the product read-boundary declaration; not written into engine docs, nor inferred from item content. */
 export type TimelineReadOrigin =
@@ -257,7 +257,7 @@ export function toItem(entry: TimelineItem): ConversationEntry | null {
         title?: string;
         arguments?: Record<string, unknown>;
         outcome?: string;
-        error?: import("@anywhere-x/sdk").ToolFailure;
+        error?: import("@anywhere-x/engine-sdk").ToolFailure;
         message?: Record<string, unknown>;
         file_change?: ToolCardPayload["file_change"];
         file_changes?: ToolCardPayload["file_changes"];

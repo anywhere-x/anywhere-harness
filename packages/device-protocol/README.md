@@ -11,7 +11,7 @@ npm install @anywhere-x/device-protocol
 ```
 
 Runtime dependencies are `ajv`, `ajv-formats`, `json-canonicalize` and `jsonc-parser`. Most callers
-get this package transitively: `@anywhere-x/sdk` depends on it.
+get this package transitively: `@anywhere-x/engine-sdk` depends on it.
 
 ## Usage
 

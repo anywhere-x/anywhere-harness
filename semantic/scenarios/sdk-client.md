@@ -11,8 +11,8 @@ English | [中文](sdk-client.zh.md)
 
 ## Given
 
-The product backend holds the product service key (SK-09) and connects to the engine with `AnywhereClient` of `@anywhere-x/sdk`;
-the product front end touches no key and connects to the engine through the data layer of `@anywhere-x/sdk/browser` via the product backend's forwarding endpoint.
+The product backend holds the product service key (SK-09) and connects to the engine with `AnywhereClient` of `@anywhere-x/engine-sdk`;
+the product front end touches no key and connects to the engine through the data layer of `@anywhere-x/engine-sdk/browser` via the product backend's forwarding endpoint.
 The model is a mock service (real HTTP), and the device is a local device (a real child process).
 
 ## When

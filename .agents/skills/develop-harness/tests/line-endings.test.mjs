@@ -43,8 +43,8 @@ test('generated contract checkouts remain byte-exact LF even with core.autocrlf=
   writeFileSync(join(root, '.gitattributes'), existsSync(attributes) ? readFileSync(attributes) : '');
   const git = args => execFileSync('git', ['-c', 'core.autocrlf=true', '-c', 'core.safecrlf=false', ...args], { cwd: root, stdio: 'pipe' });
   git(['init', '-q']);
-  for (const file of ['packages/sdk-typescript/src/generated/request-config-types.ts',
-    'packages/sdk-typescript/contracts/request-config.schema.json',
+  for (const file of ['packages/engine-sdk/src/generated/request-config-types.ts',
+    'packages/engine-sdk/contracts/request-config.schema.json',
     'packages/device-protocol/src/generated.ts', 'packages/device-protocol/contracts/manifest.json']) {
     const target = join(root, file);
     mkdirSync(join(target, '..'), { recursive: true });

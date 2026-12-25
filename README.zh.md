@@ -179,8 +179,8 @@ semantic/                         语义材料：规范、约束、场景、问�
 packages/
   engine/                         Rust 引擎与设备执行端（Cargo 工作区）
   device-protocol/                Device 协议的类型、校验与客户端
-  sdk-typescript/                 @anywhere-x/sdk：API 客户端与浏览器数据层
-  sdk-runtime/                    为给定引擎可执行文件使用的 Node 启动器
+  engine-sdk/                 @anywhere-x/engine-sdk：API 客户端与浏览器数据层
+  engine-runtime/                    为给定引擎可执行文件使用的 Node 启动器
   mock-model/                     供模型测试使用的 JSON 场景
 deploy/                           云端镜像构建、Compose 与配置参考
 ```

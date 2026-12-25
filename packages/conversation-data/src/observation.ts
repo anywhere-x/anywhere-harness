@@ -8,7 +8,7 @@ import {
   type ObservationHistoryPage,
   type ObservationItem,
   type ObservationState,
-} from "@anywhere-x/sdk/browser";
+} from "@anywhere-x/engine-sdk/browser";
 
 import type { TimelineReadOrigin } from "./index.js";
 

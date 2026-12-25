@@ -13,8 +13,8 @@ edge: [服务接口：产品面请求没带 JWT 或验签失败, 服务接口：
 
 ## 前提
 
-产品后端持有产品服务密钥（SK-09），用 `@anywhere-x/sdk` 的 `AnywhereClient` 接引擎；
-产品前端不碰密钥，用 `@anywhere-x/sdk/browser` 的数据层经产品后端的转发端点连引擎。
+产品后端持有产品服务密钥（SK-09），用 `@anywhere-x/engine-sdk` 的 `AnywhereClient` 接引擎；
+产品前端不碰密钥，用 `@anywhere-x/engine-sdk/browser` 的数据层经产品后端的转发端点连引擎。
 模型是 mock 服务（真实 HTTP），设备是本地设备（真实子进程）。
 
 <a id="when"></a>

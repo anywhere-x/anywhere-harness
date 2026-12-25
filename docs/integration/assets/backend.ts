@@ -1,7 +1,7 @@
 // Node ESM。仅在产品后端导入；这些参数来自受信任的连接、密钥库和授权结果，不是 req.body。
 import { once } from 'node:events';
 import type { ServerResponse } from 'node:http';
-import { AnywhereClient, jwtAuth, probeProductIdentity, ProtocolError, sealValue, TransportError } from '@anywhere-x/sdk';
+import { AnywhereClient, jwtAuth, probeProductIdentity, ProtocolError, sealValue, TransportError } from '@anywhere-x/engine-sdk';
 
 export async function connectProduct(baseUrl: string, productId: string, privateKeyPem: string) {
   const { identity } = await probeProductIdentity({ baseUrl, productId, privateKeyPem });

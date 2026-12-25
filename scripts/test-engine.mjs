@@ -40,19 +40,19 @@ const sdkIntegration = {
   cargoPackage: "anywhere-engine-server", binary: "anywhere-engine", variable: "ANYWHERE_ENGINE_BIN",
   cwd: root,
   tests: [
-    "packages/sdk-runtime/tests/rust-engine.integration.test.ts",
-    "packages/sdk-runtime/tests/archive-config.test.ts",
-    ...(process.platform === "win32" ? ["packages/sdk-runtime/tests/windows-packed-runtime.test.ts"] : []),
+    "packages/engine-runtime/tests/rust-engine.integration.test.ts",
+    "packages/engine-runtime/tests/archive-config.test.ts",
+    ...(process.platform === "win32" ? ["packages/engine-runtime/tests/windows-packed-runtime.test.ts"] : []),
   ],
 };
 const deviceIntegration = {
   cargoPackage: "anywhere-device-executor", binary: "anywhere-device", variable: "ANYWHERE_TEST_DEVICE_BIN",
-  cwd: resolve(root, "packages/sdk-typescript"), tests: "tests/reverse-device-{rust,sdk}.test.mjs",
+  cwd: resolve(root, "packages/engine-sdk"), tests: "tests/reverse-device-{rust,sdk}.test.mjs",
 };
 const fixedMcpIntegration = {
   cargoPackage: sdkIntegration.cargoPackage, binary: sdkIntegration.binary, variable: "ANYWHERE_FIXED_MCP_ENGINE_BIN",
   companions: [{ ...deviceIntegration, variable: "ANYWHERE_FIXED_MCP_DEVICE_BIN" }],
-  env: { ANYWHERE_FIXED_MCP_SDK_DIST: resolve(root, "packages/sdk-typescript/dist") },
+  env: { ANYWHERE_FIXED_MCP_SDK_DIST: resolve(root, "packages/engine-sdk/dist") },
   // Short fixtures share the two ordinary lanes. The large media tests
   // occupy a third slot in sequence.
   groups: [
@@ -75,7 +75,7 @@ const fixedMcpIntegration = {
     "packages/engine/crates/device-executor/tests/http_mcp_loopback.test.mjs",
   ],
 };
-const sdkDist = resolve(root, "packages/sdk-typescript/dist");
+const sdkDist = resolve(root, "packages/engine-sdk/dist");
 const publicDeviceTest = "packages/engine/crates/engine-server/tests/device_endpoint_public.test.mjs";
 const clusterRunner = resolve(root, "packages/engine/crates/engine-server/tests/cluster_support/run.mjs");
 const productDeviceIntegration = {
@@ -654,19 +654,19 @@ function filterDevelopmentStages(stages, selection, threads, jobs, weights, slot
     if (!selected.length) continue;
     wanted.set(stage.name, selected);
     if (stage.needsNative) keep.add(stage.name.replace(/:test$/, ":cargo-build"));
-    if (selected.some(file => file.startsWith(resolve(root, "packages/sdk-runtime") + sep))) {
-      keep.add("sdk-runtime:build");
+    if (selected.some(file => file.startsWith(resolve(root, "packages/engine-runtime") + sep))) {
+      keep.add("engine-runtime:build");
     }
     if (stage.name === "conversation:test") {
       keep.add("conversation-data:build");
       keep.add("conversation-skeleton:build");
-      keep.add("sdk-typescript:build");
+      keep.add("engine-sdk:build");
     }
-    if (stage.needsNative || keep.has("sdk-runtime:build") ||
-        selected.some(file => file.startsWith(resolve(root, "packages/sdk-typescript") + sep))) {
-      keep.add("sdk-typescript:build");
+    if (stage.needsNative || keep.has("engine-runtime:build") ||
+        selected.some(file => file.startsWith(resolve(root, "packages/engine-sdk") + sep))) {
+      keep.add("engine-sdk:build");
     }
-    if (keep.has("sdk-typescript:build") || stage.name === "device-protocol:test") {
+    if (keep.has("engine-sdk:build") || stage.name === "device-protocol:test") {
       keep.add("device-protocol:build");
     }
   }
@@ -680,7 +680,7 @@ function filterDevelopmentStages(stages, selection, threads, jobs, weights, slot
   }
   if (targetNames.has("stdio_mcp")) {
     keep.add("device-executor:macos-private-http");
-    keep.add("sdk-typescript:build");
+    keep.add("engine-sdk:build");
     keep.add("device-protocol:build");
   }
   const rust = developmentRustStages(selection, jobs, threads, weights, slots);
@@ -693,7 +693,7 @@ function filterDevelopmentStages(stages, selection, threads, jobs, weights, slot
     }
     return keep.has(stage.name) ? [stage] : [];
   }
-  const sdkStages = ["sdk-typescript:rust-reverse:test", "sdk-typescript:test", "sdk-engine:test"];
+  const sdkStages = ["engine-sdk:rust-reverse:test", "engine-sdk:test", "sdk-engine:test"];
   const sdk = flat.filter(stage => sdkStages.includes(stage.name)).flatMap(select);
   const privateHttp = flat.filter(stage => stage.name === "device-executor:macos-private-http").flatMap(select);
   return stages.flatMap(stage => {
@@ -793,17 +793,17 @@ async function suiteMain(devPaths) {
   // replace the executable at its usual path, so each later build runs again.
   const completedBuilds = includeCluster ? undefined : { paths: new Map() };
   const receipt = posix ? deviceReceiptStage("engine-server:device-receipt", deviceReceipt, completedBuilds) : [];
-  const reverse = nativeStages("sdk-typescript:rust-reverse", deviceIntegration, completedBuilds, { slots });
+  const reverse = nativeStages("engine-sdk:rust-reverse", deviceIntegration, completedBuilds, { slots });
   const product = posix || process.platform === "win32" || includeCluster
     ? nativeStages("engine-server:product-device", productDeviceIntegration, completedBuilds,
         { slots, additional: includeCluster ? deviceClusterStages : undefined })
     : [];
   const fixed = posix || process.platform === "win32"
     ? nativeStages("engine-server:fixed-http-mcp-reverse", fixedMcpIntegration, completedBuilds, { slots }) : [];
-  const sdkNode = nativeStages("sdk-typescript", {
+  const sdkNode = nativeStages("engine-sdk", {
     ...sdkIntegration,
     companions: [{ ...deviceIntegration, variable: "ANYWHERE_DEVICE_BIN" }],
-    cwd: resolve(root, "packages/sdk-typescript"),
+    cwd: resolve(root, "packages/engine-sdk"),
     tests: ["tests/*.test.ts", "tests/!(reverse-device-rust|reverse-device-sdk).test.mjs"],
     shardFiles: Boolean(workspaceReady),
   }, completedBuilds, { slots, concurrency: Math.min(6, budget) });
@@ -846,7 +846,7 @@ async function suiteMain(devPaths) {
       }),
     ) },
   ];
-  const runtimeTests = tests("sdk-runtime:test", "packages/sdk-runtime", "tests/runtime.test.ts", "tests/launcher-isolation.test.ts",
+  const runtimeTests = tests("engine-runtime:test", "packages/engine-runtime", "tests/runtime.test.ts", "tests/launcher-isolation.test.ts",
     "tests/spawn-error.test.ts", "tests/trusted-seed.test.ts", "tests/package-cold.test.ts", "tests/sync-engine.test.ts");
   const conversationBuilds = [build("conversation-data:build", "@anywhere-x/conversation-data"),
     build("conversation-skeleton:build", "@anywhere-x/conversation-skeleton")];
@@ -906,7 +906,7 @@ async function suiteMain(devPaths) {
     ...instrumentedServer,
     build("device-protocol:build", "@anywhere-x/device-protocol"),
     tests("device-protocol:test", "packages/device-protocol", "tests/*.test.mjs"),
-    build("sdk-typescript:build", "@anywhere-x/sdk"),
+    build("engine-sdk:build", "@anywhere-x/engine-sdk"),
     ...conversationBuilds,
     conversationTest,
     ...receipt,
@@ -914,16 +914,16 @@ async function suiteMain(devPaths) {
     ...product,
     ...fixed,
     ...sdkNode,
-    build("sdk-runtime:build", "@anywhere-x/sdk-runtime"),
-    tests("sdk-runtime:test", "packages/sdk-runtime", "tests/runtime.test.ts", "tests/launcher-isolation.test.ts",
+    build("engine-runtime:build", "@anywhere-x/engine-runtime"),
+    tests("engine-runtime:test", "packages/engine-runtime", "tests/runtime.test.ts", "tests/launcher-isolation.test.ts",
       "tests/spawn-error.test.ts", "tests/trusted-seed.test.ts", "tests/package-cold.test.ts", "tests/sync-engine.test.ts"),
     ...sdkEngine,
     ...(process.platform === "darwin" ? [macosPrivateDeviceStage(threads)] : []),
     mockTest,
   ] : [
     build("device-protocol:build", "@anywhere-x/device-protocol"),
-    build("sdk-typescript:build", "@anywhere-x/sdk"),
-    build("sdk-runtime:build", "@anywhere-x/sdk-runtime"),
+    build("engine-sdk:build", "@anywhere-x/engine-sdk"),
+    build("engine-runtime:build", "@anywhere-x/engine-runtime"),
     ...conversationBuilds,
     ...buildsOf(receipt),
     ...buildsOf(reverse),

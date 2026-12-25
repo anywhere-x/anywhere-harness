@@ -3,7 +3,7 @@ import { constants, createCipheriv, publicEncrypt, randomBytes } from 'node:cryp
 import { existsSync, readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 
-const source = new URL('../../../../../sdk-typescript/src/', import.meta.url);
+const source = new URL('../../../../../engine-sdk/src/', import.meta.url);
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (context.parentURL?.startsWith(source.href) && specifier.startsWith('./') && specifier.endsWith('.js')) {

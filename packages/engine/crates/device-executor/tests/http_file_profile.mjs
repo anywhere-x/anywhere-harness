@@ -16,7 +16,7 @@ const binary = process.argv[2];
 assert(binary, 'Pass the freshly built Rust Device executable');
 const sdk = process.argv[3]
   ? pathToFileURL(resolve(process.argv[3])).href
-  : new URL('../../../../sdk-typescript/dist/index.js', import.meta.url).href;
+  : new URL('../../../../engine-sdk/dist/index.js', import.meta.url).href;
 const { connectDevice, connectDeviceV11, DEVICE_CONTRACT_DIGEST } = await import(sdk);
 const fixture = await realpath(await mkdtemp(join(tmpdir(), 'rust-device-https-')));
 const credential = randomBytes(32).toString('base64url');

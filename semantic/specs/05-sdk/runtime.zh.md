@@ -8,14 +8,14 @@
 
 ## 运行时分发
 
-`@anywhere-x/sdk` 封装 HTTP 接口。只连接远端引擎的产品使用该包即可。
-`@anywhere-x/sdk-runtime` 提供 `startEngine` 和 `stopEngine`，用宿主交付或部署的 Rust 可执行文件启动本机引擎。运行时包依赖 `@anywhere-x/sdk`，就绪后把连接信息交给 `AnywhereClient` 使用。
+`@anywhere-x/engine-sdk` 封装 HTTP 接口。只连接远端引擎的产品使用该包即可。
+`@anywhere-x/engine-runtime` 提供 `startEngine` 和 `stopEngine`，用宿主交付或部署的 Rust 可执行文件启动本机引擎。运行时包依赖 `@anywhere-x/engine-sdk`，就绪后把连接信息交给 `AnywhereClient` 使用。
 
 - **RT-01** 运行时入口只做进程管理：spawn 引擎子进程、等就绪、交回连接信息、
   停止。它不内嵌引擎、不做进程内调用、不缓存引擎状态——与入口层同一原则
   （只翻译不决策）。引擎与产品之间仍只经 HTTP 服务接口（本篇其余章节），
   运行时分发不产生第二条调用路径。
-- **RT-02** 宿主负责交付适合目标操作系统和架构的 Rust 引擎可执行文件。`@anywhere-x/sdk-runtime` 的 npm 发布物只含 Node 启动器的产物、说明和包清单。两个 SDK 包均不含引擎，启动器不依赖解释器平台子包。宿主发布物不得包含开发数据库及其 WAL/SHM、节点锁、缓存、运行时数据、开发机配置或凭证。引擎必需资产按 RT-09 交付。
+- **RT-02** 宿主负责交付适合目标操作系统和架构的 Rust 引擎可执行文件。`@anywhere-x/engine-runtime` 的 npm 发布物只含 Node 启动器的产物、说明和包清单。两个 SDK 包均不含引擎，启动器不依赖解释器平台子包。宿主发布物不得包含开发数据库及其 WAL/SHM、节点锁、缓存、运行时数据、开发机配置或凭证。引擎必需资产按 RT-09 交付。
 - **RT-03** 使用 `startEngine` 的 `executablePath` 指定引擎可执行文件。只有省略该参数时才读取 Node 宿主的 `ANYWHERE_ENGINE_BIN`。相对路径按调用时宿主工作目录解析。选定路径未设置、为空或只有空白时，必须在创建数据根或子进程前拒绝启动，并指出两个指定入口。不得搜索 `PATH` 或用其他程序重试。
 - **RT-04** 未提供 `config` 时，启动器使用引擎的环境配置入口，并为子进程提供 `ANYWHERE_DEPLOYMENT=single` 作为默认值。宿主可通过 `options.env` 显式覆盖该值。`single` 使用 SQLite 和进程内总线，不连接外部数据库或 Redis。提供完整 `config` 时保留 `server.deployment_mode`，由引擎装配。`cluster` 所需 PostgreSQL 或 MySQL 与 Redis 由部署方提供，启动器不安装这些服务、不替换部署模式。
 - **RT-05** 只在子进程 stdout 上收到换行结束、以 `Engine started: ` 开头且带实际 HTTP 监听地址的完整就绪行时才交回连接信息。超时或启动即退时拒绝启动，报告超时或实际退出码、信号，不猜端口、不重试。子进程的原始 stderr 不拼入公开错误，避免泄露配置和凭证。若指定的可执行文件不存在或无法执行，启动 Promise 必须保留操作系统的结构化 spawn 错误，宿主可捕获。失败路径等待子进程 stdio 关闭，仅清理自动创建的数据根。
@@ -86,7 +86,7 @@
 
 | 术语 | 定义 | 用途 |
 |---|---|---|
-| 运行时入口 | `@anywhere-x/sdk-runtime` 的 `startEngine` 和 `stopEngine` | 产品侧启动和停止引擎进程 |
+| 运行时入口 | `@anywhere-x/engine-runtime` 的 `startEngine` 和 `stopEngine` | 产品侧启动和停止引擎进程 |
 | 宿主 | 调用运行时入口的产品进程 | 提供引擎可执行文件路径和部署参数 |
 | 数据根 | 引擎子进程的工作目录 | 确定相对数据路径和临时配置的落点 |
 | 就绪行 | 引擎启动完成时打印到 stdout 的完整一行，带实际监听地址 | 就绪判定（RT-05） |

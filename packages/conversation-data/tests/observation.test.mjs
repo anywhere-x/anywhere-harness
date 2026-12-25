@@ -1,7 +1,7 @@
 // @scenario conversation-data-read@fd1282b34b4fcef4
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyObservationFrame, emptyObservation, observationTimeline } from '@anywhere-x/sdk/browser';
+import { applyObservationFrame, emptyObservation, observationTimeline } from '@anywhere-x/engine-sdk/browser';
 import { projectConversation, inboxNodeKey, sessionTimelineEntries } from '@anywhere-x/conversation-data';
 import { projectSessionLive, startSessionObservation } from '@anywhere-x/conversation-data/observation';
 

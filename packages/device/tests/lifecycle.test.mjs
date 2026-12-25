@@ -30,7 +30,7 @@ import {
   signProductJwt,
   connectDevice,
   connectDeviceV11,
-} from '@anywhere-x/sdk';
+} from '@anywhere-x/engine-sdk';
 
 const bin =
   process.env.PRODUCT_DEVICE_RUST_DEVICE_BIN ??

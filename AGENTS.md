@@ -12,7 +12,7 @@ Anywhere Harness 是开源的 agent 执行引擎：产品通过 HTTP + JSON + SS
 2. 读 [规范总览](semantic/specs/README.md)，再读[全局原则](semantic/specs/01-foundation/principles.md)——后面所有取舍的依据。
 3. 要改东西时按 `develop-harness` 技能的流程走：规范 → 场景 → 测试 → 实现 → 验证；命令见根目录 [CONTRIBUTING.zh.md](CONTRIBUTING.zh.md)。
 
-引擎只有三层——接口层、编排层、事实层——外加内核和端口，依赖只能向下。`packages/engine` 是 Rust 工作区；`packages/sdk-typescript` 等 Node 包在引擎之外，只依赖接口契约。
+引擎只有三层——接口层、编排层、事实层——外加内核和端口，依赖只能向下。`packages/engine` 是 Rust 工作区；`packages/engine-sdk` 等 Node 包在引擎之外，只依赖接口契约。
 
 ## 权威来源
 
@@ -151,7 +151,7 @@ npm run check
 npm test
 ```
 
-三项均须真实退出 0。`npm test` 先运行锁定的 Rust 工作区测试，再依序构建和测试 device-protocol、sdk-typescript、sdk-runtime 等 Node 包。设备集成测试运行 Rust `anywhere-device`。三库契约、目标平台原生设备能力、浏览器与桌面安装验收分别由对应入口取证。
+三项均须真实退出 0。`npm test` 先运行锁定的 Rust 工作区测试，再依序构建和测试 device-protocol、engine-sdk、engine-runtime 等 Node 包。设备集成测试运行 Rust `anywhere-device`。三库契约、目标平台原生设备能力、浏览器与桌面安装验收分别由对应入口取证。
 
 引擎测试会清理重建共享 SDK `dist`，**不得与产品构建或依赖 SDK 的产品测试并行**。同时验证两个仓库时，先完成本仓最终验证，再执行产品仓规范规定的测试。最终整轮运行期间不修改源码、测试、规范和构建输入；子智能体也必须遵守此顺序，不能并行清理同一套产物。
 

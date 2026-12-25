@@ -12,7 +12,7 @@ import { execFileSync } from "node:child_process";
 export const proves = ["SV-01", "SK-14"];
 
 export default function checkSdkContract({ root, sem, read, options, specs, fail }) {
-  const sdkDir = options.sdkDir ?? "packages/sdk-typescript/src";
+  const sdkDir = options.sdkDir ?? "packages/engine-sdk/src";
   const specName = options.spec ?? "服务接口";
   const spec = specs.find((s) => s.name === specName);
   if (!spec) return `规范「${specName}」不存在，跳过 SDK 契约检查`;
@@ -64,7 +64,7 @@ export default function checkSdkContract({ root, sem, read, options, specs, fail
     fail("SDK 请求配置契约", "输入提交必须引用现行请求 Schema");
   }
   try {
-    execFileSync(process.execPath, [join(root, "packages/sdk-typescript/scripts/build-config-contract.mjs"), "--check"],
+    execFileSync(process.execPath, [join(root, "packages/engine-sdk/scripts/build-config-contract.mjs"), "--check"],
       { cwd: root, timeout: 10_000, stdio: "pipe" });
   } catch {
     fail("SDK 请求配置契约", "配置契约、生成类型、静态校验模块或发布副本不一致；先运行 SDK build，再重新验证当前输入");
