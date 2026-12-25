@@ -2056,8 +2056,8 @@
       ],
       "status": "有效",
       "reviewed": {
-        "by": "Anywhere main agent (session s-d22a0db8e322eb74512fe7fd1e34d212), 2026-12-25: English translation reviewed against the Chinese original it derives from — modal strength one-to-one (不得/MUST NOT, 必须/MUST, 只能/only), machine tokens and constraint ids preserved; 13 strength errors found across the corpus and fixed before signing (5 negative-raising prohibitions, 1 prohibition weakened to a statement, 4 weakened obligations, 3 folded modals). Test evidence from the full npm test on the same input. Implementation itself not re-read.",
-        "digest": "7b221c9deb6d5464"
+        "by": "Codex: checked the English and Chinese format rules against the prompt, retry accounting, fallback archive metadata and HTTP continuation assertions.",
+        "digest": "b1b61f6b98951daf"
       }
     },
     {

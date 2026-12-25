@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/compaction-format-fallback.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/compaction-format-fallback.md
+/:
+  en: b48973639865e158
+  zh: 49386bf98725710a
+/given:
+  en: d2696d583228f335
+  zh: f35dcdc1e4a9faf2
+/when:
+  en: e549228acafa4582
+  zh: 515523ce7306c544
+/then:
+  en: fd4a9e9f93ef8c33
+  zh: 422409af02760f4d
+/glossary:
+  en: 813518e65f4e8d6c
+  zh: 7d8dc0792c6c21a7

@@ -1544,7 +1544,7 @@
           "type": "string",
           "required": false,
           "when": "outcome=completed",
-          "desc": "Markdown 交接摘要（CP-17）：引擎默认提示词要求按顺序使用 Current Goal and Progress、Key Decisions and Constraints、Open Items and Next Steps、Key References、Current Environment 五个二级标题。正文只总结被折叠片段。环境章只列该片段中最后明确声明的环境项，完全没有环境事实时写 None。后续保留原文里的明确变更继续生效"
+          "desc": "交接摘要（CP-17）：非空完整响应连续四次格式不合格时原样保留第四次正文，不把兜底元数据拼入正文。引擎默认提示词要求按顺序使用 Current Goal and Progress、Key Decisions and Constraints、Open Items and Next Steps、Key References、Current Environment 五个二级标题。正文只总结被折叠片段。环境章只列该片段中最后明确声明的环境项，完全没有环境事实时写 None。后续保留原文里的明确变更继续生效"
         },
         "message": {
           "type": "message",
@@ -1599,7 +1599,12 @@
             "name": {
               "type": "string",
               "required": true,
-              "desc": "摘要模型在 YAML 头声明、经引擎校验的留档标题"
+              "desc": "经校验的模型标题，或 CP-17 格式纠错耗尽后的通用标题"
+            },
+            "description": {
+              "type": "string",
+              "required": false,
+              "desc": "仅 CP-17 格式纠错耗尽时由引擎补充的通用留档描述，不包含模型原文"
             },
             "uri": {
               "type": "string",
