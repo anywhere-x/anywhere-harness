@@ -173,7 +173,6 @@
     "semantic/scenarios/store-port-swap-mysql.md",
     "semantic/scenarios/store-port-swap.md",
     "deploy/",
-    "packages/mock-model/README.md",
     ".agents/skills/bilingual-docs/",
     "semantic/scenarios/asset-concurrent-independent-copies.md",
     "semantic/scenarios/asset-invalid-archive-preserves-copies.md",
