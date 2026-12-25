@@ -11,7 +11,8 @@ import { parseArgs } from "node:util";
 const root = resolve(import.meta.dirname, "..");
 const roles = ["engine", "device"];
 const usage = "Usage: node scripts/stage-native-artifacts.mjs --engine-dir <dir> --device-dir <dir> --staging-dir <empty-dir> [--target <Cargo triple>]\n"
-  + "       node scripts/stage-native-artifacts.mjs --device-only --device-dir <dir> --staging-dir <empty-dir> --target <Cargo triple> [--engine-root <repo-root>]";
+  + "       node scripts/stage-native-artifacts.mjs --device-only --device-dir <dir> --staging-dir <empty-dir> --target <Cargo triple> [--engine-root <repo-root>]\n"
+  + "       node scripts/stage-native-artifacts.mjs --engine-only --engine-dir <dir> --staging-dir <empty-dir> --target <Cargo triple> [--engine-root <repo-root>]";
 
 function requireCondition(condition, message) {
   if (!condition) throw new Error(message);
@@ -357,10 +358,12 @@ export function stageNativeArtifacts(args) {
   const { values, tokens } = parseArgs({ args, tokens: true, options: {
     "engine-dir": { type: "string" }, "device-dir": { type: "string" },
     "staging-dir": { type: "string" }, target: { type: "string" },
-    "device-only": { type: "boolean", default: false }, "engine-root": { type: "string" },
+    "device-only": { type: "boolean", default: false }, "engine-only": { type: "boolean", default: false }, "engine-root": { type: "string" },
   } });
   requireCondition(new Set(tokens.map((token) => token.name)).size === tokens.length, "duplicate option");
-  requireCondition(values["device-only"] || !Object.hasOwn(values, "engine-root"), "--engine-root requires --device-only");
+  requireCondition(values["device-only"] || values["engine-only"] || !Object.hasOwn(values, "engine-root"),
+    "--engine-root requires --device-only or --engine-only");
+  requireCondition(!(values["device-only"] && values["engine-only"]), "--device-only and --engine-only cannot be combined");
   const target = cargoTarget(values.target);
   const staging = directory(values["staging-dir"], "--staging-dir");
   requireCondition(readdirSync(staging.path).length === 0, "--staging-dir must be empty");
@@ -394,6 +397,33 @@ export function stageNativeArtifacts(args) {
       return publish(staging, { device }, ["device"], cargoVersions(sourceRoot, ["device"]), protocol);
     } finally {
       closeSync(device.fd);
+    }
+  }
+
+  // The explicit single-Engine mode, the exact mirror of --device-only: the Engine is the only
+  // artifact, so there is no second executable to cross-check its target against. The target
+  // must be stated and is then proven by the Engine's own header. This is how an Engine platform
+  // package is staged: it ships the Engine alone.
+  if (values["engine-only"]) {
+    requireCondition(!tokens.some((token) => token.name === "device-dir"), "--engine-only cannot be combined with --device-dir");
+    requireCondition(target, "--engine-only requires --target <Cargo triple>");
+    // One source root for version and protocol, exactly as --device-only requires.
+    let sourceRoot = liveRoot;
+    if (tokens.some((token) => token.name === "engine-root")) {
+      requireCondition(values["engine-root"]?.trim(), "--engine-root must not be empty");
+      sourceRoot = directory(values["engine-root"], "--engine-root").path;
+    }
+    const protocol = deviceProtocol(sourceRoot);
+    requireCondition(JSON.stringify(protocol) === JSON.stringify(deviceProtocol(liveRoot)),
+      "--engine-root's device-protocol contract differs from this script's tree; stage with the tree that will consume it");
+    const engineDir = directory(values["engine-dir"], "--engine-dir");
+    const engine = openArtifact(engineDir, "engine", target);
+    try {
+      requireCondition(engine.platform === target.platform && engine.arch === target.arch,
+        `${engine.name}: Cargo target requires ${target.platform}/${target.arch}, found ${engine.platform}/${engine.arch}`);
+      return publish(staging, { engine }, ["engine"], cargoVersions(sourceRoot, ["engine"]), protocol);
+    } finally {
+      closeSync(engine.fd);
     }
   }
 
