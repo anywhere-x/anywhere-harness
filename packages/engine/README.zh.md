@@ -44,5 +44,5 @@ await verifyEngineExecutable(executable);
 
 ## 术语表
 
-- **平台包**：`@anywhere-x/engine-<os>-<cpu>`，只携带一个平台的引擎可执行文件、其清单和包清单的 npm 包。
+- **平台包**：`@anywhere-x/engine-<os>-<cpu>`，携带一个平台的引擎可执行文件及其旁边的设备执行器、它们的清单和包清单的 npm 包。
 - **入口包**：本包。它不携带可执行文件，只列出各平台包。
