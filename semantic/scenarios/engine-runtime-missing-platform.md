@@ -1,15 +1,15 @@
 ---
 id: engine-runtime-missing-platform
-title: The SDK runtime reports a startup error when no engine executable is designated
+title: The SDK runtime reports a startup error when no engine executable is available
 proves: [RT-03]
-edge: [服务接口：未提供引擎可执行文件路径就调 `startEngine`]
+edge: [服务接口：宿主未指定引擎可执行文件，当前平台的引擎平台包也未安装或不可用]
 ---
 
 English | [中文](engine-runtime-missing-platform.zh.md)
 
 ## Given
 
-The host has installed `@anywhere-x/engine-runtime` and has not set `ANYWHERE_ENGINE_BIN`. A program named `anywhere-engine` happens to exist on the host's `PATH`.
+The host has installed `@anywhere-x/engine-runtime` and has neither passed `executablePath` nor set `ANYWHERE_ENGINE_BIN`. The platform package `@anywhere-x/engine-<os>-<cpu>` of the current platform is not installed. A program named `anywhere-engine` happens to exist on the host's `PATH`, and a sibling directory holds a source tree with a built `anywhere-engine`.
 
 ## When
 
@@ -18,5 +18,5 @@ The host has installed `@anywhere-x/engine-runtime` and has not set `ANYWHERE_EN
 
 ## Then
 
-- Startup is rejected before creating the data root and the child process. The error explains that the path can be designated through `executablePath` or the host's `ANYWHERE_ENGINE_BIN`.
-- The program on `PATH` is not started.
+- Startup is rejected before creating the data root and the child process. The error names both sources: the host's designation (`executablePath` or `ANYWHERE_ENGINE_BIN`) and the current platform's `@anywhere-x/engine-<os>-<cpu>`.
+- The program on `PATH` is not started. The launcher looks for an engine at no conventional location and uses no sibling source tree or build directory.

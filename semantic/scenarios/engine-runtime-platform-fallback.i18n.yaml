@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/engine-runtime-platform-fallback.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/engine-runtime-platform-fallback.md
+/:
+  en: 244c65bb73f99443
+  zh: 9c0695ba1ce14314
+/given:
+  en: 0788cca5a0c8601c
+  zh: d49ce4dbfee47772
+/when:
+  en: db61f130f4b14066
+  zh: c5c8deb6c32fd7e5
+/then:
+  en: 691aaee73b7f7fbf
+  zh: 8572b282f2652797
