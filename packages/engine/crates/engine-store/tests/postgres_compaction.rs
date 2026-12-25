@@ -216,6 +216,7 @@ fn operation(
 fn completed(cut: ContextCoordinate, summary: &str) -> CompactionResult {
     CompactionResult::Completed {
         name: "Fixture compaction".into(),
+        description: None,
         cut,
         summary: summary.into(),
         message: json!({"role":"system-reminder", "kind":"context_compacted",

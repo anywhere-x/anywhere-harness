@@ -7,6 +7,8 @@ mod config;
 mod forwarding;
 pub(crate) mod native;
 
+use crate::{compaction_diag as diag, execution::compaction};
+use serde_json::json;
 use crate::model_http::{
     media::{AttachmentAccess, Media},
     native::NativeExchange,
@@ -242,7 +244,7 @@ pub trait ReviewAttemptGate: Sync {
 /// together. Only adopt the returned forwarding state when that commit succeeds.
 #[must_use]
 pub struct ModelCallResult {
-    pub(crate) invalid_summary_usage: Option<anywhere_engine_core::Usage>,
+    pub(crate) summary_fallback: bool,
     pub model: ModelIdentity,
     pub outcome: Result<AssistantMessage, ModelFailure>,
     /// Number of attempts including the first and any that failed during preparation.
@@ -278,6 +280,13 @@ impl fmt::Debug for ModelCallResult {
 pub struct ModelPolicy {
     responses: ResponsesClient,
     forwarding: ForwardingMode,
+}
+
+// The summary owns its already projected messages. Corrections edit only the
+// final reminder without cloning the full folded history on every attempt.
+enum CallInput<'a> {
+    Ordinary(&'a [Message]),
+    Summary(Vec<Message>),
 }
 
 impl ModelPolicy {
@@ -320,7 +329,7 @@ impl ModelPolicy {
         on_event: impl FnMut(ModelEvent<'_>) + Send,
     ) -> ModelCallResult {
         self.run(
-            model, scope, context, || Ok(tools), previous, secrets, on_event, None, None, None, None, None, false,
+            model, scope, CallInput::Ordinary(context), || Ok(tools), previous, secrets, on_event, None, None, None, None, None,
         )
         .await
         .expect("this call has no Runtime dispatch check")
@@ -336,8 +345,8 @@ impl ModelPolicy {
         gate: &dyn ReviewAttemptGate,
     ) -> ModelCallResult {
         self.run(
-            model, scope, context, || Ok([] as [ResponsesTool; 0]), None, Some(secrets),
-            |_| {}, None, None, None, Some(gate), None, false,
+            model, scope, CallInput::Ordinary(context), || Ok([] as [ResponsesTool; 0]), None, Some(secrets),
+            |_| {}, None, None, None, Some(gate), None,
         )
         .await
         .expect("the reviewer has its own admission result")
@@ -349,7 +358,7 @@ impl ModelPolicy {
         &self,
         model: &EffectiveModel,
         scope: &ModelScope,
-        context: &[Message],
+        context: Vec<Message>,
         mut prepare_tools: impl FnMut() -> Result<Vec<ResponsesTool>, ModelFailed> + Send,
         secrets: Option<&dyn ModelSecretOpener>,
         native: Option<NativeInput<'_>>,
@@ -359,7 +368,7 @@ impl ModelPolicy {
         self.run(
             model,
             scope,
-            context,
+            CallInput::Summary(context),
             || prepare_tools().map_err(ModelFailure::tool_preparation),
             None,
             secrets,
@@ -369,7 +378,6 @@ impl ModelPolicy {
             attachments,
             None,
             authorize_dispatch,
-            true,
         )
         .await
     }
@@ -422,7 +430,7 @@ impl ModelPolicy {
         self.run(
             model,
             scope,
-            context,
+            CallInput::Ordinary(context),
             || prepare_tools().map_err(ModelFailure::tool_preparation),
             previous,
             secrets,
@@ -432,7 +440,6 @@ impl ModelPolicy {
             attachments,
             None,
             authorize_dispatch,
-            false,
         )
         .await
     }
@@ -442,7 +449,7 @@ impl ModelPolicy {
         &self,
         model: &EffectiveModel,
         scope: &ModelScope,
-        context: &[Message],
+        mut input: CallInput<'_>,
         mut prepare_tools: impl FnMut() -> Result<T, ModelFailure> + Send,
         previous: Option<&ForwardingState>,
         secrets: Option<&dyn ModelSecretOpener>,
@@ -452,8 +459,10 @@ impl ModelPolicy {
         attachments: Option<AttachmentAccess<'_>>,
         review_gate: Option<&dyn ReviewAttemptGate>,
         authorize_dispatch: Option<&AttemptDispatchCheck<'_>>,
-        disable_tool_calls: bool,
     ) -> Result<ModelCallResult, PortError> {
+        let disable_tool_calls = matches!(input, CallInput::Summary(_));
+        let mut format_retries = 0u64;
+        let mut original_len = None;
         const MAX_REVIEW_RESPONSE: usize = 512 * 1024;
         let native = native
             .filter(|_| scope.complete() && model.identity().provider != ModelProtocol::OpenAiChat);
@@ -470,7 +479,7 @@ impl ModelPolicy {
                 return Ok(ModelCallResult {
                     model: model.identity().clone(),
                     outcome: Err(ModelFailure::preparation(FailureReason::ReviewStopped)),
-                    invalid_summary_usage: None,
+                    summary_fallback: false,
                     attempts: retries.len() as u64,
                     retries,
                     duration: Duration::ZERO,
@@ -481,7 +490,17 @@ impl ModelPolicy {
                     continuation: None,
                 });
             }
+            let context: &[Message] = match &input {
+                CallInput::Ordinary(context) => context,
+                CallInput::Summary(messages) => messages,
+            };
             let attempt = retries.len() as u64 + 1;
+            let model_attempt = attempt - format_retries;
+            if disable_tool_calls {
+                diag::attempt(attempt);
+                diag::event("attempt", json!({"max_retries": model.max_retries(),
+                    "network_ms": model.timeout().as_millis(), "idle_ms": model.output_idle_timeout().as_millis()}));
+            }
             on_event(ModelEvent::AttemptStarted { attempt });
             let started = Instant::now();
             let mut first_token = None;
@@ -561,7 +580,10 @@ impl ModelPolicy {
                             if let Some(authorize) = authorize_dispatch {
                                 authorize().await?;
                             }
+                            if disable_tool_calls { diag::event("send", json!({})); }
                             let dispatched = Instant::now();
+                            let mut last_report = dispatched;
+                            let (mut text_bytes, mut reasoning_bytes) = (0usize, 0usize);
                             request.send(
                                 &config,
                                 |event| {
@@ -569,6 +591,17 @@ impl ModelPolicy {
                                         received = Some(values.to_vec());
                                     } else {
                                         let elapsed = dispatched.elapsed();
+                                        if disable_tool_calls {
+                                            match &event {
+                                                AttemptEvent::TextDelta(text) => text_bytes += text.len(),
+                                                AttemptEvent::ReasoningDelta(text) => reasoning_bytes += text.len(),
+                                                _ => {}
+                                            }
+                                            if first_token.is_none() || last_report.elapsed() >= Duration::from_secs(15) {
+                                                diag::event("output", json!({"text_bytes": text_bytes, "reasoning_bytes": reasoning_bytes}));
+                                                last_report = Instant::now();
+                                            }
+                                        }
                                         first_token.get_or_insert(elapsed);
                                         if matches!(event, AttemptEvent::TextDelta(_)) {
                                             text_first.get_or_insert(elapsed);
@@ -593,14 +626,11 @@ impl ModelPolicy {
                 }
                 Err(failure) => Err(failure),
             };
-            let mut invalid_summary_usage = None;
-            if disable_tool_calls
-                && let Ok(reply) = &outcome
-                && !reply.content.trim().is_empty()
-                && crate::execution::compaction::parse_summary(&reply.content).is_none()
-            {
-                invalid_summary_usage = reply.usage;
-                outcome = Err(ModelFailure::preparation(FailureReason::InvalidSummary));
+            if disable_tool_calls && let Ok(reply) = &outcome {
+                diag::event("validate", json!({"text_bytes": reply.content.len(),
+                    "reasoning_bytes": reply.reasoning.len(),
+                    "input_tokens": reply.usage.and_then(|u| u.prompt_tokens),
+                    "output_tokens": reply.usage.and_then(|u| u.completion_tokens)}));
             }
             let duration = started.elapsed();
             let mut transport = None;
@@ -614,6 +644,32 @@ impl ModelPolicy {
                     }
                 }
             }
+            let mut summary_fallback = false;
+            if let CallInput::Summary(messages) = &mut input
+                && let Ok(reply) = &outcome
+                && !reply.content.trim().is_empty()
+                && let Err(rule) = compaction::checked_summary(&reply.content)
+            {
+                diag::event("invalid_summary", json!({"rule": rule}));
+                if format_retries < compaction::FORMAT_RETRIES {
+                    format_retries += 1;
+                    compaction::correct_reminder(messages, &mut original_len, format_retries, rule);
+                    outcome = Err(ModelFailure::preparation(FailureReason::InvalidSummary));
+                } else {
+                    // Only a complete nonblank reply qualifies. Never reuse a
+                    // previous response after an empty reply or transport error.
+                    summary_fallback = true;
+                }
+            }
+            if disable_tool_calls {
+                let reason = match &outcome {
+                    Err(failure) => failure.reason.as_str(),
+                    Ok(reply) if reply.content.trim().is_empty() => "empty_summary",
+                    Ok(_) if summary_fallback => "format_fallback",
+                    Ok(_) => "valid_summary",
+                };
+                diag::event("attempt_end", json!({"reason": reason, "attempt_ms": duration.as_millis()}));
+            }
             on_event(ModelEvent::AttemptEnded {
                 attempt,
                 outcome: if outcome.is_ok() {
@@ -626,9 +682,17 @@ impl ModelPolicy {
                 Err(failure)
                     if !failure.reason.forwarding_storage_fault()
                         && failure.category != FailureCategory::ContextOverflow
-                        && attempt <= model.max_retries() =>
+                        && (failure.reason == FailureReason::InvalidSummary || model_attempt <= model.max_retries()) =>
                 {
-                    let delay = retry_delay(attempt, failure.suggested_delay);
+                    let budget_attempt = if failure.reason == FailureReason::InvalidSummary {
+                        format_retries
+                    } else {
+                        model_attempt
+                    };
+                    let delay = retry_delay(budget_attempt, failure.suggested_delay);
+                    if disable_tool_calls {
+                        diag::event("retry", json!({"reason": failure.reason.as_str(), "delay_ms": delay.as_millis()}));
+                    }
                     on_event(ModelEvent::RetryScheduled(RetryNotice {
                         attempt,
                         failure,
@@ -651,7 +715,7 @@ impl ModelPolicy {
                     return Ok(ModelCallResult {
                         model: model.identity().clone(),
                         outcome,
-                        invalid_summary_usage,
+                        summary_fallback,
                         continuation,
                         attempts: attempt,
                         retries,

@@ -264,6 +264,7 @@ pub enum CompactionResult {
         cut: ContextCoordinate,
         summary: String,
         name: String,
+        description: Option<String>,
         message: Value,
         archive: CompactionArchive,
         model: Option<String>,

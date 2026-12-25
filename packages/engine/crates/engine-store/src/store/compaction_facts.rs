@@ -346,6 +346,7 @@ impl CompactionFact {
                 cut,
                 summary,
                 name,
+                description,
                 message,
                 archive,
                 model,
@@ -368,6 +369,9 @@ impl CompactionFact {
                     crate::resource_locator::device_file_uri(&archive.device_id, &archive.path)
                         .ok_or(StoreError::RequestConflict)?;
                 content["archive"]["name"] = json!(name);
+                if let Some(description) = description {
+                    content["archive"]["description"] = json!(description);
+                }
                 content["archive"]["uri"] = json!(uri);
                 (model, usage)
             }

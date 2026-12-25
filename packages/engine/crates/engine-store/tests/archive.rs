@@ -2594,6 +2594,7 @@ async fn commit_context_compaction(
 fn completed_context_compaction(cut: ContextCoordinate, summary: &str) -> CompactionResult {
     CompactionResult::Completed {
         name: "Fixture compaction".into(),
+        description: None,
         cut,
         summary: summary.into(),
         archive: CompactionArchive {

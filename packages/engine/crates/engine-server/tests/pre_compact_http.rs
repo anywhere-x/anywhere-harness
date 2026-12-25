@@ -848,13 +848,15 @@ async fn signed_compaction_request_reaches_the_product_hook_and_persists_its_not
 // @scenario environment-notice@d9a6a1f8e98c05af
 // @proves CP-12 V-19 SV-09
 #[tokio::test]
+// @scenario compaction-format-fallback@7aec89468ebb0c1a
 async fn compaction_only_notifies_and_reopens_with_a_projected_estimate() {
     timeout(WAIT, async {
         let directory = tempfile::tempdir().unwrap();
         let root = fixture_environment::fixture_root(directory.path());
         let archive_root = root.join("workspace");
         fs::create_dir_all(archive_root.join(".anywhere/compaction")).unwrap();
-        let engine = Engine::start_with_archive(&root, Some(&archive_root)).await;
+        let log = root.join("compaction.log");
+        let engine = Engine::start_with_stderr(&root, Some(&archive_root), Stdio::from(fs::File::create(&log).unwrap())).await;
         let model = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
         let created = engine.post("/sessions/create", json!({"request_id":"meter", "main_agent_id":AGENT}), StatusCode::OK).await;
         let session = created["session_id"].as_str().unwrap();
@@ -900,7 +902,14 @@ async fn compaction_only_notifies_and_reopens_with_a_projected_estimate() {
         assert_eq!(opening().await["snapshot"]["agents"][0]["context_usage"], measured);
 
         let (_, mut observation) = engine.subscribe(session).await;
-        assert_eq!(submit("compact", json!({"kind":"compact","instruction":"Only compact"})).await["status"], "accepted");
+        let mut retry_config = config.clone();
+        retry_config["models"][0]["max_retries"] = json!(1);
+        assert_eq!(engine.post("/sessions/inputs/submit", json!({
+            "session_id":session,"request_id":"compact","input":{"kind":"compact","instruction":"Only compact"},
+            "config":retry_config,
+        }), StatusCode::OK).await["status"], "accepted");
+        let (stream, _, _, _) = receive(&model).await;
+        complete_model(stream, "private-invalid-summary").await;
         let (stream, _, _, _) = receive(&model).await;
         complete_model(stream, "---\nname: Fixture compaction\n---\n\n## Current Goal and Progress\nFixture compacted summary\n\n## Key Decisions and Constraints\nNone\n\n## Open Items and Next Steps\nNone\n\n## Key References\nNone\n\n## Current Environment\nNone").await;
         let (run, estimate) = loop {
@@ -917,6 +926,13 @@ async fn compaction_only_notifies_and_reopens_with_a_projected_estimate() {
         };
         let ended = engine.wait_ended(session, Some(&run)).await;
         assert_eq!(ended["stop_reason"]["kind"], "compaction_done");
+        let archive: String = engine.database.query_row(
+            "SELECT json_extract(content, '$.archive') FROM journal WHERE session_id=?1 AND run_id=?2 AND type='context.compaction'",
+            params![session, run], |row| row.get(0),
+        ).unwrap();
+        let archive: Value = serde_json::from_str(&archive).unwrap();
+        assert_eq!(archive["name"], "Fixture compaction");
+        assert!(archive.get("description").is_none());
         let model_calls: i64 = engine.database.query_row(
             "SELECT count(*) FROM journal WHERE session_id=?1 AND agent_id=?2 AND run_id=?3 AND type='model.call'",
             params![session, AGENT, run], |row| row.get(0),
@@ -983,6 +999,25 @@ async fn compaction_only_notifies_and_reopens_with_a_projected_estimate() {
             }
         }
         engine.stop().await;
+        let diagnostics = fs::read_to_string(log).unwrap();
+        let events: Vec<_> = diagnostics.lines().filter_map(|line| line.strip_prefix("compaction_diag "))
+            .map(|line| serde_json::from_str::<Value>(line).unwrap()).collect();
+        assert!(events.iter().any(|e| e["status"] == 400 && e["stage"] == "response"));
+        assert!(events.iter().any(|e| e["stage"] == "invalid_summary" && e["rule"] == "missing_front_matter"));
+        assert!(events.iter().any(|e| e["stage"] == "validate" && e["input_tokens"] == 41));
+        let retry = events.iter().find(|e| e["stage"] == "retry").expect("summary retry diagnostic");
+        assert_eq!(retry["reason"], "invalid_compaction_summary");
+        assert_eq!(retry["attempt"], 1);
+        assert_eq!(retry["delay_ms"], 1000);
+        assert!(events.iter().any(|e| e["stage"] == "output" && e["attempt"] == 2 && e["text_bytes"].as_u64().unwrap() > 0));
+        assert!(events.iter().all(|e| e["elapsed_ms"].is_u64() && e["session"] == retry["session"]));
+        let stages: Vec<_> = events.iter().filter(|e| e["operation"] == retry["operation"])
+            .map(|e| e["stage"].as_str().unwrap()).collect();
+        assert_eq!(stages.iter().filter(|s| **s == "send").count(), 2);
+        assert!(stages.ends_with(&["archive", "archive_done", "commit", "committed"]));
+        for secret in [session, AGENT, &run, "private-invalid-summary", "Fixture compacted summary", "Foldable fixture prefix", "fixture summary failure"] {
+            assert!(!serde_json::to_string(&events).unwrap().contains(secret));
+        }
     }).await.expect("usage fixture completed within budget");
 }
 

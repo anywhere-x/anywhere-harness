@@ -596,8 +596,9 @@ async fn model_archive_directory_is_bounded_and_rebuilt_after_rewind() {
     }).await.unwrap();
 }
 
+// @scenario compaction-format-fallback@7aec89468ebb0c1a
 #[tokio::test]
-async fn invalid_summary_format_preserves_usage_in_the_failed_compaction() {
+async fn invalid_summary_format_corrects_three_times_then_archives_the_last_raw_reply() {
     timeout(LIMIT, async {
         let db = SqlFixture::open().await;
         let (listener, policy, mut config, _) = fixture(1).await;
@@ -614,22 +615,58 @@ async fn invalid_summary_format_preserves_usage_in_the_failed_compaction() {
         let (seed, ()) = tokio::join!(advance(&db.store, db.target("seed"), &model, &device, pending()), server);
         seed.unwrap();
         db.submit_compaction("compact", "", &config).await;
+        let last = "  Final unstructured handoff.\nKeep this detail.\n";
         let server = async {
-            for _ in 0..2 {
-                let (stream, request) = receive(&listener).await;
-                assert!(request.to_string().contains("Required output format"));
-                completed(stream, "---\nname: Valid name\n---\n\nOnly a paragraph").await;
+            let mut prefix = None;
+            for (index, (answer, correction)) in [
+                ("```markdown\nprivate first answer\n```", None),
+                ("Intro\nname: incorrect\n---\nbody", Some("outer code fence")),
+                ("---\nname: Valid name\n---\n\nOnly a paragraph", Some("lines 1 and 3")),
+                (last, Some("before the first heading")),
+            ].into_iter().enumerate() {
+                let (mut stream, request) = receive(&listener).await;
+                let (reminder, history) = request["input"].as_array().unwrap().split_last().unwrap();
+                assert_eq!(prefix.get_or_insert_with(|| history.to_vec()), history);
+                let prompt = reminder["content"].as_str().unwrap();
+                assert!(prompt.contains("Required output format"));
+                let template = prompt.split_once("```markdown\n").unwrap().1.split_once("\n```").unwrap().0;
+                assert!(template.starts_with("---\nname: "));
+                assert_eq!(template.lines().filter(|line| line.starts_with("## ")).count(), 5);
+                assert!(prompt.contains("NEVER wrap"));
+                assert!(!prompt.contains("private first answer"));
+                if let Some(correction) = correction {
+                    assert!(prompt.contains(&format!("Correction {index}/3")));
+                    assert!(prompt.contains(correction));
+                }
+                if index == 1 {
+                    // An independent HTTP retry must not spend or reset the format budget.
+                    reply(stream, "429 Too Many Requests", "Retry-After: 0\r\n", "").await;
+                    let (retry, repeated) = receive(&listener).await;
+                    assert_eq!(repeated, request);
+                    stream = retry;
+                }
+                completed(stream, answer).await;
             }
         };
         let (compact, ()) = tokio::join!(advance(&db.store, db.target("compact"), &model, &device, pending()), server);
-        compact.unwrap();
+        assert!(matches!(compact.unwrap(), AdvanceOutcome::Finished { terminal: Terminal::CompactionDone, .. }));
         let rows = db.journal("compact");
+        assert_eq!(rows.iter().filter(|row| row.1 == "context.compaction").count(), 1);
         let outcome = &rows.iter().find(|row| row.1 == "context.compaction").unwrap().3;
-        assert_eq!(outcome["outcome"], "failed");
-        assert_eq!(outcome["reason"], "invalid_compaction_summary");
+        assert_eq!(outcome["outcome"], "completed");
+        assert_eq!(outcome["summary"], last);
         assert_eq!(outcome["usage"]["prompt_tokens"], 41);
-        assert!(outcome.get("archive").is_none());
-        assert!(device.0.lock().unwrap().is_empty());
+        assert_eq!(outcome["archive"]["name"], "Context archive");
+        assert_eq!(outcome["archive"]["description"], "Earlier conversation retained with an unformatted summary.");
+        assert_eq!(device.0.lock().unwrap().len(), 1);
+        db.send("continue", "Continue", &config).await;
+        let serve = async {
+            let (stream, request) = receive(&listener).await;
+            assert!(request["input"][3]["content"].as_str().unwrap().contains(last));
+            completed(stream, "Continued").await;
+        };
+        let (continued, ()) = tokio::join!(advance(&db.store, db.target("continue"), &model, &device, pending()), serve);
+        continued.unwrap();
     }).await.unwrap();
 }
 
@@ -705,7 +742,16 @@ async fn reactive_compaction_closes_the_failed_step_before_summary_and_reasks_on
                 } else {
                     reply(summary, "429 Too Many Requests", "Retry-After: 0\r\n", "").await;
                 }
-                let (retried_summary, retry) = receive(&listener).await;
+                let (retried_summary, mut retry) = receive(&listener).await;
+                if matches!(case, Case::ReaskCompletes) {
+                    let content = &mut retry["input"][summarized.len() - 1]["content"];
+                    let corrected = content.as_str().unwrap();
+                    let (prefix, correction) = corrected.split_once("\n\nCorrection 1/3:").unwrap();
+                    assert!(correction.contains("lines 1 and 3"));
+                    assert!(!corrected.contains("Summary missing its YAML title"));
+                    *content = json!(format!("{prefix}</system-reminder>"));
+                }
+                // A format correction changes only the reminder; a 429 changes nothing.
                 assert_eq!(retry, request);
                 summary_with_unexpected_tool(retried_summary, Some("---\nname: Earlier fixture\n---\n\n## Current Goal and Progress\nhandoff fixture\n\n## Key Decisions and Constraints\nNone\n\n## Open Items and Next Steps\nNone\n\n## Key References\nNone\n\n## Current Environment\nNone")).await;
                 let (reask, after) = receive(&listener).await;

@@ -349,6 +349,7 @@ async fn serve_node<S: EngineStore>(
     let scheduler = Scheduler::start(
         store.clone(),
         SchedulerResources {
+            log: node.log.clone(),
             patrol_openings,
             secrets: node.secrets.clone(),
             bus: bus.clone(),

@@ -454,6 +454,7 @@ impl PreparedAttempt<'_> {
         )
         .await?;
         let status = response.status();
+        crate::compaction_diag::response(status.as_u16());
         if !response_sources.is_empty() {
             let selected = headers::selected(response.headers(), &response_sources);
             on_event(AttemptEvent::ResponseHeaders(&selected));

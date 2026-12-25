@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use tokio::{sync::Mutex, time::Instant};
 
+use crate::compaction_diag as diag;
 use crate::{
     message_codec::{encode_message, encode_usage},
     run_state::{IntakeError, LogicalStep, RunIdentity},
@@ -159,6 +160,8 @@ impl<S: CompactionStore + LeaseStore + RunIntakeStore + RunCommitStore, M: RunMo
                 committed_hook_states(&state.committed().tool_state),
             )
         };
+        let trace = diag::begin(&run, &operation.operation_id);
+        diag::event("prepare", json!({"step": step, "trigger": format!("{trigger:?}")}));
         let (request_id, instruction) = match &input {
             Some(CompactionInput::Explicit {
                 request_id,
@@ -237,8 +240,10 @@ impl<S: CompactionStore + LeaseStore + RunIntakeStore + RunCommitStore, M: RunMo
                 operation.hook_notes = notes;
                 operation.hook_applied = applied;
             } else if trigger == CompactionTrigger::Predictive {
+                trace.finish("no_cut", json!({}));
                 return Ok(ContextUpdate::Unchanged);
             }
+            diag::event("declare", json!({}));
             let write_by = self.store.declare_compaction(scope, &operation).await?;
             let draft = draft.map(|draft| {
                 let (projected, directory_slot) =
@@ -284,6 +289,7 @@ impl<S: CompactionStore + LeaseStore + RunIntakeStore + RunCommitStore, M: RunMo
                         expected,
                         &operation.operation_id,
                     );
+                    diag::event("summary", json!({"messages": projected.len()}));
                     self.model
                         .summarize_with_continuations(
                             &run,
@@ -300,9 +306,12 @@ impl<S: CompactionStore + LeaseStore + RunIntakeStore + RunCommitStore, M: RunMo
                         .await
                 },
                 async {
-                    self.tools
+                    diag::event("archive", json!({}));
+                    let result = self.tools
                         .archive_compaction(&config, &draft.archive_key, draft.markdown.as_bytes())
-                        .await
+                        .await;
+                    diag::event("archive_done", json!({"ok": result.is_ok()}));
+                    result
                 },
             )
             .await?;
@@ -322,7 +331,15 @@ impl<S: CompactionStore + LeaseStore + RunIntakeStore + RunCommitStore, M: RunMo
         self.window.check()?;
         let state = &mut resident.state;
         let scope = state.compaction_scope()?;
-        let update = match self.store.publish_compaction(scope, &operation, result).await? {
+        let outcome = match &result {
+            CompactionResult::Completed { .. } => "completed",
+            CompactionResult::Failed { .. } => "failed",
+            CompactionResult::FitsReserve => "fits_reserve",
+        };
+        diag::event("commit", json!({"outcome": outcome}));
+        let published = self.store.publish_compaction(scope, &operation, result).await;
+        trace.finish(if published.is_ok() { "committed" } else { "commit_error" }, json!({"outcome": outcome}));
+        let update = match published? {
             CompactionWrite::Committed(mut receipt) => {
                 let archive = receipt.archive.take();
                 let seq = receipt.version.journal_seq;
@@ -443,6 +460,7 @@ fn conclusion(
             cut,
             summary: summary.text,
             name: summary.name,
+            description: summary.description,
             message: notice(&archive)?,
             archive,
             model: Some(summary.model),

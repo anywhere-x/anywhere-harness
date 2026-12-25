@@ -258,6 +258,7 @@ async fn mysql_compaction_publishes_exact_cut_and_receipt_after_a_rolled_back_at
         assert_eq!((cut.seq, cut.idx), (1, 1));
         let result = CompactionResult::Completed {
             name: "Fixture compaction".into(),
+            description: None,
             cut, summary: "fixture summary".into(), model: None, usage: None,
             archive: CompactionArchive { device_id: "fixture-device".into(), path: "/fixture/.anywhere/compaction/history.md".into() },
             message: json!({"role": "system-reminder", "kind": "context_compacted", "title": "上下文已压缩",
@@ -596,6 +597,7 @@ async fn mysql_compaction_numbers_from_the_session_head_and_keeps_its_cas() {
         let cut = test.opened.context_coordinates[1];
         let result = CompactionResult::Completed {
             name: "Fixture compaction".into(),
+            description: None,
             cut, summary: "fixture summary".into(), model: None, usage: None,
             archive: CompactionArchive { device_id: "fixture-device".into(), path: "/fixture/.anywhere/compaction/history.md".into() },
             message: json!({"role": "system-reminder", "kind": "context_compacted", "title": "上下文已压缩",

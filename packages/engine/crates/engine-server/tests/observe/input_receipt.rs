@@ -220,6 +220,7 @@ async fn fold_context(
     store.begin_compaction(scope, &operation, RunWriteGuard::unrestricted()).await.unwrap();
     let folded = store.commit_compaction(scope, &operation, &CompactionResult::Completed {
         name: "Fixture compaction".into(),
+        description: None,
         cut, summary: "Earlier fixture messages".into(),
         message: json!({"role":"system-reminder","kind":"context_compacted","title":"Context compacted",
             "content":"Retained fixture messages follow.","timestamp":0,"metadata":{}}),

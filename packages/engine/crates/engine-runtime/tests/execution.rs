@@ -5469,6 +5469,7 @@ async fn a_boundary_reports_compaction_until_the_next_committed_input() {
     };
     let result = CompactionResult::Completed {
         name: "Fixture compaction".into(),
+        description: None,
         cut: *before.context_coordinates.last().unwrap(),
         summary: "Compacted fixture input".into(),
         message: json!({"role":"system-reminder","kind":"context_compacted","title":"Context Compacted",

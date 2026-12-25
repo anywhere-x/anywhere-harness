@@ -322,6 +322,7 @@ async fn compaction_card_keeps_a_long_summary_bounded_at_its_own_limit() {
     let summary = "汉".repeat(4000);
     let result = CompactionResult::Completed {
         name: "Fixture compaction".into(),
+        description: None,
         cut: ContextCoordinate { seq: 1, idx: 1 },
         summary: summary.clone(),
         message: json!({"role": "system-reminder", "kind": "context_compacted", "title": "Context Compacted",

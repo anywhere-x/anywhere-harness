@@ -275,7 +275,10 @@ async fn summary_projects_the_same_media_reminders_and_tool_pairs_for_all_protoc
                 assert!(prompt.starts_with("<system-reminder kind=\"context_compaction_request\""));
                 assert!(prompt.contains("请为发布工程师写一份交接摘要。"));
                 assert!(prompt.contains("preserve the release command"));
-                assert!(prompt.contains("- ## Current Goal and Progress"));
+                let template = prompt.split_once("```markdown\n").unwrap().1.split_once("\n```").unwrap().0;
+                assert!(parse_summary(template).is_some(), "the example itself must pass validation");
+                assert!(!prompt.contains("- ## Current Goal and Progress"));
+                assert!(prompt.contains("without the outer code fence"));
                 assert!(!normal.to_string().contains("preserve the release command"));
                 let wire = summary.to_string();
                 assert_eq!(wire.matches(PNG).count(), 2);
@@ -313,6 +316,28 @@ async fn summary_projects_the_same_media_reminders_and_tool_pairs_for_all_protoc
             }
         }).await.unwrap();
     }
+}
+
+// @proves CP-05 CP-06 CP-17
+#[tokio::test]
+async fn a_format_correction_never_reuses_an_earlier_reply_after_a_failed_call() {
+    timeout(LIMIT, async {
+        let (listener, policy, config, run) = fixture(0).await;
+        let server = async {
+            let (stream, _) = receive(&listener).await;
+            reply(stream, "200 OK", "Content-Type: text/event-stream\r\n", concat!(
+                "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Invalid format\"}\n\n",
+                "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n"
+            )).await;
+            let (stream, request) = receive(&listener).await;
+            assert!(request.to_string().contains("Correction 1/3"));
+            reply(stream, "503 Service Unavailable", "Retry-After: 0\r\n", "").await;
+        };
+        let model = ResponsesRunModel::new(&policy, "product", None, no_tools);
+        let folded = [user("fold this")];
+        let (result, ()) = tokio::join!(model.summarize(&run, &config, &folded, None, &[]), server);
+        assert!(matches!(result, Err(SummaryFailure::Model { failure, .. }) if failure.status == Some(503)));
+    }).await.unwrap();
 }
 
 // @proves CP-05 CP-06

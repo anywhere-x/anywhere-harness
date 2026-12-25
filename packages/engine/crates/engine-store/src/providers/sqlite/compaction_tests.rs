@@ -262,6 +262,7 @@ fn submit(store: &mut SqliteStore, session: &str, request_id: &str, body: &str) 
 fn completed(cut: ContextCoordinate, summary: &str) -> CompactionResult {
     CompactionResult::Completed {
         name: "Fixture compaction".into(),
+        description: None,
         cut,
         summary: summary.into(),
         archive: CompactionArchive {

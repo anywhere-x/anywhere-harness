@@ -265,6 +265,7 @@ fn summary_and_notice_receive_new_coordinates_without_rewriting_the_tail() {
     });
     let result = CompactionResult::Completed {
         name: "Fixture compaction".into(),
+        description: None,
         cut: coord(3, 1),
         summary: "the model was A".into(),
         message: body.clone(),

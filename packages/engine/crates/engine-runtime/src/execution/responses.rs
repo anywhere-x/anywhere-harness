@@ -362,7 +362,7 @@ where
             .call_summary(
                 &model,
                 &scope,
-                &messages,
+                messages,
                 || (self.declare_tools)(config),
                 self.secrets,
                 continuation.map(|(history, slots)| NativeInput {

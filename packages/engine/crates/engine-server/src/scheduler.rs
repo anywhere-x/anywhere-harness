@@ -106,6 +106,7 @@ pub(crate) struct SchedulerSnapshot {
 }
 
 pub(crate) struct SchedulerResources {
+    pub(crate) log: Arc<crate::process_log::ProcessLog>,
     /// Recovery startup budget, separate from Run slots held through model waits.
     pub(crate) patrol_openings: usize,
     pub(crate) secrets: Arc<SecretCodec>,
@@ -139,7 +140,20 @@ impl Scheduler {
         let (ai_reviewer, review_worker) = AiReviewService::start(
             store.clone(), policy.clone(), resources.secrets.clone(), resources.publications.clone(), stopping.clone(),
         );
+        let (diagnostics, mut lines) = mpsc::channel::<String>(1024);
+        let log = resources.log;
+        let writer = tokio::spawn(async move {
+            while let Some(line) = lines.recv().await {
+                let log = log.clone();
+                tokio::task::spawn_blocking(move || {
+                    use std::io::Write;
+                    let _ = writeln!(std::io::stderr().lock(), "{line}");
+                    log.mirror(&line);
+                }).await.expect("compaction diagnostic writer panicked");
+            }
+        });
         let dispatcher = Dispatcher {
+            diagnostics,
             store,
             max_active: local_wakes.max_active,
             secrets: resources.secrets.clone(),
@@ -172,6 +186,7 @@ impl Scheduler {
         };
         let worker = tokio::spawn(async move {
             dispatcher.run(recovery, local_wakes.sender, wakes).await;
+            writer.await.expect("compaction diagnostic writer stopped unexpectedly");
             review_worker.await.expect("AI review worker stopped unexpectedly");
         });
         Ok((Self { counts, holder, pre_compact }, worker))
@@ -360,6 +375,7 @@ impl StopSignal {
 }
 
 struct Dispatcher<S> {
+    diagnostics: mpsc::Sender<String>,
     store: S,
     max_active: usize,
     secrets: Arc<SecretCodec>,
@@ -875,6 +891,7 @@ impl<S: EngineStore> Dispatcher<S> {
         let background_process_wake = self.background_process_wake.clone();
         let policy = self.policy.clone();
         let tools = self.tools.clone();
+        let diagnostics = self.diagnostics.clone();
         let pre_compact = self.pre_compact.clone();
         let ai_reviewer = self.ai_reviewer.clone();
         let trace = self.trace.clone();
@@ -990,7 +1007,7 @@ impl<S: EngineStore> Dispatcher<S> {
                     // Keep the provider-specific future off the nested task-local poll stack.
                     Box::pin(advance),
                 );
-                advance.await
+                anywhere_engine_runtime::compaction_diag::scope(diagnostics, advance).await
             };
             // Slow-wave diagnosis: the Run task holds its dispatcher slot until its
             // own live worker has drained every confirmed commit. One line; with
@@ -1310,6 +1327,7 @@ mod tests {
         );
         let dispatcher = Dispatcher {
             store,
+            diagnostics: mpsc::channel(1).0,
             max_active: 1,
             secrets,
             publications,
