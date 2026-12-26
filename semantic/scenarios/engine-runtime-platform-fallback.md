@@ -9,7 +9,7 @@ English | [中文](engine-runtime-platform-fallback.zh.md)
 
 ## Given
 
-The host has installed `@anywhere-x/engine-runtime` together with the entry package `@anywhere-x/engine` and the platform package `@anywhere-x/engine-<os>-<cpu>` of the current platform. The platform package carries the engine executable with the device executor beside it, and a manifest stating its platform, architecture and each executable's digest.
+The host has installed `@anywhere-x/engine-runtime` together with the entry package `@anywhere-x/engine` and the platform package `@anywhere-x/engine-<os>-<cpu>` of the current platform. The platform package carries one engine executable and a manifest stating its platform, architecture and the executable's digest.
 
 ## When
 
@@ -19,6 +19,6 @@ The host has installed `@anywhere-x/engine-runtime` together with the entry pack
 
 ## Then
 
-- The started program is exactly the executable of the current platform's platform package, resolved from `process.platform` and `process.arch`, and the connection address comes from its actual ready line. The launcher tried no other platform's package. The device executor sits beside the started engine, exactly where the engine starts it from, and its content matches the digest the manifest declares for it.
+- The started program is exactly the executable of the current platform's platform package, resolved from `process.platform` and `process.arch`, and the connection address comes from its actual ready line. The launcher tried no other platform's package.
 - The host's designation takes precedence: the second call starts the executable named by `ANYWHERE_ENGINE_BIN`, not the platform package's.
 - The third call does not start the mismatched executable: the startup is refused, the launcher does not switch to another source, and the refused start creates no data root and no child process.
