@@ -13,6 +13,46 @@ const reporter = import.meta.url;
  * Dependency files include out-of-line test modules, so their marks receive the
  * same conservative verdict as the harness that actually compiled and ran them.
  */
+/* The fn names a source file declares inside `#[cfg(...)] mod` blocks: the producer's
+ * own statement that those fns are conditionally compiled, so a build without the
+ * configuration honestly lacks them. Requiring them would silently drop every file
+ * sharing source with a gated module. Brace counting finds the module's end; fns
+ * nested deeper inside keep the gate by construction. */
+const gatedFnsOf = (() => {
+  const cache = new Map();
+  return (source) => {
+    if (cache.has(source)) return cache.get(source);
+    const gated = new Set();
+    let text;
+    try { text = readFileSync(source, 'utf8'); } catch { cache.set(source, gated); return gated; }
+    const lines = text.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const inline = /^\s*#\[cfg\((?!test\))[^)]*\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/.test(lines[i]);
+      const attribute = /^\s*#\[cfg\((?!test\))[^)]*\)\]\s*$/.test(lines[i])
+        && (/^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/.test(lines[i + 1] || ''));
+      if (!inline && !attribute) continue;
+      if (attribute) i += 1;
+      // Find the module's opening brace, then its matching close.
+      const opensAt = lines[i].lastIndexOf('{');
+      let depth = 0, end = i;
+      for (; end < lines.length; end++) {
+        for (const ch of lines[end]) { if (ch === '{') depth++; else if (ch === '}') depth--; }
+        if (end === i ? depth === 0 && opensAt >= 0 : depth <= 0) { if (end > i || opensAt >= 0) break; }
+      }
+      for (let k = i; k <= end && k < lines.length; k++) {
+        // Only a #[test] attribute on the fn makes it a test this parser requires;
+        // helpers inside the gated module are compiled with it and never required.
+        const fn = /(?:pub\s+)?(?:async\s+)?fn\s+(\w+)/.exec(lines[k]);
+        const before = lines.slice(Math.max(0, k - 3), k).join('\n');
+        if (fn && /#\[(?:tokio::)?test/.test(before)) gated.add(fn[1]);
+      }
+      i = end;
+    }
+    cache.set(source, gated);
+    return gated;
+  };
+})();
+
 export function collectRustEvidence({ root, cwd, output, exitCode, watched,
   allowFiltered = false,
   readDependency = path => readFileSync(path, 'utf8'), readSource = path => readFileSync(path, 'utf8') }) {
@@ -107,7 +147,12 @@ export function collectRustEvidence({ root, cwd, output, exitCode, watched,
       } catch { continue; }
       // A compiled helper or a cfg-disabled test module does not prove execution.
       // Attribute only source files whose declared tests all appeared in libtest.
-      if (!declared.length || !declared.every(name => harness.tests.some(test =>
+      // A test fn inside a `#[cfg(...)]` module is the producer's own statement that
+      // the fn is absent from builds without that configuration; requiring it here
+      // would silently drop every file sharing source with a gated module, so the
+      // requirement covers the tests this build actually declares as always-present.
+      const required = declared.filter(name => !gatedFnsOf(source).has(name));
+      if (!required.length || !required.every(name => harness.tests.some(test =>
         test.name === name || test.name.endsWith('::' + name)))) continue;
       const record = { status, counts, executable: harness.executable, tests: harness.tests.filter(test =>
         declared.some(name => test.name === name || test.name.endsWith('::' + name))) };

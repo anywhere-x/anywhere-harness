@@ -13,12 +13,12 @@ The host has installed `@anywhere-x/engine-runtime` together with the entry pack
 
 ## When
 
-1. The host calls `startEngine()` without `executablePath` and without `ANYWHERE_ENGINE_BIN`, then reads the ready address and stops.
-2. The host sets `ANYWHERE_ENGINE_BIN` to another executable and calls again without `executablePath`.
-3. In an isolated copy of the platform package, the host rewrites the manifest to state another platform, and calls `startEngine()` again without `executablePath` and without `ANYWHERE_ENGINE_BIN`.
+1. The host calls `startEngine()` without `executablePath`, then reads the ready address and stops.
+2. The host passes another executable as the `executablePath` argument of `startEngine()` and calls again.
+3. In an isolated copy of the platform package, the host rewrites the manifest to state another platform, and calls `startEngine()` again without `executablePath`.
 
 ## Then
 
 - The started program is exactly the executable of the current platform's platform package, resolved from `process.platform` and `process.arch`, and the connection address comes from its actual ready line. The launcher tried no other platform's package. The device executor sits beside the started engine, exactly where the engine starts it from, and its content matches the digest the manifest declares for it.
-- The host's designation takes precedence: the second call starts the executable named by `ANYWHERE_ENGINE_BIN`, not the platform package's.
+- The host's designation takes precedence: the second call starts the executable named by `executablePath`, not the platform package's.
 - The third call does not start the mismatched executable: the startup is refused, the launcher does not switch to another source, and the refused start creates no data root and no child process.

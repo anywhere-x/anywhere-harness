@@ -5,8 +5,8 @@ Starts and stops an anywhere engine child process. `startEngine()` reads the act
 
 The engine executable comes from exactly one of two sources, in this order:
 
-1. The host designates it: `executablePath`, or `ANYWHERE_ENGINE_BIN` when that argument is omitted. This is what a packaged product
-   does when it ships its own engine.
+1. The host designates it with the `executablePath` argument. This is what a packaged product does when it ships its own engine.
+   The argument is the only way to designate an executable: no environment variable names one.
 2. Otherwise the npm platform package `@anywhere-x/engine-<os>-<cpu>` of the current platform, resolved through the entry package
    `@anywhere-x/engine` from `process.platform` and `process.arch`. Nothing is searched on `PATH` or anywhere else on the file system,
    no sibling source tree or build directory is used, and no other platform's package is tried.
@@ -26,10 +26,10 @@ console.log(engine.baseUrl);
 await engine.stop();
 ```
 
-You can also set the environment variable `ANYWHERE_ENGINE_BIN` before starting the Node host and omit `executablePath`.
-The explicit argument wins. When the host designates neither and no platform package for the current platform is installed, the call fails
-before creating the data root or the child process, and the error names both sources. Relative paths resolve against the host's working
-directory at call time. A platform package whose manifest names another platform is refused before anything starts; one whose executable is
+To use the platform package's engine instead of one you ship, omit `executablePath`. When no executable is designated and no platform
+package for the current platform is installed, the call fails before creating the data root or the child process, and the error names
+both sources. Relative paths resolve against the host's working directory at call time. A platform package whose manifest names another
+platform is refused before anything starts; one whose executable is
 missing or cannot be run fails with the operating system's spawn error, as a designated path would.
 Stopping is idempotent: it first asks the child to exit gracefully and terminates it forcibly only after a timeout.
 

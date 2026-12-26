@@ -58,7 +58,7 @@ try {
 }
 ```
 
-`startDevice` also accepts `{ type: 'https', host, port, tls: { certFile, keyFile } }` and loopback `{ type: 'http', host, port }`. `identityDir` selects a private profile and `executablePath` selects a trusted binary. `ANYWHERE_DEVICE_BIN` can supply that path in a development deployment. `createHostedDevice` is the lower-level entry for an existing product host with an explicit operating scope, product authentication and endpoint persistence callbacks. The independent CLI does not use those callbacks.
+`startDevice` also accepts `{ type: 'https', host, port, tls: { certFile, keyFile } }` and loopback `{ type: 'http', host, port }`. `identityDir` selects a private profile and `executablePath` selects a trusted binary; there is no environment variable for it. The independent CLI takes the same path as `--device-binary`. `createHostedDevice` is the lower-level entry for an existing product host with an explicit operating scope, product authentication and endpoint persistence callbacks. The independent CLI does not use those callbacks.
 
 ## Terms
 

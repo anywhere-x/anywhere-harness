@@ -13,7 +13,7 @@ The product has installed `@anywhere-x/engine-runtime` and `@anywhere-x/engine-s
 
 ## When
 
-1. The host starts the engine through `ANYWHERE_ENGINE_BIN`, omitting `dataDir` and the deployment configuration. After receiving the ready address it creates a session, sends a message and reads the timeline over HTTP.
+1. The host passes the engine executable as the `executablePath` argument of `startEngine()`, omitting `dataDir` and the deployment configuration. After receiving the ready address it creates a session, sends a message and reads the timeline over HTTP.
 2. Request a stop, then stop the same child process again. Another start uses a fixture that does not respond to SIGTERM, verifying the exit mode after timeout.
 3. Respectively try making the real Rust engine encounter an occupied port, and making the launch fixture not print the ready line, observing the startup failures.
 4. The product explicitly gives `executablePath`, provides a complete `config` containing SQLite, the in-process bus and the local product registration switch, and additionally gives a `port` different from the configuration. Then misspell the section name `components` and attempt to start.

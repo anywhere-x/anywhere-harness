@@ -137,7 +137,7 @@ Anywhere Harness 的开发目录是 `/path/to/anywhere-harness`，Anywhere 产�
 - 排查“开发环境的某会话”先确认产品 profile 与会话绑定的引擎。使用给定的 `session_id` 和 `agent_id` 在该引擎实际存储中核对 `journal`、`view_agent`、`view_context`。确认是默认的本机内嵌引擎后，才使用 `~/.anywhere-code-dev/engine/engine.db`。
 - 用 `lsof <库的绝对路径>` 核实运行进程实际打开的库。显式覆盖目录或备份中可能存在同名库，不能仅凭目录名认定实例；独立引擎默认 SQLite 路径是启动工作目录下的 `engine.db`，不能认定为当前产品的生产或开发实例。SDK 显式 `dataDir` 使用隔离目录。生产默认路径不等于已确认的生产部署路径。
 - SQLite 排查用 Python `sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)`，`path` 为绝对路径；不实例化会执行建表语句的 `SqliteStore`，不复制正在写入的裸 `.db` 忽略 WAL。只输出必要字段与聚合统计，不打印整行配置、凭证表或消息正文。
-- 上下文占用沿 `journal.model.call.usage` → `view_agent.context_used` → `docs.agent.context_usage.used` → 产品输入框圆环 / `ContextPanel` 核对。总量为最后一次完整 usage 的输入加输出，再加之后新增消息的估算。五项分布按估算权重缩放到标准总量并处理整数余数。验收时核实运行进程对应的 Rust 二进制，SDK 开发启动由 `ANYWHERE_ENGINE_BIN` 或显式可执行文件选项指定。
+- 上下文占用沿 `journal.model.call.usage` → `view_agent.context_used` → `docs.agent.context_usage.used` → 产品输入框圆环 / `ContextPanel` 核对。总量为最后一次完整 usage 的输入加输出，再加之后新增消息的估算。五项分布按估算权重缩放到标准总量并处理整数余数。验收时核实运行进程对应的 Rust 二进制，SDK 开发启动由显式可执行文件选项 `StartEngineOptions.executablePath` 指定，省略时用当前平台的引擎平台包。
 
 ## 测试与验证
 

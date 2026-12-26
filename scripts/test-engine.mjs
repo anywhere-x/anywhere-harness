@@ -36,8 +36,11 @@ if (mode === "cargo") {
 
 const root = resolve(import.meta.dirname, "..");
 const cargoTestArgs = ["test", "--workspace", "--locked", "--offline", "--message-format=json-render-diagnostics"];
+// `variable` is a test-fixture variable: the suite driver hands the executable Cargo just built to
+// the tests' processes through it, like the ANYWHERE_TEST_* family beside it. No product code reads
+// it; the engine executable is designated only by `StartEngineOptions.executablePath` (RT-03).
 const sdkIntegration = {
-  cargoPackage: "anywhere-engine-server", binary: "anywhere-engine", variable: "ANYWHERE_ENGINE_BIN",
+  cargoPackage: "anywhere-engine-server", binary: "anywhere-engine", variable: "ANYWHERE_TEST_ENGINE_BIN",
   cwd: root,
   tests: [
     "packages/engine-runtime/tests/rust-engine.integration.test.ts",
@@ -802,7 +805,7 @@ async function suiteMain(devPaths) {
     ? nativeStages("engine-server:fixed-http-mcp-reverse", fixedMcpIntegration, completedBuilds, { slots }) : [];
   const sdkNode = nativeStages("engine-sdk", {
     ...sdkIntegration,
-    companions: [{ ...deviceIntegration, variable: "ANYWHERE_DEVICE_BIN" }],
+    companions: [{ ...deviceIntegration, variable: "ANYWHERE_TEST_DEVICE_BIN" }],
     cwd: resolve(root, "packages/engine-sdk"),
     tests: ["tests/*.test.ts", "tests/!(reverse-device-rust|reverse-device-sdk).test.mjs"],
     shardFiles: Boolean(workspaceReady),

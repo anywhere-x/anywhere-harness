@@ -21,8 +21,9 @@ const productId = 'anywhere-local-fixture';
 const dbName = 'isolated-auth.db';
 const privateMarker = 'BEGIN PRIVATE KEY';
 const engineRoot = resolve(import.meta.dirname, '../../engine');
-const binary = process.env.ANYWHERE_ENGINE_BIN
-  ? resolve(process.env.ANYWHERE_ENGINE_BIN)
+// Test-fixture variable set by scripts/test-engine.mjs; the product never reads it.
+const binary = process.env.ANYWHERE_TEST_ENGINE_BIN
+  ? resolve(process.env.ANYWHERE_TEST_ENGINE_BIN)
   : resolve(engineRoot, process.env.CARGO_TARGET_DIR ?? 'target', 'debug',
     process.platform === 'win32' ? 'anywhere-engine.exe' : 'anywhere-engine');
 

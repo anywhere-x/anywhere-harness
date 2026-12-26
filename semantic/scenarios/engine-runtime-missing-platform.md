@@ -9,7 +9,7 @@ English | [中文](engine-runtime-missing-platform.zh.md)
 
 ## Given
 
-The host has installed `@anywhere-x/engine-runtime` and has neither passed `executablePath` nor set `ANYWHERE_ENGINE_BIN`. The platform package `@anywhere-x/engine-<os>-<cpu>` of the current platform is not installed. A program named `anywhere-engine` happens to exist on the host's `PATH`, and a sibling directory holds a source tree with a built `anywhere-engine`.
+The host has installed `@anywhere-x/engine-runtime` and has not passed `executablePath`; no environment variable names an engine executable. The platform package `@anywhere-x/engine-<os>-<cpu>` of the current platform is not installed. A program named `anywhere-engine` happens to exist on the host's `PATH`, and a sibling directory holds a source tree with a built `anywhere-engine`.
 
 ## When
 
@@ -18,5 +18,5 @@ The host has installed `@anywhere-x/engine-runtime` and has neither passed `exec
 
 ## Then
 
-- Startup is rejected before creating the data root and the child process. The error names both sources: the host's designation (`executablePath` or `ANYWHERE_ENGINE_BIN`) and the current platform's `@anywhere-x/engine-<os>-<cpu>`.
+- Startup is rejected before creating the data root and the child process. The error names both sources: the host's designation (the `executablePath` argument) and the current platform's `@anywhere-x/engine-<os>-<cpu>`.
 - The program on `PATH` is not started. The launcher looks for an engine at no conventional location and uses no sibling source tree or build directory.

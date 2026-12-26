@@ -915,7 +915,7 @@ async function runProductSmoke(entry, store, root, a, b, c) {
   const child = spawn(process.execPath, ['--import', 'tsx', '--test', '--test-isolation=none',
     '--test-reporter=tap', '--test-name-pattern', 'product routes four Engine', entry], {
     cwd: dirname(dirname(entry)), stdio: ['ignore', 'pipe', 'ignore', 'pipe'],
-    env: { PATH: process.env.PATH, TMPDIR: fixtureRoot, ANYWHERE_ENGINE_BIN: executable, ANYWHERE_DEVICE_BIN: rustBinary,
+    env: { PATH: process.env.PATH, TMPDIR: fixtureRoot, ANYWHERE_TEST_ENGINE_BIN: executable, ANYWHERE_TEST_DEVICE_BIN: rustBinary,
       ANYWHERE_SMOKE_FIXTURE_ROOT: fixtureRoot, ANYWHERE_SMOKE_ENGINE_WS_NODE: a,
       ANYWHERE_SMOKE_ENGINE_CALL_NODE: b, ANYWHERE_SMOKE_ENGINE_REPLY_NODE: c, ANYWHERE_SMOKE_PRODUCT_CREDENTIAL_FD: '3' },
   });

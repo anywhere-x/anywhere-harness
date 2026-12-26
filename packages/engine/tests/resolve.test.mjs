@@ -15,9 +15,16 @@ const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 // proves the binary's own header before a package exists).
 const executableBytes = Buffer.alloc(4096, 0x5a);
 executableBytes.write("anywhere-engine fixture");
+const deviceBytes = Buffer.alloc(2048, 0xa5);
+deviceBytes.write("anywhere-device fixture");
+const deviceNameFor = (platform) => (platform === "win32" ? "anywhere-device.exe" : "anywhere-device");
 
-/** A project outside the repository whose node_modules holds the entry package and one platform package. */
-function project(t, { platform = "darwin", arch = "arm64", executable = executableBytes } = {}) {
+/**
+ * A project outside the repository whose node_modules holds the entry package and one platform
+ * package. The platform package carries the device executor beside the engine, as a packed one
+ * does; `device: false` stands in for a package published before the pair was shipped together.
+ */
+function project(t, { platform = "darwin", arch = "arm64", executable = executableBytes, device = deviceBytes } = {}) {
   const root = mkdtempSync(join(realpathSync(tmpdir()), "engine entry "));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const scope = join(root, "node_modules", "@anywhere-x");
@@ -33,9 +40,20 @@ function project(t, { platform = "darwin", arch = "arm64", executable = executab
   writeFileSync(join(directory, entryName), executable, { mode: 0o755 });
   chmodSync(join(directory, entryName), 0o755);
   const manifest = { schema_version: 1, platform, arch, engine: { path: `bin/${entryName}`, version: "0.1.0", sha256: digest(executable) } };
+  if (device) {
+    const deviceName = deviceNameFor(platform);
+    writeFileSync(join(directory, deviceName), device, { mode: 0o755 });
+    chmodSync(join(directory, deviceName), 0o755);
+    manifest.device = { path: `bin/${deviceName}`, version: "0.1.0", sha256: digest(device) };
+  }
   writeFileSync(join(scope, name, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   writeFileSync(join(scope, name, "package.json"), JSON.stringify({ name: `@anywhere-x/${name}`, version: "0.1.0", os: [platform], cpu: [arch] }));
   return { root, name, manifest, packageDirectory: join(scope, name), load: () => import(pathToFileURL(join(scope, "engine", "src", "index.js")).href) };
+}
+
+/** The platform package's manifest as the entry package must see it after a test edited it. */
+function writeManifest(world) {
+  writeFileSync(join(world.packageDirectory, "manifest.json"), JSON.stringify(world.manifest));
 }
 
 test("resolves the executable of the platform it is asked about, from that platform's package alone", async (t) => {
@@ -178,4 +196,73 @@ test("verifyEngineExecutable refuses a path that is not the one the platform pac
     { code: "ERR_ENGINE_PLATFORM_PACKAGE_INVALID", message: /names .*bin\/anywhere-engine, not/u });
   // The same bytes at the right path still verify: it is the location, not the content, that was refused.
   assert.equal(await verifyEngineExecutable(join(world.packageDirectory, "bin", "anywhere-engine"), current), join(world.packageDirectory, "bin", "anywhere-engine"));
+});
+
+// ---- the Device beside the Engine: the product starts it itself, and takes it from the same package ----
+
+test("deviceExecutable names the Device the platform package carries beside the Engine", async (t) => {
+  const world = project(t);
+  const api = await world.load();
+  const device = await api.deviceExecutable({ platform: "darwin", arch: "arm64" });
+  const engine = await api.engineExecutable({ platform: "darwin", arch: "arm64" });
+  assert.equal(device, join(dirname(engine), "anywhere-device"));
+  assert.deepEqual(readFileSync(device), deviceBytes);
+});
+
+test("deviceExecutable names the Windows Device with its .exe suffix", async (t) => {
+  const world = project(t, { platform: "win32", arch: "x64" });
+  const api = await world.load();
+  const device = await api.deviceExecutable({ platform: "win32", arch: "x64" });
+  assert.equal(device, join(world.packageDirectory, "bin", "anywhere-device.exe"));
+});
+
+test("a platform package that is not installed is reported by name for the Device too, before any file is read", async (t) => {
+  const world = project(t);
+  const api = await world.load();
+  rmSync(world.packageDirectory, { recursive: true });
+  await assert.rejects(api.deviceExecutable({ platform: "darwin", arch: "arm64" }), { code: "ERR_ENGINE_PLATFORM_PACKAGE_MISSING", message: /engine-darwin-arm64/u });
+});
+
+test("a platform package published without the Device is said to carry none, and is not called broken", async (t) => {
+  const world = project(t, { device: false });
+  const api = await world.load();
+  await assert.rejects(api.deviceExecutable({ platform: "darwin", arch: "arm64" }), { code: "ERR_ENGINE_PLATFORM_PACKAGE_NO_DEVICE", message: /engine-darwin-arm64.*carries no device/u });
+  // Such a package is still a valid engine package: the engine it names is resolved as usual.
+  assert.equal(await api.engineExecutable({ platform: "darwin", arch: "arm64" }), join(world.packageDirectory, "bin", "anywhere-engine"));
+});
+
+test("a manifest whose Device entry names another file is refused, like a wrong Engine entry", async (t) => {
+  const world = project(t);
+  const api = await world.load();
+  world.manifest.device.path = "bin/anywhere-engine";
+  writeManifest(world);
+  // The refusal is the engine's own wording, with the device's path in it.
+  await assert.rejects(api.deviceExecutable({ platform: "darwin", arch: "arm64" }), { code: "ERR_ENGINE_PLATFORM_PACKAGE_INVALID", message: /does not describe darwin\/arm64 with the executable at bin\/anywhere-device/u });
+});
+
+// verifyDeviceExecutable: the opt-in proof, the same contract as for the engine.
+
+test("verifyDeviceExecutable returns the path once the Device matches the digest in its manifest", async (t) => {
+  const world = project(t);
+  const api = await world.load();
+  const device = await api.deviceExecutable({ platform: "darwin", arch: "arm64" });
+  assert.equal(await api.verifyDeviceExecutable(device, { platform: "darwin", arch: "arm64" }), device);
+});
+
+test("verifyDeviceExecutable refuses a Device whose content differs from the manifest digest", async (t) => {
+  const world = project(t);
+  const api = await world.load();
+  const device = await api.deviceExecutable({ platform: "darwin", arch: "arm64" });
+  const altered = Buffer.from(deviceBytes); altered[0] ^= 0xff;
+  writeFileSync(device, altered);
+  await assert.rejects(api.verifyDeviceExecutable(device, { platform: "darwin", arch: "arm64" }), { code: "ERR_ENGINE_PLATFORM_PACKAGE_INVALID", message: /does not match the digest/u });
+});
+
+test("verifyDeviceExecutable does not wrap a file the operating system cannot read, and refuses a path that is not the one the package names", async (t) => {
+  const world = project(t);
+  const api = await world.load();
+  const device = await api.deviceExecutable({ platform: "darwin", arch: "arm64" });
+  rmSync(device);
+  await assert.rejects(api.verifyDeviceExecutable(device, { platform: "darwin", arch: "arm64" }), { code: "ENOENT", path: device });
+  await assert.rejects(api.verifyDeviceExecutable(join(world.packageDirectory, "bin", "anywhere-engine"), { platform: "darwin", arch: "arm64" }), { code: "ERR_ENGINE_PLATFORM_PACKAGE_INVALID", message: /names .*anywhere-device/u });
 });

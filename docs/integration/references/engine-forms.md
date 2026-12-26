@@ -46,7 +46,7 @@ export async function startLocal(executablePath: string, dataDir: string, keys: 
 
 1. 产品库由产品自己升级。内嵌引擎使用文件 SQLite 时，先确保旧进程退出、目标库可独占，按策略备份并取得数据操作授权。只对本应用的引擎库调用 `upgradeEngineDatabase`，升级和启动用同一套路径和程序。内存库不传给该接口。
 2. 正常启动只初始化空库或核验当前版本。升级失败、版本未知、历史密钥不可用时停止，保留原库，不删库重建。独立部署由运维停机升级，远端客户端不操作服务端数据库。
-3. `executablePath` 也可由宿主环境变量 `ANYWHERE_ENGINE_BIN` 提供。`dataDir` 由调用者提供时停止后保留，省略时使用临时目录。启动器写入的 `engine-config.json` 含部署配置，目录只交给受信账户，不进仓库、日志或普通诊断包。
+3. 引擎可执行文件只由 `executablePath` 参数指定，省略时使用当前平台的引擎平台包；没有环境变量指名引擎可执行文件。`dataDir` 由调用者提供时停止后保留，省略时使用临时目录。启动器写入的 `engine-config.json` 含部署配置，目录只交给受信账户，不进仓库、日志或普通诊断包。
 4. 需要本机设备再配置 `server.local_devices: allow` 和 `server.local_runtime`。核对认证身份的 `local_devices.allowed / runtime_bound / available`，不能因地址是回环就认定具备本机能力。产品本机文件操作仍经 Device。
 5. 退出时停止接收请求、关闭订阅和设备连接，再在宿主的 `finally` 中 `await engine.stop()`。不要在单次业务请求结束时停掉全局引擎。
 

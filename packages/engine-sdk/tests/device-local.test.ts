@@ -119,8 +119,8 @@ function writeFailure(stage: 'not_sent' | 'sent', certainty: 'not_executed' | 'u
 }
 
 const rustRoot = resolve(import.meta.dirname, '../../engine');
-const binary = process.env.ANYWHERE_DEVICE_BIN
-  ? resolve(process.env.ANYWHERE_DEVICE_BIN)
+const binary = process.env.ANYWHERE_TEST_DEVICE_BIN
+  ? resolve(process.env.ANYWHERE_TEST_DEVICE_BIN)
   : resolve(rustRoot, process.env.CARGO_TARGET_DIR ?? 'target', 'debug',
     process.platform === 'win32' ? 'anywhere-device.exe' : 'anywhere-device');
 

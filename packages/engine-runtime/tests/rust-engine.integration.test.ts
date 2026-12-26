@@ -1,5 +1,9 @@
 /* @scenario session-create-dedup@1b59362b60a776dc */
 /* @proves RT-05 RT-06 RT-07 SK-01 SK-03 SK-09 SK-13 DI-03 SV-01 */
+/* The real engine under test reaches this file only through ANYWHERE_TEST_ENGINE_BIN, which the
+ * suite driver (scripts/test-engine.mjs) sets to the executable Cargo just built. It is a
+ * test-fixture variable: the product never reads it, and no environment variable names an engine
+ * executable (RT-03). Every engine start below passes the path as StartEngineOptions.executablePath. */
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { channel } from "node:diagnostics_channel";
@@ -144,8 +148,8 @@ function assertOneModelRequest(requests: ModelRequest[]) {
 }
 
 test("the Node SDK completes one Rust engine run and reads it back after restarting the same profile", { timeout: 180_000 }, async t => {
-  const executablePath = process.env.ANYWHERE_ENGINE_BIN;
-  assert.ok(executablePath, "Set ANYWHERE_ENGINE_BIN to the built anywhere-engine executable for this test");
+  const executablePath = process.env.ANYWHERE_TEST_ENGINE_BIN;
+  assert.ok(executablePath, "Set ANYWHERE_TEST_ENGINE_BIN to the built anywhere-engine executable for this test");
   const dataDir = await mkdtemp(join(tmpdir(), "engine-runtime-rust-integration-"));
   t.after(() => rm(dataDir, { recursive: true, force: true }));
   const mock = await startMockModel();
@@ -285,13 +289,13 @@ test("the Node SDK completes one Rust engine run and reads it back after restart
 });
 
 function isolatedEngineBinary(): string {
-  const executablePath = process.env.ANYWHERE_ENGINE_BIN;
-  assert.ok(executablePath, "Set ANYWHERE_ENGINE_BIN to the built anywhere-engine executable for this test");
+  const executablePath = process.env.ANYWHERE_TEST_ENGINE_BIN;
+  assert.ok(executablePath, "Set ANYWHERE_TEST_ENGINE_BIN to the built anywhere-engine executable for this test");
   // node:test isolates this file in its own process. Only the runner's binary
   // selector is needed, and no developer deployment settings reach the engine.
   for (const key of Object.keys(process.env)) {
     const name = key.toUpperCase();
-    if (name !== "ANYWHERE_ENGINE_BIN" && /^(ANYWHERE_|PG|MYSQL_)/u.test(name)) delete process.env[key];
+    if (name !== "ANYWHERE_TEST_ENGINE_BIN" && /^(ANYWHERE_|PG|MYSQL_)/u.test(name)) delete process.env[key];
   }
   return resolve(executablePath);
 }

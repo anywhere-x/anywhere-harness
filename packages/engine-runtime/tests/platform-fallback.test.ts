@@ -1,6 +1,6 @@
 /* @proves RT-02 RT-03
- * @scenario engine-runtime-platform-fallback@19c25ba1e669179c
- * @scenario engine-runtime-missing-platform@5b1f6f4247694955
+ * @scenario engine-runtime-platform-fallback@00f3e4c75721bd00
+ * @scenario engine-runtime-missing-platform@98bb72ea520410a9
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { createEngineFixture, fixtureUrl, readFixtureReport } from "./engine-fixture.ts";
@@ -23,7 +23,7 @@ const executableName = platform === "win32" ? "anywhere-engine.exe" : "anywhere-
 // The Device the Engine starts from its own directory; a platform package ships it beside the Engine.
 const deviceName = platform === "win32" ? "anywhere-device.exe" : "anywhere-device";
 const platformPackage = `@anywhere-x/engine-${platform}-${arch}`;
-const bothSources = /未指定引擎可执行文件路径.*StartEngineOptions\.executablePath.*ANYWHERE_ENGINE_BIN.*@anywhere-x\/engine-<os>-<cpu>/u;
+const bothSources = /未指定引擎可执行文件路径.*StartEngineOptions\.executablePath.*@anywhere-x\/engine-<os>-<cpu>/u;
 
 for (const key of Object.keys(process.env)) {
   if (key.startsWith("ANYWHERE_")) delete process.env[key];
@@ -126,9 +126,6 @@ test("a host designation takes precedence over an installed platform package", a
   // Make the platform package's executable distinguishable: it must not be the one that runs.
   writeFileSync(join(world.installed!, "bin", executableName), "#!/bin/sh\nexit 99\n", { mode: 0o755 });
   const launcher = await world.load();
-  // executablePath wins even with ANYWHERE_ENGINE_BIN set to something else.
-  process.env.ANYWHERE_ENGINE_BIN = join(world.root, "absent");
-  t.after(() => { delete process.env.ANYWHERE_ENGINE_BIN; });
   const dataDir = join(world.root, "explicit");
   mkdirSync(dataDir);
   const engine = await launcher.startEngine({ executablePath: designated, dataDir });
@@ -138,17 +135,21 @@ test("a host designation takes precedence over an installed platform package", a
   } finally {
     await engine.stop();
   }
-  // ANYWHERE_ENGINE_BIN is read when executablePath is omitted, and still wins over the package.
-  process.env.ANYWHERE_ENGINE_BIN = designated;
-  const fromEnv = join(world.root, "from-env");
-  mkdirSync(fromEnv);
-  const second = await launcher.startEngine({ dataDir: fromEnv });
+  // A relative executablePath is resolved against the host's working directory, and still
+  // designates the host's executable rather than the package's.
+  const hostCwd = process.cwd();
+  process.chdir(world.root);
+  t.after(() => process.chdir(hostCwd));
+  const relative = join("host engine", "anywhere-engine");
+  const fromRelative = join(world.root, "from-relative");
+  mkdirSync(fromRelative);
+  const second = await launcher.startEngine({ executablePath: relative, dataDir: fromRelative });
   try {
     assert.equal(second.baseUrl, fixtureUrl);
+    assert.equal(realpathSync(readFixtureReport(join(fromRelative, "fixture.json")).cwd), realpathSync(fromRelative));
   } finally {
     await second.stop();
   }
-  delete process.env.ANYWHERE_ENGINE_BIN;
 });
 
 test("a designation makes the entry package unnecessary: it is not loaded when the host names the executable", async (t) => {
@@ -167,9 +168,11 @@ test("a designation makes the entry package unnecessary: it is not loaded when t
     }
   };
   await run({ executablePath: world.fixture.executablePath });
-  process.env.ANYWHERE_ENGINE_BIN = world.fixture.executablePath;
-  t.after(() => { delete process.env.ANYWHERE_ENGINE_BIN; });
-  await run({});
+  // The same designation as a relative path, resolved against the host's working directory.
+  const hostCwd = process.cwd();
+  process.chdir(dirname(world.fixture.executablePath));
+  t.after(() => process.chdir(hostCwd));
+  await run({ executablePath: basename(world.fixture.executablePath) });
 });
 
 // The usual shape of "not installed": the launcher and the entry package are there (npm installs

@@ -33,7 +33,6 @@ console.log(JSON.stringify({ rejected, survived: true,
         cwd: root, encoding: "utf8", timeout: 20000, windowsHide: true,
         env: {
           ...process.env,
-          ANYWHERE_ENGINE_BIN: process.execPath,
           TMPDIR: temporary,
           TMP: temporary,
           TEMP: temporary,

@@ -118,9 +118,9 @@ async function configureInteractive(dir, url, answer) {
 
 test('CLI exposes a safe diagnostic for configuration and control failures', async (t) => {
   const dir = await fixture(t);
-  const run = (...args) => exec(process.execPath, [cli, ...args, '--identity-dir', join(dir, 'profile')], {
+  const run = (...args) => exec(process.execPath, [cli, ...args, '--identity-dir', join(dir, 'profile'), '--device-binary', bin], {
     cwd: dir,
-    env: { ...process.env, ANYWHERE_DEVICE_BIN: bin },
+    env: { ...process.env },
   });
 
   await assert.rejects(run('start'), (error) =>
@@ -230,9 +230,9 @@ test(
     const run = async (...args) =>
       JSON.parse(
         (
-          await exec(process.execPath, [cli, ...args, '--identity-dir', home], {
+          await exec(process.execPath, [cli, ...args, '--identity-dir', home, '--device-binary', bin], {
             cwd: dir,
-            env: { ...process.env, ANYWHERE_DEVICE_BIN: bin },
+            env: { ...process.env },
             timeout: 20_000,
           })
         ).stdout,

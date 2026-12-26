@@ -1,6 +1,6 @@
 /* @proves RT-01 RT-04 RT-05 RT-06 RT-07 RT-08
  * @scenario runtime-private-config@a7d702c6a5bc06f0
- * @scenario engine-runtime-launch@44ab679fda5297cb
+ * @scenario engine-runtime-launch@cadfed099384cd94
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -16,7 +16,6 @@ import { createEngineFixture, fixtureUrl, readFixtureReport } from "./engine-fix
 let onSplitReadySpawn: ((child: ChildProcess) => void) | undefined;
 const { root, executablePath } = createEngineFixture(child => onSplitReadySpawn?.(child));
 const parentControlArgs = process.platform === "win32" ? ["--parent-control"] : [];
-delete process.env.ANYWHERE_ENGINE_BIN;
 
 function assertPrivateConfig(file: string): void {
   if (process.platform !== "win32") {
@@ -46,26 +45,26 @@ function assertPrivateConfig(file: string): void {
   for (const rule of acl.rules) assert.deepEqual({ allow: rule.allow, full: rule.full, inherited: rule.inherited }, { allow: true, full: true, inherited: false });
 }
 
-// @scenario engine-runtime-missing-platform@5b1f6f4247694955
+// @scenario engine-runtime-missing-platform@98bb72ea520410a9
 test("宿主未指定引擎、当前平台也没有平台包时明确报错并指出两个来源，且不创建数据根", async () => {
-  // The fixture executable is on disk and named in the CHILD's environment; neither is a way to
+  // The fixture executable is on disk and named in the CHILD's environment: neither is a way to
   // designate the engine, and no platform package for this platform is installed in this checkout.
   const dataDir = join(root, "must-not-create");
+  // No environment variable names an engine any more (RT-03): the variable that once did is
+  // deliberately handed to the child here, as a decoy proving the launcher no longer reads it.
   await assert.rejects(startEngine({ dataDir, env: { ANYWHERE_ENGINE_BIN: executablePath } }),
-    /未指定引擎可执行文件路径.*StartEngineOptions\.executablePath.*ANYWHERE_ENGINE_BIN.*@anywhere-x\/engine-<os>-<cpu>/u);
+    /未指定引擎可执行文件路径.*StartEngineOptions\.executablePath.*@anywhere-x\/engine-<os>-<cpu>/u);
   assert.equal(existsSync(dataDir), false);
 });
 
-test("环境变量可启动既有调用，相对路径按宿主工作目录解析", async t => {
+test("相对 executablePath 按宿主工作目录解析，缺省参数为单机形态", async t => {
   const hostCwd = process.cwd();
   process.chdir(root);
-  process.env.ANYWHERE_ENGINE_BIN = basename(executablePath);
   t.after(() => {
     process.chdir(hostCwd);
-    delete process.env.ANYWHERE_ENGINE_BIN;
   });
-  const dataDir = "from-env";
-  const engine = await startEngine({ dataDir });
+  const dataDir = "from-relative";
+  const engine = await startEngine({ executablePath: basename(executablePath), dataDir });
   try {
     assert.equal(engine.baseUrl, fixtureUrl);
     const report = readFixtureReport(join(root, dataDir, "fixture.json"));
@@ -76,9 +75,7 @@ test("环境变量可启动既有调用，相对路径按宿主工作目录解�
   }
 });
 
-test("显式可执行路径优先，实际就绪地址与请求端口独立", async t => {
-  process.env.ANYWHERE_ENGINE_BIN = join(root, "missing");
-  t.after(() => { delete process.env.ANYWHERE_ENGINE_BIN; });
+test("绝对 executablePath 按原样启动，实际就绪地址与请求端口独立", async () => {
   const dataDir = join(root, "explicit");
   const engine = await startEngine({ executablePath, dataDir, port: 0, host: "localhost" });
   try {

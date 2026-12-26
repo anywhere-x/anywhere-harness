@@ -19,7 +19,7 @@ const require = createRequire(import.meta.url);
 const absolute = (value) => typeof value === 'string' && isAbsolute(value) && !value.includes('\0');
 
 async function binary(explicit) {
-  const path = explicit ?? process.env.ANYWHERE_DEVICE_BIN;
+  const path = explicit;
   if (path !== undefined) {
     if (!absolute(path)) throw new ConfigError('Expected an absolute Device executable path');
     return path;
@@ -30,7 +30,7 @@ async function binary(explicit) {
     manifest = require.resolve(`${platform}/manifest.json`);
   } catch {
     throw new ConfigError(
-      `Missing ${platform}. Install the optional native package or set ANYWHERE_DEVICE_BIN.`,
+      `Missing ${platform}. Install the optional native package, or pass executablePath.`,
     );
   }
   const facts = JSON.parse(await readFile(manifest, 'utf8'));
@@ -58,7 +58,9 @@ export function deviceConnectUrl(engineUrl) {
 }
 
 export function normalizeConfig(options) {
-  const { type, allowInsecureWebSocket } = options;
+  const { type, allowInsecureWebSocket, executablePath } = options;
+  if (executablePath !== undefined && (typeof executablePath !== 'string' || !absolute(executablePath)))
+    throw new ConfigError('Expected an absolute Device executable path');
   if (allowInsecureWebSocket !== undefined && (type !== 'ws' || typeof allowInsecureWebSocket !== 'boolean'))
     throw new ConfigError('allowInsecureWebSocket must be a boolean for WS only');
   if (type === 'ws') {
@@ -80,7 +82,7 @@ export function normalizeConfig(options) {
     const prefix = url.pathname.replace(/\/+$/, '');
     const suffix = DEVICE_ENDPOINT_ROUTES.connect.path;
     url.pathname = prefix.endsWith(suffix) ? prefix : prefix + suffix;
-    return { type, engineUrl: url.href, ...(remotePlaintext ? { allowInsecureWebSocket: true } : {}) };
+    return { type, engineUrl: url.href, ...(remotePlaintext ? { allowInsecureWebSocket: true } : {}), ...(executablePath === undefined ? {} : { executablePath }) };
   }
   if (options.engineUrl !== undefined || (type === 'http' && options.tls))
     throw new ConfigError('Conflicting Device transports');
@@ -91,11 +93,11 @@ export function normalizeConfig(options) {
     throw new ConfigError('Invalid listen address');
   if (type === 'http') {
     if (host !== '::1' && !host.startsWith('127.')) throw new ConfigError('HTTP is restricted to loopback');
-    return { type, host, port };
+    return { type, host, port, ...(executablePath === undefined ? {} : { executablePath }) };
   }
   if (!absolute(options.tls?.certFile) || !absolute(options.tls?.keyFile))
     throw new ConfigError('HTTPS requires absolute certificate and private key paths');
-  return { type, host, port, tls: { certFile: options.tls.certFile, keyFile: options.tls.keyFile } };
+  return { type, host, port, tls: { certFile: options.tls.certFile, keyFile: options.tls.keyFile }, ...(executablePath === undefined ? {} : { executablePath }) };
 }
 
 async function bounded(promise, ms) {

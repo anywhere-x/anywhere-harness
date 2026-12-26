@@ -4,7 +4,7 @@ import { createServer, createConnection } from 'node:net';
 import { createInterface } from 'node:readline/promises';
 import { once } from 'node:events';
 import { lstat, unlink } from 'node:fs/promises';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import {
@@ -194,7 +194,7 @@ async function stopProfile(dir) {
   }
 }
 
-async function serve(dir) {
+async function serve(dir, explicitBinary) {
   const { path, secret } = await control(dir, true);
   let host, stopping;
   const status = () =>
@@ -240,7 +240,8 @@ async function serve(dir) {
   try {
     const config = await read(configFile(dir));
     if (!config || stopping) throw new ConfigError('No configuration');
-    start = startDevice({ ...normalizeConfig(config), identityDir: dir });
+    const explicit = explicitBinary === undefined ? {} : { executablePath: resolve(explicitBinary) };
+    start = startDevice({ ...normalizeConfig({ ...config, ...explicit }), identityDir: dir });
     host = await start;
     if (stopping) return;
     host.closed?.then(stop, stop);
@@ -253,11 +254,13 @@ async function serve(dir) {
   }
 }
 
-async function start(dir) {
+async function start(dir, explicitBinary) {
   const state = await request(dir, 'status');
   if (state.state !== 'stopped') return state;
   if (!(await read(configFile(dir)))) throw new ConfigError('Run config before start');
-  const child = fork(fileURLToPath(import.meta.url), ['serve', '--identity-dir', dir], {
+  const child = fork(fileURLToPath(import.meta.url), explicitBinary === undefined
+    ? ['serve', '--identity-dir', dir]
+    : ['serve', '--identity-dir', dir, '--device-binary', explicitBinary], {
     detached: true,
     stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     windowsHide: true,
@@ -294,6 +297,7 @@ async function main() {
       host: { type: 'string' },
       port: { type: 'string' },
       'identity-dir': { type: 'string' },
+      'device-binary': { type: 'string' },
       'engine-url': { type: 'string' },
       'allow-insecure-ws': { type: 'boolean' },
       cert: { type: 'string' },
@@ -315,12 +319,12 @@ async function main() {
       return output(await configure(dir, values));
     case 'serve':
       if (!process.send) throw Error('Internal command');
-      return serve(dir);
+      return serve(dir, values['device-binary']);
     case 'start':
-      return output(await start(dir));
+      return output(await start(dir, values['device-binary']));
     case 'restart':
       await stopProfile(dir);
-      return output(await start(dir));
+      return output(await start(dir, values['device-binary']));
     case 'token': {
       if (!values.out || !isAbsolute(values.out)) throw new ConfigError('Token export needs --out');
       const value = await identity(dir);

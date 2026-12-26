@@ -117,7 +117,7 @@ test("an installed package without a host-delivered engine refuses to start and 
     const dataDir = join(root, "data");
     mkdirSync(dataDir);
     // No host designation and no platform package beside this installation: the error names both sources.
-    await assert.rejects(launcher.startEngine({ dataDir }), /未指定引擎可执行文件路径.*executablePath.*ANYWHERE_ENGINE_BIN.*@anywhere-x\/engine-<os>-<cpu>/u);
+    await assert.rejects(launcher.startEngine({ dataDir }), /未指定引擎可执行文件路径.*executablePath.*@anywhere-x\/engine-<os>-<cpu>/u);
     assert.deepEqual(digestTree(installed), installedBefore, "the refused start still wrote into the installed package");
     const unexpected = readdirSync(root).filter(entry => !["data", "node_modules", "packed", "npm-cache", "npmrc"].includes(entry));
     assert.deepEqual(unexpected, [], "the refused start created unexpected state");

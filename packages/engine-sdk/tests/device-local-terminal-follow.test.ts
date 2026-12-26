@@ -10,8 +10,8 @@ import type { TerminalStreamEvent } from '@anywhere-x/device-protocol';
 
 const { connectLocalDevice } = await import(process.env.PTY_FOLLOW_SDK_ENTRY
   ? pathToFileURL(resolve(process.env.PTY_FOLLOW_SDK_ENTRY)).href : '../dist/device-local.js') as typeof import('../src/device-local.js');
-const binary = process.env.ANYWHERE_DEVICE_BIN
-  ? resolve(process.env.ANYWHERE_DEVICE_BIN)
+const binary = process.env.ANYWHERE_TEST_DEVICE_BIN
+  ? resolve(process.env.ANYWHERE_TEST_DEVICE_BIN)
   : resolve(import.meta.dirname, '../../engine', process.env.CARGO_TARGET_DIR ?? 'target', 'debug',
     process.platform === 'win32' ? 'anywhere-device.exe' : 'anywhere-device');
 const context = { kind: 'direct_device', authorization_context_id: 'local-pty-fixture-user' } as const;

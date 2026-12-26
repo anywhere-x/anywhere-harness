@@ -8,7 +8,19 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { createRequire } from "node:module";
 
+const require = createRequire(import.meta.url);
+/** The engine binary the runner built and handed to this test. */
+const testEngineExecutable = () => {
+  const path = process.env.ANYWHERE_TEST_ENGINE_BIN;
+  if (!path) throw new Error("Set ANYWHERE_TEST_ENGINE_BIN to the built anywhere-engine executable for this test");
+  return require("node:path").resolve(path);
+};
+
+// The real engine under test arrives through ANYWHERE_TEST_ENGINE_BIN (a test-fixture variable
+// the runner sets; product code never reads it), passed as StartEngineOptions.executablePath on
+// every start (RT-03).
 // @scenario archive-close-active@331eb0ca38137d13
 // @proves AR-15 AR-01 AR-03 AR-08 AR-13 SK-07 SK-09 RT-08
 
@@ -43,7 +55,7 @@ test("real Runtime SDK closes busy parent and child atomically, preserving HTTP 
   assert.ok(address && typeof address !== "string");
   const modelUrl = `http://127.0.0.1:${address.port}`;
   const deviceRoot = mkdtempSync(join(tmpdir(), "archive-runtime-device-"));
-  const engine = await startEngine({ config: {
+  const engine = await startEngine({ executablePath: testEngineExecutable(), config: {
     server: { deployment_mode: "single", local_devices: "allow", local_runtime: {
       profile_dir: join(deviceRoot, "runtime-profile"), scope: {
         operations: ["capabilities", "file.stat", "file.list"],
@@ -158,7 +170,7 @@ test("real Runtime SDK closes busy parent and child atomically, preserving HTTP 
 for (const allow of [false, true]) {
   test(`launcher forwards archive retention and allow_archive_delete=${allow}`, async () => {
     const dataDir = mkdtempSync(join(tmpdir(), "archive-retention-runtime-"));
-    const engine = await startEngine({ dataDir, config: {
+    const engine = await startEngine({ executablePath: testEngineExecutable(), dataDir, config: {
       server: { deployment_mode: "single", archive_retention_s: 321.5, allow_archive_delete: allow },
       auth: { allow_product_registration: true },
       components: { store: { type: "sqlite", config: { path: "engine.db" } }, message_bus: { type: "in_process", config: {} } },

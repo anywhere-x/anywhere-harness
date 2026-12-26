@@ -68,8 +68,8 @@ function captureStartupDiagnostic(stderr: NonNullable<ChildProcess["stderr"]>) {
 }
 
 export interface StartEngineOptions {
-  /** 引擎可执行文件路径（RT-03 两个来源之一：宿主指定）。省略时读取宿主的 ANYWHERE_ENGINE_BIN；两者都没有时，
-   * 解析当前平台的 npm 平台包 `@anywhere-x/engine-<os>-<cpu>` 里的可执行文件。相对路径按宿主工作目录解析。 */
+  /** 引擎可执行文件路径（RT-03 两个来源之一：宿主指定）。省略时解析当前平台的 npm 平台包
+   * `@anywhere-x/engine-<os>-<cpu>` 里的可执行文件。相对路径按宿主工作目录解析。 */
   executablePath?: string;
   /** 引擎数据根（RT-07）：引擎实例的地盘——SQLite 库（配置里相对路径按它解析）、
    * 锁文件、临时配置都落在它下面。不给则用临时目录，停止时清理。
@@ -311,12 +311,12 @@ export async function stopEngine(engine: EngineProcess): Promise<StopResult> {
 }
 
 /**
- * 引擎可执行文件恰好来自两个来源之一，顺序固定（RT-03）：宿主指定（executablePath，省略时才读
- * ANYWHERE_ENGINE_BIN；相对路径按宿主工作目录解析），否则当前平台的 npm 平台包。
+ * 引擎可执行文件恰好来自两个来源之一，顺序固定（RT-03）：宿主以 executablePath 参数指定
+ * （相对路径按宿主工作目录解析），否则当前平台的 npm 平台包。没有任何环境变量指名引擎可执行文件。
  * 不搜索 PATH，不在文件系统上按约定位置查找，不使用同级的源码或构建目录。
  */
 async function engineExecutable(options: Pick<StartEngineOptions, "executablePath">): Promise<string> {
-  const designated = options.executablePath ?? process.env.ANYWHERE_ENGINE_BIN;
+  const designated = options.executablePath;
   if (designated?.trim()) {
     // Resolve against the host cwd before starting the child in its data directory.
     return resolve(designated);
@@ -344,7 +344,7 @@ async function engineExecutable(options: Pick<StartEngineOptions, "executablePat
 
 function noEngineSource(): string {
   return "未指定引擎可执行文件路径，当前平台也未安装可用的引擎平台包。"
-    + "请设置 StartEngineOptions.executablePath 或宿主环境变量 ANYWHERE_ENGINE_BIN，"
+    + "请设置 StartEngineOptions.executablePath，"
     + "或安装当前平台的 @anywhere-x/engine-<os>-<cpu>。";
 }
 

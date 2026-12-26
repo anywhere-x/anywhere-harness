@@ -1,3 +1,6 @@
+/* The engine under test reaches this file only through ANYWHERE_TEST_ENGINE_BIN, which the suite
+ * driver (scripts/test-engine.mjs) sets to the executable Cargo just built. It is a test-fixture
+ * variable: the product never reads it, and no environment variable names an engine executable. */
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { access, copyFile, mkdir, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
@@ -10,10 +13,10 @@ import { digestTree, extractRuntime, packRuntime } from "./package-install-fixtu
 
 assert.equal(process.platform, "win32", "the inherited runtime pipe requires a Windows test host");
 
-// @scenario windows-engine-runtime@3e6d639aaf9f38de
+// @scenario windows-engine-runtime@b3327a0d910f8865
 test("installed Windows SDK runtime stops on the shutdown frame and parent pipe EOF", { timeout: 60_000 }, async () => {
-  const binary = process.env.ANYWHERE_ENGINE_BIN;
-  assert.ok(binary && isAbsolute(binary), "Set ANYWHERE_ENGINE_BIN to an absolute path to the built Windows engine");
+  const binary = process.env.ANYWHERE_TEST_ENGINE_BIN;
+  assert.ok(binary && isAbsolute(binary), "Set ANYWHERE_TEST_ENGINE_BIN to an absolute path to the built Windows engine");
   for (const key of Object.keys(process.env)) {
     if (/^(ANYWHERE_|PG|MYSQL_)/iu.test(key)) delete process.env[key];
   }
@@ -55,7 +58,7 @@ test("installed Windows SDK runtime stops on the shutdown frame and parent pipe 
     }
 
     const refusedRoot = join(temporary, "未创建的数据");
-    await assert.rejects(launcher.startEngine({ dataDir: refusedRoot }), /StartEngineOptions\.executablePath.*ANYWHERE_ENGINE_BIN/u);
+    await assert.rejects(launcher.startEngine({ dataDir: refusedRoot }), /StartEngineOptions\.executablePath.*@anywhere-x\/engine-<os>-<cpu>/u);
     await assert.rejects(access(refusedRoot), { code: "ENOENT" });
     assert.deepEqual(digestTree(packed), packageBefore);
     assert.deepEqual(await readdir(delivery), [basename(binary)]);

@@ -916,8 +916,8 @@ test('the formal driver builds a fresh SDK once before Rust reverse tests load i
       import { basename } from 'node:path';
       import { test } from 'node:test';
       test('SDK tests use native executables reported by Cargo', () => {
-        assert.equal(basename(process.env.ANYWHERE_ENGINE_BIN), 'anywhere-engine${exeSuffix}');
-        assert.equal(basename(process.env.ANYWHERE_DEVICE_BIN), 'anywhere-device${exeSuffix}');
+        assert.equal(basename(process.env.ANYWHERE_TEST_ENGINE_BIN), 'anywhere-engine${exeSuffix}');
+        assert.equal(basename(process.env.ANYWHERE_TEST_DEVICE_BIN), 'anywhere-device${exeSuffix}');
       });`);
     // Run the real suite driver and evidence collector, substituting only build tools.
     put('fake-cargo.mjs', `import childProcess from 'node:child_process';
