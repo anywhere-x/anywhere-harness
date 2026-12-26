@@ -261,12 +261,19 @@ impl Drop for SentGuard<'_> {
 }
 
 impl LocalRuntime {
-    async fn start(settings: &LocalRuntimeSettings, log: Arc<ProcessLog>) -> Result<Arc<Self>, &'static str> {
-        let profile = settings.profile_dir.to_str().ok_or(START_FAILED)?;
+    /// Start the Local Device the host named and pair with it.
+    ///
+    /// The error is an owned string because it carries the path the host gave:
+    /// a deployment that is refused here must be able to say which path was
+    /// refused, and that path is not known at compile time.
+    async fn start(settings: &LocalRuntimeSettings, log: Arc<ProcessLog>) -> Result<Arc<Self>, String> {
+        let profile = settings.profile_dir.to_str().ok_or_else(|| START_FAILED.to_owned())?;
         // Host-only key for persisted resource bindings; never sent to the executor.
         let device_id = format!("engine-local-{:x}", Sha256::digest(profile.as_bytes()));
-        let executable = installed_executor(&std::env::current_exe().map_err(|_| START_FAILED)?)
-            .map_err(|_| "server.local_runtime: the sibling Local Device executable is missing or invalid")?;
+        // Only the path the host named. The Engine never derives a Device from
+        // its own location, and never falls back to one it finds elsewhere.
+        let executable = host_device_executable(&settings.device_executable)
+            .map_err(|refusal| refusal.report(&settings.device_executable))?;
         let mut command = Command::new(executable);
         command
             .arg("local-ipc")
@@ -281,12 +288,19 @@ impl LocalRuntime {
             .stderr(Stdio::null())
             .kill_on_drop(true)
             .spawn()
-            .map_err(|_| "server.local_runtime: could not launch the sibling Local Device")?;
+            .map_err(|error| {
+                format!(
+                    "server.local_runtime.device_executable: the Local Device executable {} could not be launched ({error})",
+                    settings.device_executable.display()
+                )
+            })?;
         let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
             let _ = child.kill().await;
-            return Err(START_FAILED);
+            return Err(START_FAILED.to_owned());
         };
-        let (ready, input, output) = reach_ready(&mut child, input, output).await?;
+        let (ready, input, output) = reach_ready(&mut child, input, output)
+            .await
+            .map_err(str::to_owned)?;
         let live = Arc::new(AtomicBool::new(true));
         let (requests, queue) = mpsc::unbounded_channel();
         let (observations, observation_queue) = mpsc::unbounded_channel();
@@ -347,7 +361,7 @@ impl LocalRuntime {
         });
         if let Err(error) = runtime.install_scope(settings).await {
             let _ = runtime.close().await;
-            return Err(error);
+            return Err(error.to_owned());
         }
         Ok(runtime)
     }
@@ -753,18 +767,55 @@ async fn reach_ready(
     Err(reason)
 }
 
-fn installed_executor(engine: &Path) -> Result<PathBuf, &'static str> {
-    let executable = engine.with_file_name(if cfg!(windows) {
-        "anywhere-device.exe"
-    } else {
-        "anywhere-device"
-    });
-    if !executable.is_absolute()
-        || !std::fs::symlink_metadata(&executable).is_ok_and(|entry| entry.is_file())
-    {
-        return Err(START_FAILED);
+/// Why the host-named Device executable was refused. One variant per condition,
+/// so a report can say which one failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum DeviceExecutableRefusal {
+    NotAbsolute,
+    Missing,
+    NotARegularFile,
+    SymbolicLink,
+}
+
+impl DeviceExecutableRefusal {
+    /// The report names the key and the path exactly as the host gave it, and
+    /// says what was wrong. It never names anything the Engine found elsewhere.
+    pub(super) fn report(self, path: &Path) -> String {
+        const KEY: &str = "server.local_runtime.device_executable";
+        let path = path.display();
+        let condition = match self {
+            Self::NotAbsolute => "is not an absolute path",
+            Self::Missing => "does not exist, so it is not a regular file",
+            Self::NotARegularFile => "is not a regular file",
+            Self::SymbolicLink => "is a symbolic link, not a regular file",
+        };
+        format!("{KEY}: the Local Device executable {path} {condition}")
     }
-    Ok(executable)
+}
+
+/// The one path the Engine will run as its local Device: the one the host
+/// named. The Engine does not infer a Device from its own location, search for
+/// one, or accept one found anywhere else; it checks this path and runs it.
+///
+/// Three conditions are checked, here and nowhere else: the path is absolute,
+/// it names an existing regular file, and it is not a symbolic link. The file
+/// name is not a condition — whether the process is the Device this Engine
+/// pairs with is decided by the versions on its Ready frame. `symlink_metadata`
+/// does not follow a link, so a link is seen as a link and refused as one.
+pub(super) fn host_device_executable(path: &Path) -> Result<PathBuf, DeviceExecutableRefusal> {
+    if !path.is_absolute() {
+        return Err(DeviceExecutableRefusal::NotAbsolute);
+    }
+    // The kind of the entry at the path itself, without following a link.
+    match std::fs::symlink_metadata(path) {
+        Ok(entry) if entry.file_type().is_symlink() => Err(DeviceExecutableRefusal::SymbolicLink),
+        Ok(entry) if entry.is_file() => Ok(path.to_path_buf()),
+        Ok(_) => Err(DeviceExecutableRefusal::NotARegularFile),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Err(DeviceExecutableRefusal::Missing)
+        }
+        Err(_) => Err(DeviceExecutableRefusal::NotARegularFile),
+    }
 }
 
 /// Local Device boot facts. The inherited engine environment is closed;
@@ -2447,6 +2498,8 @@ pub(super) fn fixture_local_runtime(instance: &str, shell: &str, live: bool) -> 
                 &crate::config::LocalRuntimeSettings {
                     operations: ["exec"].into_iter().map(str::to_owned).collect(),
                     profile_dir: PathBuf::from("/fixture"),
+                    // This fixture never starts a Device process, so the host-named executable is never read.
+                    device_executable: PathBuf::from("/fixture/not-started-by-this-fixture"),
                     // One unrestricted POSIX root, so the fixture reports a
                     // `run` kind with its shell, exactly as a paired
                     // unrestricted Device does.
@@ -2519,3 +2572,6 @@ mod read_paging;
 #[cfg(test)]
 #[path = "local/resource_lifecycle.rs"]
 mod resource_lifecycle;
+#[cfg(test)]
+#[path = "local/executor_path.rs"]
+mod executor_path;

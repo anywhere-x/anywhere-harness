@@ -50,6 +50,8 @@ async fn skill_asset_local_ipc_checks_scope_bounds_and_lost_receipt() {
             let operations = ["file.stat", "asset.pack", "asset.unpack"].into_iter().map(str::to_owned).collect::<BTreeSet<_>>();
             let settings = LocalRuntimeSettings {
                 profile_dir: ROOT.into(), operations: operations.iter().cloned().collect(),
+                // This fixture never starts a Device process, so the host-named executable is never read.
+                device_executable: PathBuf::from("/fixture/not-started-by-this-fixture"),
                 read_roots: vec![SOURCE.into()], write_roots: vec![ROOT.into()],
                 deny_roots: vec!["/fixture-source/private".into()], allow_unsandboxed: false,
             };

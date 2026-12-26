@@ -916,9 +916,13 @@ fn unknown_server_fields_are_rejected_in_json_and_yaml() {
         let root = temp.path().join("missing-profile");
         let log = temp.path().join("missing-log-dir");
         let database = temp.path().join("missing-sqlite-dir/engine.db");
+        // The device executable is the one the host names. Loading the
+        // configuration only reads the string (RS-02): the file is not looked
+        // at here, so a path that does not exist still loads.
+        let device_executable = temp.path().join("missing-device/anywhere-device");
         let mut fixture = json!({
             "server": {"deployment_mode":"single", "local_devices":"allow", "log_dir":log,
-                "local_runtime": {"profile_dir":root, "scope":{
+                "local_runtime": {"profile_dir":root, "device_executable":device_executable, "scope":{
                     "operations":["read"], "read_roots":[root], "write_roots":[], "deny_roots":[],
                     "allow_unsandboxed":false,
                 }},
@@ -928,6 +932,7 @@ fn unknown_server_fields_are_rejected_in_json_and_yaml() {
         let config = Config::from_text(&fixture.to_string()).unwrap();
         let local = config.local_runtime.unwrap();
         assert_eq!(local.profile_dir, root);
+        assert_eq!(local.device_executable, device_executable);
         assert_eq!(local.operations, ["read"]);
         assert_eq!(local.read_roots, [root]);
         assert!(
@@ -956,6 +961,90 @@ fn unknown_server_fields_are_rejected_in_json_and_yaml() {
         fixture["server"].as_object_mut().unwrap().remove("log_dir");
         let config = Config::from_text(&fixture.to_string()).unwrap();
         assert_eq!(config.log_dir, None);
+        assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 0);
+    }
+
+    /// `server.local_runtime.device_executable` is the path of the Local Device
+    /// executable the host names. It is required whenever `local_runtime` is
+    /// written, and loading it is a string-level check alone: the report names
+    /// the key, and nothing on disk is looked at to produce it (RS-02).
+    #[test]
+    fn local_runtime_requires_an_absolute_device_executable_without_looking_at_disk() {
+        const KEY: &str = "server.local_runtime.device_executable";
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("profile");
+        let mut fixture = json!({
+            "server": {"deployment_mode":"single", "local_devices":"allow",
+                "local_runtime": {"profile_dir":root, "device_executable":"/named-by-host/anywhere-device", "scope":{
+                    "operations":["file.read"], "read_roots":[root], "write_roots":[], "deny_roots":[],
+                    "allow_unsandboxed":false,
+                }},
+            },
+            "components": {"store":{"type":"sqlite", "config":{"path":"engine.db"}}, "message_bus":{"type":"in_process"}},
+        });
+        fn named(fixture: &Value) -> ConfigResult<PathBuf> {
+            Ok(Config::from_text(&fixture.to_string())?.local_runtime.unwrap().device_executable)
+        }
+        assert_eq!(named(&fixture).unwrap(), PathBuf::from("/named-by-host/anywhere-device"));
+
+        // Missing: the report names the key and asks for a value. It is a
+        // different sentence from the one a present-but-relative value gets.
+        fixture["server"]["local_runtime"].as_object_mut().unwrap().remove("device_executable");
+        let missing = match Config::from_text(&fixture.to_string()) {
+            Err(error) => error,
+            Ok(_) => panic!("a local_runtime without device_executable must be refused"),
+        };
+        assert!(missing.contains(KEY), "the missing key must be named: {missing}");
+        assert!(missing.contains("nonempty string"), "{missing}");
+        for blank in [json!(""), json!("   ")] {
+            fixture["server"]["local_runtime"]["device_executable"] = blank;
+            assert!(matches!(Config::from_text(&fixture.to_string()), Err(error)
+                if error.contains(KEY) && error.contains("nonempty string")));
+        }
+
+        // Present but not a string, not absolute, or carrying a NUL byte.
+        for not_a_string in [json!(7), json!(true), json!(["/abs"]), json!({"path":"/abs"}), Value::Null] {
+            fixture["server"]["local_runtime"]["device_executable"] = not_a_string.clone();
+            assert!(
+                matches!(Config::from_text(&fixture.to_string()), Err(error)
+                    if error.contains(KEY) && error.contains("expected a string")),
+                "{not_a_string} must be refused as a non-string"
+            );
+        }
+        for relative in [json!("anywhere-device"), json!("./bin/anywhere-device"), json!("../bin/anywhere-device")] {
+            fixture["server"]["local_runtime"]["device_executable"] = relative.clone();
+            assert!(
+                matches!(Config::from_text(&fixture.to_string()), Err(error)
+                    if error.starts_with(KEY) && error.contains("expected an absolute path")),
+                "{relative} must be refused as a relative path"
+            );
+        }
+        fixture["server"]["local_runtime"]["device_executable"] = json!("/named-by-host/anywhere\0-device");
+        assert!(matches!(Config::from_text(&fixture.to_string()), Err(error)
+            if error.starts_with(KEY) && error.contains("expected an absolute path")));
+
+        // No disk was looked at: a path to a file that does not exist loads,
+        // and nothing was created beside it. Whether the file exists is
+        // checked when the Device is started, not when the config is loaded.
+        let absent = temp.path().join("not-built/anywhere-device");
+        fixture["server"]["local_runtime"]["device_executable"] = json!(absent);
+        assert_eq!(named(&fixture).unwrap(), absent);
+        assert!(!absent.exists());
+        assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 0);
+
+        // The key is spelled exactly; a misspelling is an unknown setting.
+        fixture["server"]["local_runtime"].as_object_mut().unwrap().remove("device_executable");
+        fixture["server"]["local_runtime"]["device_executable_path"] = json!("/named-by-host/anywhere-device");
+        assert!(matches!(Config::from_text(&fixture.to_string()), Err(error)
+            if error.starts_with("server.local_runtime: unknown setting")));
+
+        fixture["server"]["local_runtime"].as_object_mut().unwrap().remove("device_executable_path");
+        // A `${VARIABLE}` placeholder is not exercised here: setting a variable
+        // needs `unsafe`, which this workspace forbids even in tests. The key
+        // is read through the same `required_text` → `absolute_path` pair as
+        // `profile_dir`, so it takes the same expansion path as that setting.
+        fixture["server"]["local_runtime"]["device_executable"] = json!("/named-by-host/anywhere-device");
+        assert_eq!(named(&fixture).unwrap(), PathBuf::from("/named-by-host/anywhere-device"));
         assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 0);
     }
 }

@@ -10,6 +10,8 @@
 
 #[path = "engine_fixture_support/transport_key.rs"]
 mod fixture_transport_key;
+#[path = "engine_fixture_support/device_binary.rs"]
+mod fixture_device_binary;
 
 use std::{
     fs,
@@ -53,7 +55,8 @@ impl Engine {
                     "deployment_mode":"single", "host":"127.0.0.1", "port":0,
                     "transport_key":fixture_transport_key::TRANSPORT_KEY_PEM,
                     "local_devices":"allow",
-                    "local_runtime":{"profile_dir":root.join("runtime-profile"),"scope":{
+                    "local_runtime":{"profile_dir":root.join("runtime-profile"),
+                        "device_executable":fixture_device_binary::device_binary(),"scope":{
                         "operations":["file.stat","file.read","file.write","file.list","glob","search"],
                         "read_roots":[root], "write_roots":[root],
                         "deny_roots":[], "allow_unsandboxed":true,

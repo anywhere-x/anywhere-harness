@@ -187,7 +187,8 @@ async fn local_device_exit_is_logged_and_the_same_engine_recovers() {
 }
 
 fn search_scope(root: &Path) -> Value {
-    json!({"profile_dir":root.join("runtime-profile"),"scope":{
+    json!({"profile_dir":root.join("runtime-profile"),
+        "device_executable":fixture_device_binary::device_binary(),"scope":{
         "operations":["file.stat","file.read","search"],
         "read_roots":[root],"write_roots":[],"deny_roots":[],"allow_unsandboxed":false,
     }})
@@ -302,7 +303,8 @@ async fn a_sandbox_escape_asks_a_human_and_the_pending_snapshot_follows_the_appr
     // Bash on a Local Device needs the full shell operation set and an unrestricted POSIX file scope
     // (both root lists name `/`); the write boundary is then the permission's own allowlist. The
     // Device itself permits leaving the sandbox, so whether this call may is the permission's call.
-    let local_runtime = json!({"profile_dir":profile, "scope":{
+    let local_runtime = json!({"profile_dir":profile,
+        "device_executable":fixture_device_binary::device_binary(), "scope":{
         "operations":["file.stat","exec","process.status","process.log","process.wait","process.terminate"],
         "read_roots":["/"], "write_roots":["/"], "deny_roots":[], "allow_unsandboxed":true,
     }});
@@ -674,7 +676,8 @@ async fn product_local_entry_mutations_preserve_links_and_deny_protected_subtree
     let missing = workspace.join("must-stay-missing.txt");
     symlink(&missing, workspace.join("occupied-name")).unwrap();
 
-    let settings = json!({"profile_dir":root.join("runtime-profile"),"scope":{
+    let settings = json!({"profile_dir":root.join("runtime-profile"),
+        "device_executable":fixture_device_binary::device_binary(),"scope":{
         "operations":["file.stat","file.write","file.mkdir","file.delete","file.move"],
         "read_roots":[workspace],"write_roots":[workspace],"deny_roots":[protected],"allow_unsandboxed":false,
     }});
@@ -830,7 +833,8 @@ async fn local_out_of_scope_write_follows_the_disposition_table() {
         fs::create_dir_all(&workspace).unwrap();
         let outside = root.join("outside.txt");
         let profile = root.join("runtime-profile");
-        let local_runtime = json!({"profile_dir":profile, "scope":{
+        let local_runtime = json!({"profile_dir":profile,
+            "device_executable":fixture_device_binary::device_binary(), "scope":{
             "operations":["file.stat","file.read","file.list","file.write"],
             "read_roots":[&root], "write_roots":[&root], "deny_roots":[], "allow_unsandboxed":true,
         }});
@@ -982,7 +986,8 @@ async fn authenticated_local_tools_enforce_engine_scope_and_reap_the_real_device
     symlink(&outside, workspace.join("alias.txt")).unwrap();
     verify_raw_device_read(&workspace, &outside).await;
     let profile = root.join("runtime-profile");
-    let local_runtime = json!({"profile_dir":profile, "scope":{
+    let local_runtime = json!({"profile_dir":profile,
+        "device_executable":fixture_device_binary::device_binary(), "scope":{
         "operations":["file.stat","file.read","file.list","file.write","mcp.call"],
         "read_roots":[workspace],"write_roots":[workspace],"deny_roots":[],"allow_unsandboxed":true,
     }});

@@ -17,6 +17,16 @@ const testEngineExecutable = () => {
   if (!path) throw new Error("Set ANYWHERE_TEST_ENGINE_BIN to the built anywhere-engine executable for this test");
   return require("node:path").resolve(path);
 };
+/**
+ * The Device executor the runner built beside that engine (RT-02). The Engine no longer looks for it
+ * beside itself; a host that wants a local device names the executable in the deployment config, and
+ * this test is that host.
+ */
+const testDeviceExecutable = () => {
+  const path = process.env.ANYWHERE_TEST_DEVICE_BIN;
+  if (!path) throw new Error("Set ANYWHERE_TEST_DEVICE_BIN to the built anywhere-device executable for this test");
+  return require("node:path").resolve(path);
+};
 
 // The real engine under test arrives through ANYWHERE_TEST_ENGINE_BIN (a test-fixture variable
 // the runner sets; product code never reads it), passed as StartEngineOptions.executablePath on
@@ -57,6 +67,7 @@ test("real Runtime SDK closes busy parent and child atomically, preserving HTTP 
   const deviceRoot = mkdtempSync(join(tmpdir(), "archive-runtime-device-"));
   const engine = await startEngine({ executablePath: testEngineExecutable(), config: {
     server: { deployment_mode: "single", local_devices: "allow", local_runtime: {
+      device_executable: testDeviceExecutable(),
       profile_dir: join(deviceRoot, "runtime-profile"), scope: {
         operations: ["capabilities", "file.stat", "file.list"],
         read_roots: [deviceRoot], write_roots: [], deny_roots: [], allow_unsandboxed: false,

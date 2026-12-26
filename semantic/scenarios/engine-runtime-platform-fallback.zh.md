@@ -11,7 +11,7 @@ edge: [服务接口：宿主未指定引擎可执行文件，且已安装当前�
 
 ## 前提
 
-宿主安装了 `@anywhere-x/engine-runtime`、入口包 `@anywhere-x/engine`，以及当前平台的平台包 `@anywhere-x/engine-<os>-<cpu>`。平台包携带引擎可执行文件及其旁边的设备执行器，以及写明其平台、架构和两个可执行文件各自摘要的清单。
+宿主安装了 `@anywhere-x/engine-runtime`、入口包 `@anywhere-x/engine`，以及当前平台的平台包 `@anywhere-x/engine-<os>-<cpu>`。平台包只携带引擎可执行文件，以及写明其平台、架构和引擎可执行文件摘要的清单。设备执行器不在其中：它来自设备平台包 `@anywhere-x/device-<os>-<cpu>`，宿主已把它的路径以 `server.local_runtime.device_executable` 写进部署配置。
 
 <a id="when"></a>
 

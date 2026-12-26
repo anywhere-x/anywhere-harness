@@ -31,6 +31,8 @@
 
 #[path = "engine_fixture_support/transport_key.rs"]
 mod fixture_transport_key;
+#[path = "engine_fixture_support/device_binary.rs"]
+mod fixture_device_binary;
 
 #[path = "engine_fixture_support/environment.rs"]
 mod fixture_environment;
@@ -161,7 +163,8 @@ impl Engine {
                 "transport_key":fixture_transport_key::TRANSPORT_KEY_PEM,
                 "local_devices":"allow","allow_archive_delete":allow_archive_delete,
                 "master_keys":{"active":"fixture","keys":[{"kid":"fixture","key":"${SURFACE_FIXTURE_MASTER}"}]},
-                "local_runtime":{"profile_dir":profile_dir,"scope":{
+                "local_runtime":{"profile_dir":profile_dir,
+                    "device_executable":fixture_device_binary::device_binary(),"scope":{
                     "operations":["capabilities","file.stat","file.list","file.read",
                         "file.write","file.mkdir","file.delete","file.move","exec",
                         "process.status","process.log","process.wait","process.terminate"],

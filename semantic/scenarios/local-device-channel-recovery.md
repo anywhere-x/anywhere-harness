@@ -9,7 +9,7 @@ English | [中文](local-device-channel-recovery.zh.md)
 
 ## Given
 
-The local engine is ready, and the product can read files through the local Runtime.
+The host has started the local engine with the deployment configuration, naming the device executable as `server.local_runtime.device_executable`. The engine is ready, and the product can read files through the local Runtime.
 
 ## When
 

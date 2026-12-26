@@ -20,6 +20,7 @@ async fn local_observer_settles_a_real_background_exit() {
     // The command below remains sandboxed with writes limited to its fixture workspace.
     let engine = Engine::start(&root, &master, Some(json!({
         "profile_dir":root.join("device-profile"),
+        "device_executable":fixture_device_binary::device_binary(),
         "scope":{"operations":["file.stat","file.read","exec","process.status","process.log","process.wait"],
             "read_roots":["/"],"write_roots":["/"],"deny_roots":[],"allow_unsandboxed":false},
     }))).await;
@@ -263,6 +264,7 @@ async fn new_background_start_uses_request_definition_after_old_registration_is_
     let master = rand::random::<[u8; 32]>();
     let engine = Engine::start(&root, &master, Some(json!({
         "profile_dir":root.join("device-profile"),
+        "device_executable":fixture_device_binary::device_binary(),
         "scope":{"operations":["file.stat","exec","process.status","process.log","process.wait"],
             "read_roots":["/"],"write_roots":["/"],"deny_roots":[],"allow_unsandboxed":false},
     }))).await;
@@ -355,6 +357,7 @@ async fn settled_process_log_is_reread_by_the_notified_path_after_the_handle_ret
     // fixture workspace.
     let engine = Engine::start(&root, &master, Some(json!({
         "profile_dir":root.join("device-profile"),
+        "device_executable":fixture_device_binary::device_binary(),
         "scope":{"operations":["file.stat","file.read","exec","process.status","process.log","process.wait"],
             "read_roots":["/"],"write_roots":["/"],"deny_roots":[],"allow_unsandboxed":false},
     }))).await;

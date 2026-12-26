@@ -399,7 +399,7 @@ test('product routing respects the installed Local runtime and its read-only sco
     await writeFile(join(root, 'outside.txt'), 'synthetic fixture outside the trusted scope');
     await writeFile(config, JSON.stringify({
       server: { deployment_mode: 'single', host: '127.0.0.1', port: 0, local_devices: 'allow',
-        local_runtime: { profile_dir: join(root, 'runtime-profile'), scope: {
+        local_runtime: { device_executable: artifact('PRODUCT_DEVICE_RUST_DEVICE_BIN'), profile_dir: join(root, 'runtime-profile'), scope: {
           operations: ['file.stat', 'file.read'], read_roots: [workspaceRoot], write_roots: [],
           deny_roots: [], allow_unsandboxed: false,
         } },

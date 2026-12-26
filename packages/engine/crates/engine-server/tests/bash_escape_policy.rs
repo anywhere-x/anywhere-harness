@@ -16,6 +16,8 @@
 
 #[path = "engine_fixture_support/transport_key.rs"]
 mod fixture_transport_key;
+#[path = "engine_fixture_support/device_binary.rs"]
+mod fixture_device_binary;
 
 use std::{
     fs,
@@ -388,14 +390,14 @@ impl Engine {
         fs::write(&path, json!({
             "server":{"deployment_mode":"single","host":"127.0.0.1","port":0,"local_devices":"allow",
                 "transport_key":fixture_transport_key::TRANSPORT_KEY_PEM,
-                "local_runtime":{"profile_dir":root.join("profile"),"scope":{
+                "local_runtime":{"profile_dir":root.join("profile"),
+                    "device_executable":fixture_device_binary::device_binary(),"scope":{
                     "operations":["file.stat","exec","process.status","process.log","process.wait","process.terminate"],
                     "read_roots":["/"],"write_roots":["/"],"deny_roots":[],"allow_unsandboxed":allow_unsandboxed}}},
             "components":{"store":{"type":"sqlite","config":{"path":"fixture.db"}},"message_bus":{"type":"in_process"}},
             "auth":{"allow_product_registration":true}
         }).to_string()).unwrap();
         let executable = Path::new(env!("CARGO_BIN_EXE_anywhere-engine"));
-        assert!(executable.with_file_name("anywhere-device").is_file(), "build the Device beside the Engine");
         let mut child = Command::new(executable).env_clear().current_dir(root)
             .args(["--config", path.to_str().unwrap(), "--parent-control"])
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit())

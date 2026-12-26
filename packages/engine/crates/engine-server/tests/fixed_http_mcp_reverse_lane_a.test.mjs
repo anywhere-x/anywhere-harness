@@ -168,7 +168,7 @@ async function fixture(t, { callMode = 'wait', protocol = 'anywhere-v2', imageSi
   await writeFile(configPath, JSON.stringify({
     server: { deployment_mode: 'single', host: '127.0.0.1', port: 0,
       local_devices: manualCompaction ? 'allow' : 'deny',
-      ...(manualCompaction && { local_runtime: { profile_dir: join(root, 'device-profile'), scope: {
+      ...(manualCompaction && { local_runtime: { profile_dir: join(root, 'device-profile'), device_executable: deviceBinary, scope: {
         operations: ['file.stat', 'file.read', 'file.write'], read_roots: [active], write_roots: [active],
         deny_roots: [], allow_unsandboxed: true,
       } } }),

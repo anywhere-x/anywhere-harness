@@ -30,6 +30,8 @@
 
 #[path = "engine_fixture_support/transport_key.rs"]
 mod fixture_transport_key;
+#[path = "engine_fixture_support/device_binary.rs"]
+mod fixture_device_binary;
 #[path = "engine_fixture_support/session_events.rs"]
 mod session_events;
 
@@ -171,7 +173,8 @@ impl Engine {
             // On Windows authorize only this fixture, including the private
             // Device temp directory it creates under TEMP.
             let host_root = if cfg!(windows) { dir.path() } else { std::path::Path::new("/") };
-            server["local_runtime"] = json!({"profile_dir":profile_dir,"scope":{
+            server["local_runtime"] = json!({"profile_dir":profile_dir,
+                "device_executable":fixture_device_binary::device_binary(),"scope":{
                 "operations":["capabilities","file.stat","file.list","file.read",
                     "file.write","file.mkdir","file.delete","file.move","exec","exec.log","exec.yield",
                     "process.status","process.log","process.wait","process.terminate"],

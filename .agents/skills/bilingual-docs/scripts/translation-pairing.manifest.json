@@ -142,6 +142,7 @@
     "semantic/scenarios/sdk-agent-edges.md",
     "semantic/scenarios/sdk-client.md",
     "semantic/scenarios/sdk-error-catalog.md",
+    "semantic/scenarios/engine-local-device-executable-rejected.md",
     "semantic/scenarios/engine-runtime-cluster-deps.md",
     "semantic/scenarios/engine-runtime-launch.md",
     "semantic/scenarios/engine-runtime-missing-platform.md",

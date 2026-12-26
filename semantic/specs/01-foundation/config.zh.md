@@ -84,7 +84,7 @@ PostgreSQL 的存储域由实际数据库和规范 schema 确定。`components.s
 唯一的设备相关开关是 `server.local_devices`（`allow` / `deny`，缺省 `deny`）：桌面嵌入形态写 `allow`，
 云端形态不写（等于 `deny`，请求里出现 `type: local` 的设备按 `DEVICE_UNSUPPORTED` 拒）。
 
-`server.local_runtime` 是可信宿主对引擎本机调用的配置（CF-13）。提供时包含 `{profile_dir, scope}`。`profile_dir` 是宿主私有绝对目录。`scope` 声明引擎调用侧的操作清单、业务读写范围和显式命令沙箱策略。`operations` 为非空字符串列表，`read_roots`、`write_roots`、`deny_roots` 为绝对路径列表，`allow_unsandboxed` 为布尔值。引擎将其与实际设备能力和本次请求授权核对。设备子进程的文件接口使用当前系统账户的权限，`root` 用来解析相对路径（DV-16）。宿主配置的装载不创建目录或数据根，也不从公开 DeviceDef 推导宿主授权。
+`server.local_runtime` 是可信宿主对引擎本机调用的配置（CF-13）。提供时包含 `{device_executable, profile_dir, scope}`。`device_executable` 必填，是引擎启动本机设备所用的设备可执行文件的绝对路径（RT-02）；提供了 `server.local_runtime` 却没有它即为缺失，在装载配置时拒绝，因为可选的键会让一份声明了 `local_devices: allow` 和 `local_runtime` 的部署仍然启动不了设备，而配置里没有任何东西说明原因。引擎不要求这个文件叫某个固定名字：这个进程是不是本引擎对得上话的设备，由它启动后报的版本决定，不由名字决定；宿主可以取自设备平台包、自己的打包目录，或测试里一份改了名的副本。路径必须是绝对路径，必须指向一个不是符号链接的普通文件；前两项只看配置文本，文件在不在、是什么，在引擎启动本机设备时检查。`profile_dir` 是宿主私有绝对目录。`scope` 声明引擎调用侧的操作清单、业务读写范围和显式命令沙箱策略。`operations` 为非空字符串列表，`read_roots`、`write_roots`、`deny_roots` 为绝对路径列表，`allow_unsandboxed` 为布尔值。引擎将其与实际设备能力和本次请求授权核对。设备子进程的文件接口使用当前系统账户的权限，`root` 用来解析相对路径（DV-16）。宿主配置的装载不创建目录或数据根，不为设备可执行文件探盘（RS-02），也不从公开 DeviceDef 推导宿主授权。
 
 部署身份校验成功后，Engine 只经 `device.local_runtime.create_local_runtime` 调用已安装的唯一 `device_runtime_profile` provider，产生真实 dispatcher、不可序列化 LocalCapability 与持久账本；Native 原语仅作 backend，不用产品准入 wrapper 冒充设备门卫。配置存在而 provider 不可用时清晰启动失败；未提供受信 binding 的生产 Local 操作明确 `DEVICE_UNSUPPORTED`，不做 checkout、系统解释器或 Native fallback。低层 legacy fixture 的显式内存标志不进入启动配置、HTTP 或持久事实，也不能绕过公共认证。
 

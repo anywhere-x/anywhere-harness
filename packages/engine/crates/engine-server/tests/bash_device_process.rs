@@ -12,6 +12,8 @@ mod data_roots;
 
 #[path = "engine_fixture_support/transport_key.rs"]
 mod fixture_transport_key;
+#[path = "engine_fixture_support/device_binary.rs"]
+mod fixture_device_binary;
 #[path = "bash_device_process/log_write_failure.rs"]
 mod log_write_failure;
 #[path = "bash_device_process/secret_redaction.rs"]
@@ -269,7 +271,8 @@ impl Engine {
         let path = root.join("engine.json");
         let mut server = json!({"deployment_mode":"single","host":"127.0.0.1","port":0,"local_devices":"allow",
             "transport_key":fixture_transport_key::TRANSPORT_KEY_PEM,
-            "local_runtime":{"profile_dir":root.join("profile"),"scope":{
+            "local_runtime":{"profile_dir":root.join("profile"),
+                "device_executable":fixture_device_binary::device_binary(),"scope":{
                 "operations":operations,"read_roots":["/"],"write_roots":["/"],"deny_roots":[],"allow_unsandboxed":false}}});
         if let Some(master) = master {
             server["master_keys"] = json!({"active":"fixture","keys":[{"kid":"fixture","key":master.as_str()}]});
@@ -280,10 +283,6 @@ impl Engine {
             "auth":{"allow_product_registration":true}
         }).to_string()).unwrap();
         let executable = Path::new(env!("CARGO_BIN_EXE_anywhere-engine"));
-        assert!(
-            executable.with_file_name("anywhere-device").is_file(),
-            "build the Device beside the Engine before running this fixture"
-        );
         let mut child = Command::new(executable)
             .env_clear()
             .current_dir(root)

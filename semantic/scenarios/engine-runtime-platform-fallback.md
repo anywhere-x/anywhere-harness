@@ -9,7 +9,7 @@ English | [中文](engine-runtime-platform-fallback.zh.md)
 
 ## Given
 
-The host has installed `@anywhere-x/engine-runtime` together with the entry package `@anywhere-x/engine` and the platform package `@anywhere-x/engine-<os>-<cpu>` of the current platform. The platform package carries the engine executable with the device executor beside it, and a manifest stating its platform, architecture and each executable's digest.
+The host has installed `@anywhere-x/engine-runtime` together with the entry package `@anywhere-x/engine` and the platform package `@anywhere-x/engine-<os>-<cpu>` of the current platform. The platform package carries the engine executable alone, with a manifest stating its platform, architecture and the engine executable's digest. The device executor is not in it: that comes from the device platform package `@anywhere-x/device-<os>-<cpu>`, and the host has put its path into the deployment configuration as `server.local_runtime.device_executable`.
 
 ## When
 

@@ -24,6 +24,8 @@ mod directory_permissions;
 
 #[path = "engine_fixture_support/transport_key.rs"]
 mod fixture_transport_key;
+#[path = "engine_fixture_support/device_binary.rs"]
+mod fixture_device_binary;
 #[path = "engine_fixture_support/environment.rs"]
 mod fixture_environment;
 

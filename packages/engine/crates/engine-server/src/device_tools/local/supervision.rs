@@ -75,10 +75,11 @@ pub(crate) struct LocalRuntimeSupervisor {
 }
 
 impl LocalRuntimeSupervisor {
+    /// The error is owned: a refused start reports the path the host named.
     pub(crate) async fn start(
         settings: &LocalRuntimeSettings,
         log: Arc<ProcessLog>,
-    ) -> Result<Self, &'static str> {
+    ) -> Result<Self, String> {
         let runtime = LocalRuntime::start(settings, log.clone()).await?;
         let slot = Arc::new(LocalRuntimeSlot::new(runtime));
         let (stop, stopping) = watch::channel(false);

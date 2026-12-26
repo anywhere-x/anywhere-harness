@@ -11,7 +11,7 @@ edge: [运行设施：本机设备子进程意外退出]
 
 ## 前提
 
-本机引擎已就绪，产品可以通过本机 Runtime 读取文件。
+宿主带着部署配置启动了本机引擎，以 `server.local_runtime.device_executable` 指明了设备可执行文件。引擎已就绪，产品可以通过本机 Runtime 读取文件。
 
 <a id="when"></a>
 

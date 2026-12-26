@@ -9,6 +9,8 @@
 
 #[path = "engine_fixture_support/transport_key.rs"]
 mod fixture_transport_key;
+#[path = "engine_fixture_support/device_binary.rs"]
+mod fixture_device_binary;
 #[path = "engine_fixture_support/environment.rs"]
 mod fixture_environment;
 
@@ -57,7 +59,8 @@ impl Engine {
                     "deployment_mode":"single", "host":"127.0.0.1", "port":0,
                     "transport_key":fixture_transport_key::TRANSPORT_KEY_PEM,
                     "local_devices":"allow",
-                    "local_runtime":{"profile_dir":root.join("runtime-profile"),"scope":{
+                    "local_runtime":{"profile_dir":root.join("runtime-profile"),
+                        "device_executable":fixture_device_binary::device_binary(),"scope":{
                         "operations":["file.stat","file.read","file.write","file.list","file.delete","file.move","file.mkdir"],
                         "read_roots":[read], "write_roots":[write],
                         "deny_roots":[], "allow_unsandboxed":true,

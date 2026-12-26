@@ -14,7 +14,8 @@ async fn embedded_windows_device_probes_and_enforces_the_sandbox() {
     let inaccessible = work.join("denied");
     let neighbor = work.join("denied-neighbor");
     for path in [&a, &b, &inaccessible, &neighbor] { fs::create_dir_all(path).unwrap(); }
-    let engine = Engine::start(root, true, Some(json!({"profile_dir":root.join("runtime-profile"),"scope":{
+    let engine = Engine::start(root, true, Some(json!({"profile_dir":root.join("runtime-profile"),
+        "device_executable":fixture_device_binary::device_binary(),"scope":{
         "operations":["capabilities","file.stat","exec"],
         "read_roots":[root],"write_roots":[root],"deny_roots":[inaccessible],"allow_unsandboxed":true,
     }}))).await;
@@ -144,7 +145,8 @@ async fn approved_windows_bash_retains_its_frozen_scope_and_capabilities() {
         fn drop(&mut self) { self.0.abort(); }
     }
     let _model = StopModel(serving);
-    let engine = Engine::start(root, true, Some(json!({"profile_dir":root.join("runtime-profile"),"scope":{
+    let engine = Engine::start(root, true, Some(json!({"profile_dir":root.join("runtime-profile"),
+        "device_executable":fixture_device_binary::device_binary(),"scope":{
         "operations":["capabilities","file.stat","exec","process.status","process.log","process.wait","process.terminate"],
         "read_roots":[root],"write_roots":[root],"deny_roots":[],"allow_unsandboxed":false,
     }}))).await;

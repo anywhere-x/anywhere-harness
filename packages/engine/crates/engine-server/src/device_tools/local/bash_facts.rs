@@ -216,6 +216,8 @@ impl Fixture {
         let settings = crate::config::LocalRuntimeSettings {
                     operations: SHELL_OPERATIONS.iter().map(|op| (*op).to_owned()).collect(),
             profile_dir: PathBuf::from(root),
+            // This fixture never starts a Device process, so the host-named executable is never read.
+            device_executable: PathBuf::from("/fixture/not-started-by-this-fixture"),
 
             read_roots: declared.read_roots.iter().map(|root| PathBuf::from(root)).collect(),
             write_roots: declared.write_roots.iter().map(|root| PathBuf::from(root)).collect(),

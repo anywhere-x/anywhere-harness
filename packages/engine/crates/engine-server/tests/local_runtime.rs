@@ -1,6 +1,8 @@
 //! Exercises the bound Local Device through authenticated Engine and model HTTP entries.
 #[path = "engine_fixture_support/transport_key.rs"]
 mod fixture_transport_key;
+#[path = "engine_fixture_support/device_binary.rs"]
+mod fixture_device_binary;
 
 use std::{
     fs,
@@ -266,7 +268,10 @@ async fn identity_distinguishes_denied_and_allowed_unbound_local_devices() {
 async fn a_malformed_host_scope_fails_before_engine_readiness() {
     let directory = tempfile::tempdir().unwrap();
     let work = fs::canonicalize(directory.path()).unwrap();
-    let settings = json!({"profile_dir":work.join("runtime-profile"),"scope":{
+    // The device executable is well-formed here: it is the scope this
+    // case is about, and the refusal must be the scope's own.
+    let settings = json!({"profile_dir":work.join("runtime-profile"),
+        "device_executable":fixture_device_binary::device_binary(),"scope":{
         "operations":["file.stat","file.read"],"read_roots":["relative-path"],"write_roots":[work],
         "deny_roots":[],"allow_unsandboxed":true,
     }});

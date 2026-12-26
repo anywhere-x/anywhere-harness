@@ -6,6 +6,8 @@
 
 #[path = "engine_fixture_support/environment.rs"]
 mod fixture_environment;
+#[path = "engine_fixture_support/device_binary.rs"]
+mod fixture_device_binary;
 
 use std::{convert::Infallible, fs, path::Path, process::Stdio, sync::{Arc, Mutex}, time::{Duration, UNIX_EPOCH}};
 

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/engine-local-device-executable-rejected.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/engine-local-device-executable-rejected.md
+/:
+  en: 5c6a033044f34d96
+  zh: 7e4b5ea816def075
+/given:
+  en: 918d3626a0e0e1eb
+  zh: cccd96f2bddba988
+/when:
+  en: 7f0cb8257a7f4ecd
+  zh: e1da8189ea453e9b
+/then:
+  en: 2770aee02fb771b1
+  zh: 18b617def89339cb

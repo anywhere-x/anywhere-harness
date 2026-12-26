@@ -5,6 +5,8 @@
 mod pre_compact_support;
 #[path = "engine_fixture_support/transport_key.rs"]
 mod fixture_transport_key;
+#[path = "engine_fixture_support/device_binary.rs"]
+mod fixture_device_binary;
 
 #[path = "engine_fixture_support/environment.rs"]
 mod fixture_environment;
@@ -71,7 +73,8 @@ impl Engine {
         if let Some(root) = archive_root {
             declaration["server"]["local_devices"] = json!("allow");
             declaration["server"]["local_runtime"] = json!({
-                "profile_dir": dir.join("device-profile"), "scope": {
+                "profile_dir": dir.join("device-profile"),
+                "device_executable": fixture_device_binary::device_binary(), "scope": {
                     "operations": ["file.stat", "file.read", "file.write"],
                     "read_roots": [root], "write_roots": [root], "deny_roots": [],
                     "allow_unsandboxed": true,

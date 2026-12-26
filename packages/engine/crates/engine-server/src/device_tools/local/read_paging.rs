@@ -213,6 +213,8 @@ async fn local_read(call: ToolCall) -> (ToolMessage, u64) {
             let settings = crate::config::LocalRuntimeSettings {
                     operations: ["file.stat", "file.read"].into_iter().map(str::to_owned).collect(),
             profile_dir: PathBuf::from(ROOT),
+            // This fixture never starts a Device process, so the host-named executable is never read.
+            device_executable: PathBuf::from("/fixture/not-started-by-this-fixture"),
 
             read_roots: vec![PathBuf::from(ROOT)],
             write_roots: vec![PathBuf::from(ROOT)],
@@ -398,6 +400,8 @@ async fn local_read_refused(path: &'static str, stat: Stat) -> ToolAuthorization
         let settings = crate::config::LocalRuntimeSettings {
             operations: ["file.stat", "file.read"].into_iter().map(str::to_owned).collect(),
             profile_dir: PathBuf::from(ROOT),
+            // This fixture never starts a Device process, so the host-named executable is never read.
+            device_executable: PathBuf::from("/fixture/not-started-by-this-fixture"),
             read_roots: vec![PathBuf::from(ROOT)],
             write_roots: vec![PathBuf::from(ROOT)],
             deny_roots: vec![],

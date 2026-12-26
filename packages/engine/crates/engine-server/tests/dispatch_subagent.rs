@@ -31,6 +31,8 @@ mod stop;
 mod dispatch_responses;
 #[path = "engine_fixture_support/transport_key.rs"]
 mod fixture_transport_key;
+#[path = "engine_fixture_support/device_binary.rs"]
+mod fixture_device_binary;
 #[path = "engine_fixture_support/session_events.rs"]
 mod session_events;
 
@@ -133,7 +135,8 @@ impl Engine {
         scope["deny_roots"] = json!([]);
         Self::write_config(&dir, json!({
             "deployment_mode":"single","host":"127.0.0.1","port":0,"local_devices":"allow",
-            "local_runtime":{"profile_dir":dir.path().join("runtime-profile"),"scope":scope},
+            "local_runtime":{"profile_dir":dir.path().join("runtime-profile"),
+                "device_executable":fixture_device_binary::device_binary(),"scope":scope},
         }));
         let engine = Self::launch(dir, None).await;
         (engine, device)

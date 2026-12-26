@@ -53,7 +53,8 @@ impl LoggedEngine {
             // unrestricted POSIX roots. Windows uses only the fixture tree.
             let scope_root = if cfg!(windows) { directory.parent().unwrap() } else { Path::new("/") };
             server["local_devices"] = json!("allow");
-            server["local_runtime"] = json!({"profile_dir":directory.join("runtime-profile"), "scope":{
+            server["local_runtime"] = json!({"profile_dir":directory.join("runtime-profile"),
+                "device_executable":fixture_device_binary::device_binary(), "scope":{
                 "operations":["capabilities", "file.stat", "exec"], "read_roots":[scope_root], "write_roots":[scope_root],
                 "deny_roots":[], "allow_unsandboxed":false}});
         } else {

@@ -45,6 +45,11 @@ pub(crate) enum BusSettings {
 #[derive(Clone)]
 pub(crate) struct LocalRuntimeSettings {
     pub(crate) profile_dir: PathBuf,
+    /// The Local Device executable the host names, exactly as it was written:
+    /// an absolute path, read here as a string alone. Whether the file exists
+    /// is checked when the Device is about to start, never while the
+    /// configuration is loaded (RS-02).
+    pub(crate) device_executable: PathBuf,
     pub(crate) operations: Vec<String>,
     pub(crate) read_roots: Vec<PathBuf>,
     pub(crate) write_roots: Vec<PathBuf>,
@@ -496,7 +501,11 @@ pub(super) fn local_runtime(raw: Option<&Value>) -> ConfigResult<Option<LocalRun
     let Some(raw) = raw.filter(|v| !v.is_null()) else {
         return Ok(None);
     };
-    let settings = object(Some(raw), "server.local_runtime", &["profile_dir", "scope"])?;
+    let settings = object(
+        Some(raw),
+        "server.local_runtime",
+        &["profile_dir", "device_executable", "scope"],
+    )?;
     let scope = object(
         settings.get("scope"),
         "server.local_runtime.scope",
@@ -512,6 +521,14 @@ pub(super) fn local_runtime(raw: Option<&Value>) -> ConfigResult<Option<LocalRun
     let profile_dir = absolute_path(
         required_text(settings, "profile_dir", profile_field)?,
         profile_field,
+    )?;
+    // Required: a `local_runtime` without a Device executable is refused here,
+    // as the configuration is loaded, rather than left as a deployment that
+    // asked for a local device and silently has none.
+    let device_field = "server.local_runtime.device_executable";
+    let device_executable = absolute_path(
+        required_text(settings, "device_executable", device_field)?,
+        device_field,
     )?;
     let operations = strings(
         scope.get("operations"),
@@ -531,6 +548,7 @@ pub(super) fn local_runtime(raw: Option<&Value>) -> ConfigResult<Option<LocalRun
         .ok_or_else(|| format!("{field}: expected an explicit boolean"))?;
     Ok(Some(LocalRuntimeSettings {
         profile_dir,
+        device_executable,
         operations,
         read_roots: roots("read_roots", "server.local_runtime.scope.read_roots")?,
         write_roots: roots("write_roots", "server.local_runtime.scope.write_roots")?,

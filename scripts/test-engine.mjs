@@ -39,18 +39,21 @@ const cargoTestArgs = ["test", "--workspace", "--locked", "--offline", "--messag
 // `variable` is a test-fixture variable: the suite driver hands the executable Cargo just built to
 // the tests' processes through it, like the ANYWHERE_TEST_* family beside it. No product code reads
 // it; the engine executable is designated only by `StartEngineOptions.executablePath` (RT-03).
+const deviceIntegration = {
+  cargoPackage: "anywhere-device-executor", binary: "anywhere-device", variable: "ANYWHERE_TEST_DEVICE_BIN",
+  cwd: resolve(root, "packages/engine-sdk"), tests: "tests/reverse-device-{rust,sdk}.test.mjs",
+};
+// The Device is a companion here as well (RT-02): the Engine no longer looks for it beside itself, so a
+// stage whose tests start a local device must be handed the Device executable, as the stages below are.
 const sdkIntegration = {
   cargoPackage: "anywhere-engine-server", binary: "anywhere-engine", variable: "ANYWHERE_TEST_ENGINE_BIN",
+  companions: [{ ...deviceIntegration, variable: "ANYWHERE_TEST_DEVICE_BIN" }],
   cwd: root,
   tests: [
     "packages/engine-runtime/tests/rust-engine.integration.test.ts",
     "packages/engine-runtime/tests/archive-config.test.ts",
     ...(process.platform === "win32" ? ["packages/engine-runtime/tests/windows-packed-runtime.test.ts"] : []),
   ],
-};
-const deviceIntegration = {
-  cargoPackage: "anywhere-device-executor", binary: "anywhere-device", variable: "ANYWHERE_TEST_DEVICE_BIN",
-  cwd: resolve(root, "packages/engine-sdk"), tests: "tests/reverse-device-{rust,sdk}.test.mjs",
 };
 const fixedMcpIntegration = {
   cargoPackage: sdkIntegration.cargoPackage, binary: sdkIntegration.binary, variable: "ANYWHERE_FIXED_MCP_ENGINE_BIN",

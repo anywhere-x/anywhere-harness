@@ -33,6 +33,8 @@ fn runtime() -> Arc<LocalRuntime> {
                 &crate::config::LocalRuntimeSettings {
                     operations: vec![],
                     profile_dir: PathBuf::from("/fixture"),
+                    // This fixture never starts a Device process, so the host-named executable is never read.
+                    device_executable: PathBuf::from("/fixture/not-started-by-this-fixture"),
 
                     read_roots: vec![],
                     write_roots: vec![],

@@ -317,7 +317,7 @@ async fn engine_with_local_device_ops(
     let master = Zeroizing::new(STANDARD.encode(rand::random::<[u8; 32]>()));
     fs::write(root.join("engine.json"), json!({
         "server":{"deployment_mode":"single","host":"127.0.0.1","port":0,"local_devices":"allow",
-            "local_runtime":{"profile_dir":profile,"scope":{
+            "local_runtime":{"profile_dir":profile,"device_executable":super::fixture_device_binary::device_binary(),"scope":{
                 "operations":operations,
                 "read_roots":[root],"write_roots":[root],"deny_roots":[],"allow_unsandboxed":true,
             }},
@@ -1373,7 +1373,8 @@ async fn a_device_that_refuses_the_write_keeps_the_preview_and_the_original_tool
     fs::create_dir(&elsewhere).unwrap();
     fs::write(root.join("engine.json"), json!({
         "server":{"deployment_mode":"single","host":"127.0.0.1","port":0,"local_devices":"allow",
-            "local_runtime":{"profile_dir":root.join("runtime-profile"),"scope":{
+            "local_runtime":{"profile_dir":root.join("runtime-profile"),
+                "device_executable":super::fixture_device_binary::device_binary(),"scope":{
                 "operations":["file.stat","file.read","file.write"],
                 "read_roots":[root],"write_roots":[elsewhere],"deny_roots":[],"allow_unsandboxed":true,
             }},
