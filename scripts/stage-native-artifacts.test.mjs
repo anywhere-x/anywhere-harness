@@ -12,6 +12,11 @@ import { fileURLToPath } from "node:url";
 import { stageNativeArtifacts } from "./stage-native-artifacts.mjs";
 
 const protocol = JSON.parse(readFileSync(new URL("../packages/device-protocol/contracts/manifest.json", import.meta.url)));
+// Pairing is decided by the two versions alone (DV-26): they are all a manifest states for the protocol.
+const pairing = { protocol_version: protocol.protocol_version, local_ipc_version: protocol.local_ipc_version };
+const versionFields = ["protocol_version", "local_ipc_version"];
+// The digest fields a contract manifest used to carry: a manifest that states either is refused.
+const digestFields = ["contract_digest", "local_frame_digest"];
 const engineVersion = "4.2.1";
 const deviceVersion = "5.0.0-beta.1";
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -138,7 +143,7 @@ for (const [platform, arch, target] of [
       schema_version: 1, platform, arch,
       engine: { path: `bin/${engineName}`, version: engineVersion, sha256: digest(engine) },
       device: { path: `bin/${deviceName}`, version: deviceVersion, sha256: digest(device) },
-      device_protocol: { protocol_version: protocol.protocol_version, contract_digest: protocol.contract_digest, local_ipc_version: protocol.local_ipc_version, local_frame_digest: protocol.local_frame_digest },
+      device_protocol: pairing,
     });
     for (const [name, bytes] of [[engineName, engine], [deviceName, device]]) {
       const output = join(dirs.stage, "bin", name);
@@ -325,7 +330,7 @@ for (const [platform, arch, target, name] of [
     assert.deepEqual(manifest, {
       schema_version: 1, platform, arch,
       device: { path: `bin/${deviceName}`, version: "9.8.7-hotfix.1", sha256: digest(bytes) },
-      device_protocol: { protocol_version: protocol.protocol_version, contract_digest: protocol.contract_digest, local_ipc_version: protocol.local_ipc_version, local_frame_digest: protocol.local_frame_digest },
+      device_protocol: pairing,
     });
     assert.equal("engine" in manifest, false);
     assert.deepEqual(readFileSync(join(dirs.stage, "bin", deviceName)), bytes);
@@ -348,37 +353,40 @@ test("--device-only reads version and protocol from the live tree when no source
   stageNativeArtifacts(["--device-only", "--device-dir", dirs.device, "--staging-dir", dirs.stage, "--target", "aarch64-apple-darwin"]);
   assert.deepEqual(asked, [liveWorkspace]);
   const manifest = JSON.parse(readFileSync(join(dirs.stage, "manifest.json"), "utf8"));
-  assert.deepEqual(manifest.device_protocol, { protocol_version: protocol.protocol_version, contract_digest: protocol.contract_digest, local_ipc_version: protocol.local_ipc_version, local_frame_digest: protocol.local_frame_digest });
+  assert.deepEqual(manifest.device_protocol, pairing);
   assert.equal(manifest.device.version, deviceVersion);
 });
 
-test("--device-only refuses a source root whose contract differs from the script's own tree, and writes nothing", (t) => {
-  // Only the HTTP digest differs; the IPC pair stays valid so this test isolates the HTTP-authority
-  // comparison rather than tripping the IPC validation first.
-  const foreign = { ...protocol, contract_digest: "0".repeat(64) };
-  const other = otherRoot(t, { protocol: foreign });
-  const dirs = paths(t);
-  let metadataAsked = 0;
-  mockCargoPerRoot(t, new Map([]));
-  t.mock.method(childProcess, "spawnSync", () => { metadataAsked += 1; return { status: 1, stdout: "" }; });
-  putDevice(dirs, "darwin", "arm64", fixture("darwin", "arm64"));
+for (const field of versionFields) {
+  test(`--device-only refuses a source root whose ${field} differs from the script's own tree, and writes nothing`, (t) => {
+    // Only this one version differs, so the test isolates the comparison against the live tree's contract.
+    const other = otherRoot(t, { protocol: { ...protocol, [field]: protocol[field] + 1 } });
+    const dirs = paths(t);
+    let metadataAsked = 0;
+    mockCargoPerRoot(t, new Map([]));
+    t.mock.method(childProcess, "spawnSync", () => { metadataAsked += 1; return { status: 1, stdout: "" }; });
+    putDevice(dirs, "darwin", "arm64", fixture("darwin", "arm64"));
 
-  assert.throws(() => stageNativeArtifacts(["--device-only", "--device-dir", dirs.device, "--staging-dir", dirs.stage,
-    "--target", "aarch64-apple-darwin", "--engine-root", other.source]),
-  /--engine-root's device-protocol contract differs from this script's tree/);
-  // Refused before the executable was even opened: no verified manifest, no bytes, no metadata read.
-  assert.deepEqual(readdirSync(dirs.stage), []);
-  assert.equal(metadataAsked, 0);
-});
+    assert.throws(() => stageNativeArtifacts(["--device-only", "--device-dir", dirs.device, "--staging-dir", dirs.stage,
+      "--target", "aarch64-apple-darwin", "--engine-root", other.source]),
+    /--engine-root's device-protocol contract differs from this script's tree/);
+    // Refused before the executable was even opened: no verified manifest, no bytes, no metadata read.
+    assert.deepEqual(readdirSync(dirs.stage), []);
+    assert.equal(metadataAsked, 0);
+  });
+}
 
 test("--device-only refuses a source root without a well-formed contract, and a missing workspace", (t) => {
   const dirs = paths(t);
   putDevice(dirs, "darwin", "arm64", fixture("darwin", "arm64"));
-  // A malformed contract in the selected root is not a contract.
-  const malformed = otherRoot(t, { protocol: { protocol_version: "11", contract_digest: "not-a-digest" } });
-  assert.throws(() => stageNativeArtifacts(["--device-only", "--device-dir", dirs.device, "--staging-dir", dirs.stage,
-    "--target", "aarch64-apple-darwin", "--engine-root", malformed.source]), /Invalid device-protocol contract manifest/);
-  assert.deepEqual(readdirSync(dirs.stage), []);
+  // A version that is not a positive integer is no version: the selected root's contract is not a contract.
+  for (const [field, value] of [["protocol_version", "11"], ["local_ipc_version", 0]]) {
+    const malformed = otherRoot(t, { protocol: { ...protocol, [field]: value } });
+    assert.throws(() => stageNativeArtifacts(["--device-only", "--device-dir", dirs.device, "--staging-dir", dirs.stage,
+      "--target", "aarch64-apple-darwin", "--engine-root", malformed.source]),
+    new RegExp(`Invalid device-protocol contract manifest: ${field}`), `${field} = ${JSON.stringify(value)}`);
+    assert.deepEqual(readdirSync(dirs.stage), []);
+  }
   // A root without the contract file at all.
   const empty = mkdtempSync(join(realpathSync(tmpdir()), "native stage source-"));
   t.after(() => rmSync(empty, { recursive: true, force: true }));
@@ -458,21 +466,22 @@ test("--device-only keeps the shared guards: no execute bit, a symlinked executa
   assert.deepEqual(readdirSync(dirs.stage), ["occupied"]);
 });
 
-// ---- the private stdio frame identity travels with the staged manifest ----------------------
-// packaging checks only the four declared fields; it never inspects the executable's own IPC
-// version (there is nothing in a Mach-O/ELF/PE header that names it). A contract that cannot
-// state them, or a staging directory whose source root states different ones, is refused.
+// ---- pairing is decided by the two versions alone (DV-26) ---------------------------------
+// A contract manifest states the two versions and an operation count, nothing else: a digest in
+// it would be a second authority for one decision. A source root that states another version, or
+// any digest, is refused before anything is written, and so is one that cannot state both
+// versions. No Mach-O/ELF/PE header carries a protocol version (there is nothing in one that
+// names it), so the manifest a package ships with is the only witness of it.
 
-/** A staging source root whose contract states the given four fields (defaults: the live ones). */
+/** A staging source root whose contract states the given fields (defaults: the live three). */
 function contractRoot(t, overrides = {}, { drop = [] } = {}) {
   const source = mkdtempSync(join(realpathSync(tmpdir()), "native stage contract-"));
   t.after(() => rmSync(source, { recursive: true, force: true }));
   mkdirSync(join(source, "packages", "device-protocol", "contracts"), { recursive: true });
   mkdirSync(join(source, "packages", "engine"), { recursive: true });
   const document = {
-    protocol_version: protocol.protocol_version, contract_digest: protocol.contract_digest,
-    operation_count: protocol.operation_count,
-    local_ipc_version: protocol.local_ipc_version, local_frame_digest: protocol.local_frame_digest,
+    protocol_version: protocol.protocol_version, operation_count: protocol.operation_count,
+    local_ipc_version: protocol.local_ipc_version,
     ...overrides,
   };
   for (const key of drop) delete document[key];
@@ -480,30 +489,29 @@ function contractRoot(t, overrides = {}, { drop = [] } = {}) {
   return source;
 }
 
-for (const [label, document, expected] of [
-  ["an ipc version the contract does not declare", { local_ipc_version: protocol.local_ipc_version + 1 }, /differs from this script's tree/],
-  ["a different frame digest", { local_frame_digest: "a".repeat(64) }, /differs from this script's tree/],
-]) {
-  test(`--device-only refuses a source root with ${label}, and writes nothing`, (t) => {
+for (const key of digestFields) {
+  test(`--device-only refuses a source root whose contract states ${key}, and writes nothing`, (t) => {
     const dirs = paths(t);
     mockCargoPerRoot(t, new Map([]));
     t.mock.method(childProcess, "spawnSync", () => ({ status: 1, stdout: "" }));
     putDevice(dirs, "darwin", "arm64", fixture("darwin", "arm64"));
-    const source = contractRoot(t, document);
+    // Both versions are the live ones: the digest's presence alone is what the manifest may not state.
+    const source = contractRoot(t, { [key]: "a".repeat(64) });
     assert.throws(() => stageNativeArtifacts(["--device-only", "--device-dir", dirs.device, "--staging-dir", dirs.stage,
-      "--target", "aarch64-apple-darwin", "--engine-root", source]), expected);
+      "--target", "aarch64-apple-darwin", "--engine-root", source]),
+    /states more than its versions and operation count: pairing is by version/);
     assert.deepEqual(readdirSync(dirs.stage), []);
   });
 }
 
-for (const missing of ["local_ipc_version", "local_frame_digest"]) {
+for (const missing of versionFields) {
   test(`refuses a contract that omits ${missing} instead of staging a manifest without it`, (t) => {
     const dirs = paths(t);
     putDevice(dirs, "darwin", "arm64", fixture("darwin", "arm64"));
     const source = contractRoot(t, {}, { drop: [missing] });
     assert.throws(() => stageNativeArtifacts(["--device-only", "--device-dir", dirs.device, "--staging-dir", dirs.stage,
       "--target", "aarch64-apple-darwin", "--engine-root", source]),
-    /no valid local_ipc_version \/ local_frame_digest/);
+    new RegExp(`Invalid device-protocol contract manifest: ${missing}`));
     assert.deepEqual(readdirSync(dirs.stage), []);
   });
 }
@@ -548,8 +556,7 @@ for (const [platform, arch, target] of [
     assert.deepEqual(manifest, {
       schema_version: 1, platform, arch,
       engine: { path: `bin/${engineName}`, version: engineVersion, sha256: digest(bytes) },
-      device_protocol: { protocol_version: protocol.protocol_version, contract_digest: protocol.contract_digest,
-        local_ipc_version: protocol.local_ipc_version, local_frame_digest: protocol.local_frame_digest },
+      device_protocol: pairing,
     });
     // The manifest carries the Engine entry only: no Device is staged, claimed or looked for.
     assert.equal("device" in manifest, false);
@@ -602,26 +609,28 @@ test("--engine-only keeps the shared guards: no execute bit, a non-native file, 
   assert.deepEqual(readdirSync(dirs.stage), ["occupied"]);
 });
 
-test("--engine-only reads version and protocol from --engine-root, and refuses a root whose contract differs", (t) => {
-  const dirs = paths(t);
-  putEngine(dirs, "darwin", "arm64", fixture("darwin", "arm64"));
-  // A root with the same contract but another Engine version: that version is what the manifest states.
-  const same = otherRoot(t);
-  t.mock.method(childProcess, "spawnSync", (command, args, options) => {
-    assert.equal(command, "cargo");
-    const version = realpathSync(options.cwd) === realpathSync(join(same.source, "packages", "engine")) ? "9.8.7-hotfix.1" : engineVersion;
-    return { status: 0, stdout: JSON.stringify({
-      packages: [{ id: "engine", version, targets: [{ kind: ["bin"], name: "anywhere-engine" }] }], workspace_members: ["engine"] }) };
+for (const field of versionFields) {
+  test(`--engine-only reads version and protocol from --engine-root, and refuses a root whose ${field} differs`, (t) => {
+    const dirs = paths(t);
+    putEngine(dirs, "darwin", "arm64", fixture("darwin", "arm64"));
+    // A root with the same contract but another Engine version: that version is what the manifest states.
+    const same = otherRoot(t);
+    t.mock.method(childProcess, "spawnSync", (command, args, options) => {
+      assert.equal(command, "cargo");
+      const version = realpathSync(options.cwd) === realpathSync(join(same.source, "packages", "engine")) ? "9.8.7-hotfix.1" : engineVersion;
+      return { status: 0, stdout: JSON.stringify({
+        packages: [{ id: "engine", version, targets: [{ kind: ["bin"], name: "anywhere-engine" }] }], workspace_members: ["engine"] }) };
+    });
+    stageNativeArtifacts(["--engine-only", "--engine-dir", dirs.engine, "--staging-dir", dirs.stage,
+      "--target", "aarch64-apple-darwin", "--engine-root", same.source]);
+    assert.equal(JSON.parse(readFileSync(join(dirs.stage, "manifest.json"), "utf8")).engine.version, "9.8.7-hotfix.1");
+    // A root carrying a contract with this other version is refused before anything is written.
+    const other = otherRoot(t, { protocol: { ...protocol, [field]: protocol[field] + 1 } });
+    const second = paths(t);
+    putEngine(second, "darwin", "arm64", fixture("darwin", "arm64"));
+    assert.throws(() => stageNativeArtifacts(["--engine-only", "--engine-dir", second.engine, "--staging-dir", second.stage,
+      "--target", "aarch64-apple-darwin", "--engine-root", other.source]),
+    /--engine-root's device-protocol contract differs from this script's tree/);
+    assert.deepEqual(readdirSync(second.stage), []);
   });
-  stageNativeArtifacts(["--engine-only", "--engine-dir", dirs.engine, "--staging-dir", dirs.stage,
-    "--target", "aarch64-apple-darwin", "--engine-root", same.source]);
-  assert.equal(JSON.parse(readFileSync(join(dirs.stage, "manifest.json"), "utf8")).engine.version, "9.8.7-hotfix.1");
-  // A root carrying a different contract is refused before anything is written.
-  const other = otherRoot(t, { protocol: { ...protocol, contract_digest: "0".repeat(64) } });
-  const second = paths(t);
-  putEngine(second, "darwin", "arm64", fixture("darwin", "arm64"));
-  assert.throws(() => stageNativeArtifacts(["--engine-only", "--engine-dir", second.engine, "--staging-dir", second.stage,
-    "--target", "aarch64-apple-darwin", "--engine-root", other.source]),
-  /--engine-root's device-protocol contract differs from this script's tree/);
-  assert.deepEqual(readdirSync(second.stage), []);
-});
+}

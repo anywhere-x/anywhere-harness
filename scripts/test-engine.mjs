@@ -274,7 +274,7 @@ function macosPrivateDeviceStage(threads) {
         spawnOptions: { ...spawnOptions, env: {
           ...spawnOptions.env,
           ANYWHERE_TEST_NODE: process.execPath,
-          ANYWHERE_TEST_PROTOCOL_V11: resolve(root, "packages/device-protocol/dist/v11.js"),
+          ANYWHERE_TEST_PROTOCOL: resolve(root, "packages/device-protocol/dist/protocol.js"),
           ANYWHERE_TEST_SDK_INDEX: resolve(sdkDist, "index.js"),
         } },
       });

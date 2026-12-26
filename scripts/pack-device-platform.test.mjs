@@ -11,6 +11,11 @@ import { stageNativeArtifacts } from "./stage-native-artifacts.mjs";
 import { packDevicePlatform } from "./pack-device-platform.mjs";
 
 const protocol = JSON.parse(readFileSync(new URL("../packages/device-protocol/contracts/manifest.json", import.meta.url)));
+// Pairing is decided by the two versions alone (DV-26): they are all a package states for the protocol.
+const pairing = { protocol_version: protocol.protocol_version, local_ipc_version: protocol.local_ipc_version };
+const versionFields = ["protocol_version", "local_ipc_version"];
+// The digest fields a device_protocol used to carry: a staging manifest that states either is refused.
+const digestFields = ["contract_digest", "local_frame_digest"];
 const deviceVersion = "0.1.0";
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
@@ -176,7 +181,7 @@ test("packs only the Device into a platform package whose tarball keeps the exec
   assert.deepEqual(
     { name: result.name, version: result.version, platform: result.platform, arch: result.arch, sha256: result.sha256, protocol: result.protocol },
     { name: "@anywhere-x/device-darwin-arm64", version: deviceVersion, platform: "darwin", arch: "arm64", sha256: digest(dirs.deviceBytes),
-      protocol: { protocol_version: protocol.protocol_version, contract_digest: protocol.contract_digest, local_ipc_version: protocol.local_ipc_version, local_frame_digest: protocol.local_frame_digest } });
+      protocol: pairing });
 
   // The package directory: nothing but the executable, its manifest and the package manifest.
   // npm names the tarball from the package name it was given: `@scope/name` becomes `scope-name`. The name is the
@@ -272,18 +277,38 @@ test("rejects a staged executable that no longer matches the manifest SHA-256", 
   assert.deepEqual(readdirSync(out), []);
 });
 
-test("rejects a staging manifest whose protocol differs from the repository's device-protocol contract", (t) => {
+test("rejects a staging manifest whose device_protocol carries a digest, and writes nothing", (t) => {
   mockCargo(t);
   const dirs = staged(t);
   const manifestPath = join(dirs.stage, "manifest.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  manifest.device_protocol.contract_digest = "0".repeat(64);
-  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
-  const out = join(dirs.root, "pack");
-  mkdirSync(out);
-  assert.throws(() => packDevicePlatform(["--staging-dir", dirs.stage, "--out-dir", out, "--npm", npmCli()]), /does not match the repository's device-protocol contract/);
-  assert.deepEqual(readdirSync(out), []);
+  for (const key of digestFields) {
+    // Both versions stay the live ones: the digest's presence alone is what the package must not state.
+    writeFileSync(manifestPath, JSON.stringify({ ...manifest, device_protocol: { ...manifest.device_protocol, [key]: "0".repeat(64) } }, null, 2));
+    const out = join(dirs.root, `pack-${key}`);
+    mkdirSync(out);
+    const expected = new RegExp(`staging manifest device_protocol carries ${key}; pairing is by version and a package states no digest`);
+    assert.throws(() => packDevicePlatform(["--staging-dir", dirs.stage, "--out-dir", out, "--npm", npmCli()]), expected, key);
+    assert.deepEqual(readdirSync(out), [], key);
+  }
 });
+
+for (const field of versionFields) {
+  test(`rejects a staging manifest whose ${field} differs from the repository's device-protocol contract, and writes nothing`, (t) => {
+    mockCargo(t);
+    const dirs = staged(t);
+    const manifestPath = join(dirs.stage, "manifest.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    // Only this one version differs, so the test isolates the comparison against the repository's contract.
+    manifest.device_protocol[field] = protocol[field] + 1;
+    writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+    const out = join(dirs.root, "pack");
+    mkdirSync(out);
+    assert.throws(() => packDevicePlatform(["--staging-dir", dirs.stage, "--out-dir", out, "--npm", npmCli()]),
+      /protocol does not match the repository's device-protocol contract/, field);
+    assert.deepEqual(readdirSync(out), [], field);
+  });
+}
 
 test("rejects a staged executable without its execute bit and a non-empty output directory", (t) => {
   mockCargo(t);
@@ -457,21 +482,20 @@ test("checks the tarball inventory itself: an npm result with an extra or a miss
     /tarball must be a regular file|tarball is missing/);
 });
 
-// ---- the private stdio frame identity is part of what a platform package may claim ----------
-// A staged manifest that names a different IPC version or frame digest, or states only the
-// public HTTP pair, is refused: the package must state the same four fields as the contract.
-// This proves the manifest contract only. No Mach-O/ELF/PE header carries an IPC version, so a
-// binary built for IPC v1 cannot be told apart from bytes — only by the manifest it shipped with.
+// ---- pairing is decided by the two versions alone (DV-26) ---------------------------------
+// A package states the two versions for the protocol, nothing else. A staged manifest that
+// cannot state both versions is refused: the package must state the same two versions as the
+// repository's contract. This proves the manifest contract only. No Mach-O/ELF/PE header
+// carries a protocol version, so a binary built for another version cannot be told apart from
+// bytes — only by the manifest it shipped with. (A staged manifest that states another version,
+// or carries a digest, is refused by the tests above.)
 
 for (const [label, edit, expected] of [
-  ["a different local_ipc_version", (p) => { p.local_ipc_version = p.local_ipc_version + 1; },
-    /protocol does not match the repository's device-protocol contract/],
-  ["a different local_frame_digest", (p) => { p.local_frame_digest = "b".repeat(64); },
-    /protocol does not match the repository's device-protocol contract/],
-  ["only the public HTTP pair", (p) => { delete p.local_ipc_version; delete p.local_frame_digest; },
-    /device_protocol is missing local_ipc_version; it must state the same four fields/],
+  ["only one of the two versions", (p) => { delete p.local_ipc_version; },
+    /device_protocol is missing local_ipc_version; it must state the same two versions/],
+  ["neither version", (p) => { delete p.protocol_version; delete p.local_ipc_version; }, /device_protocol is missing protocol_version/],
 ]) {
-  test(`refuses a staging manifest with ${label}`, (t) => {
+  test(`refuses a staging manifest that states ${label}`, (t) => {
     mockCargo(t);
     const dirs = staged(t);
     const manifestPath = join(dirs.stage, "manifest.json");
@@ -485,15 +509,15 @@ for (const [label, edit, expected] of [
   });
 }
 
-test("writes the four protocol fields into the package manifest", (t) => {
+test("writes the two protocol versions, and no digest, into the package manifest", (t) => {
   mockCargo(t);
   const dirs = staged(t);
   const out = join(dirs.root, "pack");
   mkdirSync(out);
   packDevicePlatform(["--staging-dir", dirs.stage, "--out-dir", out, "--npm", npmCli()]);
   const packed = JSON.parse(readFileSync(join(out, "manifest.json"), "utf8"));
-  assert.deepEqual(packed.device_protocol, {
-    protocol_version: protocol.protocol_version, contract_digest: protocol.contract_digest,
-    local_ipc_version: protocol.local_ipc_version, local_frame_digest: protocol.local_frame_digest,
-  });
+  assert.deepEqual(packed.device_protocol, pairing);
+  // Stated key by key: a package names exactly the two versions, and names no digest field.
+  assert.deepEqual(Object.keys(packed.device_protocol).sort(), [...versionFields].sort());
+  for (const key of digestFields) assert.equal(Object.hasOwn(packed.device_protocol, key), false, `${key} must not be written`);
 });

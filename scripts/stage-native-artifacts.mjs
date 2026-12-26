@@ -270,14 +270,17 @@ function deviceProtocol(sourceRoot) {
   // stdio frame carries its own identity beside the HTTP one; both are read from the generated
   // contract, never restated as a literal here, so a schema bump flows through unchanged.
   const { protocolManifest } = sourcePaths(sourceRoot);
-  const { protocol_version, contract_digest, local_ipc_version, local_frame_digest } = JSON.parse(readFileSync(protocolManifest, "utf8"));
-  requireCondition(Number.isInteger(protocol_version) && protocol_version > 0 && protocol_version <= 0xffffffff
-    && typeof contract_digest === "string" && /^[0-9a-f]{64}$/u.test(contract_digest),
-  "Invalid device-protocol contract manifest");
-  requireCondition(Number.isInteger(local_ipc_version) && local_ipc_version > 0 && local_ipc_version <= 0xffffffff
-    && typeof local_frame_digest === "string" && /^[0-9a-f]{64}$/u.test(local_frame_digest),
-  "device-protocol contract manifest has no valid local_ipc_version / local_frame_digest");
-  return { protocol_version, contract_digest, local_ipc_version, local_frame_digest };
+  // Pairing is decided by the two versions alone (DV-26). The manifest states them and a count;
+  // a digest in it would be a second authority for one decision, so one is refused here rather
+  // than carried into a package that a peer would then compare.
+  const manifest = JSON.parse(readFileSync(protocolManifest, "utf8"));
+  const version = (value) => Number.isInteger(value) && value > 0 && value <= 0xffffffff;
+  const { protocol_version, local_ipc_version } = manifest;
+  requireCondition(version(protocol_version), "Invalid device-protocol contract manifest: protocol_version");
+  requireCondition(version(local_ipc_version), "Invalid device-protocol contract manifest: local_ipc_version");
+  requireCondition(Object.keys(manifest).every((key) => ["protocol_version", "local_ipc_version", "operation_count"].includes(key)),
+    "device-protocol contract manifest states more than its versions and operation count: pairing is by version");
+  return { protocol_version, local_ipc_version };
 }
 
 function copyArtifact(artifact, outputFd) {
