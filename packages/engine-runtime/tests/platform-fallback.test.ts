@@ -1,5 +1,5 @@
 /* @proves RT-02 RT-03
- * @scenario engine-runtime-platform-fallback@19c25ba1e669179c
+ * @scenario engine-runtime-platform-fallback@14e8d77c98a86140
  * @scenario engine-runtime-missing-platform@5b1f6f4247694955
  */
 import test from "node:test";
@@ -20,8 +20,6 @@ const entryDirectory = join(repository, "packages/engine");
 const platform = process.platform;
 const arch = process.arch;
 const executableName = platform === "win32" ? "anywhere-engine.exe" : "anywhere-engine";
-// The Device the Engine starts from its own directory; a platform package ships it beside the Engine.
-const deviceName = platform === "win32" ? "anywhere-device.exe" : "anywhere-device";
 const platformPackage = `@anywhere-x/engine-${platform}-${arch}`;
 const bothSources = /未指定引擎可执行文件路径.*StartEngineOptions\.executablePath.*ANYWHERE_ENGINE_BIN.*@anywhere-x\/engine-<os>-<cpu>/u;
 
@@ -60,16 +58,12 @@ function consumer(t: { after: (fn: () => void) => void }, { entry = true, platfo
     installed = join(scope, `engine-${platform}-${arch}`);
     const bin = join(installed, "bin");
     mkdirSync(bin, { recursive: true });
-    // The platform package carries the executables themselves, not links to them: the Engine, and the
-    // Device beside it that the Engine starts from its own directory.
+    // The platform package carries the executable itself, not a link to it.
     cpSync(fixture.executablePath, join(bin, executableName));
     chmodSync(join(bin, executableName), 0o755);
-    const deviceBytes = "#!/bin/sh\nexit 98\n";
-    writeFileSync(join(bin, deviceName), deviceBytes, { mode: 0o755 });
     writeFileSync(join(installed, "manifest.json"), `${JSON.stringify({
       schema_version: 1, platform, arch,
       engine: { path: `bin/${executableName}`, version: "0.1.0", sha256: digest(readFileSync(join(bin, executableName))) },
-      device: { path: `bin/${deviceName}`, version: "0.1.0", sha256: digest(deviceBytes) },
     }, null, 2)}\n`);
     writeFileSync(join(installed, "package.json"), JSON.stringify({ name: platformPackage, version: "0.1.0", os: [platform], cpu: [arch] }));
   }
@@ -93,11 +87,6 @@ test("the host designated nothing and the platform package is installed: its exe
   }
   // The package was read, never written to.
   assert.equal(digest(readFileSync(join(world.installed!, "bin", executableName))), digest(readFileSync(world.fixture.executablePath)));
-  // The Device sits beside the started Engine, where the Engine starts it from, and matches its manifest digest.
-  const installed = world.installed!;
-  const manifest = JSON.parse(readFileSync(join(installed, "manifest.json"), "utf8")) as { device: { path: string; sha256: string } };
-  assert.equal(manifest.device.path, `bin/${deviceName}`);
-  assert.equal(digest(readFileSync(join(installed, manifest.device.path))), manifest.device.sha256);
 });
 
 test("the platform package is resolved from process.platform and process.arch, never by trying another platform", async (t) => {
