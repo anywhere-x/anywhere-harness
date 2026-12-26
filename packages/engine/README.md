@@ -38,5 +38,5 @@ Both are thrown before any process is started. `@anywhere-x/engine-runtime` catc
 
 ## Terms
 
-- **Platform package**: `@anywhere-x/engine-<os>-<cpu>`, an npm package that carries only the engine executable of one platform, its manifest and its package manifest.
+- **Platform package**: `@anywhere-x/engine-<os>-<cpu>`, an npm package that carries the engine executable of one platform with the device executor beside it, their manifest and its package manifest.
 - **Entry package**: this package. It carries no executable and only names the platform packages.

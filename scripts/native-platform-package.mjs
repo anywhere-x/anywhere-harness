@@ -164,8 +164,14 @@ export function copyExecutable(out, source, name, expectedSha256) {
 }
 
 function mkdirSyncChecked(bin, created) {
-  mkdirSync(bin, { mode: 0o755 });
-  created.push(bin);
+  // A package may carry more than one executable: a later caller finds the bin directory the first
+  // one made, uses it, and records only the files it writes itself, so rollback removes each entry
+  // exactly once.
+  const existing = lstatSync(bin, { throwIfNoEntry: false });
+  if (existing === undefined) {
+    mkdirSync(bin, { mode: 0o755 });
+    created.push(bin);
+  }
   const stat = lstatSync(bin);
   requireCondition(stat.isDirectory() && !stat.isSymbolicLink(), "output bin must be a directory");
 }
@@ -202,6 +208,8 @@ export function rollback(out, created, cause) {
  * second witness, so a stray file in --out-dir or an npm-side change cannot ship unnoticed.
  */
 export function npmPack(out, { identity, expected, executable }, npm) {
+  // One executable or several: each must keep its execute bits through the tarball.
+  const executables = new Set(typeof executable === "string" ? [executable] : executable);
   const cli = npm ?? process.env.npm_execpath;
   requireCondition(cli && existsSync(cli), "npm pack requires --npm <npm-cli-js> or the npm lifecycle variable npm_execpath");
   const result = spawnSync(process.execPath, [cli, "pack", "--ignore-scripts", "--json", `--pack-destination=${out.path}`], {
@@ -217,7 +225,7 @@ export function npmPack(out, { identity, expected, executable }, npm) {
     const stat = regularFile(join(out.path, file.path), `packaged ${file.path}`);
     requireCondition(file.size === stat.size, `npm pack reported a different size for ${file.path}`);
     // npm reports the tarball mode numerically; the executable must keep its execute bits.
-    if (process.platform !== "win32" && identity.platform !== "win32" && file.path === executable) {
+    if (process.platform !== "win32" && identity.platform !== "win32" && executables.has(file.path)) {
       requireCondition(Number.isInteger(file.mode) && (file.mode & 0o111) === 0o111, `${file.path}: tarball entry lost its execute permission`);
     }
   }

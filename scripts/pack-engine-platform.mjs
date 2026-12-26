@@ -3,11 +3,13 @@
 // scripts/stage-native-artifacts.mjs already verified (real Mach-O/ELF/PE
 // header, entry point, execute bit, same platform for all artifacts, SHA-256).
 //
-// The package carries only the Engine: its executable, the platform os/cpu,
-// the Rust crate version and the executable's SHA-256. Like the Device platform
-// package it declares no dependency of any kind and exposes no `bin`: the
-// executable is reached through the entry package `@anywhere-x/engine`, which
-// lists this package as an optional dependency and resolves it by platform.
+// The package carries an Engine and the Device that belongs beside it: both
+// executables, the platform os/cpu, the Rust crate versions, both executables'
+// SHA-256 and the Device protocol they pair on. The Engine starts its local
+// Device from its own directory, so the two are installed together. Like the
+// Device platform package it declares no dependency of any kind and exposes no
+// `bin`: the Engine is reached through the entry package `@anywhere-x/engine`,
+// which lists this package as an optional dependency and resolves it by platform.
 //
 // Usage: node scripts/pack-engine-platform.mjs --staging-dir <dir> --out-dir <empty-dir>
 import { lstatSync, mkdirSync, readdirSync } from "node:fs";
@@ -23,6 +25,8 @@ const root = resolve(import.meta.dirname, "..");
 const scope = "@anywhere-x";
 // The package carries the Engine only; `anywhere-<role>` is how stage-native-artifacts.mjs names its artifacts.
 const role = "engine";
+// The Device the Engine starts from its own directory; shipped beside it as one pair.
+const deviceRole = "device";
 const manifestName = "manifest.json";
 // The npm version every @anywhere-x package shares. The staged Rust crate version must equal it:
 // the platform package, the entry package and the launcher are released as one set.
@@ -43,41 +47,55 @@ function npmVersion() {
 }
 
 /**
- * Re-verify the Engine entry of the staging manifest against the real file and the repository's
- * npm version. The target is established by the executable's own header, not by the manifest:
- * the manifest may only claim the platform the binary proves it is.
+ * Re-verify one executable's entry of the staging manifest against the real file: its path, a
+ * semantic version and a lowercase hexadecimal SHA-256. The target is established by the
+ * executable's own header, not by the manifest: the manifest may only claim the platform the
+ * binary proves it is.
+ */
+function readArtifact(staging, manifest, platform, arch, which, label) {
+  const part = manifest[which];
+  const name = executableName(which, platform, arch);
+  requireCondition(part && typeof part === "object" && part.path === `bin/${name}`,
+    `staging manifest must carry the ${label} at bin/${name}`);
+  requireCondition(typeof part.version === "string" && /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/u.test(part.version),
+    `staging manifest must carry a semantic ${label} version`);
+  requireCondition(typeof part.sha256 === "string" && /^[0-9a-f]{64}$/u.test(part.sha256),
+    `staging manifest must carry a lowercase hexadecimal ${label} SHA-256`);
+  // The staging script's own header, suffix and permission checks decide what this file is.
+  inspectNativeArtifact(join(staging.path, "bin"), which, { platform, arch });
+  const sha256 = digestFile(join(staging.path, "bin", name));
+  requireCondition(sha256 === part.sha256, `${name}: staged executable does not match the manifest SHA-256`);
+  return { name, version: part.version, sha256 };
+}
+
+/**
+ * Re-verify the Engine and the Device of the staging manifest against the real files, and the
+ * Engine against the repository's npm version. The two are one pair: a staging directory that
+ * carries an Engine without the Device the Engine starts from its own directory is refused.
  */
 function readStaging(staging, manifest, version) {
   const { platform, arch } = manifest;
-  const name = executableName(role, platform, arch);
-  const { engine } = manifest;
-  requireCondition(engine && typeof engine === "object" && engine.path === `bin/${name}`,
-    `staging manifest must carry the Engine at bin/${name}`);
-  requireCondition(typeof engine.version === "string" && /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/u.test(engine.version),
-    "staging manifest must carry a semantic Engine version");
+  const engine = readArtifact(staging, manifest, platform, arch, role, "Engine");
+  const device = readArtifact(staging, manifest, platform, arch, deviceRole, "Device");
   requireCondition(engine.version === version,
     `staged Engine version ${engine.version} differs from the npm version ${version} declared by packages/engine-runtime/package.json`);
-  requireCondition(typeof engine.sha256 === "string" && /^[0-9a-f]{64}$/u.test(engine.sha256),
-    "staging manifest must carry a lowercase hexadecimal Engine SHA-256");
-
-  // The staging script's own header, suffix and permission checks decide what this file is.
-  inspectNativeArtifact(join(staging.path, "bin"), role, { platform, arch });
-  const sha256 = digestFile(join(staging.path, "bin", name));
-  requireCondition(sha256 === engine.sha256, `${name}: staged executable does not match the manifest SHA-256`);
-  return { name, platform, arch, version: engine.version, sha256 };
+  requireCondition(manifest.device_protocol && typeof manifest.device_protocol === "object",
+    "staging manifest must carry the Device protocol the pair speaks");
+  return { platform, arch, engine, device, deviceProtocol: manifest.device_protocol };
 }
 
-function publish(out, engine) {
-  const { platform, arch, name, sha256 } = engine;
+function publish(out, staged) {
+  const { platform, arch, engine, device } = staged;
   const created = [];
   const ownsOutput = () => sameFileOwned(out);
   try {
     requireCondition(ownsOutput() && readdirSync(out.path).length === 0, "--out-dir must remain empty until publication");
-    const copied = copyExecutable(out, join(engine.stagingPath, "bin", name), name, sha256);
-    created.push(...copied.created);
+    for (const artifact of [engine, device]) {
+      created.push(...copyExecutable(out, join(staged.stagingPath, "bin", artifact.name), artifact.name, artifact.sha256).created);
+    }
     const pkg = {
       name: packageName(platform, arch), version: engine.version,
-      description: "Rust anywhere engine executable for this platform (RT-02)",
+      description: "Rust anywhere engine executable and the Device it starts, for this platform (RT-02)",
       license: "MIT",
       repository: { type: "git", url: "https://github.com/anywhere-x/anywhere-harness.git", directory: "packages/engine" },
       os: [platform], cpu: [arch],
@@ -85,9 +103,12 @@ function publish(out, engine) {
       publishConfig: { access: "public" },
     };
     writeNew(join(out.path, "package.json"), 0o644, `${JSON.stringify(pkg, null, 2)}\n`, created);
-    // The manifest carries the Engine entry only: a Device may be staged beside it, but this
-    // package does not ship it and must not claim it.
-    const manifest = { schema_version: 1, platform, arch, engine: { path: `bin/${name}`, version: engine.version, sha256 } };
+    // The manifest claims exactly what the package ships: the Engine, the Device beside it, and
+    // the protocol the two pair on.
+    const manifest = { schema_version: 1, platform, arch,
+      engine: { path: `bin/${engine.name}`, version: engine.version, sha256: engine.sha256 },
+      device: { path: `bin/${device.name}`, version: device.version, sha256: device.sha256 },
+      device_protocol: staged.deviceProtocol };
     writeNew(join(out.path, manifestName), 0o644, `${JSON.stringify(manifest, null, 2)}\n`, created);
     return created;
   } catch (error) {
@@ -117,13 +138,14 @@ export function packEnginePlatform(args) {
 
   // The staging manifest is untrusted input: bounded, non-symlinked, and never the source of truth for the target.
   const staged = readStagingManifest(staging);
-  const engine = readStaging(staging, staged, npmVersion());
-  const name = packageName(engine.platform, engine.arch);
-  const created = publish(out, { ...engine, stagingPath: staging.path });
+  const pair = readStaging(staging, staged, npmVersion());
+  const name = packageName(pair.platform, pair.arch);
+  const created = publish(out, { ...pair, stagingPath: staging.path });
   let packed;
   try {
-    packed = npmPack(out, { identity: { name, version: engine.version, platform: engine.platform },
-      expected: [`bin/${engine.name}`, manifestName, "package.json"], executable: `bin/${engine.name}` }, values.npm);
+    packed = npmPack(out, { identity: { name, version: pair.engine.version, platform: pair.platform },
+      expected: [`bin/${pair.engine.name}`, `bin/${pair.device.name}`, manifestName, "package.json"],
+      executable: [`bin/${pair.engine.name}`, `bin/${pair.device.name}`] }, values.npm);
   } catch (error) {
     // A refused tarball leaves no half-package behind: the same rollback the publish step uses.
     rollback(out, created, error);
@@ -131,7 +153,8 @@ export function packEnginePlatform(args) {
   }
   const tarball = join(out.path, packed.filename);
   requireCondition(regularFile(tarball, "tarball"), "npm pack did not produce the tarball inside --out-dir");
-  return { name, version: engine.version, platform: engine.platform, arch: engine.arch, sha256: engine.sha256,
+  return { name, version: pair.engine.version, platform: pair.platform, arch: pair.arch, sha256: pair.engine.sha256,
+    device: { name: pair.device.name, version: pair.device.version, sha256: pair.device.sha256 },
     directory: out.path, tarball };
 }
 
