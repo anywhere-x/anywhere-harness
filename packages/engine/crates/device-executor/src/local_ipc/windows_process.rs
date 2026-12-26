@@ -572,7 +572,7 @@ impl Processes {
         let params: StartParams = files::parse(raw)?;
         if params.note.as_deref().is_some_and(|note| note.chars().nth(1024).is_some()) {
             return Err(files::invalid(
-                "Local process note is outside the v11 bounds",
+                "Local process note is outside the contract bounds",
             ));
         }
         let scope = params.policy.windows_scope(&params.root, shell.sandbox.verified())?;
@@ -725,7 +725,7 @@ impl Processes {
             let params: LogParams = files::parse(raw)?;
             if !(1..=MAX_READ).contains(&params.max_bytes) || params.wait_ms > MAX_WAIT_MS {
                 return Err(files::invalid(
-                    "Device process log request is outside the v11 bounds",
+                    "Device process log request is outside the contract bounds",
                 ));
             }
             let record = self.lookup(&params.process_id, subject)?;
@@ -1426,7 +1426,7 @@ mod tests {
         let log = |tail: &str| format!(r#"{{"process_id":"lp-unknown"{tail}}}"#);
         assert_eq!(
             answer(operate(&mut registry, "process.log", &log(r#","offset":0,"max_bytes":0,"wait_ms":0,"follow":false"#))),
-            ("INVALID_ARGUMENT", "Device process log request is outside the v11 bounds")
+            ("INVALID_ARGUMENT", "Device process log request is outside the contract bounds")
         );
         assert_eq!(
             answer(operate(&mut registry, "process.log", &log(r#","offset":0,"max_bytes":262145,"wait_ms":0,"follow":false"#))).0,

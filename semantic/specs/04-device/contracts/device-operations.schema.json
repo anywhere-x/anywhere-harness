@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://anywhere.invalid/device/v11/device-operations.schema.json",
-  "title": "Unified Device protocol v11 — authoritative operation contract",
+  "$id": "https://anywhere.invalid/device/device-operations.schema.json",
+  "title": "Unified Device protocol — authoritative operation contract",
   "$comment": "Device execution protocol. Request IDs correlate responses, not persistent admission or replay. Controlled endpoints do not retain request receipts or automatically retry side effects.",
   "x-http-binding": {
     "request_path": "/v1/device",
@@ -30,7 +30,7 @@
     "identity_method": "GET",
     "identity_ref": "#/$defs/identity_handshake",
     "identity_semantics": "Anonymous non-secret TLS-source discovery, never execution authority. A client lacking device_id uses this explicit device-produced candidate, then an authenticated capabilities DeviceRequest to the same endpoint must match candidate device/runtime/digest before pinning. No URL/name/token inference; no fake session. Local ready metadata and WS verified hello already provide device identity.",
-    "legacy_paths": "No v10 /file/* or /exec aliases for v11. Explicitly reject incompatible protocol/binding."
+    "legacy_paths": "No legacy /file/* or /exec aliases. Explicitly reject incompatible protocol/binding."
   },
   "x-client-defaults": {
     "exec": {
@@ -78,22 +78,17 @@
       "required": [
         "protocol_version",
         "device_id",
-        "runtime_instance_id",
-        "contract_digest"
+        "runtime_instance_id"
       ],
       "properties": {
         "protocol_version": {
-          "const": 11
+          "const": 1
         },
         "device_id": {
           "$ref": "#/$defs/id"
         },
         "runtime_instance_id": {
           "$ref": "#/$defs/id"
-        },
-        "contract_digest": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
         }
       },
       "$comment": "Only non-secret identity discovery. TLS source plus authenticated capabilities matching is required before binding; this object grants no device operation authority."
@@ -300,7 +295,7 @@
       ],
       "properties": {
         "protocol_version": {
-          "const": 11
+          "const": 1
         },
         "device_id": {
           "$ref": "#/$defs/id"
@@ -1112,7 +1107,7 @@
           }
         }
       ],
-      "$comment": "yield_requested confirms the control event was delivered, not background completion. The original exec result confirms reason=inbox if this request won; budget/exit races return actual facts. not_found is not proof the original never executed. Final background completion is confirmed by the original exec result. All HTTP operations, including exec.yield, use POST /v1/device; no /exec/yield v11 alias."
+      "$comment": "yield_requested confirms the control event was delivered, not background completion. The original exec result confirms reason=inbox if this request won; budget/exit races return actual facts. not_found is not proof the original never executed. Final background completion is confirmed by the original exec result. All HTTP operations, including exec.yield, use POST /v1/device; no /exec/yield alias."
     },
     "exec_log_params": {
       "type": "object",
@@ -1566,7 +1561,7 @@
       ],
       "properties": {
         "protocol_version": {
-          "const": 11
+          "const": 1
         },
         "device_id": {
           "$ref": "#/$defs/id"
@@ -3459,14 +3454,13 @@
         "multiple_write_roots": { "type": "boolean" },
         "enforcement": { "enum": ["full", "partial"] }
       },
-      "$comment": "Explicit command-sandbox enforcement dimensions; file-tool permission checks are independent. Other v11 mechanisms may omit this declaration; consumers must not invent partial capabilities from the device OS."
+      "$comment": "Explicit command-sandbox enforcement dimensions; file-tool permission checks are independent. Other mechanisms may omit this declaration; consumers must not invent partial capabilities from the device OS."
     },
     "facts": {
       "type": "object",
       "additionalProperties": false,
       "required": [
         "protocol_version",
-        "contract_digest",
         "device_id",
         "runtime_instance_id",
         "runtime_version",
@@ -3483,11 +3477,7 @@
       ],
       "properties": {
         "protocol_version": {
-          "const": 11
-        },
-        "contract_digest": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
+          "const": 1
         },
         "device_id": {
           "$ref": "#/$defs/id"

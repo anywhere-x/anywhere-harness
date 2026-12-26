@@ -17,7 +17,7 @@ import { pathToFileURL } from 'node:url';
 assert.equal(process.platform, 'darwin', 'The HTTP shell fixture uses the verified macOS launcher');
 const [deviceBinary, shellFixtureBinary, sdkIndex] = process.argv.slice(2);
 assert(deviceBinary && shellFixtureBinary && sdkIndex);
-const { connectDevice, connectDeviceV11, deviceV11HttpDispatch, DEVICE_CONTRACT_DIGEST } =
+const { connectDevice, connectDeviceRequestClient, deviceHttpDispatch, DEVICE_PROTOCOL_VERSION } =
   await import(pathToFileURL(resolve(sdkIndex)).href);
 const temp = await realpath(await mkdtemp(join(tmpdir(), 'rust-device-shell-tls-')));
 const base = join(temp, 'work');
@@ -163,7 +163,7 @@ async function bind(endpoint) {
   return connectDevice({ ...options(endpoint), stableDeviceId: deviceId, authContext, root: base });
 }
 async function bindRaw(endpoint) {
-  return connectDeviceV11({ ...options(endpoint), expectedStableDeviceId: deviceId, authorizationContext: authContext });
+  return connectDeviceRequestClient({ ...options(endpoint), expectedStableDeviceId: deviceId, authorizationContext: authContext });
 }
 
 try {
@@ -184,9 +184,11 @@ try {
   upstream = first;
   const client = await bind(privateUrl);
   const raw = await bindRaw(privateUrl);
-  const direct = deviceV11HttpDispatch(options(privateUrl));
+  const direct = deviceHttpDispatch(options(privateUrl));
   const runtimeA = raw.pinnedRuntimeInstanceId;
-  assert.equal(client.verifiedCapabilities.contract_digest, DEVICE_CONTRACT_DIGEST);
+  // Pairing is by the protocol version (DV-26): the capabilities state it and name no digest.
+  assert.equal(client.verifiedCapabilities.protocol_version, DEVICE_PROTOCOL_VERSION);
+  assert.equal(client.verifiedCapabilities.contract_digest, undefined);
   assert.equal(Object.hasOwn(client.verifiedCapabilities, 'kind'), false);
   assert(!Object.hasOwn(client.verifiedCapabilities, 'extensions'));
   const publicFacts = (await bind(baseUrl)).verifiedCapabilities;
@@ -218,7 +220,7 @@ try {
   assert.equal(logText(firstChunk), 'first\n');
   assert.equal(firstChunk.base_offset, 0);
   assert.equal(firstChunk.next_offset, 6);
-  const sibling = await connectDeviceV11({ ...options(privateUrl), expectedStableDeviceId: deviceId,
+  const sibling = await connectDeviceRequestClient({ ...options(privateUrl), expectedStableDeviceId: deviceId,
     authorizationContext: { ...authContext, authorization_context_id: 'another-shell-observer' } });
   for (const view of [
     await perform(sibling, 'exec.log', observeParams(0)),
@@ -393,7 +395,7 @@ try {
   }
   assert.equal((await perform(replacement, 'exec', execParams('printf replacement', 3000))).output, 'replacement');
   assert.deepEqual(await stop(second), [0, null]);
-  console.log(`Rust HTTP private Shell and process session passed via SDK HTTPS (${process.platform} ${process.arch}, v11 ${DEVICE_CONTRACT_DIGEST})`);
+  console.log(`Rust HTTP private Shell and process session passed via SDK HTTPS (${process.platform} ${process.arch}, protocol ${DEVICE_PROTOCOL_VERSION})`);
 } finally {
   if (proxy) {
     proxy.closeAllConnections();

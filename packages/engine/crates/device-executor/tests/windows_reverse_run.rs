@@ -4,7 +4,7 @@
 //! Every case here drives `anywhere-device reverse-ipc` as a child process,
 //! over the real length-prefixed frame protocol the trusted host speaks:
 //! one `initialize` that names the credential, the product, the operation
-//! set and the whole Run configuration, then `dispatch` frames carrying v11
+//! set and the whole Run configuration, then `dispatch` frames carrying the device envelope
 //! envelopes, then the observation methods. Nothing reaches a session or an
 //! owner directly: the Device is a separate process, as it is for a product,
 //! and the Shell is whichever PowerShell DV-21 really selects on this host.
@@ -46,6 +46,7 @@
 #![cfg(windows)]
 #![deny(unsafe_code)]
 
+use anywhere_device_executor::local_ipc::PROTOCOL_VERSION;
 use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -173,10 +174,10 @@ fn authorization(caller: &str) -> Value {
     })
 }
 
-/// A v11 envelope on the reverse lane.
+/// A envelope on the reverse lane.
 fn envelope(caller: &str, id: &str, operation: &str, params: Value) -> Value {
     json!({
-        "protocol_version": 11,
+        "protocol_version": PROTOCOL_VERSION,
         "device_id": DEVICE_ID,
         "request_id": id,
         "operation": operation,
@@ -266,7 +267,7 @@ impl Device {
         reply["result"].clone()
     }
 
-    /// One `dispatch` frame carrying a v11 envelope, and its receipt.
+    /// One `dispatch` frame carrying a envelope, and its receipt.
     ///
     /// Every operation but a plain `capabilities` carries the caller's own
     /// admission fields — the clock id, the sample id, and a deadline derived

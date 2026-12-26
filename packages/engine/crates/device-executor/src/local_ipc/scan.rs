@@ -84,7 +84,7 @@ pub(super) fn search(raw: &RawValue, cancelled: &dyn Fn() -> bool) -> Result<Val
     let params: SearchParams = files::parse(raw)?;
     if !(1..=MAX_MATCHES).contains(&params.max_matches) {
         return Err(files::invalid(
-            "Search match limit is outside the v11 bounds",
+            "Search match limit is outside the contract bounds",
         ));
     }
     let target = files::target(&params.root, &params.path)?;

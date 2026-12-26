@@ -3,7 +3,7 @@
 //! DV-29 defines the fingerprint as `lowercase_hex(SHA256(UTF8(RFC8785 JCS(projection))))`
 //! over the transport projection: the request identity the caller sent, its original
 //! validated params, the admission clock sample and the auth identity. The
-//! network binding includes the v11 device ID; the private pipe does not. Both
+//! network binding includes the device ID; the private pipe does not. Both
 //! call [`Projection::digest`]; neither keeps a copy of the algorithm.
 //!
 //! This module holds no binding state: it is compiled on every host, so the

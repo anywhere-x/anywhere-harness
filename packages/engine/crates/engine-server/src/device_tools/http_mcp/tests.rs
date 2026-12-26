@@ -186,7 +186,7 @@ impl Device {
             "/../../../device-protocol/contracts/manifest.json"
         )))
         .unwrap();
-        json!({"protocol_version":11,"device_id":DEVICE,"runtime_instance_id":RUNTIME,"contract_digest":contract["contract_digest"]})
+        json!({"protocol_version":contract["protocol_version"],"device_id":DEVICE,"runtime_instance_id":RUNTIME})
     }
 }
 

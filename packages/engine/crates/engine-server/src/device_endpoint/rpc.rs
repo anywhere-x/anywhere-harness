@@ -310,7 +310,7 @@ impl<A: Authority> Broker<A> {
         route.bind(&payload.frame, &payload.caller)?;
         let path = payload.frame.path;
         let expected =
-            super::receipt::ExpectedReply::new(&payload.frame, &route, self.contract_digest);
+            super::receipt::ExpectedReply::new(&payload.frame, &route);
         let text = wire::encode(&payload.frame)?;
         let response_limit = payload.frame.response_limit();
         let lane = payload.frame.lane();

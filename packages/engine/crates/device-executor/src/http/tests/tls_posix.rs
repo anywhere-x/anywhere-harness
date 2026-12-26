@@ -1,6 +1,7 @@
 use std::os::unix::fs::{PermissionsExt, symlink};
 
 use super::*;
+use crate::local_ipc::PROTOCOL_VERSION;
 use std::ffi::OsString;
 
 #[test]
@@ -542,7 +543,7 @@ async fn tls_post(
     Ok(response)
 }
 
-/// The v11 receipt in an HTTP response, after the customary checks.
+/// The receipt in an HTTP response, after the customary checks.
 fn receipt(response: &str) -> Value {
     assert!(response.starts_with("HTTP/1.1 200"), "{response}");
     assert!(response.contains("cache-control: no-store"), "{response}");
@@ -551,8 +552,8 @@ fn receipt(response: &str) -> Value {
     serde_json::from_str(body).unwrap()
 }
 
-/// The Device's complete answer to a capabilities request: the v11 receipt
-/// with every field that identifies the Runtime and the contract.
+/// The Device's complete answer to a capabilities request: the receipt with
+/// every field that identifies the Runtime.
 fn capabilities_receipt(reply: &Value) -> Value {
     assert_eq!(reply["state"], "completed", "{reply}");
     assert_eq!(reply["result_certainty"], "known");
@@ -562,7 +563,7 @@ fn capabilities_receipt(reply: &Value) -> Value {
 
 // @scenario device-https-listener@bf8398e289d39b79
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_tls_listener_serves_the_same_device_v11_contract_as_loopback_http() {
+async fn a_tls_listener_serves_the_same_device_identity_as_loopback_http() {
     let fixture = Fixture::new();
     let first = Certificate::loopback();
     // One State serves both transports at once: that is the claim under test.
@@ -584,11 +585,10 @@ async fn a_tls_listener_serves_the_same_device_v11_contract_as_loopback_http() {
     let host = listener.host;
     let name = "device.https.test";
 
-    // 3. Identity, capabilities and a file operation over TLS match the plaintext answers.
-    let (plain_runtime, plain_contract) = (
-        plain_identity["runtime_instance_id"].clone(),
-        plain_identity["contract_digest"].clone(),
-    );
+    // 3. Identity, capabilities and a file operation over TLS match the plaintext answers. The
+    //    identity is compared whole: one State serves both transports, so there is no field the
+    //    two answers may differ on. It names two versions and no digest of any contract (DV-26).
+    let plain_runtime = plain_identity["runtime_instance_id"].clone();
     assert_eq!(
         capabilities_receipt(&plain_capabilities),
         plain_runtime,
@@ -615,10 +615,13 @@ async fn a_tls_listener_serves_the_same_device_v11_contract_as_loopback_http() {
         stream.read_to_string(&mut response).await.unwrap();
         receipt(&response)
     };
+    assert_eq!(identity, plain_identity, "TLS and plaintext answer with one identity");
     assert_eq!(identity["runtime_instance_id"], plain_runtime);
-    assert_eq!(identity["contract_digest"], plain_contract);
     assert_eq!(identity["device_id"], DEVICE);
-    assert_eq!(identity["protocol_version"], 11);
+    assert_eq!(identity["protocol_version"], PROTOCOL_VERSION);
+    for digest in ["contract_digest", "local_frame_digest"] {
+        assert!(identity.get(digest).is_none(), "the identity names {digest}: {identity}");
+    }
 
     let accepted = receipt(&via_tls!(&capabilities(TOKEN), &[]).await.unwrap());
     assert_eq!(capabilities_receipt(&accepted), plain_runtime);

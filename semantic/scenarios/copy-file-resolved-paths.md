@@ -1,8 +1,8 @@
 ---
 id: copy-file-resolved-paths
 title: Permission decision, execution and approval recovery of a file copy share the real endpoints the devices declare
-proves: [DV-01, DV-02, DV-04, DV-08, DV-16, DV-20, PM-02, PM-13, PM-21, PM-22, HK-04, D-06, T-23, EX-01, EX-02, EX-04, TL-16]
-edge: [执行设备环境：一端使用普通路径，另一端定位到不同设备, 执行设备环境：目标文件或父目录尚不存在, 执行设备环境：来源不存在, 执行设备环境：符号链接指向敏感目录, 执行设备环境：Windows 的盘符、UNC、分隔符或大小写变化, 执行设备环境：`pre_tool` 改写了任一路径参数, 执行设备环境：审批期间切换当前空间，或重建存储与推进者, 执行设备环境：审批恢复缺审批快照、任一端点声明或对应历史设备定义, 执行设备环境：设备声明的新协议响应缺少、留空或返回非绝对 `resolved_path`, 执行设备环境：设备协议低于包含此必需字段的最低版本, 执行设备环境：任一端设备不可达]
+proves: [DV-01, DV-02, DV-04, DV-08, DV-16, DV-20, PM-02, PM-21, PM-22, HK-04, D-06, T-23, EX-01, EX-02, EX-04, TL-16]
+edge: [执行设备环境：一端使用普通路径，另一端定位到不同设备, 执行设备环境：目标文件或父目录尚不存在, 执行设备环境：来源不存在, 执行设备环境：Windows 的盘符、UNC、分隔符或大小写变化, 执行设备环境：`pre_tool` 改写了任一路径参数, 执行设备环境：审批期间切换当前空间，或重建存储与推进者, 执行设备环境：审批恢复缺审批快照、任一端点声明或对应历史设备定义, 执行设备环境：设备声明的新协议响应缺少、留空或返回非绝对 `resolved_path`, 执行设备环境：设备协议低于包含此必需字段的最低版本, 执行设备环境：任一端设备不可达]
 ---
 
 English | [中文](copy-file-resolved-paths.zh.md)
@@ -42,8 +42,8 @@ protocol and explicitly report their operating system.
   order to resolve the path. Symbolic links and Windows paths are handled by the device where the file lives, and
   the engine MUST NOT stitch host directories to guess a result.
 - The rule's content matching keeps matching the effective arguments; path permissions match the explicit real
-  positions of both ends. Source read-deny, target write scope and the sensitive-target red line take the
-  strictest, and an allow rule MUST NOT remove a red line. When either end refuses, the target keeps its
+  positions of both ends. Source read-deny and the target write scope take the
+  strictest. When either end refuses, the target keeps its
   original state.
 - The copy and the file-change declaration point at the approved target; each file primitive of the source and
   the target uses an independent, stable sub-request identity, and a retry of the same sub-request keeps the

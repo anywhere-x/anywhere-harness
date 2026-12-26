@@ -39,15 +39,6 @@ const OBSERVATION: &str = "0123456789abcdef0123456789abcdef0123456789abcdef01234
 const SENT_AT: &str = "2030-01-01T00:00:00.000Z";
 const SAMPLE_EXPIRY: &str = "2030-01-01T00:05:30.000Z";
 
-fn contract_digest() -> Value {
-    let manifest: Value = serde_json::from_str(include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../device-protocol/contracts/manifest.json"
-    )))
-    .expect("the embedded Device contract parses");
-    manifest["contract_digest"].clone()
-}
-
 /// One verified admission sample. `probe` is the request id of the frame that
 /// asked for it; the fixture names each sample after its own sequence number so
 /// a refresh is visibly a different sample.
@@ -119,10 +110,9 @@ impl Fixture {
 
     fn identity(&self) -> Value {
         json!({
-            "protocol_version": 11,
+            "protocol_version": crate::device_contract::PROTOCOL_VERSION,
             "device_id": DEVICE,
             "runtime_instance_id": RUNTIME,
-            "contract_digest": contract_digest(),
         })
     }
 

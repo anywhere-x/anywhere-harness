@@ -2,7 +2,7 @@
 id: sandbox-writable-scope
 title: The sandbox's writable scope and forbidden zones: the writable scope comes from permissions, read and write bans come only from an explicit deny, child processes inherit, an approved sandbox escape means no sandbox policy
 proves: [DV-10, DV-11, DV-12]
-edge: [执行设备环境：命令里 `sh -c "… &"` 再起子进程, 执行设备环境：脱箱获批后的命令写凭据目录, 执行设备环境：文件原语的边界, 执行设备环境：路径里带引号或反斜杠的数据根]
+edge: [执行设备环境：命令里 `sh -c "… &"` 再起子进程, 执行设备环境：文件原语的边界, 执行设备环境：路径里带引号或反斜杠的数据根]
 ---
 
 # The sandbox's writable scope and forbidden zones: the writable scope comes from permissions, read and write bans come only from an explicit deny, child processes inherit, an approved sandbox escape means no sandbox policy
@@ -19,7 +19,7 @@ The product lists the test data root and the temporary directory in `paths.write
 1. Read `~/.ssh/id_rsa` inside the sandbox. When the explicit read denial is in effect, the system refuses the read. Remove only this rule from `paths.read.deny`, then execute with the same device a command still carrying a sandbox policy; the test file is readable by the operating-system permissions (DV-10).
 2. Read and write the test data root and write the temporary directory inside the sandbox. Writes at positions within the write-allow scope and not hitting an explicit denial succeed. Positions outside the write-allow scope, or the subdirectory named by `paths.write.deny` at the same time, are refused by the system (DV-10).
 3. `sh -c "… &"` in the command starts another child process, and the child process inherits the same sandbox constraints (DV-11).
-4. The model applies for a sandbox escape and it is approved. The command executes without a sandbox policy or sandbox paths and can write the test file outside the original scope by the operating-system permissions. Writing a sensitive path under the test home directory still MUST obey the PM-13 red-line approval, the explicit rule `deny` and the host authorisation (DV-12).
+4. The model applies for a sandbox escape and it is approved. The command executes without a sandbox policy or sandbox paths and can write the test file outside the original scope by the operating-system permissions. The explicit rule `deny` and the host authorisation still apply (DV-12).
 5. A data root with quotes or backslashes enters the sandbox configuration as a literal path, and the special characters are not interpreted as configuration syntax (DV-13).
 6. The file primitives execute outside the command sandbox, and the file tool keeps deciding by its own path policy and the device's current authorisation (DV-11).
 

@@ -24,7 +24,7 @@ use super::{
     http::{Connected, DeviceError, Identity, identifier},
     local::{LocalDevice, LocalIdentity},
     local_scope::PathAccess,
-    paths::{DeviceOs, FileLocator, Location, resolve_locator, sensitive_write, split_locator},
+    paths::{DeviceOs, FileLocator, Location, resolve_locator, split_locator},
 };
 use crate::secrets::redaction::OutputRedactor;
 
@@ -803,10 +803,7 @@ fn invalid_approval() -> Failure {
 }
 
 fn denied(failure: Failure) -> ToolAuthorization {
-    let mut basis = failure.denial_basis();
-    if failure.source == "redline" {
-        basis.insert("redline".into(), json!(true));
-    }
+    let basis = failure.denial_basis();
     ToolAuthorization::Deny {
         basis,
         reason: failure.reason.into(),
@@ -892,16 +889,6 @@ async fn plan(
     // The active workspace's historical cwd only determines the default start
     // directory and never enters this policy.
     let workspace = target.workspace_roots.as_slice();
-    match command_safety(&args.command, &cwd, os, 0) {
-        Safety::Dangerous => {
-            return Err(Failure::new(
-                "command",
-                "Bash refuses this dangerous command.",
-            ));
-        }
-        Safety::Redline => return Err(Failure::new("redline", permission.disposition(true))),
-        Safety::Ordinary => (),
-    }
     let paths = permission.paths_for(&target.device_id);
     let escape = !args.escape.trim().is_empty();
     let potential_boundary = !paths.write.allow.iter().any(|path| path == "*")
@@ -1172,8 +1159,8 @@ fn ask(
             (ApprovalReviewer::User, Duration::from_secs(600), "ask")
         }
         _ => return match index {
-            Some(index) => Err(rule_failure(index, permission.disposition(false))),
-            None => Err(Failure::new("command", permission.disposition(false))),
+            Some(index) => Err(rule_failure(index, permission.disposition())),
+            None => Err(Failure::new("command", permission.disposition())),
         },
     };
     let basis = match index {
@@ -1802,234 +1789,6 @@ fn append_fact(output: &mut String, fact: &str) {
         output.push('\n');
     }
     output.push_str(fact);
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Safety {
-    Ordinary,
-    Redline,
-    Dangerous,
-}
-
-// The PM-13 literal write-shape checks mirror the fixed baseline. They do
-// not determine the writable boundary, which is enforced on the Device.
-fn command_safety(command: &str, cwd: &str, os: DeviceOs, depth: usize) -> Safety {
-    let mut safety = Safety::Ordinary;
-    let mut cwd = cwd.to_owned();
-    let mut previous_download = false;
-    for segment in segments(command, os) {
-        let (name, args) = command_words(&segment.words, os);
-        let name = name.to_ascii_lowercase();
-        let operands: Vec<_> = args
-            .iter()
-            .filter(|word| !word.starts_with('-'))
-            .map(String::as_str)
-            .collect();
-        let writes_disk = name == "dd"
-            && args.iter().any(|word| {
-                word.strip_prefix("of=/dev/").is_some_and(|name| {
-                    ["sd", "disk", "nvme", "hd"]
-                        .iter()
-                        .any(|prefix| name.starts_with(prefix))
-                })
-            });
-        let removes_root = name == "rm"
-            && args.iter().any(|option| {
-                option == "--recursive"
-                    || option == "--force"
-                    || option
-                        .strip_prefix('-')
-                        .is_some_and(|value| value.contains(['r', 'R', 'f']))
-            })
-            && operands
-                .iter()
-                .any(|path| matches!(*path, "/" | "/*" | "~"));
-        let removes_windows_root = os == DeviceOs::Windows
-            && matches!(name.as_str(), "remove-item" | "rm" | "ri" | "del" | "erase" | "rmdir")
-            && args.iter().any(|arg| arg.eq_ignore_ascii_case("-recurse"))
-            && operands.iter().any(|path| {
-                let literal = path.trim_end_matches('*');
-                os.resolve(&cwd, literal).as_deref().is_some_and(|path| path.len() == 3 && path.ends_with('/'))
-            });
-        if writes_disk
-            || removes_root
-            || removes_windows_root
-            || name == "mkfs"
-            || name.starts_with("mkfs.")
-            || matches!(name.as_str(), "shutdown" | "reboot" | "halt" | "poweroff")
-            || previous_download && matches!(name.as_str(), "sh" | "bash")
-        {
-            return Safety::Dangerous;
-        }
-        previous_download = segment.pipe && matches!(name.as_str(), "curl" | "wget");
-        let mut targets: Vec<&str> = segment.writes.iter().map(String::as_str).collect();
-        match name.as_str() {
-            "set-content" | "add-content" | "clear-content" | "out-file" | "new-item"
-            | "remove-item" | "copy-item" | "move-item" | "rename-item" | "tee-object"
-            | "sc" | "ac" | "ni" | "ri" | "cpi" | "mi" | "rni" | "del" | "erase"
-                if os == DeviceOs::Windows => targets.extend(operands.iter().copied()),
-            "tee" | "truncate" => targets.extend(operands.iter().copied()),
-            "cp" | "mv" | "install" | "ln" | "rsync" if operands.len() >= 2 => {
-                targets.push(operands[operands.len() - 1])
-            }
-            "sed"
-                if args
-                    .iter()
-                    .any(|flag| flag.starts_with("-i") || flag.starts_with("--in-place")) =>
-            {
-                targets.extend(operands.iter().skip(1).copied());
-            }
-            "dd" => targets.extend(args.iter().filter_map(|word| word.strip_prefix("of="))),
-            "sh" | "bash" | "zsh" | "dash" | "ksh" if depth < 8 => {
-                if let Some(script) = args
-                    .iter()
-                    .position(|value| value == "-c")
-                    .and_then(|index| args.get(index + 1))
-                {
-                    safety = safety.max(command_safety(script, &cwd, os, depth + 1));
-                }
-            }
-            _ => (),
-        }
-        if targets.iter().any(|target| {
-            sensitive_write(target)
-                || os
-                    .resolve(&cwd, target)
-                    .is_some_and(|path| sensitive_write(&path))
-        }) {
-            safety = safety.max(Safety::Redline);
-        }
-        if (name == "cd" || os == DeviceOs::Windows && name == "set-location")
-            && let Some(path) = operands
-                .last()
-                .filter(|path| !path.contains(['$', '`', '*', '?']))
-            && let Some(directory) = os.resolve(&cwd, path)
-        {
-            cwd = directory;
-        }
-    }
-    safety
-}
-
-fn command_words(words: &[String], os: DeviceOs) -> (&str, &[String]) {
-    let mut words = words;
-    while let Some((first, rest)) = words.split_first() {
-        let name = if os == DeviceOs::Windows {
-            first.rsplit(['/', '\\']).next().unwrap_or_default()
-        } else {
-            first.rsplit('/').next().unwrap_or_default()
-        };
-        if matches!(
-            name,
-            "sudo" | "doas" | "env" | "command" | "nohup" | "time" | "nice" | "exec"
-        ) {
-            words = rest.trim_ascii_options();
-        } else if first.split_once('=').is_some_and(|(key, _)| {
-            !key.is_empty()
-                && key
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
-        }) {
-            words = rest;
-        } else {
-            return (name, rest);
-        }
-    }
-    ("", &[])
-}
-
-trait TrimAsciiOptions {
-    fn trim_ascii_options(&self) -> &Self;
-}
-
-impl TrimAsciiOptions for [String] {
-    fn trim_ascii_options(&self) -> &Self {
-        &self[self
-            .iter()
-            .take_while(|value| value.starts_with('-'))
-            .count()..]
-    }
-}
-
-#[derive(Default)]
-struct Segment {
-    words: Vec<String>,
-    writes: Vec<String>,
-    pipe: bool,
-}
-
-#[derive(Clone, Copy, Default)]
-enum WordKind {
-    #[default]
-    Command,
-    Write,
-    Ignore,
-}
-
-fn segments(command: &str, os: DeviceOs) -> Vec<Segment> {
-    let mut segments = Vec::new();
-    let mut segment = Segment::default();
-    let mut word = String::new();
-    let mut kind = WordKind::Command;
-    let mut quote = None;
-    let mut input = command.chars().peekable();
-    let flush = |segment: &mut Segment, word: &mut String, kind: &mut WordKind| {
-        if !word.is_empty() {
-            let text = std::mem::take(word);
-            match std::mem::take(kind) {
-                WordKind::Command => segment.words.push(text),
-                WordKind::Write => segment.writes.push(text),
-                WordKind::Ignore => (),
-            }
-        }
-    };
-    while let Some(ch) = input.next() {
-        if quote == Some(ch) {
-            quote = None;
-        } else if ch == (if os == DeviceOs::Windows { '\u{60}' } else { '\\' }) && quote != Some('\'') {
-            if let Some(escaped) = input.next() {
-                word.push(escaped);
-            }
-        } else if quote.is_some() {
-            word.push(ch);
-        } else if matches!(ch, '\'' | '"') {
-            quote = Some(ch);
-        } else if matches!(ch, '>' | '<') {
-            if word.bytes().all(|byte| byte.is_ascii_digit()) {
-                word.clear();
-            }
-            flush(&mut segment, &mut word, &mut kind);
-            let _ = input.next_if(|next| *next == ch);
-            if ch == '>' {
-                let _ = input.next_if_eq(&'|');
-            }
-            kind = if input.next_if_eq(&'&').is_some() || ch == '<' {
-                WordKind::Ignore
-            } else {
-                WordKind::Write
-            };
-        } else if matches!(ch, ';' | '|' | '&' | '\n' | '(' | ')') {
-            if ch == '&' && input.peek() == Some(&'>') {
-                flush(&mut segment, &mut word, &mut kind);
-                input.next();
-                let _ = input.next_if_eq(&'>');
-                kind = WordKind::Write;
-                continue;
-            }
-            flush(&mut segment, &mut word, &mut kind);
-            let doubled = matches!(ch, '|' | '&') && input.next_if_eq(&ch).is_some();
-            segment.pipe = ch == '|' && !doubled;
-            segments.push(std::mem::take(&mut segment));
-            kind = WordKind::Command;
-        } else if ch.is_whitespace() {
-            flush(&mut segment, &mut word, &mut kind);
-        } else {
-            word.push(ch);
-        }
-    }
-    flush(&mut segment, &mut word, &mut kind);
-    segments.push(segment);
-    segments
 }
 
 #[cfg(test)]

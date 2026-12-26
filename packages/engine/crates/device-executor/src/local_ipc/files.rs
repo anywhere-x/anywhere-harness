@@ -308,7 +308,7 @@ pub(super) fn checked_file_size(size: u64) -> Result<u64, Fault> {
     } else {
         Err(Fault::failed(
             "RESOURCE_EXHAUSTED",
-            "File size exceeds the v11 integer limit",
+            "File size exceeds the contract's integer limit",
             false,
         ))
     }
@@ -477,7 +477,7 @@ mod tests {
         let root = fixture.path().canonicalize().unwrap();
         let file = root.join("range.bin");
         fs::write(&file, b"0123456789").unwrap();
-        // The three shapes the v11 integer contract forbids: negative offset,
+        // The three shapes the integer contract forbids: negative offset,
         // negative length, and a non-integer in either position.
         for (params, detail) in [
             (json!({"offset": -1}), "negative offset"),

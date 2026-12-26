@@ -15,6 +15,7 @@
 // is not built for other hosts.
 #![cfg(any(target_os = "macos", target_os = "linux"))]
 
+use anywhere_device_executor::local_ipc::PROTOCOL_VERSION;
 use std::{
     ffi::OsString,
     fs,
@@ -371,7 +372,7 @@ fn refused(arguments: &[OsString]) -> (i32, String, String) {
 }
 
 // ---------------------------------------------------------------------------
-// The caller: one v11 request over TLS, trusting only the fixture CA
+// The caller: one request over TLS, trusting only the fixture CA
 // ---------------------------------------------------------------------------
 
 /// Trusts exactly the roots it is given and otherwise applies webpki's
@@ -444,7 +445,7 @@ fn connector(roots: rustls::RootCertStore) -> tokio_rustls::TlsConnector {
 
 fn capabilities() -> Value {
     json!({
-        "protocol_version":11, "device_id":DEVICE, "request_id":"tls-process-request",
+        "protocol_version": PROTOCOL_VERSION, "device_id":DEVICE, "request_id":"tls-process-request",
         "operation":"capabilities", "params":{}, "authorization":{
             "stage":"device_dispatch", "transport":"http",
             "auth_context":{"kind":"direct_device","authorization_context_id":"tls-process-context"},
@@ -481,7 +482,7 @@ async fn tls_post(
     Ok(response)
 }
 
-/// The v11 receipt in an HTTP response, after the checks every reply owes.
+/// The receipt in an HTTP response, after the checks every reply owes.
 fn receipt(response: &str) -> Value {
     assert!(response.starts_with("HTTP/1.1 200"), "{response}");
     assert!(response.contains("cache-control: no-store"), "{response}");
@@ -575,13 +576,13 @@ async fn the_real_device_announces_a_non_loopback_tls_listener_and_exits_cleanly
     );
     assert_ne!(device.address.port(), 0, "the readiness line carries the bound port");
 
-    // A real caller trusting only the fixture CA completes a v11 operation.
+    // A real caller trusting only the fixture CA completes a operation.
     let answer = tls_post(device.address, &roots_of(&certificate), &capabilities())
         .await
         .unwrap();
     let facts = completed(&answer);
     assert_eq!(facts["device_id"], DEVICE);
-    assert_eq!(facts["protocol_version"], 11);
+    assert_eq!(facts["protocol_version"], PROTOCOL_VERSION);
 
     let (code, stderr, extra) = device.terminate();
     assert_eq!((code, stderr.as_str(), extra), (0, "", 0));

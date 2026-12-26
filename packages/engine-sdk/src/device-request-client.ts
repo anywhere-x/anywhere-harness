@@ -1,11 +1,11 @@
 import {
-  assertDeviceFactsV11, assertDeviceRequestV11, assertDeviceResponseV11, assertJsonValue,
+  assertDeviceFacts, assertDeviceRequest, assertDeviceResponse, assertJsonValue,
   canonicalJson, checkAdmissionInterval, deviceNowInterval, makeAdmissionFields,
-  parseDeviceJson, requestFingerprint, assertDeviceIdentityV11, DeviceContractError, DEVICE_PROTOCOL_VERSION_V11, DEVICE_CONTRACT_DIGEST, DEVICE_HTTP_BINDING,
+  parseDeviceJson, requestFingerprint, assertDeviceIdentity, DeviceContractError, DEVICE_PROTOCOL_VERSION, DEVICE_HTTP_BINDING,
   type AuthAuthContext, type AuthBearerDeviceAuth,
-  type DeviceOperationV11, type DeviceParamsByOperation, type DeviceRequestV11,
-  type DeviceResponseV11, type V11AdmissionClockSample, type V11Facts, type V11StreamEvent, validateDeviceDefinition,
-} from "@anywhere-x/device-protocol/v11";
+  type DeviceOperation, type DeviceParamsByOperation, type DeviceRequest,
+  type DeviceResponse, type DeviceAdmissionClockSample, type DeviceFacts, type DeviceStreamEvent, validateDeviceDefinition,
+} from "@anywhere-x/device-protocol";
 import { DeviceHttpNotSent, deviceHttpsFetch, isDeviceTlsError, type DeviceHttpFetch } from "./device-https-fetch.js";
 import { matchesFileWriteContent } from "./file-write-receipt.js";
 import { newRequestId } from "./request-id.js";
@@ -13,34 +13,34 @@ const httpBinding = DEVICE_HTTP_BINDING;
 
 /** Thin transport boundary: Runtime owners provide the canonical HTTP/IPC
  * dispatcher. The SDK does not implement device operations or authorization. */
-export type DeviceV11Dispatch = (request: DeviceRequestV11, signal?: AbortSignal, beforeSend?: () => void) => Promise<unknown>;
-export type DeviceV11ObservationEvent = { type: "response"; data: DeviceResponseV11 } | { type: "stream"; data: V11StreamEvent };
-export type DeviceV11Observe = (request: DeviceRequestV11, signal?: AbortSignal) => AsyncGenerator<DeviceV11ObservationEvent>;
-export interface DeviceV11Options {
+export type DeviceDispatch = (request: DeviceRequest, signal?: AbortSignal, beforeSend?: () => void) => Promise<unknown>;
+export type DeviceObservationEvent = { type: "response"; data: DeviceResponse } | { type: "stream"; data: DeviceStreamEvent };
+export type DeviceObserve = (request: DeviceRequest, signal?: AbortSignal) => AsyncGenerator<DeviceObservationEvent>;
+export interface DeviceRequestOptions {
   /** Verified device-produced identity, never a configuration device_ref/URL. */
   stableDeviceId: string;
   authorizationContext: AuthAuthContext;
   credential: string;
   credentialId?: string;
   credentialVersion?: string;
-  dispatch: DeviceV11Dispatch;
-  observe?: DeviceV11Observe;
+  dispatch: DeviceDispatch;
+  observe?: DeviceObserve;
   expectedRuntimeInstanceId?: string;
   /** Synchronous check of the caller's current transport authority before sending. */
   assertCurrent?: () => void;
   /** Monotonic test clock; production uses performance.now. */
   monotonic?: () => number;
 }
-export interface PreparedDeviceV11Request {
-  readonly request: DeviceRequestV11;
+export interface PreparedDeviceRequest {
+  readonly request: DeviceRequest;
   readonly fingerprint: string;
 }
 interface Timing {
-  sample: V11AdmissionClockSample;
+  sample: DeviceAdmissionClockSample;
   roundTripMs: number;
   receivedAt: number;
 }
-interface VerifiedSample { facts: V11Facts; timing: Timing }
+interface VerifiedSample { facts: DeviceFacts; timing: Timing }
 
 // Keep substantial headroom in the normal 30s device-issued deadline.
 const TERMINAL_SAMPLE_MAX_AGE_MS = 10_000;
@@ -53,22 +53,22 @@ function freeze<T>(value: T): T {
   return value;
 }
 
-/** Node-side v11 consumer. Context/credential are explicit and captured once;
+/** Node-side consumer of the device protocol. Context/credential are explicit and captured once;
  * no session, product, deployment, clock or protocol is guessed from a token. */
-export class DeviceV11Client {
+export class DeviceRequestClient {
   private readonly deviceId: string;
   private readonly context: AuthAuthContext;
   private readonly auth: AuthBearerDeviceAuth;
-  private readonly dispatch: DeviceV11Dispatch;
-  private readonly observeDispatch?: DeviceV11Observe;
+  private readonly dispatch: DeviceDispatch;
+  private readonly observeDispatch?: DeviceObserve;
   private readonly assertCurrent?: () => void;
   private readonly now: () => number;
-  private readonly prepared = new WeakMap<PreparedDeviceV11Request, Timing>();
+  private readonly prepared = new WeakMap<PreparedDeviceRequest, Timing>();
   private runtimeInstanceId?: string;
   private lastSample?: VerifiedSample;
   private terminalSamplePending?: Promise<VerifiedSample>;
 
-  constructor(options: DeviceV11Options) {
+  constructor(options: DeviceRequestOptions) {
     this.deviceId = options.stableDeviceId;
     this.context = freeze(structuredClone(options.authorizationContext));
     this.auth = freeze({ scheme: "bearer", credential: options.credential,
@@ -85,20 +85,20 @@ export class DeviceV11Client {
   get stableDeviceId(): string { return this.deviceId; }
   get pinnedRuntimeInstanceId(): string | undefined { return this.runtimeInstanceId; }
   /** Last authenticated facts, used for identity and OS selection, not a live probe. */
-  get verifiedCapabilities(): Readonly<V11Facts> | undefined { return this.lastSample?.facts; }
+  get verifiedCapabilities(): Readonly<DeviceFacts> | undefined { return this.lastSample?.facts; }
 
-  private build(operation: DeviceOperationV11, params: unknown, requestId: string,
-                admission?: ReturnType<typeof makeAdmissionFields> & { runtime_instance_id: string }): DeviceRequestV11 {
-    const request = { protocol_version: DEVICE_PROTOCOL_VERSION_V11, device_id: this.deviceId,
+  private build(operation: DeviceOperation, params: unknown, requestId: string,
+                admission?: ReturnType<typeof makeAdmissionFields> & { runtime_instance_id: string }): DeviceRequest {
+    const request = { protocol_version: DEVICE_PROTOCOL_VERSION, device_id: this.deviceId,
       request_id: requestId, operation, params,
       authorization: { stage: "device_dispatch", transport: "http", auth_context: this.context, device_auth: this.auth },
       ...admission };
-    assertDeviceRequestV11(request);
+    assertDeviceRequest(request);
     return freeze(structuredClone(request));
   }
 
-  private acceptResponse(request: DeviceRequestV11, response: unknown, fingerprint = requestFingerprint(request)): DeviceResponseV11 {
-    assertDeviceResponseV11(response);
+  private acceptResponse(request: DeviceRequest, response: unknown, fingerprint = requestFingerprint(request)): DeviceResponse {
+    assertDeviceResponse(response);
     if (response.device_id !== request.device_id || response.request_id !== request.request_id
       || response.operation !== request.operation || response.request_fingerprint !== fingerprint) {
       throw new DeviceContractError("DEVICE_PROTOCOL_VIOLATION", "Device response identity does not match its request");
@@ -124,7 +124,7 @@ export class DeviceV11Client {
     }
     return freeze(structuredClone(response));
   }
-  private async exchange(request: DeviceRequestV11, signal?: AbortSignal, fingerprint?: string, beforeSend = this.assertCurrent): Promise<DeviceResponseV11> {
+  private async exchange(request: DeviceRequest, signal?: AbortSignal, fingerprint?: string, beforeSend = this.assertCurrent): Promise<DeviceResponse> {
     if (signal?.aborted) throw signal.reason;
     return this.acceptResponse(request, await this.dispatch(request, signal, beforeSend), fingerprint);
   }
@@ -141,7 +141,7 @@ export class DeviceV11Client {
         throw new DeviceContractError(response.error?.code ?? "DEVICE_UNAVAILABLE", "Device capabilities probe did not complete");
       }
       const facts = response.result;
-      assertDeviceFactsV11(facts);
+      assertDeviceFacts(facts);
       if (facts.device_id !== this.deviceId || facts.runtime_instance_id !== response.runtime_instance_id
         || facts.admission_clock.runtime_instance_id !== facts.runtime_instance_id
         || facts.admission_clock.probe_request_id !== request.request_id) {
@@ -160,7 +160,7 @@ export class DeviceV11Client {
     }
   }
 
-  private async sampleForOperation(operation: DeviceOperationV11, horizonMs?: number, signal?: AbortSignal): Promise<VerifiedSample> {
+  private async sampleForOperation(operation: DeviceOperation, horizonMs?: number, signal?: AbortSignal): Promise<VerifiedSample> {
     if (!operation.startsWith("terminal.")) return this.sample(signal);
     if (signal?.aborted) throw signal.reason;
     const current = this.lastSample;
@@ -182,12 +182,12 @@ export class DeviceV11Client {
     return this.terminalSamplePending ??= this.sample().finally(() => { this.terminalSamplePending = undefined; });
   }
 
-  async capabilities(options: { signal?: AbortSignal } = {}): Promise<V11Facts> {
+  async capabilities(options: { signal?: AbortSignal } = {}): Promise<DeviceFacts> {
     return (await this.sample(options.signal)).facts;
   }
 
-  async prepare<K extends DeviceOperationV11>(operation: K, params: DeviceParamsByOperation[K],
-    options: { requestId: string; horizonMs?: number; signal?: AbortSignal }): Promise<PreparedDeviceV11Request> {
+  async prepare<K extends DeviceOperation>(operation: K, params: DeviceParamsByOperation[K],
+    options: { requestId: string; horizonMs?: number; signal?: AbortSignal }): Promise<PreparedDeviceRequest> {
     assertJsonValue(params);
     const capturedParams = structuredClone(params);
     const { requestId, horizonMs, signal } = options;
@@ -195,7 +195,7 @@ export class DeviceV11Client {
     try {
       sampled = await this.sampleForOperation(operation, horizonMs, signal);
     } catch (error) {
-      throw new DeviceV11TransportError(deviceErrorCode(error, "DEVICE_UNREACHABLE"),
+      throw new DeviceTransportError(deviceErrorCode(error, "DEVICE_UNREACHABLE"),
         "Device preparation failed; the requested operation was not sent", "not_sent", "not_executed");
     }
     const { facts, timing } = sampled;
@@ -203,7 +203,7 @@ export class DeviceV11Client {
                         runtime_instance_id: facts.runtime_instance_id };
     const request = this.build(operation, capturedParams, requestId, admission);
     if (request.operation === 'file.write' && request.params.create_new === true && facts.file_create_new !== true) {
-      throw new DeviceV11TransportError('DEVICE_UNSUPPORTED', 'Atomic exclusive file creation is unavailable', 'not_sent', 'not_executed');
+      throw new DeviceTransportError('DEVICE_UNSUPPORTED', 'Atomic exclusive file creation is unavailable', 'not_sent', 'not_executed');
     }
     const prepared = freeze({ request, fingerprint: requestFingerprint(request) });
     this.prepared.set(prepared, timing);
@@ -213,19 +213,19 @@ export class DeviceV11Client {
   /** Sending retains the exact request identity/sample/deadline. The controlled
    * endpoint provides no replay or recovery guarantee; callers never automatically
    * retry a side effect after a missing response or extend its deadline. */
-  private checkPrepared(prepared: PreparedDeviceV11Request): void {
+  private checkPrepared(prepared: PreparedDeviceRequest): void {
     const timing = this.prepared.get(prepared);
     if (!timing) throw new DeviceContractError("INVALID_ARGUMENT", "Prepared request belongs to a different Device context");
     const interval = deviceNowInterval(timing.sample, timing.roundTripMs, this.now() - timing.receivedAt);
     const admissible = checkAdmissionInterval(interval, prepared.request.admission_deadline_at!);
     if (admissible !== "admissible") throw new DeviceContractError(admissible, "Device admission deadline cannot be proved");
   }
-  async send(prepared: PreparedDeviceV11Request, options: { signal?: AbortSignal } = {}): Promise<DeviceResponseV11> {
+  async send(prepared: PreparedDeviceRequest, options: { signal?: AbortSignal } = {}): Promise<DeviceResponse> {
     try {
       this.checkPrepared(prepared);
       if (options.signal?.aborted) throw new DeviceContractError("DEVICE_UNREACHABLE", "Cancelled before dispatch");
     } catch (error) {
-      throw new DeviceV11TransportError(error instanceof DeviceContractError ? error.code : "INVALID_ARGUMENT",
+      throw new DeviceTransportError(error instanceof DeviceContractError ? error.code : "INVALID_ARGUMENT",
         "Device request failed before dispatch", "not_sent", "not_executed");
     }
     try { this.assertCurrent?.(); }
@@ -239,15 +239,15 @@ export class DeviceV11Client {
       return await this.exchange(prepared.request, options.signal, prepared.fingerprint, beforeSend);
     } catch (error) {
       if (prepared.request.operation === "file.write"
-        && !(error instanceof DeviceV11TransportError && error.dispatch_stage === "not_sent" && error.result_certainty === "not_executed")) {
-        throw new DeviceV11TransportError("RESULT_UNKNOWN", "File publication is unconfirmed. Check the Device before another write.", "sent", "unknown");
+        && !(error instanceof DeviceTransportError && error.dispatch_stage === "not_sent" && error.result_certainty === "not_executed")) {
+        throw new DeviceTransportError("RESULT_UNKNOWN", "File publication is unconfirmed. Check the Device before another write.", "sent", "unknown");
       }
-      if (error instanceof DeviceV11TransportError || error instanceof DeviceV11HttpError) throw error;
-      throw new DeviceV11TransportError(error instanceof DeviceContractError ? error.code : "DEVICE_UNREACHABLE",
+      if (error instanceof DeviceTransportError || error instanceof DeviceHttpError) throw error;
+      throw new DeviceTransportError(error instanceof DeviceContractError ? error.code : "DEVICE_UNREACHABLE",
         "No trusted device operation result is available; execution may have occurred. Check the device before another execution.", "sent", "unknown");
     }
   }
-  async *observe(prepared: PreparedDeviceV11Request, options: { signal?: AbortSignal } = {}): AsyncGenerator<DeviceV11ObservationEvent> {
+  async *observe(prepared: PreparedDeviceRequest, options: { signal?: AbortSignal } = {}): AsyncGenerator<DeviceObservationEvent> {
     this.checkPrepared(prepared);
     if (options.signal?.aborted) return;
     this.assertCurrent?.();
@@ -277,27 +277,27 @@ export class DeviceV11Client {
 }
 
 /** Transport owns send evidence; fetch cannot prove a failed request stayed local. */
-export class DeviceV11TransportError extends DeviceContractError {
+export class DeviceTransportError extends DeviceContractError {
   readonly retryable = false;
   constructor(code: string, detail: string,
               readonly dispatch_stage: "not_sent" | "sent",
               readonly result_certainty: "not_executed" | "unknown") {
     super(code, detail);
-    this.name = "DeviceV11TransportError";
+    this.name = "DeviceTransportError";
   }
 }
 
 /** HTTP-layer rejection contains no DeviceResponse/acceptance fact. */
-export class DeviceV11HttpError extends Error {
+export class DeviceHttpError extends Error {
   readonly dispatch_stage = "sent";
   readonly result_certainty = "unknown";
   readonly retryable = false;
   constructor(readonly status: number) {
     super(`Device dispatcher HTTP layer rejected the request (${status}); no execution result was provided`);
-    this.name = "DeviceV11HttpError";
+    this.name = "DeviceHttpError";
   }
 }
-export interface DeviceV11HttpOptions {
+export interface DeviceHttpOptions {
   endpoint: string;
   fetch?: typeof fetch;
   timeoutMs?: number;
@@ -323,7 +323,7 @@ function endpointUrl(endpoint: string, path = ""): URL {
   if (path) url.pathname = url.pathname.replace(/\/+$/, '') + path;
   return url;
 }
-function bindDeviceHttp({ endpoint, timeoutMs, fetch: fetcher, tlsCaPem, assertCurrent }: DeviceV11HttpOptions): BoundDeviceHttpOptions {
+function bindDeviceHttp({ endpoint, timeoutMs, fetch: fetcher, tlsCaPem, assertCurrent }: DeviceHttpOptions): BoundDeviceHttpOptions {
   const url = endpointUrl(endpoint);
   if (tlsCaPem === undefined) return { endpoint, fetch: fetcher, timeoutMs, assertCurrent };
   if (url.protocol !== 'https:' || fetcher !== undefined) {
@@ -331,27 +331,27 @@ function bindDeviceHttp({ endpoint, timeoutMs, fetch: fetcher, tlsCaPem, assertC
   }
   return { endpoint, timeoutMs, assertCurrent, fetch: deviceHttpsFetch(url.origin, tlsCaPem) };
 }
-function tlsVerificationFailure(): DeviceV11TransportError {
-  return new DeviceV11TransportError("DEVICE_TLS_VERIFICATION_FAILED", "Could not verify the device TLS connection",
+function tlsVerificationFailure(): DeviceTransportError {
+  return new DeviceTransportError("DEVICE_TLS_VERIFICATION_FAILED", "Could not verify the device TLS connection",
     "sent", "unknown");
 }
 function deviceErrorCode(error: unknown, fallback: string): string {
   const code = (error as { code?: unknown } | null)?.code;
   return typeof code === "string" && /^[A-Z][A-Z0-9_]{0,80}$/.test(code) ? code : fallback;
 }
-function unsentFailure(error: unknown): DeviceV11TransportError {
-  return new DeviceV11TransportError(deviceErrorCode(error, "DEVICE_UNREACHABLE"),
+function unsentFailure(error: unknown): DeviceTransportError {
+  return new DeviceTransportError(deviceErrorCode(error, "DEVICE_UNREACHABLE"),
     "Device request was cancelled or its binding changed before sending", "not_sent", "not_executed");
 }
 async function httpJson(options: BoundDeviceHttpOptions, method: string, path: string,
-                        request?: DeviceRequestV11, signal?: AbortSignal, beforeSend = options.assertCurrent): Promise<unknown> {
+                        request?: DeviceRequest, signal?: AbortSignal, beforeSend = options.assertCurrent): Promise<unknown> {
   let body: string | undefined;
   let url: URL;
   let combined: AbortSignal;
   try {
     body = request === undefined ? undefined : canonicalJson(request);
     if (body !== undefined && Buffer.byteLength(body) > httpBinding.max_json_bytes) {
-      throw new DeviceV11TransportError("INVALID_ARGUMENT", "Device request exceeds the declared HTTP JSON limit", "not_sent", "not_executed");
+      throw new DeviceTransportError("INVALID_ARGUMENT", "Device request exceeds the declared HTTP JSON limit", "not_sent", "not_executed");
     }
     combined = signal ? AbortSignal.any([signal, AbortSignal.timeout(options.timeoutMs ?? 30000)])
                       : AbortSignal.timeout(options.timeoutMs ?? 30000);
@@ -359,11 +359,11 @@ async function httpJson(options: BoundDeviceHttpOptions, method: string, path: s
   } catch (error) {
     // This producer has not invoked fetch. Its own phase proves no dispatch;
     // exception type only preserves the rejection code, never determines stage.
-    throw new DeviceV11TransportError(error instanceof DeviceContractError ? error.code : "INVALID_ARGUMENT",
+    throw new DeviceTransportError(error instanceof DeviceContractError ? error.code : "INVALID_ARGUMENT",
       "Device HTTP request failed local validation before sending", "not_sent", "not_executed");
   }
   if (signal?.aborted) {
-    throw new DeviceV11TransportError("DEVICE_UNREACHABLE", "Device request was cancelled before sending", "not_sent", "not_executed");
+    throw new DeviceTransportError("DEVICE_UNREACHABLE", "Device request was cancelled before sending", "not_sent", "not_executed");
   }
   let response: Response;
   try {
@@ -375,39 +375,39 @@ async function httpJson(options: BoundDeviceHttpOptions, method: string, path: s
   } catch (error) {
     if (error instanceof DeviceHttpNotSent) throw unsentFailure(error.cause);
     if (isDeviceTlsError(error)) throw tlsVerificationFailure();
-    throw new DeviceV11TransportError("DEVICE_UNREACHABLE", "Device connection failed; execution may have occurred. Check the device before another execution.", "sent", "unknown");
+    throw new DeviceTransportError("DEVICE_UNREACHABLE", "Device connection failed; execution may have occurred. Check the device before another execution.", "sent", "unknown");
   }
   if (response.status !== httpBinding.device_response_http_status) {
     await response.body?.cancel().catch(() => {});
-    throw new DeviceV11HttpError(response.status);
+    throw new DeviceHttpError(response.status);
   }
   if (response.headers.get("Content-Type")?.split(';')[0].trim() !== httpBinding.response_media_type) {
     await response.body?.cancel().catch(() => {});
-    throw new DeviceV11TransportError("DEVICE_PROTOCOL_VIOLATION", "Device HTTP response has an unexpected media type; execution outcome is unknown", "sent", "unknown");
+    throw new DeviceTransportError("DEVICE_PROTOCOL_VIOLATION", "Device HTTP response has an unexpected media type; execution outcome is unknown", "sent", "unknown");
   }
   try { return parseDeviceJson(await response.text()); }
   catch (error) {
     if (isDeviceTlsError(error)) throw tlsVerificationFailure();
-    throw new DeviceV11TransportError("DEVICE_PROTOCOL_VIOLATION", "Device dispatcher returned no trusted JSON result", "sent", "unknown");
+    throw new DeviceTransportError("DEVICE_PROTOCOL_VIOLATION", "Device dispatcher returned no trusted JSON result", "sent", "unknown");
   }
 }
 
 /** Paths/media/status policy come from the generated authoritative binding. */
-export function deviceV11HttpDispatch(options: DeviceV11HttpOptions): DeviceV11Dispatch {
+export function deviceHttpDispatch(options: DeviceHttpOptions): DeviceDispatch {
   return httpDispatch(bindDeviceHttp(options));
 }
-function httpDispatch(captured: BoundDeviceHttpOptions): DeviceV11Dispatch {
+function httpDispatch(captured: BoundDeviceHttpOptions): DeviceDispatch {
   return (request, signal, beforeSend) => httpJson(captured, httpBinding.request_method, httpBinding.request_path, request, signal, beforeSend);
 }
 
 /** Canonical SSE binding: response first, then declared stream events. */
-export function deviceV11HttpObserve(options: DeviceV11HttpOptions): DeviceV11Observe {
+export function deviceHttpObserve(options: DeviceHttpOptions): DeviceObserve {
   return httpObserve(bindDeviceHttp(options));
 }
-function httpObserve(captured: BoundDeviceHttpOptions): DeviceV11Observe {
+function httpObserve(captured: BoundDeviceHttpOptions): DeviceObserve {
   const url = endpointUrl(captured.endpoint, httpBinding.request_path);
   return async function* (request, signal) {
-    assertDeviceRequestV11(request);
+    assertDeviceRequest(request);
     if (!httpBinding.stream_operations.some(operation => operation === request.operation)
       || !('follow' in request.params) || request.params.follow !== true) {
       throw new DeviceContractError('INVALID_ARGUMENT', 'SSE observation requires an explicitly following stream operation');
@@ -426,12 +426,12 @@ function httpObserve(captured: BoundDeviceHttpOptions): DeviceV11Observe {
         body, signal: combined, redirect: 'error', stream: true });
       if (response.status !== httpBinding.device_response_http_status) {
         await response.body?.cancel().catch(() => {});
-        throw new DeviceV11HttpError(response.status);
+        throw new DeviceHttpError(response.status);
       }
       const media = response.headers.get('Content-Type')?.split(';')[0].trim();
       if (media === httpBinding.response_media_type) {
         const data = parseDeviceJson(await response.text());
-        assertDeviceResponseV11(data);
+        assertDeviceResponse(data);
         if (data.state === 'completed') throw new DeviceContractError('DEVICE_PROTOCOL_VIOLATION', 'A completed observation must open an event stream');
         yield { type: 'response', data };
         return;
@@ -459,10 +459,10 @@ function httpObserve(captured: BoundDeviceHttpOptions): DeviceV11Observe {
           if (!text) continue;
           const value = parseDeviceJson(text);
           if (event === 'response') {
-            assertDeviceResponseV11(value);
+            assertDeviceResponse(value);
             clearTimeout(connectionTimer); // Acknowledged streams retain only caller cancellation.
             yield { type: 'response', data: value };
-          } else if (event === 'stream' && validateDeviceDefinition('stream_event', value)) yield { type: 'stream', data: value as V11StreamEvent };
+          } else if (event === 'stream' && validateDeviceDefinition('stream_event', value)) yield { type: 'stream', data: value as DeviceStreamEvent };
           else throw new DeviceContractError('DEVICE_PROTOCOL_VIOLATION', 'Observation has an undeclared frame or invalid stream event');
         }
         const remaining = pending.slice(start), carry = Math.min(3, remaining.length);
@@ -487,29 +487,30 @@ function httpObserve(captured: BoundDeviceHttpOptions): DeviceV11Observe {
 
 /** Check any expected stable pin during anonymous discovery. Pin the discovered
  * identity only after authenticated capabilities match it. */
-export async function connectDeviceV11(options: DeviceV11HttpOptions & {
+export async function connectDeviceRequestClient(options: DeviceHttpOptions & {
   credential: string;
   authorizationContext: AuthAuthContext;
   expectedStableDeviceId?: string;
   signal?: AbortSignal;
-}): Promise<DeviceV11Client> {
+}): Promise<DeviceRequestClient> {
   const { credential, expectedStableDeviceId, signal, assertCurrent } = options;
   const authorizationContext = structuredClone(options.authorizationContext);
   const http = bindDeviceHttp(options);
   assertCurrent?.();
   const identity = await httpJson(http, httpBinding.identity_method, httpBinding.identity_path, undefined, signal);
-  assertDeviceIdentityV11(identity);
-  if (identity.contract_digest !== DEVICE_CONTRACT_DIGEST) {
-    throw new DeviceContractError("DEVICE_PROTOCOL_INCOMPATIBLE", "Device identity contract digest is incompatible");
+  assertDeviceIdentity(identity);
+  // Pairing is decided by the protocol version alone; a peer either speaks this protocol or it does not.
+  if (identity.protocol_version !== DEVICE_PROTOCOL_VERSION) {
+    throw new DeviceContractError("DEVICE_PROTOCOL_INCOMPATIBLE", "Device identity protocol version is incompatible");
   }
   if (expectedStableDeviceId !== undefined && identity.device_id !== expectedStableDeviceId) {
     throw new DeviceContractError("DEVICE_PROTOCOL_VIOLATION", "Device identity does not match the expected stable pin");
   }
-  const client = new DeviceV11Client({ stableDeviceId: identity.device_id, credential,
+  const client = new DeviceRequestClient({ stableDeviceId: identity.device_id, credential,
     authorizationContext, assertCurrent, dispatch: httpDispatch(http), observe: httpObserve(http) });
   const facts = await client.capabilities({ signal });
   if (facts.device_id !== identity.device_id || facts.runtime_instance_id !== identity.runtime_instance_id
-    || facts.contract_digest !== identity.contract_digest) {
+    || facts.protocol_version !== identity.protocol_version) {
     throw new DeviceContractError("DEVICE_PROTOCOL_VIOLATION", "Authenticated device capabilities did not match discovery");
   }
   return client;

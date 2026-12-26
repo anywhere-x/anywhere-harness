@@ -1,3 +1,4 @@
+use anywhere_device_executor::local_ipc::PROTOCOL_VERSION;
 use std::{
     fs,
     path::PathBuf,
@@ -111,7 +112,7 @@ fn host_eof_interrupts_an_inflight_exec() {
     params["timeout_ms"] = json!(60_000);
     proc.send_raw(
         &serde_json::to_vec(&json!({
-            "protocol_version": 11,
+            "protocol_version": PROTOCOL_VERSION,
             "runtime_instance_id": proc.ready["runtime_instance_id"],
             "request_id": "long", "operation": "exec", "auth_identity": identity(),
             "params": params,

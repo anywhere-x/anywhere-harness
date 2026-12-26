@@ -37,6 +37,7 @@
 #![cfg(windows)]
 #![deny(unsafe_code)]
 
+use anywhere_device_executor::local_ipc::PROTOCOL_VERSION;
 use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -83,7 +84,7 @@ fn receive(mut input: impl Read) -> Value {
 
 fn request(runtime: &str, id: &str, operation: &str, params: Value) -> Value {
     json!({
-        "protocol_version": 11, "runtime_instance_id": runtime,
+        "protocol_version": PROTOCOL_VERSION, "runtime_instance_id": runtime,
         "request_id": id, "operation": operation, "params": params,
         "auth_identity": {"kind": "agent_session", "product_id": "prod", "session_id": "sess",
                           "agent_id": "main", "authorization_context_id": null},

@@ -9,9 +9,8 @@ fn loopback(mode: &str) {
     let binary = Path::new(env!("CARGO_BIN_EXE_anywhere-device"));
     let fixture = binary.parent().unwrap().join("examples/http-shell-fixture");
     let node = env::var_os("ANYWHERE_TEST_NODE").unwrap_or_else(|| "node".into());
-    let protocol = env::var_os("ANYWHERE_TEST_PROTOCOL_V11").expect(
-        "ANYWHERE_TEST_PROTOCOL_V11 must name the isolated v11.js with the matching contract",
-    );
+    let protocol = env::var_os("ANYWHERE_TEST_PROTOCOL")
+        .expect("ANYWHERE_TEST_PROTOCOL must name the isolated protocol.js with the matching contract");
     let script = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/src/local_ipc/mcp/loopback.mjs"

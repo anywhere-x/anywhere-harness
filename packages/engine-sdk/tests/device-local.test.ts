@@ -12,20 +12,20 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PassThrough, Writable } from 'node:stream';
 import test, { type TestContext } from 'node:test';
-import { connectLocalDevice, DEVICE_CONTRACT_DIGEST, FileWriteError, type Device, type LocalDeviceReady } from '../dist/index.js';
+import { connectLocalDevice, DEVICE_PROTOCOL_VERSION, FileWriteError, type Device, type LocalDeviceReady } from '../dist/index.js';
 import { loadLocalFramePairing, localFramePairing, LocalIpcChannel, localAuthIdentity } from '../dist/device-local-ipc.js';
 import { LocalDevice } from '../dist/device-local.js';
 
-// The private frame's own pairing values, read from the device-protocol manifest the
-// generator publishes. The SDK never keeps a second copy of either number.
+// The private frame's own pairing value, read from the device-protocol manifest the generator
+// publishes. Pairing is decided by this version alone; the manifest names no digest.
 const frameManifest = JSON.parse(readFileSync(
   new URL(import.meta.resolve('@anywhere-x/device-protocol/contracts/manifest.json')), 'utf8')) as {
-    local_ipc_version: number; local_frame_digest: string };
+    protocol_version: number; local_ipc_version: number };
+const frameProtocolVersion = frameManifest.protocol_version;
 const frameVersion = frameManifest.local_ipc_version;
-const frameDigest = frameManifest.local_frame_digest;
 // The version the SDK actually implements. It is a literal in the source precisely so a
-// regenerated manifest cannot move it; the manifest digest stays the digest authority.
-const IMPLEMENTED_FRAME_VERSION = 6;
+// regenerated manifest cannot move it.
+const IMPLEMENTED_FRAME_VERSION = 1;
 
 const context = { kind: 'direct_device', authorization_context_id: 'sdk-local-test' } as const;
 const agentContext = { kind: 'agent_session', product_id: 'product-fixture', product_auth_version: '3',
@@ -33,8 +33,7 @@ const agentContext = { kind: 'agent_session', product_id: 'product-fixture', pro
 const deviceId = 'sdk-local-test-device';
 const frameBytes = 32 * 1024 * 1024;
 const ready = {
-  type: 'ready', ipc_version: frameVersion, protocol_version: 11, contract_digest: DEVICE_CONTRACT_DIGEST,
-  local_frame_digest: frameDigest,
+  type: 'ready', ipc_version: frameVersion, protocol_version: frameProtocolVersion,
   runtime_instance_id: 'fixture-instance', runtime_version: '0.1.0', os: 'posix', arch: 'fixture',
   sandbox: 'none', sandbox_reason: 'fixture has no command sandbox',
   request_dedupe: false, file_stat_hash: false, file_create_new: true,
@@ -125,11 +124,11 @@ const binary = process.env.ANYWHERE_TEST_DEVICE_BIN
     process.platform === 'win32' ? 'anywhere-device.exe' : 'anywhere-device');
 
 // These cases talk to the real Device binary, which must be built in the same batch as
-// this SDK: `ipc_version` is a pairing switch, not a capability, so a v1 Device is
-// refused at the handshake rather than downgraded. A merged build must therefore present
-// a v6 peer, and this suite fails -- never skips -- when the binary under test is not one.
-// The synthetic cases above already prove the v1 refusal; here a stale binary is a real
-// misconfiguration, so it stops the run instead of quietly reporting nothing.
+// this SDK: `ipc_version` is a pairing switch, not a capability, so a Device of another
+// version is refused at the handshake rather than downgraded. A merged build must therefore
+// present a peer of the implemented version, and this suite fails -- never skips -- when the
+// binary under test is not one. The synthetic cases already prove that refusal; here a stale
+// binary is a real misconfiguration, so it stops the run instead of quietly reporting nothing.
 const devicePairing = ((): { synchronized: boolean; detail: string } => {
   let probe;
   try {
@@ -144,17 +143,17 @@ const devicePairing = ((): { synchronized: boolean; detail: string } => {
   try {
     const size = out.readUInt32BE(0);
     const frame = JSON.parse(out.subarray(4, 4 + size).toString('utf8')) as Record<string, unknown>;
-    const ok = frame.ipc_version === frameVersion && frame.local_frame_digest === frameDigest;
+    const ok = frame.ipc_version === frameVersion && frame.protocol_version === frameProtocolVersion;
     return { synchronized: ok,
-      detail: `device ipc_version=${String(frame.ipc_version)} local_frame_digest=${String(frame.local_frame_digest)}` };
+      detail: `device ipc_version=${String(frame.ipc_version)} protocol_version=${String(frame.protocol_version)}` };
   } catch (error) {
     return { synchronized: false, detail: error instanceof Error ? error.message : 'unreadable ready frame' };
   }
 })();
 function requireSynchronizedDevice(): void {
   if (!devicePairing.synchronized) {
-    assert.fail(`this SDK frames ipc_version ${frameVersion} / ${frameDigest}, but the Device binary at `
-      + `${binary} reports ${devicePairing.detail}; the real-device suite needs a v6 Device, not a skip`);
+    assert.fail(`this SDK frames ipc_version ${frameVersion} / protocol_version ${frameProtocolVersion}, but the Device binary at `
+      + `${binary} reports ${devicePairing.detail}; the real-device suite needs a Device of that version, not a skip`);
   }
 }
 
@@ -184,7 +183,12 @@ test('SDK Device uses Rust for stat, bounded reads, publish and atomic create-ne
   t.after(() => connected.close());
   const runtime = await connected.localCapabilities();
   await assert.rejects(connected.files.stat('missing'), { code: 'INVALID_ARGUMENT' });
-  assert.equal(runtime.contract_digest, DEVICE_CONTRACT_DIGEST);
+  // Pairing is by version alone: the ready frame carries both versions and no digest of either contract.
+  assert.equal(runtime.ipc_version, frameVersion);
+  assert.equal(runtime.protocol_version, DEVICE_PROTOCOL_VERSION);
+  for (const digest of ['contract_digest', 'local_frame_digest']) {
+    assert.equal(Object.hasOwn(runtime, digest), false, `the ready frame must not carry ${digest}`);
+  }
   assert.equal(runtime.device_id, deviceId);
   assert.equal(runtime.request_dedupe, false);
   assert.equal(runtime.file_create_new, true);
@@ -499,14 +503,18 @@ test('Local Device rejects obsolete launch options before starting a process', a
   }
 });
 
-test('bad handshake version, digest, identity and strict JSON retire the child during connect', { timeout: 25_000 }, async t => {
+test('bad handshake version, frame shape, identity and strict JSON retire the child during connect', { timeout: 25_000 }, async t => {
   for (const [handshake, code] of [
     [`send({ ...ready, ipc_version: ${frameVersion - 1} });`, 'DEVICE_PROTOCOL_INCOMPATIBLE'],
     [`send({ ...ready, ipc_version: ${frameVersion + 1} });`, 'DEVICE_PROTOCOL_INCOMPATIBLE'],
-    [`send({ ...ready, local_frame_digest: "0".repeat(64) });`, 'DEVICE_PROTOCOL_INCOMPATIBLE'],
-    ['send({ ...ready, local_frame_digest: undefined });', 'DEVICE_PROTOCOL_VIOLATION'],
-    ['send({ ...ready, protocol_version: 10 });', 'DEVICE_PROTOCOL_TOO_OLD'],
-    ['send({ ...ready, contract_digest: "0".repeat(64) });', 'DEVICE_PROTOCOL_INCOMPATIBLE'],
+    // Pairing is decided by the two versions alone. An older protocol is too old; a newer one, or
+    // one that differs while ipc_version matches, is incompatible.
+    [`send({ ...ready, protocol_version: ${DEVICE_PROTOCOL_VERSION - 1} });`, 'DEVICE_PROTOCOL_TOO_OLD'],
+    [`send({ ...ready, protocol_version: ${DEVICE_PROTOCOL_VERSION + 1} });`, 'DEVICE_PROTOCOL_INCOMPATIBLE'],
+    // The member set is exact. A digest is no longer part of the frame, so announcing one is a
+    // shape violation -- refused as an unknown member, never compared as a pairing value.
+    [`send({ ...ready, contract_digest: "0".repeat(64) });`, 'DEVICE_PROTOCOL_VIOLATION'],
+    [`send({ ...ready, local_frame_digest: "0".repeat(64) });`, 'DEVICE_PROTOCOL_VIOLATION'],
     ['send({ ...ready, device_id: "different" });', 'DEVICE_PROTOCOL_VIOLATION'],
     ['send({ ...ready, runtime_instance_id: "" });', 'DEVICE_PROTOCOL_VIOLATION'],
     ['send({ ...ready, operations: ["file.stat", "file.stat"] });', 'DEVICE_PROTOCOL_VIOLATION'],
@@ -520,14 +528,14 @@ test('bad handshake version, digest, identity and strict JSON retire the child d
 });
 
 test('a mismatched pairing pair is refused before any request frame reaches the device', { timeout: 25_000 }, async t => {
-  // Zero-send is the point: a v1 device (or a v6 device with another frame digest)
-  // must be retired during the handshake, so its stdin observes no byte at all.
+  // Zero-send is the point: a device of another frame version, or one whose protocol version is
+  // newer than this SDK speaks, must be retired during the handshake, so its stdin observes no
+  // byte at all. Every case is derived from the current versions, so none can drift into pairing.
   const wrongPairs = [
-    `send({ ...ready, ipc_version: 1 });`,
-    `send({ ...ready, ipc_version: 7 });`,
-    `send({ ...ready, local_frame_digest: "0".repeat(64) });`,
-    `send({ ...ready, local_frame_digest: ${JSON.stringify('1'.repeat(63))} });`,
-    `send({ ...ready, ipc_version: 1, local_frame_digest: "0".repeat(64) });`,
+    `send({ ...ready, ipc_version: ${frameVersion - 1} });`,
+    `send({ ...ready, ipc_version: ${frameVersion + 1} });`,
+    `send({ ...ready, protocol_version: ${DEVICE_PROTOCOL_VERSION + 1} });`,
+    `send({ ...ready, ipc_version: ${frameVersion + 1}, protocol_version: ${DEVICE_PROTOCOL_VERSION + 1} });`,
   ];
   for (const handshake of wrongPairs) {
     // The child exits on stdin EOF, so teardown is fast and the stderr marker is final.
@@ -541,24 +549,30 @@ test('a mismatched pairing pair is refused before any request frame reaches the 
   }
 });
 
-test('the pairing version is the implemented literal, not the manifest, so a regenerated v7 manifest cannot pass v6 frames', () => {
-  // The trap this guards: reading the version from the manifest would let a v7 dependency
-  // make a still-v6 SDK compare against 7 and accept a v7 peer whose frames it cannot read.
-  assert.equal(IMPLEMENTED_FRAME_VERSION, 6);
+test('the pairing version is the implemented literal, not the manifest, so a regenerated manifest of another version cannot pass these frames', () => {
+  // The trap this guards: reading the version from the manifest would let a newer dependency
+  // make a still-current SDK compare against that version and accept a peer whose frames it cannot read.
+  assert.equal(IMPLEMENTED_FRAME_VERSION, 1);
   assert.equal(frameVersion, IMPLEMENTED_FRAME_VERSION, 'the shipped manifest must agree with what the SDK implements');
+  assert.equal(frameProtocolVersion, DEVICE_PROTOCOL_VERSION, 'the private frame speaks the protocol version');
   // The live module loaded against the real manifest and locked onto the implemented version.
   const live = loadLocalFramePairing(new URL(import.meta.resolve('@anywhere-x/device-protocol/contracts/manifest.json')));
   assert.equal(live.ipc_version, IMPLEMENTED_FRAME_VERSION);
-  assert.equal(live.local_frame_digest, frameDigest);
+  // Pairing is by version alone: the resolved authority carries no digest of either contract.
+  assert.deepEqual(Object.keys(live).sort(), ['ipc_version', 'shell_syntax_max', 'source']);
+  for (const digest of ['contract_digest', 'local_frame_digest']) {
+    assert.equal(Object.hasOwn(live, digest), false, `the pairing authority must not carry ${digest}`);
+  }
   assert.equal(Object.isFrozen(live), true);
-  // A same-digest manifest that only bumps the version is rejected, exactly as Device and
-  // Engine require strict equality: no silent upgrade path from a dependency swap.
-  const v7 = { local_ipc_version: 7, local_frame_digest: frameDigest };
-  const dir = mkdtempSync(join(tmpdir(), 'pairing-v7-'));
+  // A manifest of another version is rejected in either direction, exactly as Device and Engine
+  // require strict equality: no silent upgrade or downgrade path from a dependency swap.
+  const dir = mkdtempSync(join(tmpdir(), 'pairing-other-version-'));
   try {
     const file = join(dir, 'manifest.json');
-    writeFileSync(file, JSON.stringify(v7));
-    assert.throws(() => loadLocalFramePairing(pathToFileURL(file)), { code: 'DEVICE_PROTOCOL_INCOMPATIBLE' });
+    for (const local_ipc_version of [IMPLEMENTED_FRAME_VERSION - 1, IMPLEMENTED_FRAME_VERSION + 1]) {
+      writeFileSync(file, JSON.stringify({ protocol_version: frameProtocolVersion, local_ipc_version }));
+      assert.throws(() => loadLocalFramePairing(pathToFileURL(file)), { code: 'DEVICE_PROTOCOL_INCOMPATIBLE' }, `local_ipc_version ${local_ipc_version}`);
+    }
   } finally { rmSync(dir, { force: true, recursive: true }); }
 });
 
@@ -576,65 +590,75 @@ test('an unreadable, malformed, or incomplete manifest fails before any device i
     assert.throws(() => loadLocalFramePairing(write('scalar.json', '42')), {
       code: 'DEVICE_PROTOCOL_INCOMPATIBLE', message: /not a JSON object/ });
     // Missing or wrong-typed version.
-    assert.throws(() => loadLocalFramePairing(write('no-version.json', JSON.stringify({ local_frame_digest: frameDigest }))),
+    assert.throws(() => loadLocalFramePairing(write('no-version.json', JSON.stringify({ protocol_version: frameProtocolVersion }))),
       { code: 'DEVICE_PROTOCOL_INCOMPATIBLE', message: /missing an integer local_ipc_version/ });
-    assert.throws(() => loadLocalFramePairing(write('str-version.json', JSON.stringify({ local_ipc_version: '2', local_frame_digest: frameDigest }))),
+    assert.throws(() => loadLocalFramePairing(write('str-version.json', JSON.stringify({ local_ipc_version: String(frameVersion) }))),
       { code: 'DEVICE_PROTOCOL_INCOMPATIBLE', message: /missing an integer local_ipc_version/ });
-    // Missing, short, or non-hex digest.
-    assert.throws(() => loadLocalFramePairing(write('no-digest.json', JSON.stringify({ local_ipc_version: frameVersion }))),
-      { code: 'DEVICE_PROTOCOL_INCOMPATIBLE', message: /missing a 64-hex local_frame_digest/ });
-    assert.throws(() => loadLocalFramePairing(write('short-digest.json', JSON.stringify({ local_ipc_version: frameVersion, local_frame_digest: 'abc' }))),
-      { code: 'DEVICE_PROTOCOL_INCOMPATIBLE', message: /missing a 64-hex local_frame_digest/ });
-    assert.throws(() => loadLocalFramePairing(write('upper-digest.json', JSON.stringify({ local_ipc_version: frameVersion, local_frame_digest: frameDigest.toUpperCase() }))),
-      { code: 'DEVICE_PROTOCOL_INCOMPATIBLE', message: /missing a 64-hex local_frame_digest/ });
+    // A version that is present but not a safe integer is as unusable as a missing one.
+    assert.throws(() => loadLocalFramePairing(write('fraction-version.json', JSON.stringify({ local_ipc_version: frameVersion + 0.5 }))),
+      { code: 'DEVICE_PROTOCOL_INCOMPATIBLE', message: /missing an integer local_ipc_version/ });
+    assert.throws(() => loadLocalFramePairing(write('bool-version.json', JSON.stringify({ local_ipc_version: true }))),
+      { code: 'DEVICE_PROTOCOL_INCOMPATIBLE', message: /missing an integer local_ipc_version/ });
+    // A manifest naming another version pairs with nothing, whichever direction it differs in.
+    assert.throws(() => loadLocalFramePairing(write('other-version.json', JSON.stringify({ local_ipc_version: frameVersion + 1 }))),
+      { code: 'DEVICE_PROTOCOL_INCOMPATIBLE', message: /only frames v/ });
+    // Pairing is by version alone, so a manifest that states only the versions is complete: there is
+    // no digest to require, and none is read. The frame schema is the published one, because a
+    // paired manifest still has to read the `shell_syntax` ceiling from beside it.
+    const versionOnly = loadLocalFramePairing(write('version-only.json',
+      JSON.stringify({ protocol_version: frameProtocolVersion, operation_count: 0, local_ipc_version: frameVersion })),
+      new URL(import.meta.resolve('@anywhere-x/device-protocol/contracts/device-local-frame.schema.json')));
+    assert.equal(versionOnly.ipc_version, IMPLEMENTED_FRAME_VERSION);
+    assert.deepEqual(Object.keys(versionOnly).sort(), ['ipc_version', 'shell_syntax_max', 'source']);
   } finally { rmSync(dir, { force: true, recursive: true }); }
 });
 
-test('a v7 peer is refused by a v6 SDK even when it announces the matching digest', { timeout: 25_000 }, async t => {
+test('a peer of another frame version is refused even when it is otherwise a well-formed ready frame', { timeout: 25_000 }, async t => {
   // The failure must be a version mismatch, not a shape miss: the frame is otherwise a
-  // complete, well-formed v6 ready shape with only ipc_version raised to 7.
+  // complete, well-formed ready shape with only ipc_version raised.
   const fixture = peer(t, 'process.stderr.write("frame:" + operation + "\\n");',
-    'send({ ...ready, ipc_version: 7 });', 'process.exit(0);');
+    `send({ ...ready, ipc_version: ${frameVersion + 1} });`, 'process.exit(0);');
   const stderr: Buffer[] = [];
   fixture.child.stderr.on('data', chunk => stderr.push(chunk));
   await assert.rejects(fixture.connect(), { code: 'DEVICE_PROTOCOL_INCOMPATIBLE', message: /incompatible/ });
   await fixture.closed;
-  assert.equal(Buffer.concat(stderr).toString(), '', 'a refused v7 peer must never see a request frame');
+  assert.equal(Buffer.concat(stderr).toString(), '', 'a refused peer must never see a request frame');
 });
 
-test('a v7 dependency never breaks the SDK import, and fails pairing before any spawn', () => {
-  // The real trap: someone bumps the installed device-protocol to a v7 manifest while this
-  // SDK still frames v6. Two properties must hold at once, and together they are why pairing
+test('a dependency of another frame version never breaks the SDK import, and fails pairing before any spawn', () => {
+  // The real trap: someone bumps the installed device-protocol to a manifest of another version
+  // while this SDK still frames its own. Two properties must hold at once, and together they are why pairing
   // is resolved lazily instead of at import time:
   //   1. importing @anywhere-x/engine-sdk must NOT depend on a manifest being installed -- a caller
   //      that only uses HTTP must never fail because a local child cannot be paired;
   //   2. the first Local connect must fail closed with DEVICE_PROTOCOL_INCOMPATIBLE, and must
   //      not spawn a child it would then have to kill.
+  const otherVersion = IMPLEMENTED_FRAME_VERSION + 1;
   const sdkDist = resolve(import.meta.dirname, '../dist');
   // Resolve the installed protocol package through its own exports map, so this works
   // whether the dependency is hoisted to the workspace root or nested under the SDK.
   const protocol = resolve(dirname(fileURLToPath(import.meta.resolve('@anywhere-x/device-protocol/contracts/manifest.json'))), '..');
-  const scratch = mkdtempSync(join(tmpdir(), 'pairing-v7-dep-'));
+  const scratch = mkdtempSync(join(tmpdir(), 'pairing-other-version-dep-'));
   try {
-    // A minimal dependency graph: v7 contracts + manifest over the same protocol dist.
-    const pkg = join(scratch, 'v7-protocol');
+    // A minimal dependency graph: contracts + a manifest of another version, over the same protocol dist.
+    const pkg = join(scratch, 'other-version-protocol');
     mkdirSync(join(pkg, 'contracts'), { recursive: true });
     mkdirSync(join(scratch, 'node_modules/@anywhere-x'), { recursive: true });
     mkdirSync(join(scratch, 'lib'), { recursive: true });
     // Same compiled code as the SDK under test; only the dependency's manifest differs.
-    for (const file of ['device-local-ipc.js', 'device-local.js', 'device-v11-client.js', 'device-https-fetch.js',
+    for (const file of ['device-local-ipc.js', 'device-local.js', 'device-request-client.js', 'device-https-fetch.js',
       'file-write-options.js', 'file-write-receipt.js', 'request-id.js']) {
       writeFileSync(join(scratch, 'lib', file), readFileSync(join(sdkDist, file)));
     }
     writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: '@anywhere-x/device-protocol', type: 'module',
-      exports: { '.': './dist/index.js', './v11': './dist/v11.js', './contracts/*': './contracts/*' } }));
+      exports: { '.': './dist/index.js', './contracts/*': './contracts/*' } }));
     symlinkSync(join(protocol, 'dist'), join(pkg, 'dist'));
     for (const name of readdirSync(join(protocol, 'contracts'))) {
       if (name.endsWith('.json')) writeFileSync(join(pkg, 'contracts', name), readFileSync(join(protocol, 'contracts', name)));
     }
     const manifestPath = join(pkg, 'contracts/manifest.json');
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-    writeFileSync(manifestPath, JSON.stringify({ ...manifest, local_ipc_version: 7 }));
+    writeFileSync(manifestPath, JSON.stringify({ ...manifest, local_ipc_version: otherVersion }));
     symlinkSync(pkg, join(scratch, 'node_modules/@anywhere-x/device-protocol'));
     // A stand-in Device that records being launched. "Before any spawn" is asserted on the
     // absence of this marker, not on timing.
@@ -653,12 +677,12 @@ test('a v7 dependency never breaks the SDK import, and fails pairing before any 
       } catch (error) {
         console.log('pairing ' + error.code + ' ' + error.message);
       }`], { cwd: scratch, encoding: 'utf8', windowsHide: true });
-    // Importing is not a pairing decision: it must succeed with a v7 dependency installed.
+    // Importing is not a pairing decision: it must succeed with the other-version dependency installed.
     assert.match(probe.stdout, /imported/, `the SDK must still import; stderr: ${probe.stderr}`);
     // Connecting is, and it fails before a child exists.
     assert.match(probe.stdout, /pairing DEVICE_PROTOCOL_INCOMPATIBLE/);
-    assert.match(probe.stdout, /local_ipc_version 7, but this SDK only frames v6/);
-    assert.doesNotMatch(probe.stdout, /connected/, 'a v7 dependency must not pair as a v6 SDK');
+    assert.match(probe.stdout, new RegExp(`local_ipc_version ${otherVersion}, but this SDK only frames v${IMPLEMENTED_FRAME_VERSION}\\b`));
+    assert.doesNotMatch(probe.stdout, /connected/, 'a dependency of another version must not pair with this SDK');
     assert.equal(existsSync(launched), false, 'the child must never have been spawned');
   } finally { rmSync(scratch, { force: true, recursive: true }); }
 });
@@ -1235,8 +1259,12 @@ test('the SDK reads the syntax ceiling from the generated schema, which states i
   assert.equal(pairing.shell_syntax_max, 512);
   const manifest = JSON.parse(readFileSync(new URL(import.meta.resolve('@anywhere-x/device-protocol/contracts/manifest.json')), 'utf8')) as Record<string, unknown>;
   assert.equal('shell_syntax_max' in manifest, false, 'the manifest carries no duplicate ceiling');
+  // Pairing is by version: the manifest states its two versions and the operation count, and no digest.
   assert.deepEqual(Object.keys(manifest).sort(),
-    ['contract_digest', 'local_frame_digest', 'local_ipc_version', 'operation_count', 'protocol_version']);
+    ['local_ipc_version', 'operation_count', 'protocol_version']);
+  for (const digest of ['contract_digest', 'local_frame_digest']) {
+    assert.equal(Object.hasOwn(manifest, digest), false, `the manifest must not state ${digest}`);
+  }
 });
 
 test('the real DV-21 statement fits the declared ceiling and is the one the id limit used to refuse', () => {
@@ -1286,7 +1314,7 @@ test('a frame schema without a usable shell_syntax bound fails pairing instead o
   const dir = mkdtempSync(join(tmpdir(), 'syntax-ceiling-'));
   try {
     const manifestUrl = pathToFileURL(join(dir, 'manifest.json'));
-    writeFileSync(manifestUrl, JSON.stringify({ local_ipc_version: frameVersion, local_frame_digest: frameDigest }));
+    writeFileSync(manifestUrl, JSON.stringify({ local_ipc_version: frameVersion }));
     const cases: Record<string, unknown> = {
       'no-bound': { $defs: { local_ready: { properties: { shell_syntax: { type: 'string' } } } } },
       'zero-bound': { $defs: { local_ready: { properties: { shell_syntax: { type: 'string', maxLength: 0 } } } } },
@@ -1303,10 +1331,10 @@ test('a frame schema without a usable shell_syntax bound fails pairing instead o
     }
     // A manifest that is itself not pairable is reported as such: its own failure comes first,
     // so a broken schema can never mask the real reason, and a bad manifest never reads the schema.
-    const v7 = pathToFileURL(join(dir, 'v7.json'));
-    writeFileSync(v7, JSON.stringify({ local_ipc_version: 7, local_frame_digest: frameDigest }));
-    assert.throws(() => loadLocalFramePairing(v7, pathToFileURL(join(dir, 'absent.schema.json'))),
-      { code: 'DEVICE_PROTOCOL_INCOMPATIBLE', message: /only frames v6/ });
+    const otherVersion = pathToFileURL(join(dir, 'other-version.json'));
+    writeFileSync(otherVersion, JSON.stringify({ local_ipc_version: frameVersion + 1 }));
+    assert.throws(() => loadLocalFramePairing(otherVersion, pathToFileURL(join(dir, 'absent.schema.json'))),
+      { code: 'DEVICE_PROTOCOL_INCOMPATIBLE', message: /only frames v/ });
     // With no schema supplied, the one beside the manifest is read; when it is absent, that is a
     // pairing failure too -- never a guessed ceiling.
     assert.throws(() => loadLocalFramePairing(manifestUrl),

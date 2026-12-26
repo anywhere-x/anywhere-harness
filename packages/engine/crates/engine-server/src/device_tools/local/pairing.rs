@@ -115,15 +115,13 @@ fn ready_os() -> &'static str {
     }
 }
 
-/// A correct v3 ready frame, in the contract's key set.
+/// A correct ready frame, in the contract's key set: two versions and no digest.
 fn ready_frame() -> Value {
     let manifest = manifest();
     json!({
         "type": "ready",
         "ipc_version": manifest["local_ipc_version"],
         "protocol_version": PROTOCOL_VERSION,
-        "contract_digest": manifest["contract_digest"],
-        "local_frame_digest": manifest["local_frame_digest"],
         "runtime_instance_id": "0123456789abcdef0123456789abcdef",
         "runtime_version": env!("CARGO_PKG_VERSION"),
         // The Device's own facts, not the host's: `Ready::verify` checks the
@@ -335,66 +333,51 @@ async fn assert_refused(ready: Value, label: &str) {
 
 // ------------------------------------------------------ refused pairings ----
 
-/// A v1 Device's ready frame: `ipc_version` 1 and no `local_frame_digest`.
-#[tokio::test]
-async fn a_legacy_ready_frame_is_refused_before_any_request() {
-    let mut ready = ready_frame();
-    ready["ipc_version"] = json!(1);
-    ready.as_object_mut().unwrap().remove("local_frame_digest");
-    assert_refused(ready, "legacy frame").await;
-}
-
 /// The version switch stands on its own: a frame that is otherwise perfect is
-/// still refused when it claims another version.
+/// still refused when it claims another version, on either of the two.
 #[tokio::test]
-async fn a_future_ipc_version_is_refused_before_any_request() {
+async fn another_ipc_version_is_refused_before_any_request() {
     let mut ready = ready_frame();
     ready["ipc_version"] = json!(IPC_VERSION + 1);
     assert_refused(ready, "future IPC version").await;
-    let mut ready = ready_frame();
-    ready["ipc_version"] = json!(1);
-    assert_refused(ready, "ipc_version 1").await;
-}
-
-/// A well-formed but wrong frame digest is a mismatched pair.
-#[tokio::test]
-async fn a_wrong_frame_digest_is_refused_before_any_request() {
-    let mut ready = ready_frame();
-    ready["local_frame_digest"] =
-        json!("0000000000000000000000000000000000000000000000000000000000000000");
-    assert_refused(ready, "wrong local_frame_digest").await;
-}
-
-/// The HTTP operations digest is a separate authority and cannot stand in for
-/// the private frame digest.
-#[tokio::test]
-async fn the_http_contract_digest_does_not_satisfy_the_frame_digest() {
-    let mut ready = ready_frame();
-    ready["local_frame_digest"] = ready["contract_digest"].clone();
-    assert_refused(ready, "contract_digest as frame digest").await;
-}
-
-/// The digest's shape is part of the contract: 64 lowercase hex digits.
-#[tokio::test]
-async fn a_malformed_frame_digest_is_refused() {
-    for bad in [
-        "46E1B66556D3D7031A7378D2A3F0575C90759F742722A90D088B46A49B8855A0",
-        "46e1b66556d3d7031a7378d2a3f0575c90759f742722a90d088b46a49b8855a",
-        "not-a-digest",
-    ] {
+    if let Some(older) = IPC_VERSION.checked_sub(1).filter(|version| *version > 0) {
         let mut ready = ready_frame();
-        ready["local_frame_digest"] = json!(bad);
-        assert_refused(ready, &format!("malformed digest {bad}")).await;
+        ready["ipc_version"] = json!(older);
+        assert_refused(ready, "older IPC version").await;
     }
 }
 
-/// A v3 Device's frame without the new field does not parse: `Ready` denies
-/// unknown fields and requires this one, so a half-upgraded pair never verifies.
+/// The HTTP protocol version is the other half of the pair, and is held just as strictly.
 #[tokio::test]
-async fn a_frame_without_the_frame_digest_is_refused() {
+async fn another_protocol_version_is_refused_before_any_request() {
     let mut ready = ready_frame();
-    ready.as_object_mut().unwrap().remove("local_frame_digest");
-    assert_refused(ready, "missing local_frame_digest").await;
+    ready["protocol_version"] = json!(PROTOCOL_VERSION + 1);
+    assert_refused(ready, "future protocol version").await;
+    if let Some(older) = PROTOCOL_VERSION.checked_sub(1).filter(|version| *version > 0) {
+        let mut ready = ready_frame();
+        ready["protocol_version"] = json!(older);
+        assert_refused(ready, "older protocol version").await;
+    }
+}
+
+/// Pairing is decided by the two versions and nothing else (DV-26). A ready frame that
+/// carries a digest of either contract is not the shape this Engine pairs with, whatever
+/// the value: a digest would be a second authority for a decision the versions already
+/// make, so it is refused before any request byte leaves — well-formed, wrong, or empty.
+#[tokio::test]
+async fn a_ready_frame_that_carries_a_contract_digest_is_refused_before_any_request() {
+    for digest in [
+        "0000000000000000000000000000000000000000000000000000000000000000",
+        "46e1b66556d3d7031a7378d2a3f0575c90759f742722a90d088b46a49b8855a0",
+        "not-a-digest",
+        "",
+    ] {
+        for key in ["contract_digest", "local_frame_digest"] {
+            let mut ready = ready_frame();
+            ready[key] = json!(digest);
+            assert_refused(ready, &format!("{key} = {digest:?}")).await;
+        }
+    }
 }
 
 #[tokio::test]
@@ -413,17 +396,7 @@ async fn invalid_directory_facts_are_refused_before_any_request() {
     assert_refused(ready, "missing directories").await;
 }
 
-/// The HTTP contract digest is still compared; the frame digest did not replace
-/// it.
-#[tokio::test]
-async fn a_wrong_http_contract_digest_is_still_refused() {
-    let mut ready = ready_frame();
-    ready["contract_digest"] =
-        json!("0000000000000000000000000000000000000000000000000000000000000000");
-    assert_refused(ready, "wrong contract_digest").await;
-}
-
-/// The crate version lock is still enforced against a correct digest.
+/// The crate version lock is still enforced.
 #[tokio::test]
 async fn a_mismatched_runtime_version_is_still_refused() {
     let mut ready = ready_frame();
@@ -488,8 +461,7 @@ async fn the_current_pair_is_let_through_and_serves_one_request() {
         .await
         .expect("the current pair binds");
     assert_eq!(ready.ipc_version, IPC_VERSION);
-    assert_eq!(ready.local_frame_digest, manifest()["local_frame_digest"]);
-    assert_eq!(ready.contract_digest, manifest()["contract_digest"]);
+    assert_eq!(ready.protocol_version, PROTOCOL_VERSION);
 
     let request = serde_json::to_vec(&json!({
         "protocol_version": PROTOCOL_VERSION,
@@ -518,35 +490,27 @@ async fn the_current_pair_is_let_through_and_serves_one_request() {
     );
 }
 
-/// The pairing values are the shipped manifest's, and the private frame digest
-/// is not the HTTP operations digest. Read from disk rather than restated.
+/// The pairing values are the shipped manifest's, read from disk rather than restated: the
+/// private frame contract, the manifest and the constants this Engine compiles with must name
+/// one pair of versions. And because pairing is by version alone (DV-26), none of the three
+/// may so much as name a digest of a contract.
 #[test]
 fn the_pairing_values_come_from_the_manifest_not_a_rust_constant() {
     let manifest = manifest();
     assert_eq!(manifest["local_ipc_version"], IPC_VERSION);
-    assert_ne!(
-        manifest["local_frame_digest"], manifest["contract_digest"],
-        "the private frame must not be folded into the HTTP digest"
-    );
-    let schema: Value = serde_json::from_str(include_str!(
-        "../../../../../../device-protocol/contracts/device-local-frame.schema.json"
-    ))
-    .unwrap();
+    assert_eq!(manifest["protocol_version"], PROTOCOL_VERSION);
+    let frame = include_str!("../../../../../../device-protocol/contracts/device-local-frame.schema.json");
+    let schema: Value = serde_json::from_str(frame).unwrap();
+    assert_eq!(schema["x-local-binding"]["ipc_version"], manifest["local_ipc_version"]);
+    assert_eq!(schema["x-local-binding"]["protocol_version"], manifest["protocol_version"]);
+    assert_eq!(schema["$defs"]["local_ready"]["properties"]["ipc_version"]["const"], manifest["local_ipc_version"]);
     assert_eq!(
-        schema["x-local-binding"]["ipc_version"],
-        manifest["local_ipc_version"]
-    );
-    assert_eq!(
-        schema["x-local-binding"]["protocol_version"],
+        schema["$defs"]["local_ready"]["properties"]["protocol_version"]["const"],
         manifest["protocol_version"]
     );
-    assert_eq!(
-        schema["$defs"]["local_ready"]["properties"]["ipc_version"]["const"],
-        manifest["local_ipc_version"]
-    );
-    assert!(schema["$defs"]["local_ready"]["required"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|key| key == "local_frame_digest"));
+    for (name, text) in [("manifest", MANIFEST), ("frame contract", frame), ("operations", OPERATIONS)] {
+        for digest in ["contract_digest", "local_frame_digest"] {
+            assert!(!text.contains(digest), "the {name} names {digest}");
+        }
+    }
 }

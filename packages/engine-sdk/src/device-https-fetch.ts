@@ -5,7 +5,7 @@ import { Agent, request } from 'node:https';
 import { isIP } from 'node:net';
 import { Readable } from 'node:stream';
 import { createSecureContext, TLSSocket, type DetailedPeerCertificate, type SecureContext } from 'node:tls';
-import { DeviceContractError } from '@anywhere-x/device-protocol/v11';
+import { DeviceContractError } from '@anywhere-x/device-protocol';
 
 export type DeviceHttpFetch = (url: URL, init: {
   method: string;

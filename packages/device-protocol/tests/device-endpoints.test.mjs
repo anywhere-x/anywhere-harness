@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { assertDeviceEndpointFrame, validateDeviceEndpointDefinition, DEVICE_ENDPOINT_LIMITS, DEVICE_ENDPOINT_ROUTES, parseDeviceJson } from '../dist/v11.js';
+import { assertDeviceEndpointFrame, validateDeviceEndpointDefinition, DEVICE_ENDPOINT_LIMITS, DEVICE_ENDPOINT_ROUTES, parseDeviceJson } from '../dist/index.js';
 
 const endpoint = 'dep_' + 'a'.repeat(32);
 const connection_id = 'dcn_' + 'b'.repeat(32);

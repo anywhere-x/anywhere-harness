@@ -1,8 +1,8 @@
 //! The decision chain of one tool call through a real Engine, a real Local
 //! Device and real HTTP hooks (HK-03 / HK-05 / HK-06 / HK-08).
 //!
-//! @scenario adjudicate-hook-fallback@4b516f918b009189
-//! @proves HK-03 HK-04 HK-05 HK-06 HK-08 PM-13 PM-24
+//! @scenario adjudicate-hook-fallback@ebd13571bacc41a4
+//! @proves HK-03 HK-04 HK-05 HK-06 HK-08 PM-21 PM-24
 
 mod pre_compact_support;
 #[path = "engine_fixture_support/transport_key.rs"]
@@ -430,8 +430,8 @@ async fn dispatch_model_selection_uses_the_final_pre_tool_arguments() {
     }).await.unwrap();
 }
 
-// @scenario adjudicate-hook-fallback@4b516f918b009189
-// @proves HK-03 HK-04 HK-05 HK-06 HK-08 PM-13 PM-24
+// @scenario adjudicate-hook-fallback@ebd13571bacc41a4
+// @proves HK-03 HK-04 HK-05 HK-06 HK-08 PM-21 PM-24
 #[tokio::test]
 async fn pre_tool_and_approval_hooks_decide_the_call_and_fail_closed() {
     timeout(WAIT * 4, async {
@@ -670,18 +670,22 @@ async fn pre_tool_and_approval_hooks_decide_the_call_and_fail_closed() {
         assert_eq!(basis["hooks"], json!([{"id":"guard","decision":"pass","failure":"invalid response"}]));
         assert_eq!(fs::read_to_string(workspace.join("allowed/g.txt")).unwrap(), "kept");
 
-        // ── 12. A red line is refused by the judgement; the approval hook is not asked.
+        // ── 12. A call a rule denies is refused by the judgement; the approval hook is not asked.
+        // The engine keeps no list of sensitive names of its own, so the env file is protected the
+        // way anything else is: by a rule that says so.
         let hook = Hook::start().await;
         let model = Model::start([vec![write(".env", "SECRET=1"), vec![]], vec![]], SINGLE).await;
-        let s = session(&engine, "redline").await;
-        let cfg = config(&model, &workspace, json!([flat_handler(&engine, &hook, "approval", "approver", "/approval", "deny")]));
+        let s = session(&engine, "rule-denied").await;
+        let mut cfg = config(&model, &workspace, json!([flat_handler(&engine, &hook, "approval", "approver", "/approval", "deny")]));
+        cfg["permission"]["rules"] = json!([{"tools":"Write","decision":"deny",
+            "match":{"path_matches":".env"},"reason":"The env file is not the model's to write"}]);
         engine.send(&s, "r12", &cfg).await;
         let journal = engine.wait_ended(&s).await;
         let ended = one(&journal, "tool.ended");
         assert_eq!(ended.content["outcome"], "denied");
-        assert_eq!(ended.content["deny_basis"]["source"], "redline");
+        assert_eq!(ended.content["deny_basis"]["source"], "rule");
         assert!(tokio::time::timeout(Duration::from_millis(300), hook.listener.accept()).await.is_err(),
-            "a red line never reaches the approval timing");
+            "a rule's deny never reaches the approval timing");
         assert!(!workspace.join(".env").exists());
 
         // ── 13. A call the judgement already allows never asks the approval hook.

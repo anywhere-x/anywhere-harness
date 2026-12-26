@@ -23,7 +23,7 @@ The agent uses `Bash` in the running device's workspace. The tool manifest has b
 ## Then
 
 - The tool manifest publishes `Bash`'s actual range. The lower bound is 1000 milliseconds, and the upper bound
-  comes from Device v11's `exec.timeout_ms` parameter contract. The default value comes from the same contract's
+  comes from the device contract's `exec.timeout_ms` parameter. The default value comes from the same contract's
   client default.
 - The default request hands the default value to the device. The lower-bound and upper-bound requests hand the
   explicitly given values to the device unchanged. All three requests explicitly allow a budget move to the

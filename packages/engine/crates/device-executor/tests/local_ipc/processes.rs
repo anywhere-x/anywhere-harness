@@ -96,7 +96,7 @@ fn exec_enforces_seatbelt_paths_and_preserves_the_account_cwd_and_literal_enviro
 // verified against it on disk.
 // @scenario sandbox-literal-data-root@4b4456b50abb5d5f
 // @scenario sandbox-background-child-inherits-scope@181e52d5127a8891
-// @scenario sandbox-writable-scope@f4881f4958d33318
+// @scenario sandbox-writable-scope@2100ed423a4144e2
 #[test]
 fn seatbelt_profile_is_inherited_by_an_exec_child_and_the_odd_root_is_data() {
     let (_fixture, base) = temp_root();
@@ -144,7 +144,7 @@ fn seatbelt_profile_is_inherited_by_an_exec_child_and_the_odd_root_is_data() {
 // the very same file readable again: the sandbox adds no credential denial
 // of its own (DV-10).
 // @scenario sandbox-explicit-deny-and-writable-roots@545f98662bd3840b
-// @scenario sandbox-writable-scope@f4881f4958d33318
+// @scenario sandbox-writable-scope@2100ed423a4144e2
 #[test]
 fn a_synthetic_ssh_key_is_unreadable_only_while_explicitly_read_denied() {
     let (_fixture, base) = temp_root();
@@ -209,7 +209,7 @@ fn a_synthetic_ssh_key_is_unreadable_only_while_explicitly_read_denied() {
 // writable (`only-tmp`) the denied sub-directory is refused either way, so
 // that listing does not distinguish the two and is not used for it.
 // @scenario sandbox-explicit-deny-and-writable-roots@545f98662bd3840b
-// @scenario sandbox-writable-scope@f4881f4958d33318
+// @scenario sandbox-writable-scope@2100ed423a4144e2
 #[test]
 fn the_writable_scope_is_exactly_the_listed_data_root_and_temp_directory() {
     let (_fixture, base) = temp_root();

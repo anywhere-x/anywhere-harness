@@ -1,8 +1,8 @@
 ---
 id: file-tool-real-paths
 title: The six file tools share the real device path for the permission decision and restore the originally approved object
-proves: [PM-02, PM-13, PM-21, PM-22, HK-04, D-06, T-23, DV-01, DV-02, DV-08, DV-16, EX-01, EX-02, EX-04, L-06, TL-13, TL-16]
-edge: [工具与权限：Write 或 Edit 的普通参数经链接指向敏感目录, 工具与权限：Read 的普通参数经链接指向读拒绝目录, 工具与权限：List、Glob 或 Grep 的起点经链接指向读拒绝目录, 工具与权限：目标文件或父目录不存在, 工具与权限：目录工具没有填写可选 path, 工具与权限：工作目录本身是设备侧链接且规则使用工作目录边界, 工具与权限：宿主存在同名链接，远端路径并非该链接, 工具与权限：Windows 盘符、UNC、大小写或分隔符变化, 工具与权限：调用前钩子改写 path 或规则按相对参数匹配, 工具与权限：审批挂起后重建存储或更换当前空间与最新同名设备定义, 工具与权限：声明缺失、生产者或模式不匹配、历史设备缺失, 工具与权限：路径查询期间停止、失权或设备不可达]
+proves: [PM-02, PM-21, PM-22, HK-04, D-06, T-23, DV-01, DV-02, DV-08, DV-16, EX-01, EX-02, EX-04, L-06, TL-13, TL-16]
+edge: [工具与权限：Read 的普通参数经链接指向读拒绝目录, 工具与权限：List、Glob 或 Grep 的起点经链接指向读拒绝目录, 工具与权限：目标文件或父目录不存在, 工具与权限：目录工具没有填写可选 path, 工具与权限：工作目录本身是设备侧链接且规则使用工作目录边界, 工具与权限：宿主存在同名链接，远端路径并非该链接, 工具与权限：Windows 盘符、UNC、大小写或分隔符变化, 工具与权限：调用前钩子改写 path 或规则按相对参数匹配, 工具与权限：审批挂起后重建存储或更换当前空间与最新同名设备定义, 工具与权限：声明缺失、生产者或模式不匹配、历史设备缺失, 工具与权限：路径查询期间停止、失权或设备不可达]
 ---
 
 English | [中文](file-tool-real-paths.zh.md)
@@ -21,7 +21,7 @@ Read, Write, Edit, List, Glob and Grep directly use the local device referenced 
 
 ## Then
 
-- The argument object and the real object of the six tools always correspond to the same device declaration. A write to a sensitive real target hits the red line, and the read-denial check looks at the real file or the search starting point; a read-only annotation and an allow rule cannot override a stricter restriction.
+- The argument object and the real object of the six tools always correspond to the same device declaration. The write-scope check and the read-denial check both look at the real file or the search starting point; a read-only annotation and an allow rule cannot override a stricter restriction.
 - A single-path fact explicitly states the producer, the original read-write mode, the path argument, the device, the real path and the working-directory field. The same device is queried only when the working directory boundary is genuinely needed; when it is not needed the field is explicitly null, producing no extra query and no unrelated device dependency.
 - A legal file, a target that does not exist and the default directory behaviour are kept; device links and Windows paths are interpreted by the device, and a same-named link on the host does not change the remote. The effective arguments are not rewritten backwards from the real path, Edit adds no read axis, and aligning a directory starting point does not pass itself off as recursive filtering.
 - Human and AI approval both save and restore the original facts, using the historical device definition from before the dispatch row; the hook, the decision, the path query and the dispatch are not re-run. The attachment and the diff reference the same frozen device and real object, and CopyFile's two-end contract and the stable sub-request identity are kept.

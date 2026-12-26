@@ -1,37 +1,19 @@
-// The private stdio Device frame has its own machine contract and its own digest. These regressions
-// pin three properties: the generated pairing values match the machine schema, a change that touches
-// only the private frame cannot move the HTTP contract_digest, and regeneration is byte-idempotent.
+// The private stdio Device frame has its own machine contract, and pairs on its version alone.
+// These regressions pin what makes that sound: the shipped versions are the machine schema's own and
+// not a second authority, a ready frame speaking another version is not this frame, no digest of the
+// frame is carried anywhere, and regeneration is byte-idempotent.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { canonicalize } from 'json-canonicalize';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = path.resolve(packageRoot, '../..');
 const authority = path.join(root, 'semantic/specs/04-device/contracts');
 const shipped = path.join(packageRoot, 'contracts');
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
-const digest = (value) => createHash('sha256').update(canonicalize(value), 'utf8').digest('hex');
-
-// An independent RFC 8785 implementation for the JSON shapes this contract actually uses
-// (objects, arrays, strings, integers, booleans, null). It exists to catch a generator that
-// canonicalizes something else, or hashes the wrong input, and answers to nobody but the spec.
-function jcs(value) {
-  if (value === null) return 'null';
-  if (typeof value === 'string') return JSON.stringify(value);
-  if (typeof value === 'boolean') return value ? 'true' : 'false';
-  if (typeof value === 'number') {
-    assert.ok(Number.isInteger(value), 'this contract only carries integers');
-    return String(value);
-  }
-  if (Array.isArray(value)) return `[${value.map(jcs).join(',')}]`;
-  return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${jcs(value[key])}`).join(',')}}`;
-}
-const strictDigest = (value) => createHash('sha256').update(jcs(value), 'utf8').digest('hex');
 
 const operations = read(path.join(authority, 'device-operations.schema.json'));
 const authorization = read(path.join(authority, 'device-authorization.schema.json'));
@@ -48,12 +30,8 @@ const snapshot = () => Object.fromEntries([
   [path.join(packageRoot, 'src/generated.ts'), readFileSync(path.join(packageRoot, 'src/generated.ts'))],
 ]);
 
-test('local_frame_digest and the pairing versions are exactly the machine schema, not a parallel authority', () => {
-  // The digest names one document: device-local-frame.schema.json, canonicalized per RFC 8785.
-  assert.equal(manifest.local_frame_digest, digest(local));
-  assert.equal(manifest.local_frame_digest, strictDigest(local));
-  assert.match(manifest.local_frame_digest, /^[0-9a-f]{64}$/);
-  // The shipped copy must be the same document the digest covers, byte for byte.
+test('the pairing versions are exactly the machine schema, not a parallel authority, and no digest is carried', () => {
+  // The shipped copy must be the same document the versions are read from, byte for byte.
   const copied = read(path.join(shipped, 'device-local-frame.schema.json'));
   assert.deepEqual(copied, local);
   assert.equal(readFileSync(path.join(shipped, 'device-local-frame.schema.json'), 'utf8'), `${JSON.stringify(local, null, 2)}\n`);
@@ -61,9 +39,23 @@ test('local_frame_digest and the pairing versions are exactly the machine schema
   assert.equal(manifest.local_ipc_version, local['x-local-binding'].ipc_version);
   assert.equal(manifest.local_ipc_version, local.$defs.local_ready.properties.ipc_version.const);
   assert.equal(manifest.protocol_version, local['x-local-binding'].protocol_version);
+  assert.equal(manifest.protocol_version, operations.$defs.request.properties.protocol_version.const);
   assert.equal(local.$defs.local_ready.properties.protocol_version.const, manifest.protocol_version);
   assert.equal(local.$defs.local_request.properties.protocol_version.const, manifest.protocol_version);
-  assert.equal(local['x-local-binding'].digest_field, 'local_frame_digest');
+  assert.equal(local.$defs.observation_request.properties.protocol_version.const, manifest.protocol_version);
+  // The version is the whole of pairing, so it is a positive integer stated in the manifest and nowhere else.
+  for (const name of ['protocol_version', 'local_ipc_version']) {
+    assert.ok(Number.isInteger(manifest[name]) && manifest[name] >= 1, `${name} must be a positive integer`);
+  }
+  assert.deepEqual(Object.keys(manifest).sort(), ['local_ipc_version', 'operation_count', 'protocol_version']);
+  // Pairing is by version: no digest of either contract is carried by the manifest or named by a schema.
+  for (const name of ['contract_digest', 'local_frame_digest']) {
+    assert.equal(name in manifest, false, `the manifest must not carry ${name}`);
+    for (const [label, document] of [['local', local], ['operations', operations], ['authorization', authorization], ['identity', identity]]) {
+      assert.equal(JSON.stringify(document).includes(name), false, `${label} must not name ${name}`);
+    }
+  }
+  assert.equal('digest_field' in local['x-local-binding'], false);
 });
 
 test('named local directory facts use the protocol directory shape', () => {
@@ -111,28 +103,33 @@ test('private fingerprints omit the network device ID and share the other fields
   assert.equal(target(local.$defs.local_request.properties.auth_identity.$ref), '/$defs/fingerprint_auth_identity');
 });
 
-test('changing only the private frame moves local_frame_digest and leaves the HTTP contract_digest alone', () => {
-  // The HTTP digest covers exactly these three documents, in this order.
-  assert.equal(manifest.contract_digest, digest({ authorization, operations, identity }));
-  assert.equal(manifest.contract_digest, strictDigest({ authorization, operations, identity }));
-  // Simulate a private-frame-only edit: a new optional member on the ready frame.
+test('the private frame and the HTTP contract carry independent versions, so one can change alone', () => {
+  // The two contracts are paired by two numbers, and only by those numbers. A change confined to the
+  // private frame is therefore expressed by raising ipc_version and nothing else: the HTTP contract's
+  // protocol_version does not move, and no shared value ties them together.
+  const binding = local['x-local-binding'];
+  assert.equal(binding.protocol_version, manifest.protocol_version);
+  assert.equal(binding.ipc_version, manifest.local_ipc_version);
+  assert.deepEqual(Object.keys(binding).sort(), ['ipc_version', 'pairing', 'protocol_version']);
+  // A private-frame-only edit lands as a raised ipc_version: the frame's version moves, and only it.
   const edited = structuredClone(local);
-  edited.$defs.local_ready.properties.private_probe = { type: 'boolean' };
-  assert.notEqual(digest(edited), manifest.local_frame_digest);
-  // The HTTP projection never reads the private frame, so its value is a fixed point of that edit.
-  assert.equal(digest({ authorization, operations, identity }), manifest.contract_digest);
-  // Nor is the private frame silently in the covered set: feeding it in changes the digest, which is
-  // what would happen if it were folded into contract_digest.
-  assert.notEqual(digest({ authorization, operations, identity, local }), manifest.contract_digest);
-  assert.notEqual(strictDigest({ authorization, operations, identity, local }), manifest.contract_digest);
+  edited.$defs.local_ready.properties.ipc_version.const += 1;
+  edited['x-local-binding'].ipc_version = edited.$defs.local_ready.properties.ipc_version.const;
+  assert.notEqual(edited['x-local-binding'].ipc_version, binding.ipc_version);
+  assert.equal(edited['x-local-binding'].protocol_version, manifest.protocol_version);
+  assert.equal(operations.$defs.request.properties.protocol_version.const, manifest.protocol_version);
+  // A version is one number stated in two places that must agree; the build refuses it when they drift.
+  const drifted = structuredClone(local);
+  drifted['x-local-binding'].ipc_version += 1;
+  assert.notEqual(drifted['x-local-binding'].ipc_version, drifted.$defs.local_ready.properties.ipc_version.const);
 });
 
-test('the shipped private frame validates as a ready frame only with its pairing fields', async () => {
+test('the shipped private frame validates as a ready frame only when it speaks the pairing versions', async () => {
   // The frame shape comes from the machine schema alone; the generator adds no second constant
-  // authority. The three sides read local_ipc_version / local_frame_digest from the manifest and
-  // each keeps only its own implementation version, compared by strict equality at the handshake.
-  const ready = { type: 'ready', ipc_version: manifest.local_ipc_version, protocol_version: 11, contract_digest: manifest.contract_digest,
-    local_frame_digest: manifest.local_frame_digest, runtime_instance_id: 'r', runtime_version: 'v', os: 'darwin', arch: 'arm64',
+  // authority. The three sides read the versions from the manifest and each compares them by strict
+  // equality at the handshake. That comparison is the whole of pairing.
+  const ready = { type: 'ready', ipc_version: manifest.local_ipc_version, protocol_version: manifest.protocol_version,
+    runtime_instance_id: 'r', runtime_version: 'v', os: 'darwin', arch: 'arm64',
     sandbox: 'none', sandbox_reason: '', request_dedupe: false, file_stat_hash: false, file_create_new: false,
     max_frame_bytes: 1024, max_file_bytes: 1, max_file_write_bytes: 1, directories: {} };
   const { Ajv2020 } = await import('ajv/dist/2020.js');
@@ -140,17 +137,24 @@ test('the shipped private frame validates as a ready frame only with its pairing
   for (const schema of [identity, authorization, operations, local]) ajv.addSchema(schema);
   const validateReady = ajv.compile({ $ref: local.$id + '#/$defs/local_ready' });
   assert.equal(validateReady(ready), true, JSON.stringify(validateReady.errors));
-  // A ready frame that omits local_frame_digest, or reports another ipc_version, is not this frame.
-  const { local_frame_digest: _omitted, ...withoutDigest } = ready;
-  assert.equal(validateReady(withoutDigest), false);
   assert.equal(validateReady({ ...ready, device_id: 'legacy' }), false);
-  assert.equal(validateReady({ ...ready, ipc_version: 1 }), false);
-  assert.equal(validateReady({ ...ready, ipc_version: manifest.local_ipc_version - 1 }), false);
-  assert.equal(validateReady({ ...ready, ipc_version: manifest.local_ipc_version + 1 }), false);
-  assert.equal(validateReady({ ...ready, local_frame_digest: '0'.repeat(64) }), true, 'the frame shape is checked here; the digest value is compared by the handshake');
+  // The version decides: another ipc version, another protocol version, or none, is not this frame.
+  for (const other of [manifest.local_ipc_version - 1, manifest.local_ipc_version + 1]) {
+    assert.equal(validateReady({ ...ready, ipc_version: other }), false, `ipc_version ${other} is not this frame`);
+  }
+  for (const other of [manifest.protocol_version - 1, manifest.protocol_version + 1]) {
+    assert.equal(validateReady({ ...ready, protocol_version: other }), false, `protocol_version ${other} is not this frame`);
+  }
+  const { ipc_version: _noIpc, ...withoutIpc } = ready;
+  const { protocol_version: _noProtocol, ...withoutProtocol } = ready;
+  assert.equal(validateReady(withoutIpc), false);
+  assert.equal(validateReady(withoutProtocol), false);
+  // A digest has no place on this frame: the shape itself refuses one, so no handshake ever compares it.
+  assert.equal(validateReady({ ...ready, local_frame_digest: '0'.repeat(64) }), false);
+  assert.equal(validateReady({ ...ready, contract_digest: '0'.repeat(64) }), false);
   // No generated constant shadows the manifest: the frame's pairing facts live in exactly one place.
   const generated = await import('../dist/generated.js');
-  for (const name of ['DEVICE_LOCAL_IPC_VERSION', 'DEVICE_LOCAL_FRAME_DIGEST', 'DEVICE_LOCAL_PROTOCOL_VERSION']) {
+  for (const name of ['DEVICE_LOCAL_IPC_VERSION', 'DEVICE_LOCAL_PROTOCOL_VERSION', 'DEVICE_LOCAL_FRAME_DIGEST']) {
     assert.equal(name in generated, false, name + ' would be a second authority beside the manifest');
   }
 });
@@ -176,12 +180,12 @@ test('regeneration is byte-idempotent and keeps the shipped contracts unchanged'
   // And the trees we started from were already the generator's own output.
   for (const file of Object.keys(before)) assert.deepEqual(once[file], before[file], file);
   const summary = JSON.parse(first);
-  assert.equal(summary.contract_digest, manifest.contract_digest);
-  assert.equal(summary.local_frame_digest, manifest.local_frame_digest);
+  assert.equal(summary.protocol_version, manifest.protocol_version);
+  assert.deepEqual(Object.keys(summary).sort(), ['local_ipc_version', 'operation_count', 'protocol_version', 'source']);
   assert.equal(summary.local_ipc_version, manifest.local_ipc_version);
   // Nothing else is published into the contracts directory: no stray private schema copies.
   assert.deepEqual(readdirSync(shipped).sort(), outputs.slice().sort());
-  t.diagnostic(`local_frame_digest=${summary.local_frame_digest}`);
+  t.diagnostic(`protocol_version=${summary.protocol_version} local_ipc_version=${summary.local_ipc_version}`);
 });
 
 // DV-21's Windows syntax statement is a sentence, not an identifier, so it must not inherit
@@ -210,8 +214,7 @@ test('the generated schema enforces 512 code points and accepts the DV-21 statem
   const ajv = new Ajv2020({ strict: false });
   for (const schema of [identity, authorization, operations, local]) ajv.addSchema(schema);
   const validateReady = ajv.compile({ $ref: local.$id + '#/$defs/local_ready' });
-  const ready = (shellSyntax) => ({ type: 'ready', ipc_version: manifest.local_ipc_version, protocol_version: 11,
-    contract_digest: manifest.contract_digest, local_frame_digest: manifest.local_frame_digest,
+  const ready = (shellSyntax) => ({ type: 'ready', ipc_version: manifest.local_ipc_version, protocol_version: manifest.protocol_version,
     runtime_instance_id: 'r', runtime_version: 'v', os: 'windows', arch: 'x86_64',
     sandbox: 'none', sandbox_reason: '', shell: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe',
     shell_syntax: shellSyntax, request_dedupe: false, file_stat_hash: false, file_create_new: false,

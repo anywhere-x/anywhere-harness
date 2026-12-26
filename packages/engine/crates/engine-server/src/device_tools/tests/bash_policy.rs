@@ -209,7 +209,7 @@ async fn a_bounded_command_is_trusted_on_the_engine_and_decided_by_the_device_wh
     }
 }
 
-// @scenario sandbox-execution@c9e258b5c83de6b7
+// @scenario sandbox-execution@ea463bc21594ef77
 // @scenario sandbox-permission-layers@1603dec01b4b8412
 #[tokio::test]
 async fn only_a_bounded_command_asks_the_device_to_verify_its_sandbox_and_the_plan_uses_that_answer() {
@@ -286,14 +286,17 @@ async fn nothing_but_a_bounded_command_asks_for_the_sandbox_probe() {
     };
     assert_eq!(probed(&fixture), 0, "{:?}", fixture.operations());
 
-    // A refusal that never reaches a policy: the dangerous-command refusal and the PM-13 red line
-    // both stop before a sandbox could matter, bounded permission or not.
+    // A refusal that never reaches a policy: a rule's `deny` stops before a sandbox could matter,
+    // bounded permission or not. The engine reads no danger of its own out of a command's text
+    // (PM-23): what a command may touch is the sandbox's to enforce, and whether it may run at all
+    // is a rule's to say.
     for (id, command, source) in [
-        ("danger", "rm -rf / && printf remote-marker", "command"),
-        ("redline", "printf remote-marker > .env", "redline"),
+        ("denied", "printf remote-marker > escape-marker", "rule"),
     ] {
         let fixture = Fixture::start_device(WriteReply::Known, "/bin/sh", "seatbelt").await;
-        let config = bounded_with_denies(&fixture, "attended", "cautious", json!([]));
+        let deny_marker = json!([{"tools":"Bash","agents":"*",
+            "match":{"command_contains":"escape-marker"},"decision":"deny","reason":"never this command"}]);
+        let config = bounded_with_denies(&fixture, "attended", "cautious", deny_marker);
         let (basis, _) = denial(&authorize(&bound, &config, &bash_call(id, command)).await);
         assert_eq!(basis["source"], source, "{id}");
         assert_eq!(probed(&fixture), 0, "{id}: {:?}", fixture.operations());
@@ -306,7 +309,7 @@ async fn nothing_but_a_bounded_command_asks_for_the_sandbox_probe() {
     assert_eq!(basis["code"], "DEVICE_UNSUPPORTED");
     assert_eq!(probed(&fixture), 0, "{:?}", fixture.operations());
     // Exactly the three allowed calls above are stashed (two unbounded, one released escape); every
-    // refused call — dangerous, red line, no Shell — stashed nothing.
+    // refused call — dangerous, no Shell — stashed nothing.
     let stashed = bound.bash_prepared.lock().unwrap();
     let mut ids: Vec<_> = stashed.keys().cloned().collect();
     ids.sort();
@@ -437,6 +440,7 @@ async fn an_ask_rule_is_not_skipped_by_proceed_and_still_opens_the_approval() {
 }
 
 // @scenario sandbox-permission-layers@1603dec01b4b8412
+// @scenario permission-redline-env@a28fa08ecdc13df0
 #[tokio::test]
 async fn independent_refusals_survive_an_authorized_escape() {
     // The no-policy wire removes the session's path lists from the *sandbox input only*. Everything
@@ -460,15 +464,53 @@ async fn independent_refusals_survive_an_authorized_escape() {
         assert_eq!(basis.get("code").and_then(Value::as_str), expected_code, "{label}");
         assert!(!fixture.operations().iter().any(|op| op == "exec"), "{label}");
     }
-    // A sensitive-path write is a red line (PM-13): still its own approval, never folded into the escape.
+    // The engine keeps no list of sensitive paths of its own (PM-13): whether a path may be written
+    // is the configuration's to say. A rule that denies writing `.env` refuses an authorized escape
+    // just as it refuses any other call — the escape folds a sandbox boundary, not a rule.
+    let fixture = Fixture::start_device(WriteReply::Known, "/bin/sh", "seatbelt").await;
+    let deny_env = json!([{"tools":"Bash","agents":"*",
+        "match":{"command_contains":".env"},"decision":"deny","reason":"never the env file"}]);
+    let config = bounded_with_denies(&fixture, "attended", "cautious", deny_env);
+    let tools = DeviceTools::new().unwrap();
+    let (opener, authority) = (Opener::default(), Authority::current());
+    let bound = tools.bind_opener("product", "session", "agent", &opener, &authority);
+    let (basis, _) = denial(&authorize(&bound, &config, &escape_call("denied-env", "printf x > .env", "reason")).await);
+    assert_eq!(basis["source"], "rule");
+    assert!(basis.get("redline").is_none(), "{}", Value::Object(basis.clone()));
+    // And with no such rule, the engine adds no refusal of its own: the call is judged by the sandbox
+    // and the path rules alone.
+    let fixture = Fixture::start_device(WriteReply::Known, "/bin/sh", "seatbelt").await;
+    let config = bounded_with_denies(&fixture, "attended", "cautious", json!([]));
+    let tools = DeviceTools::new().unwrap();
+    let bound = tools.bind_opener("product", "session", "agent", &opener, &authority);
+    let authorization = authorize(&bound, &config, &escape_call("bare-env", "printf x > .env", "reason")).await;
+    assert!(!matches!(authorization, ToolAuthorization::Deny { .. }), "the engine refused on its own");
+}
+
+// @scenario permission-redline-env@a28fa08ecdc13df0
+#[tokio::test]
+async fn the_engine_reads_no_danger_out_of_a_command_of_its_own() {
+    // The engine keeps no table of dangerous commands (PM-23): what a command may touch is the
+    // sandbox's to enforce, and whether it may run at all is a rule's to say. A command that would
+    // delete the root directory is therefore not refused by the engine on its own: with a sandbox
+    // policy it is handed to that policy, and with no rule speaking it is allowed to run there.
     let fixture = Fixture::start_device(WriteReply::Known, "/bin/sh", "seatbelt").await;
     let config = bounded_with_denies(&fixture, "attended", "cautious", json!([]));
     let tools = DeviceTools::new().unwrap();
     let (opener, authority) = (Opener::default(), Authority::current());
     let bound = tools.bind_opener("product", "session", "agent", &opener, &authority);
-    let (basis, _) = denial(&authorize(&bound, &config, &escape_call("redline", "printf x > .env", "reason")).await);
-    assert_eq!(basis["source"], "redline");
-    assert_eq!(basis["redline"], true);
+    let ToolAuthorization::Allow { basis, .. } = authorize(&bound, &config, &bash_call("root-delete", "rm -rf /")).await else {
+        panic!("the engine must not refuse this command on its own")
+    };
+    // Allowed, and allowed to run inside the sandbox: the policy is what stands behind it.
+    assert_eq!(basis.get("source").and_then(Value::as_str), Some("command"), "{:?}", Value::Object(basis.clone()));
+    assert_eq!(basis.get("code").and_then(Value::as_str), Some("sandbox_inside"), "{:?}", Value::Object(basis.clone()));
+    // One rule is all it takes to forbid it, exactly as for any other command.
+    let forbid = json!([{"tools":"Bash","agents":"*",
+        "match":{"command_contains":"rm -rf"},"decision":"deny","reason":"never a recursive forced delete"}]);
+    let config = bounded_with_denies(&fixture, "attended", "cautious", forbid);
+    let (basis, _) = denial(&authorize(&bound, &config, &bash_call("root-delete-denied", "rm -rf /")).await);
+    assert_eq!(basis["source"], "rule");
 }
 
 // @scenario sandbox-capability-none@1540a643515bf0e2

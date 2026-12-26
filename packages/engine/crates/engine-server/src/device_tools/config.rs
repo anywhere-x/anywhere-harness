@@ -681,12 +681,12 @@ impl Permission {
             })
     }
 
-    pub(super) fn disposition(&self, redline: bool) -> &'static str {
-        match (self.presence, self.attitude, redline) {
-            (_, Attitude::AiReview, false) => {
+    pub(super) fn disposition(&self) -> &'static str {
+        match (self.presence, self.attitude) {
+            (_, Attitude::AiReview) => {
                 "AI approval is required but unavailable. Do not proceed without approval."
             }
-            (Presence::Attended, Attitude::Cautious | Attitude::Proceed, _) => {
+            (Presence::Attended, Attitude::Cautious | Attitude::Proceed) => {
                 "Human approval is required but unavailable. Do not proceed without approval."
             }
             _ => "Human approval is required and no approver is available.",

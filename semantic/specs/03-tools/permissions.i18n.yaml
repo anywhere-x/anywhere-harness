@@ -6,38 +6,35 @@
   en: bab2ef0931a42511
   zh: 4cfa2a33c67cc5fb
 /permissions/permissions-split-into-two-stages-decision-first-then-disposition:
-  en: 7b62649c506f07c4
-  zh: c4e4b11c1f3ad89e
+  en: d09ba6ea8ce92565
+  zh: 72100c6896f8ba8b
 /permissions/permissions-split-into-two-stages-decision-first-then-disposition/command-tools-can-only-be-backstopped-by-the-sandbox:
-  en: 1769ecfc3423218d
-  zh: 79f06695a7304690
+  en: ebf0fed1a7287938
+  zh: f09ecda04e8b04e5
 /permissions/permissions-split-into-two-stages-decision-first-then-disposition/disposition-is-the-person-present-and-what-is-the-persons-attitude:
-  en: 2448523fb0028a1b
-  zh: 0ec2355d88f43dfe
+  en: a8804f28073bd8db
+  zh: 3509d0136dfebdf2
 /permissions/permissions-split-into-two-stages-decision-first-then-disposition/subagents-only-tightening-disposition-follows-the-main-agent:
-  en: e15b6b0bbd9f00de
-  zh: bda5d9e16ea8e0e0
+  en: 3fee6f7b1e5f5246
+  zh: 7945d8855d34b47d
 /permissions/permissions-split-into-two-stages-decision-first-then-disposition/permission-presets-and-the-permission-description:
-  en: 04d221a280bcae84
-  zh: 2f6873317e26bcd4
+  en: fd19e467dea4e827
+  zh: a5d1a0a6c555b94f
 /permissions/permissions-split-into-two-stages-decision-first-then-disposition/configuration-and-echo-examples:
   en: d36d99c5a60b0a7f
   zh: 46f25fa69628d735
 /permissions/rules:
-  en: db3fe851445c74a3
-  zh: 8885b495d543af38
-/permissions/rules/a-write-to-a-sensitive-path-is-a-red-line:
-  en: 4ecb0b8692163d88
-  zh: d65b1694cc8cdb63
+  en: 45ea16394a28a778
+  zh: 07ea0bfdff7ac9b6
 /permissions/异常和边界场景:
-  en: bfae1967246ac617
-  zh: 2b444dabf5554612
+  en: 1ae22feba8785ccc
+  zh: 9f714d2ccf914a8a
 /permissions/key-trade-offs:
-  en: aac73440169ceeb8
-  zh: e5f5b1863503ede7
+  en: dfa0aefffc03773e
+  zh: 708516d1b897c4b0
 /permissions/glossary/terms-coined-here:
-  en: 2ce1d19a766fa2b4
-  zh: dc18cc7af6343d55
+  en: 14a33a01e822ade9
+  zh: 5698cb41120828bd
 /permissions/glossary/industry-terms:
   en: cbf224863261a9d2
   zh: 1fc2a707477fb619

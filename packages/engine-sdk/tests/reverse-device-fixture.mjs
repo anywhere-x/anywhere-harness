@@ -1,6 +1,6 @@
 // Shared fixture for the SDK's reverse-device tests that drive a real Rust Device binary over the
 // SDK's WS connector: a small RFC6455 peer using only Node builtins (not shipped by the package),
-// a loopback Engine stand-in, and an admitted v11 request client.
+// a loopback Engine stand-in, and an admitted request client.
 // It is a superset of the helpers the device-runtime fixture provided, so cases move between the two
 // suites without changing their bodies. It is not a test file and is never collected on its own.
 import assert from 'node:assert/strict';
@@ -11,7 +11,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, parse, resolve } from 'node:path';
 import { createRustReverseDevice } from '../dist/index.js';
-import { DEVICE_ENDPOINT_ROUTES, DEVICE_OPERATION_GRANTS, makeAdmissionFields, requestFingerprint, validateDeviceDefinition } from '@anywhere-x/device-protocol/v11';
+import { DEVICE_ENDPOINT_ROUTES, DEVICE_OPERATION_GRANTS, DEVICE_PROTOCOL_VERSION, makeAdmissionFields, requestFingerprint, validateDeviceDefinition } from '@anywhere-x/device-protocol';
 
 const sdkRoot = resolve(import.meta.dirname, '../..');
 // The standard suite hands the Device binary it built in the same round; a bare run falls back to
@@ -175,10 +175,10 @@ export async function fixture(options = {}, createOwner = optionsIn => createRus
 }
 
 export async function requestClient(peer, identity, authorization = auth()) {
-  const capsRequest = { protocol_version: 11, device_id: identity.device_id, request_id: randomUUID(), operation: 'capabilities', authorization, params: {} };
+  const capsRequest = { protocol_version: DEVICE_PROTOCOL_VERSION, device_id: identity.device_id, request_id: randomUUID(), operation: 'capabilities', authorization, params: {} };
   const cap = await peer.call('/v1/device', capsRequest);
   assert.equal(cap.body.state, 'completed');
-  const fields = { protocol_version: 11, device_id: identity.device_id, runtime_instance_id: identity.runtime_instance_id, authorization, ...makeAdmissionFields(cap.body.result.admission_clock) };
+  const fields = { protocol_version: DEVICE_PROTOCOL_VERSION, device_id: identity.device_id, runtime_instance_id: identity.runtime_instance_id, authorization, ...makeAdmissionFields(cap.body.result.admission_clock) };
   return {
     caps: cap.body.result,
     request: (operation, params) => ({ ...structuredClone(fields), request_id: randomUUID(), operation, params }),

@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://anywhere.invalid/engine/device-endpoints/v1/device-endpoints.schema.json",
-  "title": "Authenticated reverse Device v11 connections and database-owned routing",
-  "$comment": "devices.list[].id is a request-local reference. endpoint is an opaque stable locator, never operation authority. Device v11 device_id/runtime_instance_id remain the resource identities. No execution/result ledger or automatic replay exists in this layer.",
+  "title": "Authenticated reverse Device connections and database-owned routing",
+  "$comment": "devices.list[].id is a request-local reference. endpoint is an opaque stable locator, never operation authority. Device device_id/runtime_instance_id remain the resource identities. No execution/result ledger or automatic replay exists in this layer.",
   "routes": {
     "connect": {
       "method": "GET",
@@ -372,7 +372,7 @@
           ]
         }
       },
-      "$comment": "Only trusted explicit evidence can declare not_sent/not_executed. Lost/invalid responses after send remain sent/unknown. Transport exceptions never substitute for a complete authenticated v11 response."
+      "$comment": "Only trusted explicit evidence can declare not_sent/not_executed. Lost/invalid responses after send remain sent/unknown. Transport exceptions never substitute for a complete authenticated device response."
     },
     "response": {
       "type": "object",

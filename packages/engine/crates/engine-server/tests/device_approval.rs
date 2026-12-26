@@ -733,7 +733,8 @@ fn observed(ledger: &[Observation]) -> Vec<&str> {
 // @scenario approval-before-dispatch@2464a66b9deab261
 // @scenario write-custom-patch@b3695c1100df2e0d
 // @scenario approved-rewrite-recovery@6e947a3d3737fb70
-// @scenario file-tool-real-paths@190b7388373742ed
+// @scenario file-tool-real-paths@99a8eaf9705f635a
+// @scenario permission-redline-env@a28fa08ecdc13df0
 #[cfg(not(windows))]
 async fn product_approval_uses_the_original_real_device_and_fails_closed_on_replacement_or_revocation() {
     let directory = tempfile::tempdir().unwrap();
@@ -868,8 +869,13 @@ async fn product_approval_uses_the_original_real_device_and_fails_closed_on_repl
     assert_eq!(fs::read_to_string(original.join("extra.txt")).unwrap(), "extra\n");
     relay.take();
 
-    // The last target is sensitive. The entire call must wait even in proceed mode.
-    let session = engine.new_run("sensitive-tail", &batch).await;
+    // The last target is one a rule asks about. The entire call must wait even in proceed mode, and
+    // a refusal leaves every file of it unwritten. The engine keeps no list of sensitive names of
+    // its own: that this last file is `.env` is beside the point, the rule is what asks.
+    let mut asked_tail = batch.clone();
+    asked_tail["permission"]["rules"] = json!([{"tools":"Write","decision":"ask","match":{"path_matches":".env"},
+        "reason":"The env file is not the model's to write without a person"}]);
+    let session = engine.new_run("asked-tail", &asked_tail).await;
     model.answer("response.output_item.done", json!({"output_index":0,"item":{
         "type":"custom_tool_call", "call_id":CALL, "name":"apply_patch",
         "input":"*** Begin Patch\n*** Add File: unapproved.txt\n+first\n*** Add File: .env\n+fixture\n*** End Patch",
@@ -1295,7 +1301,7 @@ async fn bash_locator_approval_uses_the_frozen_device_identity() {
     replacement.stop().await;
 }
 
-// @scenario copy-file-resolved-paths@0a40997eb6713065
+// @scenario copy-file-resolved-paths@c4b74460e7d81c36
 #[tokio::test]
 #[cfg(not(windows))]
 async fn copy_file_approval_keeps_both_endpoints_and_rejects_replaced_runtime() {

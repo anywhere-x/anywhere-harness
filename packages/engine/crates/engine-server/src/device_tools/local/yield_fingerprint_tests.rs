@@ -16,7 +16,6 @@ fn runtime() -> Arc<LocalRuntime> {
         directories: Default::default(),
         runtime_instance_id: Arc::from("runtime-fixture"),
         os: DeviceOs::Posix,
-        contract_digest: String::new(),
         runtime_version: String::new(),
         arch: String::new(),
         sandbox: String::new(),

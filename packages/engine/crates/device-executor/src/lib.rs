@@ -18,6 +18,7 @@ pub mod http;
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 #[path = "http_unavailable.rs"]
 pub mod http;
+pub mod contract;
 pub mod local_ipc;
 // The one DV-29 fingerprint both bindings compute. It is compiled on every
 // host: the private Local binding reaches it where the HTTP listener is not

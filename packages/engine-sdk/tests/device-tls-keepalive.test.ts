@@ -6,11 +6,11 @@ import { createServer } from 'node:https';
 import type { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import test, { type TestContext } from 'node:test';
-import { DEVICE_CONTRACT_DIGEST, assertDeviceRequestV11 } from '@anywhere-x/device-protocol/v11';
+import { DEVICE_PROTOCOL_VERSION, assertDeviceRequest } from '@anywhere-x/device-protocol';
 import { connectDevice } from '../dist/device-client.js';
 import { DeviceHttpNotSent, deviceHttpsFetch } from '../dist/device-https-fetch.js';
 import { certificate } from './device-tls-fixture.ts';
-import { context, reply } from './device-v11-fixture.ts';
+import { context, reply } from './device-fixture.ts';
 
 const authority = certificate('keep-alive fixture CA');
 const unrelated = certificate('unrelated keep-alive fixture CA');
@@ -47,10 +47,10 @@ async function deviceReply(req: IncomingMessage) {
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(chunk);
   if (req.method === 'GET') return { operation: 'identity', auth: -1, payload: {
-    protocol_version: 11, device_id: 'fixture-device', runtime_instance_id: 'fixture-instance', contract_digest: DEVICE_CONTRACT_DIGEST,
+    protocol_version: DEVICE_PROTOCOL_VERSION, device_id: 'fixture-device', runtime_instance_id: 'fixture-instance',
   } };
   const request: unknown = JSON.parse(Buffer.concat(chunks).toString());
-  assertDeviceRequestV11(request);
+  assertDeviceRequest(request);
   const authorization = request.authorization.device_auth;
   const auth = authorization.scheme === 'bearer' && typeof authorization.credential === 'string'
     ? credentials.indexOf(authorization.credential) : -1;

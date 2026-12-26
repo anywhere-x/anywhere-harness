@@ -11,10 +11,9 @@ import { once } from 'node:events';
 import { AnywhereClient, EngineError, TransportError, ProtocolError, DeviceContractError, DeviceOperationError, DeviceClient, FileWriteError } from '../dist/index.js';
 import type { ClientOptions, EngineWsDevice } from '../dist/index.js';
 import { Http } from '../dist/http.js';
-import { deviceV11HttpDispatch, DeviceV11TransportError, DeviceV11Client } from '../dist/device-v11-client.js';
-import { fixture, params, context, reply, facts } from './device-v11-fixture.ts';
-import { fileWriteCertainty } from '@anywhere-x/device-protocol';
-import { validateDeviceDefinition, type DeviceRequestV11 } from '@anywhere-x/device-protocol/v11';
+import { deviceHttpDispatch, DeviceTransportError, DeviceRequestClient } from '../dist/device-request-client.js';
+import { fixture, params, context, reply, facts } from './device-fixture.ts';
+import { fileWriteCertainty, validateDeviceDefinition, DEVICE_PROTOCOL_VERSION, type DeviceRequest } from '@anywhere-x/device-protocol';
 
 function writeReceipt(bytes: Uint8Array) {
   return { size: bytes.byteLength, content_hash: createHash('sha256').update(bytes).digest('hex'), modified_at: '2030-01-01T00:00:00Z' };
@@ -135,7 +134,7 @@ test('hosted WS device sends each operation through the captured Engine, authori
       const content = form ? Array.from(new Uint8Array(await (form.get('content') as Blob).arrayBuffer())) : undefined;
       seen.push({ url: String(url), method: init?.method, auth: new Headers(init?.headers).get('Authorization'), body, content });
       switch (new URL(String(url)).pathname) {
-        case '/v1/devices/probe': return Response.json({ reachable: true, protocol_version: 11, capabilities: probeFacts });
+        case '/v1/devices/probe': return Response.json({ reachable: true, protocol_version: DEVICE_PROTOCOL_VERSION, capabilities: probeFacts });
         case '/v1/devices/files/list': return Response.json({ results: [{ path: '.', ok: true, entries }] });
         case '/v1/devices/files/stat': return Response.json({ results: [{ path: 'a', ok: true, stat }] });
         case '/v1/devices/files/read': return new Response(new Uint8Array([2, 3]), { headers: { 'X-File-Size': '3' } });
@@ -210,7 +209,7 @@ test('hosted WS requires create-new capability, preserves a conflict and sends e
       const path = new URL(String(url)).pathname;
       actions.push(path);
       if (path.endsWith('/probe')) {
-        return Response.json({ reachable: true, protocol_version: 11, capabilities: { ...wsFacts(), file_create_new: fileCreateNew } });
+        return Response.json({ reachable: true, protocol_version: DEVICE_PROTOCOL_VERSION, capabilities: { ...wsFacts(), file_create_new: fileCreateNew } });
       }
       assert(path.endsWith('/write'));
       assert(init?.body instanceof FormData);
@@ -264,7 +263,12 @@ test('hosted WS device preserves declared error codes and refuses incompatible p
     && error.dispatch_stage === 'not_sent' && error.result_certainty === 'not_executed');
   response = Response.json({ reachable: false, error: 'DEVICE_UNAVAILABLE' });
   await assert.rejects(device.capabilities(), { code: 'DEVICE_UNAVAILABLE', status: 503, retryable: true });
-  for (const [protocol_version, capabilities] of [[10, wsFacts()], [11, { ...wsFacts(), contract_digest: '0'.repeat(64) }]]) {
+  // Pairing is by version alone, so the refusals are a probe speaking an older protocol, and a probe
+  // whose stated version disagrees with the version its own capabilities carry. No digest takes part.
+  for (const [protocol_version, capabilities] of [
+    [DEVICE_PROTOCOL_VERSION - 1, wsFacts()],
+    [DEVICE_PROTOCOL_VERSION, { ...wsFacts(), protocol_version: DEVICE_PROTOCOL_VERSION + 1 }],
+  ]) {
     response = Response.json({ reachable: true, protocol_version, capabilities });
     await assert.rejects(device.capabilities(), error => error instanceof DeviceContractError && error.code === 'DEVICE_PROTOCOL_INCOMPATIBLE');
   }
@@ -496,32 +500,32 @@ test('hosted WS device reports transport loss without leaking details or resendi
 test('a device response lost after execution is unknown and never automatically retried', async () => {
   const prepared = await fixture().client.prepare('exec', params(), { requestId: 'request' });
   let effects = 0;
-  const dispatch = deviceV11HttpDispatch({ endpoint: 'https://fixture.invalid', fetch: async () => {
+  const dispatch = deviceHttpDispatch({ endpoint: 'https://fixture.invalid', fetch: async () => {
     effects++;
     throw new TypeError('response lost');
   } });
-  await assert.rejects(dispatch(prepared.request), error => error instanceof DeviceV11TransportError
+  await assert.rejects(dispatch(prepared.request), error => error instanceof DeviceTransportError
     && error.code === 'DEVICE_UNREACHABLE' && error.dispatch_stage === 'sent'
     && error.result_certainty === 'unknown' && !error.retryable);
   assert.equal(effects, 1);
   const controller = new AbortController();
   controller.abort();
-  await assert.rejects(dispatch(prepared.request, controller.signal), error => error instanceof DeviceV11TransportError
+  await assert.rejects(dispatch(prepared.request, controller.signal), error => error instanceof DeviceTransportError
     && error.dispatch_stage === 'not_sent' && error.result_certainty === 'not_executed');
   assert.equal(effects, 1);
 });
 
 test('local HTTP body limit rejection declares not sent before fetch', async () => {
   let fetches = 0;
-  const dispatch = deviceV11HttpDispatch({ endpoint: 'https://fixture.invalid', fetch: async () => {
+  const dispatch = deviceHttpDispatch({ endpoint: 'https://fixture.invalid', fetch: async () => {
     fetches++;
     throw new Error('fetch must not run');
   } });
-  const client = new DeviceV11Client({ stableDeviceId: 'fixture-device', credential: 'fixture-token',
+  const client = new DeviceRequestClient({ stableDeviceId: 'fixture-device', credential: 'fixture-token',
     authorizationContext: context(), monotonic: () => 0,
     dispatch: request => request.operation === 'capabilities' ? Promise.resolve(reply(request)) : dispatch(request) });
   const prepared = await client.prepare('exec', { ...params(), file_mutation: { ...params().file_mutation, from: 's'.repeat(33 * 1024 * 1024) } }, { requestId: 'oversize' });
-  await assert.rejects(client.send(prepared), error => error instanceof DeviceV11TransportError
+  await assert.rejects(client.send(prepared), error => error instanceof DeviceTransportError
     && error.code === 'INVALID_ARGUMENT' && error.dispatch_stage === 'not_sent'
     && error.result_certainty === 'not_executed');
   assert.equal(fetches, 0);
@@ -607,7 +611,7 @@ test('direct HTTP file writes reject lost or mismatched loopback receipts after 
   const bytes = Uint8Array.of(97);
   const endpoint = await loopback(t, async (request, response) => {
     assert.equal(request.url, '/v1/device');
-    const wire = JSON.parse((await requestBytes(request)).toString()) as DeviceRequestV11;
+    const wire = JSON.parse((await requestBytes(request)).toString()) as DeviceRequest;
     if (wire.operation === 'capabilities') return sendJson(response, reply(wire));
     assert.equal(wire.operation, 'file.write');
     if (wire.operation !== 'file.write') return;

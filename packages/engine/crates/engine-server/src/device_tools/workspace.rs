@@ -233,7 +233,7 @@ impl WorkspaceTool {
                 (ApprovalReviewer::Ai, timeout, "ai_review")
             }
             (Presence::Attended, _) => (ApprovalReviewer::User, Duration::from_secs(600), "ask"),
-            _ => return Err(Failure::new("permission", permission.disposition(false))),
+            _ => return Err(Failure::new("permission", permission.disposition())),
         };
         let authored = rule
             .and_then(|(index, _)| config.value["permission"]["rules"][index]["reason"].as_str())

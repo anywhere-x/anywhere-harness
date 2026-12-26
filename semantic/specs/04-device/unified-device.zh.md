@@ -1,4 +1,4 @@
-# 统一 Device v11
+# 统一 Device
 
 [English](unified-device.md) | 中文
 
@@ -8,7 +8,7 @@
 
 ## 唯一操作与边界
 
-- **DV-26** 设备操作使用协议 11。HTTP 和 WS 请求含稳定 `device_id`、`runtime_instance_id`、`request_id`、`operation`、`authorization` 和 `params`。除已鉴权的 `capabilities` 发现外，固定实例和完整的受理时钟、样本与期限必填。本机私有通道采用 [device-local-frame.schema.json](contracts/device-local-frame.schema.json) 定义的第 6 版帧。专用管道已选定执行端，启动参数、握手、普通请求、观察、控制和回执均不得携带设备编号。宿主保留自己的绑定，按运行实例、请求编号和操作配对回执。进程与终端查询由宿主先核原绑定，只向执行端提交原运行实例编号。同一产品宿主执行环境内的本机引用共用一个 Runtime，每次调用独立指定数据根和授权上下文。握手声明环境事实。文件与命令按各自调用授权和设备实际应答执行。普通请求携带五键 `auth_identity`，由发起方从已核验的调用上下文投影。Engine 和 SDK 在发送第一条请求前核对 `ipc_version` 和 `local_frame_digest`，任何一项不匹配都拒绝配对。`contract_digest` 继续校验共用操作契约。本机观察控制 `observation.next` 和 `observation.close` 使用 [local-observation.schema.json](contracts/local-observation.schema.json) 定义的专用帧。操作清单和逐操作参数、结果、错误均以机器契约为准。握手交付运行环境事实。命令规划使用设备声明的 Shell 与语法，进程和 MCP 由目标设备应答。交互终端与实时命令输出的调用由设备按实际环境和本次授权应答。
+- **DV-26** 设备操作使用随包契约声明的协议版本；写作时为 `1`，只在生成的 manifest 中声明一次。HTTP 和 WS 请求含稳定 `device_id`、`runtime_instance_id`、`request_id`、`operation`、`authorization` 和 `params`。除已鉴权的 `capabilities` 发现外，固定实例和完整的受理时钟、样本与期限必填。本机私有通道采用 [device-local-frame.schema.json](contracts/device-local-frame.schema.json) 定义的、`ipc_version` 由同一 manifest 声明的帧。专用管道已选定执行端，启动参数、握手、普通请求、观察、控制和回执均不得携带设备编号。宿主保留自己的绑定，按运行实例、请求编号和操作配对回执。进程与终端查询由宿主先核原绑定，只向执行端提交原运行实例编号。同一产品宿主执行环境内的本机引用共用一个 Runtime，每次调用独立指定数据根和授权上下文。握手声明环境事实。文件与命令按各自调用授权和设备实际应答执行。普通请求携带五键 `auth_identity`，由发起方从已核验的调用上下文投影。配对只由版本决定。Engine 和 SDK 在发送第一条请求前，把设备的 `ipc_version` 和 `protocol_version` 与契约声明的比对，任何一项不匹配都拒绝配对；不比对、不携带、也不要求任何契约摘要。契约凡是对端可感知的改动都必须升版本，Engine、Device 和 SDK 同批发布。本机观察控制 `observation.next` 和 `observation.close` 使用 [local-observation.schema.json](contracts/local-observation.schema.json) 定义的专用帧。操作清单和逐操作参数、结果、错误均以机器契约为准。握手交付运行环境事实。命令规划使用设备声明的 Shell 与语法，进程和 MCP 由目标设备应答。交互终端与实时命令输出的调用由设备按实际环境和本次授权应答。
 - **DV-27** `directories` 和 `directory_status` 是设备一次探测确认的常用目录事实。`home`、`tmp`、`desktop`、`downloads`、`documents`、`pictures`、`music`、`movies` 均声明 `available`、`missing`、`unsupported`、`error` 或 `unknown`。`available` 对应设备上真实现存的绝对路径。其他状态省略路径。探测失败保留失败状态。文件原语按系统账户权限执行。
 - **DV-28** Local、HTTP 和 WS 的操作、控制与观察先核当前凭证、授权身份和资源归属。本机私有通道把这一授权交给共用分发器。远端入口按认证机器契约校验，网络连接与设备编号只用于定位。文件访问取决于设备系统账户权限（DV-16）。长流每批及空闲时按认证契约在 5 秒内复验授权。撤销授权后的资源生命周期仍按该操作的关闭规则处理。
 
@@ -29,7 +29,7 @@
 
 ## 控制、流和交付
 
-- **DV-32** 流用stream_id、十进seq、绝对安全整数字节base_offset/next_offset；过旧游标声明gap，不按字符数猜偏移。关闭输出订阅只释放对应的观察句柄。HTTP 随响应流关闭而释放。本机 IPC 用 `observation.close`，反向 WS 用 `/v1/device/observations/close`。反向 WS 核对连接、订阅归属和当前授权。命令、后台任务、交互终端与 MCP 的生命周期各自独立。exec.yield是独立当前授权的新control request，按原exec request_id及fingerprint定位同一物理进程，原exec须允许转后台；它仅交付inbox让位事件，yield_requested不等于已转后台，最终backgrounded/process_id/reason由原exec结果声明，预算竞争返回真实reason。HTTP也只使用POST /v1/device完整请求，operation=exec.yield；不提供/exec/yield等v11别名，其他传输使用同operation，不建WS私有语义。PTY输入最近4096窗口内同ID异bytes冲突；resize按序号，不因迟到尺寸倒退；MCP保持消息边界，不当字节日志重放。
+- **DV-32** 流用stream_id、十进seq、绝对安全整数字节base_offset/next_offset；过旧游标声明gap，不按字符数猜偏移。关闭输出订阅只释放对应的观察句柄。HTTP 随响应流关闭而释放。本机 IPC 用 `observation.close`，反向 WS 用 `/v1/device/observations/close`。反向 WS 核对连接、订阅归属和当前授权。命令、后台任务、交互终端与 MCP 的生命周期各自独立。exec.yield是独立当前授权的新control request，按原exec request_id及fingerprint定位同一物理进程，原exec须允许转后台；它仅交付inbox让位事件，yield_requested不等于已转后台，最终backgrounded/process_id/reason由原exec结果声明，预算竞争返回真实reason。HTTP也只使用POST /v1/device完整请求，operation=exec.yield；不提供/exec/yield等别名，其他传输使用同operation，不建WS私有语义。PTY输入最近4096窗口内同ID异bytes冲突；resize按序号，不因迟到尺寸倒退；MCP保持消息边界，不当字节日志重放。
 - **DV-33** 发布的 Device 平台包携带对应平台的 Rust 执行器。Node SDK 使用宿主 Node，并经私有 IPC、HTTP 或反向 WS 调用统一协议。部署包只分发本平台执行所需的产物。文件、后台日志和资产按本次请求写入。Runtime 退出后旧句柄失效。关闭观察只结束观察，资源退出由 Runtime 的生命周期管理。
 
   前台命令可显式选择 `exec.log` 观察。设备声明此可选操作后，引擎在原 `exec` 中提供本次派发独有的 `output_observation_key`；缺少能力时仍按原请求取得最终回执。每次读都验证当前授权与原 Device Runtime、主体、请求编号和观察键；缺失或归属不符只交回空的 `unavailable`。观察键仅用于设备传输，不进入日志、公开事件和回执。设备从原命令管道持续采集标准输出和标准错误，观察者按累计字节游标取有界窗口。过旧游标用较大的 `base_offset` 声明缺口。读口关闭、请求取消和传输断开只影响观察。前台输出窗口随原调用结束而退休；转后台时同一进程及窗口接续 `process.log`（BP-12）。原 `exec` 回执仍独立声明结局。
@@ -70,7 +70,7 @@ Engine 会话配置中的 `type: local` 由 Engine 进程持有的 Runtime 直�
 
 | 场景 | 必须结果 | 约束 |
 |---|---|---|
-| 旧协议、缺必需原语或组件摘要错配 | 明确拒绝，不ready | DV-26、DV-33 |
+| 另一个协议版本、缺必需原语 | 明确拒绝，不ready | DV-26、DV-33 |
 | current凭证撤销 | 拒绝执行，不借旧授权 | DV-28、DV-30 |
 | 同请求轮换产品钥/credential封装 | 原指纹不变，当前授权另验 | DV-29 |
 | 设备重启或响应丢失 | 结果未知，不自动重发，不恢复旧句柄 | DV-30 |
@@ -78,7 +78,7 @@ Engine 会话配置中的 `type: local` 由 Engine 进程持有的 Runtime 直�
 | inbox让位与预算/自然退出竞争 | 不重启进程，返回真实原exec结果 | DV-32 |
 | PTY观察断开/输出截头 | 资源继续，游标绝对位置及gap明确 | DV-32 |
 
-当前协议包证据：`npm test -w @anywhere-x/device-protocol`覆盖正式31操作参数/结果、v10拒绝、标准JCS、严格JSON、轮换指纹、exec.yield与clock；只证明协议绑定，不冒充Runtime、Local/HTTP集成、WS或平台安装验收。DEV-006～020功能完成必须单列实现/自动测/构建/实机证据。
+当前协议包证据：`npm test -w @anywhere-x/device-protocol`覆盖正式25操作参数/结果、拒绝另一个协议版本、标准JCS、严格JSON、轮换指纹、exec.yield与clock；只证明协议绑定，不冒充Runtime、Local/HTTP集成、WS或平台安装验收。DEV-006～020功能完成必须单列实现/自动测/构建/实机证据。
 
 <a id="glossary"></a>
 

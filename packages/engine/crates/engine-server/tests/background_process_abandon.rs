@@ -64,8 +64,7 @@ impl Engine {
             "server":server,
             "components": {"store":{"type":"sqlite", "config":{"path":"engine.db"}},
                 "message_bus":{"type":"in_process"}},
-            "auth":{"allow_product_registration":true},
-        }).to_string()).unwrap();
+            "auth":{"allow_product_registration":true}}).to_string()).unwrap();
         let mut child = Command::new(env!("CARGO_BIN_EXE_anywhere-engine"))
             .current_dir(directory).env_clear().envs(fixture_environment::system_environment()).env("BP_FIXTURE_MASTER", STANDARD.encode(master))
             .arg("--config").arg(config).arg("--parent-control")
@@ -276,8 +275,8 @@ async fn product_abandon_cancels_the_inflight_device_observation_and_is_idempote
 
 async fn observe_fixture(listener: TcpListener, session: String, waiting: oneshot::Sender<()>) {
     let contract: Value = serde_json::from_str(include_str!("../../../../device-protocol/contracts/manifest.json")).unwrap();
-    let identity = json!({"protocol_version":11,"device_id":DEVICE,"runtime_instance_id":RUNTIME,
-        "contract_digest":contract["contract_digest"]});
+    let identity = json!({"protocol_version":contract["protocol_version"],"device_id":DEVICE,"runtime_instance_id":RUNTIME,
+        });
     let mut waiting = Some(waiting);
     loop {
         let (mut socket, _) = listener.accept().await.unwrap();

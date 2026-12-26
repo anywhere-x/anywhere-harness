@@ -9,9 +9,9 @@ import { createInterface } from 'node:readline';
 import { createIndependentDevice, createRustReverseDevice } from '@anywhere-x/engine-sdk';
 import {
   DEVICE_ENDPOINT_ROUTES,
-  DEVICE_CONTRACT_DIGEST,
   DEVICE_OPERATION_GRANTS,
-} from '@anywhere-x/device-protocol/v11';
+  DEVICE_PROTOCOL_VERSION,
+} from '@anywhere-x/device-protocol';
 import { ConfigError, PlaintextConfirmationRequired } from './errors.js';
 import { profile, identity, binding, publish, digest, random } from './storage.js';
 
@@ -40,7 +40,8 @@ async function binary(explicit) {
     facts.platform !== process.platform ||
     facts.arch !== process.arch ||
     facts.device.path !== entry ||
-    facts.device_protocol.contract_digest !== DEVICE_CONTRACT_DIGEST ||
+    // Pairing is decided by the protocol version alone; the platform package states no digest.
+    facts.device_protocol?.protocol_version !== DEVICE_PROTOCOL_VERSION ||
     digest(await readFile(executable)) !== facts.device.sha256
   ) {
     throw new ConfigError('Device platform package failed validation');

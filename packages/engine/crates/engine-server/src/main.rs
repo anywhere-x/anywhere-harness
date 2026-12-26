@@ -11,6 +11,7 @@ mod commit_budget;
 mod committed_docs;
 mod config;
 mod database;
+mod device_contract;
 mod device_endpoint;
 mod device_endpoint_engine;
 mod device_tools;

@@ -120,7 +120,6 @@ pub(crate) struct Broker<A> {
     authority: A,
     node_id: String,
     rpc_origin: RpcOrigin,
-    contract_digest: &'static str,
     shutdown: watch::Receiver<bool>,
     connections: Arc<Semaphore>,
     sockets: Mutex<HashMap<String, socket::Peer>>,
@@ -171,7 +170,6 @@ impl<A: Authority> Broker<A> {
             authority,
             node_id,
             rpc_origin,
-            contract_digest: receipt::contract_digest()?,
             shutdown,
             connections: Arc::new(Semaphore::new(wire::CONNECTIONS)),
             sockets: Mutex::new(HashMap::new()),
@@ -227,7 +225,7 @@ impl<A: Authority> Broker<A> {
             return Err(Failure::refused("RUNTIME_INSTANCE_MISMATCH"));
         }
         route.bind(&frame, product)?;
-        let expected = receipt::ExpectedReply::new(&frame, &route, self.contract_digest);
+        let expected = receipt::ExpectedReply::new(&frame, &route);
         let (body, owner_clock) = if route.owner_node_id == self.node_id {
             (self.local(&route, product, &frame, encoded, deadlines, gate).await?, None)
         } else {

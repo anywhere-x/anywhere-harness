@@ -9,18 +9,17 @@ export type * from "./generated/request-config-types.js";
 export { DeviceClient, connectDevice, DeviceOperationError } from "./device-client.js";
 export { connectLocalDevice } from "./device-local.js";
 export type { ConnectLocalDeviceOptions, LocalDevice, LocalDeviceFiles, LocalDeviceReady } from "./device-local.js";
-export { assertDeviceFactsV11, DeviceContractError, DEVICE_CONTRACT_DIGEST } from "@anywhere-x/device-protocol/v11";
-export { DeviceV11Client, connectDeviceV11, deviceV11HttpDispatch, DeviceV11HttpError, DeviceV11TransportError } from "./device-v11-client.js";
-export type { DeviceV11Options, DeviceV11HttpOptions, DeviceV11Dispatch, PreparedDeviceV11Request } from "./device-v11-client.js";
-export type { AuthAuthContext, AuthAuthorizationEnvelope, DeviceRequestV11, DeviceResponseV11,
-              DeviceParamsByOperation, DeviceResultsByOperation, V11Facts } from "@anywhere-x/device-protocol/v11";
-export type { Device, DeviceFiles, FileWriteOptions, FileWriteIdentity, TerminalOpenOptions, TerminalInputOptions, TerminalOutputOptions, TerminalStatusResult, TerminalStreamEvent, DeviceFacts } from "@anywhere-x/device-protocol";
-export { DeviceProtocolError, FileWriteError } from "@anywhere-x/device-protocol";
+export { DeviceRequestClient, connectDeviceRequestClient, deviceHttpDispatch, DeviceHttpError, DeviceTransportError } from "./device-request-client.js";
+export type { DeviceRequestOptions, DeviceHttpOptions, DeviceDispatch, PreparedDeviceRequest } from "./device-request-client.js";
+export type { AuthAuthContext, AuthAuthorizationEnvelope, DeviceRequest, DeviceResponse,
+              DeviceParamsByOperation, DeviceResultsByOperation, DeviceFacts } from "@anywhere-x/device-protocol";
+export type { Device, DeviceFiles, FileWriteOptions, FileWriteIdentity, TerminalOpenOptions, TerminalInputOptions, TerminalOutputOptions, TerminalStatusResult, TerminalStreamEvent, DeviceCapabilities } from "@anywhere-x/device-protocol";
+export { assertDeviceFacts, DeviceContractError, DeviceProtocolError, FileWriteError, DEVICE_PROTOCOL_VERSION } from "@anywhere-x/device-protocol";
 export { createRustReverseDevice, createIndependentDevice, type IndependentDeviceOptions } from "./reverse-device.js";
 export { IpcError, PrivateRpc } from "./reverse-ipc.js";
 export type { RustReverseDeviceOptions } from "./rust-reverse-runtime.js";
 export type { OwnerScope, ReverseDeviceOptions, ReverseDeviceConnection, ReverseDeviceBridge } from "./reverse-device.js";
-export type { DeviceClientOptions, ConnectDeviceOptions, DeviceExecOptions, DeviceExecResult } from "./device-client.js";
+export type { DeviceClientOptions, ConnectDeviceOptions, DeviceExecOptions, DeviceExecOutcome } from "./device-client.js";
 export { prepareProductKeyRotation, ProductKeyRotationError } from "./product-rotation.js";
 export type { ProductKeyRotationRequest, ProductKeyRotationResponse, ProductMutationReceipt, RotateProductKeyInput } from "./product-rotation.js";
 export { signProductJwt, createProductIdentityProbe, fetchProductIdentity, probeProductIdentity, EngineIdentityError } from "./engine-identity.js";

@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "protocol_version": 11,
+  "protocol_version": 1,
   "wire_schema": "device-operations.schema.json",
   "authorization_schema": "device-authorization.schema.json",
   "wire_authority": "wire_schema owns the Device request, response, operation, clock, fingerprint and recovery definitions",

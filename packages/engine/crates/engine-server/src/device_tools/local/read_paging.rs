@@ -229,7 +229,6 @@ async fn local_read(call: ToolCall) -> (ToolMessage, u64) {
             runtime_instance_id: Arc::from(INSTANCE),
             os: DeviceOs::Posix,
 
-            contract_digest: String::new(),
             runtime_version: String::new(),
             arch: String::new(),
             sandbox: String::new(),
@@ -413,7 +412,6 @@ async fn local_read_refused(path: &'static str, stat: Stat) -> ToolAuthorization
             directories: Default::default(),
             runtime_instance_id: Arc::from(INSTANCE),
             os: DeviceOs::Posix,
-            contract_digest: String::new(),
             runtime_version: String::new(),
             arch: String::new(),
             sandbox: String::new(),

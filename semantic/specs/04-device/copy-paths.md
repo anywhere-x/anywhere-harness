@@ -12,13 +12,13 @@ English | [中文](copy-paths.zh.md)
 
 The same sentence "copy to report.txt" points at different files on two devices. If permissions understand it by the current working directory while the device writes by its own data root, the approved file and the file actually rewritten are not the same one; and a symbolic link can make an apparently ordinary directory point at a sensitive one.
 
-The goal is for the device that actually operates on the files to declare the real paths of both ends, and for the permission decision, the execution of the copy and the resumption after approval all to use this declaration. The ordinary paths of both ends use the same active workspace as at call time, and relative paths start from that workspace's current directory. The locator `file://<device_id>/<absolute path>` may choose, for either end, a device referenced by a usable workspace. Afterwards both ends declare the real location by their own device's `stat`; the data-root semantics of the file primitives themselves stay DV-16 and DV-20; a sensitive write and the path scope are still decided per PM-13 and PM-22.
+The goal is for the device that actually operates on the files to declare the real paths of both ends, and for the permission decision, the execution of the copy and the resumption after approval all to use this declaration. The ordinary paths of both ends use the same active workspace as at call time, and relative paths start from that workspace's current directory. The locator `file://<device_id>/<absolute path>` may choose, for either end, a device referenced by a usable workspace. Afterwards both ends declare the real location by their own device's `stat`; the data-root semantics of the file primitives themselves stay DV-16 and DV-20; the path scope is still decided per PM-22.
 
 ## Target behaviour
 
 Every successful response of `stat` contains the non-empty absolute path `resolved_path`, whether or not `exists` is true. It is the real path the device obtained using the same resolution process as the file primitives, including the result of symbolic-link resolution; when the target does not exist, the existing parent directory is resolved and the non-existing path part is kept. The device creates no file in order to answer a path question (DV-16).
 
-Before the decision CopyFile obtains the device id and `resolved_path` of the source end and the target end, fixing the actual read and write objects of this call. The red line checks only the actual target write path, the read-denial list checks the actual source path, and the write scope checks the actual target path; each still takes the strictest per PM-21, and a rule allowing cannot remove the red line (PM-13, PM-22). The file change references the same target path (TL-16).
+Before the decision CopyFile obtains the device id and `resolved_path` of the source end and the target end, fixing the actual read and write objects of this call. The read-denial list checks the actual source path, and the write scope checks the actual target path; these still take the strictest per PM-21 (PM-22). The file change references the same target path (TL-16).
 
 ## Scope and non-goals
 
@@ -32,7 +32,7 @@ It changes no other tool's arguments, path baseline or permission semantics, add
 |---|---|---|
 | Device where the file is | Produces `resolved_path` by the same resolution process as the file primitives, stating where the path is | DV-16, DV-20 |
 | Device transport and SDK | Validate and pass on the device declaration, not recomputing by the engine host's file system | DV-02, DV-04 |
-| CopyFile and permission decision | Fix the two-end declaration, checking read-write scope and the red line by the real paths | PM-13, PM-21, PM-22 |
+| CopyFile and permission decision | Fix the two-end declaration, checking read-write scope by the real paths | PM-21, PM-22 |
 | Commit port and journal | Save the effective arguments, the two-end declaration and the decision basis of this dispatch | HK-04, T-22, T-23 |
 | Approval resumption and execution | Read the original approval snapshot, using the already approved device and absolute path | D-06, T-23 |
 
@@ -50,7 +50,7 @@ The raw arguments provided by the model are kept in `model.call`. A `pre_tool` r
 
 After the hook processing the effective arguments are validated: the arguments contain only the non-empty `source_path` and `target_path`. The engine chooses the device and path for both ends from the same workspace snapshot, and each end's `stat` declares the real path. Permission rules match the effective arguments, and path permissions match the two-end declaration. `{workspace}` expands, for each endpoint separately, to the declared roots of all that endpoint's device's workspaces in the effective configuration. An allow entry that cannot be expanded grants no permission, and a deny entry that cannot be expanded fails the call. When the disposition allows or requires approval, `tool.dispatched` saves the effective arguments and the two-end declaration. When either end is denied the target keeps its original state.
 
-The actual copy only reads the source absolute path from the already-fixed source device and writes the target absolute path to the target device, using the relative arguments or the current workspace no more to recompute the landing spot. The complete bytes and the cap MUST be verified per DV-36. The device requests of the same tool call still follow the stable identity of EX-01 and EX-02; v11 explicitly provides no request deduplication ledger, and a missing result stays unknown per DV-30 and EX-04, without automatic resend.
+The actual copy only reads the source absolute path from the already-fixed source device and writes the target absolute path to the target device, using the relative arguments or the current workspace no more to recompute the landing spot. The complete bytes and the cap MUST be verified per DV-36. The device requests of the same tool call still follow the stable identity of EX-01 and EX-02; the device protocol explicitly provides no request deduplication ledger, and a missing result stays unknown per DV-30 and EX-04, without automatic resend.
 
 When the Store, the Runtime or the advancing node is rebuilt after an approval suspension, the two-end declaration is restored from the original `approval.started.action`, and the same device definition is restored on the basis of the effective configuration before the approval-start row. Both ends' device directory snapshots MUST be complete and valid, conditional on neither whether the historical permissions have device_paths, falling back to neither live capabilities nor filled-in defaults. The same device id cannot be applied to another device in the latest configuration; nor can the path be re-assembled because the current working directory, the data root or the current workspace has changed. The resumption after approval does not call `pre_tool` again, does not re-decide or re-resolve the endpoints, and dispatches for the first time only after approval (D-06, HK-04, T-23).
 
@@ -69,7 +69,6 @@ The default cap of a file range read does not mean the file end has been reached
 | 一端使用普通路径，另一端定位到不同设备 | 普通路径按活跃空间解释，定位符按其设备的规则解释；权限与复制共用各自设备声明的位置 | DV-01、DV-16、PM-22 |
 | 目标文件或父目录尚不存在 | `exists: false` 仍带真实路径，允许后按既有写入语义创建 | DV-16 |
 | 来源不存在 | 不伪造来源内容，保留既有 `PATH_NOT_FOUND` 失败身份 | DV-16、EX-04 |
-| 符号链接指向敏感目录 | 设备声明链接指向的真实位置，目标写入命中红线 | DV-16、PM-13 |
 | Windows 的盘符、UNC、分隔符或大小写变化 | 路径解析由文件所在设备完成；比对遵循该设备的操作系统规则 | DV-02、DV-08 |
 | `pre_tool` 改写了任一路径参数 | 两端声明对应校验通过的改写结果，规则仍匹配该生效参数 | HK-04、PM-02 |
 | 审批期间切换当前空间，或重建存储与推进者 | 复用审批快照及审批开始前的生效配置固定的设备和路径，不改变批准对象 | D-06、DV-20、T-23 |
@@ -100,7 +99,7 @@ The standard library and the device's native file system are responsible for sym
 
 The local and the isolated HTTP device hand back an equivalent `resolved_path` under existing files, non-existing targets, symbolic links and different device roots; Windows paths are handled by the rules the device declares. The old protocol, a missing field and an illegal field explicitly fail, and no copy happens.
 
-Reproduce on a temporary device a relative copy whose target root is a sensitive directory, confirming it is no longer allowed by the current working directory; at the same time verify that the source read-denial list, the target write scope and the red line take the strictest. A PM-02 rule keeps matching the same effective arguments before and after the path declaration is added, and the executed object and the persistent record agree after a hook rewrite.
+Reproduce on a temporary device a relative copy whose target root is outside the write scope, confirming it is no longer allowed by the current working directory; at the same time verify that the source read-denial list and the target write scope take the strictest. A PM-02 rule keeps matching the same effective arguments before and after the path declaration is added, and the executed object and the persistent record agree after a hook rewrite.
 
 After a real approval suspension, close and rebuild the temporary Store and ToolPort, then approve and resume: read only the device and path fixed by the original approval snapshot, deciding or resolving nothing again, and dispatch for the first time once approved; when the definition of the same-numbered device in the current workspace or the latest configuration changes, the original object is still accessed, and when the persistent declaration is missing it fails and does not copy. The copy result and the file-change declaration point at the approved target, and the existing acceptance of the other tools and file interfaces keeps passing.
 

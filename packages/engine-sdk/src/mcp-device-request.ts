@@ -1,5 +1,5 @@
-import type { DeviceRequestV11 } from '@anywhere-x/device-protocol/v11';
+import type { DeviceRequest } from '@anywhere-x/device-protocol';
 
-export function isMcpToolCall(request: DeviceRequestV11): boolean {
+export function isMcpToolCall(request: DeviceRequest): boolean {
   return request.operation === 'mcp.send' && request.params.message.method === 'tools/call';
 }

@@ -958,7 +958,7 @@ assert.ok(sessionBackgroundBudget === 1_000 || (sessionProcess && sessionBackgro
   'the session process fixture uses a 1000 ms or 5000 ms foreground budget');
 const executor = `Rust reverse IPC (${rustRun ? 'execution authorized' : 'host denies exec'})`;
 const sdkEntry = nodeArtifact('ANYWHERE_REVERSE_FIXTURE_SDK_DIST', 'index.js', '../../../../engine-sdk/dist/index.js');
-const protocolEntry = createRequire(sdkEntry).resolve('@anywhere-x/device-protocol/v11');
+const protocolEntry = createRequire(sdkEntry).resolve('@anywhere-x/device-protocol');
 const { canonicalJson, requestFingerprint } = await import(pathToFileURL(protocolEntry).href);
 const { createRustReverseDevice } = await import(sdkEntry.href);
 const { sealValue, signJwt } = await import(nodeArtifact('ANYWHERE_REVERSE_FIXTURE_SDK_DIST',

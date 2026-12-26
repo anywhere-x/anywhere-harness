@@ -21,6 +21,7 @@ use super::{
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use super::{Config, StartupError, transport::{HEADER_LIMIT, MAX_PENDING_CONNECTIONS}, wire::Schema};
+use crate::local_ipc::PROTOCOL_VERSION;
 
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -213,7 +214,7 @@ impl Service {
 
 fn capabilities(token: &str) -> Value {
     json!({
-        "protocol_version":11, "device_id":DEVICE, "request_id":"fixture-request",
+        "protocol_version":PROTOCOL_VERSION, "device_id":DEVICE, "request_id":"fixture-request",
         "operation":"capabilities", "params":{}, "authorization":{
             "stage":"device_dispatch", "transport":"http",
             "auth_context":{"kind":"direct_device","authorization_context_id":"context-fixture"},
@@ -253,9 +254,8 @@ async fn authenticated_capabilities_pin_identity_and_issue_a_production_sample()
     assert_eq!(
         identity,
         json!({
-            "protocol_version":11, "device_id":DEVICE,
+            "protocol_version":PROTOCOL_VERSION, "device_id":DEVICE,
             "runtime_instance_id":state.device.runtime_instance_id(),
-            "contract_digest":state.device.contract_digest(),
         })
     );
     let (status, reply) = server.post(&capabilities(TOKEN));
@@ -267,10 +267,6 @@ async fn authenticated_capabilities_pin_identity_and_issue_a_production_sample()
     assert_eq!(
         reply["result"]["runtime_instance_id"],
         identity["runtime_instance_id"]
-    );
-    assert_eq!(
-        reply["result"]["contract_digest"],
-        identity["contract_digest"]
     );
     assert_eq!(
         reply["result"]["admission_clock"]["probe_request_id"],

@@ -793,46 +793,6 @@ impl Pattern {
     }
 }
 
-/// PM-13 sensitive file names and directory segments from the baseline file tools.
-pub(super) fn sensitive_write(path: &str) -> bool {
-    const FILES: &[&str] = &[
-        ".env",
-        ".env.local",
-        ".netrc",
-        ".npmrc",
-        ".pypirc",
-        ".gitconfig",
-        ".bashrc",
-        ".bash_profile",
-        ".zshrc",
-        ".zprofile",
-        ".profile",
-        "microsoft.powershell_profile.ps1",
-        "profile.ps1",
-        "_vimrc",
-        ".exrc",
-    ];
-    const SYSTEM_ROOTS: &[&str] = &["/etc", "/private/etc", "/boot", "/sys"];
-    const DIRECTORIES: &[&str] = &[
-        ".ssh",
-        ".gnupg",
-        ".aws",
-        ".kube",
-        "windows/system32/config",
-        "windows/system32/drivers/etc",
-        "programdata/microsoft/crypto",
-        "appdata/roaming/gnupg",
-    ];
-    let path = path.replace('\\', "/").to_lowercase();
-    let basename = path.rsplit('/').next().unwrap_or_default();
-    FILES.contains(&basename)
-        || basename.starts_with(".env.")
-        || SYSTEM_ROOTS.iter().any(|root| contains(root, &path))
-        || DIRECTORIES
-            .iter()
-            .any(|name| format!("/{}/", path.trim_matches('/')).contains(&format!("/{name}/")))
-}
-
 fn unescape(text: &str) -> String {
     text.replace("\0s", "*").replace("\0q", "?")
 }

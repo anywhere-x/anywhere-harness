@@ -19,16 +19,6 @@ fn main() -> ExitCode {
     let subcommand = args.next();
     let result = match subcommand.as_deref().and_then(std::ffi::OsStr::to_str) {
         Some("http") => http::run(args).map_err(|error| error.to_string()),
-        // A management subcommand for the account that renews the listener's
-        // leaf: it reports its outcome in its exit status (0 confirmed, 3
-        // confirmed mismatch, 4 could not confirm) and prints its own line.
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
-        Some("active-leaf") => return http::active_leaf::dispatch(args),
-        // Linux installation management returns a status for each operation.
-        #[cfg(target_os = "linux")]
-        Some("record" | "confirm-run" | "install-manual" | "manual-start" | "manual-stop" | "manual-upgrade" | "upgrade") => {
-            return http::install_management::dispatch(subcommand.clone(), args);
-        }
         #[cfg(target_os = "windows")]
         Some("sandbox-notice") if args.next().is_none() => {
             print!("{}", include_str!("../../../device-job-windows/NOTICE"));

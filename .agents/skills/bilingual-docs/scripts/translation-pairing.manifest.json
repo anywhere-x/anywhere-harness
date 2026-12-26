@@ -214,7 +214,7 @@
     "semantic/scenarios/process-disconnect-budget.md",
     "semantic/scenarios/process-late-and-repeat.md",
     "semantic/scenarios/process-log-archive.md",
-    "semantic/scenarios/process-log-digest-v11.md",
+    "semantic/scenarios/process-log-digest.md",
     "semantic/scenarios/process-log-externally-changed.md",
     "semantic/scenarios/process-log-reread-after-end.md",
     "semantic/scenarios/process-log-retention-on-open.md",

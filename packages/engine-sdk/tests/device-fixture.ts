@@ -1,13 +1,13 @@
-import { DEVICE_CONTRACT_DIGEST, requestFingerprint, DeviceContractError,
-         type DeviceRequestV11, type V11Facts, type AuthDirectDeviceContext } from "@anywhere-x/device-protocol/v11";
-import { DeviceV11Client } from "../dist/device-v11-client.js";
+import { DEVICE_PROTOCOL_VERSION, requestFingerprint, DeviceContractError,
+         type DeviceRequest, type DeviceFacts, type AuthDirectDeviceContext } from "@anywhere-x/device-protocol";
+import { DeviceRequestClient } from "../dist/device-request-client.js";
 
 export function context(): AuthDirectDeviceContext {
   return { kind: "direct_device", authorization_context_id: "fixture-explicit-choice" };
 }
-export function facts(probe: DeviceRequestV11): V11Facts {
+export function facts(probe: DeviceRequest): DeviceFacts {
   return {
-    protocol_version: 11, contract_digest: DEVICE_CONTRACT_DIGEST, device_id: "fixture-device",
+    protocol_version: DEVICE_PROTOCOL_VERSION, device_id: "fixture-device",
     runtime_instance_id: "fixture-instance", runtime_version: "fixture-runtime",
     os: "linux", arch: "fixture-arch", shell: "/bin/sh", directories: { home: "/fixture" },
     directory_status: { home: "available", tmp: "missing", desktop: "unsupported", downloads: "unsupported",
@@ -20,16 +20,16 @@ export function facts(probe: DeviceRequestV11): V11Facts {
       precision_ms: 1, max_rate_error_ppm: 1000, default_admission_horizon_ms: 30000, max_admission_horizon_ms: 300000 },
   };
 }
-export function reply(request: DeviceRequestV11) {
+export function reply(request: DeviceRequest) {
   return { device_id: "fixture-device", runtime_instance_id: "fixture-instance", request_id: request.request_id,
     operation: request.operation, request_fingerprint: requestFingerprint(request), state: "completed", result_certainty: "known",
     result: request.operation === "capabilities" ? facts(request) : { ok: true } };
 }
-export function fixture(transform?: (request: DeviceRequestV11, response: ReturnType<typeof reply>) => unknown) {
+export function fixture(transform?: (request: DeviceRequest, response: ReturnType<typeof reply>) => unknown) {
   let time = 0;
-  const sent: DeviceRequestV11[] = [];
+  const sent: DeviceRequest[] = [];
   const auth = context();
-  const client = new DeviceV11Client({ stableDeviceId: "fixture-device", credential: "fixture-device-token",
+  const client = new DeviceRequestClient({ stableDeviceId: "fixture-device", credential: "fixture-device-token",
     authorizationContext: auth, monotonic: () => time,
     dispatch: async request => { sent.push(request); const value = reply(request); return transform ? transform(request, value) : value; },
   });

@@ -18,7 +18,7 @@ Constraint ids and wording follow the foundation: uniformly "MUST / MUST NOT", i
 
 | File | Content |
 |---|---|
-| [`unified-device.md`](./unified-device.md) | Unified v11 operations, authorisation, fingerprints, the acceptance clock, recovery and runtime delivery |
+| [`unified-device.md`](./unified-device.md) | Unified device operations, authorisation, fingerprints, the acceptance clock, recovery and runtime delivery |
 | [`devices.md`](./devices.md) | Devices and capabilities |
 | [`design.md`](./design.md) | Unified device, hidden resources and on-demand STDIO instances |
 | [`copy-paths.md`](./copy-paths.md) | CopyFile's device path declaration, approval resumption and bounded complete copies of at most 16 MiB |
@@ -47,7 +47,7 @@ Goals:
 1. **The workspace is a first-class unit of execution**: the workspace is given by the current workspace of the agent making the call (the product chooses the location through the request configuration, one per agent), and the arguments of file and command tools no longer repeat the declaration; the current device is given implicitly by the current workspace. Device capabilities are self-reported by the device; the engine does not guess.
 2. **Execution requests can be paired, and a resend can be decided**: a request carries the call id; whether deduplication is by id is declared by the device in its capability report (`request_dedupe`), results are paired by id, and late ones are dropped. The engine does not depend on deduplication: a duplicate submission is blocked by the execution right and source-key uniqueness.
 3. **Background processes have a start and an end**: registration happens at start, and the outcome is decided by a waiter or abandoned by a person; the device does not proactively write agent facts. The reverse-WS host's proactive connection only establishes a delivery channel; the connection life cycle is governed by the service interface DE-01..DE-06.
-4. **Command processes have an operating-system-enforced boundary**: the device truthfully reports whether it has a sandbox, but this report only takes part when the request carries a sandbox policy — with a sandbox the device executes strictly per the original policy and out-of-bounds writes are rejected by the system; without one it explicitly refuses, never converting to approval and never re-dispatching. When the request carries no sandbox policy (there is no boundary, or the sandbox escape has been approved this time) the device executes as usual and does not look at whether it has a sandbox; the outer host authorisation, explicit rule denials and the command red-line approval remain in effect.
+4. **Command processes have an operating-system-enforced boundary**: the device truthfully reports whether it has a sandbox, but this report only takes part when the request carries a sandbox policy — with a sandbox the device executes strictly per the original policy and out-of-bounds writes are rejected by the system; without one it explicitly refuses, never converting to approval and never re-dispatching. When the request carries no sandbox policy (there is no boundary, or the sandbox escape has been approved this time) the device executes as usual and does not look at whether it has a sandbox; the outer host authorisation and explicit rule denials remain in effect.
 
 ## Scope and non-goals
 
@@ -67,7 +67,7 @@ Per the spec layering of the repository `README.md` (issue register Q-0001), bac
 ## Reuse and implementation constraints
 
 1. The device client depends only on the infrastructure port (N-07); HTTP transport is the first implementation.
-2. The Local/HTTP and WS executors of protocol 11 are both controlled executors: they keep no request ledger and explicitly declare `request_dedupe: false` (EX-02, DV-30); duplicate submissions inside the engine are still constrained by the execution right L-06 and source-key uniqueness C-04.
+2. The Local/HTTP and WS executors of the device protocol are both controlled executors: they keep no request ledger and explicitly declare `request_dedupe: false` (EX-02, DV-30); duplicate submissions inside the engine are still constrained by the execution right L-06 and source-key uniqueness C-04.
 3. The background-process table follows the facilities table list; the outcome notification goes through the inbox (message kind = background-process notification).
 
 ## Acceptance criteria

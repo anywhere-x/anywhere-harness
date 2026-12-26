@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/05-sdk/device-endpoints.md
 /reverse-ws-device-access:
-  en: 3dfc484abfa898f4
-  zh: ee9d71046cc4ecb6
+  en: 251a77429a353417
+  zh: fb8c765ceecc4238
 /reverse-ws-device-access/access-and-stable-addressing:
-  en: ee73097e05507b88
-  zh: e73da877bc2ddd9f
+  en: d2acc798e5b9f088
+  zh: 083268ef3a5b265d
 /reverse-ws-device-access/database-routing-and-connection-replacement:
-  en: 67f6378527bbb09e
-  zh: bf5117d3ccc936d1
+  en: e17a29c2725934f6
+  zh: 522888a8d3aa6cf3
 /reverse-ws-device-access/cross-node-dispatch-and-current-authorisation:
   en: 82cfa496b758a68f
   zh: ccf5e9713876d60e

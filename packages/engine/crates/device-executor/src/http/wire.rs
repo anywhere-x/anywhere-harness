@@ -5,7 +5,7 @@ use super::credentials::Authorization;
 use crate::{fingerprint::Projection, local_ipc::PROTOCOL_VERSION, strict_json};
 
 pub(super) const BAD_REQUEST: ParseError =
-    ParseError("INVALID_ARGUMENT", "Invalid Device v11 request");
+    ParseError("INVALID_ARGUMENT", "Invalid Device request");
 const OPERATIONS: &str =
     include_str!("../../../../../device-protocol/contracts/device-operations.schema.json");
 
@@ -68,7 +68,7 @@ impl Schema {
             Some(value) if value < u64::from(PROTOCOL_VERSION) => {
                 return Err(ParseError(
                     "DEVICE_PROTOCOL_TOO_OLD",
-                    "Device protocol 11 is required",
+                    "Device protocol 1 is required",
                 ));
             }
             Some(_) => {
@@ -158,7 +158,7 @@ impl Envelope {
     }
 
     pub(super) fn dispatch_params(&self) -> Result<Box<RawValue>, ParseError> {
-        // The v11 envelope was authenticated and paired before dispatch. Check
+        // The envelope was authenticated and paired before dispatch. Check
         // the original binding here, then pass only the Runtime to execution.
         if matches!(self.operation.as_str(), "terminal.status" | "process.status" | "process.wait" | "process.terminate") {
             match (self.params.get("original_device_id"), self.params.get("original_runtime_instance_id")) {
@@ -300,25 +300,6 @@ pub(super) fn digest(value: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f'))
 }
 
-/// Lower-case hex of `bytes`, two digits each. The one encoder every digest
-/// and fingerprint on the wire is printed through, so no two of them can
-/// disagree about case or width.
-///
-/// Its readers are the manual listener, the active leaf and install
-/// management, which build only on macOS and Linux; a host without them
-/// (`http_unavailable.rs`) compiles the encoder but reads no digest through it.
-#[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
-pub(super) fn hex(bytes: impl AsRef<[u8]>) -> String {
-    const DIGITS: &[u8; 16] = b"0123456789abcdef";
-    let bytes = bytes.as_ref();
-    let mut text = String::with_capacity(bytes.len() * 2);
-    for &byte in bytes {
-        text.push(DIGITS[(byte >> 4) as usize] as char);
-        text.push(DIGITS[(byte & 0x0f) as usize] as char);
-    }
-    text
-}
-
 pub(super) fn id(value: &str) -> bool {
     !value.is_empty()
         && value.chars().nth(256).is_none()
@@ -337,9 +318,10 @@ mod tests {
     use serde_json::json;
 
     fn mcp_send(arguments: &str) -> String {
+        let protocol_version = PROTOCOL_VERSION;
         format!(
             r#"{{
-                "protocol_version":11,"device_id":"fixture","runtime_instance_id":"fixture-runtime",
+                "protocol_version":{protocol_version},"device_id":"fixture","runtime_instance_id":"fixture-runtime",
                 "request_id":"fixture-call","operation":"mcp.send",
                 "admission_clock_id":"fixture-clock","admission_sample_id":"fixture-sample",
                 "admission_deadline_at":"2026-01-01T00:00:00Z",
@@ -391,7 +373,10 @@ mod tests {
             .unwrap();
         assert_eq!(
             request.fingerprint().unwrap(),
-            "0ea1464989ad3454b9698c488d70ecc540c9aef7a07cdc36a49a50bf77e3ef62"
+            // Verified independently: the SHA-256 of the canonical projection as serialized, and
+            // the same bytes with protocol_version put back to 11 give the value this test used to
+            // pin, so the version number is the only difference between the two.
+            "e8b572038301d23c255d6a7b9e355c35db23090478151e9ec3f41ff6b5b35fe7"
         );
     }
 
@@ -404,7 +389,7 @@ mod tests {
         let schema = Schema::load().unwrap();
         let request = schema
             .parse(
-                br#"{"protocol_version":11,"device_id":"dev-local-1","runtime_instance_id":"runtime-7",
+                br#"{"protocol_version":1,"device_id":"dev-local-1","runtime_instance_id":"runtime-7",
                 "request_id":"req-exec-1","operation":"exec",
                 "admission_clock_id":"clock-1","admission_sample_id":"sample-1",
                 "admission_deadline_at":"2026-05-01T00:00:00Z",
@@ -418,7 +403,9 @@ mod tests {
             .unwrap();
         assert_eq!(
             request.fingerprint().unwrap(),
-            "5edc5e4e4f1f5caffcd3c0626cd47c7341964b50d10e811eaacffb614fd8459c"
+            // Pinned by an independent RFC 8785 implementation of the DV-29 projection. The
+            // protocol version is part of the projection, so this is the value for protocol 1.
+            "b49111a0ffefe50f08580eec2755bdaa292220c1e3ef3e2c405a3f9c3e4b9fb0"
         );
     }
 
@@ -454,7 +441,7 @@ mod tests {
         assert!(schema.parse(duplicate.as_bytes()).is_err());
     }
 
-    /// One v11 request for an asset operation, with the given params: the
+    /// One request for an asset operation, with the given params: the
     /// admitted envelope of `mcp_send` with its operation and params replaced.
     fn asset_request(operation: &str, params: Value) -> String {
         let mut body: Value = serde_json::from_str(&mcp_send("{}")).unwrap();

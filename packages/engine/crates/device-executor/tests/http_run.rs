@@ -16,6 +16,7 @@
 // and none is claimed until one is verified on that platform.
 #![cfg(any(target_os = "macos", target_os = "linux"))]
 
+use anywhere_device_executor::local_ipc::PROTOCOL_VERSION;
 use std::{
     fs,
     io::{BufRead, BufReader, Read, Write},
@@ -389,12 +390,12 @@ impl Drop for ReverseDevice {
 }
 
 // ---------------------------------------------------------------------------
-// v11 over the public routes
+// over the public routes
 // ---------------------------------------------------------------------------
 
 fn capabilities() -> Value {
     json!({
-        "protocol_version":11, "device_id":DEVICE, "request_id":"run-profile-probe",
+        "protocol_version": PROTOCOL_VERSION, "device_id":DEVICE, "request_id":"run-profile-probe",
         "operation":"capabilities", "params":{}, "authorization":{
             "stage":"device_dispatch", "transport":"http",
             "auth_context":{"kind":"direct_device","authorization_context_id":"run-profile-context"},
@@ -517,7 +518,7 @@ impl Caller {
 
     fn send(&self, operation: &str, params: Value) -> Value {
         let (status, reply) = post(self.host, &with_admission(&self.sample, operation, params));
-        assert_eq!(status, 200, "a v11 receipt is never an HTTP error: {reply}");
+        assert_eq!(status, 200, "a device receipt is never an HTTP error: {reply}");
         reply
     }
 
@@ -2130,7 +2131,7 @@ impl SecureCaller {
 
     async fn send(&self, operation: &str, params: Value) -> Value {
         let (status, reply) = self.post(&with_admission(&self.sample, operation, params)).await;
-        assert_eq!(status, 200, "a v11 receipt is never an HTTP error: {reply}");
+        assert_eq!(status, 200, "a device receipt is never an HTTP error: {reply}");
         reply
     }
 

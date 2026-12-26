@@ -1,7 +1,7 @@
-//! Standalone Device v11 HTTP binding. Loopback addresses may serve plaintext
+//! Standalone Device HTTP binding. Loopback addresses may serve plaintext
 //! for the local host only; any other address must terminate TLS here, with a
 //! certificate and private key the operator configures explicitly. Request
-//! credentials live in the v11 authorization envelope and the listener accepts
+//! credentials live in the authorization envelope and the listener accepts
 //! no forwarded identity on either transport.
 
 mod clock;
@@ -14,9 +14,6 @@ pub use clock::admission_deadline;
 // Public for one caller outside this crate: the Device binary
 // (`bin/anywhere-device.rs` is its own crate, so `pub(crate)` does not reach
 // it) dispatches the `active-leaf` management subcommand to it. No engine or
-// runtime calls it, it is not a v11 operation and adds nothing to the
-// contract digest.
-pub mod active_leaf;
 mod command_paths;
 mod command_session;
 // The pieces of a Run session that are not platform facts: the launch
@@ -27,23 +24,8 @@ mod command_session;
 mod command_session_shared;
 mod credentials;
 mod facts;
-// The two hooks of a MANUALLY started listener — commit on stdin and the
-// owner-private control socket — compiled wherever `install_management`
-// is, since the manual starter lives there. Off unless the trusted starter
-// set one environment name; with neither set, `http` is unchanged.
-#[cfg(target_os = "linux")]
-pub(crate) mod manual;
-// Linux installation management, read-only in this batch: the Device binary
-// dispatches the `record` subcommand to it. Compiled only where a persistent
-// installation exists. Like `active_leaf`, no v11 operation and no contract
-// digest; the reader inside stays crate-private, only `dispatch` is public.
-#[cfg(target_os = "linux")]
-pub mod install_management;
 pub mod reverse_ipc;
-mod root_risk;
 mod ssh_storage_registry;
-#[cfg(any(target_os = "linux", test))]
-mod ssh_systemd_registry;
 mod state;
 mod tls;
 // HTTP and HTTPS use the same transport on POSIX and Windows.
@@ -138,7 +120,7 @@ impl fmt::Display for StartupError {
             Self::Tls => "Device HTTP TLS requires a valid certificate and its matching private key",
             Self::Random => "Device HTTP identity allocation failed",
             Self::Clock => "Device HTTP admission clock is unavailable",
-            Self::Protocol => "Device HTTP could not initialize the v11 contract",
+            Self::Protocol => "Device HTTP could not initialize the device contract",
             Self::Unavailable => "Device HTTP is unavailable",
         })
     }
@@ -399,12 +381,6 @@ fn run_listener(
         state.install_default_commands()
             .map_err(|fault| StartupError::RunPreparation(fault.code_and_detail().0))?;
     }
-    // The manual starter's two hooks are read before any socket exists.
-    #[cfg(target_os = "linux")]
-    let manual_hooks = {
-        let manual = manual::Manual::from_env().map_err(|_| StartupError::Arguments)?;
-        (manual.commit || manual.control.is_some()).then(|| (manual, Arc::new(manual::Hooks::new())))
-    };
     let state = Arc::new(state);
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -416,30 +392,6 @@ fn run_listener(
             .await
             .map_err(|_| StartupError::Listen)?;
         let addr = listener.local_addr().map_err(|_| StartupError::Listen)?;
-        // The manual starter's control socket, bound only now that the HTTPS
-        // port is this process's: a port someone else holds ends the start
-        // before any socket entry exists. Its proof key is the very digest
-        // this listener verifies bearers against; the token never exists here.
-        #[cfg(target_os = "linux")]
-        let manual_control = match &manual_hooks {
-            Some((manual, hooks)) => match &manual.control {
-                Some(state) => {
-                    let key = manual::ProofKey::from_credential_file(&config.credential)
-                        .map_err(|_| StartupError::Credential)?;
-                    // `state` names the directory, not the socket: the socket
-                    // is bound by its bare name relative to the working
-                    // directory, which `bind` proves IS `state`.
-                    let (bound, entry) =
-                        manual::bind(state).map_err(|_| StartupError::Unavailable)?;
-                    Some((
-                        manual::Control::new(Arc::clone(hooks), key).serve(bound),
-                        entry,
-                    ))
-                }
-                None => None,
-            },
-            None => None,
-        };
         #[cfg(unix)]
         let mut terminated =
             tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
@@ -451,46 +403,12 @@ fn run_listener(
         )
         .and_then(|()| io::stdout().flush())
         .map_err(|_| StartupError::Unavailable)?;
-        // The control socket serves beside HTTPS, so the starter can prove
-        // the Runtime, commit it and query status while it accepts requests.
-        #[cfg(target_os = "linux")]
-        let manual_entry = manual_control.map(|(serve, entry)| {
-            tokio::spawn(serve);
-            entry
-        });
         let signals = async {
             tokio::select! { _ = terminated.recv() => (), _ = tokio::signal::ctrl_c() => (), _ = parent => () }
-        };
-        // Linux manual starts also stop on a failed commit or an authenticated
-        // control request. All three triggers use the listener's shutdown path.
-        #[cfg(target_os = "linux")]
-        let signals = async {
-            match &manual_hooks {
-                None => signals.await,
-                Some((_, hooks)) => {
-                    let commit = manual::Commit::new(Arc::clone(hooks));
-                    tokio::select! {
-                        () = signals => (),
-                        () = async {
-                            if commit.wait().await.is_ok() {
-                                hooks.stop.notified().await;
-                            }
-                        } => (),
-                    }
-                }
-            }
         };
         let served = serve(listener, state, tls, signals)
             .await
             .map_err(|_| StartupError::Unavailable);
-        // The accept loop has returned: whatever ended it, the control
-        // socket's entry is removed here, on the listener's own thread — the
-        // serving task may be dropped by the runtime before it gets there.
-        // Only the entry this process bound is removed, by its inode.
-        #[cfg(target_os = "linux")]
-        if let Some(entry) = manual_entry {
-            manual::cleanup(entry);
-        }
         served
     });
     runtime.shutdown_timeout(Duration::from_secs(5));
@@ -734,8 +652,3 @@ mod tests;
 // this batch's tests never touch the HTTPS certificate section above.
 #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
 mod run_tests;
-// The management subcommand that reads the running listener's leaf from the
-// handshake: its three kept-apart outcomes, and that the leaf it reports is
-// the one the peer presented, never a file. In-process, like `run_tests`.
-#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
-mod active_leaf_tests;

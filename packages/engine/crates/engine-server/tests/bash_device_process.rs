@@ -483,7 +483,8 @@ impl Engine {
             "permission":{"presence":presence,"attitude":"proceed","description":"Fixture sandbox",
                 "paths":{"write":{"allow":["{workspace}"]},"read":{"deny":["{workspace}/private-fixture"]}},
                 "rules":[{"tools":"Bash","agents":"*","match":{"command_contains":"ask-marker"},"decision":"ask","reason":"Fixture approval"},
-                    {"tools":"Bash","agents":"*","match":{"command_contains":"deny-marker"},"decision":"deny","reason":"Fixture denial"}]}
+                    {"tools":"Bash","agents":"*","match":{"command_contains":"deny-marker"},"decision":"deny","reason":"Fixture denial"},
+                    {"tools":"Bash","agents":"*","match":{"command_contains":".env"},"decision":"deny","reason":"The env file is not the model's to write"}]}
         }})).await;
         assert_eq!(receipt, json!({"status":"accepted","request_id":request_id}));
     }
@@ -661,17 +662,17 @@ fn pid(path: &Path) -> Option<rustix::process::Pid> {
     rustix::process::Pid::from_raw(text.trim().parse().ok()?)
 }
 
-// @scenario bash-timeout-contract@23f4930977a6835b
+// @scenario bash-timeout-contract@15e96aabe87a1236
 // @scenario command-tool-outcome-boundaries@72cb0121f0d3e9c7
 // @scenario process-registry-edges@532e2dcdfa75c28b
-// @scenario permission-redline-env@4934dfd602ed5ba0
+// @scenario permission-redline-env@a28fa08ecdc13df0
 // @scenario bash-foreground-budget@807e81353edb10e0
 // @scenario sandbox-permission-layers@1603dec01b4b8412
 // sandbox-permission-layers 经过 1，在真实 Seatbelt 设备上：有边界、设备有沙箱 → 判定可信，命令严格按原策略
 // 在沙箱里跑；`{workspace}` 之外写不出去（`../outside-marker`），`read.deny` 点名的 `private-fixture` 读不到，
 // 两项都由系统拒绝而不是引擎转述。这条绑定原先挂在文件头上，现精确挂到真正证明它的这条用例。
 #[tokio::test]
-// @scenario file-tool-real-paths@190b7388373742ed
+// @scenario file-tool-real-paths@99a8eaf9705f635a
 // @scenario device-execution@9c74c8f22154aa8d
 async fn model_bash_reports_command_exit_and_registers_the_same_owned_child() {
     let tmp = tempfile::tempdir().unwrap();
@@ -692,7 +693,7 @@ async fn model_bash_reports_command_exit_and_registers_the_same_owned_child() {
         ("background", json!({"intent":"Wait for the fixture gate","timeout_ms":1000,"command":"printf '%s\\n' \"$$\" > first-pid; printf before; i=0; while [ ! -f release ] && [ \"$i\" -lt 500 ]; do /bin/sleep .05; i=$((i+1)); done; test -f release || exit 15; printf '%s\\n' \"$$\" > last-pid; printf after; exec /bin/sleep 20"})),
         ("ask", json!({"command":"printf test > ask-marker"})),
         ("deny", json!({"command":"printf test > deny-marker"})),
-        ("redline", json!({"command":"printf harmless > '.env.fixture'"})),
+        ("rule-env", json!({"command":"printf harmless > '.env.fixture'"})),
         ("bad-budget", json!({"command":"printf test > invalid-marker","timeout_ms":10})),
         ("min-budget", json!({"command":"printf 'min-budget\nForeground budget expired. The command moved to the background.\nProcess ID invented-fixture'","timeout_ms":1000})),
         ("max-budget", json!({"command":"printf max-budget","timeout_ms":600000})),
@@ -766,7 +767,7 @@ async fn model_bash_reports_command_exit_and_registers_the_same_owned_child() {
     let read = &row("read-running-log")["message"];
     assert_eq!(read["content"], "before");
     assert_eq!(read["system_reminders"][0]["payload"]["eof"], true);
-    for id in ["ask", "deny", "redline", "bad-budget", "over-budget"] {
+    for id in ["ask", "deny", "rule-env", "bad-budget", "over-budget"] {
         let count: i64 = db.query_row("SELECT COUNT(*) FROM journal WHERE type='tool.dispatched' AND json_extract(content,'$.call_id')=?1",
             [id], |row| row.get(0)).unwrap();
         assert_eq!(count, 0, "unexpected dispatch for {id}");

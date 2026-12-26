@@ -97,7 +97,6 @@ impl Profile {
     ) -> Value {
         let mut facts = json!({
             "protocol_version": PROTOCOL_VERSION,
-            "contract_digest": device.contract_digest(),
             "device_id": device_id,
             "runtime_instance_id": device.runtime_instance_id(),
             "runtime_version": env!("CARGO_PKG_VERSION"),

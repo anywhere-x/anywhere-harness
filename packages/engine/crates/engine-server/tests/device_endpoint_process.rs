@@ -166,20 +166,19 @@ async fn device_endpoint_real_process_routes_and_drains_socket() {
     assert_eq!(identity["id"], "identity");
     assert_eq!(
         identity["body"],
-        json!({"protocol_version":11,"device_id":"isolated-device",
-        "runtime_instance_id":runtime,"contract_digest":manifest["contract_digest"]})
+        json!({"protocol_version":manifest["protocol_version"],"device_id":"isolated-device",
+        "runtime_instance_id":runtime})
     );
 
     let authorization = json!({"stage":"device_dispatch","transport":"ws",
         "auth_context":{"kind":"direct_device","authorization_context_id":"fixture-operation","product_id":PRODUCT,"product_auth_version":"1","product_key_version":"1"},
         "device_auth":{"scheme":"bearer","credential":bearer.as_str()}});
-    let capabilities = rpc(dispatch("caps", "/v1/device", Some(json!({"protocol_version":11,"device_id":"isolated-device",
+    let capabilities = rpc(dispatch("caps", "/v1/device", Some(json!({"protocol_version":manifest["protocol_version"],"device_id":"isolated-device",
         "request_id":"caps-req","operation":"capabilities","authorization":authorization,"params":{}})))).await;
     assert_eq!(capabilities["body"]["state"], "completed");
-    assert_eq!(
-        capabilities["body"]["result"]["contract_digest"],
-        manifest["contract_digest"]
-    );
+    // Pairing is by the protocol version (DV-26): the facts state it and name no contract digest.
+    assert_eq!(capabilities["body"]["result"]["protocol_version"], manifest["protocol_version"]);
+    assert!(capabilities["body"]["result"].get("contract_digest").is_none());
     control(
         &mut input,
         "admission",
@@ -188,7 +187,7 @@ async fn device_endpoint_real_process_routes_and_drains_socket() {
     .await;
     let fields = event(&mut output).await;
     fs::write(device_root.join("file.txt"), b"actual Device bytes").unwrap();
-    let mut read = json!({"protocol_version":11,"device_id":"isolated-device","runtime_instance_id":runtime,
+    let mut read = json!({"protocol_version":manifest["protocol_version"],"device_id":"isolated-device","runtime_instance_id":runtime,
         "request_id":"file-read-req","operation":"file.read","authorization":authorization,
         "params":{"root":device_root,"path":"file.txt","offset":0,"length":64}});
     read.as_object_mut()

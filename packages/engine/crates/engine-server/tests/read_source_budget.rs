@@ -147,8 +147,7 @@ async fn respond(
     request: Request<Incoming>,
     ledger: Arc<Mutex<Ledger>>,
 ) -> Result<Response<Full<Bytes>>, Infallible> {
-    let mut identity = json!({"protocol_version":11,"device_id":DEVICE_ID,"runtime_instance_id":DEVICE_RUNTIME,
-        "contract_digest":contract_digest()});
+    let mut identity = json!({"protocol_version":protocol_version(),"device_id":DEVICE_ID,"runtime_instance_id":DEVICE_RUNTIME});
     if request.method() == Method::GET {
         assert_eq!(request.uri().path(), "/v1/device/identity");
         return Ok(response(identity));
@@ -160,7 +159,7 @@ async fn respond(
     );
     let raw = request.into_body().collect().await.unwrap().to_bytes();
     let wire: Value = serde_json::from_slice(&raw).unwrap();
-    assert_eq!(wire["protocol_version"], 11);
+    assert_eq!(wire["protocol_version"], protocol_version());
     assert_eq!(wire["device_id"], DEVICE_ID);
     let operation = wire["operation"].as_str().unwrap();
     let params = &wire["params"];
@@ -221,11 +220,12 @@ fn response(value: Value) -> Response<Full<Bytes>> {
         .unwrap()
 }
 
-fn contract_digest() -> Value {
+/// The protocol version the shipped contract states: what a well-formed peer announces.
+fn protocol_version() -> Value {
     serde_json::from_str::<Value>(include_str!(
         "../../../../device-protocol/contracts/manifest.json"
     ))
-    .unwrap()["contract_digest"]
+    .unwrap()["protocol_version"]
         .clone()
 }
 

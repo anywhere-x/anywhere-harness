@@ -1,13 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://anywhere.invalid/device/v11/device-local-frame.schema.json",
+  "$id": "https://anywhere.invalid/device/device-local-frame.schema.json",
   "title": "Private stdio Device frame",
-  "$comment": "The frame between one Engine or Node SDK process and the Device child it started on a private inherited stdio channel. It is not the HTTP v11 request: there is no authorization envelope and no admission clock. Pairing is measured at the ready handshake through ipc_version and local_frame_digest, never assumed from co-packaging. A mismatched peer is rejected at the handshake; no dual-stack reading of an older frame is kept. Changing this frame requires raising ipc_version and shipping Engine, Device and Node SDK in the same implementation batch.",
+  "$comment": "The frame between one Engine or Node SDK process and the Device child it started on a private inherited stdio channel. It is not the HTTP device request: there is no authorization envelope and no admission clock. Pairing is decided at the ready handshake by ipc_version alone, never assumed from co-packaging: two peers speak the same frame or they do not, and the version is the whole of that statement. A mismatched peer is rejected at the handshake; no dual-stack reading of an older frame is kept. The version is the only guard, so it carries the whole obligation: any change to this frame that a peer could notice raises ipc_version, and Engine, Device and Node SDK ship in the same implementation batch.",
   "x-local-binding": {
-    "ipc_version": 6,
-    "protocol_version": 11,
-    "digest_field": "local_frame_digest",
-    "pairing": "Engine Ready::verify and Node SDK checkReady must both require the exact ipc_version and local_frame_digest before any request is sent. The Device reports both in its ready frame. An Engine additionally requires runtime_version to equal its own crate version."
+    "ipc_version": 1,
+    "protocol_version": 1,
+    "pairing": "Engine Ready::verify and Node SDK checkReady must both require the exact ipc_version before any request is sent. The Device reports it in its ready frame. No digest of this frame takes part in pairing: the version states the contract, and a changed frame is a new version."
   },
   "x-local-identity": {
     "launch": [
@@ -54,7 +53,7 @@
       ],
       "properties": {
         "protocol_version": {
-          "const": 11
+          "const": 1
         },
         "runtime_instance_id": {
           "$ref": "device-operations.schema.json#/$defs/id"
@@ -75,7 +74,7 @@
           "type": "object"
         }
       },
-      "$comment": "auth_identity is copied by the producer from its own validated auth context using the same five-key projection as the HTTP request. It is a hash projection only: the Device does not re-verify the context on this channel, because the peer is the process that started it and current authorization is rechecked by the producer on every operation. The Local binding pages file.list through the optional page member without changing the v11 operation params."
+      "$comment": "auth_identity is copied by the producer from its own validated auth context using the same five-key projection as the HTTP request. It is a hash projection only: the Device does not re-verify the context on this channel, because the peer is the process that started it and current authorization is rechecked by the producer on every operation. The Local binding pages file.list through the optional page member without changing the operation params."
     },
     "observation_request": {
       "type": "object",
@@ -89,7 +88,7 @@
       ],
       "properties": {
         "protocol_version": {
-          "const": 11
+          "const": 1
         },
         "runtime_instance_id": {
           "$ref": "device-operations.schema.json#/$defs/id"
@@ -148,8 +147,6 @@
         "type",
         "ipc_version",
         "protocol_version",
-        "contract_digest",
-        "local_frame_digest",
         "runtime_instance_id",
         "runtime_version",
         "os",
@@ -169,16 +166,10 @@
           "const": "ready"
         },
         "ipc_version": {
-          "const": 6
+          "const": 1
         },
         "protocol_version": {
-          "const": 11
-        },
-        "contract_digest": {
-          "$ref": "device-operations.schema.json#/$defs/digest"
-        },
-        "local_frame_digest": {
-          "$ref": "device-operations.schema.json#/$defs/digest"
+          "const": 1
         },
         "runtime_instance_id": {
           "$ref": "device-operations.schema.json#/$defs/id"
@@ -245,7 +236,7 @@
           "$ref": "device-operations.schema.json#/$defs/directories"
         }
       },
-      "$comment": "The Device reports ipc_version and local_frame_digest so the producer can prove pairing before sending. contract_digest stays the HTTP operations digest and is unchanged by this frame. terminal_follow, shell and shell_syntax are optional; every other member is required."
+      "$comment": "The Device reports ipc_version so the producer can prove pairing before sending. terminal_follow, shell and shell_syntax are optional; every other member is required."
     },
     "local_request_fingerprint_projection": {
       "type": "object",
@@ -263,7 +254,7 @@
       ],
       "properties": {
         "protocol_version": {
-          "const": 11
+          "const": 1
         },
         "runtime_instance_id": {
           "$ref": "device-operations.schema.json#/$defs/id"

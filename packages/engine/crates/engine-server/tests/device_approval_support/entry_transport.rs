@@ -339,7 +339,12 @@ async fn encrypted_device_credentials_open_at_the_entry_and_never_become_session
     let report: Value = serde_json::from_str(&probe_text).unwrap();
     assert_eq!(report["reachable"], true);
     assert_eq!(report["root"], json!(root));
-    assert_eq!(report["protocol_version"], 11);
+    // Pairing is by version (DV-26): what the Engine reports to a product is the version the shipped
+    // contract states, and no digest of it.
+    let manifest: Value = serde_json::from_str(include_str!("../../../../../device-protocol/contracts/manifest.json"))
+        .unwrap();
+    assert_eq!(report["protocol_version"], manifest["protocol_version"]);
+    assert!(report.get("contract_digest").is_none());
     assert_eq!(report["capabilities"]["device_id"], DEVICE_ID);
     assert_eq!(report["capabilities"]["runtime_instance_id"], device.runtime);
     assert!(report["capabilities"].get("kind").is_none());

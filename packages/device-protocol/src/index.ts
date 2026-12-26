@@ -1,6 +1,5 @@
-export const DEVICE_PROTOCOL_VERSION = 11 as const;
-export * from './v11.js';
-export type { Device, DeviceFiles, FileWriteOptions, FileWriteIdentity, DeviceExecOptions, DeviceExecResult, TerminalOpenOptions, TerminalInputOptions, TerminalOutputOptions, TerminalResizeOptions, TerminalRuntimeIdentity, TerminalRuntimeEnded, DeviceAuthorizationContext, DeviceContextOptions, TrustedHostContextOptions } from "./device.js";
+export * from './protocol.js';
+export type { Device, DeviceFiles, FileWriteOptions, FileWriteIdentity, DeviceExecOptions, DeviceExecOutcome, DeviceCapabilities, TerminalOpenOptions, TerminalInputOptions, TerminalOutputOptions, TerminalResizeOptions, TerminalRuntimeIdentity, TerminalRuntimeEnded, DeviceAuthorizationContext, DeviceContextOptions, TrustedHostContextOptions } from "./device.js";
 
 export type DeviceState = "opening" | "running" | "exited" | "closed" | "failed" | "lost";
 export type SandboxKind = "seatbelt" | "bubblewrap" | "windows-acl-write" | "none";
@@ -12,7 +11,7 @@ export interface SandboxFeatures {
 }
 
 export type DeviceErrorCode =
-  | import('./generated.js').V11Error['code']
+  | import('./generated.js').DeviceError['code']
   | "DEVICE_PROTOCOL_TOO_OLD"
   | "DEVICE_PROTOCOL_VIOLATION"
   | "DEVICE_UNAVAILABLE"
@@ -48,28 +47,9 @@ export class DeviceProtocolError extends Error {
   }
 }
 
-export interface DeviceFacts {
-  protocol_version: number;
-  device_id: string;
-  runtime_version?: string;
-  os?: string;
-  arch?: string;
-  shell?: string;
-  /** Device-declared syntax, not inferred from OS or executable name. */
-  shell_syntax?: string;
-  directories?: Record<string, unknown>;
-  sandbox?: SandboxKind;
-  sandbox_features?: SandboxFeatures;
-  sandbox_reason?: string;
-  request_dedupe?: boolean;
-  /** Explicit support for an atomic file publication that requires a vacant destination. */
-  file_create_new?: boolean;
-  /** Number of most recently accepted terminal input IDs retained for duplicate suppression. */
-  terminal_input_dedupe_window?: number;
-  scan_no_follow_symlinks?: boolean;
-}
 
-export interface DeviceRequest {
+/** What one local call to a device names: no protocol envelope, a root and optional correlation ids. */
+interface LocalCall {
   request_id?: string;
   call_id?: string;
   root: string;
@@ -81,7 +61,7 @@ export interface ExecPolicy {
   outside_sandbox?: boolean;
 }
 
-export interface ExecRequest extends DeviceRequest, ExecPolicy {
+export interface ExecRequest extends LocalCall, ExecPolicy {
   command: string;
   cwd?: string;
   timeout_ms: number;
@@ -91,7 +71,7 @@ export interface ExecRequest extends DeviceRequest, ExecPolicy {
   env?: Record<string, string>;
 }
 
-export interface TerminalOpenRequest extends DeviceRequest, ExecPolicy {
+export interface TerminalOpenRequest extends LocalCall, ExecPolicy {
   /** Omit to open the device's default interactive shell. */
   command?: string;
   cwd?: string;
@@ -192,34 +172,6 @@ export interface ErrorEnvelope {
 }
 
 export type ResponseEnvelope<T> = SuccessEnvelope<T> | ErrorEnvelope;
-
-export function assertDeviceFacts(value: unknown): asserts value is DeviceFacts {
-  if (!value || typeof value !== "object") throw new DeviceProtocolError("DEVICE_PROTOCOL_VIOLATION", "device facts must be an object");
-  const facts = value as Record<string, unknown>;
-  if (!Number.isInteger(facts.protocol_version)) throw new DeviceProtocolError("DEVICE_PROTOCOL_VIOLATION", "protocol_version must be an integer");
-  if (typeof facts.device_id !== "string" || !facts.device_id) throw new DeviceProtocolError("DEVICE_PROTOCOL_VIOLATION", "device_id must be a non-empty string");
-  if (facts.sandbox !== undefined && !["seatbelt", "bubblewrap", "windows-acl-write", "none"].includes(facts.sandbox as string)) {
-    throw new DeviceProtocolError("DEVICE_PROTOCOL_VIOLATION", "sandbox is not a supported kind");
-  }
-  const keys = ["read_deny", "write_deny", "multiple_write_roots"];
-  const declared = Object.prototype.hasOwnProperty.call(facts, "sandbox_features");
-  if (declared) {
-    const features = facts.sandbox_features as Record<string, unknown> | null;
-    if (!features || typeof features !== "object" || Array.isArray(features)
-        || Object.keys(features).length !== keys.length + 1
-        || keys.some(key => typeof features[key] !== "boolean")
-        || !["full", "partial"].includes(features.enforcement as string)) {
-      throw new DeviceProtocolError("DEVICE_PROTOCOL_VIOLATION", "sandbox_features must declare every enforcement dimension");
-    }
-  }
-  if (facts.sandbox === "windows-acl-write") {
-    const features = facts.sandbox_features as Record<string, unknown> | undefined;
-    if (!declared || !features || keys.some(key => features[key] !== (key === "multiple_write_roots"))
-        || features.enforcement !== "partial") {
-      throw new DeviceProtocolError("DEVICE_PROTOCOL_VIOLATION", "windows-acl-write requires explicit partial write-only sandbox_features");
-    }
-  }
-}
 
 export function encodeJson(value: unknown): string {
   return JSON.stringify(value);

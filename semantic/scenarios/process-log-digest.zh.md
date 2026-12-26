@@ -1,11 +1,11 @@
 ---
-id: process-log-digest-v11
+id: process-log-digest
 title: 新版设备协议下后台进程结局通知直接携带日志摘要
 proves: [BP-09]
 edge: [执行设备环境：进程输出超过 8192 字节]
 ---
 
-[English](process-log-digest-v11.md) | 中文
+[English](process-log-digest.md) | 中文
 
 <a id="given"></a>
 

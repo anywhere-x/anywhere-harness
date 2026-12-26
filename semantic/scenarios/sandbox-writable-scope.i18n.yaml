@@ -9,8 +9,8 @@
   en: 2763b66675f53289
   zh: 2cb9173499532840
 /the-sandboxs-writable-scope-and-forbidden-zones-the-writable-scope-comes-from-permissions-read-and-write-bans-come-only-from-an-explicit-deny-child-processes-inherit-an-approved-sandbox-escape-means-no-sandbox-policy/when:
-  en: e13ef7d3d3255340
-  zh: ea576f5c3989066a
+  en: 45fececb6721c9ef
+  zh: 454caa9e40b6cd6f
 /the-sandboxs-writable-scope-and-forbidden-zones-the-writable-scope-comes-from-permissions-read-and-write-bans-come-only-from-an-explicit-deny-child-processes-inherit-an-approved-sandbox-escape-means-no-sandbox-policy/then:
   en: 31d0e5c0c2044ee7
   zh: ed694b0fcab6a2bd

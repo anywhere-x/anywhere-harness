@@ -205,7 +205,7 @@ impl Listing {
     fn read_page(&mut self, limit: usize) -> Result<Vec<FileEntry>, Fault> {
         let mut page = Vec::with_capacity(limit);
         // Bound the number of directory entries inspected, including those that
-        // v11 cannot express. DirEntry::metadata does not dereference symlinks.
+        // cannot express. DirEntry::metadata does not dereference symlinks.
         for entry in self.entries.by_ref().take(limit) {
             let entry = entry.map_err(files::file_error)?;
             let metadata = match entry.metadata() {

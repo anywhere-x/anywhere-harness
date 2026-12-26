@@ -12,7 +12,9 @@ import { pathToFileURL } from 'node:url';
 
 const [mode, binary, httpFixture, protocol] = process.argv.slice(2);
 assert(['ipc', 'http'].includes(mode));
-const { contract_digest: DEVICE_CONTRACT_DIGEST } = JSON.parse(await readFile(
+// Pairing is by version and nothing else (DV-26): the manifest states the protocol's version,
+// and what the Device announces is compared to it. No digest of a contract is read or expected.
+const { protocol_version: PROTOCOL_VERSION } = JSON.parse(await readFile(
   new URL('../../../../../../device-protocol/contracts/manifest.json', import.meta.url), 'utf8',
 ));
 const root = await realpath(await mkdtemp(join(tmpdir(), 'rust-stdio-loopback-')));
@@ -113,12 +115,13 @@ async function local() {
     const receive = frames(handle.child.stdout);
     const ready = await withDeadline(receive(), 'missing IPC ready');
     assert.equal(ready.type, 'ready');
-    assert.equal(ready.contract_digest, DEVICE_CONTRACT_DIGEST);
+    assert.equal(ready.protocol_version, PROTOCOL_VERSION);
+    assert.equal(ready.contract_digest, undefined);
     assert.equal(ready.request_dedupe, false);
     const runtime_instance_id = ready.runtime_instance_id;
     async function call(operation, params, identity = {}) {
       const request_id = requestId();
-      const payload = Buffer.from(JSON.stringify({ protocol_version: 11,
+      const payload = Buffer.from(JSON.stringify({ protocol_version: 1,
         runtime_instance_id, request_id, operation, params, auth_identity, ...identity }));
       const header = Buffer.alloc(4);
       header.writeUInt32BE(payload.length);
@@ -207,7 +210,7 @@ async function waitUntil(check) {
 }
 
 async function http() {
-  const { assertDeviceResponseV11, makeAdmissionFields, requestFingerprint } =
+  const { assertDeviceResponse, makeAdmissionFields, requestFingerprint } =
     await import(pathToFileURL(resolve(protocol)).href);
   const credential = randomBytes(32).toString('hex');
   const config = join(root, 'fixture-credential.sha256');
@@ -232,14 +235,15 @@ async function http() {
   const privateUrl = base + '/__private_shell_fixture';
   const identity = await (await fetch(privateUrl + '/v1/device/identity', { redirect: 'error', signal: AbortSignal.timeout(5000) })).json();
   assert.equal(identity.device_id, device_id);
-  assert.equal(identity.contract_digest, DEVICE_CONTRACT_DIGEST);
+  assert.equal(identity.protocol_version, PROTOCOL_VERSION);
+  assert.equal(identity.contract_digest, undefined);
   const runtime_instance_id = identity.runtime_instance_id;
   async function exchange(endpoint, request) {
     const response = await fetch(endpoint + '/v1/device', { method: 'POST', redirect: 'error',
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request), signal: AbortSignal.timeout(12_000) });
     assert.equal(response.status, 200);
     const receipt = await response.json();
-    assertDeviceResponseV11(receipt);
+    assertDeviceResponse(receipt);
     assert.deepEqual([receipt.device_id, receipt.runtime_instance_id, receipt.request_id, receipt.operation, receipt.request_fingerprint],
       [device_id, runtime_instance_id, request.request_id, request.operation, requestFingerprint(request)]);
     return receipt;
@@ -248,7 +252,7 @@ async function http() {
     const authorization = { stage: 'device_dispatch', transport: 'http',
       device_auth: { scheme: 'bearer', credential }, auth_context: { kind: 'agent_session', product_id: 'fixture-product',
         product_auth_version: '1', product_key_version: '1', session_id, agent_id } };
-    const common = { protocol_version: 11, device_id, authorization };
+    const common = { protocol_version: 1, device_id, authorization };
     const caps = completed(await exchange(privateUrl, { ...common, request_id: requestId(), operation: 'capabilities', params: {} }));
     assert.equal(Object.hasOwn(caps, 'kind'), false);
     const admission = makeAdmissionFields(caps.admission_clock, 60_000);

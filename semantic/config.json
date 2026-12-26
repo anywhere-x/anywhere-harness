@@ -402,6 +402,7 @@
       "packages/device/package.json",
       "packages/engine/crates/device-executor/Cargo.toml",
       "packages/engine/crates/device-executor/src/**",
+      "packages/engine/crates/engine-server/src/device_contract.rs",
       "packages/engine/crates/device-job-windows/Cargo.toml",
       "packages/engine/crates/device-job-windows/src/**",
       "packages/engine/src/device/*",

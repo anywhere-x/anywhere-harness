@@ -104,7 +104,7 @@ pub(super) fn parent_exit(enabled: bool) -> std::io::Result<impl Future<Output =
 
 /// Serve `listener` until `shutdown` resolves, then retire the host's Run
 /// session within a bound. Plaintext never leaves the local host; a TLS
-/// listener serves any peer, because the v11 credential, not the address,
+/// listener serves any peer, because the credential, not the address,
 /// decides who the caller is.
 pub(super) async fn serve(
     listener: TcpListener,
@@ -262,7 +262,7 @@ async fn route(
     let path = request.uri().path();
     // The private prefix exists only for the private test binding's session.
     // A public listener keeps its ordinary routes: the prefix is not
-    // stripped, so such a path is simply not a v11 route.
+    // stripped, so such a path is simply not a route.
     let private_path = state
         .fixture_lane()
         .then(|| path.strip_prefix(PRIVATE_SHELL_PATH))
@@ -277,7 +277,7 @@ async fn route(
                 StatusCode::NOT_FOUND,
                 ParseError(
                     "DEVICE_UNSUPPORTED",
-                    "Only the canonical Device v11 routes are available",
+                    "Only the canonical Device routes are available",
                 ),
             );
         }
@@ -473,7 +473,7 @@ impl State {
         response(StatusCode::OK, &self.identity_facts())
     }
 
-    /// An operation's outcome as the v11 receipt envelope, on the caller's
+    /// An operation's outcome as the receipt envelope, on the caller's
     /// media. An MCP tool call's reply has its own, larger bound.
     pub(super) fn operation_result(
         &self,

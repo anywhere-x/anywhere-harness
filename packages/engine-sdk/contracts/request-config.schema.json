@@ -760,7 +760,7 @@
       "pattern": "^[ \\t\\r\\n]*(?:-----BEGIN CERTIFICATE-----\\r?\\n[A-Za-z0-9+/][A-Za-z0-9+/= \\t\\r\\n]*\\n-----END CERTIFICATE-----[ \\t\\r\\n]*)+(?![\\s\\S])"
     },
     "HttpDeviceExpectedId": {
-      "description": "Product-supplied expected Device v11 device_id for this HTTP declaration. The client compares it exactly against anonymous identity discovery before sending the Device bearer. The product manages the stable identity. The request-local id and runtime_instance_id serve separate purposes.",
+      "description": "Product-supplied expected Device device_id for this HTTP declaration. The client compares it exactly against anonymous identity discovery before sending the Device bearer. The product manages the stable identity. The request-local id and runtime_instance_id serve separate purposes.",
       "type": "string",
       "minLength": 1,
       "maxLength": 128,

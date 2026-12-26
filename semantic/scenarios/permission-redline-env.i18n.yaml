@@ -2,18 +2,18 @@
 # a hash of its English and Chinese prose outside code blocks.
 # After editing either side, bring the other along and re-record with:
 #   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/permission-redline-env.md
-/a-write-to-a-sensitive-path-is-a-red-line--only-a-person-can-release-it-and-under-ai-review-it-is-denied-directly:
+/the-engine-has-no-list-of-sensitive-names-and-no-table-of-dangerous-commands--a-write-to-env-and-a-commands-wording-are-decided-by-the-rules-and-the-sandbox:
   en: 767b5ca101edaebf
   zh: 193c5de38f9c5e6d
-/a-write-to-a-sensitive-path-is-a-red-line--only-a-person-can-release-it-and-under-ai-review-it-is-denied-directly/given:
-  en: f429f63241e69963
-  zh: 4e2a00af56c9f346
-/a-write-to-a-sensitive-path-is-a-red-line--only-a-person-can-release-it-and-under-ai-review-it-is-denied-directly/when:
-  en: b1fba56ad7e65785
-  zh: eb3138b011983921
-/a-write-to-a-sensitive-path-is-a-red-line--only-a-person-can-release-it-and-under-ai-review-it-is-denied-directly/then:
-  en: cd4c794b652f30f5
-  zh: 7b5c43ee4663e938
-/a-write-to-a-sensitive-path-is-a-red-line--only-a-person-can-release-it-and-under-ai-review-it-is-denied-directly/glossary:
-  en: 537c3ec66c56fd5e
-  zh: a0b7330491066885
+/the-engine-has-no-list-of-sensitive-names-and-no-table-of-dangerous-commands--a-write-to-env-and-a-commands-wording-are-decided-by-the-rules-and-the-sandbox/given:
+  en: 40c13f99a0b2a443
+  zh: 29d6097c53d6b94d
+/the-engine-has-no-list-of-sensitive-names-and-no-table-of-dangerous-commands--a-write-to-env-and-a-commands-wording-are-decided-by-the-rules-and-the-sandbox/when:
+  en: 12667e4189fba07f
+  zh: 9d9f1b7ad91d56d9
+/the-engine-has-no-list-of-sensitive-names-and-no-table-of-dangerous-commands--a-write-to-env-and-a-commands-wording-are-decided-by-the-rules-and-the-sandbox/then:
+  en: 53e64b58bd2033b2
+  zh: efd1d941a5543dcb
+/the-engine-has-no-list-of-sensitive-names-and-no-table-of-dangerous-commands--a-write-to-env-and-a-commands-wording-are-decided-by-the-rules-and-the-sandbox/glossary:
+  en: 9ccde4326df19960
+  zh: 921ea47a7c22d84f

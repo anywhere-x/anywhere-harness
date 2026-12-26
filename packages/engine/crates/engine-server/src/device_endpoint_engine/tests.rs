@@ -337,7 +337,7 @@ async fn contract<S: DeviceEndpointStore + ProductStore + Clone + 'static>(store
         "auth_context":{"kind":"direct_device","authorization_context_id":"fixture-operation","product_id":PRODUCT,"product_auth_version":"1","product_key_version":"1"},
         "device_auth":{"scheme":"bearer","credential":bearer.as_str()}});
     let capabilities = map(
-        json!({"protocol_version":11,"device_id":"isolated-device","request_id":"facts","operation":"capabilities","authorization":authorization,"params":{}}),
+        json!({"protocol_version":crate::device_contract::PROTOCOL_VERSION,"device_id":"isolated-device","request_id":"facts","operation":"capabilities","authorization":authorization,"params":{}}),
     );
     let connected = node_a
         .call(&product, endpoint, DevicePath::Identity, None, None, None, None)
@@ -365,7 +365,7 @@ async fn contract<S: DeviceEndpointStore + ProductStore + Clone + 'static>(store
     )
     .await;
     let mut write = map(
-        json!({"protocol_version":11,"device_id":"isolated-device","runtime_instance_id":second["runtimeInstanceId"],"request_id":"lose-receipt","operation":"file.write","authorization":authorization,"params":{"root":root,"path":"exclusive.txt","data_b64":STANDARD.encode(b"published once"),"create_new":true}}),
+        json!({"protocol_version":crate::device_contract::PROTOCOL_VERSION,"device_id":"isolated-device","runtime_instance_id":second["runtimeInstanceId"],"request_id":"lose-receipt","operation":"file.write","authorization":authorization,"params":{"root":root,"path":"exclusive.txt","data_b64":STANDARD.encode(b"published once"),"create_new":true}}),
     );
     write.extend(map(event!()));
     let lost = node_a

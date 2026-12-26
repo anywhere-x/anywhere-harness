@@ -1,11 +1,11 @@
 import {
   DEVICE_ENDPOINT_LIMITS, DEVICE_ENDPOINT_ROUTES, DEVICE_ENDPOINT_CLOSE_CODES,
   assertDeviceEndpointFrame, validateDeviceEndpointDefinition,
-  assertDeviceIdentityV11, assertDeviceRequestV11, assertDeviceResponseV11,
+  assertDeviceIdentity, assertDeviceRequest, assertDeviceResponse,
   parseDeviceJson, requestFingerprint, validateDeviceDefinition,
   type AuthAuthorizationEnvelope, type EndpointFrame,
-  type DeviceIdentityV11, type DeviceRequestV11, type DeviceResponseV11,
-} from '@anywhere-x/device-protocol/v11';
+  type DeviceIdentity, type DeviceRequest, type DeviceResponse,
+} from '@anywhere-x/device-protocol';
 import { IpcError } from './reverse-ipc.js';
 import { isMcpToolCall } from './mcp-device-request.js';
 import { RustReverseRuntime, type RustReverseDeviceOptions } from './rust-reverse-runtime.js';
@@ -51,8 +51,8 @@ type ReverseDeviceConnectionOptions = Pick<ReverseDeviceOptions,
 export interface ReverseDeviceRuntimeAdapter {
   readonly signal: AbortSignal;
   close(): Promise<void>;
-  identity(): Promise<DeviceIdentityV11>;
-  dispatch(request: DeviceRequestV11, transport: 'ws'): Promise<DeviceResponseV11>;
+  identity(): Promise<DeviceIdentity>;
+  dispatch(request: DeviceRequest, transport: 'ws'): Promise<DeviceResponse>;
   detachObservation(id: string): Promise<void>;
   authorizeObservation(id: string, auth: AuthAuthorizationEnvelope, transport: 'ws'): Promise<void>;
   cancelObservation(id: string, auth: AuthAuthorizationEnvelope, transport: 'ws'): Promise<{ ok: true }>;
@@ -119,7 +119,7 @@ function safeCode(error: unknown): string {
   return typeof code === 'string' && validateDeviceDefinition('error', { code, detail: 'Device request unavailable' }) ? code : 'DEVICE_UNAVAILABLE';
 }
 interface Observation {
-  request: DeviceRequestV11;
+  request: DeviceRequest;
   abort: AbortController;
   iterator?: AsyncGenerator<unknown>;
   pending?: Promise<IteratorResult<unknown>>;
@@ -137,7 +137,7 @@ interface Connection {
   socketClosed: Deferred<void>;
   abort: AbortController;
   done: Deferred<void>;
-  identity: DeviceIdentityV11;
+  identity: DeviceIdentity;
   phase: 'hello' | 'saving' | 'ready' | 'closed';
   requests: Set<string>;
   observations: Map<string, Observation>;
@@ -186,13 +186,13 @@ export class ReverseDeviceConnector {
     this.stopActivation(this.runtimeFailure());
   };
 
-  async identity(): Promise<DeviceIdentityV11> {
+  async identity(): Promise<DeviceIdentity> {
     if (this.closed) throw unavailable();
     const failure = this.runtimeFailure();
     if (failure) throw failure;
     try {
       const identity = await abortable(this.runtime.identity(), this.lifecycle.signal);
-      assertDeviceIdentityV11(identity);
+      assertDeviceIdentity(identity);
       return identity;
     } catch (error) { throw this.runtimeFailure() ?? error; }
   }
@@ -262,7 +262,7 @@ export class ReverseDeviceConnector {
       if (this.isActive(activation)) { this.failed = unavailable(); this.rejectWaiting(this.failed); }
     }
   }
-  private async connect(identity: DeviceIdentityV11, activation: Activation): Promise<Error | undefined> {
+  private async connect(identity: DeviceIdentity, activation: Activation): Promise<Error | undefined> {
     const attempt = new AbortController();
     const stop = () => attempt.abort();
     activation.abort.signal.addEventListener('abort', stop, { once: true });
@@ -374,7 +374,7 @@ export class ReverseDeviceConnector {
     try {
       if (frame.method === 'GET') { this.send(context, { type: 'response', id: frame.id, body: context.identity }); return; }
       if (frame.path === '/v1/device') {
-        const request = structuredClone(frame.body); assertDeviceRequestV11(request);
+        const request = structuredClone(frame.body); assertDeviceRequest(request);
         sent = true;
         const response = await this.runtime.dispatch(request, 'ws');
         this.pair(request, response, context.identity);
@@ -390,7 +390,7 @@ export class ReverseDeviceConnector {
       const body = frame.body as { stream_id: string; authorization: AuthAuthorizationEnvelope; wait_ms: number };
       const observation = context.observations.get(body.stream_id);
       if (!observation) throw new IpcError('PERMISSION_DENIED', 'Observation was not found on this connection');
-      assertDeviceRequestV11({ ...observation.request, authorization: body.authorization });
+      assertDeviceRequest({ ...observation.request, authorization: body.authorization });
       // Every poll and cancel verifies the incoming current authority, even if next() already resolved.
       await this.runtime.authorizeObservation(body.stream_id, body.authorization, 'ws');
       if (context.phase === 'closed' || this.closed) return;
@@ -434,8 +434,8 @@ export class ReverseDeviceConnector {
       this.sendError(context, frame.id, safeCode(error), sent && !notSent);
     }
   }
-  private pair(request: DeviceRequestV11, response: DeviceResponseV11, identity: DeviceIdentityV11): void {
-    assertDeviceResponseV11(response);
+  private pair(request: DeviceRequest, response: DeviceResponse, identity: DeviceIdentity): void {
+    assertDeviceResponse(response);
     if (response.request_id !== request.request_id || response.device_id !== request.device_id || response.operation !== request.operation
       || response.runtime_instance_id !== identity.runtime_instance_id || response.request_fingerprint !== requestFingerprint(request)) {
       throw new IpcError('DEVICE_PROTOCOL_VIOLATION', 'Reverse device response identity mismatch');

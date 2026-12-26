@@ -244,8 +244,7 @@ async fn respond(
     exec: Option<(Arc<Mutex<Option<Value>>>, Arc<Mutex<Vec<Value>>>)>,
     os: &str,
 ) -> io::Result<Response<Full<Bytes>>> {
-    let mut identity = json!({"protocol_version":11,"device_id":DEVICE,"runtime_instance_id":INSTANCE,
-        "contract_digest":contract_digest()});
+    let mut identity = json!({"protocol_version":crate::device_contract::PROTOCOL_VERSION,"device_id":DEVICE,"runtime_instance_id":INSTANCE});
     if request.method() == Method::GET {
         assert_eq!(request.uri().path(), "/v1/device/identity");
         assert!(request.headers().get(AUTHORIZATION).is_none());
@@ -265,7 +264,7 @@ async fn respond(
         .map_err(io::Error::other)?
         .to_bytes();
     let wire: Value = serde_json::from_slice(&raw).unwrap();
-    assert_eq!(wire["protocol_version"], 11);
+    assert_eq!(wire["protocol_version"], crate::device_contract::PROTOCOL_VERSION);
     assert_eq!(wire["device_id"], DEVICE);
     assert_eq!(
         wire["authorization"],
@@ -512,14 +511,6 @@ fn response(value: Value) -> Response<Full<Bytes>> {
         .unwrap()
 }
 
-fn contract_digest() -> Value {
-    let manifest: Value = serde_json::from_str(include_str!(
-        "../../../../../device-protocol/contracts/manifest.json"
-    ))
-    .unwrap();
-    manifest["contract_digest"].clone()
-}
-
 #[derive(Default)]
 struct Opener(AtomicUsize);
 impl OpenCredential for Opener {
@@ -756,7 +747,8 @@ async fn expected_identity_is_checked_before_secrets_and_revocation_before_execu
 }
 
 // @scenario permission-rule-shapes@a91f23f3c938f590
-// @scenario tool-adjudication@7d5173dda17c6169
+// @scenario tool-adjudication@28ad1cd9d2aca6f9
+// @scenario permission-redline-env@a28fa08ecdc13df0
 #[tokio::test]
 async fn configured_rules_and_local_binding_fail_closed() {
     let fixture = Fixture::start(WriteReply::Known).await;
@@ -783,11 +775,35 @@ async fn configured_rules_and_local_binding_fail_closed() {
         tools.prepare(&config, &list).await.unwrap(),
         ToolAuthorization::Deny { .. }
     ));
-    let ToolAuthorization::Deny { basis, .. } = tools.prepare(&config, &write).await.unwrap()
-    else {
-        panic!("redline must not dispatch")
+    // The engine keeps no list of sensitive paths of its own: a write inside the declared scope that
+    // no rule speaks about is allowed, `.env` included. Whether that file is protected is the
+    // configuration's to say -- one `deny` rule refuses it like any other.
+    let ToolAuthorization::Allow { basis, .. } = tools.prepare(&config, &write).await.unwrap() else {
+        panic!("an in-scope write no rule speaks about must be allowed")
     };
-    assert_eq!(basis["source"], "redline");
+    assert_eq!(basis["source"], "path");
+    Arc::make_mut(&mut config.value)
+        .get_mut("permission")
+        .unwrap()["rules"]
+        .as_array_mut()
+        .unwrap()
+        .insert(0, json!({"tools":"Write","decision":"deny","match":{"path_matches":".env"},"reason":"the env file is not the model's to write"}));
+    let ToolAuthorization::Deny { basis, .. } = tools.prepare(&config, &write).await.unwrap() else {
+        panic!("a deny rule must refuse the write")
+    };
+    assert_eq!(basis["source"], "argument_validation");
+    // A `deny` rule that writes no reason still refuses, with one plain sentence for the model and
+    // this rule's number kept in the basis: no internal identifier reaches the model (PM-11).
+    Arc::make_mut(&mut config.value)["permission"]["rules"].as_array_mut().unwrap()[0]
+        .as_object_mut().unwrap().remove("reason");
+    let ToolAuthorization::Deny { basis, reason } =
+        tools.prepare(&config, &call("write-bare", "Write", Some("./.env"))).await.unwrap()
+    else {
+        panic!("a deny rule without a reason must refuse the write")
+    };
+    assert_eq!(reason, "A permission rule denies this operation.");
+    assert_eq!(basis["rule_index"], 0);
+    assert!(fixture.operations().iter().all(|operation| operation != "file.write"));
     assert!(
         !fixture.operations().iter().any(|operation| matches!(
             operation.as_str(),
@@ -816,7 +832,7 @@ async fn configured_rules_and_local_binding_fail_closed() {
 }
 
 // @scenario permission-rule-shapes@a91f23f3c938f590
-// @scenario tool-adjudication@7d5173dda17c6169
+// @scenario tool-adjudication@28ad1cd9d2aca6f9
 #[tokio::test]
 async fn file_rules_match_the_claimed_agent_role() {
     let fixture = Fixture::start(WriteReply::Known).await;
@@ -927,9 +943,13 @@ fn copy_call(id: &str, source: &str, target: &str) -> ToolCall {
     call
 }
 
-// @scenario windows-shell-profile-redline@30fd86727adf0e0c
+// @scenario windows-shell-profile-redline@8b22573c26378d39
 #[tokio::test]
-async fn windows_powershell_profile_copy_requires_human_approval() {
+async fn a_powershell_profile_copy_is_decided_by_the_configuration() {
+    // The engine keeps no list of sensitive paths of its own: the PowerShell profile is a file like
+    // any other. With the whole disk writable and a rule that allows copying, every disposition
+    // allows it; whether the profile is protected is the configuration's to say, and one `deny` rule
+    // says so.
     let fixture = Fixture::start_for_os(WriteReply::Known, "session", "", "none", "windows").await;
     let mut config = fixture.config(&["CopyFile"]);
     let value = Arc::make_mut(&mut config.value);
@@ -944,26 +964,38 @@ async fn windows_powershell_profile_copy_requires_human_approval() {
     for basename in ["Microsoft.PowerShell_profile.ps1", "microsoft.powershell_profile.ps1", "MICROSOFT.POWERSHELL_PROFILE.PS1"] {
         for separator in ['/', '\\'] {
             let target = format!("C:{separator}workspace{separator}{basename}");
-            let copy = copy_call("copy-profile", "hello.txt", &target);
+            // An allowed call is remembered under its id, and a later call with the same id and other
+            // arguments is refused as a reuse. Every combination therefore carries its own id, built
+            // from the name exactly as written: the three spellings of the name differ only in case,
+            // and must not collapse onto one id.
+            let stem = format!("copy-{separator}-{basename}");
             for (presence, attitude) in [("attended", "proceed"), ("unattended", "proceed"), ("attended", "ai_review")] {
+                let copy = copy_call(&format!("{stem}-{presence}-{attitude}"), "hello.txt", &target);
                 let mut config = config.clone();
                 let value = Arc::make_mut(&mut config.value);
                 value["permission"]["presence"] = json!(presence);
                 value["permission"]["attitude"] = json!(attitude);
-                let result = bound.prepare(&config, &copy).await.unwrap();
-                match (presence, attitude, result) {
-                    ("attended", "proceed", ToolAuthorization::Ask { action, basis, reviewer, .. }) => {
-                        assert_eq!(reviewer, anywhere_engine_store::store::ApprovalReviewer::User);
-                        assert_eq!(basis["redline"], true);
-                        assert_eq!(action.resolved_paths.unwrap()["target"]["resolved_path"], format!("C:/workspace/{basename}"));
-                    }
-                    (_, _, ToolAuthorization::Deny { basis, reason }) => {
-                        assert_ne!((presence, attitude), ("attended", "proceed"), "{target}: {reason}");
-                        assert_eq!(basis["source"], "redline", "{target}: {reason}");
-                    }
-                    _ => panic!("unexpected authorization for {target:?}, {presence}/{attitude}"),
-                }
+                let ToolAuthorization::Allow { .. } = bound.prepare(&config, &copy).await.unwrap() else {
+                    panic!("a copy the configuration allows must be allowed, {target:?}, {presence}/{attitude}")
+                };
             }
+            // The same copy, with one rule that forbids writing the profile by name.
+            let copy = copy_call(&format!("{stem}-denied"), "hello.txt", &target);
+            let mut config = config.clone();
+            let value = Arc::make_mut(&mut config.value);
+            value["permission"]["presence"] = json!("attended");
+            value["permission"]["attitude"] = json!("proceed");
+            // A rule's glob is exact about case, so the configuration names the spelling it forbids:
+            // this one forbids the name as written, and no other spelling of it.
+            let forbidden = format!("**/{basename}");
+            value["permission"]["rules"] = json!([
+                {"tools":"CopyFile","decision":"allow"},
+                {"tools":"CopyFile","decision":"deny","match":{"path_matches":forbidden},"reason":"the profile is not the model's to write"}
+            ]);
+            let result = bound.prepare(&config, &copy).await.unwrap();
+            let ToolAuthorization::Deny { .. } = result else {
+                panic!("a deny rule must refuse the copy, {target:?}")
+            };
         }
     }
     assert!(!fixture.operations().iter().any(|op| matches!(op.as_str(), "file.read" | "file.write")));
@@ -1527,22 +1559,25 @@ async fn immutable_archives_verify_conflicts_and_never_repeat_an_uncertain_write
 }
 
 #[test]
-fn v11_fingerprint_matches_the_device_protocol_reference() {
+fn the_fingerprint_matches_the_device_implementation() {
     let authorization = json!({"stage":"device_dispatch","transport":"http",
         "auth_context":{"kind":"agent_session","product_id":"product","product_auth_version":"7",
         "product_key_version":"3","session_id":"session","agent_id":"agent"},
         "device_auth":{"scheme":"bearer","credential":"fixture-only"}});
-    let request = json!({"protocol_version":11,"device_id":"test-device","runtime_instance_id":"test-instance",
+    // DV-29. The two pinned values are what the Device implementation computes for these same
+    // requests (device-executor `fingerprint.rs`): Engine and Device must agree byte for byte.
+    // Independently re-derived for protocol 1 by an RFC 8785 implementation of the projection.
+    let request = json!({"protocol_version":crate::device_contract::PROTOCOL_VERSION,"device_id":"test-device","runtime_instance_id":"test-instance",
         "request_id":"req-ä","operation":"file.read","params":{"root":"/fixture","path":"/fixture/中.txt",
         "offset":3,"length":9007199254740991_u64},"admission_clock_id":"clock-1","admission_sample_id":"sample-1",
         "admission_deadline_at":DEADLINE,"authorization":authorization});
     assert_eq!(
         http::fingerprint(&request).as_deref(),
-        Some("98fdc561f32fd1618f9d0d207230c98ef821b75962e8c51a4c98d49004c1bf9d")
+        Some("b0150ba8d221fe9b3b0fe4b8f81a0674e7e95948f6922da182da0031adeebb94")
     );
-    let mut capabilities = json!({"protocol_version":11,"device_id":"test-device","request_id":"cap-1",
+    let mut capabilities = json!({"protocol_version":crate::device_contract::PROTOCOL_VERSION,"device_id":"test-device","request_id":"cap-1",
         "operation":"capabilities","params":{},"authorization":authorization});
-    let expected = Some("1dcbae28e9ac5f450549a786eee911d4da4fc57522e100096e572aa13624534e");
+    let expected = Some("1f320d4f09b8209268096c3b04e581bbe9fcda7602b8cb6444c56eb0b5c59a93");
     assert_eq!(http::fingerprint(&capabilities).as_deref(), expected);
     capabilities["authorization"]["auth_context"]["product_auth_version"] = json!("8");
     capabilities["authorization"]["auth_context"]["product_key_version"] = json!("4");

@@ -390,7 +390,6 @@ impl Fixture {
             runtime_instance_id: Arc::from(INSTANCE),
             os: DeviceOs::Posix,
 
-            contract_digest: String::new(),
             runtime_version: String::new(),
             arch: String::new(),
             sandbox: String::new(),

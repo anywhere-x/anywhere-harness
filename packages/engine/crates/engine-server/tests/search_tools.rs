@@ -366,7 +366,7 @@ fn assert_diagnostic<'a>(text: &'a str, parameter: &str, keyword: &str) -> &'a s
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[tokio::test]
-// @scenario file-tool-real-paths@190b7388373742ed
+// @scenario file-tool-real-paths@99a8eaf9705f635a
 // @scenario device-search-hardening@31e27a906b30f540
 async fn search_path_rules_match_only_the_declared_start() {
     let directory = tempfile::tempdir().unwrap();

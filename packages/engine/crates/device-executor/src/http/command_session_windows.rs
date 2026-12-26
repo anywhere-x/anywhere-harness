@@ -1,4 +1,4 @@
-//! The Windows command session for the authenticated v11 bindings: the
+//! The Windows command session for the authenticated bindings: the
 //! decision layer `http::state` reaches the Windows owners and the managed
 //! STDIO MCP pool through.
 //!
@@ -332,6 +332,7 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::{super::state::Lane, *};
+    use crate::local_ipc::PROTOCOL_VERSION;
     use serde_json::{Map, Value, json};
 
     fn params(value: Value) -> Map<String, Value> {
@@ -440,7 +441,7 @@ mod tests {
         let schema = super::super::wire::Schema::load().expect("the operations schema loads");
         for params in [r#"[]"#, r#""text""#, r#"42"#, r#"null"#] {
             let text = format!(
-                r#"{{"protocol_version":11,"device_id":"dev-local-1","runtime_instance_id":"runtime-7",
+                r#"{{"protocol_version":{}", PROTOCOL_VERSION,"device_id":"dev-local-1","runtime_instance_id":"runtime-7",
                 "request_id":"req-exec-1","operation":"exec",
                 "admission_clock_id":"clock-1","admission_sample_id":"sample-1",
                 "admission_deadline_at":"2026-05-01T00:00:00Z",
@@ -455,7 +456,7 @@ mod tests {
         // Negative control: the very same envelope with an OBJECT is parsed,
         // so the refusal above is about the shape and nothing else.
         let object = format!(
-            r#"{{"protocol_version":11,"device_id":"dev-local-1","runtime_instance_id":"runtime-7",
+            r#"{{"protocol_version":{}", PROTOCOL_VERSION,"device_id":"dev-local-1","runtime_instance_id":"runtime-7",
             "request_id":"req-exec-1","operation":"exec",
             "admission_clock_id":"clock-1","admission_sample_id":"sample-1",
             "admission_deadline_at":"2026-05-01T00:00:00Z",

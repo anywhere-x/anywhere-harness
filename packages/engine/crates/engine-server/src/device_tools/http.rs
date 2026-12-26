@@ -46,15 +46,15 @@ use super::{
     workspace_device::{Observations, ObservationTarget},
 };
 
-const PROTOCOL: u64 = 11;
-const MANIFEST: &str = include_str!("../../../../../device-protocol/contracts/manifest.json");
+/// The protocol version, as the number the HTTP contract states it (u64 in every receipt).
+const PROTOCOL: u64 = crate::device_contract::PROTOCOL_VERSION as u64;
+use crate::device_contract::MANIFEST;
 const HTTP_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_RESPONSE: usize = 1024 * 1024;
 const MCP_TOOL_CALL_REPLY_BYTES: usize = 73 * 1024 * 1024;
 
 pub(super) struct HttpClient {
     client: Client,
-    contract_digest: String,
     observations: Observations,
     /// The Engine's own Local Runtime, when this deployment has one. An MCP
     /// source that names a `local` device reaches this same Runtime.
@@ -66,7 +66,6 @@ pub(super) struct Identity {
     protocol_version: u64,
     device_id: String,
     runtime_instance_id: String,
-    contract_digest: String,
 }
 
 impl Identity {
@@ -76,13 +75,11 @@ impl Identity {
         protocol_version: u64,
         device_id: String,
         runtime_instance_id: String,
-        contract_digest: String,
     ) -> Self {
         Self {
             protocol_version,
             device_id,
             runtime_instance_id,
-            contract_digest,
         }
     }
 
@@ -90,18 +87,13 @@ impl Identity {
     /// Device for an approved operation (D-06). A Local runtime is rebuilt on
     /// every Engine start: its `runtime_instance_id` is a fresh nonce each
     /// time, so it cannot take part in the comparison, while the `device_id`
-    /// (derived from the runtime profile), the protocol and the contract
-    /// digest are stable across restarts. Only the identity is compared here;
-    /// the approved path and the directory facts still come from the snapshot.
-    pub(super) fn same_local_device(
-        &self,
-        protocol_version: u64,
-        device_id: &str,
-        contract_digest: &str,
-    ) -> bool {
-        self.protocol_version == protocol_version
-            && self.device_id == device_id
-            && self.contract_digest == contract_digest
+    /// (derived from the runtime profile) and the protocol version are stable
+    /// across restarts. Those two are the whole of "the same Device": they name
+    /// one Device speaking one protocol, and no digest of the contract is
+    /// compared (DV-26). Only the identity is compared here; the approved path
+    /// and the directory facts still come from the snapshot.
+    pub(super) fn same_local_device(&self, protocol_version: u64, device_id: &str) -> bool {
+        self.protocol_version == protocol_version && self.device_id == device_id
     }
 }
 
@@ -455,20 +447,21 @@ pub(super) struct WriteResult {
 
 impl HttpClient {
     pub(super) fn new() -> Result<Self, &'static str> {
+        // The embedded contract must state the version this Engine is compiled to speak. The
+        // version is read from that same text as a constant, so this holds by construction; it is
+        // checked because a receipt is trusted against it, and nothing else about the contract is.
         #[derive(Deserialize)]
         struct Manifest {
             protocol_version: u64,
-            contract_digest: String,
         }
         let manifest: Manifest =
             serde_json::from_str(MANIFEST).map_err(|_| "invalid embedded Device contract")?;
-        if manifest.protocol_version != PROTOCOL || !digest(&manifest.contract_digest) {
+        if manifest.protocol_version != PROTOCOL {
             return Err("invalid embedded Device contract");
         }
         let client = client(None).ok_or("cannot initialize Device HTTP client")?;
         Ok(Self {
             client,
-            contract_digest: manifest.contract_digest,
             observations: Observations::new()?,
             local: None,
         })
@@ -642,7 +635,6 @@ impl HttpClient {
                     protocol_version: PROTOCOL,
                     device_id: device.device_id().to_owned(),
                     runtime_instance_id: device.runtime_instance_id().to_owned(),
-                    contract_digest: self.contract_digest.clone(),
                 };
                 // The Local binding has no bearer: its authority is the private
                 // pipe this process owns, and every frame carries the caller's
@@ -820,9 +812,7 @@ impl HttpClient {
     ) -> Result<(), DeviceError> {
         let error = if identity.protocol_version < PROTOCOL {
             Some("DEVICE_PROTOCOL_TOO_OLD")
-        } else if identity.protocol_version != PROTOCOL
-            || identity.contract_digest != self.contract_digest
-        {
+        } else if identity.protocol_version != PROTOCOL {
             Some("DEVICE_PROTOCOL_INCOMPATIBLE")
         } else if !identifier(&identity.device_id) || !identifier(&identity.runtime_instance_id) {
             Some("DEVICE_PROTOCOL_VIOLATION")
@@ -862,7 +852,6 @@ impl HttpClient {
             e
         })?;
         if facts.identity.protocol_version != PROTOCOL
-            || facts.identity.contract_digest != self.contract_digest
             || facts.identity.device_id != identity.device_id
             || facts.identity.runtime_instance_id != identity.runtime_instance_id
             || facts.request_dedupe
@@ -2166,13 +2155,6 @@ fn expected_id(text: &str) -> bool {
     (1..=128).contains(&text.len()) && text.bytes().all(|byte| (0x21..=0x7e).contains(&byte))
 }
 
-fn digest(text: &str) -> bool {
-    text.len() == 64
-        && text
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-}
-
 fn process_observation(operation: &str) -> bool {
     matches!(operation, "process.status" | "process.log" | "process.wait")
 }
@@ -2222,12 +2204,11 @@ pub(super) fn code(value: &str) -> Option<&'static str> {
 mod tests {
     use super::*;
 
-    fn local_identity(instance: &str, device: &str, digest: &str) -> Identity {
+    fn local_identity(instance: &str, device: &str) -> Identity {
         Identity {
-            protocol_version: 11,
+            protocol_version: PROTOCOL,
             device_id: device.into(),
             runtime_instance_id: instance.into(),
-            contract_digest: digest.into(),
         }
     }
 
@@ -2240,7 +2221,7 @@ mod tests {
         };
         let scope = Scope { principal: &principal, session_id: "session-a", agent_id: "agent-a" };
         let mut request = json!({
-            "protocol_version": 11,
+            "protocol_version": PROTOCOL,
             "device_id": "local-a",
             "runtime_instance_id": "runtime-a",
             "request_id": "request-a",
@@ -2251,7 +2232,7 @@ mod tests {
             "admission_deadline_at": "2026-11-29T01:00:30Z",
             "authorization": {"auth_context": DispatchContext::Agent(&scope).auth_context()}
         });
-        let expected = Some("e71235c89246afb68a4159b675a1673a8a5b3a773e6ed9382899fa2fc948ad11");
+        let expected = Some("6a281024871e376a877974d6ba8d584c8518ead74bad1d4464c417196357d55d");
         assert_eq!(
             auth_identity_projection(&request["authorization"]["auth_context"]),
             json!({
@@ -2270,24 +2251,26 @@ mod tests {
     // is proven end to end by the dispatch_subagent approval-recovery test.
     #[test]
     fn a_rebuilt_local_runtime_is_the_same_device_by_its_stable_identity() {
-        let approved = local_identity("nonce-at-approval", "engine-local-abc", &"b".repeat(64));
+        let approved = local_identity("nonce-at-approval", "engine-local-abc");
         // A restart rebuilds the runtime with a fresh nonce over the same profile.
-        assert!(approved.same_local_device(11, "engine-local-abc", &"b".repeat(64)),
+        assert!(approved.same_local_device(PROTOCOL, "engine-local-abc"),
             "the runtime instance nonce must not take part in the comparison");
         // A different profile is a different Device: the approval must not carry over.
-        assert!(!approved.same_local_device(11, "engine-local-other", &"b".repeat(64)));
-        // A changed contract or protocol is a different Device contract.
-        assert!(!approved.same_local_device(11, "engine-local-abc", &"c".repeat(64)));
-        assert!(!approved.same_local_device(12, "engine-local-abc", &"b".repeat(64)));
+        assert!(!approved.same_local_device(PROTOCOL, "engine-local-other"));
+        // Another protocol version is another Device, in either direction. A changed contract
+        // raises the version (DV-26), so this one comparison also covers a changed contract.
+        assert!(!approved.same_local_device(PROTOCOL + 1, "engine-local-abc"));
+        if let Some(older) = PROTOCOL.checked_sub(1).filter(|version| *version > 0) {
+            assert!(!approved.same_local_device(older, "engine-local-abc"));
+        }
     }
 
     #[test]
     fn paired_terminal_errors_preserve_code_and_absent_certainty() {
         let identity = Identity {
-            protocol_version: 11,
+            protocol_version: PROTOCOL,
             device_id: "fixture-device".into(),
             runtime_instance_id: "fixture-instance".into(),
-            contract_digest: "b".repeat(64),
         };
         let fingerprint = "a".repeat(64);
         let mut response = json!({
@@ -2327,10 +2310,9 @@ mod tests {
     #[test]
     fn exec_terminal_errors_take_their_certainty_only_from_the_verified_receipt() {
         let identity = Identity {
-            protocol_version: 11,
+            protocol_version: PROTOCOL,
             device_id: "fixture-device".into(),
             runtime_instance_id: "fixture-instance".into(),
-            contract_digest: "b".repeat(64),
         };
         let fingerprint = "a".repeat(64);
         let response = json!({

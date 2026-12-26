@@ -1,11 +1,11 @@
 ---
-id: process-log-digest-v11
+id: process-log-digest
 title: Under the new device protocol the background-process outcome notification carries the log summary directly
 proves: [BP-09]
 edge: [执行设备环境：进程输出超过 8192 字节]
 ---
 
-English | [中文](process-log-digest-v11.zh.md)
+English | [中文](process-log-digest.zh.md)
 
 ## Given
 

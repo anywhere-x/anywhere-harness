@@ -102,8 +102,7 @@ impl Remote {
 }
 
 async fn respond(request: Request<hyper::body::Incoming>) -> std::io::Result<Response<Full<Bytes>>> {
-    let mut facts = json!({"protocol_version":11,"device_id":DEVICE,"runtime_instance_id":INSTANCE,
-        "contract_digest":contract_digest()});
+    let mut facts = json!({"protocol_version":crate::device_contract::PROTOCOL_VERSION,"device_id":DEVICE,"runtime_instance_id":INSTANCE});
     if request.method() == Method::GET {
         return Ok(response(facts));
     }

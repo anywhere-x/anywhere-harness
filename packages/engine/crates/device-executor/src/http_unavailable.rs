@@ -88,7 +88,7 @@ impl fmt::Display for StartupError {
             Self::Tls => "Device HTTP TLS requires a valid certificate and its matching private key",
             Self::Random => "Device HTTP identity allocation failed",
             Self::Clock => "Device HTTP admission clock is unavailable",
-            Self::Protocol => "Device HTTP could not initialize the v11 contract",
+            Self::Protocol => "Device HTTP could not initialize the device contract",
             Self::Unavailable => "Device HTTP is unavailable",
         })
     }
@@ -314,7 +314,7 @@ impl self::state::State {
     }
 
     /// No private fixture session exists here, so the fixture's path prefix
-    /// is never a v11 route.
+    /// is never a route.
     fn fixture_lane(&self) -> bool {
         false
     }

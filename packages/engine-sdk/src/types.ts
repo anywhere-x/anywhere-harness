@@ -5,7 +5,7 @@
  * Only protocol shapes live here (requests/responses/SSE events), never execution internals (leases
  * and delivery tables are invisible to the product, SV-01). */
 
-import type { V11Facts } from "@anywhere-x/device-protocol/v11";
+import type { DeviceFacts } from "@anywhere-x/device-protocol";
 
 /* ---------- general ---------- */
 
@@ -1079,7 +1079,7 @@ export interface DocsEvent {
  */
 export type DeviceDefinition = ({
   type: "http";
-  /** Product-supplied expected Device v11 ID for this request. Checked before sending the Device bearer. */
+  /** Product-supplied expected Device ID for this request. Checked before sending the Device bearer. */
   device_id?: HttpDeviceExpectedId;
   /** Public CA PEM bundle for HTTPS. Replaces the system roots for this device. */
   tls_ca_pem?: HttpDeviceTlsCaPem;
@@ -1119,7 +1119,7 @@ export interface ProbeResponse {
   reachable: boolean;
   latency_ms?: number;
   protocol_version?: number;
-  capabilities?: V11Facts;
+  capabilities?: DeviceFacts;
   system_info?: Record<string, unknown>;
   root?: string;
   error?: string;

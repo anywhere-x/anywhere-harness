@@ -2067,9 +2067,8 @@ impl MockDevice {
                                 assert!(request.headers().get(AUTHORIZATION).is_none());
                                 seen.lock().unwrap().push("identity".into());
                                 return Ok::<_, std::io::Error>(json_response(json!({
-                                    "protocol_version":11,"device_id":"isolated-test-device",
-                                    "runtime_instance_id":"isolated-test-runtime",
-                                    "contract_digest":device_contract_digest()
+                                    "protocol_version":crate::device_contract::PROTOCOL_VERSION,"device_id":"isolated-test-device",
+                                    "runtime_instance_id":"isolated-test-runtime"
                                 })));
                             }
                             assert_eq!(request.method(), hyper::Method::POST);
@@ -2077,7 +2076,7 @@ impl MockDevice {
                             assert_eq!(request.headers()[AUTHORIZATION].to_str().unwrap(), "Bearer fixture-only-device-token");
                             let bytes = request.into_body().collect().await.map_err(std::io::Error::other)?.to_bytes();
                             let wire: Value = serde_json::from_slice(&bytes).unwrap();
-                            assert_eq!(wire["protocol_version"], 11);
+                            assert_eq!(wire["protocol_version"], crate::device_contract::PROTOCOL_VERSION);
                             assert_eq!(wire["device_id"], "isolated-test-device");
                             let authorization = wire["authorization"].as_object().unwrap();
                             assert_eq!(authorization["stage"], "device_dispatch");
@@ -2107,9 +2106,8 @@ impl MockDevice {
                             let result = if operation == "capabilities" {
                                 assert!(wire["params"].as_object().is_none_or(Map::is_empty));
                                 json!({
-                                    "protocol_version":11,"device_id":"isolated-test-device",
+                                    "protocol_version":crate::device_contract::PROTOCOL_VERSION,"device_id":"isolated-test-device",
                                     "runtime_instance_id":"isolated-test-runtime",
-                                    "contract_digest":device_contract_digest(),
                                     "runtime_version":"fixture","os":"linux","arch":"aarch64","shell":"/bin/sh","shell_syntax":"posix",
                                     "directory_status":{"home":"missing","tmp":"missing","desktop":"missing",
                                         "downloads":"missing","documents":"missing","pictures":"missing",
@@ -2188,14 +2186,6 @@ fn json_response(value: Value) -> Response<Full<Bytes>> {
         .header("content-type", "application/json; charset=utf-8")
         .body(Full::new(Bytes::from(value.to_string())))
         .unwrap()
-}
-
-fn device_contract_digest() -> Value {
-    let manifest: Value = serde_json::from_str(include_str!(
-        "../../../../device-protocol/contracts/manifest.json"
-    ))
-    .unwrap();
-    manifest["contract_digest"].clone()
 }
 
 fn fingerprint(wire: &Value) -> String {

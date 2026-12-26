@@ -16,7 +16,7 @@ The isolated Store has registered a trusted product. Requests pass the checks of
 2. The main agent dispatches and sends a follow-up, and the subagent returns a message/result; redeliver and rebuild, archive-restore the views.
 3. Rotate the signing key ordinarily and resume and dispatch, then disable/enable the product; compare accepted provenance and new external requests, and finally do a safe recovery.
 4. The product forks its own session, checking the copied history and the new creator; rewind across the creation/fork origin and rebuild.
-5. An old fixture with no trusted provenance uses only an explicitly non-v11 mode; a v11 dispatch checks missing items, extra fields and provenance mismatches.
+5. An old fixture with no trusted provenance is used only in an explicitly provenance-less mode; a device dispatch checks missing items, extra fields and provenance mismatches.
 
 ## Then
 
@@ -25,7 +25,7 @@ The isolated Store has registered a trusted product. Requests pass the checks of
 - A subagent's dispatch/follow-up inherits the producer's provenance; a subagent message and result do not overwrite the main agent's provenance in reverse.
 - The device context declares only the product, session and agent; ordinary rotation and disabling do not revoke accepted, queued and internally derived work, safe recovery makes old-auth provenance rejected, and new external requests still check enabled and the current two versions.
 - A fork keeps the original history and declares the new ownership with the authenticated product; a rewind does not revoke the creation ownership, and the copied prefix does not overwrite the new session's provenance.
-- No provenance is not disguised as v11, and no user or global credential is filled in; provenance after rebuild and restore is the same as at commit time.
+- Missing provenance is not disguised as trusted provenance, and no user or global credential is filled in; provenance after rebuild and restore is the same as at commit time.
 
 ## Glossary
 

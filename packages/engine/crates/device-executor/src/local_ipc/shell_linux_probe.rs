@@ -57,7 +57,7 @@ pub(super) fn verify(account: &Account, cancelled: &dyn Fn() -> bool) -> Sandbox
     }
 }
 
-/// The explicit request's re-validation (Device v11 `probe_sandbox: true`,
+/// The explicit request's re-validation (Device `probe_sandbox: true`,
 /// DV-09). Returns the fact to report, which is also what the Shell keeps.
 ///
 /// Only `Shell::probe_sandbox` calls this; the start-up `verify` never does,

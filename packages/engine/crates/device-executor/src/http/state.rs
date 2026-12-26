@@ -1,4 +1,4 @@
-//! The Runtime every authenticated v11 binding shares: identity, contract,
+//! The Runtime every authenticated binding shares: identity, contract,
 //! credential, admission clock, the caller's binding, and the decision path
 //! from a parsed request to an outcome.
 //!
@@ -108,7 +108,7 @@ impl Binding {
         }
     }
 
-    /// The whole v11 operation vocabulary, which is the public listener's scope.
+    /// The whole operation vocabulary, which is the public listener's scope.
     pub(super) fn http_operations() -> HashSet<String> {
         Schema::load()
             .map(|schema| schema.operations.into_iter().chain(schema.file_mutation_grants).collect())
@@ -297,7 +297,6 @@ impl State {
             "protocol_version": PROTOCOL_VERSION,
             "device_id": self.device_id.as_str(),
             "runtime_instance_id": self.device.runtime_instance_id(),
-            "contract_digest": self.device.contract_digest(),
         })
     }
 

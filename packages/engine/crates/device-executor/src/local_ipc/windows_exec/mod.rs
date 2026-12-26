@@ -463,7 +463,7 @@ impl WindowsShell {
             background_on_budget: bool,
             // Required by the contract (`exec_params.required` includes
             // `policy`), so it is not defaulted: a frame without one is not a
-            // v11 `exec` and is refused as malformed rather than run bare.
+            // `exec` and is refused as malformed rather than run bare.
             policy: Policy,
             #[serde(default)]
             env: std::collections::BTreeMap<String, String>,
@@ -479,7 +479,7 @@ impl WindowsShell {
             || params.output_observation_key.as_deref().is_some_and(|key| !files::valid_digest(key))
         {
             return Err(files::invalid(
-                "Local command parameters are outside the v11 bounds",
+                "Local command parameters are outside the contract bounds",
             ));
         }
         let scope = params.policy.windows_scope(&params.root, self.sandbox.verified())?;

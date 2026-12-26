@@ -596,9 +596,8 @@ async fn serve_device(socket: TcpStream, mode: std::sync::Arc<std::sync::Mutex<M
         let Some((path, command)) = read_device_request(&mut reader).await else { return; };
         if path == "/v1/device/identity" {
             let identity = json!({
-                "protocol_version":11,"device_id":FAKE_DEVICE,
+                "protocol_version":protocol_version(),"device_id":FAKE_DEVICE,
                 "runtime_instance_id":FAKE_RUNTIME,
-                "contract_digest":contract_digest(),
             });
             if write_device_response(reader.get_mut(), &identity).await.is_err() {
                 return;
@@ -610,9 +609,8 @@ async fn serve_device(socket: TcpStream, mode: std::sync::Arc<std::sync::Mutex<M
         let result = match command["operation"].as_str().unwrap() {
             "capabilities" => {
                 let mut facts = json!({
-                    "protocol_version":11,"device_id":FAKE_DEVICE,
+                    "protocol_version":protocol_version(),"device_id":FAKE_DEVICE,
                     "runtime_instance_id":FAKE_RUNTIME,
-                    "contract_digest":contract_digest(),
                     "os":"posix","request_dedupe":false,"directories":{},
                     "directory_status":{"home":"missing","tmp":"missing","desktop":"missing",
                         "downloads":"missing","documents":"missing","pictures":"missing",
@@ -657,11 +655,12 @@ async fn serve_device(socket: TcpStream, mode: std::sync::Arc<std::sync::Mutex<M
     }
 }
 
-fn contract_digest() -> Value {
+/// The protocol version the shipped contract states: what a well-formed peer announces.
+fn protocol_version() -> Value {
     serde_json::from_str::<Value>(include_str!(
         "../../../../device-protocol/contracts/manifest.json"
     ))
-    .unwrap()["contract_digest"]
+    .unwrap()["protocol_version"]
     .clone()
 }
 

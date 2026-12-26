@@ -3,8 +3,8 @@
 //! Each frame is a four-byte big-endian length followed by one UTF-8 JSON object.
 //! The child sends `ready` first. Independent requests can complete out of order. A
 //! private observation demand may wait independently and return one correlated
-//! v11 stream event. Ready declares the Local operations and observation support,
-//! and shares the Device v11 manifest identity.
+//! stream event. Ready declares the Local operations and observation support,
+//! and shares the Device manifest identity.
 //!
 //! The trusted host owns the private pipes. The request's `root` is the base
 //! for resolving relative paths under the device process's OS permissions.
@@ -167,13 +167,13 @@ use observation_lane::{CLOSE, Incoming, Lane, NEXT};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, value::RawValue};
 
-// The one private-frame version this build reads. The values Ready reports are
-// still taken from the generated manifest; this constant is the **equality**
-// bound they must meet. `>=` would let a future manifest through and report
-// its digest under this older version, so a peer would pair against a frame this
-// build cannot read. An unknown version is a startup failure.
-pub const IPC_VERSION: u32 = 6;
-pub const PROTOCOL_VERSION: u32 = 11;
+// The versions this build speaks, and the only statement of them in this crate: they are the
+// generated manifest's own numbers (`contract`), so a contract whose version moved without
+// this build moving, or the reverse, does not build. Plain constants, so every use stays a
+// constant expression. Pairing is decided by these two numbers and nothing else (DV-26): a
+// peer speaks the same frame or it does not, and any change a peer could notice raises one.
+pub const IPC_VERSION: u32 = crate::contract::LOCAL_IPC_VERSION;
+pub const PROTOCOL_VERSION: u32 = crate::contract::PROTOCOL_VERSION;
 pub const MAX_FRAME_BYTES: usize = 32 * 1024 * 1024;
 pub const MAX_FILE_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_FILE_WRITE_BYTES: usize = 20 * 1024 * 1024;
@@ -188,7 +188,6 @@ pub(crate) const FILE_OPERATIONS: &[&str] = &[
     "asset.pack",
     "asset.unpack",
 ];
-const MANIFEST: &str = include_str!("../../../../device-protocol/contracts/manifest.json");
 
 /// The one wake handle of this crate, on every host. `observation_lane::Wake`
 /// is the single declaration and that module is compiled everywhere, so this
@@ -321,63 +320,48 @@ impl Error for SessionError {}
 #[derive(Clone)]
 pub struct LocalDevice {
     runtime_instance_id: String,
-    contract_digest: String,
-    local_frame_digest: String,
 }
 
-/// The pairing facts a manifest text declares, or a startup failure.
+/// Confirm that a manifest text speaks the versions this build reads, or a startup failure.
 ///
-/// `local_ipc_version` must **equal** [`IPC_VERSION`]. `>=` would let a v3
-/// manifest through and then report v3's `local_frame_digest` beside
-/// an older IPC version, so a producer would pair successfully against a frame this
-/// build cannot read. It is a separate function so the rule can be exercised
-/// with a modified manifest instead of editing the generated file.
-fn manifest_pairing(text: &str) -> Result<ManifestFacts, SessionError> {
+/// `local_ipc_version` and `protocol_version` must each **equal** this build's. `>=` would
+/// let a future manifest through and have this build report a frame it cannot read, so a
+/// producer would pair successfully against the wrong frame. It is a separate function so
+/// the rule can be exercised with a modified manifest instead of editing the generated file.
+fn manifest_speaks_this_build(text: &str) -> Result<(), SessionError> {
+    // Nothing but the two versions may be stated: a manifest that carries more, a digest
+    // above all, is not the manifest this build was compiled against.
     #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
     struct Manifest {
         protocol_version: u32,
-        contract_digest: String,
         local_ipc_version: u32,
-        local_frame_digest: String,
+        // Stated by the contract and so required to be present, since an unknown key is refused
+        // below. The Device does not read it: the number of operations the contract defines is the
+        // generator's business, and the only pairing question here is whether the versions agree.
+        #[allow(dead_code)]
+        operation_count: u32,
     }
     let manifest: Manifest =
         serde_json::from_str(text).map_err(|_| SessionError::StartupUnavailable)?;
-    if manifest.protocol_version != PROTOCOL_VERSION
-        || !files::valid_digest(&manifest.contract_digest)
-        || !files::valid_digest(&manifest.local_frame_digest)
-        || manifest.local_ipc_version != IPC_VERSION
-    {
+    if manifest.protocol_version != PROTOCOL_VERSION || manifest.local_ipc_version != IPC_VERSION {
         return Err(SessionError::StartupUnavailable);
     }
-    Ok(ManifestFacts {
-        contract_digest: manifest.contract_digest,
-        local_frame_digest: manifest.local_frame_digest,
-    })
-}
-
-struct ManifestFacts {
-    contract_digest: String,
-    local_frame_digest: String,
+    Ok(())
 }
 
 impl LocalDevice {
     pub fn new() -> Result<Self, SessionError> {
-        let manifest = manifest_pairing(MANIFEST)?;
+        manifest_speaks_this_build(crate::contract::MANIFEST)?;
         let mut nonce = [0; 16];
         getrandom::fill(&mut nonce).map_err(|_| SessionError::StartupUnavailable)?;
         Ok(Self {
             runtime_instance_id: format!("{:032x}", u128::from_be_bytes(nonce)),
-            contract_digest: manifest.contract_digest,
-            local_frame_digest: manifest.local_frame_digest,
         })
     }
 
     pub fn runtime_instance_id(&self) -> &str {
         &self.runtime_instance_id
-    }
-
-    pub(crate) fn contract_digest(&self) -> &str {
-        &self.contract_digest
     }
 
     /// Run on dedicated inherited streams. Malformed envelopes close the stream
@@ -616,10 +600,11 @@ impl LocalDevice {
         };
         Ready {
             kind: "ready",
+            // The pairing: a producer compares both numbers for equality before sending anything.
+
             ipc_version: IPC_VERSION,
+
             protocol_version: PROTOCOL_VERSION,
-            contract_digest: &self.contract_digest,
-            local_frame_digest: &self.local_frame_digest,
             runtime_instance_id: &self.runtime_instance_id,
             runtime_version: env!("CARGO_PKG_VERSION"),
             os: match std::env::consts::OS {
@@ -856,11 +841,6 @@ struct Ready<'a> {
     kind: &'static str,
     ipc_version: u32,
     protocol_version: u32,
-    contract_digest: &'a str,
-    // The digest of the private frame itself, so the producer can prove pairing
-    // before sending. It is never the HTTP `contract_digest`, and the two are
-    // reported side by side rather than merged.
-    local_frame_digest: &'a str,
     runtime_instance_id: &'a str,
     runtime_version: &'static str,
     os: &'static str,
@@ -906,7 +886,7 @@ struct Request<'a> {
     auth_identity: Option<identity::OwnedIdentity>,
     #[serde(borrow)]
     params: &'a RawValue,
-    // The Local binding pages file.list without changing the v11 operation params.
+    // The Local binding pages file.list without changing the operation params.
     #[serde(borrow, default, deserialize_with = "files::present")]
     page: Option<&'a RawValue>,
 }
@@ -1191,7 +1171,7 @@ fn report_protocol_error(output: &mut impl Write, error: SessionError) -> Sessio
 mod frame_tests {
     use super::*;
 
-    const MANIFEST_CURRENT: &str = MANIFEST;
+    const MANIFEST_CURRENT: &str = crate::contract::MANIFEST;
 
     /// The schema's own `shell_syntax` ceiling is what the Device reads, and the
     /// manifest carries no copy of it.
@@ -1224,11 +1204,11 @@ mod frame_tests {
         );
         assert_eq!(
             manifest.as_object().unwrap().len(),
-            5,
-            "protocol_version, contract_digest, operation_count, local_ipc_version, local_frame_digest -- and nothing new"
+            3,
+            "protocol_version, operation_count, local_ipc_version -- two versions and a count, and no digest"
         );
         assert_eq!(manifest["local_ipc_version"], IPC_VERSION, "the frame matches the current version");
-        assert_eq!(manifest["protocol_version"], PROTOCOL_VERSION, "and the protocol stays 11");
+        assert_eq!(manifest["protocol_version"], PROTOCOL_VERSION, "and both are this build's own numbers");
     }
 
     /// DV-21's real statement is inside the ceiling the schema declares.
@@ -1282,48 +1262,50 @@ mod frame_tests {
         manifest.to_string()
     }
 
-    /// The shipped manifest is the exact v3 pairing.
+    /// The shipped manifest speaks this build's two versions, and is accepted.
     ///
-    /// @proves DV-30
+    /// @proves DV-26
     #[test]
-    fn shipped_manifest_is_the_exact_v3_pairing() {
-        let facts = manifest_pairing(MANIFEST_CURRENT).unwrap();
+    fn the_shipped_manifest_speaks_this_build_and_is_accepted() {
+        manifest_speaks_this_build(MANIFEST_CURRENT)
+            .expect("the shipped manifest is the one this build was compiled against");
         let manifest: serde_json::Value = serde_json::from_str(MANIFEST_CURRENT).unwrap();
-        assert_eq!(facts.local_frame_digest, manifest["local_frame_digest"]);
-        assert_eq!(facts.contract_digest, manifest["contract_digest"]);
-        assert_ne!(
-            facts.local_frame_digest, facts.contract_digest,
-            "the private frame must not be folded into the HTTP digest"
-        );
+        assert_eq!(manifest["protocol_version"], PROTOCOL_VERSION);
+        assert_eq!(manifest["local_ipc_version"], IPC_VERSION);
     }
 
-    /// A newer frame version is refused at startup, not reported as v3 next to
-    /// a future digest. `>=` would have accepted both cases below.
+    /// Pairing is the version and nothing else, so a manifest that speaks another
+    /// version is refused at startup: a lower one as too old to read, a higher one
+    /// because this build cannot know what it says. `>=` would have accepted the higher.
     ///
-    /// @proves DV-30
+    /// @proves DV-26
     #[test]
-    fn a_non_v3_manifest_is_refused_not_downgraded() {
-        for version in [1, IPC_VERSION - 1, IPC_VERSION + 1, u32::MAX] {
+    fn a_manifest_speaking_another_version_is_refused_not_downgraded() {
+        for version in [IPC_VERSION - 1, IPC_VERSION + 1, u32::MAX] {
             assert!(
-                manifest_pairing(&with_version(version)).is_err(),
+                manifest_speaks_this_build(&with_version(version)).is_err(),
                 "manifest with local_ipc_version {version} was accepted"
             );
         }
-        assert!(manifest_pairing(&MANIFEST_CURRENT.replace("11", "10")).is_err());
+        // Each version is checked on its own: the other one being right does not carry it.
+        assert!(manifest_speaks_this_build(&with_version(IPC_VERSION + 1)).is_err());
+        let mut wrong_protocol: serde_json::Value = serde_json::from_str(MANIFEST_CURRENT).unwrap();
+        wrong_protocol["protocol_version"] = serde_json::Value::from(PROTOCOL_VERSION + 1);
+        assert!(manifest_speaks_this_build(&wrong_protocol.to_string()).is_err());
     }
 
-    /// The digest itself must be well formed; a version match alone is not
-    /// enough to pair.
+    /// A manifest that carries a digest is refused at startup. Pairing is the
+    /// version alone; a digest beside it would be a second authority for one
+    /// decision, and the one this protocol has retired.
     ///
-    /// @proves DV-30
+    /// @proves DV-26
     #[test]
-    fn a_malformed_frame_digest_is_refused() {
-        let mut manifest: serde_json::Value = serde_json::from_str(MANIFEST_CURRENT).unwrap();
-        manifest["local_frame_digest"] = serde_json::Value::from("0".repeat(63));
-        assert!(manifest_pairing(&manifest.to_string()).is_err());
-        let mut uppercase: serde_json::Value = serde_json::from_str(MANIFEST_CURRENT).unwrap();
-        uppercase["local_frame_digest"] =
-            serde_json::Value::from(uppercase["local_frame_digest"].as_str().unwrap().to_uppercase());
-        assert!(manifest_pairing(&uppercase.to_string()).is_err());
+    fn a_manifest_that_carries_a_digest_is_refused() {
+        let mut frame: serde_json::Value = serde_json::from_str(MANIFEST_CURRENT).unwrap();
+        frame["local_frame_digest"] = serde_json::Value::from("0".repeat(64));
+        assert!(manifest_speaks_this_build(&frame.to_string()).is_err());
+        let mut contract: serde_json::Value = serde_json::from_str(MANIFEST_CURRENT).unwrap();
+        contract["contract_digest"] = serde_json::Value::from("a".repeat(64));
+        assert!(manifest_speaks_this_build(&contract.to_string()).is_err());
     }
 }

@@ -1,6 +1,6 @@
 ---
 id: execution-workers-local-runtime
-title: Several execution processes keep full Device v11 behaviour through the one main-process Runtime
+title: Several execution processes keep full Device behaviour through the one main-process Runtime
 proves: [EW-05, DV-26, DV-28, DV-30, DV-31, DV-32]
 edge: [运行设施：本地 Runtime 控制与观察跨执行进程]
 ---
@@ -11,7 +11,7 @@ English | [中文](execution-workers-local-runtime.zh.md)
 
 The host has explicitly declared the local Runtime and the authorisation scope, and the main process is the only
 owner of that Runtime; at least two execution processes access the same local device. The device's capability
-report states explicitly which Device v11 operations and extensions are available, and there is also a path
+report states explicitly which Device operations and extensions are available, and there is also a path
 where a permission is tightened or revoked.
 
 ## When
@@ -29,7 +29,7 @@ where a permission is tightened or revoked.
 
 ## Then
 
-- Different execution processes see the same stable device and Runtime instance, and all v11 operations are
+- Different execution processes see the same stable device and Runtime instance, and all device operations are
   forwarded by the device's real capability, identity, request and acceptance clock; control, observation and
   stream semantics are not omitted merely because the agent implements only a file or command subset. An
   unsupported operation keeps the device's explicit refusal.
@@ -46,7 +46,7 @@ where a permission is tightened or revoked.
 
 ## Glossary
 
-- Local Runtime, LocalCapability, acceptance clock and stream cursor: follow the unified Device v11 and
+- Local Runtime, LocalCapability, acceptance clock and stream cursor: follow the unified Device and
   authentication contract.
 - Observe: read the progress of an existing resource; cancelling observation only ends the reading and does not
   mean the resource has stopped.

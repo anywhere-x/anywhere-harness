@@ -20,10 +20,10 @@ test('product registration accepts only product-tenant identity and rejects user
   }
 });
 
-test('DEV-004: formal v11 contract covers every operation request and result', () => {
+test('DEV-004: the formal device contract covers every operation request and result', () => {
   const schema = JSON.parse(readFileSync(new URL('../../../semantic/specs/04-device/contracts/device-operations.schema.json', import.meta.url)));
-  assert.equal(schema.$id, 'https://anywhere.invalid/device/v11/device-operations.schema.json');
-  assert.equal(schema.$defs.request.properties.protocol_version.const, 11);
+  assert.equal(schema.$id, 'https://anywhere.invalid/device/device-operations.schema.json');
+  assert.equal(schema.$defs.request.properties.protocol_version.const, 1);
   const operations = schema.$defs.operation.enum;
   assert.equal(operations.length, 25);
   for (const [name, field] of [['request', 'params'], ['response', 'result']]) {

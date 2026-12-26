@@ -42,7 +42,7 @@ Hooks are HTTP callbacks the product declares. A synchronous callback waits for 
 
 ### Before asking a person: `approval`
 
-- **HK-05** `approval` is called when the disposition is "ask a person" or "hand to the AI" (PM-24); a red line (PM-13) does not call it; nor is it called when the decision is already trusted or deny, or the disposition is "do it directly". The response is one of three: `allow`, `deny` (carrying `reason`) or `pass`. With several handlers they are called concurrently: any `deny` denies; with no `deny` but an `allow`, it is released; when all are `pass`, it continues per the disposition table (ask a person or hand to the AI). A call answered by a hook opens no approval and produces no approval card.
+- **HK-05** `approval` is called when the disposition is "ask a person" or "hand to the AI" (PM-24); nor is it called when the decision is already trusted or deny, or the disposition is "do it directly". The response is one of three: `allow`, `deny` (carrying `reason`) or `pass`. With several handlers they are called concurrently: any `deny` denies; with no `deny` but an `allow`, it is released; when all are `pass`, it continues per the disposition table (ask a person or hand to the AI). A call answered by a hook opens no approval and produces no approval card.
 
 ### Before compaction: `pre_compact`
 
@@ -120,16 +120,14 @@ Hooks are HTTP callbacks the product declares. A synchronous callback waits for 
 | 分叉或回退后同一钩子再被调用 | 状态从各自会话的已提交流水重建：分叉读到检查点处的值，回退读到有效历史末尾的值 | HK-15 |
 | `pre_tool` 改写后的参数不合工具 schema | 按 `pre_tool` 拒绝处理 | HK-04 |
 | 两个 `pre_tool` 处理者一个改写、一个拒绝 | 拒绝 | HK-03 |
-| `pre_tool` 想放行一次红线写入 | 做不到：它只能拒绝或改写，判定照常 | HK-03、PM-13 |
 | `approval` 钩子答 `allow` | 放行，不开审批、不产生卡片 | HK-05 |
-| 红线写入 | 不问 `approval` 钩子，直接问人 | HK-05、PM-13 |
 | 钩子超时 | 按 `on_failure`；失败原因写进依据；拒绝时正文「钩子处理失败（超时），已按默认值拒绝」 | HK-06、HK-08、PM-11 |
 | 判定后、提交前节点崩溃 | 接手节点重新判定，钩子被再次调用 | HK-07 |
 
 ## Key trade-offs
 
 - **The number of timings is deliberately converged**: when one hook can do another hook's job, merge them. `user_prompt_submit` is merged into `step_boundary` (`pending_inputs` declares product messages), and `post_compact` is merged into `step_boundary` (`context_compacted` is `true`). Rejected "one timing per event": the more timings, the harder for the product to remember which to use, and the harder for the engine to guarantee their combined behaviour is predictable; also rejected "one big hook with an event type parameter" — that amounts to hiding the timing table inside a request field, making both validation and documentation harder. The remaining five each answer a different question (what to inject, whether to block, answering on the person's behalf, what to add to the summary, whether to release), and none can substitute for another.
-- **The two synchronous hooks on the decision chain stay separate**: chosen — one timing each for "rewrite arguments or deny before the call" and "answer on the person's behalf before asking a person". Rejected: one adjudication hook that both decides and answers — it would be either before the rules (paying one network round trip even for conclusions static rules can reach) or after the rules (unable to change the arguments); also rejected: `pre_tool` being able to allow — allowing would bypass the red line and the sandbox, and one hook mistake is one privilege escalation. `step_boundary` takes no part in the decision and only declares content, so it is not on this chain.
+- **The two synchronous hooks on the decision chain stay separate**: chosen — one timing each for "rewrite arguments or deny before the call" and "answer on the person's behalf before asking a person". Rejected: one adjudication hook that both decides and answers — it would be either before the rules (paying one network round trip even for conclusions static rules can reach) or after the rules (unable to change the arguments); also rejected: `pre_tool` being able to allow — allowing would bypass the rules and the sandbox, and one hook mistake is one privilege escalation. `step_boundary` takes no part in the decision and only declares content, so it is not on this chain.
 - **Declare callbacks by event and mode**. The public array uses, item by item, the `event` and `mode` combinations the contract allows.
 - **On synchronous callback failure, apply the declared action**. A synchronous callback waits one request within the current step, and after failure continues per `on_failure`, denies the tool call or ends the work.
 - **Hooks do not enter the journal; conclusions enter the basis**: chosen — only conclusions are left in `allow_basis` / `deny_basis`. Rejected: writing one journal row per hook call — the same call would gain several rows, while answering "why released / denied" needs only that passage in the basis.

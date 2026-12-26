@@ -4,13 +4,13 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { canonicalize } from 'json-canonicalize';
 import { visit } from 'jsonc-parser';
-import type { DeviceRequestV11, DeviceResponseV11, V11RequestFingerprintProjection, V11AdmissionClockSample, V11Facts, V11IdentityHandshake, V11SandboxPolicy, V11ExecParams, EndpointFrame } from './generated.js';
+import type { DeviceRequest, DeviceResponse, DeviceRequestFingerprintProjection, DeviceAdmissionClockSample, DeviceFacts as ContractFacts, DeviceIdentityHandshake, DeviceSandboxPolicy, DeviceExecParams, EndpointFrame } from './generated.js';
 import type { DeviceExecOptions, ExecPolicy } from './index.js';
 import { DEVICE_CLIENT_DEFAULTS } from './generated.js';
 export type * from './generated.js';
 export type { DeviceAuthorizationContext, DeviceContextOptions, TrustedHostContextOptions, TerminalResizeOptions } from './device.js';
 export { DEVICE_HTTP_BINDING, DEVICE_CLIENT_DEFAULTS, DEVICE_ENDPOINT_LIMITS, DEVICE_ENDPOINT_ROUTES, DEVICE_ENDPOINT_CLOSE_CODES } from './generated.js';
-export type DeviceIdentityV11 = V11IdentityHandshake;
+export type DeviceIdentity = DeviceIdentityHandshake;
 
 const asset=(name:string)=>JSON.parse(readFileSync(new URL('../contracts/'+name,import.meta.url),'utf8'));
 const operations=asset('device-operations.schema.json');
@@ -18,10 +18,11 @@ const authorization=asset('device-authorization.schema.json');
 const identity=asset('deployment-identity.schema.json');
 const endpoints=asset('device-endpoints.schema.json');
 const manifest=asset('manifest.json');
-export const DEVICE_PROTOCOL_VERSION_V11=11 as const;
-export const DEVICE_CONTRACT_DIGEST:string=manifest.contract_digest;
-export const DEVICE_OPERATIONS_V11:readonly string[]=Object.freeze([...operations.$defs.operation.enum]);
-export const DEVICE_OPERATION_GRANTS: readonly string[] = Object.freeze([...DEVICE_OPERATIONS_V11, ...operations.$defs.file_mutation_grant.enum]);
+// The one place the protocol's version is stated. It is read from the manifest the contract
+// build produces, so a schema and its runtime can never disagree about it.
+export const DEVICE_PROTOCOL_VERSION:number=manifest.protocol_version;
+export const DEVICE_OPERATIONS:readonly string[]=Object.freeze([...operations.$defs.operation.enum]);
+export const DEVICE_OPERATION_GRANTS: readonly string[] = Object.freeze([...DEVICE_OPERATIONS, ...operations.$defs.file_mutation_grant.enum]);
 // The contract's grouped base64 regexp exhausts V8's stack on valid 16 MiB
 // payloads. Match exactly the same language using a linear character scan and
 // length check; all other contract patterns keep their normal regexp semantics.
@@ -66,25 +67,29 @@ export function assertDeviceEndpointFrame(value:unknown):asserts value is Endpoi
   assertJsonValue(value);
   if(!validateDeviceEndpointDefinition('frame',value))throw new DeviceContractError('DEVICE_PROTOCOL_VIOLATION','Invalid endpoint frame');
 }
+// Pairing is decided by the version and nothing else. Two peers either speak the same protocol or
+// they do not, and the number is the whole of that statement; no digest of the contract takes
+// part, because the obligation it used to back now rests on the version itself: any change to the
+// contract that a peer could notice raises DEVICE_PROTOCOL_VERSION (DV-26).
 function assertVersion(value:unknown):void {
   const v=(value as {protocol_version?:unknown}|null)?.protocol_version;
-  if(typeof v==='number'&&v<11)throw new DeviceContractError('DEVICE_PROTOCOL_TOO_OLD','Device protocol 11 is required; older protocols are not downgraded');
-  if(v!==11)throw new DeviceContractError('DEVICE_PROTOCOL_INCOMPATIBLE','Device protocol is incompatible');
+  if(typeof v==='number'&&v<DEVICE_PROTOCOL_VERSION)throw new DeviceContractError('DEVICE_PROTOCOL_TOO_OLD',`Device protocol ${DEVICE_PROTOCOL_VERSION} is required; older protocols are not downgraded`);
+  if(v!==DEVICE_PROTOCOL_VERSION)throw new DeviceContractError('DEVICE_PROTOCOL_INCOMPATIBLE','Device protocol is incompatible');
 }
-export function assertDeviceRequestV11(value:unknown):asserts value is DeviceRequestV11 {
+export function assertDeviceRequest(value:unknown):asserts value is DeviceRequest {
   assertVersion(value);assertJsonValue(value);
-  if(!validateDeviceDefinition('request',value))throw new DeviceContractError('INVALID_ARGUMENT','Device request violates the v11 contract');
+  if(!validateDeviceDefinition('request',value))throw new DeviceContractError('INVALID_ARGUMENT','Device request violates the device contract');
 }
-export function assertDeviceResponseV11(value:unknown):asserts value is DeviceResponseV11 {
-  if(!validateDeviceDefinition('response',value))throw new DeviceContractError('DEVICE_PROTOCOL_VIOLATION','Device response violates the v11 contract');
+export function assertDeviceResponse(value:unknown):asserts value is DeviceResponse {
+  if(!validateDeviceDefinition('response',value))throw new DeviceContractError('DEVICE_PROTOCOL_VIOLATION','Device response violates the device contract');
 }
-export function assertDeviceIdentityV11(value:unknown):asserts value is DeviceIdentityV11 {
+export function assertDeviceIdentity(value:unknown):asserts value is DeviceIdentity {
   assertVersion(value);
-  if(!validateDeviceDefinition('identity_handshake',value)||(value as DeviceIdentityV11).contract_digest!==DEVICE_CONTRACT_DIGEST)throw new DeviceContractError('DEVICE_PROTOCOL_INCOMPATIBLE','Device identity discovery or contract digest is incompatible');
+  if(!validateDeviceDefinition('identity_handshake',value))throw new DeviceContractError('DEVICE_PROTOCOL_INCOMPATIBLE','Device identity discovery or contract digest is incompatible');
 }
-export function assertDeviceFactsV11(value:unknown):asserts value is V11Facts {
+export function assertDeviceFacts(value:unknown):asserts value is ContractFacts {
   assertVersion(value);
-  if(!validateDeviceDefinition('facts',value)||(value as V11Facts).contract_digest!==DEVICE_CONTRACT_DIGEST)throw new DeviceContractError('DEVICE_PROTOCOL_INCOMPATIBLE','Device facts or contract digest are incompatible');
+  if(!validateDeviceDefinition('facts',value))throw new DeviceContractError('DEVICE_PROTOCOL_INCOMPATIBLE','Device facts violate the device contract');
 }
 function assertUnicode(value:string):void {
   for(let i=0;i<value.length;i++){
@@ -113,14 +118,14 @@ export function parseDeviceJson(text:string):unknown {
   try{value=JSON.parse(text);}catch{throw new DeviceContractError('INVALID_ARGUMENT','Invalid Device JSON');}
   assertJsonValue(value);return value;
 }
-export function fingerprintProjection(value:unknown):V11RequestFingerprintProjection {
-  assertDeviceRequestV11(value);
-  const r=value as DeviceRequestV11;
+export function fingerprintProjection(value:unknown):DeviceRequestFingerprintProjection {
+  assertDeviceRequest(value);
+  const r=value;
   const c=r.authorization.auth_context;
   const agent=c.kind==='agent_session';
   return {protocol_version:r.protocol_version,device_id:r.device_id,runtime_instance_id:r.runtime_instance_id??null,request_id:r.request_id,operation:r.operation,params:r.params,
     admission_clock_id:r.admission_clock_id??null,admission_sample_id:r.admission_sample_id??null,admission_deadline_at:r.admission_deadline_at??null,
-    auth_identity:{kind:c.kind,product_id:c.product_id??null,session_id:agent?c.session_id:null,agent_id:agent?c.agent_id:null,authorization_context_id:agent?null:c.authorization_context_id}} as V11RequestFingerprintProjection;
+    auth_identity:{kind:c.kind,product_id:c.product_id??null,session_id:agent?c.session_id:null,agent_id:agent?c.agent_id:null,authorization_context_id:agent?null:c.authorization_context_id}} as DeviceRequestFingerprintProjection;
 }
 export function requestFingerprint(value:unknown):string {return createHash('sha256').update(canonicalJson(fingerprintProjection(value)),'utf8').digest('hex');}
 function snapshotClientOptions<T extends object>(value:T):T {
@@ -128,12 +133,12 @@ function snapshotClientOptions<T extends object>(value:T):T {
   try{return structuredClone(value);}catch{throw new DeviceContractError('INVALID_ARGUMENT','Device options cannot be captured as immutable data');}
 }
 /** Wire policy completion only. The device may still reject its scope or unsandboxed request. */
-export function normalizeDevicePolicy(options:ExecPolicy={}):V11SandboxPolicy {
+export function normalizeDevicePolicy(options:ExecPolicy={}):DeviceSandboxPolicy {
   const value=snapshotClientOptions(options);
   const result:Record<string,unknown>={apply_sandbox:value.apply_sandbox===undefined?DEVICE_CLIENT_DEFAULTS.policy.apply_sandbox:value.apply_sandbox,outside_sandbox:value.outside_sandbox===undefined?DEVICE_CLIENT_DEFAULTS.policy.outside_sandbox:value.outside_sandbox};
   if(value.sandbox_paths!==undefined)result.sandbox_paths=value.sandbox_paths;
   if(!validateDeviceDefinition('sandbox_policy',result))throw new DeviceContractError('INVALID_ARGUMENT','Device execution policy violates its declared contract');
-  return result as V11SandboxPolicy;
+  return result as DeviceSandboxPolicy;
 }
 function assertOptionProperty(schema:string,field:string,value:unknown):void {
   const key='property:'+schema+':'+field;let check=compiled.get(key);
@@ -141,15 +146,15 @@ function assertOptionProperty(schema:string,field:string,value:unknown):void {
   if(!check(value))throw new DeviceContractError('INVALID_ARGUMENT','Invalid Device option '+field);
 }
 /** Shared friendly exec defaults, captured before asynchronous discovery; no command/root/authority inference. */
-export function normalizeDeviceExecOptions(options:DeviceExecOptions={}):Pick<V11ExecParams,'timeout_ms'|'max_output_bytes'|'background_on_budget'|'env'|'policy'> {
+export function normalizeDeviceExecOptions(options:DeviceExecOptions={}):Pick<DeviceExecParams,'timeout_ms'|'max_output_bytes'|'background_on_budget'|'env'|'policy'> {
   const value=snapshotClientOptions(options);
-  const result:Pick<V11ExecParams,'timeout_ms'|'max_output_bytes'|'background_on_budget'|'env'|'policy'>={timeout_ms:value.timeoutMs===undefined?DEVICE_CLIENT_DEFAULTS.exec.timeout_ms:value.timeoutMs,max_output_bytes:value.maxOutputBytes===undefined?DEVICE_CLIENT_DEFAULTS.exec.max_output_bytes:value.maxOutputBytes,background_on_budget:DEVICE_CLIENT_DEFAULTS.exec.background_on_budget,policy:normalizeDevicePolicy(value)};
+  const result:Pick<DeviceExecParams,'timeout_ms'|'max_output_bytes'|'background_on_budget'|'env'|'policy'>={timeout_ms:value.timeoutMs===undefined?DEVICE_CLIENT_DEFAULTS.exec.timeout_ms:value.timeoutMs,max_output_bytes:value.maxOutputBytes===undefined?DEVICE_CLIENT_DEFAULTS.exec.max_output_bytes:value.maxOutputBytes,background_on_budget:DEVICE_CLIENT_DEFAULTS.exec.background_on_budget,policy:normalizeDevicePolicy(value)};
   assertOptionProperty('exec_params','timeout_ms',result.timeout_ms);assertOptionProperty('exec_params','max_output_bytes',result.max_output_bytes);
   if(value.env!==undefined){assertJsonValue(value.env);if(!validateDeviceDefinition('env',value.env))throw new DeviceContractError('INVALID_ARGUMENT','Device execution environment is invalid');result.env=value.env;}
   return result;
 }
 export interface DeviceTimeInterval {lower:number;upper:number;}
-export function deviceNowInterval(sample:V11AdmissionClockSample,roundTripMs:number,elapsedSinceReceiveMs:number):DeviceTimeInterval {
+export function deviceNowInterval(sample:DeviceAdmissionClockSample,roundTripMs:number,elapsedSinceReceiveMs:number):DeviceTimeInterval {
   if(!validateDeviceDefinition('admission_clock_sample',sample)||!Number.isFinite(roundTripMs)||roundTripMs<0||!Number.isFinite(elapsedSinceReceiveMs)||elapsedSinceReceiveMs<0)throw new DeviceContractError('ADMISSION_CLOCK_UNVERIFIABLE','Clock sampling evidence is invalid');
   const rho=sample.max_rate_error_ppm/1e6,alpha=(1+rho)/(1-rho),S=Date.parse(sample.device_sent_at),q=sample.precision_ms;
   const interval={lower:S+elapsedSinceReceiveMs/alpha-q,upper:S+alpha*(roundTripMs+elapsedSinceReceiveMs)+q};
@@ -162,7 +167,7 @@ export function checkAdmissionInterval(interval:DeviceTimeInterval,deadline:stri
   if(interval.lower>=D)return 'REQUEST_EXPIRED';
   return interval.upper<D?'admissible':'ADMISSION_TIME_UNCERTAIN';
 }
-export function makeAdmissionFields(sample:V11AdmissionClockSample,horizonMs:number=sample.default_admission_horizon_ms):{admission_clock_id:string;admission_sample_id:string;admission_deadline_at:string} {
+export function makeAdmissionFields(sample:DeviceAdmissionClockSample,horizonMs:number=sample.default_admission_horizon_ms):{admission_clock_id:string;admission_sample_id:string;admission_deadline_at:string} {
   if(!validateDeviceDefinition('admission_clock_sample',sample)||!Number.isSafeInteger(horizonMs)||horizonMs<=0||horizonMs>sample.max_admission_horizon_ms)throw new DeviceContractError('INVALID_ARGUMENT','Invalid device admission horizon');
   return {admission_clock_id:sample.clock_id,admission_sample_id:sample.sample_id,admission_deadline_at:new Date(Date.parse(sample.device_sent_at)+horizonMs).toISOString()};
 }

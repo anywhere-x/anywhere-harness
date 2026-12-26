@@ -10,7 +10,7 @@ Without this split, the same question "should a person be asked" depends both on
 
 So one tool call is handled in two stages:
 
-1. **Decision**: look only at this operation itself and mechanically reach one of four conclusions — **trusted** (it can be done directly), **deny**, **ask by name** (a rule or a red line explicitly requires a person's confirmation), **unsure** (nobody vouches for it). The decision is computed from the agent's own merged permissions (a subagent uses the merged copy, PM-25).
+1. **Decision**: look only at this operation itself and mechanically reach one of four conclusions — **trusted** (it can be done directly), **deny**, **ask by name** (a rule explicitly requires a person's confirmation), **unsure** (nobody vouches for it). The decision is computed from the agent's own merged permissions (a subagent uses the merged copy, PM-25).
 2. **Disposition**: look only at the person's two switches — **presence** (`presence`) and **attitude** (`attitude`) — and decide what happens to "unsure" and "ask by name". The disposition always uses the main agent's switches (a subagent copies them from the main agent at dispatch, PM-25).
 
 - **PM-20** Before every tool call is dispatched (foundation A-01), the `pre_tool` hook runs before the decision (HK-03): it may deny this call, and it may rewrite the arguments (HK-04). The input to the decision and the disposition is the result after that rewrite — the decision reads only this call, its arguments, the merged permissions of the agent it belongs to and the capability report of the device referenced by the current workspace, and reaches one of trusted / deny / ask by name / unsure; the disposition reads only the decision and the two switches `presence` and `attitude`. The decision MUST NOT read the switches, and the disposition MUST NOT look at the call content again. `pre_tool` has no right to allow: after its rewrite the call still goes through the full decision and disposition.
@@ -19,8 +19,7 @@ So one tool call is handled in two stages:
 
   | Source | What it says |
   |---|---|
-  | Denials built into the tool (dangerous command, undeclared device) and the engine's floor rules (such as `rm -rf /*`) | Deny |
-  | Write to a sensitive path (red line, PM-13) | Ask by name (red line) |
+  | The configuration itself (an undeclared device, an invalid argument) | Deny |
   | Permission rule hit (PM-01) | `deny` → deny; `ask` → ask by name; `allow` → trusted (by the exception in PM-21) |
   | Approval opinion built into the tool (the tool declares that this call needs confirmation) | Unsure |
   | Read-only tool (declared read-only in the manifest, foundation DC-04) | Trusted |
@@ -44,7 +43,7 @@ The rules above belong to the path semantics of PM-25 and PM-26: when a subagent
 Which path a file tool writes is written plainly in the arguments, so the decision can check it; `Bash` cannot — a `cd` out, a path assembled from variables, a script that writes files: where it will touch cannot be seen in advance. So the boundary of a command is not guessed at decision time but handed to the sandbox, where the operating system intercepts it at execution time (execution device environment spec DV-09..DV-13).
 
 - **PM-23** Command tools (`Bash`) assemble an execution policy by the permission boundary and do not analyse the command content to infer paths. The sandbox policy comes only from the explicit `paths.write.allow`, `paths.write.deny` and `paths.read.deny`. The engine judges only whether this call has a sandbox policy to execute; whether the device has a sandbox takes part only when **a sandbox policy is to be executed**. Whether the policy can be executed is decided by the device (DV-10). A process that moves to the background when the budget runs out is still the same process, and the sandbox and the sandbox escape are not re-decided (DV-11, DV-12, DV-18). There are exactly three cases:
-  - **No sandbox policy** (no boundary, or the sandbox escape for this call has been approved): no sandbox is applied, and the statement is **trusted**. The engine sends down `apply_sandbox: false`, `outside_sandbox: false` and no `sandbox_paths`; the device executes as usual and does not look at whether it has a sandbox. The execution result is returned per the Shell, the existing authorisations and the actual command result. Explicit rule `deny`, the PM-13 red line, host authorisation and product authorisation remain independent authorisation boundaries and still take effect; a sandbox path policy MUST NOT be put back onto this call. The no-sandbox statement is not itself an execution authorisation: it says only "this call has no sandbox policy to execute", and the right to execute still comes from the approval or the rule.
+  - **No sandbox policy** (no boundary, or the sandbox escape for this call has been approved): no sandbox is applied, and the statement is **trusted**. The engine sends down `apply_sandbox: false`, `outside_sandbox: false` and no `sandbox_paths`; the device executes as usual and does not look at whether it has a sandbox. The execution result is returned per the Shell, the existing authorisations and the actual command result. Explicit rule `deny`, host authorisation and product authorisation remain independent authorisation boundaries and still take effect; a sandbox path policy MUST NOT be put back onto this call. The no-sandbox statement is not itself an execution authorisation: it says only "this call has no sandbox policy to execute", and the right to execute still comes from the approval or the rule.
   - **A sandbox policy, and the device has no sandbox**: the device explicitly refuses, and the engine MUST hand the model the error code and the specific reason for refusal from the verified receipt, without dispatching a retry. This is a trusted device result (a deterministic `not_executed`); it MUST NOT be turned into asking a person, and MUST NOT fall back to re-dispatching. A rule `allow` does not override it.
   - **A sandbox policy, and the device has a sandbox**: run strictly in the sandbox under the original policy, and the statement is **trusted**; the sandbox generates its boundary from this permission's `paths` (DV-10). Windows multiple write roots promise only the partial write restriction explicitly declared by DV-41, and boundaries such as hard-link aliases are not described as complete isolation; the call basis MUST keep the capability declaration and the restriction note.
   - **Bounded** means: `paths.write.allow` does not contain `*`, or any effective command `deny` is non-empty. Bounded without an approved sandbox escape means there is a sandbox policy. The `paths.write.deny` and `paths.read.deny` in the original permission are sandbox policy inputs: they are sent with the request when a sandbox policy is carried, and are not sent when this call is approved without a sandbox. The Windows write-restriction sandbox follows the device's explicitly declared `sandbox_features` per DV-41: the command does not execute read denials, and read denials do not constitute a command boundary on that backend; when the restricted policy actually received carries `write_denied`, the device denies the command, neither silently ignoring it nor automatically degrading to no sandbox or to re-dispatch. This refusal targets the restricted policy received, and is the other face of the same decision standard as "a call approved without a sandbox carries no `write_denied`". File tools still use the complete read and write denial lists.
@@ -63,7 +62,7 @@ Which path a file tool writes is written plainly in the arguments, so the decisi
   | Unsure | Ask the person if present, deny if absent | Do it directly | Hand to the AI reviewer (RV-02) |
   | Ask by name | Ask the person if present, deny if absent | Same as left | Hand to the AI reviewer (RV-02) |
 
-  `presence` takes `attended` (present) / `unattended` (absent). `ai_review` is intelligent unattended operation: what would be denied when unattended is handed to the AI reviewer instead; it does not ask a person and does not look at `presence`. When the disposition is neither "do it directly" nor a decision of deny, the approval hook is asked first (HK-05), and only when the hook does not speak does the table above apply. A red line (PM-13) asks neither the approval hook nor the AI: under `cautious` and `proceed` only a person can release it, and when the person is absent it is denied; under `ai_review` it is denied directly as if the person were absent. "Asking the person" goes through the approval suspension of foundation A-02; "denied because absent" opens no approval and goes directly to `tool.ended(denied)`.
+  `presence` takes `attended` (present) / `unattended` (absent). `ai_review` is intelligent unattended operation: what would be denied when unattended is handed to the AI reviewer instead; it does not ask a person and does not look at `presence`. When the disposition is neither "do it directly" nor a decision of deny, the approval hook is asked first (HK-05), and only when the hook does not speak does the table above apply. "Asking the person" goes through the approval suspension of foundation A-02; "denied because absent" opens no approval and goes directly to `tool.ended(denied)`.
 
 ### Subagents: only tightening, disposition follows the main agent
 
@@ -71,7 +70,7 @@ Which path a file tool writes is written plainly in the arguments, so the decisi
 
   Every dispatch and follow-up is merged into a complete configuration snapshot when sent: the rules are the current parent rule array followed by the current subagent definition rule array, `paths` takes the legal scope the subagent declares (the current parent scope when it is not written), and the denial lists are unioned; `presence`, `attitude` and `reviewer` always inherit from the parent configuration at send time, and the corresponding values in a subagent preset do not override the parent state. A parent configuration change after sending does not rewrite that delivery; retries, delayed delivery and restarts all reuse the snapshot taken at send time, the subagent takes effect at the intake point of CF-03, and the open step still uses the original configuration per CF-04. Every later send re-runs the parent ceiling check; the first effective permissions MUST NOT be reused, and an old merged result MUST NOT be merged again as a subagent declaration. The producer declares `permission_policy: inherit|custom` together with the raw `permission_fragment: null|object`, updated as the user message is intaken; when the definition is removed, the last declared fragment is re-merged with the current parent permissions. When an old fact lacks the fragment, only an explicit inherit MAY be treated as null; custom or an unknown origin MUST refuse the follow-up and require the definition to be restored, and MUST NOT infer effective permissions backwards. Normalisation, persistence and configuration echo keep the declared `preset` and `name`; the decision reads only the effective switches, paths and rules, and MUST NOT infer permission strength from the reference name, the display name or the description text.
 
-  When a subagent goes beyond its own trusted scope it still gets unsure per PM-22, and the disposition uses the inherited parent switches (PM-24); the parent's denials and red lines cannot be voided by this. The narrowing constraint acts on the expanded result; it is not a prohibition on the permission preset reference.
+  When a subagent goes beyond its own trusted scope it still gets unsure per PM-22, and the disposition uses the inherited parent switches (PM-24); the parent's denials cannot be voided by this. The narrowing constraint acts on the expanded result; it is not a prohibition on the permission preset reference.
 
 ### Permission presets and the permission description
 
@@ -87,8 +86,8 @@ Which path a file tool writes is written plainly in the arguments, so the decisi
   | `workspace_auto` | unattended | cautious | `{workspace}`, `{tmp}` | Outgoing operations `ask` | Runs directly inside the workspace; going out of bounds is denied directly |
   | `full_ask` | attended | cautious | `*` | Dangerous operations `ask` | Runs directly across the whole disk; dangerous operations need confirmation |
   | `full_auto` | unattended | cautious | `*` | Dangerous operations `ask` | Runs directly across the whole disk; dangerous operations are denied directly |
-  | `full_access` | attended | proceed | `*` | — | Full access: runs directly across the whole disk; only red-line operations ask |
-  | `full_access_auto` | unattended | proceed | `*` | — | Full access, unattended: runs directly across the whole disk; red-line operations are denied directly |
+  | `full_access` | attended | proceed | `*` | — | Full access: runs directly across the whole disk |
+  | `full_access_auto` | unattended | proceed | `*` | — | Full access, unattended: runs directly across the whole disk |
 
   The `{tmp}` of both read-only presets refers to the actual directory `directories.tmp` reported by the target device of this operation. A macOS device takes the running account's system temporary directory, a Linux device takes the Device process's temporary directory (for example the path named by `TMPDIR`, usually `/tmp` by default), and the private temporary directory convention of a Windows runtime device is in DV-41. When the device lacks usable directory facts, the `{tmp}` entry grants no write permission.
 
@@ -149,11 +148,13 @@ Permission rules are an array under `permission.rules`: which calls are denied d
 - **PM-08** Abolished.
 - **PM-09** Abolished.
 - **PM-10** Abolished.
+- **PM-12** Abolished.
+- **PM-13** Abolished.
 - **PM-11** The decision and the disposition must be explainable: the basis of a release is written into `allow_basis` of `tool.dispatched`, and the basis of a denial into `deny_basis` of `tool.ended`, both with the same shape — the decision, the sources that spoke (a rule writes its rule number), which switch the disposition used, who gave the answer (policy / hook / person / AI reviewer), the **handler id** (recorded when the answer comes from a hook; the same slot in `allow_basis` and `deny_basis`), and the reason. The reason for a denial is at the same time the body the model sees, written as one plain sentence according to who denied:
 
   | Who denied | Body |
   |---|---|
-  | Decision (rule, red line, path, sandbox, tool) | "Permission denied: " + reason; when the rule has no `reason`, one plain sentence is given (such as "A rule forbids this call"), and an internal identifier is not used as the body |
+  | Decision (rule, path, sandbox, tool) | "Permission denied: " + reason; when the rule has no `reason`, one plain sentence is given (such as "A rule forbids this call"), and an internal identifier is not used as the body |
   | Person | Without a reason, `The user denied this operation.` With a reason, `The user denied this operation: ` + the original reason |
   | AI reviewer | "AI review denied this operation: " + the reason given by the reviewer |
   | AI reviewer unavailable | "AI review is unavailable, and this operation was denied: " + the failure reason |
@@ -163,22 +164,6 @@ Permission rules are an array under `permission.rules`: which calls are denied d
   | Approval timeout | "Approval timed out, and this operation was denied" + the reason approval was originally needed |
 
   The model must be able to tell apart "denied by a rule", "denied by a person" and "denied by the AI".
-- **PM-12** Abolished.
-
-### A write to a sensitive path is a red line
-
-Why there is a separate tier: files like `.env`, `.ssh/*`, `.gitconfig` are both where credentials live and a code execution channel (editing `.bashrc`, writing `authorized_keys` amounts to getting the next login). Their writes cannot be left to "remembering to write a rule in the configuration": a rule left out, the attitude set to proceed, handed to the AI — any one of these turns writing a credential into one "allowed".
-
-- **PM-13** A write to a sensitive path is a **red line**: when the tool decision finds that this call would write a sensitive path, it states ask by name and carries `redline: true` (PM-22). Per PM-21 the strictest is taken, and a rule `allow` does not override it; a rule `deny` is stricter than it and can forbid this class of writes outright. In the disposition only a person can release it (PM-24): the attitude being `proceed` still asks the person, the approval hook is not asked, and when the person is absent it is denied; `ai_review` does not hand it to the AI, there is nobody to ask, and it is denied directly.
-
-  The criterion is the combination "**sensitive path + write form**", not a path string appearing in a command or argument:
-
-  - Sensitive path: credential files such as `.env`, credential directories such as `.ssh` / `.gnupg` / `.aws` / `.kube`, system directories such as `/etc` (the list is given only by the one definition on the tool side; reads and writes share the same one decision);
-  - Write form: for file tools it is the path the tool itself writes (`write_file` / `edit_file`); for command tools it is a closed set of write forms — redirection (`>` `>>` `>|` `&>`, including `2>>`), the file argument of `tee`, the file argument of `sed -i`, the target argument of `cp` / `mv` / `install` / `ln` / `rsync`, the path argument of `truncate`, `of=` of `dd`, one more level judged inside `sh -c "…"`;
-  - **Reads are not blocked**: `cat .env`, `grep foo ~/.bashrc` have no write form and are not a red line;
-  - A form that cannot be judged (the path comes from a variable, command substitution, deeper nesting) is not treated as a red line: rather leave it to the sandbox to backstop than pretend it was judged.
-
-  The path decision, the actual operation and approval resumption of file tools use the same real object declared by the device; they MUST NOT be judged merely by the lexical name of a symbolic link. For FileTool's single-path producer, the original read-write mode and the on-demand working directory facts, see [`file-paths.md`](./file-paths.md); the rules of PM-02 still match the effective arguments, and the real path declaration does not change the meaning of the match.
 
 - **PM-14** Abolished.
 - **PM-16** Abolished.
@@ -197,16 +182,13 @@ Why there is a separate tier: files like `.env`, `.ssh/*`, `.gitconfig` are both
 | 规则里写了拼在名字中间的通配符 | 格式校验阶段拒绝整份配置 | PM-02 |
 | 规则带了工具不认识的匹配式（如给 `Bash` 写 `path_matches`） | 这条规则对这次调用不命中；不会变成"全命中" | PM-02 |
 | `match` 里的路径是相对路径、模式写成绝对路径 | 不命中：匹配按参数原样，不做相对/绝对转换 | PM-02 |
-| 规则 `allow` 了敏感路径写入 | 仍点名要问：`allow` 压不过红线 | PM-13、PM-21 |
-| 规则 `deny` 了敏感路径写入 | 拒绝：规则 `deny` 比红线严 | PM-13、PM-21 |
-| 危险命令同时有一条 `allow` 规则 | 仍拒绝：工具自带的拒绝最严 | PM-21、PM-22 |
+| 写 `.env`，没有任何规则提到它 | 和写别的文件一样：在 `write.allow` 之内直接做，之外拿不准、按处置表走；引擎对文件名没有自己的名单 | PM-21、PM-22、PM-24 |
+| 一条规则 `deny` 了写 `.env` | 拒绝：`Write`、`Edit`、`CopyFile` 都拒绝，与处置开关无关 | PM-21 |
+| 一条规则 `ask` 了写 `.env` | 点名要问：在场问人，`ai_review` 交审查员，不在场拒绝 | PM-21、PM-24 |
+| `Bash` 里 `rm -rf /`，没有任何规则提到它 | 引擎不从命令文本里读危险：有沙箱策略就按策略跑，由沙箱拦；没有策略就按设备的系统权限执行 | PM-23 |
 | 产品对只读工具（如 `List`）声明 `ask` | 点名要问：规则比只读声明严，引擎不用改声明 | PM-21、PM-22 |
 | 读取或扫描未被显式拒绝的目录 | 文件工具读取、扫描及 `CopyFile` 来源读取的路径判定只检查显式 `paths.read.deny`。未命中时按其他适用来源判定 | PM-21、PM-22 |
 | 只读工具不改开关、只被默认权限用着 | 直接做：可信来自工具自己的只读声明，不是引擎里的免审批名单 | DC-04、PM-22 |
-| `proceed` 下写 `.env` | 仍问人：红线只有人能放行 | PM-13、PM-24 |
-| `ai_review` 下写 `.env` | 直接拒绝：不交 AI，也不问人 | PM-13、PM-24 |
-| `Bash` 里 `echo X >> .env` | 红线：命令类工具的写形态同样算 | PM-13 |
-| `Bash` 里 `cat .env` | 不是红线；有沙箱策略时在沙箱里跑，命令的读取只受显式 `paths.read.deny` 约束 | PM-13、PM-23 |
 | 有边界、有沙箱的设备上跑普通命令 | 可信，严格按原策略在沙箱里跑 | PM-23 |
 | 有边界、没有沙箱的设备上跑命令 | 设备明确拒绝，模型收到设备的错误码和具体原因。确定性 `not_executed`，不回退重派 | PM-23 |
 | 有边界、没有沙箱，命令命中规则 `allow` | 仍拒绝：`allow` 压不过拒绝 | PM-21、PM-23 |
@@ -234,7 +216,7 @@ Why there is a separate tier: files like `.env`, `.ssh/*`, `.gitconfig` are both
 
 - **Decision and disposition separated**: chosen — "what the operation itself is like" and "what the person wants" are computed separately, and the disposition recognises only two switches. Rejected: one big "mode × decision tier" matrix — every switch added doubles the matrix, and subagents have to apply it once more; also rejected: subagents having their own attitude — "is anybody there, how is approval handled" is the person's attitude towards the whole session, and each subagent having its own set produces the split of "the main agent lets go while the subagent keeps asking".
 - **Strictest, not by order**: chosen — every source speaks for itself and the strictest is taken. Rejected: the first hit is the conclusion — rule authors would have to express intent through ordering, and when a subagent appends its rules after the main agent's, one wrong order widens by accident; with the strictest taken, merging is just concatenating the arrays. The cost is that "use one `allow` to override one `ask`" cannot be done; to release, delete that `ask`.
-- **`allow` overrides only unsure**: an `allow` a person wrote is a guarantee; it can vouch for an operation "nobody spoke for", but it cannot overturn a red line, a tool denial or another explicit `deny` / `ask`. Rejected: `allow` always releases — one broad `{"tools": "*", "decision": "allow"}` would make the red line meaningless.
+- **`allow` overrides only unsure**: an `allow` a person wrote is a guarantee; it can vouch for an operation "nobody spoke for", but it cannot overturn a tool denial or another explicit `deny` / `ask`. Rejected: `allow` always releases — one broad `{"tools": "*", "decision": "allow"}` would then overturn every explicit `deny` a person wrote.
 - **Read-only is about whether the outside world can be changed, not whether state is written**: tools like the to-do list and the inbox wait write this agent's own records, touching nothing in the user's workspace, the device or other agents; handling them as "has side effects" would only make the normal workflow ask a person every time. Rejected: treating every "wrote state" as having side effects — then the model would need approval even to note down a to-do or wait once for the inbox, and the person looking at that approval has nothing to judge. The cost is that the word "read-only" is broader than its literal meaning: it says the external world cannot be changed, not that there is no write operation at all.
 - **No approval exemption list for tools**: a read-only tool is allowed because of the tool's own declaration (DC-04), not because of a separate table in the engine. Rejected: maintaining a list of "these tools need not be asked" — the list and the tools' behaviour would each drift, a new tool not in the list would default to asking, and the product cannot see why it asks. The cost is that when a declaration is wrong (a tool with side effects marked read-only) nobody stops it, and only the defect record on the consistency of manifest declaration and actual behaviour can catch it.
 - **Commands rely on the sandbox, not on guessing**: chosen — command tools look only at "does this call have a sandbox policy to execute", and whether the device has a sandbox takes part only when a sandbox policy is to be executed. Rejected: parsing the command to infer paths — shell spellings can never be enumerated, the cell that cannot be judged can only fall back to approval, and once approval releases there is no defence left; also rejected: changing "device has no sandbox" into asking a person and still dispatching with the original sandbox policy — the person cannot see the boundary from the command text either, and the device cannot execute that policy, which turns a deterministic device refusal into an approval that will fail. The cost is that on a device without a sandbox, an ordinary bounded command can only run by explicitly requesting a sandbox escape and being approved.
@@ -255,12 +237,11 @@ Why there is a separate tier: files like `.env`, `.ssh/*`, `.gitconfig` are both
 | trusted | Decision: can be done directly | Read-only tools, writes within scope, commands in the sandbox, rule `allow` |
 | read-only | Tool declaration: this call cannot change the external world (writes no device file, runs no command, changes no other agent); writing this agent's own records counts too | A trusted source of the decision, concurrency grouping (DC-04) |
 | unsure | Decision: nobody vouches for this operation | Writes out of scope, the tool's own approval opinion, sandbox escape |
-| ask by name | Decision: a rule `ask` or a red line explicitly requires a person's confirmation | Rule `ask`, write to a sensitive path |
+| ask by name | Decision: a rule `ask` explicitly requires a person's confirmation | Rule `ask` |
 | presence (`presence`) | Main agent switch: `attended` present / `unattended` absent | Whether a person can be asked at disposition |
 | attitude (`attitude`) | Main agent switch: `cautious` cautious / `proceed` let go / `ai_review` AI review (intelligent unattended operation) | How unsure and ask by name are disposed |
 | bounded | The permission writes a scope that is not the whole disk, or writes any `deny` | Whether a command tool applies the sandbox |
 | no sandbox policy | This call has no sandbox policy to execute: no boundary, or the sandbox escape for this call has been approved. Sends down `apply_sandbox: false`, `outside_sandbox: false` and no `sandbox_paths` | Whether the device has a sandbox takes no part; returned per the Shell, the existing authorisations and the actual command result |
-| red line | A write to a sensitive path: ask by name, and only a person can release it | PM-13 |
 | permission preset reference | `permission.preset`: the configuration reference that looks up an engine-declared preset, kept after expansion for echo | PM-26 |
 | permission display name | `permission.name`: product label, passed through and echoed as is, takes no part in the permission computation | PM-28 |
 | effective permissions | The structure actually used for decision and disposition after the preset is expanded, the explicit configuration is merged and the parent ceiling narrows | PM-20, PM-25 |
@@ -268,8 +249,6 @@ Why there is a separate tier: files like `.env`, `.ssh/*`, `.gitconfig` are both
 | permission description | `permission.description`: one sentence for the model | PM-27, foundation CF-19 |
 | permission rule | The array under `permission.rules`; each rule carries a tool pattern, a role pattern, an optional argument pattern, a decision and a reason | One of the sources of the decision |
 | content matcher | The "matcher name → string" in a rule's `match`, declared and judged by the tool | Refining rules by tool argument |
-| sensitive path | Credential files, credential directories, system directories (`.env`, `.ssh/*`, `.gitconfig`, `/etc`…) | Writing it is a red line; reading it is not blocked |
-| write form | The way a call really writes content into some path (writing a file, redirection, `tee`, `sed -i`, the target of `cp`/`mv`…) | Combined with the sensitive path into the red-line criterion |
 | decision basis | `allow_basis` / `deny_basis`: the decision, the sources, the switch, who answered, the reason | Into the journal, answering "why" |
 | hit | A rule's tool name, role name and content matcher all match the current call | The precondition for a rule to speak |
 

@@ -1,4 +1,4 @@
-//! DV-28 and DV-32: real v11 events on the private Local observation lane.
+//! DV-28 and DV-32: real events on the private Local observation lane.
 
 use std::time::{Duration, Instant};
 

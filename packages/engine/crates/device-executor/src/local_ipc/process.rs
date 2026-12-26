@@ -364,7 +364,7 @@ impl Processes {
             let input: LogParams = files::parse(raw)?;
             if !(1..=MAX_READ).contains(&input.max_bytes) || input.wait_ms > MAX_WAIT_MS {
                 return Err(files::invalid(
-                    "Device process log request is outside the v11 bounds",
+                    "Device process log request is outside the contract bounds",
                 ));
             }
             let record = self.lookup(&input.process_id, call)?;

@@ -3,10 +3,10 @@ import { createHash } from 'node:crypto';
 import { isAbsolute } from 'node:path';
 import { homedir } from 'node:os';
 import {
-  assertDeviceIdentityV11, assertDeviceResponseV11, DEVICE_CONTRACT_DIGEST, DEVICE_ENDPOINT_LIMITS, DEVICE_OPERATION_GRANTS,
-  validateDeviceDefinition, type AuthAuthorizationEnvelope, type DeviceIdentityV11, type DeviceOperationV11,
-  type DeviceRequestV11, type DeviceResponseV11,
-} from '@anywhere-x/device-protocol/v11';
+  assertDeviceIdentity, assertDeviceResponse, DEVICE_ENDPOINT_LIMITS, DEVICE_OPERATION_GRANTS, DEVICE_PROTOCOL_VERSION,
+  validateDeviceDefinition, type AuthAuthorizationEnvelope, type DeviceIdentity, type DeviceOperation,
+  type DeviceRequest, type DeviceResponse,
+} from '@anywhere-x/device-protocol';
 import { IpcError, PrivateRpc } from './reverse-ipc.js';
 import { isMcpToolCall } from './mcp-device-request.js';
 import type { ReverseDeviceOptions, ReverseDeviceRuntimeAdapter } from './reverse-device.js';
@@ -64,7 +64,7 @@ export class RustReverseRuntime implements ReverseDeviceRuntimeAdapter {
   private child?: ChildProcessWithoutNullStreams;
   private exited?: Promise<number | null>;
   private rpc?: PrivateRpc;
-  private starting?: Promise<DeviceIdentityV11>;
+  private starting?: Promise<DeviceIdentity>;
   private stopping?: Promise<void>;
   private usable = false;
   private closed = false;
@@ -82,7 +82,7 @@ export class RustReverseRuntime implements ReverseDeviceRuntimeAdapter {
       || !validateDeviceDefinition('id', deviceId)
       || typeof credential !== 'string' || !credential.length || !scope
       || !Array.isArray(scope.operations) || !scope.operations.includes('capabilities')
-      || scope.operations.some(operation => !DEVICE_OPERATION_GRANTS.includes(operation as DeviceOperationV11))
+      || scope.operations.some(operation => !DEVICE_OPERATION_GRANTS.includes(operation as DeviceOperation))
       || typeof scope.allow_unsandboxed !== 'boolean'
       || (enablePty !== undefined && typeof enablePty !== 'boolean')
       || (allowHttpMcp !== undefined && typeof allowHttpMcp !== 'boolean')
@@ -112,7 +112,7 @@ export class RustReverseRuntime implements ReverseDeviceRuntimeAdapter {
     };
   }
 
-  async identity(): Promise<DeviceIdentityV11> {
+  async identity(): Promise<DeviceIdentity> {
     if (this.closed) throw this.failure ?? unavailable();
     this.starting ??= this.start();
     const identity = await this.starting;
@@ -120,7 +120,7 @@ export class RustReverseRuntime implements ReverseDeviceRuntimeAdapter {
     return { ...identity };
   }
 
-  private async start(): Promise<DeviceIdentityV11> {
+  private async start(): Promise<DeviceIdentity> {
     const child = spawn(this.executablePath, ['reverse-ipc'], { windowsHide: true, stdio: 'pipe' });
     this.child = child;
     child.stderr.resume();
@@ -148,8 +148,9 @@ export class RustReverseRuntime implements ReverseDeviceRuntimeAdapter {
       if (reply === null || typeof reply !== 'object' || !('identity' in reply)
         || !('ipc_version' in reply) || reply.ipc_version !== 3
         || Object.keys(reply).length !== 2) throw incompatible();
-      assertDeviceIdentityV11(reply.identity);
-      if (reply.identity.device_id !== this.initialization.device_id || reply.identity.contract_digest !== DEVICE_CONTRACT_DIGEST) throw incompatible();
+      assertDeviceIdentity(reply.identity);
+      // Pairing is decided by the protocol version alone; no digest of the contract takes part.
+      if (reply.identity.device_id !== this.initialization.device_id || reply.identity.protocol_version !== DEVICE_PROTOCOL_VERSION) throw incompatible();
       if (!this.usable || child.exitCode !== null || child.signalCode !== null) throw unavailable();
       initialized = true;
       return Object.freeze(reply.identity);
@@ -162,14 +163,14 @@ export class RustReverseRuntime implements ReverseDeviceRuntimeAdapter {
     }
   }
 
-  async dispatch(request: DeviceRequestV11, transport: 'ws'): Promise<DeviceResponseV11> {
+  async dispatch(request: DeviceRequest, transport: 'ws'): Promise<DeviceResponse> {
     this.requireWs(transport);
     await this.identity();
     const budget = operationBudget(request);
     const responseLimit = isMcpToolCall(request) ? DEVICE_ENDPOINT_LIMITS.mcp_tools_call_response_frame_bytes : undefined;
     // Rust resolves opaque send handles to their owning transport.
     const response: unknown = await this.rpc!.request('dispatch', request, budget, responseLimit);
-    assertDeviceResponseV11(response);
+    assertDeviceResponse(response);
     return response;
   }
 
@@ -265,7 +266,7 @@ export class RustReverseRuntime implements ReverseDeviceRuntimeAdapter {
   }
 }
 
-function operationBudget(request: DeviceRequestV11): number {
+function operationBudget(request: DeviceRequest): number {
   if (request.operation === 'exec' && 'timeout_ms' in request.params) return request.params.timeout_ms + 15_000;
   if (request.operation === 'mcp.open') {
     const params = request.params;

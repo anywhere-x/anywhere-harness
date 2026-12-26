@@ -1,4 +1,4 @@
-import { DeviceContractError, validateDeviceDefinition } from '@anywhere-x/device-protocol/v11';
+import { DeviceContractError, validateDeviceDefinition } from '@anywhere-x/device-protocol';
 
 /** Reject obsolete or misspelled options before they could turn into an overwrite. */
 export function assertFileWriteOptions(options: unknown, allowSignal = false): void {

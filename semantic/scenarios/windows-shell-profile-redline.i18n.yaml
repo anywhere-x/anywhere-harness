@@ -2,18 +2,18 @@
 # a hash of its English and Chinese prose outside code blocks.
 # After editing either side, bring the other along and re-record with:
 #   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/windows-shell-profile-redline.md
-/:
+/copying-to-the-powershell-profile-on-windows-is-decided-by-the-configuration-and-a-rules-glob-is-exact-about-case:
   en: 67eb25761bd2e1f1
   zh: 4c22aea0a43ea2f4
-/given:
-  en: 3b6ddca99d578c94
-  zh: f458529c2da325cd
-/when:
-  en: 9cbe193730ac3f6f
-  zh: 39282418b8e4a047
-/then:
-  en: 41a209f0ec7ce90f
-  zh: 06b451be193d8b6c
-/glossary:
-  en: 561cc9674be73bf0
-  zh: 564aacf1baeb4ca8
+/copying-to-the-powershell-profile-on-windows-is-decided-by-the-configuration-and-a-rules-glob-is-exact-about-case/given:
+  en: 1b9b650f80668b3a
+  zh: 6a64624da77434c7
+/copying-to-the-powershell-profile-on-windows-is-decided-by-the-configuration-and-a-rules-glob-is-exact-about-case/when:
+  en: c40cf8bce5da8f0a
+  zh: b6ba87b9756e1f45
+/copying-to-the-powershell-profile-on-windows-is-decided-by-the-configuration-and-a-rules-glob-is-exact-about-case/then:
+  en: a335b6e2f5175db5
+  zh: 4b454bce74d87a40
+/copying-to-the-powershell-profile-on-windows-is-decided-by-the-configuration-and-a-rules-glob-is-exact-about-case/glossary:
+  en: 7ac4f94e99681563
+  zh: 8cc439057ae8d1bb

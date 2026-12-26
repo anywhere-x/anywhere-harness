@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEVICE_CONTRACT_DIGEST, assertDeviceRequestV11, requestFingerprint } from '@anywhere-x/device-protocol/v11';
+import { DEVICE_PROTOCOL_VERSION, assertDeviceRequest, requestFingerprint } from '@anywhere-x/device-protocol';
 import { connectDevice } from '../dist/index.js';
-import { facts, reply } from './device-v11-fixture.ts';
+import { facts, reply } from './device-fixture.ts';
 
 const identity = {
-  protocol_version: 11,
-  contract_digest: DEVICE_CONTRACT_DIGEST,
+  protocol_version: DEVICE_PROTOCOL_VERSION,
   device_id: 'fixture-device',
   runtime_instance_id: 'fixture-instance',
 };
@@ -25,7 +24,7 @@ function connect(fetchOperation, root) {
       }
       assert.equal(new URL(url).pathname, '/v1/device');
       const request = JSON.parse(init.body);
-      assertDeviceRequestV11(request);
+      assertDeviceRequest(request);
       return fetchOperation(request);
     },
   });

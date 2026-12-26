@@ -31,7 +31,7 @@
   ],
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && node scripts/build-identity-contract.mjs && node scripts/build-config-contract.mjs && tsc -p tsconfig.json && tsc --noEmit --strict --skipLibCheck --target es2022 --module nodenext --moduleResolution nodenext tests/run-card-types.ts tests/request-config-types.ts",
-    "test:unit": "npm run build && node --test tests/request-config.test.ts tests/background-messages.test.ts tests/process-stop.test.ts tests/message-metadata.test.ts tests/sse.test.ts tests/sse-recovery.test.ts tests/sse-auth-renewal.test.ts tests/observation.test.ts tests/session-observer.test.ts tests/live.test.ts tests/stream-lifecycle.test.ts tests/device-v11.test.ts tests/device-v11-http.test.ts tests/device-result-certainty.test.ts tests/auth.test.ts tests/client-errors.test.ts tests/journal-payload.test.ts",
+    "test:unit": "npm run build && node --test tests/request-config.test.ts tests/background-messages.test.ts tests/process-stop.test.ts tests/message-metadata.test.ts tests/sse.test.ts tests/sse-recovery.test.ts tests/sse-auth-renewal.test.ts tests/observation.test.ts tests/session-observer.test.ts tests/live.test.ts tests/stream-lifecycle.test.ts tests/device-request-client.test.ts tests/device-http.test.ts tests/device-result-certainty.test.ts tests/auth.test.ts tests/client-errors.test.ts tests/journal-payload.test.ts",
     "test": "npm run build && node --test \"tests/*.test.ts\" \"tests/*.test.mjs\""
   },
   "publishConfig": { "access": "public" },

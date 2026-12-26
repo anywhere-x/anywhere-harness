@@ -1,3 +1,4 @@
+use anywhere_device_executor::local_ipc::PROTOCOL_VERSION;
 use std::{
     fs,
     io::{self, Cursor, Read, Write},
@@ -200,7 +201,7 @@ fn identity() -> Value {
 /// identity, so call sites do not have to remember the exception.
 fn request(runtime: &str, id: &str, operation: &str, params: Value) -> Value {
     let mut frame = json!({
-        "protocol_version": 11, "runtime_instance_id": runtime,
+        "protocol_version": PROTOCOL_VERSION, "runtime_instance_id": runtime,
         "request_id": id, "operation": operation, "params": params,
     });
     if !matches!(operation, "observation.next" | "observation.close") {
@@ -235,22 +236,22 @@ fn rejects_removed_startup_policy_arguments() {
 // @scenario execution-outcome-edges@e2b51916ca5de7d8
 #[test]
 // @scenario device-capability-gates@abe5ffed9399ebab
-fn announces_the_v11_identity_and_local_environment_facts() {
+fn announces_the_identity_and_local_environment_facts() {
     let proc = Process::start();
     let manifest: Value = serde_json::from_str(include_str!(
         "../../../../device-protocol/contracts/manifest.json"
     ))
     .unwrap();
     assert_eq!(proc.ready["type"], "ready");
-    // The pairing switch and the frame digest are the manifest's own values,
-    // and the digest is the private frame's, not the HTTP operations digest.
+    // Pairing is decided by the two versions and nothing else (DV-26): each is the
+    // manifest's own value, and the ready frame carries no digest of any contract.
     assert_eq!(proc.ready["ipc_version"], manifest["local_ipc_version"]);
     assert_eq!(proc.ready["ipc_version"], anywhere_device_executor::local_ipc::IPC_VERSION);
-    assert_eq!(proc.ready["local_frame_digest"], manifest["local_frame_digest"]);
-    assert_ne!(proc.ready["local_frame_digest"], proc.ready["contract_digest"]);
-    assert_eq!(manifest["protocol_version"], 11);
+    assert_eq!(manifest["protocol_version"], PROTOCOL_VERSION);
     assert_eq!(proc.ready["protocol_version"], manifest["protocol_version"]);
-    assert_eq!(proc.ready["contract_digest"], manifest["contract_digest"]);
+    for digest in ["contract_digest", "local_frame_digest"] {
+        assert!(proc.ready.get(digest).is_none(), "the ready frame names {digest}: {}", proc.ready);
+    }
     assert_eq!(proc.ready["runtime_version"], env!("CARGO_PKG_VERSION"));
     assert!(proc.ready.get("device_id").is_none());
     assert_eq!(
@@ -412,19 +413,25 @@ fn rejects_wrong_identity_and_unimplemented_or_invalid_parameters() {
         .as_str()
         .unwrap()
         .to_owned();
-    for (field, value, code) in [
-        ("protocol_version", json!(10), "DEVICE_PROTOCOL_TOO_OLD"),
-        (
-            "protocol_version",
-            json!(12),
-            "DEVICE_PROTOCOL_INCOMPATIBLE",
-        ),
+    // A frame that states another protocol version is refused, and the refusal is by name:
+    // above the Device's own version it is "incompatible", below it "too old". The frame contract
+    // pins `protocol_version` to one constant, so the version comparison in
+    // `local_ipc::validate_local_identity` is only reached by a frame that already passed shape
+    // validation on every other field; the cases below are derived from the constant so they
+    // stay true when the version rises, and the "too old" side is sent only when a well-formed
+    // version exists below it.
+    let too_old = PROTOCOL_VERSION.checked_sub(1).filter(|version| *version > 0);
+    let mut wrong_versions = vec![("protocol_version", json!(PROTOCOL_VERSION + 1), "DEVICE_PROTOCOL_INCOMPATIBLE")];
+    if let Some(older) = too_old {
+        wrong_versions.push(("protocol_version", json!(older), "DEVICE_PROTOCOL_TOO_OLD"));
+    }
+    for (field, value, code) in wrong_versions.into_iter().chain([
         (
             "runtime_instance_id",
             json!("other"),
             "RUNTIME_INSTANCE_MISMATCH",
         ),
-    ] {
+    ]) {
         let mut wire = request(&runtime, "invalid", "file.write", valid.clone());
         wire[field] = value;
         proc.send_raw(&serde_json::to_vec(&wire).unwrap());
@@ -950,13 +957,14 @@ fn escaped_identifiers_are_decoded_before_the_shape_gate() {
     // Escaped, shape-correct: served.
     let accepted = format!(
         concat!(
-            r#"{{"protocol_version":11,"runtime_instance_id":"{runtime}","#,
+            r#"{{"protocol_version":{protocol_version},"runtime_instance_id":"{runtime}","#,
             r#""request_id":"escaped","operation":"file.write","#,
             r#""auth_identity":{{"kind":"agent_s\u0065ssion","product_id":"\u0070rod","#,
             r#""session_id":"s\u0065ss","agent_id":"ma\u0069n","authorization_context_id":null}},"#,
             r#""params":{{"root":{root},"path":"escaped.bin","data_b64":"ZQ=="}}}}"#,
         ),
         runtime = runtime,
+        protocol_version = PROTOCOL_VERSION,
         root = serde_json::to_string(&root).unwrap(),
     );
     proc.send_raw(accepted.as_bytes());
@@ -971,13 +979,14 @@ fn escaped_identifiers_are_decoded_before_the_shape_gate() {
     let runtime = proc.ready["runtime_instance_id"].as_str().unwrap();
     let refused = format!(
         concat!(
-            r#"{{"protocol_version":11,"runtime_instance_id":"{runtime}","#,
+            r#"{{"protocol_version":{protocol_version},"runtime_instance_id":"{runtime}","#,
             r#""request_id":"escaped-bad","operation":"file.stat","#,
             r#""auth_identity":{{"kind":"agent_session","product_id":"\u0070rod","#,
             r#""session_id":"sess","agent_id":"main","authorization_context_id":"\u0063tx"}},"#,
             r#""params":{{"root":"/tmp","path":"x"}}}}"#,
         ),
         runtime = runtime,
+        protocol_version = PROTOCOL_VERSION,
     );
     proc.send_raw(refused.as_bytes());
     let reply = receive(&mut proc.output);
@@ -998,7 +1007,7 @@ fn escaped_identifiers_are_decoded_before_the_shape_gate() {
 ///
 /// The remaining gap is narrower and only for a **free-form** member: a route
 /// that decodes params into a plain `serde_json::Value` (for example `mcp.env`)
-/// would keep last-wins inside that member, where the v11 HTTP request's
+/// would keep last-wins inside that member, where the HTTP request's
 /// `strict_json` would refuse. That is the evidence boundary a strict-decode
 /// batch has to close; it is not claimed as covered here.
 #[test]
@@ -1011,13 +1020,14 @@ fn strict_decoding_covers_the_envelope_but_not_yet_params() {
     let runtime = proc.ready["runtime_instance_id"].as_str().unwrap().to_owned();
     let duplicate_key = format!(
         concat!(
-            r#"{{"protocol_version":11,"runtime_instance_id":"{runtime}","#,
+            r#"{{"protocol_version":{protocol_version},"runtime_instance_id":"{runtime}","#,
             r#""request_id":"a","request_id":"b","operation":"file.stat","#,
             r#""auth_identity":{{"kind":"direct_device","product_id":null,"session_id":null,"#,
             r#""agent_id":null,"authorization_context_id":"ctx"}},"#,
             r#""params":{{"root":"/tmp","path":"x"}}}}"#,
         ),
         runtime = runtime,
+        protocol_version = PROTOCOL_VERSION,
     );
     proc.send_raw(duplicate_key.as_bytes());
     let reply = receive(&mut proc.output);
@@ -1031,13 +1041,14 @@ fn strict_decoding_covers_the_envelope_but_not_yet_params() {
     let runtime = proc.ready["runtime_instance_id"].as_str().unwrap();
     let duplicate_param = format!(
         concat!(
-            r#"{{"protocol_version":11,"runtime_instance_id":"{runtime}","#,
+            r#"{{"protocol_version":{protocol_version},"runtime_instance_id":"{runtime}","#,
             r#""request_id":"dup","operation":"file.write","#,
             r#""auth_identity":{{"kind":"direct_device","product_id":null,"session_id":null,"#,
             r#""agent_id":null,"authorization_context_id":"ctx"}},"#,
             r#""params":{{"root":{root},"path":"first.bin","path":"second.bin","data_b64":"ZQ=="}}}}"#,
         ),
         runtime = runtime,
+        protocol_version = PROTOCOL_VERSION,
         root = serde_json::to_string(&root).unwrap(),
     );
     proc.send_raw(duplicate_param.as_bytes());

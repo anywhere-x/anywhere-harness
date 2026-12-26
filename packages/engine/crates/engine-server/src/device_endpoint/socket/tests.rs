@@ -344,7 +344,7 @@ impl RpcFixture {
     fn identity_reply(&self, id: &str) -> String {
         // An allowed spelling different from a fresh serialization of the response.
         format!(" {}", json!({"type":"response", "id":id, "body":{
-            "protocol_version":11, "contract_digest":self.owner.contract_digest,
+            "protocol_version":crate::device_contract::PROTOCOL_VERSION,
             "device_id":self.route.device_id, "runtime_instance_id":self.route.runtime_instance_id,
         }}))
     }
@@ -409,7 +409,7 @@ async fn local_and_forwarded_sends_can_receive_a_reply_after_the_send_cutoff() {
                 assert_eq!(frame["path"], "/v1/device/identity");
                 let reply = json!({"type":"response", "id":frame["id"], "body":{
                     "device_id":fixture.route.device_id, "runtime_instance_id":fixture.route.runtime_instance_id,
-                    "protocol_version":11, "contract_digest":fixture.owner.contract_digest,
+                    "protocol_version":crate::device_contract::PROTOCOL_VERSION,
                 }});
                 fixture.socket.send(Message::Text(reply.to_string().into())).await.unwrap();
             },
@@ -528,7 +528,6 @@ async fn check_transport_refusal() {
     let connected: Value = serde_json::from_str(&connected).unwrap();
     assert_eq!(connected["type"], "connected");
     let endpoint = connected["endpoint"].as_str().unwrap();
-    let digest = owner.contract_digest;
     let provider = tokio::spawn(async move {
         let mut requests = Vec::new();
         while let Some(message) = socket.next().await {
@@ -539,7 +538,7 @@ async fn check_transport_refusal() {
                     let response = match frame["path"].as_str() {
                         Some("/v1/device/identity") => json!({
                             "type":"response", "id":frame["id"], "body":{
-                                "protocol_version":11, "contract_digest":digest,
+                                "protocol_version":crate::device_contract::PROTOCOL_VERSION,
                                 "device_id":"fixture-device", "runtime_instance_id":"fixture-runtime"
                             }
                         }),
@@ -935,7 +934,7 @@ impl AsyncWrite for BlockedOutput {
 
 fn write_body(request_id: &str) -> Map<String, Value> {
     json!({
-        "protocol_version":11, "device_id":"fixture-device", "runtime_instance_id":"fixture-runtime",
+        "protocol_version":crate::device_contract::PROTOCOL_VERSION, "device_id":"fixture-device", "runtime_instance_id":"fixture-runtime",
         "request_id":request_id, "operation":"file.write",
         "authorization":{"stage":"device_dispatch", "transport":"ws", "auth_context":{
             "kind":"direct_device", "authorization_context_id":"fixture-context", "product_id":"fixture-product",
@@ -997,7 +996,7 @@ async fn serve(
 
 fn yield_body(original: &str) -> Map<String, Value> {
     json!({
-        "protocol_version":11, "device_id":"fixture-device", "runtime_instance_id":"fixture-runtime",
+        "protocol_version":crate::device_contract::PROTOCOL_VERSION, "device_id":"fixture-device", "runtime_instance_id":"fixture-runtime",
         "request_id":format!("yield-{original}"), "operation":"exec.yield",
         "authorization":{"stage":"device_dispatch", "transport":"ws", "auth_context":{
             "kind":"direct_device", "authorization_context_id":"fixture-context",

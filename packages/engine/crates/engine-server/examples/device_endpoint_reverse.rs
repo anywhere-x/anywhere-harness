@@ -4,6 +4,10 @@
 
 #[path = "../src/device_endpoint/mod.rs"]
 mod device_endpoint;
+// The endpoint validates receipts against the device contract, which this isolated fixture
+// therefore needs beside it: the same file the Engine compiles with, so the contract is stated once.
+#[path = "../src/device_contract.rs"]
+mod device_contract;
 
 use std::{
     convert::Infallible,
@@ -468,7 +472,7 @@ async fn main() {
         "auth_context":{"kind":"direct_device","authorization_context_id":"fixture-operation","product_id":PRODUCT,"product_auth_version":"1","product_key_version":"1"},
         "device_auth":{"scheme":"bearer","credential":credential.as_str()}});
     let capabilities = object(
-        json!({"protocol_version":11,"device_id":"isolated-device","request_id":"facts","operation":"capabilities","authorization":authorization,"params":{}}),
+        json!({"protocol_version":device_contract::PROTOCOL_VERSION,"device_id":"isolated-device","request_id":"facts","operation":"capabilities","authorization":authorization,"params":{}}),
     );
     let facts = node_b
         .call(
@@ -495,7 +499,7 @@ async fn main() {
     )
     .await;
     let mut read = object(
-        json!({"protocol_version":11,"device_id":"isolated-device","runtime_instance_id":first["runtimeInstanceId"],"request_id":"read","operation":"file.read","authorization":authorization,"params":{"root":root,"path":"work.txt","offset":0,"length":32}}),
+        json!({"protocol_version":device_contract::PROTOCOL_VERSION,"device_id":"isolated-device","runtime_instance_id":first["runtimeInstanceId"],"request_id":"read","operation":"file.read","authorization":authorization,"params":{"root":root,"path":"work.txt","offset":0,"length":32}}),
     );
     read.extend(object(receive(&mut output).await));
     let answer = node_b

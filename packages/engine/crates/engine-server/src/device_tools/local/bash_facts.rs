@@ -232,7 +232,6 @@ impl Fixture {
             runtime_instance_id: Arc::from(INSTANCE),
             os: declared.os,
 
-            contract_digest: String::new(),
             runtime_version: String::new(),
             arch: String::new(),
             sandbox: declared.sandbox.to_owned(),

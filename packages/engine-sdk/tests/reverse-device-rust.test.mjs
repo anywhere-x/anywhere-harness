@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRustReverseDevice, IpcError } from '../dist/index.js';
 import { ReverseDeviceConnector } from '../dist/reverse-device.js';
-import { DEVICE_CONTRACT_DIGEST, DEVICE_OPERATION_GRANTS, canonicalJson, requestFingerprint } from '@anywhere-x/device-protocol/v11';
+import { DEVICE_OPERATION_GRANTS, DEVICE_PROTOCOL_VERSION, canonicalJson, requestFingerprint } from '@anywhere-x/device-protocol';
 import { auth, binary, credential, endpoint, fixture, product, requestClient } from './reverse-device-fixture.mjs';
 
 // Start the fixture through Node on every host. The SDK still exchanges
@@ -469,9 +469,11 @@ test('Rust reverse factory rejects requesting a terminal without a STDIO directo
   }), { code: 'DEVICE_UNSUPPORTED' });
 });
 
-for (const [code, protocol_version, contract_digest] of [
-  ['DEVICE_PROTOCOL_TOO_OLD', 10, DEVICE_CONTRACT_DIGEST],
-  ['DEVICE_PROTOCOL_INCOMPATIBLE', 11, '0'.repeat(64)],
+// Pairing is by version alone: a Rust Device speaking an older protocol is too old, and one speaking a
+// newer protocol is incompatible. No digest of the contract takes part, so none is announced.
+for (const [code, protocol_version] of [
+  ['DEVICE_PROTOCOL_TOO_OLD', DEVICE_PROTOCOL_VERSION - 1],
+  ['DEVICE_PROTOCOL_INCOMPATIBLE', DEVICE_PROTOCOL_VERSION + 1],
 ]) {
   test(`Rust startup reports ${code} without dialing the Engine`, { timeout: 10000 }, async t => {
     const root = await mkdtemp(path.join(tmpdir(), 'rust-reverse-identity-'));
@@ -483,7 +485,7 @@ for (const [code, protocol_version, contract_digest] of [
 import { PrivateRpc } from ${JSON.stringify(peerModule)};
 new PrivateRpc(process.stdin, process.stdout, async (_, init) => ({ ipc_version: 3, identity: {
   protocol_version: ${protocol_version}, device_id: init.device_id,
-  runtime_instance_id: 'old-fixture', contract_digest: ${JSON.stringify(contract_digest)},
+  runtime_instance_id: 'old-fixture',
 } }));
 `, { mode: 0o700 });
       const owner = createRustReverseDevice({ deviceId: 'fixture-startup-id', credential,
@@ -505,7 +507,7 @@ test('reverse WS reports the Rust IPC admission limit before dispatch', { timeou
   const f = await fixture({}, ({ deviceId, ...connection }) => new ReverseDeviceConnector(connection, connection.connectUrl, {
     signal: new AbortController().signal,
     async close() {},
-    async identity() { return { protocol_version: 11, device_id: deviceId, runtime_instance_id: 'rust-fixture', contract_digest: DEVICE_CONTRACT_DIGEST }; },
+    async identity() { return { protocol_version: DEVICE_PROTOCOL_VERSION, device_id: deviceId, runtime_instance_id: 'rust-fixture' }; },
     async dispatch() { throw new IpcError('RESOURCE_EXHAUSTED', 'Fixture pipe admission limit', 'not_executed'); },
     async authorizeObservation() {}, async cancelObservation() { return { ok: true }; },
     async *observe() {}, async detachObservation() {},
@@ -515,7 +517,7 @@ test('reverse WS reports the Rust IPC admission limit before dispatch', { timeou
     const { peer } = await f.connect();
     await starting;
     const device = await f.owner.identity();
-    const { error } = await peer.call('/v1/device', { request_id: randomUUID(), protocol_version: 11,
+    const { error } = await peer.call('/v1/device', { request_id: randomUUID(), protocol_version: DEVICE_PROTOCOL_VERSION,
       device_id: device.device_id, operation: 'capabilities', authorization: auth(), params: {} });
     assert.equal(error.code, 'RESOURCE_EXHAUSTED');
     assert.equal(error.dispatch_stage, 'not_sent');

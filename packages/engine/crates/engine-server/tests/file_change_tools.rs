@@ -334,8 +334,8 @@ fn file_locator(device_id: &str, path: &Path) -> String {
 }
 
 #[tokio::test]
-// @scenario copy-file-resolved-paths@0a40997eb6713065
-// @scenario file-tool-real-paths@190b7388373742ed
+// @scenario copy-file-resolved-paths@c4b74460e7d81c36
+// @scenario file-tool-real-paths@99a8eaf9705f635a
 async fn write_edit_and_copy_file_declare_the_file_change() {
     let directory = tempfile::tempdir().unwrap();
     let root = Path::new(&device_path(&fs::canonicalize(directory.path()).unwrap())).to_owned();

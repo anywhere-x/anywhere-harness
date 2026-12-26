@@ -138,7 +138,7 @@ fn permission(config: &EffectiveConfig) -> Result<Option<usize>, Rejection> {
         }),
         Some((index, rule)) if rule.decision == Decision::Ask => Err(Rejection::Denied(Failure {
             rule_index: Some(index),
-            ..Failure::new("rule", permission.disposition(false))
+            ..Failure::new("rule", permission.disposition())
         })),
         Some((index, _)) => Ok(Some(index)),
         None => Ok(None),

@@ -4,20 +4,19 @@ import { addAbortListener } from 'node:events';
 import { readFileSync } from 'node:fs';
 import type { Readable, Writable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
-import { FileWriteError, type FileWriteIdentity, type SandboxFeatures, type SandboxKind } from '@anywhere-x/device-protocol';
 import {
-  assertJsonValue, DEVICE_CONTRACT_DIGEST, DEVICE_PROTOCOL_VERSION_V11,
-  DeviceContractError, parseDeviceJson, validateDeviceDefinition, type AuthAuthContext,
-  type V11Directories, type V11FingerprintAuthIdentity,
-} from '@anywhere-x/device-protocol/v11';
-import { DeviceV11TransportError } from './device-v11-client.js';
+  assertJsonValue, DEVICE_PROTOCOL_VERSION, DeviceContractError, FileWriteError, parseDeviceJson, validateDeviceDefinition,
+  type AuthAuthContext, type DeviceDirectories, type DeviceFingerprintAuthIdentity,
+  type FileWriteIdentity, type SandboxFeatures, type SandboxKind,
+} from '@anywhere-x/device-protocol';
+import { DeviceTransportError } from './device-request-client.js';
 
 /** The private frame shape this SDK actually implements: its request members and ready
- * parsing match v6. This is deliberately a literal rather than a value read from
+ * parsing. This is deliberately a literal rather than a value read from
  * the manifest -- reading it there would let a regenerated manifest silently claim the
- * SDK speaks a future version while its frames stay v6. The manifest remains the digest authority; this
- * constant stays the implementation authority, and the two must agree exactly. */
-const LOCAL_IPC_IMPLEMENTATION_VERSION = 6 as const;
+ * SDK speaks a future version while its frames stay as they are. The manifest names the
+ * version the protocol ships; this constant stays the implementation authority, and the two must agree exactly. */
+const LOCAL_IPC_IMPLEMENTATION_VERSION = 1 as const;
 const MAX_FRAME_BYTES = 32 * 1024 * 1024;
 const MAX_FILE_BYTES = 16 * 1024 * 1024;
 const MAX_FILE_WRITE_BYTES = 20 * 1024 * 1024;
@@ -42,11 +41,7 @@ interface ListPageReply { next_cursor: string | null }
 export interface LocalDeviceReady {
   readonly type: 'ready';
   readonly ipc_version: typeof LOCAL_IPC_IMPLEMENTATION_VERSION;
-  readonly protocol_version: 11;
-  readonly contract_digest: string;
-  /** The private frame's own digest. Pairing is measured on this and `ipc_version`,
-   * never assumed from co-packaging; a mismatch retires the child at the handshake. */
-  readonly local_frame_digest: string;
+  readonly protocol_version: typeof DEVICE_PROTOCOL_VERSION;
   /** Host binding supplied by the SDK caller; never sent on the pipe. */
   readonly device_id: string;
   readonly runtime_instance_id: string;
@@ -74,7 +69,7 @@ export interface LocalDeviceReady {
   readonly max_file_write_bytes: number;
   /** The named directories the Device resolved at startup, each as its stable path
    * (the contract's `directories`). A name that did not resolve is absent. */
-  readonly directories: V11Directories;
+  readonly directories: DeviceDirectories;
 }
 
 interface ChannelOptions {
@@ -94,14 +89,14 @@ type DispatchStage = 'not_sent' | 'sent';
 type UnsuccessfulCertainty = 'not_executed' | 'unknown';
 
 interface FrameRequest extends Omit<Required<FileWriteIdentity>, 'device_id'> {
-  protocol_version: 11;
+  protocol_version: typeof DEVICE_PROTOCOL_VERSION;
   operation: LocalOperation | ObservationOperation;
   params: JsonObject;
 }
 
 interface Request extends FrameRequest {
   operation: LocalOperation;
-  auth_identity: V11FingerprintAuthIdentity;
+  auth_identity: DeviceFingerprintAuthIdentity;
   params: JsonObject;
   page?: ListPageRequest;
 }
@@ -121,7 +116,7 @@ interface RequestOptions {
   page?: ListPageRequest;
   replyTimeoutMs?: number;
   /** The five-key identity projection of the immutable context this call is bound to. */
-  authIdentity: V11FingerprintAuthIdentity;
+  authIdentity: DeviceFingerprintAuthIdentity;
 }
 
 interface Pending {
@@ -135,7 +130,7 @@ interface Pending {
 }
 
 const readyFields = [
-  'type', 'ipc_version', 'protocol_version', 'contract_digest', 'local_frame_digest', 'runtime_instance_id',
+  'type', 'ipc_version', 'protocol_version', 'runtime_instance_id',
   'runtime_version', 'os', 'arch', 'sandbox', 'sandbox_reason', 'request_dedupe',
   'file_stat_hash', 'file_create_new', 'max_frame_bytes', 'max_file_bytes', 'max_file_write_bytes',
   'directories',
@@ -179,9 +174,9 @@ function violation(detail: string): DeviceContractError {
  * same shape the HTTP request carries (DV-29). It is a hash projection and never a
  * credential: product auth/key versions are dropped, and only fields the context
  * actually has survive -- an absent field becomes null here, never a fabricated one. */
-export function localAuthIdentity(context: AuthAuthContext): V11FingerprintAuthIdentity {
+export function localAuthIdentity(context: AuthAuthContext): DeviceFingerprintAuthIdentity {
   const agent = context.kind === 'agent_session';
-  const identity: V11FingerprintAuthIdentity = {
+  const identity: DeviceFingerprintAuthIdentity = {
     kind: context.kind,
     product_id: context.product_id ?? null,
     session_id: agent ? context.session_id : null,
@@ -202,13 +197,12 @@ function cancelled(): DeviceContractError {
   return unavailable('Local Device request was cancelled');
 }
 
-/** One validated pairing authority: the frame digest the manifest names, tied to the
- * exact implementation version this SDK frames. It is resolved lazily -- on the first
+/** One validated pairing authority: the exact implementation version this SDK frames, tied to
+ * the version the published manifest names. It is resolved lazily -- on the first
  * `connect`, before any child is spawned -- so importing this module never touches the
  * local filesystem and never depends on a manifest being installed beside the SDK. */
 export interface LocalFramePairing {
   readonly ipc_version: typeof LOCAL_IPC_IMPLEMENTATION_VERSION;
-  readonly local_frame_digest: string;
   readonly source: string;
   /** The `shell_syntax` ceiling this frame declares, read from the generated frame schema.
    *
@@ -219,8 +213,7 @@ export interface LocalFramePairing {
   readonly shell_syntax_max: number;
 }
 
-const LOCAL_DIGEST = /^[0-9a-f]{64}$/;
-/** The published contract package that carries the private frame's digest. */
+/** The published contract package that carries the private frame's version. */
 const MANIFEST_SPECIFIER = '@anywhere-x/device-protocol/contracts/manifest.json';
 /** The generated frame schema that declares the `shell_syntax` ceiling, published beside the
  * manifest. `loadLocalFramePairing` reads it from the manifest's own directory unless the
@@ -231,9 +224,9 @@ function pairingIncompatible(detail: string): DeviceContractError {
   return new DeviceContractError('DEVICE_PROTOCOL_INCOMPATIBLE', detail);
 }
 
-/** Read the manifest's `local_ipc_version` and `local_frame_digest`, then require the
- * version to equal what this SDK implements. `contract_digest` stays the HTTP digest
- * and is not read here. A newer manifest cannot change the wire version this SDK implements.
+/** Read the manifest's `local_ipc_version`, then require it to equal what this SDK implements.
+ * Pairing is decided by that version alone: the manifest names no digest, and none is read
+ * here. A newer manifest cannot change the wire version this SDK implements.
  *
  * The `shell_syntax` ceiling is read from the frame schema beside the manifest (or the copy
  * `schemaUrl` names), after the manifest itself has paired: a broken schema can never mask
@@ -278,22 +271,18 @@ function shellSyntaxMaxFrom(schemaUrl: URL, manifestSource: string): number {
 }
 
 /** Validate one already-parsed manifest document against what this SDK frames. */
-function manifestFacts(source: string, document: unknown): Pick<LocalFramePairing, 'ipc_version' | 'local_frame_digest'> {
+function manifestFacts(source: string, document: unknown): Pick<LocalFramePairing, 'ipc_version'> {
   if (!isObject(document)) throw pairingIncompatible(`Local Device manifest at ${source} is not a JSON object`);
   const declared = document.local_ipc_version;
-  const digest = document.local_frame_digest;
   if (typeof declared !== 'number' || !Number.isSafeInteger(declared)) {
     throw pairingIncompatible(`Local Device manifest at ${source} is missing an integer local_ipc_version`);
-  }
-  if (typeof digest !== 'string' || !LOCAL_DIGEST.test(digest)) {
-    throw pairingIncompatible(`Local Device manifest at ${source} is missing a 64-hex local_frame_digest`);
   }
   // Strict equality, the same rule Device and Engine apply: no downgrade, no upgrade.
   if (declared !== LOCAL_IPC_IMPLEMENTATION_VERSION) {
     throw pairingIncompatible(`Local Device manifest at ${source} declares local_ipc_version ${declared}, `
       + `but this SDK only frames v${LOCAL_IPC_IMPLEMENTATION_VERSION}`);
   }
-  return { ipc_version: LOCAL_IPC_IMPLEMENTATION_VERSION, local_frame_digest: digest };
+  return { ipc_version: LOCAL_IPC_IMPLEMENTATION_VERSION };
 }
 
 /** Resolve the published manifest through Node's own package resolution. A resolution
@@ -325,21 +314,20 @@ export function localFramePairing(): LocalFramePairing {
 
 function checkReady(value: JsonObject, { deviceId, pairing }: ChannelOptions): LocalDeviceReady {
   if (value.type !== 'ready') throw violation('Invalid Local Device ready frame');
-  if (typeof value.protocol_version === 'number' && value.protocol_version < DEVICE_PROTOCOL_VERSION_V11) {
-    throw new DeviceContractError('DEVICE_PROTOCOL_TOO_OLD', 'Local Device requires protocol version 11');
+  if (typeof value.protocol_version === 'number' && value.protocol_version < DEVICE_PROTOCOL_VERSION) {
+    throw new DeviceContractError('DEVICE_PROTOCOL_TOO_OLD', `Local Device requires protocol version ${DEVICE_PROTOCOL_VERSION}`);
   }
   // A missing or extra member is a shape violation, never a version outcome: the frame
-  // set is exact, so a v1 ready frame that omits `local_frame_digest` is reported as such.
+  // set is exact, so a ready frame that omits or adds a member is reported as such.
   const optionalFields = ['terminal_follow', 'shell', 'shell_syntax'].filter(key => Object.hasOwn(value, key));
   if (!hasFields(value, [...readyFields, ...optionalFields])) throw violation('Invalid Local Device ready frame');
-  // Pairing is measured on the private frame's own two fields, after the shape is known,
-  // and before any request is framed. The expected version is the implementation constant
-  // (v6), and the expected digest is the manifest's (the digest authority); an exact
-  // equality on both means a v5 peer is refused, never accepted because the dependency
-  // was regenerated. `contract_digest` stays the HTTP operations digest and is checked too.
-  if (value.ipc_version !== pairing.ipc_version || value.protocol_version !== DEVICE_PROTOCOL_VERSION_V11
-    || value.local_frame_digest !== pairing.local_frame_digest || value.contract_digest !== DEVICE_CONTRACT_DIGEST) {
-    throw new DeviceContractError('DEVICE_PROTOCOL_INCOMPATIBLE', 'Local Device protocol or frame digest is incompatible');
+  // Pairing is measured on the private frame's own version and the protocol version, after
+  // the shape is known and before any request is framed. The expected version is the
+  // implementation constant; exact equality means a peer of another version is refused, never
+  // accepted because the dependency was regenerated. No digest takes part: the version is the
+  // whole statement.
+  if (value.ipc_version !== pairing.ipc_version || value.protocol_version !== DEVICE_PROTOCOL_VERSION) {
+    throw new DeviceContractError('DEVICE_PROTOCOL_INCOMPATIBLE', 'Local Device protocol or frame version is incompatible');
   }
   if (!validLocalId(value.runtime_instance_id)
     || !validLocalId(value.runtime_version) || !validLocalId(value.arch)
@@ -379,10 +367,10 @@ function failureFor(deviceId: string, request: FrameRequest, error: DeviceContra
   }
   if (certainty === 'unknown' && ['exec', 'terminal.open',
     'terminal.input', 'terminal.resize', 'terminal.close'].includes(request.operation)) {
-    return new DeviceV11TransportError('RESULT_UNKNOWN', 'Local operation may have executed. Check the device before another execution.',
+    return new DeviceTransportError('RESULT_UNKNOWN', 'Local operation may have executed. Check the device before another execution.',
       stage, certainty);
   }
-  return new DeviceV11TransportError(error.code, error.message, stage, certainty);
+  return new DeviceTransportError(error.code, error.message, stage, certainty);
 }
 
 /** One pinned child, independently correlated commands and independently correlated observation demands. */
@@ -454,7 +442,7 @@ export class LocalIpcChannel {
       throw new DeviceContractError('INVALID_ARGUMENT', 'Local Device command requires a validated auth identity');
     }
     const { runtime_instance_id } = this.ready;
-    const request: Request = { protocol_version: DEVICE_PROTOCOL_VERSION_V11, runtime_instance_id,
+    const request: Request = { protocol_version: DEVICE_PROTOCOL_VERSION, runtime_instance_id,
       request_id: requestId, operation, auth_identity: authIdentity, params, ...(page === undefined ? {} : { page }) };
     if (this.ended) throw failureFor(this.options.deviceId, request, unavailable(), 'not_sent', 'not_executed');
     if (signal?.aborted) throw failureFor(this.options.deviceId, request, cancelled(), 'not_sent', 'not_executed');
@@ -493,7 +481,7 @@ export class LocalIpcChannel {
   private async observationControl<T>(operation: ObservationOperation, streamId: string, requestId: string,
       validate: (value: unknown) => T, signal?: AbortSignal): Promise<T> {
     const { runtime_instance_id } = this.ready;
-    const request: ObservationRequest = { protocol_version: DEVICE_PROTOCOL_VERSION_V11, runtime_instance_id,
+    const request: ObservationRequest = { protocol_version: DEVICE_PROTOCOL_VERSION, runtime_instance_id,
       request_id: requestId, operation, params: { stream_id: streamId } };
     this.assertOpen();
     if (this.ready.terminal_follow !== true) throw new DeviceContractError('DEVICE_UNSUPPORTED', 'Local terminal observation is unavailable');

@@ -35,7 +35,7 @@ const DEFAULT_SHELL_PATH: &str = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin
 #[cfg(target_os = "linux")]
 const DEFAULT_SHELL_PATH: &str = "/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin";
 
-/// The v11 `exec` `policy` member, as the contract declares it: pure data,
+/// The `exec` `policy` member, as the contract declares it: pure data,
 /// compiled on every host so the one reading of "this request asks for the
 /// sandbox" is stated once. The host that applies it is the host's own fact
 /// (`profile` here, or `linux_plan`), and those stay in their own `cfg`s.

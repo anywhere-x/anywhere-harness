@@ -1,7 +1,7 @@
 //! DV-07, DV-17, DV-18, DV-19, BP-09 and BP-12 through the real private stdio binding.
 // @scenario process-log-archive@f5e88d2a7b5e12d1
 // @scenario bash-foreground-budget-device@c6061b5c56445c0b
-// @scenario process-log-digest-v11@b401c830bd0fb107
+// @scenario process-log-digest@b401c830bd0fb107
 // @scenario device-exec-cwd-and-limits@557245a22f0bf0ee
 // @scenario device-restart-state@d41bbdbc8863c431
 // @scenario process-disconnect-budget@70ebf36d2f5d3f4d
@@ -499,7 +499,7 @@ fn promotion_publishes_a_compacted_prefix_before_the_process_can_exit() {
 
 // @proves DV-07 DV-28 DV-32
 #[test]
-// @scenario execution-workers-local-runtime@843b3764f73ad4ec
+// @scenario execution-workers-local-runtime@f1bf97186f7a22ba
 fn process_log_follow_reads_one_native_cursor_and_cancel_preserves_the_job() {
     let (_fixture, root) = root();
     let mut device = Process::start();

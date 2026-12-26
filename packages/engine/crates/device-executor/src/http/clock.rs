@@ -108,7 +108,10 @@ impl Clock {
 
     fn mac(&self, subject: &str, data: &[u8]) -> Hmac<Sha256> {
         let mut mac = Hmac::new_from_slice(&self.key).expect("HMAC accepts 32-byte keys");
-        mac.update(b"device-v11-admission\0");
+        // Domain separation for this key: a MAC made here cannot be replayed as one made for any
+        // other purpose with the same key. Signed and verified by this one function, so the label
+        // is this process's own and travels on no wire; it names the purpose, never a version.
+        mac.update(b"device-admission\0");
         mac.update(&(subject.len() as u64).to_be_bytes());
         mac.update(subject.as_bytes());
         mac.update(data);
@@ -190,7 +193,7 @@ fn unverifiable() -> Fault {
     )
 }
 
-/// Parse a v11 RFC 3339 label into milliseconds. Round sub-millisecond input
+/// Parse a RFC 3339 label into milliseconds. Round sub-millisecond input
 /// down so it cannot extend the admission deadline.
 pub(super) fn parse_time(value: &str) -> Option<u64> {
     let bytes = value.as_bytes();

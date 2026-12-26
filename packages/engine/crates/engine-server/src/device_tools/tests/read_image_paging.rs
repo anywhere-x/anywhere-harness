@@ -118,8 +118,7 @@ async fn respond(
     reads: Arc<Mutex<Vec<(u64, u64)>>>,
     kept: Arc<Mutex<Vec<(String, Vec<u8>)>>>,
 ) -> io::Result<Response<Full<Bytes>>> {
-    let mut identity = json!({"protocol_version":11,"device_id":DEVICE,"runtime_instance_id":INSTANCE,
-        "contract_digest":contract_digest()});
+    let mut identity = json!({"protocol_version":crate::device_contract::PROTOCOL_VERSION,"device_id":DEVICE,"runtime_instance_id":INSTANCE});
     if request.method() == Method::GET {
         return Ok(response(identity));
     }
@@ -127,7 +126,7 @@ async fn respond(
     assert_eq!(request.headers()[AUTHORIZATION].to_str().unwrap(), format!("Bearer {TOKEN}"));
     let raw = request.into_body().collect().await.map_err(io::Error::other)?.to_bytes();
     let wire: Value = serde_json::from_slice(&raw).unwrap();
-    assert_eq!(wire["protocol_version"], 11);
+    assert_eq!(wire["protocol_version"], crate::device_contract::PROTOCOL_VERSION);
     assert_eq!(wire["device_id"], DEVICE);
     let operation = wire["operation"].as_str().unwrap();
     let params = &wire["params"];

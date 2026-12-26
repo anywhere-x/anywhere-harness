@@ -15,7 +15,7 @@ function artifact(directory, defaultPath, file) {
 const bridgeFile = artifact(process.env.ANYWHERE_REVERSE_FIXTURE_SDK_DIST, '../../../../engine-sdk/dist/reverse-device.js', 'reverse-device.js');
 const runtimeFile = artifact(process.env.ANYWHERE_REVERSE_FIXTURE_SDK_DIST, '../../../../engine-sdk/dist/rust-reverse-runtime.js', 'rust-reverse-runtime.js');
 const sdkFile = artifact(process.env.ANYWHERE_REVERSE_FIXTURE_SDK_DIST, '../../../../engine-sdk/dist/product-auth.js', 'product-auth.js');
-const protocolFile = pathToFileURL(createRequire(bridgeFile).resolve('@anywhere-x/device-protocol/v11'));
+const protocolFile = pathToFileURL(createRequire(bridgeFile).resolve('@anywhere-x/device-protocol'));
 const [{ ReverseDeviceConnector, validateConnectionOptions }, { RustReverseRuntime },
   { DEVICE_ENDPOINT_ROUTES, makeAdmissionFields }, { generateKeyPair, sealValue, signJwt }] =
   await Promise.all([import(bridgeFile), import(runtimeFile), import(protocolFile), import(sdkFile)]);

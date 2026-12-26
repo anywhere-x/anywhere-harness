@@ -83,17 +83,13 @@ impl DeviceFixture {
         Arc::new(Self {
             root,
             reply,
-            protocol_version: 11,
+            protocol_version: crate::device_contract::PROTOCOL_VERSION as u64,
             operations: Mutex::default(),
         })
     }
 
     fn identity(&self) -> Value {
-        let manifest: Value = serde_json::from_str(include_str!(
-            "../../../../../../device-protocol/contracts/manifest.json"
-        ))
-        .unwrap();
-        json!({"device_id":DEVICE,"runtime_instance_id":RUNTIME,"protocol_version":self.protocol_version,"contract_digest":manifest["contract_digest"]})
+        json!({"device_id":DEVICE,"runtime_instance_id":RUNTIME,"protocol_version":self.protocol_version})
     }
 
     fn response(&self, wire: &Value, transport: &str) -> io::Result<Value> {
@@ -421,22 +417,32 @@ async fn http_binding(fixture: &HttpFixture, scope: &Scope<'_>) -> FileBinding {
 
 // @scenario asset-atomic-publication@35ea79901752d0e7
 #[tokio::test]
-async fn skill_rejects_an_older_device_before_dispatching_any_asset_operation() {
-    let mut device = DeviceFixture::new(ReplyMode::Known);
-    Arc::get_mut(&mut device).unwrap().protocol_version = 10;
-    let fixture = HttpFixture::start(device.clone()).await;
-    let principal = principal();
-    let client = HttpClient::new().unwrap();
-    let result = client
-        .connect(&fixture.config(), &scope(&principal), "probe-old", None, || {
-            panic!("an incompatible Device must not receive credentials")
-        })
-        .await;
-    let Err(error) = result else {
-        panic!("an older Device was allowed to bind")
-    };
-    assert_eq!(error.code, Some("DEVICE_PROTOCOL_TOO_OLD"));
-    assert!(device.operations.lock().unwrap().is_empty());
+async fn skill_rejects_a_device_speaking_another_protocol_before_dispatching_any_asset_operation() {
+    // "Older" is relative to the protocol this Engine speaks: below it is TOO_OLD, above it is
+    // INCOMPATIBLE. The protocol is at version 1 and no well-formed version is below it, so the
+    // refusal that can be reached is INCOMPATIBLE; the rule itself stays relative, and the
+    // arithmetic is written against the constant so it holds when the version rises.
+    let this = crate::device_contract::PROTOCOL_VERSION as u64;
+    for (version, code) in [
+        (this + 1, "DEVICE_PROTOCOL_INCOMPATIBLE"),
+        (this - 1, "DEVICE_PROTOCOL_TOO_OLD"),
+    ] {
+        let mut device = DeviceFixture::new(ReplyMode::Known);
+        Arc::get_mut(&mut device).unwrap().protocol_version = version;
+        let fixture = HttpFixture::start(device.clone()).await;
+        let principal = principal();
+        let client = HttpClient::new().unwrap();
+        let result = client
+            .connect(&fixture.config(), &scope(&principal), "probe-other", None, || {
+                panic!("an incompatible Device must not receive credentials")
+            })
+            .await;
+        let Err(error) = result else {
+            panic!("a Device speaking protocol {version} was allowed to bind")
+        };
+        assert_eq!(error.code, Some(code), "protocol {version}");
+        assert!(device.operations.lock().unwrap().is_empty());
+    }
 }
 
 async fn reverse_binding(fixture: Arc<DeviceFixture>, scope: &Scope<'_>) -> FileBinding {

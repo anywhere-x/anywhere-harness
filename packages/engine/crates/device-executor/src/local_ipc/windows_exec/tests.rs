@@ -622,11 +622,11 @@ use super::{
         );
     }
 
-    /// A frame that is not a v11 `terminal.open` is malformed, never run.
+    /// A frame that is not a `terminal.open` is malformed, never run.
     #[test]
     fn a_frame_outside_the_contract_shape_is_malformed() {
         for raw in [
-            // `policy` is required: a frame without one is not a v11 request.
+            // `policy` is required: a frame without one is not a request.
             r#"{"root":"C:\\","cwd":"C:\\Windows","cols":80,"rows":24}"#,
             // `cols` and `rows` are required.
             r#"{"root":"C:\\","cwd":"C:\\Windows","policy":{"apply_sandbox":false,"outside_sandbox":false}}"#,

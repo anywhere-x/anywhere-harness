@@ -1,4 +1,29 @@
-import type { DeviceFacts, ExecPolicy, TerminalCloseResult, TerminalInputResult, TerminalOpenResult, TerminalStatusResult, TerminalStreamEvent } from "./index.js";
+import type { ExecPolicy, SandboxFeatures, SandboxKind, TerminalCloseResult, TerminalInputResult, TerminalOpenResult, TerminalStatusResult, TerminalStreamEvent } from "./index.js";
+
+/** What a Device says it can do, as the friendly `Device` interface reports it. Every field but the
+ * two ids is optional because the interface is served over two transports: the HTTP Device states
+ * all of them, the Local one has no admission clock and states fewer. The strict on-wire shape is
+ * `DeviceFacts`, generated from the contract; this is the caller's view of it. */
+export interface DeviceCapabilities {
+  protocol_version: number;
+  device_id: string;
+  runtime_version?: string;
+  os?: string;
+  arch?: string;
+  shell?: string;
+  /** Device-declared syntax, not inferred from OS or executable name. */
+  shell_syntax?: string;
+  directories?: Record<string, unknown>;
+  sandbox?: SandboxKind;
+  sandbox_features?: SandboxFeatures;
+  sandbox_reason?: string;
+  request_dedupe?: boolean;
+  /** Explicit support for an atomic file publication that requires a vacant destination. */
+  file_create_new?: boolean;
+  /** Number of most recently accepted terminal input IDs retained for duplicate suppression. */
+  terminal_input_dedupe_window?: number;
+  scan_no_follow_symlinks?: boolean;
+}
 
 export type DeviceAuthorizationContext = import('./generated.js').AuthAuthContext;
 /** Public clients must capture a complete producer-owned context; never infer a user/session. */
@@ -12,7 +37,9 @@ export interface DeviceExecOptions extends ExecPolicy {
   /** Extra literal environment values for this execution only. */
   env?: Record<string, string>;
 }
-export interface DeviceExecResult {
+/** How a finished command ended, as the friendly `Device` interface reports it. The on-wire
+ * receipt is `DeviceExecResult`, generated from the contract; this is its summary for a caller. */
+export interface DeviceExecOutcome {
   exit_code: number | null;
   output: string;
   truncated: boolean;
@@ -63,9 +90,9 @@ export interface Device {
   withRoot(root: string): Device;
   /** Independent immutable source/authorization view; shares the same physical runtime/identity pin. */
   withContext(authContext:DeviceAuthorizationContext):Device;
-  capabilities(): Promise<DeviceFacts>;
+  capabilities(): Promise<DeviceCapabilities>;
   readonly files: DeviceFiles;
-  exec(command: string, options?: DeviceExecOptions): Promise<DeviceExecResult>;
+  exec(command: string, options?: DeviceExecOptions): Promise<DeviceExecOutcome>;
   /** Undefined command opens the device's own default interactive shell. */
   terminalOpen(command: string | undefined, options: TerminalOpenOptions): Promise<TerminalOpenResult>;
   /** Device-owned lifecycle facts; does not read or consume any output. */

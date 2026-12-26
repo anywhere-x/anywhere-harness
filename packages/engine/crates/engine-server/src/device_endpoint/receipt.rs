@@ -1,14 +1,13 @@
-//! Validate the identity paired to an endpoint response and v11 write certainty.
+//! Validate the identity paired to an endpoint response, and the certainty of a write.
 
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::{Failure, Path, Route, wire};
 
-const MANIFEST: &str = include_str!("../../../../../device-protocol/contracts/manifest.json");
-const OPERATIONS: &str = include_str!("../../../../../device-protocol/contracts/device-operations.schema.json");
+use crate::device_contract::{OPERATIONS, PROTOCOL_VERSION};
 
-/// Both remote transports use the closed capability objects from the v11 contract.
+/// Both remote transports use the closed capability objects from the device contract.
 pub(crate) fn capability_keys_match(facts: &Map<String, Value>) -> bool {
     static CONTRACT: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| {
         serde_json::from_str(OPERATIONS).expect("the embedded Device operations contract is valid JSON")
@@ -23,31 +22,16 @@ pub(crate) fn capability_keys_match(facts: &Map<String, Value>) -> bool {
         })
 }
 
-pub(super) fn contract_digest() -> Result<&'static str, Failure> {
-    #[derive(Deserialize)]
-    struct Manifest<'a> {
-        protocol_version: u32,
-        contract_digest: &'a str,
-    }
-    let info: Manifest<'static> = serde_json::from_str(MANIFEST)
-        .map_err(|_| Failure::refused("DEVICE_PROTOCOL_INCOMPATIBLE"))?;
-    if info.protocol_version != 11 || !digest(info.contract_digest) {
-        return Err(Failure::refused("DEVICE_PROTOCOL_INCOMPATIBLE"));
-    }
-    Ok(info.contract_digest)
-}
-
 pub(super) struct ExpectedReply {
     path: Path,
     device_id: String,
     runtime_instance_id: String,
     operation: Option<String>,
     request_id: Option<String>,
-    contract_digest: &'static str,
 }
 
 impl ExpectedReply {
-    pub(super) fn new(frame: &wire::Request, route: &Route, contract_digest: &'static str) -> Self {
+    pub(super) fn new(frame: &wire::Request, route: &Route) -> Self {
         let text = |key| {
             frame
                 .body
@@ -62,7 +46,6 @@ impl ExpectedReply {
             runtime_instance_id: route.runtime_instance_id.clone(),
             operation: text("operation"),
             request_id: text("request_id"),
-            contract_digest,
         }
     }
 
@@ -82,7 +65,9 @@ impl ExpectedReply {
         };
         match self.path {
             Path::Identity => {
-                if !paired() || body.len() != 4 || !text("contract_digest").is_some_and(digest) {
+                // The identity is three fields: the protocol version and the two ids (DV-26). An
+                // answer that also carries a digest of the contract is not the shape this expects.
+                if !paired() || body.len() != 3 || body.contains_key("contract_digest") {
                     return Err(invalid());
                 }
                 self.validate_contract(body)?;
@@ -140,9 +125,11 @@ impl ExpectedReply {
         Ok(())
     }
 
+    /// Pairing is decided by the protocol version alone (DV-26): the answer must state the
+    /// version this Engine speaks, and name no digest of the contract.
     fn validate_contract(&self, value: &Map<String, Value>) -> Result<(), Failure> {
-        if value.get("protocol_version").and_then(Value::as_u64) != Some(11)
-            || value.get("contract_digest").and_then(Value::as_str) != Some(self.contract_digest)
+        if value.get("protocol_version").and_then(Value::as_u64) != Some(u64::from(PROTOCOL_VERSION))
+            || value.contains_key("contract_digest")
         {
             return Err(Failure::unknown("DEVICE_PROTOCOL_INCOMPATIBLE"));
         }
@@ -228,20 +215,46 @@ mod tests {
             runtime_instance_id: "runtime".into(),
             operation: operation.map(str::to_owned),
             request_id: operation.map(|_| "request".into()),
-            contract_digest: contract_digest().unwrap(),
         }
     }
 
+    /// The identity answer as a well-formed peer sends it: the protocol version and the two ids.
+    fn identity_reply() -> serde_json::Value {
+        json!({"device_id":"device","runtime_instance_id":"runtime","protocol_version":PROTOCOL_VERSION})
+    }
+
+    // Pairing is decided by the protocol version alone (DV-26): that is what the identity answer is
+    // checked against, and a digest of the contract is neither required nor accepted.
     #[test]
-    fn discovery_requires_the_generated_contract_digest() {
+    fn discovery_is_paired_by_the_protocol_version_alone() {
         let expected = expected(None);
-        let mut reply = json!({"device_id":"device","runtime_instance_id":"runtime","protocol_version":11,"contract_digest":"f".repeat(64)});
-        let Err(error) = expected.validate(reply.as_object().unwrap()) else {
-            panic!("unexpected compatibility")
+        expected.validate(identity_reply().as_object().unwrap()).unwrap();
+
+        // Another version is refused, whichever side of this one it lies on.
+        let newer = PROTOCOL_VERSION + 1;
+        let refused = |reply: &serde_json::Value| {
+            expected.validate(reply.as_object().unwrap()).unwrap_err().code
         };
-        assert_eq!(error.code, "DEVICE_PROTOCOL_INCOMPATIBLE");
-        reply["contract_digest"] = json!(expected.contract_digest);
-        expected.validate(reply.as_object().unwrap()).unwrap();
+        for version in std::iter::once(u64::from(newer))
+            .chain(PROTOCOL_VERSION.checked_sub(1).filter(|version| *version > 0).map(u64::from))
+        {
+            let mut reply = identity_reply();
+            reply["protocol_version"] = json!(version);
+            assert_eq!(refused(&reply), "DEVICE_PROTOCOL_INCOMPATIBLE", "protocol {version}");
+        }
+
+        // A missing version is not an answer this can pair with.
+        let mut reply = identity_reply();
+        reply.as_object_mut().unwrap().remove("protocol_version");
+        assert_eq!(refused(&reply), "DEVICE_PROTOCOL_VIOLATION");
+
+        // A digest of the contract is a second authority for a decision the version already makes:
+        // an answer that carries one is not the shape this expects, whichever value it holds.
+        for digest in ["f".repeat(64), String::new()] {
+            let mut reply = identity_reply();
+            reply["contract_digest"] = json!(digest);
+            assert_eq!(refused(&reply), "DEVICE_PROTOCOL_VIOLATION", "digest {digest:?}");
+        }
     }
 
     #[test]
@@ -252,7 +265,7 @@ mod tests {
             "operation": "capabilities", "request_fingerprint": "a".repeat(64), "state": "completed",
             "result": {
                 "device_id": "device", "runtime_instance_id": "runtime",
-                "protocol_version": 11, "contract_digest": expected.contract_digest,
+                "protocol_version": PROTOCOL_VERSION,
                 "sandbox_features": { "read_deny": false, "write_deny": false,
                     "multiple_write_roots": true, "enforcement": "partial" }
             }

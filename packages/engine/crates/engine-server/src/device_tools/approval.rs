@@ -35,12 +35,11 @@ pub(super) fn prepare(
     device: &FileBinding,
     resolved_file: Map<String, Value>,
     rule_index: Option<usize>,
-    redline: bool,
 ) -> Result<ToolAuthorization, Failure> {
-    let source = if redline { "redline" } else if rule_index.is_some() { "rule" } else { "path" };
+    let source = if rule_index.is_some() { "rule" } else { "path" };
     let rejected = |source, reason| Failure { rule_index, ..Failure::new(source, reason) };
     let (reviewer, timeout, disposition) = match (permission.presence, permission.attitude) {
-        (_, Attitude::AiReview) if !redline => {
+        (_, Attitude::AiReview) => {
             let timeout = config.value.get("permission")
                 .and_then(|permission| permission.get("reviewer"))
                 .and_then(|reviewer| reviewer.get("timeout_s"))
@@ -53,7 +52,7 @@ pub(super) fn prepare(
         (Presence::Attended, Attitude::Cautious | Attitude::Proceed) => {
             (ApprovalReviewer::User, HUMAN_TIMEOUT, "ask")
         }
-        _ => return Err(rejected(source, permission.disposition(redline))),
+        _ => return Err(rejected(source, permission.disposition())),
     };
     let workspace = match resolved_file.get("workspace_path") {
         Some(Value::Null) => "",
@@ -75,12 +74,11 @@ pub(super) fn prepare(
         resolved_paths: None,
         mcp_execution: None,
     };
-    let verdict = if redline || rule_index.is_some() { "ask" } else { "undecided" };
+    let verdict = if rule_index.is_some() { "ask" } else { "undecided" };
     let authored = rule_index.and_then(|index| {
         config.value.get("permission")?.get("rules")?.get(index)?.get("reason")?.as_str()
     }).filter(|reason| !reason.is_empty());
-    let reason = if redline { "Writing this sensitive path requires your approval." }
-        else { authored.unwrap_or(default_reason(reviewer, rule_index.is_some())) };
+    let reason = authored.unwrap_or(default_reason(reviewer, rule_index.is_some()));
     let mut basis = Map::from_iter([
         ("source".into(), json!(source)),
         ("decision".into(), json!(verdict)),
@@ -90,7 +88,6 @@ pub(super) fn prepare(
     if let Some(index) = rule_index {
         basis.insert("rule_index".into(), json!(index));
     }
-    if redline { basis.insert("redline".into(), json!(true)); }
     if reviewer == ApprovalReviewer::Ai {
         basis.insert("verdict".into(), json!(verdict));
         // File operations use the declared Device primitives directly.
@@ -115,7 +112,6 @@ fn default_reason(reviewer: ApprovalReviewer, rule_hit: bool) -> &'static str {
 pub(super) enum CopyApproval {
     Path,
     Rule(usize),
-    Redline,
 }
 
 /// The CopyFile approval action carries both ends (`resolved_paths`), so a
@@ -132,15 +128,13 @@ pub(super) fn prepare_copy(
     let (source_of_rule, verdict, rule_index) = match cause {
         CopyApproval::Path => ("path", "undecided", None),
         CopyApproval::Rule(index) => ("rule", "ask", Some(index)),
-        CopyApproval::Redline => ("redline", "ask", None),
     };
-    let redline = matches!(cause, CopyApproval::Redline);
     let rejected = |source, reason| Failure {
         rule_index,
         ..Failure::new(source, reason)
     };
     let (reviewer, timeout, disposition) = match (permission.presence, permission.attitude) {
-        (_, Attitude::AiReview) if !redline => {
+        (_, Attitude::AiReview) => {
             let timeout = config
                 .value
                 .get("permission")
@@ -155,7 +149,7 @@ pub(super) fn prepare_copy(
         (Presence::Attended, Attitude::Cautious | Attitude::Proceed) => {
             (ApprovalReviewer::User, HUMAN_TIMEOUT, "ask")
         }
-        _ => return Err(rejected(source_of_rule, permission.disposition(redline))),
+        _ => return Err(rejected(source_of_rule, permission.disposition())),
     };
     let mut device_directories = Map::new();
     for (id, binding) in [source, target] {
@@ -186,11 +180,7 @@ pub(super) fn prepare_copy(
                 .as_str()
         })
         .filter(|reason| !reason.is_empty());
-    let reason = if redline {
-        "Writing this sensitive path requires your approval."
-    } else {
-        authored.unwrap_or(default_reason(reviewer, rule_index.is_some()))
-    };
+    let reason = authored.unwrap_or(default_reason(reviewer, rule_index.is_some()));
     let mut basis = Map::from_iter([
         ("source".into(), json!(source_of_rule)),
         ("decision".into(), json!(verdict)),
@@ -199,9 +189,6 @@ pub(super) fn prepare_copy(
     ]);
     if let Some(index) = rule_index {
         basis.insert("rule_index".into(), json!(index));
-    }
-    if redline {
-        basis.insert("redline".into(), json!(true));
     }
     if reviewer == ApprovalReviewer::Ai {
         basis.insert("verdict".into(), json!(verdict));
@@ -513,11 +500,9 @@ fn bind_approved_local(
         .current()
         .bind(root, LocalIdentity::for_run(scope))
         .ok_or(MISSING_FACTS)?;
-    let same = snapshot.identity.same_local_device(
-        super::local::PROTOCOL_VERSION as u64,
-        device.device_id(),
-        device.contract_digest(),
-    );
+    let same = snapshot
+        .identity
+        .same_local_device(super::local::PROTOCOL_VERSION as u64, device.device_id());
     if !same || device.os() != snapshot.os {
         return Err(MISSING_FACTS);
     }
@@ -610,7 +595,6 @@ impl Snapshot {
                 crate::device_tools::local::PROTOCOL_VERSION as u64,
                 device.device_id().to_owned(),
                 device.runtime_instance_id().to_owned(),
-                device.contract_digest().to_owned(),
             ),
             directories,
             os: device.os(),
@@ -722,7 +706,6 @@ mod tests {
                 crate::device_tools::local::PROTOCOL_VERSION as u64,
                 "engine-local-fixture".into(),
                 "nonce".into(),
-                "b".repeat(64),
             ),
             directories,
             os: DeviceOs::Darwin,

@@ -25,7 +25,7 @@ carrier: markdown
 
 `AuthPrincipal(product_id, product_auth_version, product_key_version, issued_at, expires_at)` 只由真实验签建立。`source_principal()` 输出恰好三项持久来源，与请求 config 和业务 origin 分开；创建归属不可变，执行来源只在合法用户输入读入时更新。`validate_current_principal()` 用于新的外部请求与普通设备准入，包含当前 JWT 有效期；已建立观察连接的授权复核单独验证当前产品状态与原双版本，不重验该连接原 JWT 的到期时间。`validate_accepted_principal()` 用于已接受执行和其内部设备派发，三种语义不得互相替代。
 
-请求认证失败按 `UNAUTHORIZED`（401）拒绝。请求已认证，但代理缺少持久调用来源、无法建立 v11 设备授权时，按 `FORBIDDEN`（403）拒绝；不拿本次请求身份补写旧来源，也不把缺少资源授权来源解释为登录失效。
+请求认证失败按 `UNAUTHORIZED`（401）拒绝。请求已认证，但代理缺少持久调用来源、无法建立设备授权时，按 `FORBIDDEN`（403）拒绝；不拿本次请求身份补写旧来源，也不把缺少资源授权来源解释为登录失效。
 
 会话 HTTP 请求始终先认证，受理事务内再次核验真实 principal。新会话必须有认证产品归属。子代理由引擎在同一会话内调度，派遣、续发与接手沿用已受理工作的产品来源（SA-05、DI-04）。访问历史会话时，如无 `creation_principal`，认证产品必须与已记录的 `state.product_id` 一致。没有明确产品归属的历史记录须经离线确认，访问请求按未获授权处理，保留原始创建事实。
 

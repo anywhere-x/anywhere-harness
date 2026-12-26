@@ -535,7 +535,7 @@ async fn verify_raw_device_read(workspace: &Path, outside: &Path) {
     assert_eq!(ready["max_file_write_bytes"], 20 * 1024 * 1024);
     // v2 requires the five-key identity on every ordinary request. This
     // probe speaks for itself as a Direct context: no product, no Run.
-    let request = json!({"protocol_version":11,
+    let request = json!({"protocol_version":ready["protocol_version"],
         "runtime_instance_id":ready["runtime_instance_id"], "request_id":"raw-read",
         "operation":"file.read",
         "auth_identity":{"kind":"direct_device", "product_id":null,

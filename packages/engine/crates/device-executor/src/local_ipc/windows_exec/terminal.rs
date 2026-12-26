@@ -8,7 +8,7 @@ use super::{
     interpreter::Selected,
 };
 
-/// The v11 `terminal.open` params, exactly as the contract declares them:
+/// The `terminal.open` params, exactly as the contract declares them:
 /// `root`, `cwd`, `cols`, `rows`, `policy` required; `command` and `env`
 /// optional. Parsed only so a request can be refused before anything exists;
 /// the launch itself is driven by [`TerminalRequest`], which has no policy

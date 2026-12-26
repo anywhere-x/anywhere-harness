@@ -65,22 +65,23 @@ The device SDK executes a single command with `device.exec(command, { env: { NAM
 These device-wire values are already strings: the conversation encryption envelope is resolved by the engine before
 the device call. Both `LocalDevice` and HTTP `DeviceClient` follow this contract; Terminal `env` is independent.
 
-## Device v11 M1 consumer (not a Runtime readiness claim)
+## Device protocol consumer (not a Runtime readiness claim)
 
-`DeviceV11Client` consumes the generated `@anywhere-x/device-protocol/v11` contract; it does not
+`DeviceRequestClient` consumes the generated `@anywhere-x/device-protocol` contract; it does not
 implement device operations, access policy, the ledger, or a second clock/fingerprint algorithm.
-`connectDeviceV11` uses only the authoritative `GET /v1/device/identity` and `POST /v1/device`
+`connectDeviceRequestClient` uses only the authoritative `GET /v1/device/identity` and `POST /v1/device`
 HTTP binding. Anonymous discovery is a TLS-source candidate: authenticated capabilities must
-match device, Runtime instance and contract digest before the client binds it. An explicit
+match device, Runtime instance and protocol version before the client binds it; pairing is decided
+by that version alone and no contract digest takes part. An explicit
 `stableDeviceId` for the low-level constructor must come from device-produced/verified identity,
 not a product `device_ref`, URL, name or token hash.
 
 ```ts
-import { connectDeviceV11 } from "@anywhere-x/engine-sdk";
+import { connectDeviceRequestClient } from "@anywhere-x/engine-sdk";
 
 // Produced by the trusted product backend from the authenticated user and
 // their explicit device selection. Never borrow a random Agent session.
-const device = await connectDeviceV11({
+const device = await connectDeviceRequestClient({
   endpoint, credential: deviceCredential,
   authorizationContext: { kind: "direct_device", authorization_context_id: explicitDeviceAuthorizationId },
 });
@@ -94,10 +95,11 @@ const reply = await device.send(prepared);
 Every preparation captures parameters/context before awaiting its authenticated clock probe;
 resending preserves the original identity, sample, deadline and fingerprint. If admission is no
 longer provable, the SDK refuses to dispatch; recovery is a new typed `request.status` request,
-not a silent new execution ID. Response identity/fingerprint mismatches and incompatible v10
-facts fail closed. Current `DeviceV11Client` covers JSON request/facts/auth/clock consumption;
+not a silent new execution ID. Response identity/fingerprint mismatches and facts from another
+protocol version fail closed. `DeviceRequestClient` covers JSON request/facts/auth/clock consumption;
+the friendlier `DeviceClient` is a thin mapping onto the same dispatcher rather than a second path.
 Runtime readiness, unified Local, follow streaming, product routes and closed-package/native
-integration require their own later evidence. Legacy `DeviceClient` is not a v11 downgrade path.
+integration require their own later evidence.
 
 ## Quick start (product backend)
 

@@ -10,7 +10,7 @@ English | [中文](file-paths.zh.md)
 
 ## Problems and goals
 
-An ordinary name in the working directory may be a symbolic link that actually points into a credential directory. Checking only the path assembled from the arguments treats a sensitive write as an ordinary file write; a read may also get around `read.deny`. What the permission MUST answer is "which file is really being operated on", consistent with the object at device execution (PM-13, PM-21, PM-22).
+An ordinary name in the working directory may be a symbolic link that actually points into a credential directory. Checking only the path assembled from the arguments treats a write as landing where its text says; a read may also get around `read.deny`. What the permission MUST answer is "which file is really being operated on", consistent with the object at device execution (PM-21, PM-22).
 
 This chapter applies the device path declaration principle already used by CopyFile to the single-path file tools: the device produces the real location, the tool keeps the original arguments, permission and execution share the declaration, and approval resumption still visits the originally approved object. The existing path base, read-write policy, content matcher and approval rule stay unchanged (DV-08, DV-16, PM-02, D-06).
 
@@ -18,7 +18,7 @@ This chapter applies the device path declaration principle already used by CopyF
 
 FileTool, after the pre-call hook has run and the arguments are validated, uses the device referenced by the current workspace and the current working directory to interpret the declared `path` argument, then reads the protocol 7 `stat.resolved_path` from that device. The real location of a symbolic link and of a missing target is declared only by the device; the engine does not resolve it again on the host file system (DV-02, DV-16).
 
-The same declaration is used for path permission, the sensitive-write decision and the actual operation. Trusted read-only cannot override `read.deny`; an allow rule cannot remove a write red line, and a read does not become a write red line because it hits a sensitive file name. Write and Edit reading the old body or the diff is part of the original write form; no second read-axis decision is added (PM-13, PM-21, PM-22).
+The same declaration is used for the path permission and the actual operation. Trusted read-only cannot override `read.deny`. Write and Edit reading the old body or the diff is part of the original write form; no second read-axis decision is added (PM-21, PM-22).
 
 ## Scope and non-goals
 
@@ -26,7 +26,7 @@ Covers the six actual subclasses of FileTool in the production code, and their c
 
 | Existing tool declaration | Actual tool | Effective path mode |
 |---|---|---|
-| `edits_files = true` | Write, Edit, apply_patch | `write`: the existing write scope, denial list and sensitive-write red line |
+| `edits_files = true` | Write, Edit, apply_patch | `write`: the existing write scope and denial list |
 | Non-write form and `read_only = true` | Read, List, Glob, Grep | `read`: the existing read denial list and the read-only statement |
 
 The names in the table are only for checking coverage. The producer determines the mode once from the existing explicit attributes; the consumer does not infer by tool name, by whether a method exists, or from a missing field. The argument of the single-path fact corresponds explicitly to each tool's declared `path`, and MUST NOT be guessed from the absence of some path method.
@@ -82,7 +82,6 @@ Pre-fact reads stay read-only, and cold HTTP capability or path queries do not b
 
 | 场景 | 结果 | 依据的约束编号 |
 |---|---|---|
-| Write 或 Edit 的普通参数经链接指向敏感目录 | 按真实目标命中写入红线，无人可批准时不改文件 | PM-13、PM-21、PM-22 |
 | Read 的普通参数经链接指向读拒绝目录 | 按真实源路径拒绝，不返回正文或附件内容 | PM-21、PM-22 |
 | List、Glob 或 Grep 的起点经链接指向读拒绝目录 | 拒绝本次目录或搜索操作，不以词法别名放行 | PM-22、DV-16 |
 | 目标文件或父目录不存在 | 设备仍声明真实位置，按原写入语义判定与创建 | DV-16 |
@@ -111,7 +110,7 @@ Reuse ToolPort's pre-permission fact entry, the approval action snapshot, the re
 
 ## Acceptance criteria
 
-On a temporary local machine and an isolated HTTP device, the relative paths, absolute paths and directory default starting points of the six FileTools all match the actual object. Write/Edit's link red line, Read's real read denial, and the denied starting points of the three directory tools all have repeatable public behavioural evidence; the body, modification and output identity of a released file are correct, and argument rules keep their original meaning.
+On a temporary local machine and an isolated HTTP device, the relative paths, absolute paths and directory default starting points of the six FileTools all match the actual object. Write/Edit's decision on the real target, Read's real read denial, and the denied starting points of the three directory tools all have repeatable public behavioural evidence; the body, modification and output identity of a released file are correct, and argument rules keep their original meaning.
 
 The device link of the working directory itself, a same-name host link, the Windows default working directory scope and the explicit read-write scope all have positive and negative evidence; when working directory facts are not needed, that query or an unrelated device dependency is not produced. A missing target is not created by the path query, and an illegal or missing fact is not treated as the current directory default.
 

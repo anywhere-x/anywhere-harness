@@ -2,33 +2,33 @@
 # a hash of its English and Chinese prose outside code blocks.
 # After editing either side, bring the other along and re-record with:
 #   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/specs/04-device/unified-device.md
-/unified-device-v11:
+/unified-device:
   en: 4a8977485ac4b43a
   zh: 60d213432467c46c
-/unified-device-v11/the-one-set-of-operations-and-their-boundary:
-  en: 31512da8e54625af
-  zh: 17d3193423b0fa3f
-/unified-device-v11/request-pairing-and-controlled-execution:
+/unified-device/the-one-set-of-operations-and-their-boundary:
+  en: a8f3bfc3484fa768
+  zh: 93837a1eefcc95a1
+/unified-device/request-pairing-and-controlled-execution:
   en: 9b56b6590ce67f5b
   zh: cf9d0958973a291c
-/unified-device-v11/the-acceptance-clock:
+/unified-device/the-acceptance-clock:
   en: 3539cea2ba7d767a
   zh: f630a2fcd8927644
-/unified-device-v11/control-streams-and-delivery:
-  en: 75155695ebed1c82
-  zh: 4fd87c7cfc052668
-/unified-device-v11/file-publication-and-result-certainty:
+/unified-device/control-streams-and-delivery:
+  en: 13fb20d852d53fe0
+  zh: 26c6743410490c06
+/unified-device/file-publication-and-result-certainty:
   en: 597392eb88b2cc8e
   zh: ce3ccb657970c0cf
-/unified-device-v11/异常和边界场景:
+/unified-device/异常和边界场景:
   en: 7acb39dcb035b8fb
   zh: c8fadd8b16a0c6c2
-/unified-device-v11/standalone-device-package:
+/unified-device/standalone-device-package:
   en: a29997af8eb6b2b3
   zh: 5b8e415dafa35aa2
-/unified-device-v11/edge-cases-and-evidence:
-  en: 9c31528098815358
-  zh: 183c191752d6f58a
-/unified-device-v11/glossary:
+/unified-device/edge-cases-and-evidence:
+  en: c383dbefb4a950cc
+  zh: 594e6b556086be6b
+/unified-device/glossary:
   en: fb670706f8c28d11
   zh: 32681d2ceb7865c6

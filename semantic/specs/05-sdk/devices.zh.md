@@ -10,7 +10,7 @@
 
 产品可用统一 SDK 接口 `Device` 浏览文件树、读写文件、传输文件、运行命令和打开终端。设备操作以实际 Device 为执行方，本机私有 IPC、HTTP 直连和反向 WS 复用同一操作契约与 Rust 执行端。`device-protocol` 提供操作和事件类型，Node SDK 使用宿主 Node。
 
-HTTP 设备请求统一使用 `POST /v1/device`；身份发现使用 `GET /v1/device/identity`。后者不授执行权，连接需等待带设备凭据的 capabilities 验证成功。终端操作和 SSE 使用同一 v11 请求/响应信封，不另设原始 `/terminal/*` 路由。
+HTTP 设备请求统一使用 `POST /v1/device`；身份发现使用 `GET /v1/device/identity`。后者不授执行权，连接需等待带设备凭据的 capabilities 验证成功。终端操作和 SSE 使用同一设备请求/响应信封，不另设原始 `/terminal/*` 路由。
 
 产品经 SDK 直接使用自己可达的本机 IPC 和 HTTPS 设备。反向 WS 设备的出站连接由所选引擎持有，产品通过该引擎的 `/v1/devices/*` 调用它。产品也可用 `/v1/devices/probe` 从所选引擎的位置验证 HTTPS 设备对该引擎是否可达。设备目录、长期身份与安装管理由产品负责。直接操作请求携带完整设备定义。智能体后台进程的列表、日志和停止经引擎登记行与归属校验（DO-12..DO-14）。
 
@@ -18,15 +18,15 @@ HTTP 设备请求统一使用 `POST /v1/device`；身份发现使用 `GET /v1/de
 
 ### 设备 SDK 与本机设备
 
-产品先选择已认证的来源引擎，核对设备归属和共享授权，并提供按 CF-17 加密的设备令牌。`@anywhere-x/engine-sdk` 的 `AnywhereClient.wsDevice(workspace, { assertCurrent? })` 要求客户端已有显式 `authorizationContextId`，只接受 `type: 'ws'` 并固定工作空间与设备定义的副本。`EngineWsDevice` 通过同一客户端的引擎 HTTP 入口仅提供 `capabilities`、`files.list/stat/read/write/mkdir/delete/move` 和 `exec`（DO-01、DO-05..DO-11）。派发前和引擎请求结束后执行可选的 `assertCurrent`。`capabilities` 在探活可达、协议版本与 v11 契约摘要匹配时交回设备声明的 `V11Facts`，包括设备目录。SDK 保留可信引擎 HTTP 拒绝的错误码与状态，并为逐项失败和探活不可达的设备错误提供 `code` 与 `status`，例如 `PERMISSION_DENIED` 对应 403。读取操作的授权检查错误原样交回，格式违约保留协议错误类型，连接丢失保留 `TransportError` 类型与 `retryable`，并附 `ENGINE_UNAVAILABLE` 和 502。对已派发写入，连接丢失、回执矛盾或授权变化后无法交付回执均按下文 `RESULT_UNKNOWN` 处理。SDK 不自动重发请求。
+产品先选择已认证的来源引擎，核对设备归属和共享授权，并提供按 CF-17 加密的设备令牌。`@anywhere-x/engine-sdk` 的 `AnywhereClient.wsDevice(workspace, { assertCurrent? })` 要求客户端已有显式 `authorizationContextId`，只接受 `type: 'ws'` 并固定工作空间与设备定义的副本。`EngineWsDevice` 通过同一客户端的引擎 HTTP 入口仅提供 `capabilities`、`files.list/stat/read/write/mkdir/delete/move` 和 `exec`（DO-01、DO-05..DO-11）。派发前和引擎请求结束后执行可选的 `assertCurrent`。`capabilities` 在探活可达、设备的 `ipc_version` 和 `protocol_version` 与契约声明的一致时交回设备声明的 `DeviceFacts`，包括设备目录（DV-26）。SDK 保留可信引擎 HTTP 拒绝的错误码与状态，并为逐项失败和探活不可达的设备错误提供 `code` 与 `status`，例如 `PERMISSION_DENIED` 对应 403。读取操作的授权检查错误原样交回，格式违约保留协议错误类型，连接丢失保留 `TransportError` 类型与 `retryable`，并附 `ENGINE_UNAVAILABLE` 和 502。对已派发写入，连接丢失、回执矛盾或授权变化后无法交付回执均按下文 `RESULT_UNKNOWN` 处理。SDK 不自动重发请求。
 
 - `Device` 的稳定操作面是 `capabilities`、`files`、`exec`、`terminalOpen/Input/Resize/Output/Close`；连接凭证换发属于 HTTP 连接对象，不是设备操作。
 - `@anywhere-x/engine-sdk` 的 `connectLocalDevice({executablePath, deviceId, root, authContext})` 启动 Rust 设备，并等待私有 IPC 握手。`withRoot(root)` 返回共享同一运行实例和终端登记的路径视图。宿主退出时执行 `close()` 回收共享设备，单次业务请求结束时继续复用该实例。
 - `terminalOpen(undefined, {cols, rows, cwd?, env?, ...policy})` 打开设备本机默认交互 Shell。显式 `command` 执行指定命令。设备按 DV-21 选择解释器并声明 `shell`、`shell_syntax`。本机 SDK 从 `localCapabilities()` 读取 Rust 设备的声明，HTTP 与反向 WS 从能力回执读取。调用方按设备声明使用 Shell，不生成平台启动参数。路径按设备操作系统的规则解析，客户端接受 Windows 与 POSIX 绝对路径。
 - `env` 只接受普通对象的字符串值，拒绝数组、非字符串、名称中的 `=` 与 NUL、值中的 NUL；它覆盖一份 Runtime 初始化时固定的继承环境副本，只影响该操作及其子进程，不修改宿主 `process.env`。初始化后宿主环境变化不改变既有 Runtime；显式操作参数覆盖固定默认值，Shell 启动文件仍可按 Shell 自身规则设置提示符。环境变量正文不进入日志或普通响应。
-- `terminalStatus(terminalId)` 是不读输出的轻量权威查询；请求使用统一 v11 信封的 `terminal.status`，响应 `{terminal_id,state,cols,rows,exit_code?}`。凭据失效仍返回认证错误；认证有效时，终端不存在或不属于当前授权统一返回 `TERMINAL_NOT_FOUND`，不泄露他人资源存在性。产品恢复标签先用它过滤确定终态，不用下载输出作探活。`terminalRuntimeStatus(terminalId,{stableDeviceId,runtimeInstanceId})` 使用同一操作的成对原身份参数；只有当前授权的同一稳定设备明确交回原实例 `state=lost,reason=runtime_ended` 且三项身份完全匹配，产品才退役旧标签，不再向新实例发送旧句柄。这个 lost 不证明 OS 进程已终止。网络、身份变化或凭证失败不得推断终端丢失。
+- `terminalStatus(terminalId)` 是不读输出的轻量权威查询；请求使用统一设备请求信封的 `terminal.status`，响应 `{terminal_id,state,cols,rows,exit_code?}`。凭据失效仍返回认证错误；认证有效时，终端不存在或不属于当前授权统一返回 `TERMINAL_NOT_FOUND`，不泄露他人资源存在性。产品恢复标签先用它过滤确定终态，不用下载输出作探活。`terminalRuntimeStatus(terminalId,{stableDeviceId,runtimeInstanceId})` 使用同一操作的成对原身份参数；只有当前授权的同一稳定设备明确交回原实例 `state=lost,reason=runtime_ended` 且三项身份完全匹配，产品才退役旧标签，不再向新实例发送旧句柄。这个 lost 不证明 OS 进程已终止。网络、身份变化或凭证失败不得推断终端丢失。
 - `terminalOutput` 原样交回字节输出与 `end` 终态（`exited/closed/failed/lost`）。`offset`/`next_offset` 按全流的绝对字节位置计数，不随 16 MiB 缓冲截头而重置；本 Runtime 的每个 `output` 都给 `base_offset` 表示实际返回帧的首字节位置，过旧请求自动截到保留起点并如实声明缺口。`offset: 0` 可重放当前保留历史，不需要先请求失败再猜恢复游标。`Ctrl+C` 中断前台命令，不能据此推断 Shell 已退出；网络错误也不是终端丢失的证据。
-- `terminalOutput(id, offset, {follow?, signal?})` 默认返回一次快照；`follow:true` 先重放游标之后保留的字节，再由 PTY 数据/退出通知持续推送，不定时轮询。`signal` 取消只停止观察、释放通知监听和 HTTP reader，不关闭 PTY。HTTP 的统一 v11 `terminal.output` 请求在 `follow:true` 时保持 SSE，验证游标后立即发送响应头，每 15 秒发送注释心跳；先交回 `response` 信封，再交回带序号的 `stream` 事件。网络背压暂停读取，断连取消观察。SDK 对持续流仅限制建连时间，不用普通请求超时截断已建立的连接，并增量解析跨网络分片的 SSE 帧。
+- `terminalOutput(id, offset, {follow?, signal?})` 默认返回一次快照；`follow:true` 先重放游标之后保留的字节，再由 PTY 数据/退出通知持续推送，不定时轮询。`signal` 取消只停止观察、释放通知监听和 HTTP reader，不关闭 PTY。HTTP 的统一 `terminal.output` 请求在 `follow:true` 时保持 SSE，验证游标后立即发送响应头，每 15 秒发送注释心跳；先交回 `response` 信封，再交回带序号的 `stream` 事件。网络背压暂停读取，断连取消观察。SDK 对持续流仅限制建连时间，不用普通请求超时截断已建立的连接，并增量解析跨网络分片的 SSE 帧。
 - 输入去重窗口由 `capabilities.terminal_input_dedupe_window` 声明为最近 4096 个已接受编号，编号限 1..256 字符；窗口内重试不重复执行，超出窗口不承诺去重。显式关闭立即释放输出和输入编号，只保留有界终态记录；自然退出的输出总量上限 32 MiB，按最早退出顺序释放。终态记录最多 128 个、保留期 5 分钟，访问与退出时清理。保留期内关闭幂等；淘汰后的编号返回 `TERMINAL_NOT_FOUND`。
 - 文件范围读取用 `FileHandle.read` 按请求范围读取，返回 `fstat` 的文件总长，单批上限 16 MiB；不按文件总长分配内存。空文件、EOF 与超出 EOF 返回空字节；负范围参数拒绝，目录按 `NOT_A_FILE` 拒绝。
 - `capabilities.directories` 用 `home/desktop/downloads/documents/pictures/music/movies` 声明设备上的真实现存目录，值是绝对路径字符串；Windows 查 Known Folders，Linux 查 XDG，产品不执行目录发现脚本。存在路径的 `files.stat.resolved_path` 为真实路径（解析符号链接）。

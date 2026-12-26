@@ -1,5 +1,5 @@
-import { assertDeviceFactsV11, DeviceContractError, type V11Facts } from "@anywhere-x/device-protocol/v11";
-import { FileWriteError, type DeviceExecOptions, type DeviceExecResult, type FileWriteOptions } from "@anywhere-x/device-protocol";
+import { assertDeviceFacts, DeviceContractError, FileWriteError,
+  type DeviceFacts, type DeviceExecOptions, type DeviceExecOutcome, type FileWriteOptions } from "@anywhere-x/device-protocol";
 import type { AnywhereClient } from "./client.js";
 import { DeviceMutationNotSentError, EngineError, ProtocolError, TransportError, unconfirmedDeviceMutation, type ErrorCode } from "./errors.js";
 import { assertFileWriteOptions } from "./file-write-options.js";
@@ -11,7 +11,7 @@ type ExecOptions = Pick<DeviceExecOptions, "cwd" | "timeoutMs" | "apply_sandbox"
 
 /** The public Device operations available through an Engine-hosted WebSocket device. */
 export interface EngineWsDevice {
-  capabilities(): Promise<V11Facts>;
+  capabilities(): Promise<DeviceFacts>;
   readonly files: {
     list(path: string): Promise<{ entries: FileEntry[] }>;
     stat(path: string, options?: { withHash?: boolean }): Promise<Pick<FileStat, keyof FileStat>>;
@@ -21,7 +21,7 @@ export interface EngineWsDevice {
     delete(path: string): Promise<{ deleted: boolean }>;
     move(from: string, to: string, options?: { overwrite?: boolean }): Promise<{ status: string }>;
   };
-  exec(command: string, options?: ExecOptions): Promise<DeviceExecResult>;
+  exec(command: string, options?: ExecOptions): Promise<DeviceExecOutcome>;
 }
 
 const MAX_READ_BYTES = 16 * 1024 * 1024;
@@ -126,12 +126,12 @@ export function bindEngineWsDevice(
     return outcome.value;
   }
 
-  async function capabilities(): Promise<V11Facts> {
+  async function capabilities(): Promise<DeviceFacts> {
     const response = await perform(() => client.probeDevice(target, { capabilitiesOnly: true }));
     if (response?.reachable === false) failDeviceOperation(response.error);
     if (response?.reachable !== true) throw new ProtocolError("Engine device probe is missing a reachability result");
     const facts: unknown = response.capabilities;
-    assertDeviceFactsV11(facts);
+    assertDeviceFacts(facts);
     if (response.protocol_version !== facts.protocol_version) {
       throw new DeviceContractError("DEVICE_PROTOCOL_INCOMPATIBLE", "The Device probe returned an incompatible protocol version");
     }

@@ -1,32 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canonicalJson, parseDeviceJson, fingerprintProjection, requestFingerprint, assertDeviceRequestV11, assertDeviceResponseV11, assertDeviceIdentityV11, validateDeviceDefinition, DEVICE_HTTP_BINDING, deviceNowInterval, checkAdmissionInterval, makeAdmissionFields, DEVICE_CONTRACT_DIGEST } from '../dist/v11.js';
+import { DEVICE_PROTOCOL_VERSION, canonicalJson, parseDeviceJson, fingerprintProjection, requestFingerprint, assertDeviceRequest, assertDeviceResponse, assertDeviceIdentity, validateDeviceDefinition, DEVICE_HTTP_BINDING, deviceNowInterval, checkAdmissionInterval, makeAdmissionFields } from '../dist/index.js';
 const auth={stage:'device_dispatch',transport:'http',auth_context:{kind:'direct_device',authorization_context_id:'choice'},device_auth:{scheme:'bearer',credential:'TEST_ONLY'}};
-const request={protocol_version:11,device_id:'test-device',runtime_instance_id:'instance',request_id:'r',operation:'exec',authorization:auth,admission_clock_id:'clock',admission_sample_id:'sample',admission_deadline_at:'2030-01-01T00:00:30.000Z',params:{root:'/tmp/fixture',cwd:'/tmp/fixture',command:'true',timeout_ms:1000,max_output_bytes:10,background_on_budget:true,policy:{apply_sandbox:false,outside_sandbox:false}}};
+const request={protocol_version: 1,device_id:'test-device',runtime_instance_id:'instance',request_id:'r',operation:'exec',authorization:auth,admission_clock_id:'clock',admission_sample_id:'sample',admission_deadline_at:'2030-01-01T00:00:30.000Z',params:{root:'/tmp/fixture',cwd:'/tmp/fixture',command:'true',timeout_ms:1000,max_output_bytes:10,background_on_budget:true,policy:{apply_sandbox:false,outside_sandbox:false}}};
 test('DEV-003: explicit non-secret identity and canonical HTTP binding are exported from the machine contract',()=>{
- const identity={protocol_version:11,device_id:'test-device',runtime_instance_id:'instance',contract_digest:DEVICE_CONTRACT_DIGEST};
- assert.doesNotThrow(()=>assertDeviceIdentityV11(identity));
- assert.throws(()=>assertDeviceIdentityV11({...identity,credential:'TEST_ONLY'}));
- assert.throws(()=>assertDeviceIdentityV11({...identity,contract_digest:'0'.repeat(64)}));
+ const identity={protocol_version: 1,device_id:'test-device',runtime_instance_id:'instance'};
+ assert.doesNotThrow(()=>assertDeviceIdentity(identity));
+ assert.throws(()=>assertDeviceIdentity({...identity,credential:'TEST_ONLY'}));
+ // Pairing is by version alone: a digest of the contract has no place on the wire, and the contract refuses it.
+ assert.throws(()=>assertDeviceIdentity({...identity,contract_digest:'0'.repeat(64)}),{code:'DEVICE_PROTOCOL_INCOMPATIBLE'});
  assert.equal(DEVICE_HTTP_BINDING.request_path,'/v1/device');
  assert.equal(DEVICE_HTTP_BINDING.identity_path,'/v1/device/identity');
 });
-test('DEV-004: exact request accepts v11 and rejects v10/missing auth',()=>{
- assert.doesNotThrow(()=>assertDeviceRequestV11(request));
- assert.throws(()=>assertDeviceRequestV11({...request,protocol_version:10}),{code:'DEVICE_PROTOCOL_TOO_OLD'});
- assert.throws(()=>assertDeviceRequestV11({...request,authorization:undefined}),{code:'INVALID_ARGUMENT'});
- assert.equal(DEVICE_CONTRACT_DIGEST.length,64);
+test('DEV-004: exact request accepts the current protocol and rejects an older one/missing auth',()=>{
+ assert.doesNotThrow(()=>assertDeviceRequest(request));
+ // Older is refused as too old; newer, or anything else, as incompatible. Only the exact version pairs.
+ assert.throws(()=>assertDeviceRequest({...request,protocol_version:0}),{code:'DEVICE_PROTOCOL_TOO_OLD'});
+ assert.throws(()=>assertDeviceRequest({...request,protocol_version:DEVICE_PROTOCOL_VERSION+1}),{code:'DEVICE_PROTOCOL_INCOMPATIBLE'});
+ assert.throws(()=>assertDeviceRequest({...request,protocol_version:11}),{code:'DEVICE_PROTOCOL_INCOMPATIBLE'});
+ assert.throws(()=>assertDeviceRequest({...request,authorization:undefined}),{code:'INVALID_ARGUMENT'});
+ assert.equal(DEVICE_PROTOCOL_VERSION,1);
 });
 test('DV-18: exec owns background enrollment and the standalone start is rejected', () => {
-  assert.doesNotThrow(() => assertDeviceRequestV11(request));
+  assert.doesNotThrow(() => assertDeviceRequest(request));
   const { root, cwd, command, policy } = request.params;
-  assert.throws(() => assertDeviceRequestV11({ ...request, operation: 'process.start',
+  assert.throws(() => assertDeviceRequest({ ...request, operation: 'process.start',
     params: { root, cwd, command, policy } }), { code: 'INVALID_ARGUMENT' });
 });
 test('DV-16: file metadata and byte size use the same operation', () => {
   const params = { root: '/tmp/fixture', path: 'a' };
-  assert.doesNotThrow(() => assertDeviceRequestV11({ ...request, operation: 'file.stat', params }));
-  assert.throws(() => assertDeviceRequestV11({ ...request, operation: 'file.size', params }), {
+  assert.doesNotThrow(() => assertDeviceRequest({ ...request, operation: 'file.stat', params }));
+  assert.throws(() => assertDeviceRequest({ ...request, operation: 'file.size', params }), {
     code: 'INVALID_ARGUMENT',
   });
 });
@@ -34,13 +38,13 @@ test('DV-34: file writes accept only the boolean create-new flag and reads accep
   const write = { root: '/tmp/fixture', path: 'a', data_b64: 'YQ==' };
   const read = { root: write.root, path: write.path, offset: 0, length: 1 };
   for (const params of [write, { ...write, create_new: true }, { ...write, create_new: false }]) {
-    assert.doesNotThrow(() => assertDeviceRequestV11({ ...request, operation: 'file.write', params }));
+    assert.doesNotThrow(() => assertDeviceRequest({ ...request, operation: 'file.write', params }));
   }
   for (const params of [{ ...write, create_new: 'true' }, { ...write, expected_hash: '' }]) {
-    assert.throws(() => assertDeviceRequestV11({ ...request, operation: 'file.write', params }), { code: 'INVALID_ARGUMENT' });
+    assert.throws(() => assertDeviceRequest({ ...request, operation: 'file.write', params }), { code: 'INVALID_ARGUMENT' });
   }
-  assert.doesNotThrow(() => assertDeviceRequestV11({ ...request, operation: 'file.read', params: read }));
-  assert.throws(() => assertDeviceRequestV11({ ...request, operation: 'file.read', params: { ...read, snapshot: true } }),
+  assert.doesNotThrow(() => assertDeviceRequest({ ...request, operation: 'file.read', params: read }));
+  assert.throws(() => assertDeviceRequest({ ...request, operation: 'file.read', params: { ...read, snapshot: true } }),
     { code: 'INVALID_ARGUMENT' });
 });
 test('DV-34: file publication receipts exclude contradictory success or uncertainty', () => {
@@ -50,11 +54,11 @@ test('DV-34: file publication receipts exclude contradictory success or uncertai
   const completed = { ...identity, state: 'completed', result_certainty: 'known', result };
   const error = { code: 'RESULT_UNKNOWN', detail: 'No trustworthy receipt' };
   const failed = { ...identity, state: 'failed', result_certainty: 'unknown', error };
-  assert.doesNotThrow(() => assertDeviceResponseV11(completed));
-  assert.doesNotThrow(() => assertDeviceResponseV11(failed));
+  assert.doesNotThrow(() => assertDeviceResponse(completed));
+  assert.doesNotThrow(() => assertDeviceResponse(failed));
   for (const response of [{ ...completed, error }, { ...failed, result },
     { ...failed, state: 'rejected', result_certainty: 'not_executed' }]) {
-    assert.throws(() => assertDeviceResponseV11(response), { code: 'DEVICE_PROTOCOL_VIOLATION' });
+    assert.throws(() => assertDeviceResponse(response), { code: 'DEVICE_PROTOCOL_VIOLATION' });
   }
 });
 // @scenario command-receipt-certainty@d87656115e0ecd4d
@@ -72,13 +76,13 @@ test('EX-04: command receipts state whether execution reached a known result', (
     const completed = { ...identity, state: 'completed', result };
     for (const response of [rejected, failed, { ...rejected, result_certainty: 'not_executed' },
       { ...failed, result_certainty: 'unknown' }, { ...completed, result_certainty: 'known' }]) {
-      assert.doesNotThrow(() => assertDeviceResponseV11(response), operation);
+      assert.doesNotThrow(() => assertDeviceResponse(response), operation);
     }
     for (const response of [completed, { ...rejected, result_certainty: 'known' },
       { ...rejected, result_certainty: 'unknown' }, { ...failed, result_certainty: 'known' },
       { ...failed, result_certainty: 'not_executed', error: { ...error, code: 'RESULT_UNKNOWN' } },
       { ...completed, result_certainty: 'known', error }]) {
-      assert.throws(() => assertDeviceResponseV11(response), { code: 'DEVICE_PROTOCOL_VIOLATION' }, operation);
+      assert.throws(() => assertDeviceResponse(response), { code: 'DEVICE_PROTOCOL_VIOLATION' }, operation);
     }
   }
 });
@@ -97,10 +101,10 @@ test('DEV-015: credential/product-version/route rotation does not rewrite origin
 });
 test('DEV-008: exec.yield is an authenticated control; event ack is not original completion',()=>{
  const yieldRequest={...request,request_id:'yield-r',operation:'exec.yield',params:{original_request_id:'r',request_fingerprint:requestFingerprint(request),yield_grace_ms:10}};
- assert.doesNotThrow(()=>assertDeviceRequestV11(yieldRequest));
+ assert.doesNotThrow(()=>assertDeviceRequest(yieldRequest));
  const reply={device_id:'test-device',runtime_instance_id:'instance',request_id:'yield-r',operation:'exec.yield',request_fingerprint:requestFingerprint(yieldRequest),state:'completed',result:{original_request_id:'r',requested_reason:'inbox',status:'yield_requested'}};
- assert.doesNotThrow(()=>assertDeviceResponseV11(reply));
- assert.throws(()=>assertDeviceResponseV11({...reply,result:{...reply.result,process_id:'fake',status:'already_backgrounded'}}));
+ assert.doesNotThrow(()=>assertDeviceResponse(reply));
+ assert.throws(()=>assertDeviceResponse({...reply,result:{...reply.result,process_id:'fake',status:'already_backgrounded'}}));
 });
 test('DEV-004: byte validation accepts the 16 MiB bound without stack overflow and rejects malformed base64',()=>{
  const encoded=Buffer.alloc(16*1024*1024,65).toString('base64');

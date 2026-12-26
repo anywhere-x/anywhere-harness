@@ -387,7 +387,7 @@ impl Shell {
     }
 
     /// An explicit request to verify the command sandbox mechanism (Device
-    /// v11 `capabilities.params.probe_sandbox: true`, DV-09). Returns the
+    /// `capabilities.params.probe_sandbox: true`, DV-09). Returns the
     /// verified `(sandbox, sandbox_reason)`, the same pair the receipts carry.
     ///
     /// Nothing calls this on its own: the only caller is the binding that
@@ -458,7 +458,7 @@ impl Shell {
             || params.output_observation_key.as_deref().is_some_and(|key| !files::valid_digest(key))
         {
             return Err(files::invalid(
-                "Local command parameters are outside the v11 bounds",
+                "Local command parameters are outside the contract bounds",
             ));
         }
         let (foreground_call, controls, fingerprint) = foreground;

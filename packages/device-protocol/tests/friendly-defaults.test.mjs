@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEVICE_CLIENT_DEFAULTS, normalizeDeviceExecOptions, normalizeDevicePolicy } from '../dist/v11.js';
+import { DEVICE_CLIENT_DEFAULTS, normalizeDeviceExecOptions, normalizeDevicePolicy } from '../dist/index.js';
 test('DEV-013: one declared friendly default set completes wire intent without granting execution',()=>{
  const value=normalizeDeviceExecOptions();
  assert.equal(value.timeout_ms,DEVICE_CLIENT_DEFAULTS.exec.timeout_ms);

@@ -11,10 +11,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { promisify } from 'node:util';
-import { FileWriteError } from '@anywhere-x/device-protocol';
-import { DEVICE_CONTRACT_DIGEST, assertDeviceRequestV11, type DeviceRequestV11 } from '@anywhere-x/device-protocol/v11';
+import { FileWriteError, DEVICE_PROTOCOL_VERSION, assertDeviceRequest, type DeviceRequest } from '@anywhere-x/device-protocol';
 import { connectDevice } from '../dist/device-client.js';
-import { context, reply } from './device-v11-fixture.ts';
+import { context, reply } from './device-fixture.ts';
 import { certificate } from './device-tls-fixture.ts';
 
 const authority = certificate('fixture authority');
@@ -44,7 +43,7 @@ async function listen(t: TestContext, server: ReturnType<typeof httpServer> | Re
   return address.port;
 }
 
-type ReplyOverride = (req: IncomingMessage, res: ServerResponse, request?: DeviceRequestV11) => boolean | void;
+type ReplyOverride = (req: IncomingMessage, res: ServerResponse, request?: DeviceRequest) => boolean | void;
 async function serveDevice(t: TestContext, leaf = validLeaf, override?: ReplyOverride) {
   const calls: { path?: string; operation?: string; credentialMatched: boolean }[] = [];
   const server = httpsServer({ cert: leaf.cert, key: leaf.key }, async (req, res) => {
@@ -52,15 +51,15 @@ async function serveDevice(t: TestContext, leaf = validLeaf, override?: ReplyOve
       const body: Buffer[] = [];
       for await (const chunk of req) body.push(chunk);
       const request: unknown = body.length ? JSON.parse(Buffer.concat(body).toString('utf8')) : undefined;
-      if (request !== undefined) assertDeviceRequestV11(request);
+      if (request !== undefined) assertDeviceRequest(request);
       const auth = request?.authorization.device_auth;
       calls.push({ path: req.url, operation: request?.operation,
         credentialMatched: auth?.scheme === 'bearer' && auth.credential === credential });
       if (override?.(req, res, request)) return;
       if (req.method === 'GET' && req.url === '/v1/device/identity') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ protocol_version: 11, device_id: 'fixture-device',
-          runtime_instance_id: 'fixture-instance', contract_digest: DEVICE_CONTRACT_DIGEST }));
+        res.end(JSON.stringify({ protocol_version: DEVICE_PROTOCOL_VERSION, device_id: 'fixture-device',
+          runtime_instance_id: 'fixture-instance' }));
       } else if (req.method === 'POST' && req.url === '/v1/device' && request) {
         const response = reply(request);
         if (request.operation === 'terminal.output') {
@@ -92,7 +91,7 @@ async function serveDevice(t: TestContext, leaf = validLeaf, override?: ReplyOve
   return { endpoint: `https://127.0.0.1:${port}`, calls, server };
 }
 
-test('the explicit private CA covers v11 identity, authenticated files and terminal SSE on the same device', async t => {
+test('the explicit private CA covers device identity, authenticated files and terminal SSE on the same device', async t => {
   const device = await serveDevice(t);
   const client = await connectDevice(options(device.endpoint, authority.cert));
   assert.equal(client.deviceId, 'fixture-device');
@@ -122,8 +121,8 @@ test('the same HTTPS endpoint must declare the expected stable ID before receivi
   const device = await serveDevice(t, validLeaf, (req, res) => {
     if (req.method !== 'GET' || req.url !== '/v1/device/identity') return;
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ protocol_version: 11, device_id: discoveredId,
-      runtime_instance_id: 'fixture-instance', contract_digest: DEVICE_CONTRACT_DIGEST }));
+    res.end(JSON.stringify({ protocol_version: DEVICE_PROTOCOL_VERSION, device_id: discoveredId,
+      runtime_instance_id: 'fixture-instance' }));
     return true;
   });
   const opts = { ...options(device.endpoint, authority.cert), stableDeviceId: 'fixture-device' };

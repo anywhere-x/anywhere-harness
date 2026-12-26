@@ -55,7 +55,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
-import { canonicalJson } from '@anywhere-x/device-protocol/v11';
+import { canonicalJson } from '@anywhere-x/device-protocol';
 
 function artifact(variable) {
   const path = process.env[variable];

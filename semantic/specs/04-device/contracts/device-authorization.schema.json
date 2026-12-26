@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://anywhere.invalid/device/v11/device-authorization.schema.json",
-  "title": "Unified Device v11 authorization — authoritative shared definitions",
+  "$id": "https://anywhere.invalid/device/device-authorization.schema.json",
+  "title": "Unified Device authorization — authoritative shared definitions",
   "description": "设备认证结构的唯一定义；操作、SDK、HTTP及WS仅引用。结构有效不证明设备凭证、身份或授权已验证。管理面定义是正式设计契约，不声明相关API已实施。",
   "$comment": "Authoritative protocol definitions. No defaults may create credential identity, session or authority. Runtime support requires independent implementation tests; this schema is not an acceptance claim. .invalid is an identifier, never a network endpoint.",
   "$ref": "#/$defs/authorization_envelope",

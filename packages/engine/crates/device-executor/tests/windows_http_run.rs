@@ -2,6 +2,7 @@
 
 #![cfg(windows)]
 
+use anywhere_device_executor::local_ipc::PROTOCOL_VERSION;
 use std::{
     fs,
     io::{BufRead, BufReader},
@@ -74,7 +75,7 @@ fn client() -> reqwest::Client {
 
 fn envelope(request_id: &str, operation: &str, params: Value, sample: Option<&Value>) -> Value {
     let mut envelope = json!({
-        "protocol_version": 11,
+        "protocol_version": PROTOCOL_VERSION,
         "device_id": DEVICE,
         "request_id": request_id,
         "operation": operation,

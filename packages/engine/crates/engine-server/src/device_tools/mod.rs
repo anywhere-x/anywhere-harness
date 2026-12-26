@@ -988,10 +988,6 @@ impl BoundDeviceTools<'_> {
                 "A path rule denies the resolved Device path.",
             ));
         }
-        let mut sensitive = op.writes() && (paths::sensitive_write(&stat.path) || paths::sensitive_write(&requested));
-        if sensitive && op != Operation::ApplyPatch {
-            return Err(Failure::new("redline", file.permission.disposition(true)));
-        }
         // The v1 private listing primitive enumerates immediate entries without
         // dereferencing them. Remote scanning requires its explicit declaration.
         let no_follow = match &device {
@@ -1035,8 +1031,8 @@ impl BoundDeviceTools<'_> {
         // first — `allow` sends the call down the allow path without an approval,
         // `deny` refuses it, `pass` keeps the judgement as it stands. The judged
         // answer is built first so the release below can take the plan's parts.
-        let mut in_scope = paths::matches_allowance(allows, os, &places, &workspaces, &stat.path);
         let mut rule = rule;
+        let mut in_scope = paths::matches_allowance(allows, os, &places, &workspaces, &stat.path);
         if let Args::Patch(actions) = &args {
             let mut frozen = Vec::new();
             let mut require_scope = !in_scope && !matches!(rule, Some((_, Decision::Allow)));
@@ -1063,7 +1059,6 @@ impl BoundDeviceTools<'_> {
                     if forbidden.iter().any(|pattern| pattern.matches(&fact.path, os)) {
                         return Err(Failure::new("path", "A path rule denies a patch target. No files changed."));
                     }
-                    sensitive |= paths::sensitive_write(&fact.path) || paths::sensitive_write(&requested);
                     patch::authorize_target(kind, &requested, &fact, &device, &scope, parent_id).await?;
                     require_scope |= !matches!(decision, Some((_, Decision::Allow)))
                         && !paths::matches_allowance(allows, os, &places, &workspaces, &fact.path);
@@ -1082,20 +1077,15 @@ impl BoundDeviceTools<'_> {
                 resolved_file.insert("patch_paths".into(), json!(frozen));
             }
         }
-        if sensitive {
-            // A later denial must still veto the entire batch. Only a human can
-            // authorize a redline; neither hooks nor an AI reviewer can release it.
-            return approval::prepare(config, call, op, &file.permission, &device, resolved_file, None, true);
-        }
         let judged = if let Some((index, Decision::Ask)) = rule {
             Some(("rule", Some(index), approval::prepare(
-                config, call, op, &file.permission, &device, resolved_file.clone(), Some(index), false)))
+                config, call, op, &file.permission, &device, resolved_file.clone(), Some(index))))
         } else if op.writes() && !matches!(rule, Some((_, Decision::Allow))) && !in_scope {
             // PM-22: a write outside the declared scopes is "unsure"; PM-24
             // disposes it (attended asks, ai_review reviews, unattended rejects
             // with the disposition reason).
             Some(("hook", None, approval::prepare(
-                config, call, op, &file.permission, &device, resolved_file.clone(), None, false)))
+                config, call, op, &file.permission, &device, resolved_file.clone(), None)))
         } else {
             None
         };
@@ -1237,18 +1227,6 @@ impl BoundDeviceTools<'_> {
                 json!({"device_id": target_id, "resolved_path": target.path}),
             ),
         ]);
-        if paths::sensitive_write(&target.path) || paths::sensitive_write(&target.requested) {
-            // PM-13: a product hook or an AI reviewer cannot release this action.
-            return approval::prepare_copy(
-                config,
-                call,
-                permission,
-                (source_id, &source.device),
-                (target_id, &target.device),
-                resolved_paths,
-                approval::CopyApproval::Redline,
-            );
-        }
         // PM-24 / HK-05, as for a single-file tool: build the judged answer first,
         // then let the `approval` timing settle it. The release closure owns the plan.
         let in_scope = paths::matches_allowance(

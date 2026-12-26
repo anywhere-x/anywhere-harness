@@ -1,4 +1,4 @@
-//! Native command lifetime shared by authenticated v11 bindings.
+//! Native command lifetime shared by authenticated bindings.
 //!
 //! The Shell, process owner, terminals and managed MCP build on macOS and
 //! Linux through the same code. Each host states its own facts: whether a

@@ -157,7 +157,7 @@ function fault(result, certainty, code) {
 }
 function dispatch(operation, params, binding = {}, override = {}) {
   const request_id = randomUUID();
-  const request = { protocol_version: 11, ...(mode === 'reverse' ? { device_id } : {}), request_id,
+  const request = { protocol_version: 1, ...(mode === 'reverse' ? { device_id } : {}), request_id,
     operation, params, ...(ready?.runtime_instance_id ? { runtime_instance_id: ready.runtime_instance_id } : {}), ...binding, ...override };
   if (mode !== 'reverse') {
     request.auth_identity = {

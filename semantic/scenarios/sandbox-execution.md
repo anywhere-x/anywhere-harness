@@ -2,7 +2,7 @@
 id: sandbox-execution
 title: A sandbox policy executes as the original policy, and no sandbox policy runs as usual; a device without a sandbox refuses explicitly; an approved sandbox escape carries no sandbox, and a host refusal still refuses
 proves: [DV-09, DV-10, DV-11, DV-12, DV-13, PM-23]
-edge: [执行设备环境：沙箱内 `cd /` 后写文件, 执行设备环境：沙箱内 `echo hi >/dev/null`, 执行设备环境：`sandbox-exec` / `bwrap` 不存在, 执行设备环境：请求不带沙箱策略（没有边界，或脱箱已获批）, 执行设备环境：请求带沙箱策略，设备没有沙箱, 执行设备环境：模型申请脱箱（`sandbox_escape_reason` 非空），设备有沙箱, 执行设备环境：模型申请脱箱（`sandbox_escape_reason` 非空），设备没有沙箱, 执行设备环境：脱箱获批后的命令写凭据目录, 执行设备环境：脱箱获批，但宿主 `allow_unsandboxed=false`, 执行设备环境：`paths.read.deny` 写了一个目录，沙箱里的命令去读它]
+edge: [执行设备环境：沙箱内 `cd /` 后写文件, 执行设备环境：沙箱内 `echo hi >/dev/null`, 执行设备环境：`sandbox-exec` / `bwrap` 不存在, 执行设备环境：请求不带沙箱策略（没有边界，或脱箱已获批）, 执行设备环境：请求带沙箱策略，设备没有沙箱, 执行设备环境：模型申请脱箱（`sandbox_escape_reason` 非空），设备有沙箱, 执行设备环境：模型申请脱箱（`sandbox_escape_reason` 非空），设备没有沙箱, 执行设备环境：脱箱获批，但宿主 `allow_unsandboxed=false`, 执行设备环境：`paths.read.deny` 写了一个目录，沙箱里的命令去读它]
 ---
 
 # A sandbox policy executes as the original policy, and no sandbox policy runs as usual; a device without a sandbox refuses explicitly; an approved sandbox escape carries no sandbox, and a host refusal still refuses
@@ -49,8 +49,8 @@ a sandbox at launch.
 9. A person approves the sandbox escape requests on machine A and machine B separately. Both devices receive the
    same no-sandbox policy, the requests carry no sandbox paths, and the original session's `paths.read.deny` and
    `paths.write.deny` are no longer the sandbox input for this call. When the operating-system permissions allow
-   it, the command can write the test file outside the original writable scope. Writing a sensitive path still
-   MUST obey the PM-13 red-line approval, the explicit rule `deny` and the host authorisation.
+   it, the command can write the test file outside the original writable scope. The explicit rule `deny` and the host
+   authorisation still apply.
 10. On machine C request a sandbox escape for the same command separately and get it approved. Machine C returns a
     permission refusal, and the command is not executed.
 11. Switch to machine B without requesting a sandbox escape: the capability report says there is no sandbox, with

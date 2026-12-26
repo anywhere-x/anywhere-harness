@@ -8,7 +8,7 @@
  * - SSE and raw byte reads do not go through here (they need a streaming body), but they share the same auth injector.
  * - Paths consist only of a resource name and an action name (SK-12): session/agent/process ids, device definitions
  *   and pagination cursors all go into the request body; read endpoints are POST too. No query-parameter assembly here. */
-import { parseDeviceJson } from "@anywhere-x/device-protocol/v11";
+import { parseDeviceJson } from "@anywhere-x/device-protocol";
 import {
   DeviceMutationNotSentError, EngineError, ProtocolError, TransportError,
   unconfirmedDeviceMutation, ERROR_CODES, type ArchiveErrorDetails, type BackgroundErrorDetails, type ErrorCode,

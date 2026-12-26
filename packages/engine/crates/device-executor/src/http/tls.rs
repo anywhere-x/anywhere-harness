@@ -1,4 +1,4 @@
-//! The Device HTTPS listener. TLS terminates here; the v11 request that comes
+//! The Device HTTPS listener. TLS terminates here; the request that comes
 //! out is routed and authorized exactly like a loopback plaintext request, so
 //! the transport adds no identity of its own.
 //!

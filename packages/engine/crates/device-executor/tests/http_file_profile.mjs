@@ -17,7 +17,7 @@ assert(binary, 'Pass the freshly built Rust Device executable');
 const sdk = process.argv[3]
   ? pathToFileURL(resolve(process.argv[3])).href
   : new URL('../../../../engine-sdk/dist/index.js', import.meta.url).href;
-const { connectDevice, connectDeviceV11, DEVICE_CONTRACT_DIGEST } = await import(sdk);
+const { connectDevice, connectDeviceRequestClient, DEVICE_PROTOCOL_VERSION } = await import(sdk);
 const fixture = await realpath(await mkdtemp(join(tmpdir(), 'rust-device-https-')));
 const credential = randomBytes(32).toString('base64url');
 const credentialPath = join(fixture, 'credential.digest');
@@ -95,7 +95,9 @@ async function exercise(tls) {
   await assert.rejects(connectDevice({ ...options, tlsCaPem: undefined }), { code: 'DEVICE_TLS_VERIFICATION_FAILED' });
   const device = await connectDevice(options);
   const facts = device.verifiedCapabilities;
-  assert.equal(facts.contract_digest, DEVICE_CONTRACT_DIGEST);
+  // Pairing is by the protocol version (DV-26): the facts state it and name no digest.
+  assert.equal(facts.protocol_version, DEVICE_PROTOCOL_VERSION);
+  assert.equal(facts.contract_digest, undefined);
   assert.equal(facts.device_id, deviceId);
   assert.equal(Object.hasOwn(facts, 'kind'), false);
   assert.ok(['none', 'seatbelt', 'bubblewrap', 'windows-acl-write'].includes(facts.sandbox));
@@ -106,9 +108,9 @@ async function exercise(tls) {
   assert.equal(await realpath(facts.directories.tmp), facts.directories.tmp);
   assert.equal(facts.admission_clock.runtime_instance_id, facts.runtime_instance_id);
 
-  // The SDK's raw v11 client uses the same TLS transport and obtains its own
+  // The SDK's raw request client uses the same TLS transport and obtains its own
   // admission samples for operations outside the friendly file API.
-  const raw = await connectDeviceV11({ ...options, authorizationContext: authContext, expectedStableDeviceId: deviceId });
+  const raw = await connectDeviceRequestClient({ ...options, authorizationContext: authContext, expectedStableDeviceId: deviceId });
   const send = async (operation, params) => raw.send(await raw.prepare(operation, params, { requestId: randomUUID() }));
   const call = async (operation, params) => {
     const reply = await send(operation, params);
@@ -308,7 +310,7 @@ try {
   await exercise(await startTls(upstream));
   processHandle.kill('SIGTERM');
   assert.deepEqual(await exited, [0, null]);
-  console.log(`Rust Device v11 ${DEVICE_CONTRACT_DIGEST} 的 SDK HTTPS 握手与全部文件原语通过`);
+  console.log(`Rust Device 协议 ${DEVICE_PROTOCOL_VERSION} 的 SDK HTTPS 握手与全部文件原语通过`);
 } finally {
   if (proxy) {
     proxy.closeAllConnections();

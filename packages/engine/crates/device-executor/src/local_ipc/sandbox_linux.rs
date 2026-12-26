@@ -132,7 +132,7 @@ pub enum Code {
 }
 
 impl Code {
-    /// The v11 code text. This is the only place the spelling exists.
+    /// The code text. This is the only place the spelling exists.
     pub fn wire(self) -> &'static str {
         match self {
             Self::InvalidArgument => "INVALID_ARGUMENT",

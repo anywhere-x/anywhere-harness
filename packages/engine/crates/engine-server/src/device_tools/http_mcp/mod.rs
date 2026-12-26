@@ -1209,7 +1209,7 @@ fn decide(
             (ApprovalReviewer::Ai, seconds, "ai_review")
         }
         (Presence::Attended, _) => (ApprovalReviewer::User, HUMAN_TIMEOUT, "ask"),
-        _ => return Err(reject(permission.disposition(false))),
+        _ => return Err(reject(permission.disposition())),
     };
     let verdict = if explicit { "ask" } else { "undecided" };
     let reason = rule_index

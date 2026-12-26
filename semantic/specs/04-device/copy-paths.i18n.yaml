@@ -6,26 +6,26 @@
   en: e713fd9feea8aa1d
   zh: ffef20b121016ac2
 /copyfiles-device-path-declaration-and-approval-resumption/problems-and-goals:
-  en: e933d61eba30b21e
-  zh: ac114914e66bda37
+  en: 0b6645329528dbde
+  zh: 24e86d61f95c2e6f
 /copyfiles-device-path-declaration-and-approval-resumption/target-behaviour:
-  en: 9fec40f2f680537b
-  zh: 8e90a436d8eddde5
+  en: db8d9cdf4bce2c2e
+  zh: c89294827a3c78ae
 /copyfiles-device-path-declaration-and-approval-resumption/scope-and-non-goals:
   en: aba0eaef5af1ebbd
   zh: c12d6371539e3a04
 /copyfiles-device-path-declaration-and-approval-resumption/system-boundary:
-  en: 2b1de2eff359c6ac
-  zh: 7d79781151a1a74d
+  en: 323a748a1ab60ecb
+  zh: 15296e483e8ff7b3
 /copyfiles-device-path-declaration-and-approval-resumption/core-structure-and-data-flow:
-  en: 0c0dd6cdd588079b
-  zh: 1a022720185054c8
+  en: 7cfec1b82ced1d3f
+  zh: 88b60ca6b88771cb
 /copyfiles-device-path-declaration-and-approval-resumption/bounded-complete-file-copy:
   en: e4d031d3da6c662c
   zh: dcda2adad93820ce
 /copyfiles-device-path-declaration-and-approval-resumption/异常和边界场景:
-  en: e3eda670f505cc5c
-  zh: feabd21a65c8a207
+  en: e05f8f833d5fee03
+  zh: 0520faf6c4cd4665
 /copyfiles-device-path-declaration-and-approval-resumption/key-trade-offs:
   en: 96972a4c2c9d5e94
   zh: 7f3bb0277c8a5a23
@@ -33,8 +33,8 @@
   en: 6cd0aaa2d8891209
   zh: c2fda7242e173197
 /copyfiles-device-path-declaration-and-approval-resumption/acceptance-criteria:
-  en: 89556bf664a36c39
-  zh: 082e1a50d2a0f13a
+  en: 4fcf793fcf329c09
+  zh: 3ffd89b847107cd5
 /copyfiles-device-path-declaration-and-approval-resumption/glossary:
   en: f32feff3655d9cac
   zh: ebacfc41ce1e200b

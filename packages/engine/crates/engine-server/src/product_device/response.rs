@@ -54,7 +54,7 @@ pub(super) fn probe(facts: &Value, root: &str, elapsed_ms: u64, include_info: bo
 
 fn capabilities(facts: &Value) -> Result<Value, ApiError> {
     const FIELDS: &[&str] = &[
-        "protocol_version", "contract_digest", "device_id", "runtime_instance_id", "runtime_version",
+        "protocol_version", "device_id", "runtime_instance_id", "runtime_version",
         "os", "arch", "shell", "shell_syntax", "directories", "directory_status",
         "sandbox", "sandbox_features", "sandbox_reason", "scan_no_follow_symlinks",
         "request_dedupe", "credential_record", "admission_clock", "terminal_input_dedupe_window", "file_create_new",
@@ -72,7 +72,11 @@ fn capabilities(facts: &Value) -> Result<Value, ApiError> {
             *value = Value::Object(only(value, fields)?);
         }
     }
-    if result.get("protocol_version").and_then(Value::as_u64) != Some(11) {
+    // What a product is shown must state the protocol version this Engine speaks. Pairing is by
+    // that version (DV-26), so it is the one number the public facts are held to.
+    if result.get("protocol_version").and_then(Value::as_u64)
+        != Some(u64::from(crate::device_contract::PROTOCOL_VERSION))
+    {
         return Err(ApiError::protocol());
     }
     Ok(Value::Object(result))

@@ -1,4 +1,4 @@
-import { DeviceContractError } from './v11.js';
+import { DeviceContractError } from './protocol.js';
 import type { FileWriteIdentity } from './device.js';
 
 /** The wire contract defines absent publication evidence as unknown. */

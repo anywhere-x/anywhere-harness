@@ -8,8 +8,7 @@
  * Every write operation fills in request_id automatically (the idempotency key); callers that want to control
  * retry semantics themselves pass it explicitly.
  * Streaming endpoints (event stream, process log) return an SseConnection, and breaking out unsubscribes. */
-import type { FileWriteOptions } from "@anywhere-x/device-protocol";
-import { DeviceContractError, parseDeviceJson, validateDeviceDefinition } from "@anywhere-x/device-protocol/v11";
+import { DeviceContractError, parseDeviceJson, validateDeviceDefinition, type FileWriteOptions } from "@anywhere-x/device-protocol";
 import { EngineError, ProtocolError, TransportError, type ErrorCode } from "./errors.js";
 import { assertFileWriteOptions } from "./file-write-options.js";
 import { matchesFileWriteContent, unconfirmedFileWrite } from "./file-write-receipt.js";

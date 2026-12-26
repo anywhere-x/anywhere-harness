@@ -384,9 +384,9 @@
       "id": "PM-13",
       "owner": "权限规则",
       "checks": [
-        "test"
+        "review"
       ],
-      "status": "有效"
+      "status": "已废除"
     },
     {
       "id": "PM-14",

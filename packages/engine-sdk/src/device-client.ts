@@ -1,20 +1,18 @@
-import { FileWriteError, fileWriteCertainty } from '@anywhere-x/device-protocol';
 import path from 'node:path';
-import { DeviceContractError, validateDeviceDefinition, normalizeDevicePolicy, normalizeDeviceExecOptions,
-  type AuthAuthContext, type DeviceOperationV11, type DeviceParamsByOperation, type DeviceResultsByOperation,
-  type V11Facts, type V11FileMutation, type V11StreamEvent,
-} from '@anywhere-x/device-protocol/v11';
-import type { Device, DeviceFiles, DeviceContextOptions, DeviceExecOptions, DeviceExecResult,
-  TerminalOpenOptions, TerminalInputOptions, TerminalOutputOptions, TerminalResizeOptions, TerminalOpenResult, TerminalStatusResult,
-  TerminalInputResult, TerminalCloseResult, TerminalStreamEvent,
+import { FileWriteError, fileWriteCertainty, DeviceContractError, validateDeviceDefinition, normalizeDevicePolicy, normalizeDeviceExecOptions,
+  type AuthAuthContext, type DeviceOperation, type DeviceParamsByOperation, type DeviceResultsByOperation,
+  type DeviceFacts, type DeviceFileMutation, type DeviceStreamEvent,
+  type Device, type DeviceFiles, type DeviceContextOptions, type DeviceExecOptions, type DeviceExecOutcome,
+  type TerminalOpenOptions, type TerminalInputOptions, type TerminalOutputOptions, type TerminalResizeOptions,
+  type TerminalOpenResult, type TerminalStatusResult, type TerminalInputResult, type TerminalCloseResult, type TerminalStreamEvent,
 } from '@anywhere-x/device-protocol';
-import { DeviceV11Client, DeviceV11TransportError, connectDeviceV11, deviceV11HttpDispatch, deviceV11HttpObserve, type DeviceV11HttpOptions } from './device-v11-client.js';
+import { DeviceRequestClient, DeviceTransportError, connectDeviceRequestClient, deviceHttpDispatch, deviceHttpObserve, type DeviceHttpOptions } from './device-request-client.js';
 import { assertFileWriteOptions } from './file-write-options.js';
 import { unconfirmedFileWrite } from './file-write-receipt.js';
 import { newRequestId } from './request-id.js';
-export type { DeviceExecOptions, DeviceExecResult } from '@anywhere-x/device-protocol';
+export type { DeviceExecOptions, DeviceExecOutcome } from '@anywhere-x/device-protocol';
 
-export interface DeviceClientOptions extends DeviceV11HttpOptions, DeviceContextOptions {
+export interface DeviceClientOptions extends DeviceHttpOptions, DeviceContextOptions {
   /** Stable ID from a verified device-produced identity, never config device_ref. */
   stableDeviceId: string;
   credential: string;
@@ -35,7 +33,7 @@ function clean<T>(value: T): T {
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined).map(([key, item]) => [key, clean(item)])) as T;
   return value;
 }
-function terminalEvent(event: V11StreamEvent): TerminalStreamEvent {
+function terminalEvent(event: DeviceStreamEvent): TerminalStreamEvent {
   if (event.kind === 'data') return { event: 'output', data_base64: event.data_b64!, base_offset: event.base_offset, next_offset: event.next_offset! };
   if (event.kind === 'gap') return { event: 'output', data_base64: '', base_offset: event.base_offset, next_offset: event.next_offset! };
   if (event.kind === 'error') throw new DeviceContractError(event.error!.code, event.error!.detail);
@@ -60,38 +58,38 @@ export class DeviceOperationError extends DeviceContractError {
   }
 }
 
-/** Friendly methods are thin mappings to the single v11 dispatcher. There are
- * no v10 raw paths, execution implementation or inferred user/session defaults. */
+/** Friendly methods are thin mappings to the single device protocol dispatcher. There are
+ * no legacy raw paths, execution implementation or inferred user/session defaults. */
 export class DeviceClient implements Device {
   readonly deviceId: string;
   readonly root?: string;
   private readonly options: DeviceClientOptions;
-  private readonly client: DeviceV11Client;
+  private readonly client: DeviceRequestClient;
   private readonly shared: SharedState;
 
-  constructor(options: DeviceClientOptions, client?: DeviceV11Client, shared?: SharedState) {
+  constructor(options: DeviceClientOptions, client?: DeviceRequestClient, shared?: SharedState) {
     this.options = { ...options, authContext: structuredClone(options.authContext) };
     this.deviceId = options.stableDeviceId;
     this.root = options.root === undefined ? undefined : root(options.root);
-    this.client = client ?? new DeviceV11Client({ stableDeviceId: this.deviceId, credential: options.credential,
+    this.client = client ?? new DeviceRequestClient({ stableDeviceId: this.deviceId, credential: options.credential,
       authorizationContext: this.options.authContext, assertCurrent: options.assertCurrent,
-      dispatch: deviceV11HttpDispatch(options), observe: deviceV11HttpObserve(options) });
+      dispatch: deviceHttpDispatch(options), observe: deviceHttpObserve(options) });
     this.shared = shared ?? { resize: new Map() };
   }
   get endpoint(): string { return this.options.endpoint; }
   withRoot(value: string): DeviceClient { return new DeviceClient({ ...this.options, root: root(value) }, this.client, this.shared); }
   withContext(authContext: AuthAuthContext): DeviceClient {
     const options = { ...this.options, authContext: structuredClone(authContext) };
-    const client = new DeviceV11Client({ stableDeviceId: this.deviceId, credential: options.credential,
+    const client = new DeviceRequestClient({ stableDeviceId: this.deviceId, credential: options.credential,
       authorizationContext: options.authContext, expectedRuntimeInstanceId: this.client.pinnedRuntimeInstanceId,
-      assertCurrent: options.assertCurrent, dispatch: deviceV11HttpDispatch(options), observe: deviceV11HttpObserve(options) });
+      assertCurrent: options.assertCurrent, dispatch: deviceHttpDispatch(options), observe: deviceHttpObserve(options) });
     return new DeviceClient(options, client, this.shared);
   }
   /** Device-produced facts from this authenticated binding, without a liveness claim. */
-  get verifiedCapabilities(): Readonly<V11Facts> | undefined { return this.client.verifiedCapabilities; }
-  async capabilities(): Promise<V11Facts> { return this.client.capabilities(); }
+  get verifiedCapabilities(): Readonly<DeviceFacts> | undefined { return this.client.verifiedCapabilities; }
+  async capabilities(): Promise<DeviceFacts> { return this.client.capabilities(); }
 
-  private async operation<K extends DeviceOperationV11>(operation: K, params: DeviceParamsByOperation[K], signal?: AbortSignal, requestId = newRequestId()): Promise<DeviceResultsByOperation[K]> {
+  private async operation<K extends DeviceOperation>(operation: K, params: DeviceParamsByOperation[K], signal?: AbortSignal, requestId = newRequestId()): Promise<DeviceResultsByOperation[K]> {
     let runtimeInstanceId = this.client.pinnedRuntimeInstanceId;
     let sent = false;
     try {
@@ -116,7 +114,7 @@ export class DeviceClient implements Device {
         const failure = error as { code?: string; dispatch_stage?: 'not_sent' | 'sent'; result_certainty?: 'not_executed' | 'unknown' };
         const identity = { request_id: requestId, device_id: this.deviceId,
           runtime_instance_id: runtimeInstanceId ?? this.client.pinnedRuntimeInstanceId };
-        if (sent && !(error instanceof DeviceV11TransportError && failure.dispatch_stage === 'not_sent'
+        if (sent && !(error instanceof DeviceTransportError && failure.dispatch_stage === 'not_sent'
           && failure.result_certainty === 'not_executed')) throw unconfirmedFileWrite(identity);
         throw new FileWriteError(failure?.code ?? 'DEVICE_UNREACHABLE', 'File publication was not sent',
           identity, 'not_sent', 'not_executed');
@@ -124,17 +122,17 @@ export class DeviceClient implements Device {
       throw error;
     }
   }
-  private async cwd(value: string | undefined, base: string, verified?: Readonly<V11Facts>): Promise<string> {
+  private async cwd(value: string | undefined, base: string, verified?: Readonly<DeviceFacts>): Promise<string> {
     const facts = verified ?? await this.capabilities();
     const paths = facts.os === 'windows' ? path.win32 : path.posix;
     if (!paths.isAbsolute(base)) throw new DeviceContractError('INVALID_ARGUMENT', 'Device root does not match the reported target OS');
     return value === undefined ? base : paths.resolve(base, value);
   }
-  private async fileMutation(rootPath: string | undefined, file_mutation: V11FileMutation): Promise<Record<string, unknown>> {
+  private async fileMutation(rootPath: string | undefined, file_mutation: DeviceFileMutation): Promise<Record<string, unknown>> {
     const result = await this.operation('exec', { root: root(rootPath), file_mutation });
     const definition = file_mutation.action === 'delete' ? 'delete_result' : 'ok_result';
     if (!validateDeviceDefinition(definition, result)) {
-      throw new DeviceV11TransportError('RESULT_UNKNOWN', 'The Device returned no trusted file mutation receipt', 'sent', 'unknown');
+      throw new DeviceTransportError('RESULT_UNKNOWN', 'The Device returned no trusted file mutation receipt', 'sent', 'unknown');
     }
     return result;
   }
@@ -168,7 +166,7 @@ export class DeviceClient implements Device {
     delete: (name, options) => this.fileMutation(options?.root ?? this.root, { action: 'delete', path: name }),
     move: (from, to, options) => this.fileMutation(options?.root ?? this.root, { action: 'move', from, to, overwrite: options?.overwrite ?? false }),
   };
-  async exec(command: string, options: DeviceExecOptions = {}): Promise<DeviceExecResult> {
+  async exec(command: string, options: DeviceExecOptions = {}): Promise<DeviceExecOutcome> {
     const captured = structuredClone(options), base = root(this.root);
     const wire = normalizeDeviceExecOptions(captured);
     const result = await this.operation('exec', clean({ root: base, command, cwd: await this.cwd(captured.cwd, base, this.verifiedCapabilities), ...wire }));
@@ -240,7 +238,7 @@ export class DeviceClient implements Device {
 /** Discover the device and check any expected stable pin before authenticating. */
 export async function connectDevice(options: ConnectDeviceOptions): Promise<DeviceClient> {
   const captured = { ...options, authContext: structuredClone(options.authContext) };
-  const client = await connectDeviceV11({ ...captured, authorizationContext: captured.authContext,
+  const client = await connectDeviceRequestClient({ ...captured, authorizationContext: captured.authContext,
     expectedStableDeviceId: captured.stableDeviceId });
   return new DeviceClient({ ...captured, stableDeviceId: client.stableDeviceId }, client);
 }

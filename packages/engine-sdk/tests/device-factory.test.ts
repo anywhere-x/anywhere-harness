@@ -3,18 +3,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { connectDevice } from '../dist/device-client.js';
-import { DEVICE_CONTRACT_DIGEST, assertDeviceRequestV11, requestFingerprint, type DeviceRequestV11 } from '@anywhere-x/device-protocol/v11';
-import { facts, context } from './device-v11-fixture.ts';
+import { DEVICE_PROTOCOL_VERSION, assertDeviceRequest, requestFingerprint, type DeviceRequest } from '@anywhere-x/device-protocol';
+import { facts, context } from './device-fixture.ts';
 
 function factoryFixture() {
-  const requests: DeviceRequestV11[] = [];
+  const requests: DeviceRequest[] = [];
   const paths: string[] = [];
   let bytes = Buffer.from('hello');
   const fetcher = (async (url: any, init?: RequestInit) => {
     const path = new URL(String(url)).pathname; paths.push(path);
-    if (path === '/v1/device/identity') return json({ protocol_version: 11, device_id: 'fixture-device', runtime_instance_id: 'fixture-instance', contract_digest: DEVICE_CONTRACT_DIGEST });
+    if (path === '/v1/device/identity') return json({ protocol_version: DEVICE_PROTOCOL_VERSION, device_id: 'fixture-device', runtime_instance_id: 'fixture-instance' });
     if (path !== '/v1/device') return json({ error: { code: 'NOT_FOUND', detail: 'canonical-only fixture' } }, 404);
-    const request: unknown = JSON.parse(String(init?.body)); assertDeviceRequestV11(request); requests.push(request);
+    const request: unknown = JSON.parse(String(init?.body)); assertDeviceRequest(request); requests.push(request);
     let result: unknown;
     switch (request.operation) {
       case 'capabilities': result = facts(request); break;
@@ -62,11 +62,11 @@ function factoryFixture() {
 }
 function json(body: unknown, status = 200) { return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }); }
 
-test('public HTTP factory preserves friendly file/exec/PTY operations using only canonical v11', async () => {
+test('public HTTP factory preserves friendly file/exec/PTY operations using only the canonical device protocol', async () => {
   const fixture = factoryFixture();
   const device = await connectDevice({ endpoint: 'https://fixture.invalid', credential: 'fixture-token',
     root: '/fixture', authContext: context(), fetch: fixture.fetcher } as any);
-  assert.equal((await device.capabilities()).protocol_version, 11);
+  assert.equal((await device.capabilities()).protocol_version, DEVICE_PROTOCOL_VERSION);
   assert.equal(device.deviceId, 'fixture-device');
   await device.files.write('a', new TextEncoder().encode('changed'));
   assert.equal(new TextDecoder().decode((await device.files.read('a')).bytes), 'changed');

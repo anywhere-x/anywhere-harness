@@ -594,7 +594,7 @@ async fn a_view_failure_rolls_back_the_admission_and_receipt_together() {
     assert_eq!(count(&fault, "SELECT count(*) FROM inbox"), 1);
 }
 
-// @scenario source-principal-propagation@ef4a654e88044b1a
+// @scenario source-principal-propagation@76fcd1a1c40f9486
 // @scenario product-tenant-subject-boundary@3cdd957c5378aac2
 #[tokio::test]
 async fn revocation_fences_new_admission_and_preserves_the_original_provenance() {

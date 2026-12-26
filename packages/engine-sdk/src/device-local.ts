@@ -1,12 +1,12 @@
 import { spawn } from 'node:child_process';
 import { addAbortListener } from 'node:events';
 import { isAbsolute, resolve, win32 } from 'node:path';
-import { FileWriteError, type Device, type DeviceExecOptions, type DeviceFiles, type FileWriteOptions, type SandboxFeatures, type TerminalStreamEvent } from '@anywhere-x/device-protocol';
 import {
-  assertJsonValue, DEVICE_CLIENT_DEFAULTS, DeviceContractError, normalizeDeviceExecOptions, normalizeDevicePolicy,
+  assertJsonValue, DEVICE_CLIENT_DEFAULTS, DeviceContractError, FileWriteError, normalizeDeviceExecOptions, normalizeDevicePolicy,
   validateDeviceDefinition, type AuthAuthContext, type DeviceParamsByOperation, type DeviceResultsByOperation,
-  type V11ExecResult, type V11OkResult, type V11DeleteResult, type V11FingerprintAuthIdentity, type V11StreamEvent,
-} from '@anywhere-x/device-protocol/v11';
+  type DeviceExecResult, type DeviceOkResult, type DeviceDeleteResult, type DeviceFingerprintAuthIdentity, type DeviceStreamEvent,
+  type Device, type DeviceExecOptions, type DeviceFiles, type FileWriteOptions, type SandboxFeatures, type TerminalStreamEvent,
+} from '@anywhere-x/device-protocol';
 import { LOCAL_LIST_PAGE_LIMIT, LocalIpcChannel, localAuthIdentity, localFramePairing, validLocalId, type LocalDeviceReady, type LocalOperation } from './device-local-ipc.js';
 import { assertFileWriteOptions } from './file-write-options.js';
 import { matchesFileWriteContent } from './file-write-receipt.js';
@@ -54,9 +54,9 @@ export interface LocalDeviceFiles extends DeviceFiles {
   stat(path: string, options?: StatOptions): Promise<DeviceResultsByOperation['file.stat']>;
   write(path: string, bytes: Uint8Array, options?: WriteOptions): Promise<Record<string, unknown>>;
   list(path: string, options?: FileOptions): Promise<DeviceResultsByOperation['file.list']>;
-  mkdir(path: string, options?: FileOptions): Promise<V11OkResult>;
-  delete(path: string, options?: FileOptions): Promise<V11DeleteResult>;
-  move(from: string, to: string, options?: MoveOptions): Promise<V11OkResult>;
+  mkdir(path: string, options?: FileOptions): Promise<DeviceOkResult>;
+  delete(path: string, options?: FileOptions): Promise<DeviceDeleteResult>;
+  move(from: string, to: string, options?: MoveOptions): Promise<DeviceOkResult>;
 }
 
 function unsupported(feature: string): never {
@@ -118,7 +118,7 @@ class TerminalCursor {
     this.streamId = range?.id;
   }
 
-  accept(event: V11StreamEvent): TerminalStreamEvent | DeviceContractError {
+  accept(event: DeviceStreamEvent): TerminalStreamEvent | DeviceContractError {
     this.streamId ??= event.stream_id;
     if (event.seq.length > 32) protocolViolation('Invalid Local terminal event sequence');
     const seq = BigInt(event.seq);
@@ -177,7 +177,7 @@ function checkLocalSandboxClaim(value: unknown): LocalSandboxClaim {
 export class LocalDevice implements Device {
   private constructor(private readonly channel: LocalIpcChannel, readonly root: string,
                       private readonly context?: AuthAuthContext,
-                      private readonly identity?: V11FingerprintAuthIdentity) {}
+                      private readonly identity?: DeviceFingerprintAuthIdentity) {}
 
   static async connect(options: ConnectLocalDeviceOptions): Promise<LocalDevice> {
     if (!options || typeof options !== 'object' || ![Object.prototype, null].includes(Object.getPrototypeOf(options))
@@ -354,14 +354,14 @@ export class LocalDevice implements Device {
       this.require();
       const params = { root: validateRoot(options?.root ?? this.root), file_mutation: { action: 'mkdir', path } };
       checkParams('exec_file_params', params);
-      return this.channel.request('exec', params, value => checkResult<'exec'>('ok_result', value) as V11OkResult,
+      return this.channel.request('exec', params, value => checkResult<'exec'>('ok_result', value) as DeviceOkResult,
         { requestId: newRequestId(), authIdentity: this.identity!, signal: options?.signal });
     },
     delete: async (path, options) => {
       this.require();
       const params = { root: validateRoot(options?.root ?? this.root), file_mutation: { action: 'delete', path } };
       checkParams('exec_file_params', params);
-      return this.channel.request('exec', params, value => checkResult<'exec'>('delete_result', value) as V11DeleteResult,
+      return this.channel.request('exec', params, value => checkResult<'exec'>('delete_result', value) as DeviceDeleteResult,
         { requestId: newRequestId(), authIdentity: this.identity!, signal: options?.signal });
     },
     move: async (from, to, options) => {
@@ -369,7 +369,7 @@ export class LocalDevice implements Device {
       const overwrite = options?.overwrite === undefined ? DEVICE_CLIENT_DEFAULTS.file_move.overwrite : options.overwrite;
       const params = { root: validateRoot(options?.root ?? this.root), file_mutation: { action: 'move', from, to, overwrite } };
       checkParams('exec_file_params', params);
-      return this.channel.request('exec', params, value => checkResult<'exec'>('ok_result', value) as V11OkResult,
+      return this.channel.request('exec', params, value => checkResult<'exec'>('ok_result', value) as DeviceOkResult,
         { requestId: newRequestId(), authIdentity: this.identity!, signal: options?.signal });
     },
   };
@@ -385,7 +385,7 @@ export class LocalDevice implements Device {
       await this.localCapabilities({ probeSandbox: true });
     }
     return this.channel.request('exec', params, value => {
-      const result = checkResult<'exec'>('exec_result', value) as V11ExecResult;
+      const result = checkResult<'exec'>('exec_result', value) as DeviceExecResult;
       const { backgrounded, output, exit_code, truncated, timed_out } = result;
       if (backgrounded || Buffer.byteLength(output) > wire.max_output_bytes) {
         protocolViolation('Local Device returned an invalid foreground command result');
@@ -566,7 +566,7 @@ export class LocalDevice implements Device {
           const { event } = value as { event: unknown };
           if (event === null) return null;
           if (!validateDeviceDefinition('stream_event', event)) protocolViolation('Invalid Local terminal event');
-          return cursor.accept(event as V11StreamEvent);
+          return cursor.accept(event as DeviceStreamEvent);
         }, signal);
         if (signal.aborted) return;
         if (event === null) continue;

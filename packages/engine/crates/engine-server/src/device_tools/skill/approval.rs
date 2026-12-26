@@ -146,7 +146,7 @@ pub(super) async fn start(
                 (ApprovalReviewer::Ai, timeout, "ai_review")
             }
             (Presence::Attended, _) => (ApprovalReviewer::User, HUMAN_TIMEOUT, "ask"),
-            _ => return Err(fail_rule(selection.permission.disposition(false))),
+            _ => return Err(fail_rule(selection.permission.disposition())),
         };
     let principal = super::principal(bound, config).await?;
     let scope = bound.scope(&principal);

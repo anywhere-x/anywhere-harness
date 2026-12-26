@@ -60,7 +60,7 @@ export type SkillConfig = (((EncryptedConfigValue)) | ((({ "name": (ConfigNonBla
 /** Optional public CA bundle for a type http device with an HTTPS base_url. One or more X.509 CA certificates as concatenated ASCII CERTIFICATE PEM blocks, at most 65536 bytes. No private keys, other PEM objects or secret envelope. The configured CAs replace system roots for this device only. TLS validates the peer name and certificate lifetime, with no redirect or plaintext fallback. */
 export type HttpDeviceTlsCaPem = ((string));
 
-/** Product-supplied expected Device v11 device_id for this HTTP declaration. The client compares it exactly against anonymous identity discovery before sending the Device bearer. The product manages the stable identity. The request-local id and runtime_instance_id serve separate purposes. */
+/** Product-supplied expected Device device_id for this HTTP declaration. The client compares it exactly against anonymous identity discovery before sending the Device bearer. The product manages the stable identity. The request-local id and runtime_instance_id serve separate purposes. */
 export type HttpDeviceExpectedId = ((string));
 
 export type DeviceConfig = (((EncryptedConfigValue)) | ((({ "id": (ConfigNonBlankString); "device_id"?: (HttpDeviceExpectedId); "type": (((EncryptedConfigValue)) | ((("local") | ("http") | ("ws")))); "root": (ConfigNonBlankString); "base_url"?: (ConfigHttpUrl); "tls_ca_pem"?: (HttpDeviceTlsCaPem); "endpoint"?: (ConfigNonBlankString); "token"?: (EncryptedConfigValue); "name"?: (ConfigString); "description"?: (ConfigString); "os"?: (ConfigString); "shell"?: (ConfigString); "shell_syntax"?: (ConfigString); "exec"?: (DeviceExecConfig); })) & ((unknown) & (unknown) & (unknown) & (unknown) & (unknown))));

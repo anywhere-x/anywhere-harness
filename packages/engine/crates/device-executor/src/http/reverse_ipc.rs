@@ -1,4 +1,4 @@
-//! Private Node host binding for authenticated v11 WS dispatch.
+//! Private Node host binding for authenticated device WS dispatch.
 //!
 //! The host launches `anywhere-device reverse-ipc` and sends `initialize`
 //! over its dedicated pipes. That frame declares the credential digest, the
@@ -383,6 +383,7 @@ fn write_mcp_reply(output: &mut impl Write, id: &str, result: impl Serialize) ->
 mod tests {
     use super::*;
     use crate::local_ipc::MAX_FRAME_BYTES;
+    use crate::local_ipc::PROTOCOL_VERSION;
     use crate::local_ipc::mcp::{Invocation, McpPool};
     use std::{
         env, fs,
@@ -403,7 +404,7 @@ mod tests {
     }
 
     fn request(operation: &str, params: Value) -> Value {
-        json!({"protocol_version":11, "device_id":DEVICE, "request_id":"reverse-pipe-request",
+        json!({"protocol_version":PROTOCOL_VERSION, "device_id":DEVICE, "request_id":"reverse-pipe-request",
             "operation":operation, "params":params, "authorization":{
                 "stage":"device_dispatch", "transport":"ws",
                 "auth_context":{"kind":"direct_device", "authorization_context_id":"pipe-caller",

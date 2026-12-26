@@ -56,7 +56,7 @@ async fn skill_asset_local_ipc_checks_scope_bounds_and_lost_receipt() {
             let scope = OnceLock::from(HostScope::new(&settings, DeviceOs::Posix).unwrap());
             let runtime = Arc::new(LocalRuntime {
                 device_id: Arc::from("local-fixture"), runtime_instance_id: Arc::from("runtime-fixture"),
-                os: DeviceOs::Posix, contract_digest: String::new(), runtime_version:String::new(),
+                os: DeviceOs::Posix, runtime_version:String::new(),
                 arch:String::new(), sandbox:String::new(), sandbox_reason:String::new(), shell:None, shell_syntax:None,
                 allow_unsandboxed:false, file_stat_hash:false, file_create_new:false,
                 max_frame_bytes: FIXTURE_FRAME_LIMIT, max_file_bytes: 1024 * 1024, max_file_write_bytes: 1024 * 1024,

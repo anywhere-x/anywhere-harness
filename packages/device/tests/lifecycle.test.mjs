@@ -29,7 +29,7 @@ import {
   sealValue,
   signProductJwt,
   connectDevice,
-  connectDeviceV11,
+  connectDeviceRequestClient,
 } from '@anywhere-x/engine-sdk';
 
 const bin =
@@ -43,7 +43,7 @@ const command = process.platform === 'win32' ? "Write-Host -NoNewline 'device-ok
 const plain = { apply_sandbox: false, outside_sandbox: false };
 
 async function checkStdio(endpoint, credential, root) {
-  const client = await connectDeviceV11({
+  const client = await connectDeviceRequestClient({
     endpoint,
     credential,
     authorizationContext: { kind: 'direct_device', authorization_context_id: 'test' },

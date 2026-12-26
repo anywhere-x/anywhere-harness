@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://anywhere.invalid/device/v11/reverse-host-ipc.schema.json",
+  "$id": "https://anywhere.invalid/device/reverse-host-ipc.schema.json",
   "title": "Private reverse Device host IPC",
-  "$comment": "The trusted Node host and its Rust child use a uint32 BE length and one UTF-8 JSON object per frame. Receipts use the same id and exactly one of result or error. The host owns the WS connection and endpoint. The child owns identity, admission, execution and resource authority. This contract is private and excluded from the public v11 digest.",
+  "$comment": "The trusted Node host and its Rust child use a uint32 BE length and one UTF-8 JSON object per frame. Receipts use the same id and exactly one of result or error. The host owns the WS connection and endpoint. The child owns identity, admission, execution and resource authority. This contract is private and takes no part in public pairing, which is decided by the protocol version alone.",
   "x-frame-limits": {
     "frame_bytes": 33554432,
     "mcp_tools_call_response_frame_bytes": 76546048,
@@ -36,7 +36,7 @@
         "operations": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "device-operations.schema.json#/$defs/operation_grant" } },
         "run": { "$ref": "#/$defs/run" }
       },
-      "$comment": "Exactly once as the first RPC, bounded to 8192 bytes. Success carries exactly ipc_version and v11 identity. The executor verifies native shell and any configured PTY, and installs the managed MCP pool. Operations describe trusted host policy, not token tiers. Each call carries its own verified authorization context. Replacement retains the stable Device ID and creates a new Runtime instance."
+      "$comment": "Exactly once as the first RPC, bounded to 8192 bytes. Success carries exactly ipc_version and device identity. The executor verifies native shell and any configured PTY, and installs the managed MCP pool. Operations describe trusted host policy, not token tiers. Each call carries its own verified authorization context. Replacement retains the stable Device ID and creates a new Runtime instance."
     },
     "run": {
       "type": "object",

@@ -13,8 +13,8 @@ import { join, parse, resolve } from 'node:path';
 import { Duplex } from 'node:stream';
 import { IpcError, PrivateRpc, createIndependentDevice, createRustReverseDevice } from '../dist/index.js';
 import {
-  DEVICE_ENDPOINT_CLOSE_CODES, DEVICE_ENDPOINT_ROUTES, DEVICE_OPERATION_GRANTS, makeAdmissionFields, requestFingerprint,
-} from '@anywhere-x/device-protocol/v11';
+  DEVICE_ENDPOINT_CLOSE_CODES, DEVICE_ENDPOINT_ROUTES, DEVICE_OPERATION_GRANTS, DEVICE_PROTOCOL_VERSION, makeAdmissionFields, requestFingerprint,
+} from '@anywhere-x/device-protocol';
 
 const sdkRoot = resolve(import.meta.dirname, '../..');
 const binary = process.env.ANYWHERE_TEST_DEVICE_BIN
@@ -314,10 +314,10 @@ async function fixture(options = {}, createOwner = optionsIn => createRustRevers
 }
 
 async function requestClient(peer, identity, authorization = auth()) {
-  const capsRequest = { protocol_version: 11, device_id: identity.device_id, request_id: randomUUID(), operation: 'capabilities', authorization, params: {} };
+  const capsRequest = { protocol_version: DEVICE_PROTOCOL_VERSION, device_id: identity.device_id, request_id: randomUUID(), operation: 'capabilities', authorization, params: {} };
   const cap = await peer.call('/v1/device', capsRequest);
   assert.equal(cap.body.state, 'completed');
-  const fields = { protocol_version: 11, device_id: identity.device_id, runtime_instance_id: identity.runtime_instance_id, authorization, ...makeAdmissionFields(cap.body.result.admission_clock) };
+  const fields = { protocol_version: DEVICE_PROTOCOL_VERSION, device_id: identity.device_id, runtime_instance_id: identity.runtime_instance_id, authorization, ...makeAdmissionFields(cap.body.result.admission_clock) };
   return {
     caps: cap.body.result,
     request: (operation, params) => ({ ...structuredClone(fields), request_id: randomUUID(), operation, params }),
@@ -484,7 +484,7 @@ test('an invalid frame body is refused before the Runtime and the socket keeps s
     const { peer } = await f.connect();
     await starting;
     const identity = await f.owner.identity();
-    // A well-framed request whose body is not a v11 request: the protocol layer refuses it
+    // A well-framed request whose body is not a device protocol request: the protocol layer refuses it
     // before any Runtime dispatch. The reply is correlated, not sent, and the socket stays open.
     const invalid = await peer.call('/v1/device', { not: 'a-request' });
     assert.equal(invalid.type, 'response');

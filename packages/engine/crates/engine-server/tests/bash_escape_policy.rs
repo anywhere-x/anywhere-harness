@@ -58,7 +58,7 @@ const ESCAPED_COMMAND: &str = "printf escaped > ../escape-marker; /bin/cat priva
 
 // @scenario sandbox-capability-none@1540a643515bf0e2
 // @scenario sandbox-permission-layers@1603dec01b4b8412
-// @scenario sandbox-writable-scope@f4881f4958d33318
+// @scenario sandbox-writable-scope@2100ed423a4144e2
 // @proves DV-12
 // DV-12 here, on the installed Seatbelt device: a non-empty `sandbox_escape_reason` is "unsure" and
 // parks on an approval that shows the model's reason; the approval sends no sandbox policy and no

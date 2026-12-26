@@ -81,10 +81,10 @@ function isError(code, stage, certainty) {
 
 async function smokeWsDevice() {
   const sdkEntry = pathToFileURL(artifact('PRODUCT_DEVICE_SDK_ENTRY'));
-  const protocolEntry = pathToFileURL(createRequire(sdkEntry).resolve('@anywhere-x/device-protocol/v11'));
+  const protocolEntry = pathToFileURL(createRequire(sdkEntry).resolve('@anywhere-x/device-protocol'));
   // The internal SDK modules allow the fixture to observe and alter receipts after Rust dispatch.
   const [sdk, { ReverseDeviceConnector, validateConnectionOptions }, { RustReverseRuntime },
-    { DEVICE_CONTRACT_DIGEST, DEVICE_ENDPOINT_ROUTES, canonicalJson }] = await Promise.all([
+    { DEVICE_PROTOCOL_VERSION, DEVICE_ENDPOINT_ROUTES, canonicalJson }] = await Promise.all([
     import(sdkEntry), import(new URL('reverse-device.js', sdkEntry)),
     import(new URL('rust-reverse-runtime.js', sdkEntry)), import(protocolEntry),
   ]);
@@ -167,7 +167,9 @@ async function smokeWsDevice() {
     };
     bridge = new ReverseDeviceConnector(options, url, runtime);
     const connected = await deadline(bridge.start(), 'authenticated reverse WS');
-    assert.equal((await bridge.identity()).contract_digest, DEVICE_CONTRACT_DIGEST);
+    // Pairing is by the protocol version (DV-26): the identity states it and names no digest.
+    assert.equal((await bridge.identity()).protocol_version, DEVICE_PROTOCOL_VERSION);
+    assert.equal((await bridge.identity()).contract_digest, undefined);
     const workspace = { id: 'ws-isolated-rust', path: workspaceRoot,
       device: { id: 'rust-device-ref', type: 'ws', root: workspaceRoot, endpoint: connected.endpoint, token: encrypted } };
     const selected = client.wsDevice(workspace);
@@ -175,7 +177,8 @@ async function smokeWsDevice() {
     assert.deepEqual(dispatched.map(event => event.operation), ['capabilities']);
     assert.equal(facts.device_id, connected.deviceId);
     assert.equal(facts.runtime_instance_id, connected.runtimeInstanceId);
-    assert.equal(facts.contract_digest, DEVICE_CONTRACT_DIGEST);
+    assert.equal(facts.protocol_version, DEVICE_PROTOCOL_VERSION);
+    assert.equal(facts.contract_digest, undefined);
     assert.equal(facts.file_create_new, true);
     const full = await client.probeDevice(workspace);
     assert.equal(full.reachable, true);

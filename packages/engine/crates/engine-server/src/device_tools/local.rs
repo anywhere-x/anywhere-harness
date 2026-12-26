@@ -150,11 +150,10 @@ impl LocalIdentity {
     }
 }
 
-/// The private-channel version this Engine speaks. v2 adds the local frame
-/// digest: the pairing switch is measured at the ready handshake, before any
-/// business frame exists.
-const IPC_VERSION: u32 = 6;
-pub(super) const PROTOCOL_VERSION: u32 = 11;
+/// The two versions pairing rests on (DV-26), each stated once by the contract this Engine is
+/// compiled against. They are measured at the ready handshake, before any business frame exists.
+use crate::device_contract::LOCAL_IPC_VERSION as IPC_VERSION;
+pub(super) use crate::device_contract::PROTOCOL_VERSION;
 const READY_LIMIT: usize = 32 * 1024;
 const RESPONSE_LIMIT: usize = 128 * 1024;
 const IO_DEADLINE: Duration = Duration::from_secs(10);
@@ -171,9 +170,7 @@ const CLOSE_DEADLINE: Duration = Duration::from_secs(3);
 /// deadline passed and must still have a bounded window of its own (EW-04).
 const CONTROL_BUDGET: Duration = Duration::from_secs(5);
 const CONTROL_RESPONSE_LIMIT: usize = 16 * 1024;
-const MANIFEST: &str = include_str!("../../../../../device-protocol/contracts/manifest.json");
-const OPERATIONS: &str =
-    include_str!("../../../../../device-protocol/contracts/device-operations.schema.json");
+use crate::device_contract::{MANIFEST, OPERATIONS};
 const INVALID_SCOPE: &str =
     "server.local_runtime.scope: the Local Device scope could not be resolved";
 const START_FAILED: &str = "server.local_runtime: the installed Local Device could not establish a verified private binding";
@@ -203,7 +200,6 @@ pub(crate) struct LocalRuntime {
     directories: std::sync::RwLock<std::collections::BTreeMap<String, Option<String>>>,
     runtime_instance_id: Arc<str>,
     os: DeviceOs,
-    contract_digest: String,
     runtime_version: String,
     arch: String,
     sandbox: String,
@@ -329,7 +325,6 @@ impl LocalRuntime {
             directories: std::sync::RwLock::new(directories),
             runtime_instance_id: ready.runtime_instance_id.into(),
             os: ready.os,
-            contract_digest: ready.contract_digest,
             runtime_version: ready.runtime_version,
             arch: ready.arch,
             sandbox: ready.sandbox,
@@ -726,15 +721,6 @@ fn local_fingerprint(
     Some(format!("{:x}", Sha256::digest(bytes)))
 }
 
-/// A 64-digit lowercase hex digest: the shape the frame contract's
-/// `$defs/digest` declares and the one the Device's own gate enforces.
-fn digest_shape(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-}
-
 /// The pairing handshake: read one ready frame inside the budget and verify it.
 ///
 /// A failure means the child has already been closed: the
@@ -915,10 +901,6 @@ impl LocalDevice {
             .iter()
             .map(|name| ((*name).to_owned(), reported.get(*name).cloned().flatten()))
             .collect()
-    }
-
-    pub(super) fn contract_digest(&self) -> &str {
-        &self.runtime.contract_digest
     }
 
     /// The Ready receipt's sandbox claim, mapped to the approval vocabulary.
@@ -1202,7 +1184,9 @@ impl LocalDevice {
         if !runtime.available() {
             return Err(unavailable());
         }
-        let identity = json!({"protocol_version":PROTOCOL_VERSION,"contract_digest":runtime.contract_digest,
+        // What identifies the Runtime to a product: the protocol version and the ids. No digest
+        // of the contract is part of it, because pairing is by version (DV-26).
+        let identity = json!({"protocol_version":PROTOCOL_VERSION,
             "device_id":&*runtime.device_id,"runtime_instance_id":&*runtime.runtime_instance_id});
         let can_exec = self.product_supports("exec");
         let mut facts = identity.clone();
@@ -1791,11 +1775,6 @@ struct Ready {
     kind: String,
     ipc_version: u32,
     protocol_version: u32,
-    contract_digest: String,
-    /// The digest of the private frame contract (v2). It is a separate
-    /// authority from `contract_digest`, which stays the HTTP operations
-    /// digest.
-    local_frame_digest: String,
     runtime_instance_id: String,
     runtime_version: String,
     os: DeviceOs,
@@ -1833,9 +1812,6 @@ impl Ready {
             && manifest["local_ipc_version"].as_u64() == Some(u64::from(IPC_VERSION))
             && self.protocol_version == PROTOCOL_VERSION
             && manifest["protocol_version"] == PROTOCOL_VERSION
-            && manifest["contract_digest"] == self.contract_digest
-            && digest_shape(&self.local_frame_digest)
-            && manifest["local_frame_digest"] == self.local_frame_digest
             && manifest["operation_count"].as_u64() == Some(catalog.len() as u64)
             && identifier(&self.runtime_instance_id)
             && self.runtime_version == env!("CARGO_PKG_VERSION")
@@ -2454,7 +2430,6 @@ pub(super) fn fixture_local_runtime(instance: &str, shell: &str, live: bool) -> 
         directories: Default::default(),
         runtime_instance_id: Arc::from(instance),
         os: DeviceOs::Posix,
-        contract_digest: String::new(),
         runtime_version: String::new(),
         arch: String::new(),
         sandbox: String::new(),
