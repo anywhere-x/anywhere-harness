@@ -2,7 +2,9 @@
 
 [English](README.md) | 中文
 
-从 npm 平台包解析当前平台的 anywhere 引擎可执行文件，以及它旁边的 anywhere-device 执行器。两者都不在这个包里：每个平台包 `@anywhere-x/engine-<os>-<cpu>` 携带一个 `anywhere-engine` 可执行文件、引擎从自己所在目录启动的 `anywhere-device` 执行器，和一份清单，清单写明平台、架构和两个可执行文件各自的 SHA-256；本入口包把全部六个平台包列为可选依赖。npm 只安装与机器操作系统和 CPU 匹配的那一个；所在平台还没有发布平台包的机器，仍然能安装本包。要求 Node 22.16 或更新版本。
+从 npm 平台包解析当前平台的 anywhere 引擎可执行文件。它不在这个包里：每个平台包 `@anywhere-x/engine-<os>-<cpu>` 携带一个 `anywhere-engine` 可执行文件，和一份清单，清单写明平台、架构、可执行文件的 SHA-256，以及引擎编入的设备协议；本入口包把全部六个平台包列为可选依赖。npm 只安装与机器操作系统和 CPU 匹配的那一个；所在平台还没有发布平台包的机器，仍然能安装本包。要求 Node 22.16 或更新版本。
+
+这个包只携带引擎。设备执行器只经设备平台包 `@anywhere-x/device-<os>-<cpu>` 分发；自己启动设备的宿主经 `@anywhere-x/device` 解析它。
 
 <a id="resolve-the-executable"></a>
 
@@ -31,34 +33,18 @@ await verifyEngineExecutable(executable);
 
 校验是可选的：`@anywhere-x/engine-runtime` 不调用它，因为每次启动都读完整个引擎是启动过程中最慢的一步。文件读不到时，报告的是操作系统自己的错误，不做包装。
 
-<a id="resolve-the-device-beside-the-engine"></a>
-
-## 解析引擎旁边的设备
-
-引擎从自己所在的目录启动本机设备，所以平台包在引擎旁边携带设备执行器。自己启动设备的宿主从同一个包里取它，这样两者就是该包发布的那一对：
-
-```js
-import { deviceExecutable, verifyDeviceExecutable } from "@anywhere-x/engine";
-
-const device = await deviceExecutable();
-await verifyDeviceExecutable(device);
-```
-
-`deviceExecutable()` 的解析方式与 `engineExecutable()` 完全相同，取自同一个包，只多一种结果：在引擎与设备开始一起发布之前发布的包不携带设备，报告为 `ERR_ENGINE_PLATFORM_PACKAGE_NO_DEVICE`。这样的包仍然是有效的引擎包。
-
 <a id="which-errors-are-raised"></a>
 
 ## 会抛出哪些错误
 
 - `ERR_ENGINE_PLATFORM_PACKAGE_MISSING`：当前平台的平台包未安装。错误信息写明缺失的包名。
-- `ERR_ENGINE_PLATFORM_PACKAGE_INVALID`：平台包已安装，但它的清单没有描述当前平台。由 `verifyEngineExecutable()` 或 `verifyDeviceExecutable()` 抛出时，还表示可执行文件与清单里的摘要不一致，或给出的路径不是平台包指明的那个。
-- `ERR_ENGINE_PLATFORM_PACKAGE_NO_DEVICE`：只由 `deviceExecutable()` 抛出。该包发布于引擎与设备开始一起发布之前，不携带设备。
+- `ERR_ENGINE_PLATFORM_PACKAGE_INVALID`：平台包已安装，但它的清单没有描述当前平台。由 `verifyEngineExecutable()` 抛出时，还表示可执行文件与清单里的摘要不一致，或给出的路径不是平台包指明的那个。
 
-三者都在启动任何进程之前抛出。宿主自己没有指定引擎可执行文件时，由 `@anywhere-x/engine-runtime` 捕获前两个错误。
+两者都在启动任何进程之前抛出。宿主自己没有指定引擎可执行文件时，由 `@anywhere-x/engine-runtime` 捕获这两个错误。
 
 <a id="terms"></a>
 
 ## 术语表
 
-- **平台包**：`@anywhere-x/engine-<os>-<cpu>`，携带一个平台的引擎可执行文件及其旁边的设备执行器、它们的清单和包清单的 npm 包。
+- **平台包**：`@anywhere-x/engine-<os>-<cpu>`，携带一个平台的引擎可执行文件、它的清单和包清单的 npm 包。它不携带设备。
 - **入口包**：本包。它不携带可执行文件，只列出各平台包。

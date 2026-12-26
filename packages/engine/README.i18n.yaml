@@ -3,17 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write packages/engine/README.md
 /anywhere-xengine:
-  en: 8764a7043a1fbb61
-  zh: 1733cc72e0263e97
+  en: b0e8be4b97a02f17
+  zh: c3db2526bc886310
 /anywhere-xengine/resolve-the-executable:
   en: 0d58c17c66eaad56
   zh: 4f8aeac8c4da606e
-/anywhere-xengine/resolve-the-device-beside-the-engine:
-  en: c8a0a6120071f6b4
-  zh: df3afa8bdcccfa0e
 /anywhere-xengine/which-errors-are-raised:
-  en: 704e31c34cc5ee8c
-  zh: 98676a2cc66c24ed
+  en: 65aa19b3ce2b4fee
+  zh: d1d66396e705cd2f
 /anywhere-xengine/terms:
-  en: 2d396819efb76f9a
-  zh: ed45e825685d97a8
+  en: 903824bf053e14d0
+  zh: 038f834e656bb255

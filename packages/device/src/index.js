@@ -1,8 +1,7 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { createRequire } from 'node:module';
-import { readFile, unlink } from 'node:fs/promises';
-import { dirname, isAbsolute, join, parse } from 'node:path';
+import { unlink } from 'node:fs/promises';
+import { isAbsolute, join, parse } from 'node:path';
 import { homedir } from 'node:os';
 import { isIP } from 'node:net';
 import { createInterface } from 'node:readline';
@@ -10,43 +9,30 @@ import { createIndependentDevice, createRustReverseDevice } from '@anywhere-x/en
 import {
   DEVICE_ENDPOINT_ROUTES,
   DEVICE_OPERATION_GRANTS,
-  DEVICE_PROTOCOL_VERSION,
 } from '@anywhere-x/device-protocol';
 import { ConfigError, PlaintextConfirmationRequired } from './errors.js';
 import { profile, identity, binding, publish, digest, random } from './storage.js';
+import { deviceExecutable, verifyDeviceExecutable } from './platform-package.js';
 
-const require = createRequire(import.meta.url);
 const absolute = (value) => typeof value === 'string' && isAbsolute(value) && !value.includes('\0');
 
+// The Device executor of the platform package `@anywhere-x/device-<os>-<cpu>`, resolved and proven.
+// Exported for a host that wants the path, or the proof, on its own.
+export { deviceExecutable, verifyDeviceExecutable };
+
+/**
+ * The executable a Device is started from: the host's own trusted path, or the one the current
+ * platform's Device platform package names. The package's Device is verified against the digest
+ * its manifest declares before anything is started from it; a host-designated path is trusted as
+ * given, exactly as the engine launcher trusts a designated engine.
+ */
 async function binary(explicit) {
   const path = explicit;
   if (path !== undefined) {
     if (!absolute(path)) throw new ConfigError('Expected an absolute Device executable path');
     return path;
   }
-  const platform = `@anywhere-x/device-${process.platform}-${process.arch}`;
-  let manifest;
-  try {
-    manifest = require.resolve(`${platform}/manifest.json`);
-  } catch {
-    throw new ConfigError(
-      `Missing ${platform}. Install the optional native package, or pass executablePath.`,
-    );
-  }
-  const facts = JSON.parse(await readFile(manifest, 'utf8'));
-  const entry = process.platform === 'win32' ? 'bin/anywhere-device.exe' : 'bin/anywhere-device';
-  const executable = join(dirname(manifest), entry);
-  if (
-    facts.platform !== process.platform ||
-    facts.arch !== process.arch ||
-    facts.device.path !== entry ||
-    // Pairing is decided by the protocol version alone; the platform package states no digest.
-    facts.device_protocol?.protocol_version !== DEVICE_PROTOCOL_VERSION ||
-    digest(await readFile(executable)) !== facts.device.sha256
-  ) {
-    throw new ConfigError('Device platform package failed validation');
-  }
-  return executable;
+  return verifyDeviceExecutable(await deviceExecutable());
 }
 
 export function deviceConnectUrl(engineUrl) {

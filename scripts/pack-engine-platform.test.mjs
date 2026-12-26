@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -95,23 +95,24 @@ const triples = {
 const suffixFor = (platform) => platform === "win32" ? ".exe" : "";
 
 // The CLI reads Cargo's versions only through the staging script; stand in for `cargo metadata`.
+// An Engine platform package is staged with --engine-only, whose workspace declares the Engine alone.
 function mockCargo(t) {
   const packages = [
-    { id: "device", version: npmVersion, targets: [{ kind: ["bin"], name: "anywhere-device" }] },
     { id: "engine", version: npmVersion, targets: [{ kind: ["bin"], name: "anywhere-engine" }] },
   ];
   t.mock.method(childProcess, "spawnSync", (command, args) => {
     assert.equal(command, "cargo");
     assert.deepEqual(args, ["metadata", "--no-deps", "--locked", "--offline", "--format-version=1"]);
-    return { status: 0, stdout: JSON.stringify({ packages, workspace_members: ["device", "engine"] }) };
+    return { status: 0, stdout: JSON.stringify({ packages, workspace_members: ["engine"] }) };
   });
 }
 
 /**
- * Produce a real, verified staging directory with the staging script itself (Cargo mocked).
+ * Produce a real, verified --engine-only staging directory with the staging script itself (Cargo mocked):
+ * the standard way an Engine platform package is staged. No Device is written, staged or looked for.
  * `engineVersion` lets a test stage a crate version that differs from the npm version.
  */
-function staged(t, [platform, arch] = ["darwin", "arm64"], { engineVersion } = {}) {
+function staged(t, [platform, arch] = ["darwin", "arm64"], { engineVersion, mode = "--engine-only" } = {}) {
   const root = mkdtempSync(join(realpathSync(tmpdir()), "pack-engine-platform test-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const engine = join(root, "engine");
@@ -128,18 +129,24 @@ function staged(t, [platform, arch] = ["darwin", "arm64"], { engineVersion } = {
     assert.equal(command, "cargo");
     assert.deepEqual(args, ["metadata", "--no-deps", "--locked", "--offline", "--format-version=1"]);
     const all = [
-      { id: "device", version: npmVersion, targets: [{ kind: ["bin"], name: "anywhere-device" }] },
       { id: "engine", version: engineVersion ?? npmVersion, targets: [{ kind: ["bin"], name: "anywhere-engine" }] },
     ];
-    return { status: 0, stdout: JSON.stringify({ packages: all, workspace_members: ["device", "engine"] }) };
+    // The two-artifact default of the staging script asks for both roles; --engine-only for the Engine alone.
+    const members = mode === "--engine-only" ? ["engine"] : ["device", "engine"];
+    if (members.includes("device")) all.unshift({ id: "device", version: npmVersion, targets: [{ kind: ["bin"], name: "anywhere-device" }] });
+    return { status: 0, stdout: JSON.stringify({ packages: all, workspace_members: members }) };
   });
-  // The staging script stages the Engine and the Device together, which is also how it proves
-  // both are one target. The Engine starts the Device from its own directory, so the package
-  // ships the pair exactly as staged.
-  writeFileSync(join(deviceDir, `anywhere-device${suffix}`), bytes, { mode: 0o755 });
-  chmodSync(join(deviceDir, `anywhere-device${suffix}`), 0o755);
-  stageNativeArtifacts(["--engine-dir", engine, "--device-dir", deviceDir, "--staging-dir", stage, "--target", triples[`${platform}/${arch}`]]);
-  return { root, engine, stage, engineBytes: bytes, deviceBytes: bytes, platform, arch,
+  const stagedArgs = ["--staging-dir", stage, "--target", triples[`${platform}/${arch}`]];
+  if (mode === "--engine-only") {
+    // The Device directory stays empty on purpose: this mode must never look at it.
+    stageNativeArtifacts([mode, "--engine-dir", engine, ...stagedArgs]);
+  } else {
+    // The two-artifact default: the same bytes stand in for the Device, so the pair is one target.
+    writeFileSync(join(deviceDir, `anywhere-device${suffix}`), bytes, { mode: 0o755 });
+    chmodSync(join(deviceDir, `anywhere-device${suffix}`), 0o755);
+    stageNativeArtifacts(["--engine-dir", engine, "--device-dir", deviceDir, ...stagedArgs]);
+  }
+  return { root, engine, deviceDir, stage, engineBytes: bytes, deviceBytes: bytes, platform, arch,
     name: `anywhere-engine${suffix}`, deviceName: `anywhere-device${suffix}` };
 }
 
@@ -187,7 +194,7 @@ function npmPrefix(npm, cwd, env) {
   return realpathSync(result.stdout.trim());
 }
 
-test("packs the Engine and the Device beside it into a platform package whose tarball keeps both execute bits", (t) => {
+test("packs an --engine-only staging directory into a platform package that carries the Engine alone and no Device", (t) => {
   mockCargo(t);
   const dirs = staged(t);
   const out = join(dirs.root, "pack");
@@ -198,22 +205,26 @@ test("packs the Engine and the Device beside it into a platform package whose ta
   assert.deepEqual(
     { name: result.name, version: result.version, platform: result.platform, arch: result.arch, sha256: result.sha256 },
     { name: "@anywhere-x/engine-darwin-arm64", version: npmVersion, platform: "darwin", arch: "arm64", sha256: digest(dirs.engineBytes) });
+  // The result names the Engine only: there is no Device in it to report.
+  assert.equal("device" in result, false);
+  assert.deepEqual(Object.keys(result).sort(), ["arch", "directory", "name", "platform", "sha256", "tarball", "version"]);
 
-  // The package directory: nothing but the two executables, their manifest and the package manifest.
+  // The package directory: the one executable, its manifest and the package manifest.
   const tarball = `${result.name.replace(/^@/, "").replace("/", "-")}-${npmVersion}.tgz`;
   assert.deepEqual(readdirSync(out).sort(), [tarball, "bin", "manifest.json", "package.json"]);
-  assert.deepEqual(readdirSync(join(out, "bin")), ["anywhere-device", "anywhere-engine"]);
-  for (const [name, bytes] of [["anywhere-engine", dirs.engineBytes], ["anywhere-device", dirs.deviceBytes]]) {
-    const executable = join(out, "bin", name);
-    assert.deepEqual(readFileSync(executable), bytes, name);
-    if (process.platform !== "win32") assert.equal(lstatSync(executable).mode & 0o111, 0o111, name);
-  }
-  // The result names the Device too, with its own digest.
-  assert.deepEqual(result.device, { name: "anywhere-device", version: npmVersion, sha256: digest(dirs.deviceBytes) });
+  // The Device executor is not in the package: not under its POSIX name and not under its Windows one.
+  assert.deepEqual(readdirSync(join(out, "bin")), ["anywhere-engine"]);
+  assert.equal(existsSync(join(out, "bin", "anywhere-device")), false);
+  assert.equal(existsSync(join(out, "bin", "anywhere-device.exe")), false);
+  const executable = join(out, "bin", "anywhere-engine");
+  assert.deepEqual(readFileSync(executable), dirs.engineBytes);
+  if (process.platform !== "win32") assert.equal(lstatSync(executable).mode & 0o111, 0o111, "anywhere-engine");
 
   const pkg = JSON.parse(readFileSync(join(out, "package.json"), "utf8"));
   assert.equal(pkg.name, "@anywhere-x/engine-darwin-arm64");
   assert.equal(pkg.version, npmVersion);
+  // The description says what the package is; it no longer promises a Device.
+  assert.equal(pkg.description, "Rust anywhere engine executable for this platform (RT-02)");
   assert.deepEqual(pkg.os, ["darwin"]);
   assert.deepEqual(pkg.cpu, ["arm64"]);
   assert.equal(pkg.license, "MIT");
@@ -223,26 +234,33 @@ test("packs the Engine and the Device beside it into a platform package whose ta
   for (const field of ["dependencies", "optionalDependencies", "peerDependencies", "bin", "main", "exports"]) {
     assert.equal(field in pkg, false, `${field} must not be declared`);
   }
-  // The manifest claims exactly the staged pair and the protocol they speak, verbatim.
+  // The manifest claims exactly what was staged: the Engine entry and the protocol the Engine was
+  // compiled with, verbatim. There is no Device entry, under either spelling.
   const stagedManifest = JSON.parse(readFileSync(join(dirs.stage, "manifest.json"), "utf8"));
+  assert.deepEqual(Object.keys(stagedManifest).sort(), ["arch", "device_protocol", "engine", "platform", "schema_version"]);
   const packedManifest = JSON.parse(readFileSync(join(out, "manifest.json"), "utf8"));
   assert.deepEqual(packedManifest, { schema_version: 1, platform: "darwin", arch: "arm64",
-    engine: stagedManifest.engine, device: stagedManifest.device, device_protocol: stagedManifest.device_protocol });
+    engine: stagedManifest.engine, device_protocol: stagedManifest.device_protocol });
+  assert.equal("device" in packedManifest, false);
+  assert.deepEqual(Object.keys(packedManifest).sort(), ["arch", "device_protocol", "engine", "platform", "schema_version"]);
 
-  // What npm will actually publish: four members, and both executables arrive with their mode.
+  // What npm will actually publish: exactly three members, and the executable arrives with its mode.
   const members = tarMembers(result.tarball);
   assert.deepEqual(members.map(({ path, type }) => ({ path, type })), [
-    { path: "package/bin/anywhere-device", type: "0" },
     { path: "package/bin/anywhere-engine", type: "0" },
     { path: "package/manifest.json", type: "0" },
     { path: "package/package.json", type: "0" },
   ]);
+  // No member of the tarball names the Device, under either spelling.
+  assert.equal(members.some((member) => /anywhere-device(\.exe)?$/u.test(member.path)), false);
   if (dirs.platform !== "win32" && process.platform !== "win32") {
     for (const member of members.filter(({ path }) => path.startsWith("package/bin/"))) assert.equal(member.mode & 0o111, 0o111, member.path);
   }
+  // Exactly one bin member, so the execute-bit loop above did check something.
+  assert.equal(members.filter(({ path }) => path.startsWith("package/bin/")).length, 1);
 });
 
-test("installs the real tarball into a standalone project outside any repository and keeps both executables", (t) => {
+test("installs the real tarball into a standalone project outside any repository and keeps the Engine, without any Device", (t) => {
   mockCargo(t);
   const dirs = staged(t);
   const out = join(dirs.root, "pack");
@@ -267,17 +285,22 @@ test("installs the real tarball into a standalone project outside any repository
   assert.equal(installed.status, 0, installed.stderr);
 
   const installedBin = join(project, "node_modules", "@anywhere-x", "engine-darwin-arm64", "bin");
-  assert.deepEqual(readdirSync(installedBin), ["anywhere-device", "anywhere-engine"]);
-  for (const [name, bytes] of [["anywhere-engine", dirs.engineBytes], ["anywhere-device", dirs.deviceBytes]]) {
-    const stat = lstatSync(join(installedBin, name));
-    assert.equal(stat.isFile(), true, name);
-    assert.equal(stat.isSymbolicLink(), false, name);
-    if (process.platform !== "win32") assert.equal(stat.mode & 0o111, 0o111, name);
-    assert.equal(digest(readFileSync(join(installedBin, name))), digest(bytes), name);
-  }
+  // An installed Engine platform package holds the Engine and nothing else in bin/.
+  assert.deepEqual(readdirSync(installedBin), ["anywhere-engine"]);
+  const stat = lstatSync(join(installedBin, "anywhere-engine"));
+  assert.equal(stat.isFile(), true, "anywhere-engine");
+  assert.equal(stat.isSymbolicLink(), false, "anywhere-engine");
+  if (process.platform !== "win32") assert.equal(stat.mode & 0o111, 0o111, "anywhere-engine");
+  assert.equal(digest(readFileSync(join(installedBin, "anywhere-engine"))), digest(dirs.engineBytes), "anywhere-engine");
+  assert.deepEqual(readFileSync(join(installedBin, "anywhere-engine")), dirs.engineBytes);
   const manifest = JSON.parse(readFileSync(join(project, "node_modules", "@anywhere-x", "engine-darwin-arm64", "manifest.json"), "utf8"));
   assert.equal(manifest.engine.sha256, digest(dirs.engineBytes));
-  assert.equal(manifest.device.sha256, digest(dirs.deviceBytes));
+  // The installed manifest names no Device: a consumer cannot resolve one from this package.
+  assert.equal("device" in manifest, false);
+  assert.deepEqual(Object.keys(manifest).sort(), ["arch", "device_protocol", "engine", "platform", "schema_version"]);
+  // Everything the installed package contains: three files, none of them a Device.
+  const installedPackage = join(project, "node_modules", "@anywhere-x", "engine-darwin-arm64");
+  assert.deepEqual(readdirSync(installedPackage).sort(), ["bin", "manifest.json", "package.json"]);
   // Only this package was installed: apart from npm's own hidden lockfile, node_modules holds @anywhere-x alone.
   assert.deepEqual(readdirSync(join(project, "node_modules")).filter((entry) => entry !== ".package-lock.json").sort(), ["@anywhere-x"]);
   assert.deepEqual(readdirSync(join(project, "node_modules", "@anywhere-x")), ["engine-darwin-arm64"]);
@@ -300,18 +323,24 @@ for (const [platform, arch, name] of [
     mkdirSync(out);
     const result = packEnginePlatform(["--staging-dir", dirs.stage, "--out-dir", out, "--npm", npmCli()]);
     assert.equal(result.name, `@anywhere-x/engine-${platform}-${arch}`);
+    // The Engine is the only executable, named for this platform; the Device is absent under its
+    // own platform name and under the other spelling alike.
     const device = `anywhere-device${suffixFor(platform)}`;
-    assert.deepEqual(readdirSync(join(out, "bin")), [device, name]);
+    assert.deepEqual(readdirSync(join(out, "bin")), [name]);
+    assert.equal(existsSync(join(out, "bin", device)), false);
+    assert.equal(existsSync(join(out, "bin", "anywhere-device")), false);
+    assert.equal(existsSync(join(out, "bin", "anywhere-device.exe")), false);
     const pkg = JSON.parse(readFileSync(join(out, "package.json"), "utf8"));
     assert.deepEqual([pkg.os, pkg.cpu], [[platform], [arch]]);
     const manifest = JSON.parse(readFileSync(join(out, "manifest.json"), "utf8"));
     assert.equal(manifest.engine.path, `bin/${name}`);
-    assert.equal(manifest.device.path, `bin/${device}`);
-    assert.deepEqual(Object.keys(manifest).sort(), ["arch", "device", "device_protocol", "engine", "platform", "schema_version"]);
-    // Exactly four regular files, and both executables are the ones named for this platform.
+    assert.equal("device" in manifest, false);
+    assert.deepEqual(Object.keys(manifest).sort(), ["arch", "device_protocol", "engine", "platform", "schema_version"]);
+    // Exactly three regular files, and the one executable is the one named for this platform.
     assert.deepEqual(tarMembers(result.tarball).map((member) => member.path).sort(),
-      [`package/bin/${device}`, `package/bin/${name}`, "package/manifest.json", "package/package.json"].sort());
-    assert.deepEqual(tarMembers(result.tarball).map((member) => member.type), ["0", "0", "0", "0"]);
+      [`package/bin/${name}`, "package/manifest.json", "package/package.json"].sort());
+    assert.deepEqual(tarMembers(result.tarball).map((member) => member.type), ["0", "0", "0"]);
+    assert.equal(tarMembers(result.tarball).some((member) => /anywhere-device(\.exe)?$/u.test(member.path)), false);
     if (platform !== "win32" && process.platform !== "win32") {
       const entry = tarMembers(result.tarball).find((member) => member.path === `package/bin/${name}`);
       assert.equal(entry.mode & 0o111, 0o111);
@@ -413,6 +442,129 @@ test("reads the staging manifest as a bounded regular file and refuses a symlink
   assert.deepEqual(readdirSync(out), []);
 });
 
+// ---- the Device is another package: a staging directory that carries one is refused, never trimmed ----
+// The Device executor is distributed only through @anywhere-x/device-<os>-<cpu> (RT-02). An Engine
+// platform package is staged with --engine-only; whatever else a staging directory holds under the
+// Device's name is refused outright. Silently dropping it would let a pair that was staged as one
+// unit ship as half a unit without anyone being told.
+
+test("refuses a two-artifact staging directory that carries the Device beside the Engine, and writes nothing", (t) => {
+  // A genuine staging directory made by the two-artifact default of the staging script: the manifest
+// declares both the Engine and the Device, and bin/ holds both files.
+  const dirs = staged(t, ["darwin", "arm64"], { mode: "two-artifact" });
+  const stagedManifest = JSON.parse(readFileSync(join(dirs.stage, "manifest.json"), "utf8"));
+  assert.equal("device" in stagedManifest, true);
+  assert.deepEqual(readdirSync(join(dirs.stage, "bin")), ["anywhere-device", "anywhere-engine"]);
+  const out = join(dirs.root, "pack");
+  mkdirSync(out);
+  let ran = 0;
+  const spawn = childProcess.spawnSync;
+  t.mock.method(childProcess, "spawnSync", (...args) => { ran += 1; return spawn(...args); });
+  assert.throws(() => packEnginePlatform(["--staging-dir", dirs.stage, "--out-dir", out, "--npm", npmCli()]),
+    /staging manifest carries a Device entry: an Engine platform package carries the Engine alone; stage with --engine-only/);
+  // Refused before anything was written and before npm ran.
+  assert.deepEqual(readdirSync(out), []);
+  assert.equal(ran, 0);
+  // The staging directory itself is left exactly as it was.
+  assert.deepEqual(readdirSync(join(dirs.stage, "bin")), ["anywhere-device", "anywhere-engine"]);
+});
+
+test("refuses an --engine-only staging directory with a Device file smuggled into bin/, even when the manifest does not declare it", (t) => {
+  // The manifest is honest (Engine only); the file is not what the manifest says. The file on disk
+  // decides: the Device is refused whether or not anything declares it.
+  const dirs = staged(t);
+  const smuggled = join(dirs.stage, "bin", "anywhere-device");
+  writeFileSync(smuggled, dirs.deviceBytes, { mode: 0o755 });
+  chmodSync(smuggled, 0o755);
+  const out = join(dirs.root, "pack");
+  mkdirSync(out);
+  assert.throws(() => packEnginePlatform(["--staging-dir", dirs.stage, "--out-dir", out, "--npm", npmCli()]),
+    /staging directory carries the Device at bin\/anywhere-device: an Engine platform package carries the Engine alone; stage with --engine-only/);
+  assert.deepEqual(readdirSync(out), []);
+  // Not a symlink either: a link named after the Device is still refused and never followed.
+  if (process.platform !== "win32") {
+    rmSync(smuggled);
+    const elsewhere = join(dirs.root, "elsewhere-device");
+    writeFileSync(elsewhere, dirs.deviceBytes, { mode: 0o755 });
+    symlinkSync(elsewhere, smuggled);
+    assert.throws(() => packEnginePlatform(["--staging-dir", dirs.stage, "--out-dir", out, "--npm", npmCli()]),
+      /staging directory carries the Device at bin\/anywhere-device/);
+    assert.deepEqual(readdirSync(out), []);
+    // With the link gone the same directory packs again: it was the Device that was refused.
+    rmSync(smuggled);
+    const result = packEnginePlatform(["--staging-dir", dirs.stage, "--out-dir", out, "--npm", npmCli()]);
+    assert.deepEqual(readdirSync(join(out, "bin")), ["anywhere-engine"]);
+    assert.equal("device" in JSON.parse(readFileSync(join(out, "manifest.json"), "utf8")), false);
+    assert.equal(result.name, "@anywhere-x/engine-darwin-arm64");
+  }
+});
+
+test("refuses a Device under its Windows name in a win32 staging directory, declared or not", (t) => {
+  const dirs = staged(t, ["win32", "arm64"]);
+  const smuggled = join(dirs.stage, "bin", "anywhere-device.exe");
+  writeFileSync(smuggled, dirs.deviceBytes, { mode: 0o755 });
+  const out = join(dirs.root, "pack");
+  mkdirSync(out);
+  assert.throws(() => packEnginePlatform(["--staging-dir", dirs.stage, "--out-dir", out, "--npm", npmCli()]),
+    /staging directory carries the Device at bin\/anywhere-device\.exe: an Engine platform package carries the Engine alone; stage with --engine-only/);
+  assert.deepEqual(readdirSync(out), []);
+  // The same file with only a manifest entry, and no file on disk: the declaration alone is refused.
+  rmSync(smuggled);
+  const manifestPath = join(dirs.stage, "manifest.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  writeFileSync(manifestPath, JSON.stringify({ ...manifest,
+    device: { path: "bin/anywhere-device.exe", version: npmVersion, sha256: digest(dirs.deviceBytes) } }, null, 2));
+  assert.throws(() => packEnginePlatform(["--staging-dir", dirs.stage, "--out-dir", out, "--npm", npmCli()]),
+    /staging manifest carries a Device entry: an Engine platform package carries the Engine alone; stage with --engine-only/);
+  assert.deepEqual(readdirSync(out), []);
+});
+
+test("refuses a Device entry in the manifest before it judges the Engine's version", (t) => {
+  // Order matters for the message a reader gets: a pair staged at the wrong version is refused as a
+  // pair, not as a version mismatch, because --engine-only is the first thing to fix. (The Engine's
+  // own header and digest are checked first: the Engine has to be real before anything else is judged.)
+  const dirs = staged(t, ["darwin", "arm64"], { engineVersion: "9.9.9" });
+  const manifestPath = join(dirs.stage, "manifest.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  writeFileSync(manifestPath, JSON.stringify({ ...manifest,
+    device: { path: "bin/anywhere-device", version: npmVersion, sha256: digest(dirs.deviceBytes) } }, null, 2));
+  const out = join(dirs.root, "pack");
+  mkdirSync(out);
+  assert.throws(() => packEnginePlatform(["--staging-dir", dirs.stage, "--out-dir", out, "--npm", npmCli()]),
+    /staging manifest carries a Device entry/);
+  assert.deepEqual(readdirSync(out), []);
+});
+
+test("an --engine-only staging directory still carries the Device protocol the Engine was compiled with", (t) => {
+  // The protocol stays in the Engine package: the Engine itself is compiled with that identity, and
+  // the manifest states which one. It is the Engine's protocol, not a claim about a Device in the package.
+  const dirs = staged(t);
+  const out = join(dirs.root, "pack");
+  mkdirSync(out);
+  const result = packEnginePlatform(["--staging-dir", dirs.stage, "--out-dir", out, "--npm", npmCli()]);
+  const stagedManifest = JSON.parse(readFileSync(join(dirs.stage, "manifest.json"), "utf8"));
+  const packedManifest = JSON.parse(readFileSync(join(out, "manifest.json"), "utf8"));
+  assert.deepEqual(packedManifest.device_protocol, stagedManifest.device_protocol);
+  const contract = JSON.parse(readFileSync(new URL("../packages/device-protocol/contracts/manifest.json", import.meta.url)));
+  assert.deepEqual(packedManifest.device_protocol,
+    { protocol_version: contract.protocol_version, local_ipc_version: contract.local_ipc_version });
+  // Pairing is decided by the two versions alone: no digest rides along with them.
+  assert.deepEqual(Object.keys(packedManifest.device_protocol).sort(), ["local_ipc_version", "protocol_version"]);
+  // Without the protocol the Engine package is refused: the manifest must say which protocol the Engine speaks.
+  const missing = join(dirs.root, "no-protocol");
+  mkdirSync(missing);
+  const { device_protocol, ...withoutProtocol } = stagedManifest;
+  assert.ok(device_protocol);
+  writeFileSync(join(missing, "manifest.json"), JSON.stringify(withoutProtocol, null, 2));
+  mkdirSync(join(missing, "bin"));
+  copyFileSync(join(dirs.stage, "bin", "anywhere-engine"), join(missing, "bin", "anywhere-engine"));
+  const out2 = join(dirs.root, "pack-2");
+  mkdirSync(out2);
+  assert.throws(() => packEnginePlatform(["--staging-dir", missing, "--out-dir", out2, "--npm", npmCli()]),
+    /staging manifest must carry the Device protocol the Engine was compiled with/);
+  assert.deepEqual(readdirSync(out2), []);
+});
+
 // ---- the version is one npm version shared by the platform package, the entry package and the launcher ----
 
 test("refuses a staged Engine whose crate version differs from the npm version the launcher declares", (t) => {
@@ -451,8 +603,9 @@ test("checks the tarball inventory itself: an npm result with an extra or a miss
   mkdirSync(truth);
   packEnginePlatform(["--staging-dir", dirs.stage, "--out-dir", truth, "--npm", npmCli()]);
   const member = (path, mode) => ({ path, size: lstatSync(join(truth, path)).size, mode });
-  const complete = [member("bin/anywhere-engine", 0o755), member("bin/anywhere-device", 0o755),
-    member("manifest.json", 0o644), member("package.json", 0o644)];
+  const complete = [member("bin/anywhere-engine", 0o755), member("manifest.json", 0o644), member("package.json", 0o644)];
+  // A Device member npm might report: its size is that of the Engine fixture, since no Device exists to measure.
+  const deviceMember = (path) => ({ path, size: complete[0].size, mode: 0o755 });
 
   function forgedNpm(files) {
     const path = join(dirs.root, `forged-npm-${files.map((file) => file.path).join("_").replace(/[^a-z.]/gu, "-")}.mjs`);
@@ -461,17 +614,20 @@ test("checks the tarball inventory itself: an npm result with an extra or a miss
     }]))});\n`);
     return path;
   }
-  const refused = /npm pack inventory must be exactly bin\/anywhere-engine, bin\/anywhere-device, manifest\.json, package\.json; got (.*)$/;
-  // Each case names what npm reports that it must not: an extra member, or a member missing or renamed.
+  const refused = /npm pack inventory must be exactly bin\/anywhere-engine, manifest\.json, package\.json; got (.*)$/;
+  // Each case names what npm reports that it must not: an extra member (a Device above all), or a member
+  // missing or renamed.
   for (const [label, files, reported] of [
-    ["an extra member", [...complete, { path: "stray.txt", size: 1, mode: 0o644 }], ["bin/anywhere-engine", "bin/anywhere-device", "manifest.json", "package.json", "stray.txt"]],
-    ["a missing manifest", [complete[0], complete[1], complete[3]], ["bin/anywhere-engine", "bin/anywhere-device", "package.json"]],
-    // The package exists so that the Engine finds the Device beside it: a tarball without it is refused.
-    ["a missing Device", [complete[0], complete[2], complete[3]], ["bin/anywhere-engine", "manifest.json", "package.json"]],
-    ["a renamed Engine", [{ ...complete[0], path: "bin/anywhere-engine.exe" }, complete[1], complete[2], complete[3]],
-      ["bin/anywhere-engine.exe", "bin/anywhere-device", "manifest.json", "package.json"]],
-    ["a renamed Device", [complete[0], { ...complete[1], path: "bin/anywhere-device.exe" }, complete[2], complete[3]],
+    ["an extra member", [...complete, { path: "stray.txt", size: 1, mode: 0o644 }], ["bin/anywhere-engine", "manifest.json", "package.json", "stray.txt"]],
+    // The Device executor is distributed only through @anywhere-x/device-<os>-<cpu>: a tarball that
+    // carries one beside the Engine is refused, under either spelling of its name.
+    ["an extra Device", [...complete, deviceMember("bin/anywhere-device")], ["bin/anywhere-engine", "manifest.json", "package.json", "bin/anywhere-device"]],
+    ["an extra Device with its Windows name", [complete[0], deviceMember("bin/anywhere-device.exe"), complete[1], complete[2]],
       ["bin/anywhere-engine", "bin/anywhere-device.exe", "manifest.json", "package.json"]],
+    ["a missing manifest", [complete[0], complete[2]], ["bin/anywhere-engine", "package.json"]],
+    ["a missing Engine", [complete[1], complete[2]], ["manifest.json", "package.json"]],
+    ["a renamed Engine", [{ ...complete[0], path: "bin/anywhere-engine.exe" }, complete[1], complete[2]],
+      ["bin/anywhere-engine.exe", "manifest.json", "package.json"]],
   ]) {
     const out = join(dirs.root, `refused-${label.replace(/\s+/gu, "-")}`);
     mkdirSync(out);

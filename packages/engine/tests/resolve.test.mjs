@@ -1,7 +1,7 @@
 // @proves RT-02 RT-03
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -15,16 +15,13 @@ const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 // proves the binary's own header before a package exists).
 const executableBytes = Buffer.alloc(4096, 0x5a);
 executableBytes.write("anywhere-engine fixture");
-const deviceBytes = Buffer.alloc(2048, 0xa5);
-deviceBytes.write("anywhere-device fixture");
-const deviceNameFor = (platform) => (platform === "win32" ? "anywhere-device.exe" : "anywhere-device");
 
 /**
  * A project outside the repository whose node_modules holds the entry package and one platform
- * package. The platform package carries the device executor beside the engine, as a packed one
- * does; `device: false` stands in for a package published before the pair was shipped together.
+ * package. The platform package carries the engine executable alone, as a packed one does: the
+ * Device executor is another package, `@anywhere-x/device-<os>-<cpu>`, and is not installed here.
  */
-function project(t, { platform = "darwin", arch = "arm64", executable = executableBytes, device = deviceBytes } = {}) {
+function project(t, { platform = "darwin", arch = "arm64", executable = executableBytes } = {}) {
   const root = mkdtempSync(join(realpathSync(tmpdir()), "engine entry "));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const scope = join(root, "node_modules", "@anywhere-x");
@@ -40,20 +37,9 @@ function project(t, { platform = "darwin", arch = "arm64", executable = executab
   writeFileSync(join(directory, entryName), executable, { mode: 0o755 });
   chmodSync(join(directory, entryName), 0o755);
   const manifest = { schema_version: 1, platform, arch, engine: { path: `bin/${entryName}`, version: "0.1.0", sha256: digest(executable) } };
-  if (device) {
-    const deviceName = deviceNameFor(platform);
-    writeFileSync(join(directory, deviceName), device, { mode: 0o755 });
-    chmodSync(join(directory, deviceName), 0o755);
-    manifest.device = { path: `bin/${deviceName}`, version: "0.1.0", sha256: digest(device) };
-  }
   writeFileSync(join(scope, name, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   writeFileSync(join(scope, name, "package.json"), JSON.stringify({ name: `@anywhere-x/${name}`, version: "0.1.0", os: [platform], cpu: [arch] }));
   return { root, name, manifest, packageDirectory: join(scope, name), load: () => import(pathToFileURL(join(scope, "engine", "src", "index.js")).href) };
-}
-
-/** The platform package's manifest as the entry package must see it after a test edited it. */
-function writeManifest(world) {
-  writeFileSync(join(world.packageDirectory, "manifest.json"), JSON.stringify(world.manifest));
 }
 
 test("resolves the executable of the platform it is asked about, from that platform's package alone", async (t) => {
@@ -198,71 +184,37 @@ test("verifyEngineExecutable refuses a path that is not the one the platform pac
   assert.equal(await verifyEngineExecutable(join(world.packageDirectory, "bin", "anywhere-engine"), current), join(world.packageDirectory, "bin", "anywhere-engine"));
 });
 
-// ---- the Device beside the Engine: the product starts it itself, and takes it from the same package ----
+// ---- the Device is not this package's to resolve ----
+// The Device executor is distributed only through `@anywhere-x/device-<os>-<cpu>` (RT-02), and the
+// entry package of that package resolves it. An Engine platform package carries the Engine alone,
+// so "has no Device" is not a state an Engine package can be in and not one this entry package
+// reports. What this entry package must not do is export anything that pretends otherwise.
 
-test("deviceExecutable names the Device the platform package carries beside the Engine", async (t) => {
+test("the entry package exports nothing whose name mentions the device", async (t) => {
   const world = project(t);
   const api = await world.load();
-  const device = await api.deviceExecutable({ platform: "darwin", arch: "arm64" });
-  const engine = await api.engineExecutable({ platform: "darwin", arch: "arm64" });
-  assert.equal(device, join(dirname(engine), "anywhere-device"));
-  assert.deepEqual(readFileSync(device), deviceBytes);
+  // The complete public surface, by name: four exports, none of them about the Device.
+  assert.deepEqual(Object.keys(api).sort(), ["PLATFORMS", "engineExecutable", "platformPackageName", "verifyEngineExecutable"]);
+  assert.deepEqual(Object.keys(api).filter((name) => /device/iu.test(name)), []);
+  // The names that used to resolve the Device from an Engine package are gone, not merely renamed.
+  for (const gone of ["deviceExecutable", "verifyDeviceExecutable"]) assert.equal(gone in api, false, gone);
+  // And the module's own namespace agrees: a consumer cannot reach them through a named import.
+  const source = readFileSync(entry, "utf8");
+  for (const gone of ["deviceExecutable", "verifyDeviceExecutable", "ERR_ENGINE_PLATFORM_PACKAGE_NO_DEVICE"]) {
+    assert.equal(source.includes(gone), false, `${gone} still appears in the entry package`);
+  }
 });
 
-test("deviceExecutable names the Windows Device with its .exe suffix", async (t) => {
-  const world = project(t, { platform: "win32", arch: "x64" });
-  const api = await world.load();
-  const device = await api.deviceExecutable({ platform: "win32", arch: "x64" });
-  assert.equal(device, join(world.packageDirectory, "bin", "anywhere-device.exe"));
-});
-
-test("a platform package that is not installed is reported by name for the Device too, before any file is read", async (t) => {
+test("a platform package that also carries a Device entry does not change how the Engine is resolved", async (t) => {
+  // The entry package reads the engine entry alone. A `device` key in the manifest is neither
+  // required nor refused nor reported: it is simply not this package's business.
   const world = project(t);
-  const api = await world.load();
-  rmSync(world.packageDirectory, { recursive: true });
-  await assert.rejects(api.deviceExecutable({ platform: "darwin", arch: "arm64" }), { code: "ERR_ENGINE_PLATFORM_PACKAGE_MISSING", message: /engine-darwin-arm64/u });
-});
-
-test("a platform package published without the Device is said to carry none, and is not called broken", async (t) => {
-  const world = project(t, { device: false });
-  const api = await world.load();
-  await assert.rejects(api.deviceExecutable({ platform: "darwin", arch: "arm64" }), { code: "ERR_ENGINE_PLATFORM_PACKAGE_NO_DEVICE", message: /engine-darwin-arm64.*carries no device/u });
-  // Such a package is still a valid engine package: the engine it names is resolved as usual.
-  assert.equal(await api.engineExecutable({ platform: "darwin", arch: "arm64" }), join(world.packageDirectory, "bin", "anywhere-engine"));
-});
-
-test("a manifest whose Device entry names another file is refused, like a wrong Engine entry", async (t) => {
-  const world = project(t);
-  const api = await world.load();
-  world.manifest.device.path = "bin/anywhere-engine";
-  writeManifest(world);
-  // The refusal is the engine's own wording, with the device's path in it.
-  await assert.rejects(api.deviceExecutable({ platform: "darwin", arch: "arm64" }), { code: "ERR_ENGINE_PLATFORM_PACKAGE_INVALID", message: /does not describe darwin\/arm64 with the executable at bin\/anywhere-device/u });
-});
-
-// verifyDeviceExecutable: the opt-in proof, the same contract as for the engine.
-
-test("verifyDeviceExecutable returns the path once the Device matches the digest in its manifest", async (t) => {
-  const world = project(t);
-  const api = await world.load();
-  const device = await api.deviceExecutable({ platform: "darwin", arch: "arm64" });
-  assert.equal(await api.verifyDeviceExecutable(device, { platform: "darwin", arch: "arm64" }), device);
-});
-
-test("verifyDeviceExecutable refuses a Device whose content differs from the manifest digest", async (t) => {
-  const world = project(t);
-  const api = await world.load();
-  const device = await api.deviceExecutable({ platform: "darwin", arch: "arm64" });
-  const altered = Buffer.from(deviceBytes); altered[0] ^= 0xff;
-  writeFileSync(device, altered);
-  await assert.rejects(api.verifyDeviceExecutable(device, { platform: "darwin", arch: "arm64" }), { code: "ERR_ENGINE_PLATFORM_PACKAGE_INVALID", message: /does not match the digest/u });
-});
-
-test("verifyDeviceExecutable does not wrap a file the operating system cannot read, and refuses a path that is not the one the package names", async (t) => {
-  const world = project(t);
-  const api = await world.load();
-  const device = await api.deviceExecutable({ platform: "darwin", arch: "arm64" });
-  rmSync(device);
-  await assert.rejects(api.verifyDeviceExecutable(device, { platform: "darwin", arch: "arm64" }), { code: "ENOENT", path: device });
-  await assert.rejects(api.verifyDeviceExecutable(join(world.packageDirectory, "bin", "anywhere-engine"), { platform: "darwin", arch: "arm64" }), { code: "ERR_ENGINE_PLATFORM_PACKAGE_INVALID", message: /names .*anywhere-device/u });
+  const { engineExecutable, verifyEngineExecutable } = await world.load();
+  const before = await engineExecutable(current);
+  world.manifest.device = { path: "bin/anywhere-device", version: "0.1.0", sha256: digest(Buffer.alloc(1)) };
+  writeFileSync(join(world.packageDirectory, "manifest.json"), JSON.stringify(world.manifest));
+  assert.equal(await engineExecutable(current), before);
+  assert.equal(await verifyEngineExecutable(before, current), before);
+  // Nothing named after the Device was resolved into existence by the entry package.
+  assert.deepEqual(readdirSync(join(world.packageDirectory, "bin")), ["anywhere-engine"]);
 });

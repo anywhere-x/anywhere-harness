@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for packages/device/README.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write packages/device/README.md
+/anywhere-xdevice:
+  en: 7512f4b4c79effa6
+  zh: 6f9365080369684d
+/anywhere-xdevice/configure-one-transport:
+  en: 919bc9221eb30df8
+  zh: e809941ad765ece2
+/anywhere-xdevice/configure-one-transport/explicit-plaintext-ws-on-a-trusted-network:
+  en: ad5f69a9a48b8a47
+  zh: b528682f691ecac6
+/anywhere-xdevice/give-a-client-access:
+  en: 9db93e9ccedbed6f
+  zh: 12948e5ba97c5bec
+/anywhere-xdevice/node:
+  en: 64a09e632a5798cf
+  zh: 4064fd0b542e88f5
+/anywhere-xdevice/resolve-the-device-executable:
+  en: 5b9d5ea6b9fd9225
+  zh: 4b60222d87c8f418
+/anywhere-xdevice/terms:
+  en: b62a525519068dfe
+  zh: 3540807765d2822e

@@ -2,7 +2,9 @@
 
 English | [中文](README.zh.md)
 
-Resolves the anywhere engine executable of the current platform, and the anywhere-device executor beside it, from their npm platform package. Neither is inside this package: each platform package `@anywhere-x/engine-<os>-<cpu>` carries one `anywhere-engine` executable, the `anywhere-device` executor the engine starts from its own directory, and a manifest naming the platform, the architecture and each executable's SHA-256, and this entry package lists all six of them as optional dependencies. npm installs only the one matching the operating system and CPU of the machine, and a machine whose platform has no package published yet still installs this package. Node 22.16 or later is required.
+Resolves the anywhere engine executable of the current platform from its npm platform package. It is not inside this package: each platform package `@anywhere-x/engine-<os>-<cpu>` carries one `anywhere-engine` executable, a manifest naming the platform, the architecture and the executable's SHA-256, and the Device protocol the engine was compiled with; this entry package lists all six of them as optional dependencies. npm installs only the one matching the operating system and CPU of the machine, and a machine whose platform has no package published yet still installs this package. Node 22.16 or later is required.
+
+The package carries the engine alone. The Device executor is distributed only through the Device platform packages `@anywhere-x/device-<os>-<cpu>`; a host that starts a Device itself resolves it through `@anywhere-x/device`.
 
 ## Resolve the executable
 
@@ -29,28 +31,14 @@ await verifyEngineExecutable(executable);
 
 Verification is opt-in: `@anywhere-x/engine-runtime` does not call it, because reading the whole engine on every start is the slowest part of launching. A file that cannot be read is reported by the operating system's own error, not wrapped.
 
-## Resolve the device beside the engine
-
-The engine starts its local device from its own directory, so a platform package carries the device executor beside the engine. A host that starts a device itself takes it from the same package, so that the two are the pair the package shipped:
-
-```js
-import { deviceExecutable, verifyDeviceExecutable } from "@anywhere-x/engine";
-
-const device = await deviceExecutable();
-await verifyDeviceExecutable(device);
-```
-
-`deviceExecutable()` resolves exactly as `engineExecutable()` does, from the same package, and adds one outcome: a package published before the engine and the device were shipped together carries no device, which is reported as `ERR_ENGINE_PLATFORM_PACKAGE_NO_DEVICE`. Such a package is still a valid engine package.
-
 ## Which errors are raised
 
 - `ERR_ENGINE_PLATFORM_PACKAGE_MISSING`: the platform package of the current platform is not installed. The message names the missing package.
-- `ERR_ENGINE_PLATFORM_PACKAGE_INVALID`: the package is installed, but its manifest does not describe the current platform. From `verifyEngineExecutable()` and `verifyDeviceExecutable()` it also means the executable does not match the digest in its manifest, or the path given is not the one the platform package names.
-- `ERR_ENGINE_PLATFORM_PACKAGE_NO_DEVICE`: from `deviceExecutable()` only. The package was published before the engine and the device were shipped together, and carries no device.
+- `ERR_ENGINE_PLATFORM_PACKAGE_INVALID`: the package is installed, but its manifest does not describe the current platform. From `verifyEngineExecutable()` it also means the executable does not match the digest in its manifest, or the path given is not the one the platform package names.
 
 All are thrown before any process is started. `@anywhere-x/engine-runtime` catches them when the host has not designated an engine executable itself.
 
 ## Terms
 
-- **Platform package**: `@anywhere-x/engine-<os>-<cpu>`, an npm package that carries the engine executable of one platform with the device executor beside it, their manifest and its package manifest.
+- **Platform package**: `@anywhere-x/engine-<os>-<cpu>`, an npm package that carries the engine executable of one platform, its manifest and its package manifest. It carries no Device.
 - **Entry package**: this package. It carries no executable and only names the platform packages.

@@ -1,5 +1,7 @@
 # @anywhere-x/device
 
+English | [中文](README.zh.md)
+
 Run the Rust Device without a desktop app, or create a Device host from Node. The CLI and the SDK ship together. Installation, import, help and status do not start a Device. Node 22.16 or later is required. Install the matching optional native package for the current OS/architecture; do not use `--omit=optional`.
 
 ```sh
@@ -59,6 +61,21 @@ try {
 ```
 
 `startDevice` also accepts `{ type: 'https', host, port, tls: { certFile, keyFile } }` and loopback `{ type: 'http', host, port }`. `identityDir` selects a private profile and `executablePath` selects a trusted binary; there is no environment variable for it. The independent CLI takes the same path as `--device-binary`. `createHostedDevice` is the lower-level entry for an existing product host with an explicit operating scope, product authentication and endpoint persistence callbacks. The independent CLI does not use those callbacks.
+
+## Resolve the Device executable
+
+`deviceExecutable()` returns the absolute path of the Device executor of the platform package `@anywhere-x/device-<os>-<cpu>` that matches the operating system and CPU it runs on. An Engine platform package carries the Engine alone; the Device executor is reached through this package:
+
+```js
+import { deviceExecutable, verifyDeviceExecutable } from '@anywhere-x/device';
+
+const device = await deviceExecutable();
+await verifyDeviceExecutable(device);
+```
+
+The result is read from exactly one package, named from `process.platform` and `process.arch`. Nothing is searched on `PATH` or anywhere else. The platform package's manifest must state that platform, name the executable the platform uses and state the Device protocol this package speaks, because a Device of another protocol could not pair with the Engine. `deviceExecutable()` does not open the executable; `verifyDeviceExecutable()` reads it and compares it with the SHA-256 in the manifest, which `startDevice` does before it starts a Device from the package. `deviceExecutable()` raises `ERR_DEVICE_PLATFORM_PACKAGE_MISSING` when the platform package is not installed, and `ERR_DEVICE_PLATFORM_PACKAGE_INVALID` when its manifest is unreadable, describes another platform, carries no Device entry or states another Device protocol; `verifyDeviceExecutable()` raises the latter when the content differs from the digest or the path is not the one the package names. A file the operating system cannot read is reported by the operating system's own error, not wrapped.
+
+This package holds two things under one name: the Node code of the reverse-WS Device (`startDevice`, `createHostedDevice`) and the resolution of where the Device executable is. They are kept apart inside the package and will be separated; until then both are imported from `@anywhere-x/device`.
 
 ## Terms
 

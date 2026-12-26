@@ -19,6 +19,6 @@ The host has installed `@anywhere-x/engine-runtime` together with the entry pack
 
 ## Then
 
-- The started program is exactly the executable of the current platform's platform package, resolved from `process.platform` and `process.arch`, and the connection address comes from its actual ready line. The launcher tried no other platform's package. The device executor sits beside the started engine, exactly where the engine starts it from, and its content matches the digest the manifest declares for it.
+- The started program is exactly the executable of the current platform's platform package, resolved from `process.platform` and `process.arch`, and the connection address comes from its actual ready line. The launcher tried no other platform's package. The device executor is not in that package and the launcher resolves none: the path the host put into `server.local_runtime.device_executable`, taken from the device platform package `@anywhere-x/device-<os>-<cpu>`, is in the generated engine configuration verbatim.
 - The host's designation takes precedence: the second call starts the executable named by `executablePath`, not the platform package's.
 - The third call does not start the mismatched executable: the startup is refused, the launcher does not switch to another source, and the refused start creates no data root and no child process.

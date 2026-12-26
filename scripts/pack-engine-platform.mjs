@@ -3,10 +3,13 @@
 // scripts/stage-native-artifacts.mjs already verified (real Mach-O/ELF/PE
 // header, entry point, execute bit, same platform for all artifacts, SHA-256).
 //
-// The package carries an Engine and the Device that belongs beside it: both
-// executables, the platform os/cpu, the Rust crate versions, both executables'
-// SHA-256 and the Device protocol they pair on. The Engine starts its local
-// Device from its own directory, so the two are installed together. Like the
+// The package carries the Engine alone: its executable, the platform os/cpu, the
+// Rust crate version and the executable's SHA-256. The manifest also states the
+// Device protocol the Engine was compiled with, because the Engine carries that
+// identity itself; it says nothing about a Device being in the package. The Device
+// executor is distributed only through `@anywhere-x/device-<os>-<cpu>`, and a
+// staging directory that carries one is refused here, never silently ignored.
+// This package is staged by `stage-native-artifacts.mjs --engine-only`. Like the
 // Device platform package it declares no dependency of any kind and exposes no
 // `bin`: the Engine is reached through the entry package `@anywhere-x/engine`,
 // which lists this package as an optional dependency and resolves it by platform.
@@ -23,9 +26,9 @@ import {
 
 const root = resolve(import.meta.dirname, "..");
 const scope = "@anywhere-x";
-// The package carries the Engine only; `anywhere-<role>` is how stage-native-artifacts.mjs names its artifacts.
+// `anywhere-<role>` is how stage-native-artifacts.mjs names its artifacts.
 const role = "engine";
-// The Device the Engine starts from its own directory; shipped beside it as one pair.
+// The Device executor has no place in this package: neither declared in the manifest nor present in bin/.
 const deviceRole = "device";
 const manifestName = "manifest.json";
 // The npm version every @anywhere-x package shares. The staged Rust crate version must equal it:
@@ -69,33 +72,44 @@ function readArtifact(staging, manifest, platform, arch, which, label) {
 }
 
 /**
- * Re-verify the Engine and the Device of the staging manifest against the real files, and the
- * Engine against the repository's npm version. The two are one pair: a staging directory that
- * carries an Engine without the Device the Engine starts from its own directory is refused.
+ * Refuse a staging directory that carries a Device, by the manifest or by the file itself. The
+ * Engine platform package carries the Engine alone (RT-02): a Device found here would either be
+ * shipped unnoticed or dropped silently, and neither is acceptable.
+ */
+function refuseDevice(staging, manifest, platform) {
+  requireCondition(!Object.hasOwn(manifest, deviceRole),
+    "staging manifest carries a Device entry: an Engine platform package carries the Engine alone; stage with --engine-only");
+  const name = `anywhere-${deviceRole}${platform === "win32" ? ".exe" : ""}`;
+  const present = lstatSync(join(staging.path, "bin", name), { throwIfNoEntry: false });
+  requireCondition(present === undefined,
+    `staging directory carries the Device at bin/${name}: an Engine platform package carries the Engine alone; stage with --engine-only`);
+}
+
+/**
+ * Re-verify the Engine of the staging manifest against the real file and the repository's npm
+ * version, and read the Device protocol the Engine was compiled with.
  */
 function readStaging(staging, manifest, version) {
   const { platform, arch } = manifest;
   const engine = readArtifact(staging, manifest, platform, arch, role, "Engine");
-  const device = readArtifact(staging, manifest, platform, arch, deviceRole, "Device");
+  refuseDevice(staging, manifest, platform);
   requireCondition(engine.version === version,
     `staged Engine version ${engine.version} differs from the npm version ${version} declared by packages/engine-runtime/package.json`);
   requireCondition(manifest.device_protocol && typeof manifest.device_protocol === "object",
-    "staging manifest must carry the Device protocol the pair speaks");
-  return { platform, arch, engine, device, deviceProtocol: manifest.device_protocol };
+    "staging manifest must carry the Device protocol the Engine was compiled with");
+  return { platform, arch, engine, deviceProtocol: manifest.device_protocol };
 }
 
 function publish(out, staged) {
-  const { platform, arch, engine, device } = staged;
+  const { platform, arch, engine } = staged;
   const created = [];
   const ownsOutput = () => sameFileOwned(out);
   try {
     requireCondition(ownsOutput() && readdirSync(out.path).length === 0, "--out-dir must remain empty until publication");
-    for (const artifact of [engine, device]) {
-      created.push(...copyExecutable(out, join(staged.stagingPath, "bin", artifact.name), artifact.name, artifact.sha256).created);
-    }
+    created.push(...copyExecutable(out, join(staged.stagingPath, "bin", engine.name), engine.name, engine.sha256).created);
     const pkg = {
       name: packageName(platform, arch), version: engine.version,
-      description: "Rust anywhere engine executable and the Device it starts, for this platform (RT-02)",
+      description: "Rust anywhere engine executable for this platform (RT-02)",
       license: "MIT",
       repository: { type: "git", url: "https://github.com/anywhere-x/anywhere-harness.git", directory: "packages/engine" },
       os: [platform], cpu: [arch],
@@ -103,11 +117,10 @@ function publish(out, staged) {
       publishConfig: { access: "public" },
     };
     writeNew(join(out.path, "package.json"), 0o644, `${JSON.stringify(pkg, null, 2)}\n`, created);
-    // The manifest claims exactly what the package ships: the Engine, the Device beside it, and
-    // the protocol the two pair on.
+    // The manifest claims exactly what the package ships: the Engine and the protocol it was
+    // compiled with. No Device entry: the Device executor is another package.
     const manifest = { schema_version: 1, platform, arch,
       engine: { path: `bin/${engine.name}`, version: engine.version, sha256: engine.sha256 },
-      device: { path: `bin/${device.name}`, version: device.version, sha256: device.sha256 },
       device_protocol: staged.deviceProtocol };
     writeNew(join(out.path, manifestName), 0o644, `${JSON.stringify(manifest, null, 2)}\n`, created);
     return created;
@@ -138,14 +151,14 @@ export function packEnginePlatform(args) {
 
   // The staging manifest is untrusted input: bounded, non-symlinked, and never the source of truth for the target.
   const staged = readStagingManifest(staging);
-  const pair = readStaging(staging, staged, npmVersion());
-  const name = packageName(pair.platform, pair.arch);
-  const created = publish(out, { ...pair, stagingPath: staging.path });
+  const packaged = readStaging(staging, staged, npmVersion());
+  const name = packageName(packaged.platform, packaged.arch);
+  const created = publish(out, { ...packaged, stagingPath: staging.path });
   let packed;
   try {
-    packed = npmPack(out, { identity: { name, version: pair.engine.version, platform: pair.platform },
-      expected: [`bin/${pair.engine.name}`, `bin/${pair.device.name}`, manifestName, "package.json"],
-      executable: [`bin/${pair.engine.name}`, `bin/${pair.device.name}`] }, values.npm);
+    packed = npmPack(out, { identity: { name, version: packaged.engine.version, platform: packaged.platform },
+      expected: [`bin/${packaged.engine.name}`, manifestName, "package.json"],
+      executable: [`bin/${packaged.engine.name}`] }, values.npm);
   } catch (error) {
     // A refused tarball leaves no half-package behind: the same rollback the publish step uses.
     rollback(out, created, error);
@@ -153,8 +166,7 @@ export function packEnginePlatform(args) {
   }
   const tarball = join(out.path, packed.filename);
   requireCondition(regularFile(tarball, "tarball"), "npm pack did not produce the tarball inside --out-dir");
-  return { name, version: pair.engine.version, platform: pair.platform, arch: pair.arch, sha256: pair.engine.sha256,
-    device: { name: pair.device.name, version: pair.device.version, sha256: pair.device.sha256 },
+  return { name, version: packaged.engine.version, platform: packaged.platform, arch: packaged.arch, sha256: packaged.engine.sha256,
     directory: out.path, tarball };
 }
 
