@@ -22,6 +22,7 @@ import { resolve, join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { normalizeConfig, startDevice } from '../src/index.js';
+import { describeStaleDeviceBinary, staleDeviceBinary } from './stale-binary.mjs';
 import {
   AnywhereClient,
   bearerAuth,
@@ -32,12 +33,21 @@ import {
   connectDeviceRequestClient,
 } from '@anywhere-x/engine-sdk';
 
-const bin =
-  process.env.PRODUCT_DEVICE_RUST_DEVICE_BIN ??
-  resolve(import.meta.dirname, '../../engine/target/debug/anywhere-device');
+const designatedDevice = process.env.PRODUCT_DEVICE_RUST_DEVICE_BIN;
+const bin = designatedDevice ?? resolve(import.meta.dirname, '../../engine/target/debug/anywhere-device');
 const engine =
   process.env.PRODUCT_DEVICE_ENGINE_BIN ??
   resolve(import.meta.dirname, '../../engine/target/debug/anywhere-engine');
+// A binary from the default development location that predates its source is not the program under
+// test. Every test that starts it would fail the same way, with a sentence about the protocol; the
+// sentence that is true is said here, once. A binary named by the caller is taken as it is: if that
+// one does not pair, it is the finding, and it is not dressed up as a stale build.
+const stale = designatedDevice ? { stale: false } : staleDeviceBinary(bin);
+// Called first thing by a test that starts the Device: with a stale binary from the default location,
+// it fails that test at once with the whole story, instead of after a handshake that says nothing.
+function requireCurrentDeviceBinary() {
+  if (stale.stale) throw new Error(describeStaleDeviceBinary(stale));
+}
 const exec = promisify(execFile);
 const command = process.platform === 'win32' ? "Write-Host -NoNewline 'device-ok'" : 'printf device-ok';
 const plain = { apply_sandbox: false, outside_sandbox: false };
@@ -192,6 +202,7 @@ test(
   'independent WS registers without a product, rejects a foreign recovery proof, persists across CLI restarts',
   { timeout: 60_000 },
   async (t) => {
+  requireCurrentDeviceBinary();
     const dir = await mkdtemp(join(tmpdir(), 'aw-device-')),
       config = join(dir, 'engine.json'),
       home = join(dir, 'profile');
@@ -321,6 +332,7 @@ test(
 );
 
 test('one operation token covers files, commands and MCP across restarts', { timeout: 30_000 }, async (t) => {
+  requireCurrentDeviceBinary();
   const dir = await fixture(t),
     identityDir = join(dir, 'state');
   const options = { type: 'http', port: 0, identityDir, executablePath: bin };
@@ -366,6 +378,7 @@ test('one operation token covers files, commands and MCP across restarts', { tim
 
 if (process.platform !== 'win32')
   test('HTTPS requires real TLS material and serves a verified device', { timeout: 30_000 }, async (t) => {
+    requireCurrentDeviceBinary();
     const dir = await fixture(t);
     const certFile = join(dir, 'cert.pem'),
       keyFile = join(dir, 'key.pem');
