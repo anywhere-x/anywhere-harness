@@ -1,0 +1,419 @@
+#!/usr/bin/env node
+// What scripts/publish-packages.mjs must do, and the one thing it must never do: leave a package
+// half-replaced without saying so.
+//
+// Each test runs the real main() in this process with two things handed in: a registry that keeps
+// its documents in memory and can be told to refuse or corrupt one call, and an npm that answers
+// from a real tarball. The tarballs are real: `npm pack` makes them before the first test, so the
+// shasum the script compares against is the digest of bytes on disk, not a number the test made up.
+// Nothing reaches a registry, and no child process needs to reach this one.
+//
+// That npm itself can publish to a registry is a property of npm; it is shown by a real publish,
+// not asserted here. What is asserted here is the order this script keeps around npm.
+//
+// Run through npm: `npm exec -- node --test scripts/publish-packages.test.mjs`.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, before, test } from "node:test";
+import { main } from "./publish-packages.mjs";
+
+const script = new URL("./publish-packages.mjs", import.meta.url).pathname;
+const scope = "@anywhere-x";
+const version = "0.1.0";
+const address = "http://127.0.0.1:1/";
+const sha1 = (bytes) => createHash("sha1").update(bytes).digest("hex");
+
+function npmCli() {
+  // Provided by the npm lifecycle (`npm test`). A missing npm is a failure, never a skip.
+  assert.ok(process.env.npm_execpath, "run through npm so npm_execpath points at the npm CLI");
+  return process.env.npm_execpath;
+}
+
+// A directory above which no package.json is reachable: npm would otherwise take that project as its root.
+function outsideAnyProject(directory) {
+  let current = directory;
+  for (;;) {
+    let present = false;
+    try { readFileSync(join(current, "package.json")); present = true; } catch { /* absent */ }
+    assert.equal(present, false, `a package.json is reachable upward at ${current}`);
+    const parent = dirname(current);
+    if (parent === current) return current;
+    current = parent;
+  }
+}
+
+// One tarball per (package, mark). The content carries the mark, so no two share a digest by accident.
+const facts = [
+  ["first-a", "one"], ["first-b", "two"],
+  ["refused", "old"], ["refused", "new"],
+  ["identical", "same"],
+  ["no-identity", "old"], ["no-identity", "new"],
+  ["fails-midway", "old"], ["fails-midway", "new"], ["never-attempted", "one"],
+  ["wrong-digest", "one"], ["after-wrong-digest", "one"],
+  ["plan", "old"], ["plan", "new"], ["plan-missing", "one"],
+  ["good-neighbour", "old"],
+  ["twice", "one"], ["twice", "two"],
+  ["changed-underneath", "old"], ["changed-underneath", "new"], ["changed-underneath", "other"],
+  ["vanishes", "old"], ["vanishes", "new"],
+  ["removal-refused", "old"], ["removal-refused", "new"],
+  ["publish-refused", "old"], ["publish-refused", "new"],
+  ["timed-out-but-stored", "one"], ["after-timed-out", "one"],
+  ["swapped-after-dry-run", "one"],
+];
+
+let root;
+const tarballs = new Map();
+
+before(() => {
+  const npm = npmCli();
+  root = mkdtempSync(join(tmpdir(), "publish-packages-"));
+  outsideAnyProject(root);
+  const home = join(root, "home");
+  const cache = join(root, "npm-cache");
+  for (const directory of [home, cache]) mkdirSync(directory);
+  // npm is isolated the way the pack tests isolate it: its own HOME and cache, and a registry nothing listens on.
+  const env = { HOME: home, PATH: process.env.PATH, TMPDIR: root, LANG: "C.UTF-8", npm_config_cache: cache,
+    npm_config_registry: "http://127.0.0.1:9/", npm_config_update_notifier: "false", NO_PROXY: "127.0.0.1,localhost,::1", CI: "true" };
+  for (const [name, mark] of facts) {
+    const directory = join(root, "pack", name, mark);
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, "package.json"), `${JSON.stringify({ name: `${scope}/${name}`, version }, null, 2)}\n`);
+    writeFileSync(join(directory, "index.js"), `module.exports = ${JSON.stringify(mark)};\n`);
+    // One directory per package and mark: npm names a tarball after the package and version only, so two marks
+    // of one package would otherwise write the same file and the second would replace the first.
+    const destination = join(root, "tarballs", name, mark);
+    mkdirSync(destination, { recursive: true });
+    const packed = spawnSync(process.execPath, [npm, "pack", "--ignore-scripts", "--json", `--pack-destination=${destination}`],
+      { cwd: directory, encoding: "utf8", env });
+    assert.equal(packed.status, 0, `npm pack failed: ${packed.stderr}`);
+    const [fact] = JSON.parse(packed.stdout);
+    const file = join(destination, fact.filename);
+    tarballs.set(`${name}/${mark}`, { file, name: `${scope}/${name}`, version, shasum: sha1(readFileSync(file)) });
+  }
+});
+
+after(() => rmSync(root, { recursive: true, force: true }));
+
+const tgz = (key) => {
+  assert.ok(tarballs.has(key), `no tarball was packed for ${key}`);
+  return tarballs.get(key).file;
+};
+const digest = (key) => tarballs.get(key).shasum;
+
+// The stand-in for npm. It answers the three calls the script makes from the tarball on disk, and a real publish
+// stores into the registry unless the registry refuses it. `outcome` is what the last publish did.
+function npmStandIn(registry) {
+  return async (cli, args) => {
+    assert.ok(cli && typeof cli === "string", "the script hands npm its entry file");
+    const [command, ...rest] = args;
+    if (command === "whoami") {
+      registry.calls.push("whoami");
+      return registry.identity === undefined
+        ? { status: 1, stdout: "", stderr: "npm error code ENEEDAUTH\nnpm error need auth This command requires you to be logged in to http://127.0.0.1:1/\n" }
+        : { status: 0, stdout: `${registry.identity}\n`, stderr: "" };
+    }
+    const file = rest.at(-1);
+    const key = [...tarballs].find(([, fact]) => fact.file === file)?.[0];
+    if (command === "publish" && rest.includes("--dry-run")) {
+      registry.calls.push(`dry-run ${file === registry.broken ? file : tarballs.get(key).name}`);
+      if (key !== undefined && registry.dryRunDigestOf) { registry.dryRunDigest = registry.dryRunDigestOf(tarballs.get(key)); }
+      if (key === undefined) {
+        // What npm says of a file that is not a package: a refusal, with no facts about any package.
+        return { status: 1, stdout: "", stderr: `npm error code ENOTARBALL\nnpm error tarball ${file} is not a tarball\n` };
+      }
+      const fact = tarballs.get(key);
+      return { status: 0, stdout: ["npm notice", `npm notice name: ${fact.name}`, `npm notice version: ${fact.version}`,
+        `npm notice shasum: ${registry.dryRunDigest ?? fact.shasum}`, "npm notice total files: 2", "npm notice"].join("\n"), stderr: "" };
+    }
+    if (command === "publish") {
+      const fact = tarballs.get(key);
+      registry.calls.push(`publish ${fact.name}`);
+      // `failAfterStore`: the registry stored the version and npm still reported a failure, as after a reply lost on the way back.
+      const fails = registry.refuse("publish", fact.name) || fact.name === registry.failAfterStore;
+      if (registry.refuse("publish", fact.name)) {
+        return { status: 1, stdout: "", stderr: "npm error code E500\nnpm error 500 Internal Server Error\n" };
+      }
+      const document = registry.documents.get(fact.name) ?? { name: fact.name, versions: {} };
+      registry.revision += 1;
+      document._rev = `${registry.revision}-${fact.name.length}`;
+      document.versions[fact.version] = { dist: { shasum: fact.shasum } };
+      registry.documents.set(fact.name, document);
+      registry.afterStore(fact.name, document);
+      return fails
+        ? { status: 1, stdout: "", stderr: "npm error code ECONNRESET\nnpm error network request aborted\n" }
+        : { status: 0, stdout: `+ ${fact.name}@${fact.version}\n`, stderr: "" };
+    }
+    throw new Error(`the script asked npm for ${JSON.stringify(command)}, which this stand-in does not know`);
+  };
+}
+
+// A registry that keeps its documents in memory and logs every call. `refuse(method, name)` refuses a call;
+// `afterStore(name, document)` runs after a publish is stored and may alter the document; `identity` is who npm
+// says it is, or undefined for no publishing identity.
+function memoryRegistry({ refuse = () => false, afterStore = () => undefined } = {}) {
+  const registry = { documents: new Map(), calls: [], revision: 0, identity: "tester", refuse, afterStore, broken: undefined };
+  registry.read = async (name, at) => {
+    registry.calls.push(`read ${name}`);
+    const document = registry.documents.get(name);
+    const onRegistry = document?.versions?.[at]?.dist?.shasum;
+    // `present` is about this version: a document that exists without it neither blocks nor needs removing.
+    return { present: onRegistry !== undefined, versions: Object.keys(document?.versions ?? {}), revision: document?._rev, onRegistry };
+  };
+  registry.remove = async (name, token) => {
+    registry.calls.push(`remove ${name}`);
+    if (registry.refuse("remove", name)) return false;
+    const document = registry.documents.get(name);
+    if (!document || document._rev !== token) return false;
+    registry.documents.delete(name);
+    return true;
+  };
+  return registry;
+}
+
+// Runs the real main() with the registry and npm handed in, capturing what it prints and what it throws.
+async function publish(registry, keys, ...flags) {
+  const saved = { log: console.log, error: console.error };
+  const printed = { stdout: "", stderr: "" };
+  console.log = (line) => { printed.stdout += `${line}\n`; };
+  console.error = (line) => { printed.stderr += `${line}\n`; };
+  let status;
+  try {
+    status = await main({ registry, run: npmStandIn(registry), argv: ["--registry", address, "--npm", npmCli(), ...flags, ...keys.map(tgz)] });
+  } finally {
+    console.log = saved.log; console.error = saved.error;
+  }
+  return { status, ...printed };
+}
+
+// The same, for a run that must stop: the rejection is returned, never thrown past here.
+async function stopped(registry, keys, ...flags) {
+  try { await publish(registry, keys, ...flags); } catch (error) { return error.message; }
+  assert.fail("the run was expected to stop, and did not");
+}
+
+const installed = (registry, key) => registry.documents.get(tarballs.get(key).name)?.versions[version]?.dist.shasum;
+const callsStarting = (registry, verb) => registry.calls.filter((call) => call.startsWith(verb));
+const never = (registry, verb) => assert.deepEqual(callsStarting(registry, verb), [], `the registry was asked to ${verb}`);
+
+test("publishes what is not there yet, and reads each digest back from the registry", async () => {
+  const registry = memoryRegistry();
+  const result = await publish(registry, ["first-a/one", "first-b/two"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Publishing as tester\./u);
+  // A progress line names the position, the package and what was read back; it does not repeat the version.
+  assert.match(result.stdout, new RegExp(`1/2 ${scope}/first-a\\s+published\\s+shasum read back ${digest("first-a/one").slice(0, 12)}`, "u"));
+  assert.match(result.stdout, new RegExp(`2/2 ${scope}/first-b\\s+published\\s+shasum read back ${digest("first-b/two").slice(0, 12)}`, "u"));
+  assert.equal(installed(registry, "first-a/one"), digest("first-a/one"));
+  assert.equal(installed(registry, "first-b/two"), digest("first-b/two"));
+  // The order: every dry run and every read first, then the identity, then per package a publish and a read.
+  assert.deepEqual(registry.calls, [
+    `dry-run ${scope}/first-a`, `dry-run ${scope}/first-b`, `read ${scope}/first-a`, `read ${scope}/first-b`, "whoami",
+    `publish ${scope}/first-a`, `read ${scope}/first-a`, `publish ${scope}/first-b`, `read ${scope}/first-b`,
+  ]);
+});
+
+test("a version already there is refused without --replace; nothing is removed, published, or asked of an identity", async () => {
+  const registry = memoryRegistry();
+  assert.equal((await publish(registry, ["refused/old"])).status, 0);
+  registry.calls.length = 0;
+  const message = await stopped(registry, ["refused/new"]);
+  assert.match(message, new RegExp(`${scope}/refused@${version} is already on the registry with other bytes \\(shasum ${digest("refused/old").slice(0, 12)}\\)`, "u"));
+  assert.match(message, /Pass --replace to remove it first, or publish another version\./u);
+  assert.equal(installed(registry, "refused/old"), digest("refused/old"), "the old version is still there");
+  never(registry, "remove"); never(registry, "publish"); never(registry, "whoami");
+});
+
+test("a tarball that is already there byte for byte changes nothing and needs no identity", async () => {
+  const registry = memoryRegistry({ identity: undefined });
+  registry.documents.set(`${scope}/identical`, { name: `${scope}/identical`, _rev: "2-x", versions: { [version]: { dist: { shasum: digest("identical/same") } } } });
+  const result = await publish(registry, ["identical/same"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /already there, identical/u);
+  assert.match(result.stdout, /Every package is already there with these bytes\. Nothing was changed\./u);
+  never(registry, "remove"); never(registry, "publish"); never(registry, "whoami");
+});
+
+test("stops before removing anything when npm has no publishing identity, and says so", async () => {
+  const registry = memoryRegistry();
+  assert.equal((await publish(registry, ["no-identity/old"])).status, 0);
+  registry.identity = undefined;
+  registry.calls.length = 0;
+  const message = await stopped(registry, ["no-identity/new"], "--replace");
+  assert.match(message, new RegExp(`npm has no publishing identity for ${address.replace(/\/$/u, "")}`, "u"));
+  assert.match(message, /ENEEDAUTH/u, "npm's own words travel with the stop");
+  assert.equal(installed(registry, "no-identity/old"), digest("no-identity/old"), "the old version is still there");
+  never(registry, "remove"); never(registry, "publish");
+});
+
+test("when the publish after a removal fails, stops there and names the package the registry no longer holds", async () => {
+  const refusing = { on: false };
+  const registry = memoryRegistry({ refuse: (method, name) => refusing.on && method === "publish" && name === `${scope}/fails-midway` });
+  assert.equal((await publish(registry, ["fails-midway/old"])).status, 0);
+  refusing.on = true;
+  registry.calls.length = 0;
+  const message = await stopped(registry, ["fails-midway/new", "never-attempted/one"], "--replace");
+  assert.match(message, new RegExp(`1/2 ${scope}/fails-midway: npm did not publish it`, "u"));
+  assert.match(message, new RegExp(`The registry now holds no ${scope}/fails-midway@${version}\\.`, "u"));
+  assert.match(message, /Packages before this one are done; this one and the rest are not\./u);
+  assert.match(message, /E500/u, "npm's own words travel with the stop");
+  assert.equal(registry.documents.has(`${scope}/fails-midway`), false, "the old one was removed and the new one did not arrive");
+  assert.equal(callsStarting(registry, "publish").some((call) => call.includes("never-attempted")), false, "the second package was never attempted");
+});
+
+test("when the digest read back is not the tarball's, it is reported as not this tarball and nothing further is published", async () => {
+  const registry = memoryRegistry({ afterStore: (name, document) => { if (name === `${scope}/wrong-digest`) document.versions[version].dist.shasum = "0".repeat(40); } });
+  const message = await stopped(registry, ["wrong-digest/one", "after-wrong-digest/one"]);
+  assert.match(message, /published, but the digest read back from the registry does not match/u);
+  assert.match(message, new RegExp(`The registry now holds a ${scope}/wrong-digest@${version} that is not this tarball`, "u"));
+  assert.equal(callsStarting(registry, "publish").some((call) => call.includes("after-wrong-digest")), false);
+});
+
+test("--plan checks everything and changes nothing, and names what would happen", async () => {
+  const registry = memoryRegistry();
+  assert.equal((await publish(registry, ["plan/old"])).status, 0);
+  registry.calls.length = 0;
+  const result = await publish(registry, ["plan/new", "plan-missing/one"], "--plan");
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, new RegExp(`${scope}/plan@${version}\\s+2 files\\s+shasum ${digest("plan/new").slice(0, 12)}\\s+replaces the one there`, "u"));
+  assert.match(result.stdout, new RegExp(`${scope}/plan-missing@${version}\\s+2 files\\s+shasum ${digest("plan-missing/one").slice(0, 12)}\\s+not on the registry yet`, "u"));
+  assert.match(result.stdout, /The plan is valid\. Nothing was changed\./u);
+  assert.equal(installed(registry, "plan/old"), digest("plan/old"));
+  assert.equal(registry.documents.has(`${scope}/plan-missing`), false);
+  never(registry, "remove"); never(registry, "publish"); never(registry, "whoami");
+});
+
+test("a tarball npm would not publish stops the whole run before anything is removed", async () => {
+  const registry = memoryRegistry();
+  assert.equal((await publish(registry, ["good-neighbour/old"])).status, 0);
+  registry.calls.length = 0;
+  const broken = join(root, "broken.tgz");
+  writeFileSync(broken, "this is not a tarball\n");
+  registry.broken = broken;
+  // publish() maps keys to packed tarballs, so a file that is not one is passed through main() directly.
+  const saved = { log: console.log, error: console.error }; console.log = () => {}; console.error = () => {};
+  let rejection;
+  try { await main({ registry, run: npmStandIn(registry), argv: ["--registry", address, "--npm", npmCli(), "--replace", broken, tgz("good-neighbour/old")] }); }
+  catch (error) { rejection = error.message; } finally { console.log = saved.log; console.error = saved.error; }
+  assert.match(rejection, /broken\.tgz: npm would not publish it/u);
+  assert.match(rejection, /ENOTARBALL/u, "npm's own words travel with the stop");
+  assert.equal(installed(registry, "good-neighbour/old"), digest("good-neighbour/old"), "the good package was not touched");
+  never(registry, "remove");
+});
+
+test("two tarballs of one package are refused: a package cannot be replaced twice in one run", async () => {
+  const registry = memoryRegistry();
+  const message = await stopped(registry, ["twice/one", "twice/two"]);
+  assert.match(message, /one tarball per package/u);
+  assert.equal(registry.documents.size, 0);
+  never(registry, "read"); never(registry, "remove"); never(registry, "publish");
+});
+
+test("a version that changed on the registry between the read and the removal is left alone, and the run says why", async () => {
+  const registry = memoryRegistry();
+  assert.equal((await publish(registry, ["changed-underneath/old"])).status, 0);
+  registry.calls.length = 0;
+  // Somebody publishes another tarball of the same version while this run is between its read and its removal.
+  const other = digest("changed-underneath/other");
+  const originalRead = registry.read;
+  let readsOfPresent = 0;
+  registry.read = async (name, at) => {
+    const answer = await originalRead(name, at);
+    if (answer.present && ++readsOfPresent === 1) registry.documents.get(name).versions[at].dist.shasum = other;
+    return answer;
+  };
+  const message = await stopped(registry, ["changed-underneath/new"], "--replace");
+  assert.match(message, new RegExp(`the version on the registry changed since it was read \\(shasum ${other.slice(0, 12)}, was ${digest("changed-underneath/old").slice(0, 12)}\\); nothing was removed`, "u"));
+  assert.equal(registry.documents.get(`${scope}/changed-underneath`).versions[version].dist.shasum, other, "what the other party published is still there");
+  never(registry, "remove"); never(registry, "publish");
+});
+
+test("a version that disappeared from the registry before its removal is neither published over nor removed, and the run says so", async () => {
+  const registry = memoryRegistry();
+  assert.equal((await publish(registry, ["vanishes/old"])).status, 0);
+  registry.calls.length = 0;
+  const originalRead = registry.read;
+  let readsOfPresent = 0;
+  registry.read = async (name, at) => {
+    const answer = await originalRead(name, at);
+    if (answer.present && ++readsOfPresent === 1) registry.documents.delete(name);
+    return answer;
+  };
+  const message = await stopped(registry, ["vanishes/new"], "--replace");
+  assert.match(message, /it is no longer on the registry; nothing was removed here/u);
+  never(registry, "remove"); never(registry, "publish");
+});
+
+test("a removal the registry refuses leaves the old version in place and publishes nothing", async () => {
+  const registry = memoryRegistry({ refuse: (method, name) => method === "remove" && name === `${scope}/removal-refused` });
+  assert.equal((await publish(registry, ["removal-refused/old"])).status, 0);
+  registry.calls.length = 0;
+  const message = await stopped(registry, ["removal-refused/new"], "--replace");
+  assert.match(message, /removing the old version was refused; it is still there, nothing was published/u);
+  assert.equal(installed(registry, "removal-refused/old"), digest("removal-refused/old"));
+  never(registry, "publish");
+});
+
+test("the first package of two is done and the second is not: the stop is at a package, never inside one", async () => {
+  const refusing = { on: false };
+  const registry = memoryRegistry({ refuse: (method, name) => refusing.on && method === "publish" && name === `${scope}/publish-refused` });
+  assert.equal((await publish(registry, ["publish-refused/old"])).status, 0);
+  refusing.on = true;
+  const message = await stopped(registry, ["first-a/one", "publish-refused/new"], "--replace");
+  assert.match(message, new RegExp(`2/2 ${scope}/publish-refused: npm did not publish it`, "u"));
+  assert.equal(installed(registry, "first-a/one"), digest("first-a/one"), "the first package was published and read back before the stop");
+});
+
+test("npm saying a publish failed is a stop even when the registry holds the right bytes: the run does not decide npm was wrong", async () => {
+  const registry = memoryRegistry();
+  registry.failAfterStore = `${scope}/timed-out-but-stored`;
+  const message = await stopped(registry, ["timed-out-but-stored/one", "after-timed-out/one"]);
+  assert.match(message, new RegExp(`1/2 ${scope}/timed-out-but-stored: npm did not publish it`, "u"));
+  assert.match(message, new RegExp(`The registry now holds a ${scope}/timed-out-but-stored@${version} that is not this tarball`, "u"),
+    "the message does not claim to know what is there: it was not verified against a successful publish");
+  assert.match(message, /ECONNRESET/u, "npm's own words travel with the stop");
+  assert.equal(installed(registry, "timed-out-but-stored/one"), digest("timed-out-but-stored/one"), "the registry did store it; the run still stopped");
+  assert.equal(callsStarting(registry, "publish").some((call) => call.includes("after-timed-out")), false, "the second package was never attempted");
+});
+
+test("a dry run that names another digest than the tarball on disk stops the run before anything is removed", async () => {
+  const registry = memoryRegistry();
+  assert.equal((await publish(registry, ["good-neighbour/old"])).status, 0);
+  registry.calls.length = 0;
+  // The tarball was replaced between the read of its bytes and npm's dry run, or the dry run read another file:
+  // npm names the digest of some other tarball, not the one the script read.
+  const other = digest("good-neighbour/old");
+  assert.notEqual(other, digest("swapped-after-dry-run/one"), "the two tarballs must not share a digest, or this test proves nothing");
+  registry.dryRunDigestOf = (fact) => (fact.name === `${scope}/swapped-after-dry-run` ? other : fact.shasum);
+  const message = await stopped(registry, ["swapped-after-dry-run/one", "good-neighbour/old"], "--replace");
+  assert.match(message, /swapped-after-dry-run-0\.1\.0\.tgz: npm's dry run did not name a package, a version and this tarball's shasum/u);
+  never(registry, "read"); never(registry, "remove"); never(registry, "publish"); never(registry, "whoami");
+  assert.equal(installed(registry, "good-neighbour/old"), digest("good-neighbour/old"), "the package after it was not touched");
+});
+
+test("refuses a missing --registry, no tarballs, and a missing npm, before asking npm or the registry anything", async () => {
+  const registry = memoryRegistry();
+  const saved = { log: console.log, error: console.error }; console.log = () => {}; console.error = () => {};
+  const refusals = [];
+  try {
+    for (const argv of [[], ["--registry", address], ["--registry", address, "--npm", "/nonexistent/npm-cli.js", tgz("first-a/one")]]) {
+      try { await main({ registry, run: npmStandIn(registry), argv }); refusals.push("did not refuse"); }
+      catch (error) { refusals.push(error.message); }
+    }
+  } finally { console.log = saved.log; console.error = saved.error; }
+  assert.match(refusals[0], /--registry is required/u);
+  assert.match(refusals[1], /at least one tarball is required/u);
+  assert.match(refusals[2], /--npm <npm-cli-js> or the npm lifecycle variable npm_execpath/u);
+  assert.deepEqual(registry.calls, [], "npm and the registry were asked nothing");
+});
+
+test("run as a program, it reports a failure the way the shell sees it: one tagged line, the usage, exit 1", async () => {
+  // The entry point is the part the in-process tests do not reach. This child needs no network and no npm.
+  const child = spawnSync(process.execPath, [script], { encoding: "utf8", cwd: root, env: { HOME: root, PATH: process.env.PATH, TMPDIR: root } });
+  assert.equal(child.status, 1);
+  assert.match(child.stderr, /^\[publish-packages\] --registry is required\n/u);
+  assert.match(child.stderr, /Usage: node scripts\/publish-packages\.mjs --registry <url>/u);
+});

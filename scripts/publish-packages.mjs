@@ -1,0 +1,180 @@
+#!/usr/bin/env node
+// Publish npm package tarballs to a registry, in an order that cannot leave a
+// package half-replaced.
+//
+// The order is the point. A registry that forbids overwriting a version has to
+// lose the old tarball before it can take the new one, and between those two
+// steps the package does not exist. So nothing is removed until every check
+// that can be made without touching the registry has passed: every tarball is
+// packed by npm itself in a dry run, and the publishing identity is confirmed
+// with the registry first. Only then, one package at a time: remove, publish,
+// read the digest back and compare it with the tarball on disk. The first
+// package whose digest does not read back is where this stops, and the last
+// line says which package that is and whether the registry now holds nothing or
+// the old one for it.
+//
+// `--replace` is what allows removing. Without it a version that already
+// exists is refused and nothing is changed, which is what a public registry
+// wants: there the first publish of a version is the only one.
+//
+// Credentials come from npm's own configuration (NPM_CONFIG_USERCONFIG, or the
+// default files); this script never reads or prints them. It asks npm who it is
+// and stops if npm has no answer.
+//
+// The three calls this makes to the registry (read a package document, remove
+// one, read the document again) go through one small client, so that a test can
+// hand in one that keeps its state in memory. Nothing else about the order, the
+// stopping points or the wording is substitutable: a test runs the real script.
+//
+// Usage: node scripts/publish-packages.mjs --registry <url> [--npm <npm-cli-js>] <tarball>...
+//        node scripts/publish-packages.mjs --registry <url> [--npm <npm-cli-js>] --replace <tarball>...
+//        node scripts/publish-packages.mjs --registry <url> [--npm <npm-cli-js>] --plan <tarball>...   (checks only)
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { basename, resolve } from "node:path";
+import { parseArgs } from "node:util";
+
+const usage = [
+  "Usage: node scripts/publish-packages.mjs --registry <url> [--npm <npm-cli-js>] <tarball>...",
+  "       node scripts/publish-packages.mjs --registry <url> [--npm <npm-cli-js>] --replace <tarball>...",
+  "       node scripts/publish-packages.mjs --registry <url> [--npm <npm-cli-js>] --plan <tarball>...   (checks only)",
+].join("\n");
+
+// Throws only when the condition fails, and only then reads the message: several messages shorten a digest that
+// exists only on the failing path, so the message is a function, evaluated once, here.
+function requireCondition(condition, message) {
+  if (!condition) throw new Error(typeof message === "function" ? message() : message);
+}
+
+// Runs npm and returns its status, stdout and stderr without the colour codes npm writes to a terminal.
+function runNpm(cli, args, { cwd } = {}) {
+  const env = { ...process.env, npm_config_update_notifier: "false", NO_COLOR: "1" };
+  const result = spawnSync(process.execPath, [cli, ...args], { cwd, encoding: "utf8", env });
+  return { status: result.status ?? 1, stdout: (result.stdout ?? "").replace(/\u001b\[[0-9;]*m/gu, ""), stderr: (result.stderr ?? "").replace(/\u001b\[[0-9;]*m/gu, "") };
+}
+
+// The lines of a dry run that name the package, its version, its file count and its shasum:
+// `npm notice name: <scope>/<name>` and so on. A label npm did not print yields undefined, which the caller refuses.
+function dryRunFacts(output) {
+  const noticeLine = (label) => output.split("\n").find((candidate) => candidate.trim().startsWith(`npm notice ${label}:`));
+  const pick = (label) => noticeLine(label)?.slice(noticeLine(label).indexOf(":") + 1).trim();
+  const files = Number(pick("total files"));
+  return { name: pick("name"), version: pick("version"), shasum: pick("shasum"), files: Number.isFinite(files) ? files : undefined };
+}
+
+// What the registry is asked, as three calls. The one used outside tests speaks the registry's HTTP API; a
+// test keeps the same three in memory. Every answer names the package it is about.
+export const httpRegistry = (address) => ({
+  // The document of one package: its revision token, the versions it has, and the shasum of one of them if present.
+  async read(name, version) {
+    const response = await fetch(`${address}/${encodeURIComponent(name)}`, { headers: { accept: "application/json" } });
+    if (response.status === 404) return { present: false, versions: [], revision: undefined, onRegistry: undefined };
+    requireCondition(response.ok, () => `${name}: the registry answered ${response.status} ${response.statusText}`);
+    const document = await response.json();
+    const versions = Object.keys(document.versions ?? {});
+    const onRegistry = document.versions?.[version]?.dist?.shasum;
+    // `present` is about this version: a document that exists without it neither blocks nor needs removing.
+    return { present: onRegistry !== undefined, versions, revision: document._rev, onRegistry };
+  },
+  // The remove call npm's own publishing library makes: DELETE <name>/-rev/<token>. It accepts 201 and 200.
+  async remove(name, revision) {
+    const response = await fetch(`${address}/${encodeURIComponent(name)}/-rev/${encodeURIComponent(revision)}`, { method: "DELETE" });
+    return response.status === 201 || response.status === 200;
+  },
+});
+
+export async function main({ registry: client, run: npmRun, argv = process.argv.slice(2) } = {}) {
+  const { values: args, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      registry: { type: "string" },
+      npm: { type: "string" },
+      replace: { type: "boolean", default: false },
+      plan: { type: "boolean", default: false },
+    },
+  });
+  requireCondition(args.registry, "--registry is required");
+  requireCondition(positionals.length >= 1, "at least one tarball is required");
+  const cli = args.npm ?? process.env.npm_execpath;
+  requireCondition(cli && existsSync(cli), "npm requires --npm <npm-cli-js> or the npm lifecycle variable npm_execpath");
+  const address = args.registry.replace(/\/+$/u, "");
+  const registry = client ?? httpRegistry(address);
+  const npm = npmRun ?? ((cli, npmArgs) => runNpm(cli, npmArgs));
+
+  // 1. Every tarball, read from disk and packed by npm in a dry run, one at a time. Nothing here changes
+  //    the registry: npm asks it for the package and is refused, which does not stop the dry run.
+  const packages = [];
+  for (const file of positionals) {
+    const bytes = readFileSync(file);
+    const shasum = createHash("sha1").update(bytes).digest("hex");
+    const dry = await npm(cli, ["publish", "--dry-run", "--fetch-retries=0", "--registry", address, file]);
+    requireCondition(dry.status === 0, () => `${basename(file)}: npm would not publish it\n${(dry.stderr ?? "").trim()}`);
+    const facts = dryRunFacts(dry.stdout ?? "");
+    requireCondition(facts.name && facts.version && facts.shasum === shasum,
+      `${basename(file)}: npm's dry run did not name a package, a version and this tarball's shasum`);
+    packages.push({ file, name: facts.name, version: facts.version, shasum, files: facts.files });
+  }
+  const names = new Set(packages.map((entry) => entry.name));
+  requireCondition(names.size === packages.length, () => `one tarball per package: ${[...names].join(", ")}`);
+
+  // 2. What the registry holds now, and whether the plan is allowed to change it.
+  for (const entry of packages) {
+    Object.assign(entry, await registry.read(entry.name, entry.version));
+    // A version that is already there with other bytes is what --replace is for. The same bytes are not a conflict:
+    // there is nothing to replace, and the run says so below and changes nothing.
+    const differs = entry.present && entry.shasum !== entry.onRegistry;
+    requireCondition(!differs || args.replace || args.plan, () =>      `${entry.name}@${entry.version} is already on the registry with other bytes (shasum ${entry.onRegistry.slice(0, 12)}). `
+      + "Pass --replace to remove it first, or publish another version.");
+  }
+  for (const entry of packages) {
+    const state = !entry.present ? "not on the registry yet" : entry.shasum === entry.onRegistry ? "already there, identical" : "replaces the one there";
+    console.log(`${entry.name}@${entry.version}  ${entry.files} files  shasum ${entry.shasum.slice(0, 12)}  ${state}`);
+  }
+  const toPublish = packages.filter((entry) => !entry.present || entry.shasum !== entry.onRegistry);
+  if (args.plan || toPublish.length === 0) {
+    console.log(args.plan ? "The plan is valid. Nothing was changed." : "Every package is already there with these bytes. Nothing was changed.");
+    return 0;
+  }
+
+  // 3. The identity, asked of the registry before anything is removed. npm refuses to publish without one
+  //    even where the registry itself would accept an anonymous publish, and the refusal must be heard here.
+  const who = await npm(cli, ["whoami", "--registry", address]);
+  const identity = (who.stdout ?? "").split("\n").map((line) => line.trim()).find((line) => line && !line.startsWith("npm warn"));
+  requireCondition(who.status === 0 && identity, () => `npm has no publishing identity for ${address}\n${(who.stderr ?? "").trim()}`);
+  console.log(`Publishing as ${identity}.`);
+
+  // 4. One package at a time: remove, publish, read back.
+  for (const [index, entry] of toPublish.entries()) {
+    const label = `${index + 1}/${toPublish.length} ${entry.name}`;
+    if (entry.present) {
+      // The token is read again right before the removal, not kept from step 2: a registry refuses a removal
+      // that names a token older than its document, which is what stops this from deleting a version somebody
+      // else replaced in the meantime. The version is re-checked for the same reason.
+      const current = await registry.read(entry.name, entry.version);
+      requireCondition(current.present, () => `${label}: it is no longer on the registry; nothing was removed here`);
+      requireCondition(current.onRegistry === entry.onRegistry, () =>        `${label}: the version on the registry changed since it was read (shasum ${current.onRegistry.slice(0, 12)}, was ${entry.onRegistry.slice(0, 12)}); `
+        + "nothing was removed. Run again to publish over what is there now.");
+      const removed = await registry.remove(entry.name, current.revision);
+      requireCondition(removed, () => `${label}: removing the old version was refused; it is still there, nothing was published`);
+    }
+    const published = await npm(cli, ["publish", "--fetch-retries=0", "--registry", address, entry.file]);
+    const after = await registry.read(entry.name, entry.version).catch(() => ({ present: false, onRegistry: undefined }));
+    requireCondition(published.status === 0 && after.onRegistry === entry.shasum, () =>      `${label}: ${published.status === 0 ? "published, but the digest read back from the registry does not match" : "npm did not publish it"}.\n`
+      + `  The registry now holds ${after.present ? `a ${entry.name}@${entry.version} that is not this tarball` : `no ${entry.name}@${entry.version}`}.\n`
+      + `  Packages before this one are done; this one and the rest are not.\n${(published.stderr ?? "").trim()}`);
+    console.log(`${label}  ${entry.present ? "replaced" : "published"}  shasum read back ${after.onRegistry.slice(0, 12)}`);
+  }
+  return 0;
+}
+
+// Runs when started as the program; a test imports main() and hands in its own registry and npm.
+if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) {
+  try {
+    process.exitCode = await main();
+  } catch (error) {
+    console.error(`[publish-packages] ${error.message}\n${usage}`);
+    process.exitCode = 1;
+  }
+}
