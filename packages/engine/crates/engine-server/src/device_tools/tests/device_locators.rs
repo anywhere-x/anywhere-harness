@@ -469,3 +469,54 @@ async fn attachment_denials_use_the_named_devices_workspace_roots() {
     assert_eq!(bound.read_attachment(&run, &config, &attachment, 5).await.as_deref(), Some(b"image".as_slice()));
     assert!(devices.active.operations().is_empty());
 }
+
+// @scenario copy-file-transfer-bounds@a17cdb4bee1637ef
+#[tokio::test]
+async fn copy_file_over_direct_http_keeps_the_16_mib_bound_of_the_other_bindings() {
+    // DV-36 fixes one bound for every binding. A reply read from a direct HTTP
+    // Device used to be held to the ordinary 1 MiB receipt limit, so a source
+    // between 1 MiB and 16 MiB failed as DEVICE_PROTOCOL_VIOLATION over HTTP
+    // while the same copy succeeded over reverse WS.
+    let devices = TwoDevices::start().await;
+    let mut config = devices.config(&["CopyFile"]);
+    Arc::make_mut(&mut config.value)["permission"]["paths"]["write"]["allow"] =
+        json!(["{workspace}"]);
+    let (tools, opener, authority) = (DeviceTools::new().unwrap(), Opener::default(), Authority::current());
+    let bound = devices.bound(&tools, &opener, &authority);
+    let mib = 1024 * 1024;
+    let source = devices.other.disk.path().join("large.bin");
+    for (name, size) in [("inside", 4 * mib), ("edge", 16 * mib), ("over", 16 * mib + 1)] {
+        let body: Vec<u8> = (0..size).map(|index| (index % 251) as u8).collect();
+        fs::write(&source, &body).unwrap();
+        let target = format!("{name}.bin");
+        let (writes_before, reads_before) = (
+            devices.active.operations().iter().filter(|op| *op == "file.write").count(),
+            devices.other.operations().iter().filter(|op| *op == "file.read").count(),
+        );
+        let copy = copy_call(name, "file://alt/workspace/large.bin", &target);
+        let ToolAuthorization::Allow { .. } = bound.prepare(&config, &copy).await.unwrap() else {
+            panic!("{name}: copy was refused");
+        };
+        let completion = bound.execute(&config, &copy).await;
+        let landed = devices.active.disk.path().join(&target);
+        if name == "over" {
+            let failed = message(completion, ToolStatus::Failed);
+            assert_eq!(failed.metadata["code"], Arg::String("RESOURCE_EXHAUSTED".into()), "{name}");
+            assert!(!landed.exists(), "{name}: the target was not written");
+            assert_eq!(
+                devices.other.operations().iter().filter(|op| *op == "file.read").count(),
+                reads_before,
+                "{name}: the body was not read"
+            );
+            continue;
+        }
+        let done = message(completion, ToolStatus::Completed);
+        assert_eq!(done.content, format!("copied {size} bytes"), "{name}");
+        assert_eq!(fs::read(&landed).unwrap(), body, "{name}: the target holds the source bytes");
+        assert_eq!(
+            devices.active.operations().iter().filter(|op| *op == "file.write").count(),
+            writes_before + 1,
+            "{name}: exactly one write to the target"
+        );
+    }
+}

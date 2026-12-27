@@ -115,9 +115,14 @@ use read::{empty_page, read_budget, text_page};
 
 const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
 const PAGE_BYTES: u64 = 64 * 1024;
-/// The Device read primitive caps one request at 16 MiB; an Edit original must
-/// arrive whole to be rewritten in a single atomic write.
-const MAX_EDIT_READ_BYTES: u64 = 16 * 1024 * 1024;
+/// The Device read primitive caps one request at 16 MiB. An Edit original and
+/// a CopyFile source must each arrive whole, to be rewritten in one atomic write.
+pub(super) const MAX_FILE_READ_BYTES: u64 = 16 * 1024 * 1024;
+/// The largest JSON reply that one bounded read can produce: the bytes in
+/// standard Base64 plus the receipt envelope. Every transport a Device uses
+/// must accept a reply of this size (DV-36).
+pub(super) const FILE_READ_REPLY_BYTES: usize =
+    (MAX_FILE_READ_BYTES as usize).div_ceil(3) * 4 + 16 * 1024;
 
 pub(crate) trait DeviceAuthority: Sync {
     fn child_resume_snapshot<'a>(
@@ -1798,7 +1803,7 @@ impl BoundDeviceTools<'_> {
                         &self.request_id(config, call, "edit-read"),
                         &path,
                         0,
-                        MAX_EDIT_READ_BYTES,
+                        MAX_FILE_READ_BYTES,
                         PathAccess::Write,
                     )
                     .await
@@ -1806,7 +1811,7 @@ impl BoundDeviceTools<'_> {
                     Ok(page) => page,
                     Err(error) => return failed(call, error.code),
                 };
-                let original = match original.into_inline(0, MAX_EDIT_READ_BYTES) {
+                let original = match original.into_inline(0, MAX_FILE_READ_BYTES) {
                     Some(page) if page.eof => page.bytes,
                     Some(_) => {
                         return result(

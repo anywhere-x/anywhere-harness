@@ -100,11 +100,11 @@ impl Plan {
                 let bytes = match device {
                     FileBinding::Http(d) => read_whole_http(d, scope, read_id, source).await,
                     FileBinding::Local(d, _) => d
-                        .read_by_axis(read_id, source, 0, MAX_EDIT_READ_BYTES, PathAccess::Write)
+                        .read_by_axis(read_id, source, 0, MAX_FILE_READ_BYTES, PathAccess::Write)
                         .await
                         .and_then(|reply| {
                             reply
-                                .into_inline(0, MAX_EDIT_READ_BYTES)
+                                .into_inline(0, MAX_FILE_READ_BYTES)
                                 .filter(|p| p.eof)
                                 .map(|p| p.bytes)
                                 .ok_or_else(|| DeviceError::before_send("RESOURCE_EXHAUSTED"))
@@ -326,7 +326,7 @@ pub(in crate::device_tools) async fn apply(
                     .and_then(Prior::before)
                     .map_or(0, str::len);
             result_bytes += plan.after.as_ref().map_or(0, String::len);
-            if original_bytes.max(result_bytes) > MAX_EDIT_READ_BYTES as usize {
+            if original_bytes.max(result_bytes) > MAX_FILE_READ_BYTES as usize {
                 return Err(result(
                     call,
                     "Patch exceeds the 16 MiB file budget.",

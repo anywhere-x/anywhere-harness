@@ -5,7 +5,7 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use super::{
-    MAX_EDIT_READ_BYTES, clock, failed, result,
+    MAX_FILE_READ_BYTES, clock, failed, result,
     file_change::{self, Prior},
     http::{self, Connected, DeviceError, DeviceGate, EntryType, ReadResult, Scope, WriteResult},
     local::LocalDevice,
@@ -108,7 +108,6 @@ pub(super) async fn copy_between(
     target: &CopyEnd<'_>,
     ids: &CopyIds<'_>,
 ) -> ToolCompletion {
-    const COPY_MAX_BYTES: u64 = 16 * 1024 * 1024;
     let stat = match source.stat_hashed(ids.source_stat, source_path).await {
         Ok(stat) => stat,
         Err(error) => return failed(call, error.code),
@@ -122,7 +121,7 @@ pub(super) async fn copy_between(
     let Some(size) = stat.size else {
         return failed(call, "DEVICE_PROTOCOL_VIOLATION");
     };
-    if size > COPY_MAX_BYTES {
+    if size > MAX_FILE_READ_BYTES {
         return failed(call, "RESOURCE_EXHAUSTED");
     }
     let Some(hash) = stat.content_hash.clone() else {
@@ -269,10 +268,10 @@ pub(super) async fn read_whole_http(
             id,
             "file.read",
             path,
-            json!({"offset":0, "length":MAX_EDIT_READ_BYTES}),
+            json!({"offset":0, "length":MAX_FILE_READ_BYTES}),
         )
         .await?;
-    let Some(page) = reply.into_inline(0, MAX_EDIT_READ_BYTES) else {
+    let Some(page) = reply.into_inline(0, MAX_FILE_READ_BYTES) else {
         return Err(DeviceError::invalid_receipt());
     };
     if !page.eof {

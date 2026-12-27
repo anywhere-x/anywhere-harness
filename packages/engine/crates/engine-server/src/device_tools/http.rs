@@ -35,7 +35,7 @@ enum SendGate<'a> {
 }
 
 use super::{
-    DevicePrincipal, Failure, MAX_SAFE_INTEGER,
+    DevicePrincipal, Failure, FILE_READ_REPLY_BYTES, MAX_SAFE_INTEGER,
     clock::{Clock, Sample},
     config::{DeviceConfig, HttpConfig, WsConfig},
     local::Payload,
@@ -1664,6 +1664,12 @@ impl Wire {
                 let limit = match (&context, operation.as_str()) {
                     (DispatchContext::Agent(_), "asset.pack") => ASSET_PACK_REPLY_BYTES,
                     (DispatchContext::Product(_), "file.read") => 24 * 1024 * 1024,
+                    // A CopyFile source or an Edit original arrives as one
+                    // bounded read (DV-36); the ordinary receipt limit would
+                    // refuse it as a protocol violation.
+                    (DispatchContext::Agent(_) | DispatchContext::ApprovedAgent(_), "file.read") => {
+                        FILE_READ_REPLY_BYTES
+                    }
                     (DispatchContext::Product(_) | DispatchContext::Agent(_), "exec") => {
                         let millis = request["params"]["timeout_ms"]
                             .as_u64()
