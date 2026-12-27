@@ -18,6 +18,10 @@ const READY_PREFIX = "Engine started: ";
 const READY_URL_RE = /(https?:\/\/\S+?)(?:\s|\(|$)/;
 const MAX_READY_LINE_LENGTH = 64 * 1024;
 const MAX_STARTUP_DIAGNOSTIC_LENGTH = 256;
+// After the child exits, its stderr can still deliver a final chunk, so the rejection waits for `close`.
+// `close` also waits for every stream to end, and a descendant that inherited the streams keeps them
+// open after the Engine itself is gone. That wait is bounded: the diagnostic is whatever arrived by then.
+const EXIT_STDERR_DRAIN_MS = 2_000;
 // Only known complete engine diagnostics are safe to expose.
 const SCHEMA_VERSION_DIAGNOSTIC_RE = /^Engine failed: cannot initialize SQLite store: SQLite schema version mismatch \(found -?[0-9]{1,10}, expected -?[0-9]{1,10}\)\. Use a compatible engine or back up and upgrade the database\.$/;
 const DEPLOYMENT_GUARD_DIAGNOSTIC = "Engine failed: local deployment guard is already held by another process";
@@ -222,10 +226,11 @@ export async function startEngine(options: StartEngineOptions = {}): Promise<Eng
     const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
       cleanup();
       const status = signal === null ? `退出码 ${code}` : `信号 ${signal}`;
-      void closed.then(() => {
-        // Stderr can deliver its final chunk after the process exit event.
-        rejectReady(new EngineStartupError(`引擎启动即退（${status}）。`, startupStderr.diagnostic));
-      });
+      // Stderr can deliver its final chunk after the process exit event, so the rejection waits for the
+      // streams to close; but only for so long. The timer above is cleared by now, and nothing else would
+      // ever reject if a descendant of the Engine still held the streams open.
+      void Promise.race([closed, new Promise<void>((resolveTimedOut) => setTimeout(resolveTimedOut, EXIT_STDERR_DRAIN_MS))])
+        .then(() => rejectReady(new EngineStartupError(`引擎启动即退（${status}）。`, startupStderr.diagnostic)));
     };
 
     const onChunk = (chunk: string) => {
@@ -262,7 +267,10 @@ export async function startEngine(options: StartEngineOptions = {}): Promise<Eng
     if (child.pid !== undefined && child.exitCode === null && child.signalCode === null && !child.killed) {
       child.kill("SIGKILL");
     }
-    await closed;
+    // `close` follows the exit once the streams have ended. A descendant of the Engine that inherited them
+    // keeps them open after the Engine is gone, and killing the Engine cannot reach it; so this wait is
+    // bounded by the same margin as the one after an exit. The error is the caller's either way.
+    await Promise.race([closed, new Promise<void>((resolveTimedOut) => setTimeout(resolveTimedOut, EXIT_STDERR_DRAIN_MS))]);
     if (cleanupDataDir) await rm(dataDir, { recursive: true, force: true }).catch(() => {});
     throw err;
   }).finally(() => startupStderr.stop());

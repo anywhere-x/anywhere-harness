@@ -18,10 +18,25 @@ function writeFixtureStderr() {
 
 if (args[0] === "db") {
   process.exitCode = args[3] === "reject.db" ? 23 : 0;
-} else if (mode === "exit") {
+} else if (mode === "exit" || mode === "exit-with-holder") {
   process.stdout.write("fixture private stdout\n");
   process.stderr.write("fixture private stderr\n");
   writeFixtureStderr();
+  if (mode === "exit-with-holder") {
+    // A descendant that inherits this process's streams and outlives it, as a Device started by an
+    // Engine that then fails does: the Engine exits, and its stdio stays open until this one is gone.
+    // It ends when the file named in RUNTIME_FIXTURE_HOLDER_STOP appears, or after 30s on its own.
+    const { spawn } = require("node:child_process");
+    const holder = spawn(process.execPath, ["-e", `
+      const fs = require("node:fs"); const stop = process.env.RUNTIME_FIXTURE_HOLDER_STOP;
+      const started = Date.now();
+      (function wait() {
+        if ((stop && fs.existsSync(stop)) || Date.now() - started > 30_000) process.exit(0); else setTimeout(wait, 50);
+      })();
+    `], { stdio: ["ignore", "inherit", "inherit"], env: { ...process.env }, detached: false });
+    holder.on("error", () => {});
+    holder.unref();
+  }
   process.exitCode = 23;
 } else {
   writeFixtureStderr();

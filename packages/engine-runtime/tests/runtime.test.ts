@@ -6,8 +6,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync, type ChildProcess } from "node:child_process";
 import { on } from "node:events";
-import { chmodSync, existsSync, linkSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { tmpdir } from "node:os";
 import { setImmediate } from "node:timers/promises";
 
 import { startEngine, stopEngine, upgradeEngineDatabase } from "../dist/index.js";
@@ -133,6 +134,27 @@ test("启动即退只报告退出码，避免泄露子进程输出", async () =>
   await assert.rejects(startEngine({ executablePath, env: { RUNTIME_FIXTURE_MODE: "exit" } }), {
     message: "引擎启动即退（退出码 23）。",
   });
+});
+
+test("引擎即退而后代仍持有其标准流时，启动失败仍在有界时间内报告，不随流一起挂住", async () => {
+  // `close` waits for the streams to end as well as for the exit, and a descendant that inherited them
+  // keeps them open. The rejection used to wait for that and nothing else: with the ready timer already
+  // cleared, nothing was left to reject. The whole standard suite once stood still on a test that
+  // started such an Engine. The wait is bounded now; the exit status is still what is reported.
+  const holderStop = join(mkdtempSync(join(tmpdir(), "engine-fixture-holder-")), "stop");
+  try {
+    const started = Date.now();
+    await assert.rejects(startEngine({
+      executablePath,
+      env: { RUNTIME_FIXTURE_MODE: "exit-with-holder", RUNTIME_FIXTURE_HOLDER_STOP: holderStop },
+    }), { message: "引擎启动即退（退出码 23）。" });
+    const elapsed = Date.now() - started;
+    // Far below the ready timeout, which is not what ends this wait; and never unbounded, which is the point.
+    assert.ok(elapsed < 10_000, `rejection took ${elapsed}ms; the wait for the streams is not bounded`);
+  } finally {
+    writeFileSync(holderStop, "");
+    await new Promise<void>((resolve) => setTimeout(resolve, 200));
+  }
 });
 
 test("启动即退仅透传完整白名单诊断行，保持实际退出码", async () => {
