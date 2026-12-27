@@ -57,6 +57,12 @@ function runNpm(cli, args, { cwd } = {}) {
 // The lines of a dry run that name the package, its version, its file count and its shasum:
 // `npm notice name: <scope>/<name>` and so on. A label npm did not print yields undefined, which the caller refuses.
 // npm writes these notices to stdout when the run succeeds and to stderr when it refuses, so both are read.
+// How long the read back after a publish may keep asking for a version the registry has not started to
+// serve. registry.npmjs.org took about four minutes to serve the first package of a new scope (2026-12-27,
+// measured twice); a local registry answers at once and never waits. 2 s apart, for up to 10 minutes.
+const READ_BACK_STEP_MS = 2_000;
+const READ_BACK_LIMIT_MS = 600_000;
+
 function dryRunFacts(stdout, stderr) {
   const output = `${stdout ?? ""}\n${stderr ?? ""}`;
   const noticeLine = (label) => output.split("\n").find((candidate) => candidate.trim().startsWith(`npm notice ${label}:`));
@@ -86,7 +92,7 @@ export const httpRegistry = (address) => ({
   },
 });
 
-export async function main({ registry: client, run: npmRun, argv = process.argv.slice(2) } = {}) {
+export async function main({ registry: client, run: npmRun, pause = (ms) => new Promise((done) => setTimeout(done, ms)), argv = process.argv.slice(2) } = {}) {
   const { values: args, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -167,9 +173,24 @@ export async function main({ registry: client, run: npmRun, argv = process.argv.
       requireCondition(removed, () => `${label}: removing the old version was refused; it is still there, nothing was published`);
     }
     const published = await npm(cli, ["publish", "--fetch-retries=0", "--registry", address, entry.file]);
-    const after = await registry.read(entry.name, entry.version).catch(() => ({ present: false, onRegistry: undefined }));
-    requireCondition(published.status === 0 && after.onRegistry === entry.shasum, () =>      `${label}: ${published.status === 0 ? "published, but the digest read back from the registry does not match" : "npm did not publish it"}.\n`
-      + `  The registry now holds ${after.present ? `a ${entry.name}@${entry.version} that is not this tarball` : `no ${entry.name}@${entry.version}`}.\n`
+    // registry.npmjs.org answers a publish with 202 and keeps answering 404 for the version until its index
+    // catches up (minutes for the first package of a new scope), while the tarball itself is already served.
+    // A version that is not served yet is waited for, within a bound; a version that is served with another
+    // tarball's digest is final and is not waited for.
+    let after = await registry.read(entry.name, entry.version).catch(() => ({ present: false, onRegistry: undefined }));
+    for (let waited = 0; published.status === 0 && !after.present && waited < READ_BACK_LIMIT_MS; waited += READ_BACK_STEP_MS) {
+      await pause(READ_BACK_STEP_MS);
+      after = await registry.read(entry.name, entry.version).catch(() => ({ present: false, onRegistry: undefined }));
+    }
+    const outcome = published.status !== 0 ? "npm did not publish it"
+      : !after.present ? "published, but the registry still does not serve it"
+      : "published, but the digest read back from the registry does not match";
+    // What the registry holds, said by cause: another tarball's version; nothing, though npm says it published
+    // (the index may not serve it yet); or nothing, because npm itself did not publish.
+    const holds = after.present ? `a ${entry.name}@${entry.version} that is not this tarball`
+      : published.status === 0 ? `no ${entry.name}@${entry.version} that can be read yet` : `no ${entry.name}@${entry.version}`;
+    requireCondition(published.status === 0 && after.onRegistry === entry.shasum, () => `${label}: ${outcome}.\n`
+      + `  The registry now holds ${holds}.\n`
       + `  Packages before this one are done; this one and the rest are not.\n${(published.stderr ?? "").trim()}`);
     console.log(`${label}  ${entry.present ? "replaced" : "published"}  shasum read back ${after.onRegistry.slice(0, 12)}`);
   }

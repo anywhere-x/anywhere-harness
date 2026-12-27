@@ -161,11 +161,15 @@ function npmStandIn(registry) {
 // A registry that keeps its documents in memory and logs every call. `refuse(method, name)` refuses a call;
 // `afterStore(name, document)` runs after a publish is stored and may alter the document; `identity` is who npm
 // says it is, or undefined for no publishing identity.
-function memoryRegistry({ refuse = () => false, afterStore = () => undefined } = {}) {
-  const registry = { documents: new Map(), calls: [], revision: 0, identity: "tester", refuse, afterStore, broken: undefined };
+function memoryRegistry({ refuse = () => false, afterStore = () => undefined, hiddenReads = () => 0 } = {}) {
+  const registry = { documents: new Map(), calls: [], revision: 0, identity: "tester", refuse, afterStore, broken: undefined,
+    // How many more reads of a package answer 404 before its document is served (hiddenReads(name, servedSoFar)).
+    hiddenReads, readsOf: new Map() };
   registry.read = async (name, at) => {
     registry.calls.push(`read ${name}`);
-    const document = registry.documents.get(name);
+    const served = registry.readsOf.get(name) ?? 0;
+    registry.readsOf.set(name, served + 1);
+    const document = served < registry.hiddenReads(name, served) ? undefined : registry.documents.get(name);
     const onRegistry = document?.versions?.[at]?.dist?.shasum;
     // `present` is about this version: a document that exists without it neither blocks nor needs removing.
     return { present: onRegistry !== undefined, versions: Object.keys(document?.versions ?? {}), revision: document?._rev, onRegistry };
@@ -189,7 +193,7 @@ async function publish(registry, keys, ...flags) {
   console.error = (line) => { printed.stderr += `${line}\n`; };
   let status;
   try {
-    status = await main({ registry, run: npmStandIn(registry), argv: ["--registry", address, "--npm", npmCli(), ...flags, ...keys.map(tgz)] });
+    status = await main({ registry, run: npmStandIn(registry), pause: async () => {}, argv: ["--registry", address, "--npm", npmCli(), ...flags, ...keys.map(tgz)] });
   } finally {
     console.log = saved.log; console.error = saved.error;
   }
@@ -279,6 +283,35 @@ test("when the digest read back is not the tarball's, it is reported as not this
   assert.match(message, /published, but the digest read back from the registry does not match/u);
   assert.match(message, new RegExp(`The registry now holds a ${scope}/wrong-digest@${version} that is not this tarball`, "u"));
   assert.equal(callsStarting(registry, "publish").some((call) => call.includes("after-wrong-digest")), false);
+});
+
+test("a registry that serves the published version only after a few more reads is waited for, within a bound, and the run goes on", async () => {
+  // registry.npmjs.org answers a publish with 202 and keeps answering 404 for the version until its index
+  // catches up, while the tarball itself is already served. The read back is repeated until the digest is the
+  // tarball's. `first-b/two` is published after it, so the wait ended and did not stop the run.
+  const registry = memoryRegistry({ hiddenReads: (name) => (name === `${scope}/first-a` ? 5 : 0) });
+  const result = await publish(registry, ["first-a/one", "first-b/two"]);
+  assert.equal(result.status, 0);
+  assert.equal(installed(registry, "first-a/one"), digest("first-a/one"));
+  assert.match(result.stdout, new RegExp(`1/2 ${scope}/first-a\\s+published\\s+shasum read back ${digest("first-a/one").slice(0, 12)}`, "u"));
+  assert.equal(callsStarting(registry, "publish").some((call) => call.includes("first-b")), true);
+  // Five reads answer absent (the plan's read is the first), the sixth is served: the read back was repeated 5 times.
+  assert.equal(callsStarting(registry, `read ${scope}/first-a`).length, 6);
+});
+
+test("a version that is still not served when the wait runs out is reported as not read back, and nothing further is published", async () => {
+  const registry = memoryRegistry({ hiddenReads: () => Number.MAX_SAFE_INTEGER });
+  const message = await stopped(registry, ["timed-out-but-stored/one", "never-attempted/one"]);
+  assert.match(message, /published, but the registry still does not serve it/u);
+  assert.match(message, new RegExp(`The registry now holds no ${scope}/timed-out-but-stored@${version} that can be read`, "u"));
+  assert.equal(callsStarting(registry, "publish").some((call) => call.includes("never-attempted")), false);
+});
+
+test("a digest that is served and is another tarball's is not waited for", async () => {
+  const registry = memoryRegistry({ afterStore: (name, document) => { if (name === `${scope}/wrong-digest`) document.versions[version].dist.shasum = "0".repeat(40); } });
+  const message = await stopped(registry, ["wrong-digest/one"]);
+  assert.match(message, /is not this tarball/u);
+  assert.equal(callsStarting(registry, `read ${scope}/wrong-digest`).length, 2, "once for the plan, once after the publish: another tarball's digest is final");
 });
 
 test("npm's refusal of a dry run for an existing version does not excuse a digest that is not the tarball's", async () => {
