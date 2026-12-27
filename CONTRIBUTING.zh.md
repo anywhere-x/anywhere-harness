@@ -119,7 +119,7 @@ node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --writ
 npm run check:i18n
 ```
 
-规则见 [bilingual-docs](.agents/skills/bilingual-docs/SKILL.zh.md)。`semantic/` 下的规范语料目前只用中文，不在配对范围。
+规则见 [bilingual-docs](.agents/skills/bilingual-docs/SKILL.zh.md)。`semantic/` 下的规范和场景与其他文档一样配对，占了检查的大部分；问题登记、项目检查和用词表只保留中文。
 
 <a id="command-reference"></a>
 

@@ -99,7 +99,7 @@ node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --writ
 npm run check:i18n
 ```
 
-The rules are in [bilingual-docs](.agents/skills/bilingual-docs/SKILL.md). The specification corpus under `semantic/` is currently Chinese only and is not in the pairing scope.
+The rules are in [bilingual-docs](.agents/skills/bilingual-docs/SKILL.md). The specifications and scenarios under `semantic/` are paired like everything else, and make up most of the check; the issue register, the project checks and the wording table are kept in Chinese only.
 
 ## Command reference
 

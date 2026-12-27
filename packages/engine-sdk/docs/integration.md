@@ -292,7 +292,7 @@ observer. See the working [browser relay example](../README.md#frontend-data-lay
 | 3 | **Keep the original input `request_id`** | If the receipt is lost, observe the input by that ID in the timeline and SSE |
 | 4 | **"Truthful forms" are return values, not exceptions** | `not_active`, `not_found`, `already_exists`, `reachable: false`, `timed_out: true` are all 200 responses, so branch on them instead of catching |
 | 5 | **Apply each committed update as a unit** | Replace the session snapshot and merge items by `item_id` and increasing `rev` before advancing the observation cursor |
-| 6 | **Error codes are a closed catalog** | `EngineError.code` (28 codes) plus `retryable` / `category` / `recovery`; do not judge by `detail` text |
+| 6 | **Error codes are a closed catalog** | `EngineError.code` (the closed catalog `ERROR_CODES`) plus `retryable` / `category` / `recovery`; do not judge by `detail` text |
 
 Use `EngineError` for an engine rejection, `TransportError` for a network failure and
 `ProtocolError` for an invalid response. Check the operation's resend safety before retrying.
@@ -373,7 +373,7 @@ try {
 
 The SDK's types give you **shape** only. To understand why each item is the way it is -- when the
 configuration takes effect, how `rev` is merged, what the tool card and run card
-payloads mean, and when each of the 28 error codes appears -- read
+payloads mean, and when each error code appears -- read
 `docs/integration/` in the engine repo: `README.md` is the router, and the five
 chapter files under `references/` provide the integration details (engine-forms / session-flow /
 request-config / views-and-events / errors-and-reliability).

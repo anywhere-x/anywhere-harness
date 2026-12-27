@@ -272,7 +272,7 @@ without a registration, conflicting historical startups are rejected as `PROCESS
 
 ## Errors
 
-- `EngineError`: the engine refused. `code` is one of 28 closed codes (`ERROR_CODES`, including
+- `EngineError`: the engine refused. `code` is one of the closed codes in `ERROR_CODES` (including
   `RUN_NOT_FOUND`), `retryable` is derived from the status code and the code class, and
   `category`/`recovery` are hints for the product UI.
 - `TransportError`: network failure, `retryable: true` -- the idempotency key makes resending safe.
