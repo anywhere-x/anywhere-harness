@@ -126,8 +126,15 @@ function npmStandIn(registry) {
         return { status: 1, stdout: "", stderr: `npm error code ENOTARBALL\nnpm error tarball ${file} is not a tarball\n` };
       }
       const fact = tarballs.get(key);
-      return { status: 0, stdout: ["npm notice", `npm notice name: ${fact.name}`, `npm notice version: ${fact.version}`,
-        `npm notice shasum: ${registry.dryRunDigest ?? fact.shasum}`, "npm notice total files: 2", "npm notice"].join("\n"), stderr: "" };
+      const notices = ["npm notice", `npm notice name: ${fact.name}`, `npm notice version: ${fact.version}`,
+        `npm notice shasum: ${registry.dryRunDigest ?? fact.shasum}`, "npm notice total files: 2", "npm notice"].join("\n");
+      // What npm does when the registry already holds this version: status 1, one sentence on stderr, and its
+      // notices on stderr as well. Seen against a real registry; a stand-in that answered differently let two
+      // faults in the script pass unnoticed.
+      if (registry.documents.get(fact.name)?.versions[fact.version] && registry.dryRunSeesRegistry !== false) {
+        return { status: 1, stdout: "", stderr: `${notices}\nnpm error You cannot publish over the previously published versions: ${fact.version}.\n` };
+      }
+      return { status: 0, stdout: notices, stderr: "" };
     }
     if (command === "publish") {
       const fact = tarballs.get(key);
@@ -227,9 +234,11 @@ test("a version already there is refused without --replace; nothing is removed, 
   never(registry, "remove"); never(registry, "publish"); never(registry, "whoami");
 });
 
-test("a tarball that is already there byte for byte changes nothing and needs no identity", async () => {
+test("a tarball that is already there byte for byte changes nothing and needs no identity, though npm refuses its dry run", async () => {
   const registry = memoryRegistry({ identity: undefined });
   registry.documents.set(`${scope}/identical`, { name: `${scope}/identical`, _rev: "2-x", versions: { [version]: { dist: { shasum: digest("identical/same") } } } });
+  // npm's dry run is refused here, as it is against a real registry, with its notices on stderr. The script reads
+  // the digest from them, sees the registry holds the same bytes, and has nothing to do.
   const result = await publish(registry, ["identical/same"]);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /already there, identical/u);
@@ -270,6 +279,17 @@ test("when the digest read back is not the tarball's, it is reported as not this
   assert.match(message, /published, but the digest read back from the registry does not match/u);
   assert.match(message, new RegExp(`The registry now holds a ${scope}/wrong-digest@${version} that is not this tarball`, "u"));
   assert.equal(callsStarting(registry, "publish").some((call) => call.includes("after-wrong-digest")), false);
+});
+
+test("npm's refusal of a dry run for an existing version does not excuse a digest that is not the tarball's", async () => {
+  const registry = memoryRegistry();
+  registry.documents.set(`${scope}/plan`, { name: `${scope}/plan`, _rev: "2-x", versions: { [version]: { dist: { shasum: digest("plan/old") } } } });
+  // The version exists AND npm names another digest: the sentence about an existing version must not let it through.
+  registry.dryRunDigestOf = (fact) => (fact.name === `${scope}/plan` ? digest("plan-missing/one") : fact.shasum);
+  const message = await stopped(registry, ["plan/new"]);
+  // The fault is the digest, so that is what the stop names; the version existing is not mentioned as a fault.
+  assert.match(message, /plan-0\.1\.0\.tgz: npm's dry run did not name a package, a version and this tarball's shasum/u);
+  never(registry, "read"); never(registry, "remove"); never(registry, "publish"); never(registry, "whoami");
 });
 
 test("--plan checks everything and changes nothing, and names what would happen", async () => {

@@ -56,7 +56,9 @@ function runNpm(cli, args, { cwd } = {}) {
 
 // The lines of a dry run that name the package, its version, its file count and its shasum:
 // `npm notice name: <scope>/<name>` and so on. A label npm did not print yields undefined, which the caller refuses.
-function dryRunFacts(output) {
+// npm writes these notices to stdout when the run succeeds and to stderr when it refuses, so both are read.
+function dryRunFacts(stdout, stderr) {
+  const output = `${stdout ?? ""}\n${stderr ?? ""}`;
   const noticeLine = (label) => output.split("\n").find((candidate) => candidate.trim().startsWith(`npm notice ${label}:`));
   const pick = (label) => noticeLine(label)?.slice(noticeLine(label).indexOf(":") + 1).trim();
   const files = Number(pick("total files"));
@@ -104,15 +106,20 @@ export async function main({ registry: client, run: npmRun, argv = process.argv.
   const npm = npmRun ?? ((cli, npmArgs) => runNpm(cli, npmArgs));
 
   // 1. Every tarball, read from disk and packed by npm in a dry run, one at a time. Nothing here changes
-  //    the registry: npm asks it for the package and is refused, which does not stop the dry run.
+  //    the registry. npm asks the registry whether the version exists, and when it does, refuses the dry
+  //    run with one sentence of its own. That is not a fault in the tarball: it is the fact step 2 is about
+  //    to read from the registry, where the same bytes mean nothing to do and other bytes mean --replace.
+  //    Any other refusal is a tarball npm will not publish, and stops the run here.
   const packages = [];
   for (const file of positionals) {
     const bytes = readFileSync(file);
     const shasum = createHash("sha1").update(bytes).digest("hex");
     const dry = await npm(cli, ["publish", "--dry-run", "--fetch-retries=0", "--registry", address, file]);
-    requireCondition(dry.status === 0, () => `${basename(file)}: npm would not publish it\n${(dry.stderr ?? "").trim()}`);
-    const facts = dryRunFacts(dry.stdout ?? "");
-    requireCondition(facts.name && facts.version && facts.shasum === shasum,
+    const facts = dryRunFacts(dry.stdout, dry.stderr);
+    const versionExists = (dry.stderr ?? "").includes("cannot publish over the previously published versions");
+    // Two different faults, said differently: npm refusing the tarball, and npm naming another tarball.
+    requireCondition(dry.status === 0 || versionExists, () => `${basename(file)}: npm would not publish it\n${(dry.stderr ?? "").trim()}`);
+    requireCondition(facts.name && facts.version && facts.shasum === shasum, () =>
       `${basename(file)}: npm's dry run did not name a package, a version and this tarball's shasum`);
     packages.push({ file, name: facts.name, version: facts.version, shasum, files: facts.files });
   }
