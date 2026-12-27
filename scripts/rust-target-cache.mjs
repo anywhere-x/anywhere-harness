@@ -281,26 +281,37 @@ const cargoProfiles = new Set(["debug", "release"]);
 
 /* Cargo treats a build-script directory and its fingerprint as one output.
  * Deleting one file inside it leaves the fingerprint pointing at a missing
- * `bindings.rs`, and the next compile fails instead of rebuilding. */
+ * `bindings.rs`, and the next compile fails instead of rebuilding.
+ *
+ * A profile's artifacts live under `<profile>/`, or under `<triple>/<profile>/` for a
+ * `--target` build, in the cache root or under `workspaces/<id>/target/`.
+ * `root` is that profile directory, `parts` the path below it and `profile` null
+ * when the file is outside any profile. */
 function artifactParts(directory, path) {
-  const parts = relative(directory, path).split(sep);
-  return parts[0] === "workspaces" && parts[2] === "target"
-    ? { base: join(directory, ...parts.slice(0, 3)), parts: parts.slice(3) }
-    : { base: directory, parts };
+  const all = relative(directory, path).split(sep);
+  const workspace = all[0] === "workspaces" && all[2] === "target" ? 3 : 0;
+  const parts = all.slice(workspace);
+  const triple = cargoProfiles.has(parts[1]) ? 1 : 0;
+  const profile = parts[triple];
+  if (!cargoProfiles.has(profile)) return { root: null, profile: null, parts, targeted: false };
+  return {
+    root: join(directory, ...all.slice(0, workspace + triple + 1)), profile, parts: parts.slice(triple + 1), targeted: triple === 1,
+  };
 }
 
 function unitKey(directory, path) {
-  const { base, parts } = artifactParts(directory, path);
-  const [profile, kind, name] = parts;
-  if (!cargoProfiles.has(profile)) return `file:${path}`;
-  // Keep existing debug receipts. Release uses its own namespace even if
-  // Cargo gives two units in different profiles the same hash.
-  const scope = profile === "debug" ? base : join(base, profile);
+  const { root, profile, parts, targeted } = artifactParts(directory, path);
+  if (!profile) return `file:${path}`;
+  const [kind, name] = parts;
+  // Keep the receipts written before `--target` layouts were tracked: the plain
+  // debug profile is keyed by the cache or workspace root, everything else by
+  // its profile directory, so no two profiles share a unit hash.
+  const scope = profile === "debug" && !targeted ? join(root, "..") : root;
   if (cargoUnitDirectories.has(kind) && name) {
     const hash = name.match(/-([0-9a-f]{16})(?:$|-)/);
     return hash ? `${scope}:cargo:${hash[1]}` : `${scope}:${kind}/${name}`;
   }
-  if (kind === "deps" && parts.length === 3) {
+  if (kind === "deps" && parts.length === 2) {
     const hash = name.match(/-([0-9a-f]{16})/);
     if (hash) return `${scope}:cargo:${hash[1]}`;
   }
@@ -348,10 +359,9 @@ function reclaim(directory, limitBytes) {
   for (const unit of units) {
     if (total <= limitBytes) break;
     const dirs = new Set(unit.files.map((path) => {
-      const { base, parts } = artifactParts(directory, path);
-      const [profile, kind, name] = parts;
-      return cargoProfiles.has(profile) && cargoUnitDirectories.has(kind) && name
-        ? join(base, profile, kind, name) : "";
+      const { root, profile, parts } = artifactParts(directory, path);
+      const [kind, name] = parts;
+      return profile && cargoUnitDirectories.has(kind) && name ? join(root, kind, name) : "";
     }).filter(Boolean));
     // Invalidate Cargo's freshness record before removing any of its outputs.
     for (const dir of dirs) {

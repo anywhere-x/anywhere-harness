@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 import { CACHE_MARKER, cacheChildEnvironment, prepareSharedTarget, spawnCacheCargo, reclaimLeastRecentlyUsed, roundCapBytes, withCacheUse, workspaceCargoPaths } from "./rust-target-cache.mjs";
-import { resolveCargo } from "./with-cargo.mjs";
+import { hostTriple, resolveCargo } from "./with-cargo.mjs";
 
 const runFile = promisify(execFile);
 
@@ -64,11 +64,19 @@ test("a Cargo unit is reclaimed with all its outputs and its fingerprint", () =>
   }
 });
 
-for (const staleProfile of ["release", "debug"]) {
+/* A `--target <triple>` build puts the same profile layout under the triple:
+ * <triple>/<profile>/{build,.fingerprint,incremental,deps}. The stale unit is
+ * written under a different root than the fresh one, so the fresh one proves
+ * that eviction is scoped to one profile root, including across triples. */
+for (const [staleProfile, freshProfile] of [
+  ["release", "debug"], ["debug", "release"],
+  ["aarch64-apple-darwin/release", "debug"],
+  ["x86_64-apple-darwin/release", "aarch64-apple-darwin/release"],
+  ["aarch64-apple-darwin/debug", "release"],
+]) {
   test(`reclaim removes the stale ${staleProfile} unit without touching same-hash units`, async () => {
     const cache = prepareSharedTarget(mkdtempSync(join(tmpdir(), "rust-target-profile-")));
     try {
-      const freshProfile = staleProfile === "release" ? "debug" : "release";
       const unit = "libsqlite3-sys-aaaaaaaaaaaaaaaa";
       const old = new Date("2020-01-01T00:00:00Z");
       const writeUnit = (target, profile, time) => [
@@ -139,6 +147,116 @@ test("two drivers can share the cache and reclaim waits for the last reader", as
 for (const profile of ["debug", "release"]) {
   test(`two Cargo workspaces rebuild after reclaiming a real ${profile} build-script unit`,
     () => verifyCargoRebuild(profile));
+}
+
+/* Cargo puts a `--target <triple>` build under <triple>/<profile>. libsqlite3-sys and
+ * exacl copy a 2006-dated file from the registry into OUT_DIR, and `fs::copy` keeps
+ * that mtime, so that output is the oldest file in the whole cache. Reclaim evicted it
+ * alone, left the unit's fingerprint, and the next build failed on
+ * `couldn't read .../out/bindgen.rs` instead of rerunning the build script. */
+test("a --target build script output is reclaimed with its unit and the next build reruns it",
+  () => verifyTargetTripleRebuild(hostTriple()));
+
+async function verifyTargetTripleRebuild(triple) {
+  const root = mkdtempSync(join(tmpdir(), "rust-target-triple-"));
+  try {
+    const cargo = resolveCargo(join(import.meta.dirname, ".."), {
+      ...process.env, RUSTUP_AUTO_INSTALL: "0",
+    });
+    assert.ok(cargo, "Cargo matching the engine's toolchain is required");
+    const cache = prepareSharedTarget(join(root, "shared"));
+    const dependency = join(root, "dep-copied-bindings");
+    const app = join(root, "app");
+    for (const directory of [dependency, app]) mkdirSync(join(directory, "src"), { recursive: true });
+    const prebuilt = join(dependency, "prebuilt");
+    mkdirSync(prebuilt);
+    writeFileSync(join(prebuilt, "bindings.rs"), 'pub const LABEL: &str = "dep";\n');
+    // Crate sources keep their original timestamps in the registry.
+    const ancient = new Date("2006-07-24T09:21:28Z");
+    utimesSync(join(prebuilt, "bindings.rs"), ancient, ancient);
+    writeFileSync(join(dependency, "Cargo.toml"),
+      '[package]\nname = "dep-copied-bindings"\nversion = "0.1.0"\nedition = "2021"\n');
+    writeFileSync(join(dependency, "build.rs"), `
+      fn main() {
+          println!("cargo:rerun-if-changed=prebuilt/bindings.rs");
+          let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+          std::fs::copy("prebuilt/bindings.rs", out.join("bindings.rs")).unwrap();
+      }
+    `);
+    writeFileSync(join(dependency, "src", "lib.rs"), 'include!(concat!(env!("OUT_DIR"), "/bindings.rs"));\n');
+    writeFileSync(join(app, "Cargo.toml"), `[package]
+name = "triple-fixture"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+dep-copied-bindings = { path = "../dep-copied-bindings" }
+`);
+    writeFileSync(join(app, "src", "main.rs"), 'fn main() { println!("{}", dep_copied_bindings::LABEL); }');
+    const env = { ...cargo.env, CARGO_INCREMENTAL: "0", CARGO_TARGET_DIR: join(root, "target"), CARGO_BUILD_BUILD_DIR: cache };
+    const build = () => runFile(cargo.cargo, ["build", "--offline", "--locked", "--target", triple, "--release"],
+      { cwd: app, env });
+    // Create the lock file the locked rebuild below relies on.
+    await runFile(cargo.cargo, ["generate-lockfile", "--offline"], { cwd: app, env });
+    await build();
+    const buildDir = join(cache, triple, "release", "build");
+    const bindings = readdirSync(buildDir, { recursive: true })
+      .filter(name => name.endsWith("bindings.rs")).map(name => join(buildDir, name)).find(existsSync);
+    assert.ok(bindings, "the copied output is under <triple>/<profile>/build");
+    assert.ok(statSync(bindings).mtimeMs < ancient.getTime() + 1000,
+      `fs::copy keeps the 2006 mtime (got ${statSync(bindings).mtime.toISOString()})`);
+    const unit = bindings.slice(buildDir.length + 1).split(/[\\/]/)[0];
+    const profile = join(cache, triple, "release");
+    const fingerprint = join(profile, ".fingerprint", unit);
+    assert.ok(existsSync(fingerprint));
+
+    // Cargo reports a fresh unit by its fingerprint file, and the guardian records a
+    // use receipt for exactly that path. The receipt must protect the whole unit: in
+    // the incident the 2006-dated output beside it had no receipt of its own.
+    await withCacheUse(cache, async lease => {
+      const child = spawnCacheCargo(cargo.cargo, ["build", "--offline", "--locked", "--target", triple, "--release",
+        "--message-format=json-render-diagnostics"], { cwd: app, env: cacheChildEnvironment(env, lease), stdio: ["ignore", "pipe", "inherit"] });
+      const closed = once(child, "close");
+      const events = [];
+      for await (const line of createInterface({ input: child.stdout })) events.push(JSON.parse(line));
+      assert.deepEqual(await closed, [0, null]);
+      assert.ok(events.filter(event => event.reason === "compiler-artifact").every(event => event.fresh));
+    }, cache);
+    const { total: warm } = reclaimLeastRecentlyUsed(cache, Number.MAX_SAFE_INTEGER);
+    const { removed: warmRemoved } = reclaimLeastRecentlyUsed(cache, warm - 1);
+    assert.equal(warmRemoved.some(path => path.includes(`${sep}${unit}${sep}`)), false,
+      "a unit whose fingerprint has a use receipt keeps its 2006-dated output");
+
+    // Once the unit is the oldest thing in the cache, as after other builds have
+    // refreshed everything else, a cache barely over its limit evicts it as a whole.
+    for (const directory of [join(buildDir, unit), fingerprint]) {
+      for (const file of readdirSync(directory, { recursive: true, withFileTypes: true })) {
+        if (file.isFile()) utimesSync(join(file.parentPath, file.name), ancient, ancient);
+      }
+    }
+    for (const name of readdirSync(join(cache, ".last-used"))) rmSync(join(cache, ".last-used", name));
+    const { total } = reclaimLeastRecentlyUsed(cache, Number.MAX_SAFE_INTEGER);
+    const { removed } = reclaimLeastRecentlyUsed(cache, total - 1);
+    assert.ok(removed.length >= 1);
+    assert.equal(existsSync(bindings), false, "the oldest unit is the one evicted");
+    // No unit may survive partially: Cargo would trust a leftover fingerprint and fail
+    // on a missing output instead of rerunning the build script.
+    for (const directory of ["build", ".fingerprint", "incremental"]) {
+      const parent = join(profile, directory);
+      for (const name of existsSync(parent) ? readdirSync(parent) : []) {
+        const evicted = [...warmRemoved, ...removed].some(path => path.includes(`${sep}${directory}${sep}${name}${sep}`));
+        assert.equal(existsSync(join(parent, name)), !evicted,
+          `${directory}/${name} is evicted as a whole or untouched, never split`);
+      }
+    }
+    assert.equal(existsSync(fingerprint), false, "its freshness record goes with it so Cargo reruns the build script");
+    await build();
+    const { stdout } = await runFile(join(root, "target", triple, "release",
+      "triple-fixture" + (process.platform === "win32" ? ".exe" : "")));
+    assert.equal(stdout.trim(), "dep");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 }
 
 async function verifyCargoRebuild(profile) {
