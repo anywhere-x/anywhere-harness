@@ -8,8 +8,8 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
-  closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmdirSync, unlinkSync,
-  writeFileSync,
+  closeSync, constants, existsSync, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmdirSync,
+  unlinkSync, writeFileSync,
 } from "node:fs";
 import { join, parse as parsePath, resolve, sep } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -38,6 +38,14 @@ export function executableName(role, platform, arch) {
     allTargets.map(([os, cpu]) => `${os}/${cpu}`).join(", ")}`);
   return `anywhere-${role}${platform === "win32" ? ".exe" : ""}`;
 }
+
+/**
+ * The mode every packaged executable carries: the owner reads and runs it, everyone else reads and runs it.
+ * npm keeps a tarball member's mode on install, and on Linux execve() needs read permission, so an
+ * executable that arrived as 0711 (a build root running as root produces that) could be run by its
+ * owner only. The package states the mode instead of inheriting the build's.
+ */
+const EXECUTABLE_MODE = 0o755;
 
 /** Resolve a directory option, refusing `..`, NUL and any symlink on the way down. */
 export function directory(value, label, { allowMissing = false } = {}) {
@@ -151,10 +159,12 @@ export function copyExecutable(out, source, name, expectedSha256) {
   const sourceStat = regularFile(source, `staged ${name}`);
   requireCondition(digestFile(source, sourceStat) === expectedSha256, `${name}: staged executable changed before packaging`);
   const executable = join(bin, name);
-  const fd = openSync(executable, "wx", (sourceStat.mode & 0o777) | 0o111);
+  // open() passes its mode through the process umask, so the mode is set on the open descriptor afterwards.
+  const fd = openSync(executable, "wx", EXECUTABLE_MODE);
   try {
     created.push(executable);
     writeFileSync(fd, readFileSync(source));
+    if (process.platform !== "win32") fchmodSync(fd, EXECUTABLE_MODE);
   } finally {
     closeSync(fd);
   }
@@ -224,9 +234,10 @@ export function npmPack(out, { identity, expected, executable }, npm) {
   for (const file of entry.files) {
     const stat = regularFile(join(out.path, file.path), `packaged ${file.path}`);
     requireCondition(file.size === stat.size, `npm pack reported a different size for ${file.path}`);
-    // npm reports the tarball mode numerically; the executable must keep its execute bits.
+    // npm reports the tarball mode numerically; the executable must arrive as EXECUTABLE_MODE, not only with an execute bit.
     if (process.platform !== "win32" && identity.platform !== "win32" && executables.has(file.path)) {
-      requireCondition(Number.isInteger(file.mode) && (file.mode & 0o111) === 0o111, `${file.path}: tarball entry lost its execute permission`);
+      requireCondition(file.mode === EXECUTABLE_MODE,
+        `${file.path}: tarball entry has mode ${Number.isInteger(file.mode) ? file.mode.toString(8) : file.mode}, expected ${EXECUTABLE_MODE.toString(8)}`);
     }
   }
   // The tarball is read next: it must be a regular file inside --out-dir, never a symlink or a directory.

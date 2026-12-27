@@ -202,6 +202,12 @@ test("packs only the Device into a platform package whose tarball keeps the exec
   assert.equal(pkg.version, deviceVersion);
   assert.deepEqual(pkg.os, ["darwin"]);
   assert.deepEqual(pkg.cpu, ["arm64"]);
+  // A public registry publishes a scoped package privately unless the package says otherwise, so the two
+  // platform package scripts state the same publication facts. `directory` names the Node package the
+  // executable belongs to, exactly as packages/device/package.json does.
+  assert.equal(pkg.license, "MIT");
+  assert.deepEqual(pkg.repository, { type: "git", url: "https://github.com/anywhere-x/anywhere-harness.git", directory: "packages/device" });
+  assert.deepEqual(pkg.publishConfig, { access: "public" });
   // A platform package carries an executable only: no code, so nothing for an SDK to depend on.
   for (const field of ["dependencies", "optionalDependencies", "peerDependencies", "bin", "main", "exports"]) {
     assert.equal(field in pkg, false, `${field} must not be declared`);
@@ -279,6 +285,21 @@ test("rejects a staged executable that no longer matches the manifest SHA-256", 
   mkdirSync(out);
   assert.throws(() => packDevicePlatform(["--staging-dir", dirs.stage, "--out-dir", out, "--npm", npmCli()]), /does not match the manifest SHA-256/);
   assert.deepEqual(readdirSync(out), []);
+});
+
+test("packages the executable as 0755 whatever mode the staged file has", (t) => {
+  mockCargo(t);
+  const dirs = staged(t);
+  // A build root running as root produces 0711: the owner may read and run it, everyone else only run it.
+  // npm keeps a tarball member's mode on install, and on Linux execve() needs read permission, so a
+  // non-owner could not start the Device. The package states the mode itself instead of inheriting it.
+  chmodSync(join(dirs.stage, "bin", "anywhere-device"), 0o711);
+  const out = join(dirs.root, "pack");
+  mkdirSync(out);
+  const { tarball } = packDevicePlatform(["--staging-dir", dirs.stage, "--out-dir", out, "--npm", npmCli()]);
+  if (process.platform !== "win32") assert.equal(lstatSync(join(out, "bin", "anywhere-device")).mode & 0o777, 0o755);
+  const member = tarMembers(tarball).find(({ path }) => path === "package/bin/anywhere-device");
+  assert.equal(member.mode & 0o777, 0o755);
 });
 
 test("rejects a staging manifest whose device_protocol carries a digest, and writes nothing", (t) => {

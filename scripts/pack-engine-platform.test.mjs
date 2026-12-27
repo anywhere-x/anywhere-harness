@@ -367,6 +367,21 @@ test("rejects a staged executable that no longer matches the manifest SHA-256", 
   assert.deepEqual(readdirSync(out), []);
 });
 
+test("packages the executable as 0755 whatever mode the staged file has", (t) => {
+  mockCargo(t);
+  const dirs = staged(t);
+  // A build root running as root produces 0711: the owner may read and run it, everyone else only run it.
+  // npm keeps a tarball member's mode on install, and on Linux execve() needs read permission, so a
+  // non-owner could not start the Engine. The package states the mode itself instead of inheriting it.
+  chmodSync(join(dirs.stage, "bin", "anywhere-engine"), 0o711);
+  const out = join(dirs.root, "pack");
+  mkdirSync(out);
+  const { tarball } = packEnginePlatform(["--staging-dir", dirs.stage, "--out-dir", out, "--npm", npmCli()]);
+  if (process.platform !== "win32") assert.equal(lstatSync(join(out, "bin", "anywhere-engine")).mode & 0o777, 0o755);
+  const member = tarMembers(tarball).find(({ path }) => path === "package/bin/anywhere-engine");
+  assert.equal(member.mode & 0o777, 0o755);
+});
+
 test("rejects a staged executable without its execute bit and a non-empty output directory", (t) => {
   mockCargo(t);
   const dirs = staged(t);

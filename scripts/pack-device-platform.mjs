@@ -12,7 +12,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
-  closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync,
+  closeSync, constants, existsSync, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync,
   readSync, rmdirSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { join, parse as parsePath, resolve, sep } from "node:path";
@@ -26,6 +26,13 @@ const scope = "@anywhere-x";
 // The package carries the Device only; `anywhere-<role>` is how stage-native-artifacts.mjs names its artifacts.
 const role = "device";
 const manifestName = "manifest.json";
+/**
+ * The mode the packaged executable carries: the owner reads and runs it, everyone else reads and runs it.
+ * npm keeps a tarball member's mode on install, and on Linux execve() needs read permission, so an
+ * executable that arrived as 0711 (a build root running as root produces that) could be run by its
+ * owner only. The package states the mode instead of inheriting the build's.
+ */
+const EXECUTABLE_MODE = 0o755;
 // Same bound the product's readNativeEngineArtifacts applies to a staging manifest.
 const manifestLimit = 8192;
 const usage = "Usage: node scripts/pack-device-platform.mjs --staging-dir <dir> --out-dir <empty-dir> [--npm <npm-cli-js>]";
@@ -221,15 +228,17 @@ function publish(out, device) {
   const binStat = lstatSync(bin);
   requireCondition(binStat.isDirectory() && !binStat.isSymbolicLink(), "output bin must be a directory");
   try {
-    // The executable is copied with its execute bit; npm records tarball modes from the staged file.
+    // The executable is written with EXECUTABLE_MODE; npm records tarball modes from this file.
     const source = join(device.stagingPath, "bin", name);
     const sourceStat = regularFile(source, `staged ${name}`);
     requireCondition(digestFile(source, sourceStat) === device.sha256, `${name}: staged executable changed before packaging`);
     const executable = join(bin, name);
-    const fd = openSync(executable, "wx", (sourceStat.mode & 0o777) | 0o111);
+    // open() passes its mode through the process umask, so the mode is set on the open descriptor afterwards.
+    const fd = openSync(executable, "wx", EXECUTABLE_MODE);
     try {
       files.push(executable);
       writeFileSync(fd, readFileSync(source));
+      if (process.platform !== "win32") fchmodSync(fd, EXECUTABLE_MODE);
     } finally {
       closeSync(fd);
     }
@@ -237,8 +246,13 @@ function publish(out, device) {
       `${name}: changed while packaging`);
     const pkg = {
       name: packageName_, version: device.version, description: "Rust Device executor for this platform (DV-33)",
+      license: "MIT",
+      repository: { type: "git", url: "https://github.com/anywhere-x/anywhere-harness.git", directory: "packages/device" },
       os: [platform], cpu: [arch],
       files: ["bin", manifestName, "package.json"],
+      // The same publication facts scripts/pack-engine-platform.mjs writes: a public registry keeps a scoped
+      // package private unless the package says otherwise, and the Device platform package is public like the rest.
+      publishConfig: { access: "public" },
     };
     writeNew(join(out.path, "package.json"), 0o644, (fd2) => writeFileSync(fd2, `${JSON.stringify(pkg, null, 2)}\n`));
     const manifest = { schema_version: 1, platform, arch, device: { path: `bin/${name}`, version: device.version, sha256: device.sha256 },
@@ -289,9 +303,10 @@ function npmPack(out, device, npm) {
   for (const file of entry.files) {
     const stat = regularFile(join(out.path, file.path), `packaged ${file.path}`);
     requireCondition(file.size === stat.size, `npm pack reported a different size for ${file.path}`);
-    // npm reports the tarball mode numerically; the executable must keep its execute bits.
+    // npm reports the tarball mode numerically; the executable must arrive as EXECUTABLE_MODE, not only with an execute bit.
     if (process.platform !== "win32" && device.platform !== "win32" && file.path === `bin/${device.name}`) {
-      requireCondition(Number.isInteger(file.mode) && (file.mode & 0o111) === 0o111, `${file.path}: tarball entry lost its execute permission`);
+      requireCondition(file.mode === EXECUTABLE_MODE,
+        `${file.path}: tarball entry has mode ${Number.isInteger(file.mode) ? file.mode.toString(8) : file.mode}, expected ${EXECUTABLE_MODE.toString(8)}`);
     }
   }
   // The tarball is read next: it must be a regular file inside --out-dir, never a symlink or a directory.
