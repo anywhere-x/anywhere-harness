@@ -12,6 +12,8 @@ proves: [RT-01, RT-02, RT-03, RT-05, RT-06]
 
 Windows x64 宿主从安装的 SDK 包启动同平台 Rust 引擎。引擎安装目录和数据根含空格与中文，请求由本机 HTTP 发出。
 
+这个故事在 Windows x64 测试主机上讲述，它的测试也只在那里运行。在其他主机上该测试不运行，证据记为未运行，因此上面五条约束在 Windows 上闭环，在别处保持未闭环，直到有 Windows 主机运行过它。同样这些约束在 POSIX 上的那一半，在 `engine-runtime-launch` 中讲述。
+
 <a id="when"></a>
 
 ## 经过

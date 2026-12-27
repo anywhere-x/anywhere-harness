@@ -10,6 +10,8 @@ English | [中文](windows-engine-runtime.zh.md)
 
 A Windows x64 host starts the same-platform Rust engine from the installed SDK package. The engine installation directory and the data root contain spaces and Chinese characters, and requests are sent over local HTTP.
 
+This story is told on a Windows x64 test host, and its test runs only there. On any other host the test does not run and the evidence is recorded as not run, so the five constraints above close on Windows and stay open elsewhere until a Windows host has run it. The POSIX half of the same constraints is told in `engine-runtime-launch`.
+
 ## When
 
 1. The host explicitly designates the engine executable and starts from a separate installation directory. Read the health status with the actual ready address.
