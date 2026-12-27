@@ -30,7 +30,7 @@
 需要：
 
 - **Node 24**（其他版本会被 `npm run setup` 拒绝）
-- **Rust 1.95.0**，带 `rustfmt` 和 `clippy`——仓库里的 `packages/engine/rust-toolchain.toml` 已钉死版本，用 rustup 会自动安装
+- **Rust 1.95.0**，带 `rustfmt` 和 `clippy`——仓库里的 `packages/engine/rust-toolchain.toml` 已钉死版本，用 rustup 会自动安装。仓库自己的命令会找到这份工具链，不管它在不在 `PATH` 上；找不到时 `npm run doctor` 会说出来
 - **Git**
 
 从仓库根目录运行：
@@ -135,9 +135,29 @@ npm run check:i18n
 | `npm run test:dev` | 开发时的定向测试入口 |
 | `npm run build` | 同步契约并构建 SDK 和管理台 |
 | `npm run check:i18n` | 双语文档配对检查 |
+| `npm run pack:engine` | 把已构建的引擎暂存并打成 `@anywhere-x/engine-<os>-<cpu>` |
+| `npm run pack:device` | 把已构建的设备暂存并打成 `@anywhere-x/device-<os>-<cpu>` |
+| `npm run publish:packages` | 把包发布到仓库；先加 `--plan` 看会改什么 |
 | `node .agents/skills/develop-harness/scripts/serve.mjs` | 打开语义地图：每条约束的落实状态、所有未解决问题 |
 
 `npm test` 会清理并重建共享的 SDK `dist`，**不要和依赖 SDK 的其他构建并行跑**。
+
+<a id="building-the-platform-packages"></a>
+
+### 打平台包
+
+平台包由一个先编好的可执行文件打成，同一个可执行文件打出来的字节相同。`npm run pack:engine` 和 `npm run pack:device` 各要三个变量：`BINARY_DIR`，放着 `anywhere-engine` 或 `anywhere-device` 的目录；`TARGET`，Cargo 三元组，例如 `aarch64-apple-darwin`；`STAGING_DIR` 和 `OUT_DIR`，两个空目录。写进包里的版本号读自 Cargo 工作区，所以要装好 Rust 工具链；命令会在 `npm run doctor` 找它的同一个地方找到它。三个目录都不能经过符号链接，因为包里只能装来自这个目录的东西、别的都不行：macOS 上 `/tmp` 和 `/var` 是指向 `/private` 的链接，所以 `mktemp -d` 会被拒绝，该用主目录下的目录。
+
+```sh
+mkdir -p ~/pack/in ~/pack/stage ~/pack/out          # 后两个必须是空的
+BINARY_DIR=~/pack/in TARGET=aarch64-apple-darwin STAGING_DIR=~/pack/stage OUT_DIR=~/pack/out npm run pack:engine
+```
+
+<a id="publishing"></a>
+
+### 发布
+
+`npm run publish:packages -- --registry <url> <tarball>…` 先核对所有不碰仓库就能核对的事，再问 npm 它是谁，然后才逐个包地删除、发布并读回摘要。发布身份取自 npm 自己的配置（`NPM_CONFIG_USERCONFIG` 或默认文件），脚本不读也不打印它。先加 `--plan` 看它会做什么；仓库上已有同名版本且内容不同时，只有带 `--replace` 才替换——禁止覆盖的仓库需要它，公网仓库不需要。
 
 <a id="a-few-rules-to-know"></a>
 
@@ -164,3 +184,5 @@ npm run check:i18n
 | 影响区域 | 一次改动直接或间接涉及的约束、模块和场景。 |
 | 阻塞项 | 影响区域内尚未满足的条件；全部清零才能合入。 |
 | 语义地图 | 按语义材料、测试标记和代码路径现算出的每条约束的落实状态。 |
+| 平台包 | 只装某一个操作系统和架构的那一个 Rust 可执行文件、别的什么都不装的 npm 包。 |
+| 入口包 | 自己没有可执行文件、只指名与当前机器匹配的平台包里那个可执行文件的 npm 包。 |

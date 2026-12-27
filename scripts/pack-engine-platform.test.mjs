@@ -6,12 +6,15 @@ import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
 import { gunzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { stageNativeArtifacts } from "./stage-native-artifacts.mjs";
 import { packEnginePlatform } from "./pack-engine-platform.mjs";
+import { cargoVersionReply, isCargoVersionProbe } from "./with-cargo.mjs";
 
 // The npm version the launcher declares is the version every platform package must carry.
 const npmVersion = JSON.parse(readFileSync(new URL("../packages/engine-runtime/package.json", import.meta.url))).version;
+const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 // Same Mach-O fixture shape the staging test uses: a thin arm64 macOS executable header.
@@ -101,6 +104,7 @@ function mockCargo(t) {
     { id: "engine", version: npmVersion, targets: [{ kind: ["bin"], name: "anywhere-engine" }] },
   ];
   t.mock.method(childProcess, "spawnSync", (command, args) => {
+    if (isCargoVersionProbe(args)) return { status: 0, stdout: cargoVersionReply(repoRoot) };
     assert.equal(command, "cargo");
     assert.deepEqual(args, ["metadata", "--no-deps", "--locked", "--offline", "--format-version=1"]);
     return { status: 0, stdout: JSON.stringify({ packages, workspace_members: ["engine"] }) };
@@ -126,6 +130,7 @@ function staged(t, [platform, arch] = ["darwin", "arm64"], { engineVersion, mode
   writeFileSync(join(engine, `anywhere-engine${suffix}`), bytes, { mode: 0o755 });
   chmodSync(join(engine, `anywhere-engine${suffix}`), 0o755);
   t.mock.method(childProcess, "spawnSync", (command, args) => {
+    if (isCargoVersionProbe(args)) return { status: 0, stdout: cargoVersionReply(repoRoot) };
     assert.equal(command, "cargo");
     assert.deepEqual(args, ["metadata", "--no-deps", "--locked", "--offline", "--format-version=1"]);
     const all = [
@@ -387,7 +392,7 @@ test("refuses an input that is not a staging directory and never runs npm", (t) 
   const out = join(root, "pack");
   mkdirSync(out);
   let ran = 0;
-  t.mock.method(childProcess, "spawnSync", () => { ran += 1; return { status: 0, stdout: "[]" }; });
+  t.mock.method(childProcess, "spawnSync", (_command, args) => { if (isCargoVersionProbe(args)) return { status: 0, stdout: cargoVersionReply(repoRoot) }; ran += 1; return { status: 0, stdout: "[]" }; });
   assert.throws(() => packEnginePlatform(["--staging-dir", notStaged, "--out-dir", out]), /must carry the Engine at bin\/anywhere-engine/);
   assert.throws(() => packEnginePlatform(["--staging-dir", join(root, "absent"), "--out-dir", out]), /must be a directory/);
   assert.equal(ran, 0);
@@ -459,7 +464,7 @@ test("refuses a two-artifact staging directory that carries the Device beside th
   mkdirSync(out);
   let ran = 0;
   const spawn = childProcess.spawnSync;
-  t.mock.method(childProcess, "spawnSync", (...args) => { ran += 1; return spawn(...args); });
+  t.mock.method(childProcess, "spawnSync", (...args) => { if (isCargoVersionProbe(args[1])) return { status: 0, stdout: cargoVersionReply(repoRoot) }; ran += 1; return spawn(...args); });
   assert.throws(() => packEnginePlatform(["--staging-dir", dirs.stage, "--out-dir", out, "--npm", npmCli()]),
     /staging manifest carries a Device entry: an Engine platform package carries the Engine alone; stage with --engine-only/);
   // Refused before anything was written and before npm ran.

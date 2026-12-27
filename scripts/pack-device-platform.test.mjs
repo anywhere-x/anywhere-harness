@@ -5,12 +5,15 @@ import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync
 import { gunzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { stageNativeArtifacts } from "./stage-native-artifacts.mjs";
 import { packDevicePlatform } from "./pack-device-platform.mjs";
+import { cargoVersionReply, isCargoVersionProbe } from "./with-cargo.mjs";
 
 const protocol = JSON.parse(readFileSync(new URL("../packages/device-protocol/contracts/manifest.json", import.meta.url)));
+const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 // Pairing is decided by the two versions alone (DV-26): they are all a package states for the protocol.
 const pairing = { protocol_version: protocol.protocol_version, local_ipc_version: protocol.local_ipc_version };
 const versionFields = ["protocol_version", "local_ipc_version"];
@@ -99,6 +102,7 @@ function mockCargo(t) {
     { id: "engine", version: "0.1.0", targets: [{ kind: ["bin"], name: "anywhere-engine" }] },
   ];
   t.mock.method(childProcess, "spawnSync", (command, args) => {
+    if (isCargoVersionProbe(args)) return { status: 0, stdout: cargoVersionReply(repoRoot) };
     assert.equal(command, "cargo");
     assert.deepEqual(args, ["metadata", "--no-deps", "--locked", "--offline", "--format-version=1"]);
     return { status: 0, stdout: JSON.stringify({ packages, workspace_members: ["device", "engine"] }) };
@@ -336,7 +340,7 @@ test("refuses an input that is not a staging directory and never runs npm", (t) 
   const out = join(root, "pack");
   mkdirSync(out);
   let ran = 0;
-  t.mock.method(childProcess, "spawnSync", () => { ran += 1; return { status: 0, stdout: "[]" }; });
+  t.mock.method(childProcess, "spawnSync", (_command, args) => { if (isCargoVersionProbe(args)) return { status: 0, stdout: cargoVersionReply(repoRoot) }; ran += 1; return { status: 0, stdout: "[]" }; });
   assert.throws(() => packDevicePlatform(["--staging-dir", notStaged, "--out-dir", out]), /must carry the Device at bin\/anywhere-device/);
   assert.throws(() => packDevicePlatform(["--staging-dir", join(root, "absent"), "--out-dir", out]), /must be a directory/);
   assert.equal(ran, 0);

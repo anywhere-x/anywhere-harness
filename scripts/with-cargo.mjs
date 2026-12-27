@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import childProcess from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { arch, homedir, platform } from "node:os";
 import { delimiter, dirname, resolve } from "node:path";
@@ -31,8 +31,21 @@ function withBinOnPath(env, bin) {
   return { ...env, PATH: [bin, env.PATH].filter(Boolean).join(delimiter) };
 }
 
+/* Whether a spawn is resolveCargo asking a cargo for its version. The one place that knows the shape
+ * of the probe: a test standing in for cargo answers it with cargoVersionReply and need not guess. */
+export function isCargoVersionProbe(args) {
+  return Array.isArray(args) && args.length === 1 && args[0] === "--version";
+}
+
+/* What a cargo of the channel the repository pins answers to `cargo --version`. */
+export function cargoVersionReply(root) {
+  return `cargo ${toolchainChannel(root)} (stand-in)`;
+}
+
 function usable(cargo, env, cwd, channel) {
-  const probed = spawnSync(cargo, ["--version"], { cwd, env, encoding: "utf8" });
+  // Through the default export, as every other script in this directory does, so that a test which stands in for
+  // cargo by replacing `childProcess.spawnSync` sees this probe too instead of the real cargo being asked.
+  const probed = childProcess.spawnSync(cargo, ["--version"], { cwd, env, encoding: "utf8" });
   return probed.status === 0 && (!channel || probed.stdout?.split(/\s+/)[1] === channel);
 }
 

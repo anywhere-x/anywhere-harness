@@ -26,7 +26,7 @@ Enter the specification through the [specification overview](semantic/specs/READ
 You need:
 
 - **Node 24** — `npm run setup` rejects other versions
-- **Rust 1.95.0** with `rustfmt` and `clippy` — `packages/engine/rust-toolchain.toml` pins the version, and rustup installs it for you
+- **Rust 1.95.0** with `rustfmt` and `clippy` — `packages/engine/rust-toolchain.toml` pins the version, and rustup installs it for you. The repository's own commands find that toolchain whether or not it is on `PATH`; `npm run doctor` says if it cannot
 - **Git**
 
 From the repository root:
@@ -113,9 +113,25 @@ The rules are in [bilingual-docs](.agents/skills/bilingual-docs/SKILL.md). The s
 | `npm run test:dev` | The targeted test entry for development |
 | `npm run build` | Sync contracts and build the SDK and admin console |
 | `npm run check:i18n` | Bilingual documentation pairing check |
+| `npm run pack:engine` | Stage a built engine and pack it as `@anywhere-x/engine-<os>-<cpu>` |
+| `npm run pack:device` | Stage a built Device and pack it as `@anywhere-x/device-<os>-<cpu>` |
+| `npm run publish:packages` | Publish package tarballs to a registry; `--plan` first shows what would change |
 | `node .agents/skills/develop-harness/scripts/serve.mjs` | Open the semantic map: each constraint's status and every open issue |
 
 `npm test` cleans and rebuilds the shared SDK `dist`; **do not run it in parallel with another build that depends on the SDK**.
+
+### Building the platform packages
+
+A platform package is built from one executable that was built first, and the result is the same bytes for the same executable. `npm run pack:engine` and `npm run pack:device` each take three variables: `BINARY_DIR`, a directory holding `anywhere-engine` or `anywhere-device`; `TARGET`, the Cargo triple such as `aarch64-apple-darwin`; and `STAGING_DIR` and `OUT_DIR`, two empty directories. The version written into the package is read from the Cargo workspace, so the Rust toolchain must be installed; the command finds it where `npm run doctor` does. None of the directories may pass through a symbolic link, because the package is to contain what came from that directory and nothing else: on macOS `/tmp` and `/var` are links to `/private`, so `mktemp -d` is refused, and a directory under the home directory is the place to use.
+
+```sh
+mkdir -p ~/pack/in ~/pack/stage ~/pack/out          # 后两个必须是空的
+BINARY_DIR=~/pack/in TARGET=aarch64-apple-darwin STAGING_DIR=~/pack/stage OUT_DIR=~/pack/out npm run pack:engine
+```
+
+### Publishing
+
+`npm run publish:packages -- --registry <url> <tarball>…` first checks everything that can be checked without touching the registry, then asks npm who it is, and only then removes and publishes one package at a time, reading each digest back. It takes the publishing identity from npm's own configuration (`NPM_CONFIG_USERCONFIG` or the default files) and never reads or prints it. Run it with `--plan` to see what it would do; a version that is already on the registry with other bytes is replaced only with `--replace`, which a registry that forbids overwriting needs and a public one does not.
 
 ## A few rules to know
 
@@ -138,3 +154,5 @@ The full rules are in [AGENTS.md](AGENTS.md).
 | affected area | The constraints, modules and scenarios a change touches directly or indirectly. |
 | blocker | An unmet condition inside the affected area; all must be cleared before merge. |
 | semantic map | Each constraint's status, computed from the semantic material, test markers and code paths. |
+| platform package | An npm package carrying one Rust executable for one operating system and architecture, and nothing else. |
+| entry package | An npm package with no executable of its own that names the executable of the platform package matching the running machine. |

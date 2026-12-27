@@ -161,6 +161,30 @@ packages/
 deploy/                           云端镜像构建、Compose 与配置参考
 ```
 
+## Packages
+
+Eight npm packages are published from this repository, and six more are built from it rather than
+kept in a directory: the platform packages. Install the one that matches what you are building;
+each pulls in what it needs.
+
+| You are | Install | It brings |
+|---|---|---|
+| connecting a product to an engine that runs elsewhere | `@anywhere-x/engine-sdk` | `@anywhere-x/device-protocol` |
+| starting an engine on the same machine as your code | `@anywhere-x/engine-runtime` | the SDK, the entry package `@anywhere-x/engine`, and `@anywhere-x/engine-<os>-<cpu>` for the machine it runs on |
+| running a Device without the desktop app, from Node or the command line | `@anywhere-x/device` | the SDK, and `@anywhere-x/device-<os>-<cpu>` for the machine it runs on |
+| showing a conversation | `@anywhere-x/conversation-skeleton` | `@anywhere-x/conversation-data`, then the SDK |
+
+The platform packages carry one executable each and nothing else: the Rust engine for the
+engine, the Rust Device for the device. `@anywhere-x/engine` and `@anywhere-x/device` are entry
+packages that read the manifest of the platform package matching `process.platform` and
+`process.arch` and name that executable; they are not installed on their own, and a machine that
+has no package for its platform is told so by name. They have no directory here: `npm run
+pack:engine` and `npm run pack:device` build them from binaries that were built first, and
+[CONTRIBUTING](CONTRIBUTING.md) says how.
+
+The packages under `packages/` that are not in the table are not published: `admin-console` is
+bundled into the engine, `mock-model` and `sdk-java` are used from the repository.
+
 ## Specification layers
 
 The engine has only three layers — interface, orchestration, facts — plus the kernel and ports. Dependencies point downward only, and the dependency-direction gate catches reverse references.

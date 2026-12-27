@@ -27,6 +27,9 @@
     "scripts": null,
     "setup": "node scripts/setup.mjs",
     "doctor": "node scripts/doctor.mjs",
+    "pack:engine": "node scripts/stage-native-artifacts.mjs --engine-only --engine-dir \"$BINARY_DIR\" --staging-dir \"$STAGING_DIR\" --target \"$TARGET\" --engine-root . && node scripts/pack-engine-platform.mjs --staging-dir \"$STAGING_DIR\" --out-dir \"$OUT_DIR\"",
+    "pack:device": "node scripts/stage-native-artifacts.mjs --device-only --device-dir \"$BINARY_DIR\" --staging-dir \"$STAGING_DIR\" --target \"$TARGET\" --engine-root . && node scripts/pack-device-platform.mjs --staging-dir \"$STAGING_DIR\" --out-dir \"$OUT_DIR\"",
+    "publish:packages": "node scripts/publish-packages.mjs",
     "bench": "node scripts/benchmark.mjs",
     "worktree": "node scripts/worktree.mjs"
   },

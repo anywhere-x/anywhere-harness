@@ -185,6 +185,23 @@ packages/
 deploy/                           云端镜像构建、Compose 与配置参考
 ```
 
+<a id="packages"></a>
+
+## 包
+
+本仓库发布八个 npm 包，另有六个由它构建而不放在某个目录里：平台包。装与你正在做的事相符的那一个，它会带进自己需要的其余包。
+
+| 你要做的是 | 安装 | 它会带进 |
+|---|---|---|
+| 把一个产品接到在别处运行的引擎上 | `@anywhere-x/engine-sdk` | `@anywhere-x/device-protocol` |
+| 在与你的代码同一台机器上启动引擎 | `@anywhere-x/engine-runtime` | SDK、入口包 `@anywhere-x/engine`，以及运行机器对应的 `@anywhere-x/engine-<os>-<cpu>` |
+| 不用桌面应用，从 Node 或命令行运行一个设备 | `@anywhere-x/device` | SDK，以及运行机器对应的 `@anywhere-x/device-<os>-<cpu>` |
+| 展示一段对话 | `@anywhere-x/conversation-skeleton` | `@anywhere-x/conversation-data`，再是 SDK |
+
+平台包各只带一个可执行文件，别的什么都不带：引擎的那份带 Rust 引擎，设备的那份带 Rust 设备。`@anywhere-x/engine` 和 `@anywhere-x/device` 是入口包，读与 `process.platform`、`process.arch` 匹配的平台包的清单，指名其中的可执行文件；它们不会被单独安装，机器没有对应平台的包时会按名字说出来。它们在这里没有目录：`npm run pack:engine` 和 `npm run pack:device` 用先编好的二进制构建它们，做法见 [CONTRIBUTING](CONTRIBUTING.zh.md)。
+
+`packages/` 下不在表里的包不发布：`admin-console` 被打进引擎，`mock-model` 和 `sdk-java` 在仓库内使用。
+
 <a id="specification-layers"></a>
 
 ## 规范分层

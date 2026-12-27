@@ -2,11 +2,12 @@
 import childProcess from "node:child_process";
 import { createHash } from "node:crypto";
 import {
-  closeSync, constants, existsSync, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync,
+  closeSync, constants, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync,
   readFileSync, readdirSync, readSync, rmdirSync, unlinkSync, writeFileSync,
 } from "node:fs";
-import { delimiter, join, parse as parsePath, resolve, sep } from "node:path";
+import { join, parse as parsePath, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
+import { resolveCargo } from "./with-cargo.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const roles = ["engine", "device"];
@@ -239,19 +240,12 @@ function sourcePaths(sourceRoot) {
 function cargoVersions(sourceRoot, wanted) {
   const { engineWorkspace } = sourcePaths(sourceRoot);
   const args = ["metadata", "--no-deps", "--locked", "--offline", "--format-version=1"];
-  const options = { cwd: engineWorkspace, encoding: "utf8", env: { ...process.env, RUSTUP_AUTO_INSTALL: "0" } };
-  let result = childProcess.spawnSync("cargo", args, options);
-  if (result.error?.code === "ENOENT" && !process.env.CARGO_HOME && !process.env.RUSTUP_HOME) {
-    const CARGO_HOME = join(liveRoot, ".harness", "cargo");
-    const RUSTUP_HOME = join(liveRoot, ".harness", "rustup");
-    const bin = join(CARGO_HOME, "bin");
-    const cargo = join(bin, process.platform === "win32" ? "cargo.exe" : "cargo");
-    if (existsSync(cargo) && existsSync(RUSTUP_HOME)) {
-      result = childProcess.spawnSync(cargo, args, {
-        ...options, env: { ...options.env, CARGO_HOME, RUSTUP_HOME, PATH: [bin, process.env.PATH].filter(Boolean).join(delimiter) },
-      });
-    }
-  }
+  // Cargo is looked up the way `npm run doctor` and the test runner look it up: on PATH first, then the
+  // toolchain the repository pins under rustup, then the copy the repository keeps under .harness. A shell
+  // started by a tool often has none of them on PATH, and a bare `cargo` then fails to spawn.
+  const resolved = resolveCargo(liveRoot, { ...process.env, RUSTUP_AUTO_INSTALL: "0" });
+  requireCondition(resolved, "cargo was not found: install the Rust toolchain CONTRIBUTING.md describes, or run `npm run doctor`");
+  const result = childProcess.spawnSync(resolved.cargo, args, { cwd: engineWorkspace, encoding: "utf8", env: resolved.env });
   if (result.error) throw result.error;
   requireCondition(result.status === 0, `Unable to read locked Cargo workspace metadata (exit ${result.status ?? result.signal})`);
   const metadata = JSON.parse(result.stdout);

@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { stageNativeArtifacts } from "./stage-native-artifacts.mjs";
+import { cargoVersionReply, isCargoVersionProbe } from "./with-cargo.mjs";
 
 const protocol = JSON.parse(readFileSync(new URL("../packages/device-protocol/contracts/manifest.json", import.meta.url)));
 // Pairing is decided by the two versions alone (DV-26): they are all a manifest states for the protocol.
@@ -27,6 +28,7 @@ function mockCargo(t, beforeReturn = () => {}) {
     { id: "engine", version: engineVersion, targets: [{ kind: ["bin"], name: "anywhere-engine" }] },
   ];
   t.mock.method(childProcess, "spawnSync", (command, args) => {
+    if (isCargoVersionProbe(args)) return { status: 0, stdout: cargoVersionReply(repoRoot) };
     assert.equal(command, "cargo");
     assert.deepEqual(args, ["metadata", "--no-deps", "--locked", "--offline", "--format-version=1"]);
     beforeReturn();
@@ -292,6 +294,7 @@ function otherRoot(t, { protocol: contract = protocol, version = deviceVersion }
 /** cargo metadata is answered from the workspace the script asked about (options.cwd). */
 function mockCargoPerRoot(t, versions) {
   t.mock.method(childProcess, "spawnSync", (command, args, options) => {
+    if (isCargoVersionProbe(args)) return { status: 0, stdout: cargoVersionReply(repoRoot) };
     assert.equal(command, "cargo");
     assert.deepEqual(args, ["metadata", "--no-deps", "--locked", "--offline", "--format-version=1"]);
     const version = versions.get(realpathSync(options.cwd)) ?? versions.get(options.cwd);
@@ -307,6 +310,7 @@ function mockCargoPerRoot(t, versions) {
 }
 
 const liveWorkspace = fileURLToPath(new URL("../packages/engine", import.meta.url));
+const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 
 for (const [platform, arch, target, name] of [
   ["darwin", "arm64", "aarch64-apple-darwin", "anywhere-device"],
@@ -343,6 +347,7 @@ test("--device-only reads version and protocol from the live tree when no source
   const asked = [];
   mockCargoPerRoot(t, new Map([[liveWorkspace, deviceVersion]]));
   t.mock.method(childProcess, "spawnSync", (command, args, options) => {
+    if (isCargoVersionProbe(args)) return { status: 0, stdout: cargoVersionReply(repoRoot) };
     asked.push(options.cwd);
     assert.equal(realpathSync(options.cwd), realpathSync(liveWorkspace));
     return { status: 0, stdout: JSON.stringify({ packages: [
@@ -364,7 +369,12 @@ for (const field of versionFields) {
     const dirs = paths(t);
     let metadataAsked = 0;
     mockCargoPerRoot(t, new Map([]));
-    t.mock.method(childProcess, "spawnSync", () => { metadataAsked += 1; return { status: 1, stdout: "" }; });
+    // The probe is not a metadata read; only metadata is counted.
+    t.mock.method(childProcess, "spawnSync", (_command, args) => {
+      if (isCargoVersionProbe(args)) return { status: 0, stdout: cargoVersionReply(repoRoot) };
+      metadataAsked += 1;
+      return { status: 1, stdout: "" };
+    });
     putDevice(dirs, "darwin", "arm64", fixture("darwin", "arm64"));
 
     assert.throws(() => stageNativeArtifacts(["--device-only", "--device-dir", dirs.device, "--staging-dir", dirs.stage,
@@ -493,7 +503,8 @@ for (const key of digestFields) {
   test(`--device-only refuses a source root whose contract states ${key}, and writes nothing`, (t) => {
     const dirs = paths(t);
     mockCargoPerRoot(t, new Map([]));
-    t.mock.method(childProcess, "spawnSync", () => ({ status: 1, stdout: "" }));
+    // The probe succeeds so that the failure under test is cargo metadata's, not a missing cargo.
+    t.mock.method(childProcess, "spawnSync", (_command, args) => (isCargoVersionProbe(args) ? { status: 0, stdout: cargoVersionReply(repoRoot) } : { status: 1, stdout: "" }));
     putDevice(dirs, "darwin", "arm64", fixture("darwin", "arm64"));
     // Both versions are the live ones: the digest's presence alone is what the manifest may not state.
     const source = contractRoot(t, { [key]: "a".repeat(64) });
@@ -521,6 +532,7 @@ for (const missing of versionFields) {
 /** cargo metadata for an Engine-only workspace: deliberately no device package. */
 function mockEngineOnlyCargo(t, version = engineVersion) {
   t.mock.method(childProcess, "spawnSync", (command, args) => {
+    if (isCargoVersionProbe(args)) return { status: 0, stdout: cargoVersionReply(repoRoot) };
     assert.equal(command, "cargo");
     assert.deepEqual(args, ["metadata", "--no-deps", "--locked", "--offline", "--format-version=1"]);
     return { status: 0, stdout: JSON.stringify({
@@ -616,6 +628,7 @@ for (const field of versionFields) {
     // A root with the same contract but another Engine version: that version is what the manifest states.
     const same = otherRoot(t);
     t.mock.method(childProcess, "spawnSync", (command, args, options) => {
+      if (isCargoVersionProbe(args)) return { status: 0, stdout: cargoVersionReply(repoRoot) };
       assert.equal(command, "cargo");
       const version = realpathSync(options.cwd) === realpathSync(join(same.source, "packages", "engine")) ? "9.8.7-hotfix.1" : engineVersion;
       return { status: 0, stdout: JSON.stringify({
