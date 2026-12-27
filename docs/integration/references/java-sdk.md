@@ -47,7 +47,6 @@ class ProductSessions {
         var config = request.putObject("config");
         var agent = config.putObject("agent");
         agent.putObject("model_policy").put("model_id", modelId);
-        agent.putArray("tools");
         var model = config.putArray("models").addObject().put("id", modelId)
                 .put("provider", "openai-responses").put("name", modelName).put("base_url", modelUrl);
         model.set("api_key", client.sealValue(apiKey));

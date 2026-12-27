@@ -52,26 +52,26 @@ Anywhere Harness 是代理执行引擎，负责让代理持续完成工作：调
 
 ## npm 安装与版本边界
 
-以下是一组匹配的版本。在可访问公网 npm 的环境中，包作用域使用 `@anywhere-x`。凭据由用户级配置或 CI 密钥管理提供，不写入项目。
+包作用域是 `@anywhere-x`，当前版本 `0.1.0`。发布地址由交付方告知：拿到地址后，按 npm 的作用域配置指过去，凭据放在用户级配置或 CI 密钥管理里，不写入项目。
 
 ```ini
-@anywhere-x:registry=https://registry.npmjs.org/
+@anywhere-x:registry=<交付方给的地址>
 ```
 
-分别在需要该能力的应用目录安装。若无法访问镜像，可走 HTTP 直连，或向交付方获取可达的软件源。
+分别在需要该能力的应用目录安装。无法访问该地址时，向交付方获取可达的软件源。
 
 ```sh
 # Node 后端；浏览器只用观察协议时也只需安装此包，导入 /browser
-npm install --save-exact @anywhere-x/engine-sdk@0.6.1
+npm install --save-exact @anywhere-x/engine-sdk@0.1.0
 # 需要统一对话条目时，在前端追加
-npm install --save-exact @anywhere-x/conversation-data@0.1.1
+npm install --save-exact @anywhere-x/conversation-data@0.1.0
 # 需要分组、折叠或 DOM 骨架时，在前端追加
-npm install --save-exact @anywhere-x/conversation-skeleton@0.1.1
+npm install --save-exact @anywhere-x/conversation-skeleton@0.1.0
 # 仅自行管理本机引擎进程的宿主追加，Rust 可执行文件另备
-npm install --save-exact @anywhere-x/engine-runtime@0.1.1
+npm install --save-exact @anywhere-x/engine-runtime@0.1.0
 ```
 
-`@anywhere-x/engine-sdk/browser`、`@anywhere-x/conversation-data/observation`、`@anywhere-x/conversation-skeleton/classic` 和 `classic.css` 都是包的导出路径，不单独安装。SDK 依赖 `@anywhere-x/device-protocol@0.1.1`；仅直接导入时才把它加为直接依赖。提交应用锁文件，干净安装用 `npm ci`。排查版本差异时，以目标应用的锁定版本、服务声明的版本和随附字段契约为准。
+`@anywhere-x/engine-sdk/browser`、`@anywhere-x/conversation-data/observation`、`@anywhere-x/conversation-skeleton/classic` 和 `classic.css` 都是包的导出
 
 ## 术语表
 

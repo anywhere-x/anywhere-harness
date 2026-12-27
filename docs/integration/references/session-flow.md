@@ -45,7 +45,7 @@ export async function create(client: AnywhereClient, createId: string) {
 
 用户选模型后，后端按用户和模型 ID 从自己的目录取得 `model`。先保存本次意图和独立的 `requestId`，再调用 `sendFirst(client, sessionId, requestId, text, model)`。该函数展示完整请求：
 
-- `models[]` 中 `id` 是产品身份，`name` 是实际型号，示例 `provider` 固定为 `openai-responses`，请选用匹配该协议的端点。`agent.model_policy.model_id` 引用同一 `id`。示例 `tools: []` 表示该角色的内置全集（不是不开放工具），纯文本对话无需设备。
+- `models[]` 中 `id` 是产品身份，`name` 是实际型号，示例 `provider` 固定为 `openai-responses`，请选用匹配该协议的端点。`agent.model_policy.model_id` 引用同一 `id`。要保留该角色的全部内置工具就省略 `tools`；写 `[]` 是不装载任何内置工具，纯文本对话无需设备。
 - `transportKey()` 返回**所选引擎**的传输公钥，`sealValue` 把模型凭据封成 `$enc`。配置里不传明文；引擎要有可用的主密钥环。不要把封存结果跨引擎复用。
 - `accepted` 表示持久入箱，不代表已经读入、模型已启动或请求成功完成。观察 `queued_inputs`、`input`、`input.rejected` 和相应 Run。回执丢失用 `readSessionInput(sessionId, requestId)` 查证，[不要自动重发](errors-and-reliability.md)。
 

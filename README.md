@@ -150,7 +150,6 @@ semantic/                         语义材料：规范、约束、场景、问�
   checks/                         项目专属的一致性检查
 .agents/skills/
   develop-harness/                开发流程工具：对齐、改规范、写场景、验证、语义地图
-  product-integration/            产品接入手册与设计取舍
   bilingual-docs/                 双语文档的配对规则与检查
 packages/
   engine/                         Rust 引擎与设备执行端（Cargo 工作区）；另含 npm 入口包 @anywhere-x/engine
@@ -163,7 +162,7 @@ deploy/                           云端镜像构建、Compose 与配置参考
 
 ## Packages
 
-Eight npm packages are published from this repository, and six more are built from it rather than
+Seven npm packages are published from this repository, and six more are built from it rather than
 kept in a directory: the platform packages. Install the one that matches what you are building;
 each pulls in what it needs.
 
