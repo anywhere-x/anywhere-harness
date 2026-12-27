@@ -2,12 +2,20 @@
   "name": "@anywhere-x/device-protocol",
   "version": "0.1.0",
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/anywhere-x/anywhere-harness.git", "directory": "packages/device-protocol" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/anywhere-x/anywhere-harness.git",
+    "directory": "packages/device-protocol"
+  },
   "homepage": "https://github.com/anywhere-x/anywhere-harness#readme",
-  "bugs": { "url": "https://github.com/anywhere-x/anywhere-harness/issues" },
+  "bugs": {
+    "url": "https://github.com/anywhere-x/anywhere-harness/issues"
+  },
   "private": false,
   "type": "module",
-  "publishConfig": { "access": "public" },
+  "publishConfig": {
+    "access": "public"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
@@ -16,7 +24,7 @@
     "README.md",
     "package.json"
   ],
-  "description": "Authoritative Device v11 bindings, validation, canonical identity and client interfaces",
+  "description": "Authoritative Device protocol bindings, validation, canonical identity and client interfaces",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -38,12 +46,5 @@
   "devDependencies": {
     "@types/node": "^24.0.0",
     "typescript": "^5.9.0"
-  },
-  "typesVersions": {
-    "*": {
-      "v11": [
-        "dist/v11.d.ts"
-      ]
-    }
   }
 }

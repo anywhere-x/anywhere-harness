@@ -136,7 +136,7 @@ pub(crate) struct Generation {
 }
 
 pub(crate) struct Reply {
-    /// A transport body. The v11 adapter still checks its fingerprint, result
+    /// A transport body. The protocol adapter still checks its fingerprint, result
     /// shape and certainty before projecting an operation outcome.
     pub(crate) body: Map<String, Value>,
     pub(crate) generation: Generation,

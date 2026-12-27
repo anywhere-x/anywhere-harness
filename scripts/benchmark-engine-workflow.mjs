@@ -33,7 +33,7 @@ function codeSpan(value) {
   return `${fence}${pad}${text}${pad}${fence}`;
 }
 
-// The native v11 HTTP Device used by the fixture provides these facts on
+// The native protocol HTTP Device used by the fixture provides these facts on
 // Linux and macOS. Before first contact, all three fields remain unknown.
 function deviceShell(os) {
   return os === 'linux' || os === 'darwin'

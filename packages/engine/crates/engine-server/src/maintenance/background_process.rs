@@ -63,7 +63,7 @@ pub(crate) enum ProcessRequest {
     Wait,
 }
 
-/// Local binding checks happen in the host. Only the network v11 adapter
+/// Local binding checks happen in the host. Only the network protocol adapter
 /// receives the stable coordinate alongside the original Runtime.
 #[derive(Clone, Copy)]
 pub(crate) enum ProcessTransport { Local, Network }
@@ -104,7 +104,7 @@ impl ProcessRequest {
 pub(crate) struct AuthenticatedDevice {
     /// Configured Device id resolved from the registered workspace.
     pub(crate) device_id: String,
-    /// Actual v11 authenticated response envelope coordinates.
+    /// Actual protocol-authenticated response envelope coordinates.
     pub(crate) stable_device_id: String,
     pub(crate) runtime_instance_id: String,
 }
@@ -144,7 +144,7 @@ impl ProcessReceipt {
         Self { device, fact: ProcessFact::RuntimeEnded(observed) }
     }
 
-    /// The adapter calls this only for a verified successful v11 receipt, after
+    /// The adapter calls this only for a verified successful protocol receipt, after
     /// validating operation, request identity and the receiving authority.
     pub(crate) fn completed(
         device: AuthenticatedDevice,

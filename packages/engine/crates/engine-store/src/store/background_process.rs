@@ -194,7 +194,7 @@ pub(crate) struct BackgroundProcessStart {
     pub(crate) started_at: Option<f64>,
 }
 
-/// Coordinates authenticated by the v11 exchange. For `RuntimeEnded`, use
+/// Coordinates authenticated by the protocol exchange. For `RuntimeEnded`, use
 /// the original Runtime declared inside the lifecycle result.
 pub struct BackgroundProcessObservation {
     pub process_id: String,
@@ -202,7 +202,7 @@ pub struct BackgroundProcessObservation {
     pub runtime_instance_id: String,
 }
 
-/// Authenticated, terminal Device v11 evidence. A timeout, authorization
+/// Authenticated, terminal Device protocol evidence. A timeout, authorization
 /// failure or Runtime mismatch supplies no value of this type.
 pub enum BackgroundProcessTerminal {
     Exited {

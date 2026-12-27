@@ -4,7 +4,7 @@
 //! The Engine is the production binary (`ToolRecorder::dispatch` builds the
 //! `DispatchFence` that carries the call's batch position, so this is the only
 //! layer where the allowance actually reaches `Read`). The Device at the other
-//! end is a scripted v11 loopback that records the `length` of every
+//! end is a scripted protocol loopback that records the `length` of every
 //! `file.read` and counts every `file.stat` and `file.write`, so what the
 //! Engine really asked the Device for is on record. Only synthetic fixture
 //! files are read.

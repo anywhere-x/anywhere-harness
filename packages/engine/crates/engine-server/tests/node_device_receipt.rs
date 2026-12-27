@@ -1,6 +1,6 @@
 #![cfg(any(target_os = "macos", target_os = "linux"))]
 
-//! Device → Rust Engine over the real v11 HTTP protocol: the certainty of a Bash call.
+//! Device → Rust Engine over the real device HTTP protocol: the certainty of a Bash call.
 //!
 //! One chain, one authentication, one host authorization. A real `anywhere-engine` process
 //! talks to a real Rust Device process (`anywhere-device http`, the shipped producer). The

@@ -1,4 +1,4 @@
-//! DE-01/DE-05/DE-06 frames. The inner v11 envelope remains owned by the Device adapter.
+//! DE-01/DE-05/DE-06 frames. The inner protocol envelope remains owned by the Device adapter.
 
 use std::{collections::HashSet, fmt, time::Duration};
 
@@ -262,7 +262,7 @@ impl Request {
             Some("mcp.send") => params["timeout_s"].as_f64().unwrap_or_default(),
             _ => 0.0,
         };
-        // The v11 operation bounds are enforced by the Device. Untrusted numbers
+        // The protocol operation bounds are enforced by the Device. Untrusted numbers
         // cannot enlarge the broker's wait or induce a Duration overflow.
         let wait = Duration::from_secs_f64(seconds.clamp(0.0, 600.0));
         RPC_BASE_TIMEOUT.max(wait + OPERATION_MARGIN)
@@ -349,7 +349,7 @@ impl Failure {
 
     fn sanitize(self) -> Self {
         // Only explicit refusal is evidence that the operation did not execute.
-        // A transport error cannot stand in for the complete v11 result body.
+        // A transport error cannot stand in for the complete protocol result body.
         if !error_code(&self.code) {
             return Self::unknown("DEVICE_PROTOCOL_VIOLATION");
         }
@@ -493,7 +493,7 @@ fn decode<T: de::DeserializeOwned>(bytes: &[u8], limit: usize) -> Result<T, ()> 
     serde_json::from_slice(bytes).map_err(|_| ())
 }
 
-// Reject duplicate names in the inner v11 object as well. Run before deserializing
+// Reject duplicate names in the inner protocol object as well. Run before deserializing
 // to Map, which would otherwise silently choose whichever spelling arrived last.
 struct Unique;
 

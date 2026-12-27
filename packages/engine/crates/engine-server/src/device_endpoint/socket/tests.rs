@@ -547,7 +547,7 @@ async fn check_transport_refusal() {
                             assert_eq!(frame["body"], Value::Object(write_body(id)));
                             assert!(frame.get("send_before_ms").is_none());
                             requests.push(id.to_owned());
-                            // A WS error without a v11 receipt cannot establish certainty.
+                            // A WS error without a protocol receipt cannot establish certainty.
                             json!({"type":"response", "id":frame["id"], "error":{
                                 "code":"RESOURCE_EXHAUSTED", "detail":"fixture transport refusal",
                                 "dispatch_stage":"not_sent", "result_certainty":"not_executed"

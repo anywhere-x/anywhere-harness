@@ -1,6 +1,6 @@
 # `@anywhere-x/device-protocol`
 
-TypeScript bindings for the Device v11 protocol: the request and response types generated from the
+TypeScript bindings for the Device protocol: the request and response types generated from the
 contract, schema validation, canonical JSON and the client interfaces shared by SDKs. The package
 does not execute anything on a Device; it validates what crosses the wire.
 
@@ -15,18 +15,19 @@ get this package transitively: `@anywhere-x/engine-sdk` depends on it.
 
 ## Usage
 
-Import from the root for the generated types and the validators, or from `/v11` for the same surface
-under the versioned entry:
+Import from the root for the generated types and the validators. The protocol version is not typed in
+by hand: the package exports the version its contracts are written for, and a request that names
+another version is refused as incompatible before anything else is looked at.
 
 ```ts
 import {
-  assertDeviceRequestV11,
-  DEVICE_CONTRACT_DIGEST,
+  assertDeviceRequest,
+  DEVICE_PROTOCOL_VERSION,
   requestFingerprint,
-} from "@anywhere-x/device-protocol/v11";
+} from "@anywhere-x/device-protocol";
 
 const request = {
-  protocol_version: 11,
+  protocol_version: DEVICE_PROTOCOL_VERSION,
   device_id: "test-device",
   runtime_instance_id: "instance",
   request_id: "r",
@@ -52,14 +53,14 @@ const request = {
 };
 
 // Throws DeviceContractError with a `code` when the request violates the contract.
-assertDeviceRequestV11(request);
+assertDeviceRequest(request);
 
 // Stable identity of a request, derived from its protocol-level fields.
 const fingerprint = requestFingerprint(request);
 
-// A Device reports its own contract digest; a value that differs from
-// DEVICE_CONTRACT_DIGEST means the two sides do not speak the same contract.
-console.log(DEVICE_CONTRACT_DIGEST, fingerprint);
+// A Device and an Engine pair on two numbers, the protocol version and the local IPC version.
+// This is the first; the contracts manifest names both.
+console.log(DEVICE_PROTOCOL_VERSION, fingerprint);
 ```
 
 The JSON Schemas the validators are compiled from ship in `contracts/` and are importable through

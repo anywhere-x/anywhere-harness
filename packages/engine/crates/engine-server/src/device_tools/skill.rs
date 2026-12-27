@@ -35,7 +35,7 @@ const INVALID_ARGUMENTS: &str = "Skill requires a skill name and a configured ta
 const ASSETS_PREFIX: &str = "assets/";
 
 const MAX_SKILL_BODY_BYTES: u64 = 1024 * 1024;
-// The Device v11 inline profile bounds archives at 20 MiB. The reply also
+// The Device protocol's inline profile bounds archives at 20 MiB. The reply also
 // carries a base64 envelope and bounded identity fields on the two byte streams.
 pub(super) const MAX_ASSET_BYTES: usize = 20 * 1024 * 1024;
 pub(super) const ASSET_PACK_REPLY_BYTES: usize = MAX_ASSET_BYTES.div_ceil(3) * 4 + 16 * 1024;

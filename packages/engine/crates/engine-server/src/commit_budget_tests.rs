@@ -2030,7 +2030,7 @@ impl Drop for MockModel {
     }
 }
 
-/// One in-process Device speaking the v11 HTTP contract: identity,
+/// One in-process Device speaking the device HTTP contract: identity,
 /// capabilities, file.stat/read/write on an isolated temp directory.
 struct MockDevice {
     endpoint: String,

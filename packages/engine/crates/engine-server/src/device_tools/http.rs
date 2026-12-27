@@ -1,4 +1,4 @@
-//! Remote Device v11 binding. HTTP and reverse WS share identity, clock and receipt validation.
+//! Remote Device protocol binding. HTTP and reverse WS share identity, clock and receipt validation.
 
 use std::{
     collections::BTreeMap,

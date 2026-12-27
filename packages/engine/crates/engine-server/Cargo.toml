@@ -11,7 +11,7 @@ name = "anywhere-engine"
 path = "src/main.rs"
 
 # An end-to-end regression: the real Engine talking to the real Rust Device (`anywhere-device
-# http`) over the v11 HTTP protocol. The test spawns the Device binary itself, which the plain
+# http`) over the device HTTP protocol. The test spawns the Device binary itself, which the plain
 # `cargo test --workspace` stage does not hand to another package's test target, so the target
 # is gated behind this feature and runs in its own stage (scripts/test-engine.mjs,
 # `engine-server:device-receipt`) right after the Device binary is built. Without the feature

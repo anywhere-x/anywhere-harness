@@ -547,7 +547,7 @@ impl Turn {
     }
 }
 
-/// A scriptable HTTP device speaking the v11 envelope: it answers identity,
+/// A scriptable HTTP device speaking the protocol envelope: it answers identity,
 /// capabilities, and then either refuses exec (unsupported) or
 /// signs every command receipt with a corrupted fingerprint (result unknown).
 struct FakeDevice {

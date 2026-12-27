@@ -1,4 +1,4 @@
-//! Bash-specific projection of the authenticated Device v11 capabilities receipt.
+//! Bash-specific projection of the authenticated Device protocol capabilities receipt.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
