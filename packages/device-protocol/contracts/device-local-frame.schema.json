@@ -5,7 +5,7 @@
   "$comment": "The frame between one Engine or Node SDK process and the Device child it started on a private inherited stdio channel. It is not the HTTP device request: there is no authorization envelope and no admission clock. Pairing is decided at the ready handshake by ipc_version alone, never assumed from co-packaging: two peers speak the same frame or they do not, and the version is the whole of that statement. A mismatched peer is rejected at the handshake; no dual-stack reading of an older frame is kept. The version is the only guard, so it carries the whole obligation: any change to this frame that a peer could notice raises ipc_version, and Engine, Device and Node SDK ship in the same implementation batch.",
   "x-local-binding": {
     "ipc_version": 1,
-    "protocol_version": 1,
+    "protocol_version": 2,
     "pairing": "Engine Ready::verify and Node SDK checkReady must both require the exact ipc_version before any request is sent. The Device reports it in its ready frame. No digest of this frame takes part in pairing: the version states the contract, and a changed frame is a new version."
   },
   "x-local-identity": {
@@ -53,7 +53,7 @@
       ],
       "properties": {
         "protocol_version": {
-          "const": 1
+          "const": 2
         },
         "runtime_instance_id": {
           "$ref": "device-operations.schema.json#/$defs/id"
@@ -88,7 +88,7 @@
       ],
       "properties": {
         "protocol_version": {
-          "const": 1
+          "const": 2
         },
         "runtime_instance_id": {
           "$ref": "device-operations.schema.json#/$defs/id"
@@ -156,6 +156,7 @@
         "request_dedupe",
         "file_stat_hash",
         "file_create_new",
+        "file_append",
         "max_frame_bytes",
         "max_file_bytes",
         "max_file_write_bytes",
@@ -169,7 +170,7 @@
           "const": 1
         },
         "protocol_version": {
-          "const": 1
+          "const": 2
         },
         "runtime_instance_id": {
           "$ref": "device-operations.schema.json#/$defs/id"
@@ -220,6 +221,9 @@
         "file_create_new": {
           "type": "boolean"
         },
+        "file_append": {
+          "type": "boolean"
+        },
         "max_frame_bytes": {
           "type": "integer",
           "minimum": 1
@@ -254,7 +258,7 @@
       ],
       "properties": {
         "protocol_version": {
-          "const": 1
+          "const": 2
         },
         "runtime_instance_id": {
           "$ref": "device-operations.schema.json#/$defs/id"

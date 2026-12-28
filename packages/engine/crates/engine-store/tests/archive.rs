@@ -2039,6 +2039,7 @@ async fn archive_restores_closed_approval_and_wait_without_reviving_the_parked_r
         block: ExternalWaitBlock {
             kind: "question".into(),
             payload: Default::default(),
+        timeout_result: None,
         },
         deadline: None,
     });

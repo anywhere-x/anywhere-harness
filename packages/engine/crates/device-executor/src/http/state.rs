@@ -187,6 +187,10 @@ pub(super) struct State {
     process_observations: std::sync::Arc<Semaphore>,
     /// Installed before serving requests. Tests can build a State without a process host.
     pub(super) command_session: Option<command_session::Session>,
+    /// The chunked appends in progress on this Runtime (DV-52). The Runtime
+    /// owns it, not any one request's dispatcher: a `begin` and the `append`
+    /// that continues it are separate requests, and must see one table.
+    pub(super) appends: crate::local_ipc::append::AppendRegistry,
     /// The fixed authorization domain for HTTP MCP, when the host put HTTP
     /// MCP in scope; `None` without it, and then no such instance can be
     /// opened or reached.
@@ -233,6 +237,7 @@ impl State {
             operations: watch::channel(0).0,
             process_observations: std::sync::Arc::new(Semaphore::new(observation_slots())),
             command_session: None,
+            appends: crate::local_ipc::append::AppendRegistry::default(),
             mcp_authorization_scope: None,
             #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
             closing: AtomicBool::new(false),
@@ -470,6 +475,14 @@ impl State {
                         &self.credential,
                         sample,
                         binding.grants("file.write"),
+                        // Chunked append is a mode of these three primitives
+                        // (DV-52). A binding that grants any of them serves
+                        // its segmented form by the same grant, since `mode`
+                        // never changes the operation a request is authorized
+                        // as; one that grants none does not serve it at all.
+                        FILE_OPERATIONS
+                            .iter()
+                            .any(|operation| matches!(*operation, "file.write" | "asset.unpack" | "asset.pack") && binding.grants(operation)),
                         run(),
                         #[cfg(target_os = "windows")]
                         self.run_private_tmp(private_lane),
@@ -504,7 +517,7 @@ impl State {
                     }
                     return outcome;
                 }
-                return Dispatcher::for_http().dispatch(
+                return Dispatcher::for_http(self.appends.clone()).dispatch(
                     &self.device,
                     operation,
                     &raw,

@@ -12,6 +12,8 @@ use super::WorkspaceDeviceInfo;
 
 pub(super) const SOURCE: &str = "environment";
 const VERSION: u32 = 1;
+/// The reference spelling the Store chose for each catalogue entry (CF-19).
+const SUBLEVEL_REF: &str = anywhere_engine_store::store::SUBAGENT_MODEL_REFERENCE;
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 struct Snapshot {
@@ -268,14 +270,26 @@ impl Snapshot {
         device_info: Option<&BTreeMap<String, WorkspaceDeviceInfo>>,
     ) -> Self {
         let model = config.get("model").unwrap_or(&Value::Null);
-        let provider = model["provider"]
-            .as_str()
-            .filter(|name| !name.is_empty())
-            .unwrap_or("unknown");
         let model_name = model["name"]
             .as_str()
             .filter(|name| !name.is_empty())
             .unwrap_or("unknown");
+        // CF-19: the current-model line uses the catalogue's display name for
+        // this model when it has one, so the model sees one spelling of a model
+        // across the whole notice. The declared model name is the fallback.
+        let identity = config
+            .get("models")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .find(|entry| {
+                entry["id"].as_str().is_some_and(|id| !id.is_empty()) && entry["id"].as_str() == model["id"].as_str()
+            })
+            .and_then(|entry| {
+                entry["label"].as_str().filter(|label| !label.trim().is_empty()).or_else(|| entry["name"].as_str())
+            })
+            .map(str::to_owned)
+            .unwrap_or_else(|| model_name.to_owned());
         let inputs = model["input_types"].as_array();
         let types: Vec<_> = ["text", "image", "audio", "video"]
             .into_iter()
@@ -367,7 +381,7 @@ impl Snapshot {
         Self {
             version: VERSION,
             model: Model {
-                identity: format!("{provider}/{model_name}"),
+                identity,
                 capability: format!("{capability} input"),
                 catalogue_format: u8::from(!subagent_models.is_empty()),
                 subagent_models,
@@ -447,13 +461,27 @@ impl Model {
         if self.subagent_models.is_empty() {
             body.push_str("\n\nNo models are available for subagents.");
         } else {
-            body.push_str(
-                "\n\n### Available models for subagents\n\nFor automatic selection, use a listed `model:level` choice. A unique display name can replace the model ID.\n",
-            );
+            // CF-19: every entry shows exactly the spelling its choices use, so
+            // copying a choice from here can never be refused for its spelling.
+            let example = self.subagent_models.iter().find_map(|model| {
+                let reference = model[SUBLEVEL_REF].as_str()?;
+                let level = model["thinking_levels"].as_array()?.first()?["id"].as_str()?;
+                Some(format!("{reference}:{level}"))
+            });
+            let _ = write!(body, "\n\n### Available models for subagents\n\nFor automatic selection, use a listed `model:level` choice");
+            if let Some(example) = example {
+                let _ = write!(body, " (for example {})", code(&example));
+            }
+            body.push_str(".\n");
             for model in &self.subagent_models {
                 let Some(id) = model["id"].as_str() else { continue };
-                let label = model["label"].as_str().unwrap_or(id);
-                let _ = write!(body, "\n- **{}**\n  - Model ID: {}", code(label), code(id));
+                let reference = model[SUBLEVEL_REF].as_str().unwrap_or(id);
+                let label = model["label"].as_str().unwrap_or(reference);
+                let _ = write!(body, "\n- **{}**", code(label));
+                if reference != label {
+                    // A shared display name: the id is the only unambiguous spelling.
+                    let _ = write!(body, "\n  - Model ID: {}", code(reference));
+                }
                 if let Some(description) = model["description"].as_str().filter(|text| !text.trim().is_empty()) {
                     let _ = write!(body, "\n  - Use: {}", markdown_inline(description));
                 }
@@ -467,7 +495,7 @@ impl Model {
                 }
                 let levels = model["thinking_levels"].as_array().into_iter().flatten()
                     .filter_map(|level| level["id"].as_str())
-                    .map(|level| code(&format!("{id}:{level}"))).collect::<Vec<_>>();
+                    .map(|level| code(&format!("{reference}:{level}"))).collect::<Vec<_>>();
                 if levels.is_empty() {
                     body.push_str("\n  - Model choices: none available for explicit selection");
                 } else {

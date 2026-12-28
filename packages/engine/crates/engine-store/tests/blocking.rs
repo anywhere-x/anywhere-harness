@@ -199,7 +199,7 @@ fn approval(reviewer: ApprovalReviewer, deadline: f64) -> BlockStart {
 
 fn external(deadline: Option<f64>) -> BlockStart {
     BlockStart::Wait(WaitStart::External {
-        block: ExternalWaitBlock { kind: "question".into(), payload: Map::from_iter([("question".into(), json!("Pick one"))]) },
+        block: ExternalWaitBlock { kind: "question".into(), payload: Map::from_iter([("question".into(), json!("Pick one"))]), timeout_result: None },
         deadline,
     })
 }
@@ -397,8 +397,7 @@ async fn simultaneous_approval_and_stop_commit_one_end_across_connections() {
 
 // @scenario wake-inbox-selection@c66f78e062b933eb
 // @scenario wake-decision@43beb1696f54a838
-// @scenario blocking-closure@f95f1cd7c221fa4f
-// @scenario question-answer-body@799e587a09119ef0
+// @scenario blocking-closure@5306e5df9c958fae
 // @proves A-03 A-06 D-05 W-06
 #[tokio::test]
 // @scenario inbox-read-wake@74efb011ea85bbd1
@@ -498,8 +497,8 @@ async fn inbox_patrol_keeps_committed_changes_and_advances_past_a_failed_candida
     assert!(wrapped.changes[0].wake);
 }
 
-// @scenario question-answer-body@799e587a09119ef0
-// @scenario blocking-closure@f95f1cd7c221fa4f
+// @scenario question-answer-body@ae60c4bff8932b50
+// @scenario blocking-closure@5306e5df9c958fae
 #[tokio::test]
 async fn answer_edges_and_patrol_preserve_typed_conclusions_and_recheck_authorization() {
     let fixture = Fixture::new().await;

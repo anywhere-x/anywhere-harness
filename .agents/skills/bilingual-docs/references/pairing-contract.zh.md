@@ -48,11 +48,10 @@ npm run test:i18n                                               # the gate's own
 
 ## 范围与排除
 
-**范围**在 [translation-pairing.manifest.json](../scripts/translation-pairing.manifest.json) 里声明：根目录 `README.md`、`deploy/` 下的全部内容、`CONTRIBUTING.md`，以及本技能自身的目录。
+**范围**在 [translation-pairing.manifest.json](../scripts/translation-pairing.manifest.json) 里声明：根目录 `README.md`、`AGENTS.md`、`deploy/` 下的全部内容、`CONTRIBUTING.md`，以及本技能自身的目录。
 
 **不在范围内：**
 
-- `AGENTS.md`——给智能体的指令，只用仓库语言维护。
 - `semantic/specs/`、`semantic/scenarios/`、`semantic/checks/`、`semantic/wording.md`——规范语料库用中文写成，由 `npm run check` 按约束编号和绑定指纹检查。是否为它配对是另一个决定；在此之前其中文是唯一来源。
 - i18n 表自身——[术语表](terminology.md)本身即双语；`translation-rules.md` 已配对。
 

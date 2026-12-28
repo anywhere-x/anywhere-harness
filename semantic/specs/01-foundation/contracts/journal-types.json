@@ -1226,7 +1226,7 @@
           "type": "object",
           "required": false,
           "when": "awaiting=external_result",
-          "desc": "产品工具挂起时声明的 {kind, payload}（如提问与表单），引擎原样记录、不解读（工具与权限规范 TL-10）"
+          "desc": "产品工具挂起时声明的 block：{kind, payload} 原样记录（如提问与表单）；引擎只读其中两项——deadline_at（截止时间，同时抄到本行的 deadline）与 timeout_result（到点没人答复时作为失败工具结果正文的那句话，只在有 deadline_at 时出现）。其余不解读（工具与权限规范 TL-10、A-08）"
         }
       },
       "pair": {

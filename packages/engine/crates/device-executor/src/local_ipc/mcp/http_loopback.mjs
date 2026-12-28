@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +11,12 @@ import { setTimeout as interval } from 'node:timers/promises';
 
 const [mode, binary] = process.argv.slice(2);
 assert(['local', 'local-baseline', 'reverse'].includes(mode));
+// Pairing is by version and nothing else (DV-26): the manifest states the
+// protocol's version, and every request carries that number, never a literal
+// that can go stale when it moves.
+const { protocol_version: PROTOCOL_VERSION } = JSON.parse(await readFile(
+  new URL('../../../../../../device-protocol/contracts/manifest.json', import.meta.url), 'utf8',
+));
 const root = await realpath(await mkdtemp(join(tmpdir(), 'fixed-mcp-loopback-')));
 const device_id = 'fixed-mcp-fixture';
 const product_id = 'mcp-fixture-product';
@@ -157,7 +163,7 @@ function fault(result, certainty, code) {
 }
 function dispatch(operation, params, binding = {}, override = {}) {
   const request_id = randomUUID();
-  const request = { protocol_version: 1, ...(mode === 'reverse' ? { device_id } : {}), request_id,
+  const request = { protocol_version: PROTOCOL_VERSION, ...(mode === 'reverse' ? { device_id } : {}), request_id,
     operation, params, ...(ready?.runtime_instance_id ? { runtime_instance_id: ready.runtime_instance_id } : {}), ...binding, ...override };
   if (mode !== 'reverse') {
     request.auth_identity = {

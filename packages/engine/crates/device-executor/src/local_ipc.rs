@@ -18,6 +18,10 @@
 // by the private Local binding only when the trusted launcher supplies its
 // bootstrap. The binding authorizes HTTP separately from STDIO, so the two
 // transports are never reported as one capability.
+// Chunked append (DV-52): the segmented mode `file.write` and
+// `asset.unpack` share. Pure `std` plus the crate's own publication and
+// archive code, so it compiles on every host the two primitives do.
+pub(crate) mod append;
 mod asset;
 mod asset_platform;
 mod commands;
@@ -417,10 +421,7 @@ impl LocalDevice {
     ) -> Result<(), SessionError> {
         write_frame(&mut output, &self.ready(&commands))
             .map_err(|_| SessionError::StartupUnavailable)?;
-        let mut dispatcher = Dispatcher {
-            directories: directory::DirectoryPages::default(),
-            commands,
-        };
+        let mut dispatcher = Dispatcher::for_local(commands);
 
         let result = 'dispatch: loop {
             match next_frame(lane.as_ref().and_then(Lane::timeout)) {
@@ -456,13 +457,18 @@ impl LocalDevice {
                         }
                         #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
                         Ok(()) if (file_mutation || FILE_OPERATIONS.contains(&request.operation.as_str())) && processes.is_some() => {
+                            // File operations run off the channel so a large
+                            // write cannot hold it. The clone shares the
+                            // session's append table: a chunked append begun
+                            // from the channel is continued by a worker.
                             let device = self.clone();
                             let directories = dispatcher.directories.clone();
+                            let appends = dispatcher.appends.clone();
                             let operation = request.operation.clone();
                             let params = request.params.to_owned();
                             let page = request.page.map(RawValue::to_owned);
                             processes.as_mut().unwrap().enqueue(&request, move |cancelled| {
-                                Dispatcher { directories, commands: commands::Commands::default() }
+                                Dispatcher { directories, commands: commands::Commands::default(), appends }
                                     .dispatch(&device, &operation, &params, page.as_deref(), cancelled)
                             }).err().map(Outcome::from)
                         }
@@ -622,6 +628,7 @@ impl LocalDevice {
             request_dedupe: false,
             file_stat_hash: true,
             file_create_new: true,
+            file_append: true,
             max_frame_bytes: MAX_FRAME_BYTES,
             max_file_bytes: MAX_FILE_BYTES,
             max_file_write_bytes: MAX_FILE_WRITE_BYTES,
@@ -652,17 +659,35 @@ impl LocalDevice {
 }
 
 /// Both transports use these operation handlers after verifying their authority.
-#[derive(Default)]
 pub(crate) struct Dispatcher {
     directories: directory::DirectoryPages,
     commands: commands::Commands,
+    /// The chunked appends in progress (DV-52). Cloning it shares the table,
+    /// so every dispatcher of one Runtime continues the same appends.
+    appends: append::AppendRegistry,
 }
 
 impl Dispatcher {
-    pub(crate) fn for_http() -> Self {
+    /// A dispatcher of one request on the public HTTP binding. The host
+    /// Runtime hands in its own append table: a `begin` and the `append` that
+    /// continues it arrive as separate requests, each with a dispatcher of its
+    /// own, and must see the same table.
+    pub(crate) fn for_http(appends: append::AppendRegistry) -> Self {
         Self {
             directories: directory::DirectoryPages::http(),
             commands: commands::Commands::default(),
+            appends,
+        }
+    }
+
+    /// The dispatcher of one private Local session, owning the command
+    /// stack the session probed. The append table it creates is the
+    /// session's, and disappears with it.
+    fn for_local(commands: commands::Commands) -> Self {
+        Self {
+            directories: directory::DirectoryPages::default(),
+            commands,
+            appends: append::AppendRegistry::default(),
         }
     }
 
@@ -824,11 +849,11 @@ impl Dispatcher {
         let result = match operation {
             "file.stat" => files::stat(params, cancelled),
             "file.read" => files::read(params, cancelled),
-            "file.write" => files::write(params),
+            "file.write" => files::write(&self.appends, params, cancelled),
             "search" => scan::search(params, cancelled),
             "glob" => scan::glob(params, cancelled),
-            "asset.pack" => asset::pack(params, cancelled),
-            "asset.unpack" => asset::unpack(params, cancelled),
+            "asset.pack" => asset::pack(&self.appends, params, cancelled),
+            "asset.unpack" => asset::unpack(&self.appends, params, cancelled),
             _ => Err(files::unsupported("Device operation is unavailable")),
         }?;
         Ok((result, None))
@@ -855,6 +880,10 @@ struct Ready<'a> {
     request_dedupe: bool,
     file_stat_hash: bool,
     file_create_new: bool,
+    /// The chunked-append mode of `file.write`, `asset.unpack` and
+    /// `asset.pack` (DV-52) is served by this binding on every host the
+    /// primitives are, so it is declared, never assumed by a caller.
+    file_append: bool,
     max_frame_bytes: usize,
     max_file_bytes: usize,
     max_file_write_bytes: usize,

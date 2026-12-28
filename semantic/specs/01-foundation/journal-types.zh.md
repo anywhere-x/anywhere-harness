@@ -27,7 +27,7 @@
 | 9 | `approval.started` | 审批 | 3 | 阻塞开始 | 调用编号，完整待批准动作 `action`（工具名称、标题、生效参数与必要路径/设备事实），为什么要审批，谁来审（人 / AI 审查员），截止时间 |
 | 10 | `approval.ended` | 审批 | 3 | 到达时单独提交 | 调用编号，approved / rejected / timed_out / cancelled / unavailable，理由，AI 审查结果；来源键 = 阻塞编号 |
 | 11 | `tool.dispatched` | 工具 | 3 | 派发之前 | 调用编号、派发时间。审批派发带已获批事项编号，直接派发带生效参数引用和放行依据 |
-| 12 | `wait.started` | 等待 | 3 | 阻塞开始 | 调用编号，等什么（外部结果 / 收件箱），截止时间；产品工具挂起时带它声明的 `block` |
+| 12 | `wait.started` | 等待 | 3 | 阻塞开始 | 调用编号，等什么（外部结果 / 收件箱），截止时间；产品工具挂起时带它声明的 `block`（表单，以及到点时读回的超时说明） |
 | 13 | `wait.ended` | 等待 | 3 | 到达时单独提交 | 调用编号，resolved / timed_out / cancelled，结果；来源键 = 阻塞编号 |
 | 14 | `tool.ended` | 工具 | 3 | 跟随下一个提交点 | 调用编号，结果（completed / failed / denied / interrupted），工具结果，拒绝依据；停止收尾补的中断与审批取消另带停止发起者 `stopped_by`（`user` / `parent`）——时间线工具卡按它区分两种停止；改了本代理的设备状态时带改完后的设备状态 |
 | 15 | `step.ended` | 步 | 2 | 每步结束 | completed / failed / interrupted；失败且拿得到原因时带 `reason` |

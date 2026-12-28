@@ -65,8 +65,10 @@
       "properties": {
         "kind": {"type": "string", "pattern": "\\S"},
         "payload": {"type": "object"},
-        "deadline_at": {"type": "number", "minimum": 0}
-      }
+        "deadline_at": {"type": "number", "minimum": 0},
+        "timeout_result": {"type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 1024, "description": "到点没有人答复时，作为失败工具结果正文的那句话。只能和 deadline_at 一起出现。"}
+      },
+      "dependentRequired": {"timeout_result": ["deadline_at"]}
     }
   }
 }

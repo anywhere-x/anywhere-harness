@@ -254,7 +254,7 @@ test("scope: directories and single files, with exclusions", () => {
   assert.equal(probe("README.zh.md"), false);
   assert.equal(probe(".agents/skills/bilingual-docs/references/terminology.md"), false, "bilingual-by-construction tables are excluded");
   assert.equal(probe("deploy/README.md"), true);
-  assert.equal(probe("AGENTS.md"), false, "agent instructions are not public documentation");
+  assert.equal(probe("AGENTS.md"), true, "agent instructions are paired like every other public document");
   // The specification is paired module by module (plan phase 4). Which modules are in scope changes while the migration
   // proceeds, so assert the invariant that holds throughout: a module is wholly in scope or wholly out, never half.
   const manifest = JSON.parse(readFileSync(join(repo, ".agents/skills/bilingual-docs/scripts/translation-pairing.manifest.json"), "utf8"));

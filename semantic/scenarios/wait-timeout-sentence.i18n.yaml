@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/wait-timeout-sentence.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/wait-timeout-sentence.md
+/a-product-wait-times-out---the-model-is-told-what-the-product-asked-to-be-said-in-the-tool-result:
+  en: 004f1a890df35356
+  zh: 46045d425f080960
+/a-product-wait-times-out---the-model-is-told-what-the-product-asked-to-be-said-in-the-tool-result/given:
+  en: 5605fc72d7ba9b29
+  zh: 95264a9ccde03226
+/a-product-wait-times-out---the-model-is-told-what-the-product-asked-to-be-said-in-the-tool-result/when:
+  en: cf0536232fdb8d0b
+  zh: b608a9a510553177
+/a-product-wait-times-out---the-model-is-told-what-the-product-asked-to-be-said-in-the-tool-result/then:
+  en: 67b9e35d93ddb982
+  zh: 2d2c09f3d64b15e8
+/a-product-wait-times-out---the-model-is-told-what-the-product-asked-to-be-said-in-the-tool-result/glossary:
+  en: 1c9b7eb465058e83
+  zh: 8f300185dd5b8264

@@ -1201,6 +1201,12 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 9007199254740991
+                },
+                "percent": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100,
+                  "description": "tool_progress only: replaces percent; a value not greater than the current one changes nothing and emits no event."
                 }
               }
             }
@@ -1338,6 +1344,12 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
+        },
+        "percent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "tool_progress only: the share of this tool call that has completed, an integer 0..100. The tool computes it; the product displays it and must not convert it into bytes or time."
         }
       }
     },

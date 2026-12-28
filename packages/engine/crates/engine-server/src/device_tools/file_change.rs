@@ -72,6 +72,44 @@ impl Prior {
     }
 }
 
+/// The largest new content a writer keeps in memory for a diff. A chunked
+/// copy holds one chunk at a time and keeps the whole only up to this size;
+/// beyond it the change is declared without counts and patch, exactly as a
+/// one-shot write of the same size would be (DV-36).
+pub(super) const KEEP_FOR_DIFF_BYTES: usize = DIFF_MAX_BYTES;
+
+/// Declare a change whose new content was not kept (it exceeded
+/// `KEEP_FOR_DIFF_BYTES`): `change` is still declared, counts and patch are
+/// not computed.
+pub(super) async fn calculate_unkept(path: &str, device_id: &str, prior: Prior) -> Option<Map<String, Value>> {
+    if matches!(prior, Prior::Binary | Prior::Unreadable) {
+        return None;
+    }
+    let slot = DIFF_SLOTS.acquire().await.expect("diff semaphore stays open");
+    let path = path.to_owned();
+    let device_id = device_id.to_owned();
+    spawn_blocking(move || {
+        let _slot = slot;
+        let (added, removed, patch, truncated) = (Value::Null, Value::Null, String::new(), true);
+        let change = match prior {
+            Prior::Missing => "created",
+            _ => "modified",
+        };
+        let mut declaration = Map::from_iter([
+            ("path".into(), json!(path)),
+            ("change".into(), json!(change)),
+            ("added".into(), added),
+            ("removed".into(), removed),
+            ("patch".into(), json!(patch)),
+            ("patch_truncated".into(), json!(truncated)),
+        ]);
+        declaration.insert("device_id".into(), json!(device_id));
+        Some(declaration)
+    })
+    .await
+    .expect("file diff worker completed")
+}
+
 /// Build the `file_change` declaration. `prior` names the state of the target's
 /// previous content: `Missing` marks a creation, everything else a modification.
 pub(super) async fn calculate(

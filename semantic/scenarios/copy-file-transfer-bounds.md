@@ -1,25 +1,33 @@
 ---
 id: copy-file-transfer-bounds
-title: CopyFile checks a bounded complete source file and then atomically publishes the target
-proves: [DV-36]
-edge: [执行设备环境：有界复制普通文件与空文件, 执行设备环境：有界读取未到末尾、长度或摘要不符, 执行设备环境：来源设备不支持 stat 摘要, 执行设备环境：来源文件超过 16 MiB]
+title: CopyFile copies files of any size by chunked append, publishes progress, and leaves the target unchanged on failure
+proves: [DV-36, DV-52]
+edge: [执行设备环境：复制普通文件、空文件与大于单次读取上限的文件, 执行设备环境：某块读取失败、块之间不衔接或追加被拒, 执行设备环境：复制期间来源的路径、长度或修改时间改变, 执行设备环境：已送出的追加或 `commit` 缺少可信回执, 执行设备环境：设备不支持分块追加写, 执行设备环境：未知或已结束的 `append_id`、超限的块、长度或摘要不符的 `commit`, 执行设备环境：设备在追加中途重启, 执行设备环境：复制进行中前端查看工具卡]
 ---
 
 English | [中文](copy-file-transfer-bounds.zh.md)
 
 ## Given
 
-An agent calls CopyFile between two workspaces. The source device provides `stat` with SHA-256 and a range `read` that declares the total length and EOF. The target device supports one complete atomic `write`.
+An agent calls CopyFile between two workspaces, both ends supporting chunked append. The source device provides `stat` declaring the total length and a range `read`. One old device offering only one-shot complete writes serves as the control. The files are temporary test material.
 
 ## When
 
-1. Copy a small file and an empty file respectively, once from a Device bound over direct HTTP and once from a Device bound over reverse WS.
-2. Copy a file larger than 16 MiB, then request a copy from a device that declares no `file.stat` digest.
-3. Make the source give an early EOF during the read, not reach EOF, a total length or bytes different from what it declared, or hand back a different digest after the read.
+1. Copy a small file, an empty file and a file several times the single-read cap, each once from a Device bound over direct HTTP and once from a Device bound over reverse WS; watch the tool card while the large file is copied.
+2. Make the source fail one chunk read, hand back an offset that does not join the previous chunk, or make the target refuse one append; then rewrite the source file during the copy.
+3. Let the target complete the write but lose the completion receipt on the way back.
+4. Request a copy to a device without chunked append; send the device an unknown or finished append id, a chunk over the per-chunk cap, or a commit whose length or digest disagrees; restart the target device midway through an append and then append with the old id.
 
 ## Then
 
-- The small file, after being checked by real path, length, EOF and SHA-256, is sent to the target as one complete atomic write only. The empty file likewise MUST be checked for zero length, EOF and the empty-content digest (DV-36).
-- A file inside the 16 MiB bound is copied the same way over either binding; the binding a Device uses MUST NOT lower the bound, so a file between 1 MiB and 16 MiB does not fail as a protocol violation (DV-36).
-- Above 16 MiB it returns `RESOURCE_EXHAUSTED`, and when the digest capability is missing it returns `DEVICE_UNSUPPORTED`. In neither case is the body read or the target written (DV-36).
-- Any incomplete length, EOF or digest evidence makes the copy fail, and the target keeps its original content (DV-36).
+- All three files are read and appended in chunks, and once the source re-check agrees and the device has checked the whole length and SHA-256 the target is published with one rename, byte-for-byte equal to the source; the binding used changes neither the maximum size that can be copied (DV-36).
+- While the copy runs the live document has a `tool_progress` entry for this call whose `percent` advances with each chunk by the transferred share, and the tool card shows that percentage; once the copy ends the engine removes the entry and the tool card is replaced by the committed result, showing no percentage (DV-36, SV-13).
+- A failed read, a non-joining offset, a refused append or a changed source makes the copy fail explicitly and abort the append; the target keeps its original content and no half-written file remains (DV-36, DV-52).
+- A lost receipt leaves the outcome as result-unknown without automatic resend; exactly one complete content is on the target; writing again requires an explicit new request (DV-36, DV-30, EX-04, DE-06).
+- A device without chunked append fails the copy with `DEVICE_UNSUPPORTED`, with neither the source body nor the target accessed; an illegal append id, an over-cap chunk and a disagreeing commit are explicitly rejected by the device, and the formal file and existing copies are unchanged (DV-52).
+- After a device restart the old append id is invalid and explicitly rejected; a private temporary file left midway is not reused by later requests and is cleaned up by the next begin in the same directory once past its deadline (DV-52).
+
+## Glossary
+
+- chunked append: the segmented mode that appends a byte sequence in chunks to a private temporary file on the device and publishes once after checking; follows DV-52
+- append id: the handle the device hands back when a chunked append begins, invalid after a device restart; follows DV-52

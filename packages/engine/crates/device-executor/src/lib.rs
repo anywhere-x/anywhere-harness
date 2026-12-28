@@ -281,6 +281,124 @@ fn publish_write<T>(
         publish_new(&target, bytes, receipt)
     }
 }
+/// Publish a file that is already complete on disk at an absolute path
+/// resolved by the caller, by renaming it onto `path`.
+///
+/// This is [`publish_write`] for the one case where the bytes are not in
+/// memory: a chunked append (DV-52) has written its whole into a private
+/// temporary file in the target's directory, and `commit` publishes that very
+/// file. So the publication semantics are the same ones -- the target's
+/// existing access policy is carried onto the published inode, a missing
+/// parent is created, a concurrent creator of a new name is re-inspected
+/// rather than overwritten blindly -- and only the source of the bytes differs.
+/// `staged` is consumed: it is renamed away on success, and left in place
+/// (still the caller's to abort) on every failure.
+///
+/// The receipt closure reads the staged file before publication, exactly as
+/// `publish_write`'s does, so the time it reports belongs to the inode that
+/// was published and not to whatever replaces the destination later.
+pub(crate) fn publish_staged<T>(
+    path: &Path,
+    staged: &Path,
+    // The handle the caller wrote the whole through. Publication carries the
+    // destination's policy onto THIS inode, so the file that is renamed is the
+    // file that was written, by identity and not merely by name.
+    file: &fs::File,
+    receipt: impl FnOnce(&fs::File) -> io::Result<T>,
+) -> Result<T, PublishError> {
+    let target = resolve_path(path, true)?;
+    let staged = resolve_target(staged)?;
+    require_same_directory(&staged, &target)?;
+    #[cfg(unix)]
+    {
+        require_regular_file(&file.metadata()?)?;
+        // The staged file is private to this account by creation. Its own
+        // policy is what a new destination inherits, and an existing
+        // destination's policy replaces it below.
+        let original = access::FileAccess::capture(&staged, false)?
+            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+        let receipt = receipt(file)?;
+        for _ in 0..8 {
+            let existing = match access::FileAccess::capture(&target, true) {
+                Ok(existing) => existing,
+                Err(error) if transient_access_change(&error) => continue,
+                Err(error) => return Err(error.into()),
+            };
+            existing
+                .as_ref()
+                .unwrap_or(&original)
+                .apply(file, &staged)?;
+            file.sync_all()?;
+            if existing.is_some() {
+                match access::FileAccess::capture(&target, true) {
+                    Ok(latest) if latest == existing => (),
+                    Ok(_) => continue,
+                    Err(error) if transient_access_change(&error) => continue,
+                    Err(error) => return Err(error.into()),
+                }
+                fs::rename(&staged, &target).map_err(PublishError::publication)?;
+                return Ok(receipt);
+            }
+            // A concurrent creator can introduce different access metadata.
+            // Enter the replacement path only after inspecting that new entry.
+            // `cleanup` is false: a refused rename leaves the file in place,
+            // still the caller's to abort.
+            let mut staged_file = StagedFile {
+                path: staged.clone(),
+                cleanup: false,
+            };
+            match staged_file.publish_exclusive(&target) {
+                Ok(()) => return Ok(receipt),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(error) => return Err(PublishError::publication(error)),
+            }
+        }
+        Err(io::Error::new(
+            io::ErrorKind::WouldBlock,
+            "Device destination access changed during publication",
+        )
+        .into())
+    }
+    #[cfg(not(unix))]
+    {
+        publish_staged_portable(&target, &staged, receipt)
+    }
+}
+
+/// A staged file can only be published by rename within the directory it was
+/// created in: a rename across filesystems is not one call, and the caller
+/// that created it elsewhere has already gone wrong.
+fn require_same_directory(staged: &Path, target: &Path) -> io::Result<()> {
+    let (Some(staged_parent), Some(target_parent)) = (staged.parent(), target.parent()) else {
+        return Err(io::ErrorKind::InvalidInput.into());
+    };
+    if staged_parent != target_parent {
+        return Err(io::Error::new(
+            io::ErrorKind::CrossesDevices,
+            "a staged file is published only in its own directory",
+        ));
+    }
+    Ok(())
+}
+
+/// The publication of an already-staged file on a host that is not Unix.
+/// The destination's access policy is carried by the same staged-inode
+/// mechanism an ordinary write uses there: the bytes are copied into a new
+/// staged file next to the destination and published by the host's own
+/// exclusive or replacing rename, after which the caller's file is removed.
+#[cfg(not(unix))]
+fn publish_staged_portable<T>(
+    target: &Path,
+    staged: &Path,
+    receipt: impl FnOnce(&fs::File) -> io::Result<T>,
+) -> Result<T, PublishError> {
+    let bytes = fs::read(staged)?;
+    let result = publish_write(target, &bytes, receipt)?;
+    // The copy has been published; the caller's file is now only residue.
+    let _ = fs::remove_file(staged);
+    Ok(result)
+}
+
 /// Resolve the real target for metadata and ordinary publication alike. A
 /// nonexistent suffix survives resolution, including a dangling link's target.
 fn resolve_target(path: &Path) -> io::Result<PathBuf> {
@@ -436,13 +554,13 @@ fn publication_name(path: &Path) -> io::Result<&std::ffi::OsStr> {
     path.file_name().ok_or_else(|| io::ErrorKind::IsADirectory.into())
 }
 
-struct PublishError {
-    source: io::Error,
-    maybe_published: bool,
+pub(crate) struct PublishError {
+    pub(crate) source: io::Error,
+    pub(crate) maybe_published: bool,
 }
 
 impl PublishError {
-    fn publication(source: io::Error) -> Self {
+    pub(crate) fn publication(source: io::Error) -> Self {
         let maybe_published = !matches!(
             source.kind(),
             io::ErrorKind::AlreadyExists

@@ -1068,9 +1068,7 @@ async fn an_append_a_patch_and_a_document_never_share_the_write_of_another_event
     assert_eq!(second[0]["op"], json!({"append": {"key": key, "field": "text", "offset": 0, "text": "hello"}}));
 
     same.send(LiveOperation::Put { item: thought }).await;
-    same.send(LiveOperation::Patch { key: thinking.into(), set: LivePatch {
-        ended_at: Some(2.0), remaining_s: None,
-    } }).await;
+    same.send(LiveOperation::Patch { key: thinking.into(), set: LivePatch { ended_at: Some(2.0), ..Default::default() } }).await;
     let third = same.stream.next_frame().await.unwrap();
     assert_eq!(SameWrite::events(&third).len(), 1, "a patch is never the second event of a pair");
     let fourth = same.stream.next_frame().await.unwrap();

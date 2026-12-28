@@ -194,7 +194,7 @@ flowchart LR
 
 开发这个仓库有一套固定流程：**规范 → 场景 → 测试 → 实现 → 验证**。每条约束有唯一编号，每个改动先判断影响到哪些约束，测试声明自己证明哪条约束，门禁拦住不一致。
 
-- **给 agent：** 从 [AGENTS.md](AGENTS.md) 开始。它规定了开发规则、测试顺序和交付门槛，并指向 `develop-harness` 技能——对齐需求、改规范、写场景、跑验证的工具都在那里。
+- **给 agent：** 从 [AGENTS.zh.md](AGENTS.zh.md) 开始。它规定了开发规则、测试顺序和交付门槛，并指向 `develop-harness` 技能——对齐需求、改规范、写场景、跑验证的工具都在那里。
 - **给人：** 先读 [贡献指南](CONTRIBUTING.zh.md)，按里面的说明搭环境。
 - **看全貌：** `node .agents/skills/develop-harness/scripts/serve.mjs` 打开语义地图，能看到每条约束的落实状态和所有未解决问题。
 

@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEVICE_PROTOCOL_VERSION, canonicalJson, parseDeviceJson, fingerprintProjection, requestFingerprint, assertDeviceRequest, assertDeviceResponse, assertDeviceIdentity, validateDeviceDefinition, DEVICE_HTTP_BINDING, deviceNowInterval, checkAdmissionInterval, makeAdmissionFields } from '../dist/index.js';
 const auth={stage:'device_dispatch',transport:'http',auth_context:{kind:'direct_device',authorization_context_id:'choice'},device_auth:{scheme:'bearer',credential:'TEST_ONLY'}};
-const request={protocol_version: 1,device_id:'test-device',runtime_instance_id:'instance',request_id:'r',operation:'exec',authorization:auth,admission_clock_id:'clock',admission_sample_id:'sample',admission_deadline_at:'2030-01-01T00:00:30.000Z',params:{root:'/tmp/fixture',cwd:'/tmp/fixture',command:'true',timeout_ms:1000,max_output_bytes:10,background_on_budget:true,policy:{apply_sandbox:false,outside_sandbox:false}}};
+const request={protocol_version: DEVICE_PROTOCOL_VERSION,device_id:'test-device',runtime_instance_id:'instance',request_id:'r',operation:'exec',authorization:auth,admission_clock_id:'clock',admission_sample_id:'sample',admission_deadline_at:'2030-01-01T00:00:30.000Z',params:{root:'/tmp/fixture',cwd:'/tmp/fixture',command:'true',timeout_ms:1000,max_output_bytes:10,background_on_budget:true,policy:{apply_sandbox:false,outside_sandbox:false}}};
 test('DEV-003: explicit non-secret identity and canonical HTTP binding are exported from the machine contract',()=>{
- const identity={protocol_version: 1,device_id:'test-device',runtime_instance_id:'instance'};
+ const identity={protocol_version: DEVICE_PROTOCOL_VERSION,device_id:'test-device',runtime_instance_id:'instance'};
  assert.doesNotThrow(()=>assertDeviceIdentity(identity));
  assert.throws(()=>assertDeviceIdentity({...identity,credential:'TEST_ONLY'}));
  // Pairing is by version alone: a digest of the contract has no place on the wire, and the contract refuses it.
@@ -17,9 +17,9 @@ test('DEV-004: exact request accepts the current protocol and rejects an older o
  // Older is refused as too old; newer, or anything else, as incompatible. Only the exact version pairs.
  assert.throws(()=>assertDeviceRequest({...request,protocol_version:0}),{code:'DEVICE_PROTOCOL_TOO_OLD'});
  assert.throws(()=>assertDeviceRequest({...request,protocol_version:DEVICE_PROTOCOL_VERSION+1}),{code:'DEVICE_PROTOCOL_INCOMPATIBLE'});
- assert.throws(()=>assertDeviceRequest({...request,protocol_version:11}),{code:'DEVICE_PROTOCOL_INCOMPATIBLE'});
+ assert.throws(()=>assertDeviceRequest({...request,protocol_version:DEVICE_PROTOCOL_VERSION+1}),{code:'DEVICE_PROTOCOL_INCOMPATIBLE'});
  assert.throws(()=>assertDeviceRequest({...request,authorization:undefined}),{code:'INVALID_ARGUMENT'});
- assert.equal(DEVICE_PROTOCOL_VERSION,1);
+ assert.equal(DEVICE_PROTOCOL_VERSION,2);
 });
 test('DV-18: exec owns background enrollment and the standalone start is rejected', () => {
   assert.doesNotThrow(() => assertDeviceRequest(request));

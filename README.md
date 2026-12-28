@@ -172,7 +172,7 @@ Enter the whole body of specification, constraints and scenarios through the [sp
 
 Development in this repository follows one fixed line: **specification → scenario → test → implementation → verification**. Every constraint has a unique number, every change first works out which constraints it touches, every test declares which constraint it proves, and the gate blocks anything inconsistent.
 
-- **For agents:** start with [AGENTS.md](AGENTS.md) (Chinese). It sets the development rules, the test order and the delivery gates, and points to the `develop-harness` skill — aligning a request, changing the specification, writing scenarios and running verification all live there.
+- **For agents:** start with [AGENTS.md](AGENTS.md). It sets the development rules, the test order and the delivery gates, and points to the `develop-harness` skill — aligning a request, changing the specification, writing scenarios and running verification all live there.
 - **For people:** read the [contributing guide](CONTRIBUTING.md) first, then set up as it describes.
 - **To see the whole picture:** `node .agents/skills/develop-harness/scripts/serve.mjs` opens the semantic map — each constraint's status and every open issue.
 

@@ -62,7 +62,17 @@ struct UnpackParams {
     data_b64: String,
 }
 
-pub(super) fn pack(raw: &RawValue, cancelled: &dyn Fn() -> bool) -> Result<Value, Fault> {
+/// `asset.pack`. Without `mode` it returns the whole encoded archive and this
+/// is the whole of it; with `mode` it is one step of a segmented pack (DV-52)
+/// and the same state machine that serves chunked append serves it.
+pub(super) fn pack(
+    registry: &super::append::AppendRegistry,
+    raw: &RawValue,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Value, Fault> {
+    if let Some(result) = super::append::dispatch(registry, super::append::Target::Pack, raw, cancelled)? {
+        return Ok(result);
+    }
     let params: PackParams = files::parse(raw)?;
     let requested = files::target(&params.root, &params.path)?;
     let bytes = pack_directory(requested, cancelled)?;
@@ -73,7 +83,7 @@ pub(super) fn pack(raw: &RawValue, cancelled: &dyn Fn() -> bool) -> Result<Value
 /// Encode one directory tree as `directory-v1`. The source is looked up by
 /// its own name without following a link, so a symbolic link is refused as
 /// the source, exactly as one below it is refused as a member.
-fn pack_directory(requested: PathBuf, cancelled: &dyn Fn() -> bool) -> Result<Vec<u8>, Fault> {
+pub(super) fn pack_directory(requested: PathBuf, cancelled: &dyn Fn() -> bool) -> Result<Vec<u8>, Fault> {
     let deadline = Deadline::new(cancelled);
     // `files::target` may hand back a path whose final component is a link
     // or spelled through one. The parent is resolved for real, the last
@@ -201,22 +211,19 @@ impl Pack<'_> {
     }
 }
 
-pub(super) fn unpack(raw: &RawValue, cancelled: &dyn Fn() -> bool) -> Result<Value, Fault> {
-    let params: UnpackParams = files::parse(raw)?;
-    // `name` is the complete relative path under the data root the copy is
-    // published to, as the caller declares it. The device checks that it is a
-    // safe relative path and nothing else: no prefix, no segment count and no
-    // reserved name (DV-14).
-    let destination = relative(&params.name)?;
-    // The data root is the caller's absolute path, the base every relative
-    // path of this call is resolved from. It is taken as spelled: the copy's
-    // destination is declared below it and never replaces or extends its own
-    // final component.
-    let data_root = PathBuf::from(&params.root);
-    if !data_root.is_absolute() || params.root.contains('\0') {
-        return Err(files::invalid("Local work root must be an absolute device path"));
+/// `asset.unpack`. Without `mode` it lands one complete package and this is
+/// the whole of it; with `mode` it is one step of a chunked append (DV-52)
+/// and the segmented state machine serves it.
+pub(super) fn unpack(
+    registry: &super::append::AppendRegistry,
+    raw: &RawValue,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Value, Fault> {
+    if let Some(result) = super::append::dispatch(registry, super::append::Target::Unpack, raw, cancelled)? {
+        return Ok(result);
     }
-    let deadline = Deadline::new(cancelled);
+    let params: UnpackParams = files::parse(raw)?;
+    let data_root = data_root(&params.root)?;
     if params.data_b64.len() > ARCHIVE_BYTES.div_ceil(3) * 4 {
         return Err(archive_limit());
     }
@@ -226,8 +233,76 @@ pub(super) fn unpack(raw: &RawValue, cancelled: &dyn Fn() -> bool) -> Result<Val
     if bytes.len() > ARCHIVE_BYTES {
         return Err(archive_limit());
     }
+    publish_package(&bytes, data_root, &params.name, cancelled)
+}
+
+/// The data root of an unpack: the caller's absolute path, the base every
+/// relative path of the call is resolved from. It is taken as spelled: the
+/// copy's destination is declared below it and never replaces or extends its
+/// own final component.
+fn data_root(root: &str) -> Result<&Path, Fault> {
+    let data_root = Path::new(root);
+    if !data_root.is_absolute() || root.contains('\0') {
+        return Err(files::invalid("Local work root must be an absolute device path"));
+    }
+    Ok(data_root)
+}
+
+/// The absolute path a copy is published to: the safe relative `name` below
+/// the data root. The name is checked for safety and nothing else (DV-14).
+pub(super) fn destination(name: &str) -> Result<PathBuf, Fault> {
+    Ok(relative(name)?)
+}
+
+/// The real directory a copy at `name` is published into, created when it
+/// does not exist yet by the same rule the publication itself follows: the
+/// data root, then every component down to the destination's parent, each one
+/// private to this account.
+///
+/// A chunked append (DV-52) opens its temporary file in this directory, and it
+/// must be THIS directory made THIS way: a `begin` that created the namespace
+/// with the account's default access would publish copies whose ancestors are
+/// open to other accounts, where the ordinary path makes them private. So both
+/// paths call this one function and neither has a namespace of its own.
+pub(super) fn publication_directory(
+    data_root: &Path,
+    name: &str,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<PathBuf, Fault> {
+    let destination = relative(name)?;
+    let deadline = Deadline::new(cancelled);
+    let (parent, leaf) = split(&destination)?;
+    if leaf.as_os_str().is_empty() {
+        return Err(invalid_archive());
+    }
+    fs::create_dir_all(data_root).map_err(files::file_error)?;
+    let data_root = crate::resolve_target(data_root).map_err(files::file_error)?;
+    let data_root_fd = open_directory_at(CWD, &data_root)?;
+    let _namespace = namespace_directory(&data_root_fd, parent, &deadline)?;
+    // The canonical spelling of the parent, as the receipt's path spells it.
+    fs::canonicalize(data_root.join(parent)).map_err(files::file_error)
+}
+
+/// Publish one complete `directory-v1` package at `name` under `data_root`:
+/// validate the whole stream, write it into a private staging directory beside
+/// the destination, and publish with one rename. This is the one publication
+/// of `asset.unpack`; the ordinary path hands it the bytes it just decoded and
+/// a chunked `commit` hands it the bytes it just checked (DV-52), so both
+/// publish through the same code and return the same receipt.
+pub(super) fn publish_package(
+    bytes: &[u8],
+    data_root: &Path,
+    name: &str,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Value, Fault> {
+    // `name` is the complete relative path under the data root the copy is
+    // published to, as the caller declares it. The device checks that it is a
+    // safe relative path and nothing else: no prefix, no segment count and no
+    // reserved name (DV-14).
+    let destination = relative(name)?;
+    let deadline = Deadline::new(cancelled);
     // The whole stream is validated before anything is written.
-    let plan = Plan::parse(&bytes, &deadline)?;
+    let plan = Plan::parse(bytes, &deadline)?;
 
     deadline.check()?;
     // The data root is created when it does not exist yet: a product may name
@@ -235,8 +310,8 @@ pub(super) fn unpack(raw: &RawValue, cancelled: &dyn Fn() -> bool) -> Result<Val
     // there. Everything below it down to the destination's parent is created
     // by `namespace_directory`; the destination itself is only ever created
     // by the one publication rename.
-    fs::create_dir_all(&data_root).map_err(files::file_error)?;
-    let data_root = crate::resolve_target(&data_root).map_err(files::file_error)?;
+    fs::create_dir_all(data_root).map_err(files::file_error)?;
+    let data_root = crate::resolve_target(data_root).map_err(files::file_error)?;
     // The staging tree is written next to the destination, in the directory
     // it is published into, so publication is one rename on the same
     // filesystem.
@@ -282,7 +357,7 @@ pub(super) fn unpack(raw: &RawValue, cancelled: &dyn Fn() -> bool) -> Result<Val
     // and the existing directory is handed back. Same path means same
     // content is the producer's obligation; the device does not compare.
     stage.publish(leaf)?;
-    Ok(json!({"path":final_path, "content_hash":format!("{:x}", Sha256::digest(&bytes))}))
+    Ok(json!({"path":final_path, "content_hash":format!("{:x}", Sha256::digest(bytes))}))
 }
 
 struct Plan<'a> {

@@ -118,17 +118,22 @@ impl<'a> Arguments<'a> {
         selection: Option<SubagentModelSelection>,
     ) -> Result<Option<SelectedSubagentModel>, ToolAuthorization> {
         let Some(choice) = self.model else { return Ok(None) };
-        let invalid = |detail| invalid("invalid_params", detail);
         let selected = match selection {
             Some(SubagentModelSelection::Fixed | SubagentModelSelection::InheritFixed) => {
-                return Err(invalid("model: the child instance has a fixed model"));
+                let rule = match selection {
+                    Some(SubagentModelSelection::InheritFixed) => "inherits the main agent's model",
+                    _ => "uses a fixed model",
+                };
+                return Err(invalid("invalid_params", &format!(
+                    "model: this subagent {rule}; omit the model argument"
+                )));
             }
             Some(SubagentModelSelection::Automatic) => {
                 select_automatic_subagent_model(&parent.value, Some(choice))
             }
             None => select_subagent_model(&parent.value, None, Some(choice)),
-        }.map_err(invalid)?;
-        EffectiveModel::parse(&selected.model).map_err(|_| invalid("The selected model is invalid."))?;
+        }.map_err(|reason| invalid("invalid_params", reason.as_str()))?;
+        EffectiveModel::parse(&selected.model).map_err(|_| invalid("invalid_params", "The selected model is invalid."))?;
         Ok(Some(selected))
     }
 

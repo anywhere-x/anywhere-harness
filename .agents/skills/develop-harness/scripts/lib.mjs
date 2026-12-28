@@ -720,6 +720,10 @@ function loadEvidenceResults(root, config) {
     stored += 1;
     const file = record.file;
     if (typeof file !== "string") continue;
+    // A record whose test file is gone (a package was renamed or removed)
+    // proves nothing about any test that exists. It is neither fresh nor
+    // stale, so it must not turn the whole result state into "stale".
+    if (!existsSync(join(root, file))) continue;
     const fresh = record.digest === targetDigestForFile(root, config, file);
     const database = record.database || clusterDatabase(config, file);
     records[file] = { ...record, fresh, database };

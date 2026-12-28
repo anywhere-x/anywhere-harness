@@ -28,7 +28,7 @@
 //! (Runtime depends on Store), so the protocol names and the model field set
 //! mirror Runtime's `EffectiveModel` reader and must be kept aligned with it.
 
-use std::collections::HashSet;
+use std::{collections::HashSet, fmt};
 
 use serde_json::{Map, Value, json};
 
@@ -500,27 +500,24 @@ fn allows_subagent_model(config: &Map<String, Value>, id: &str) -> bool {
     }
 }
 
+/// The key the environment notice reads to spell each `model:level` choice:
+/// the display name when no other selectable entry carries it, the catalogue
+/// id otherwise (CF-19).
+pub const SUBAGENT_MODEL_REFERENCE: &str = "reference";
+
 /// Public model selection metadata for environment notices.
 pub fn subagent_prompt_models(config: &Map<String, Value>) -> Vec<Value> {
-    config
-        .get(MODELS)
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    let entries: Vec<&Map<String, Value>> = selectable_models(config).collect();
+    entries
+        .iter()
         .filter_map(|model| {
             let id = model.get(ID)?.as_str()?;
-            if !allows_subagent_model(config, id) {
-                return None;
-            }
             let mut visible = Map::from_iter([(ID.into(), json!(id))]);
-            let label = model
-                .get("label")
-                .and_then(Value::as_str)
-                .filter(|label| !label.trim().is_empty())
-                .or_else(|| model.get("name").and_then(Value::as_str));
+            let label = display_name(model);
             if let Some(label) = label {
                 visible.insert("label".into(), json!(label));
             }
+            visible.insert(SUBAGENT_MODEL_REFERENCE.into(), json!(shown_reference(config, model)));
             if let Some(description) = model.get("description").and_then(Value::as_str) {
                 visible.insert("description".into(), json!(description));
             }
@@ -545,75 +542,271 @@ pub fn subagent_prompt_models(config: &Map<String, Value>) -> Vec<Value> {
         .collect()
 }
 
+/// A model reference that resolved to no selectable catalogue entry. The text
+/// is the model-facing reason (SA-17): it names what was given and what can be
+/// used instead, so a misspelt name, a shared display name, an unknown level and
+/// a missing required `model` read as four different refusals.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModelReferenceError(String);
+
+impl ModelReferenceError {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for ModelReferenceError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for ModelReferenceError {}
+
+/// The selectable catalogue entries in declaration order.
+fn selectable_models(parent: &Map<String, Value>) -> impl Iterator<Item = &Map<String, Value>> {
+    declared(parent, MODELS)
+        .into_iter()
+        .filter_map(|models| models.as_array())
+        .flatten()
+        .filter_map(readable)
+        .filter(|model| {
+            model
+                .get(ID)
+                .and_then(Value::as_str)
+                .is_some_and(|id| allows_subagent_model(parent, id))
+        })
+}
+
+/// The one spelling the model is shown for an entry (CF-19): the display name
+/// when no other selectable entry carries it, otherwise the catalogue id.
+fn shown_reference<'a>(parent: &Map<String, Value>, model: &'a Map<String, Value>) -> &'a str {
+    let id = model.get(ID).and_then(Value::as_str).unwrap_or_default();
+    match display_name(model) {
+        Some(name)
+            if selectable_models(parent)
+                .filter(|other| display_name(other) == Some(name))
+                .count()
+                <= 1 =>
+        {
+            name
+        }
+        _ => id,
+    }
+}
+
+fn display_name(model: &Map<String, Value>) -> Option<&str> {
+    model
+        .get("label")
+        .and_then(Value::as_str)
+        .filter(|label| !label.trim().is_empty())
+        .or_else(|| model.get("name").and_then(Value::as_str))
+}
+
+fn joined<'a>(items: impl IntoIterator<Item = &'a str>) -> String {
+    items.into_iter().collect::<Vec<_>>().join(", ")
+}
+
+/// The references the model can copy for the selectable scope, in the spelling
+/// each entry is shown with.
+fn usable_references(parent: &Map<String, Value>) -> String {
+    selectable_models(parent)
+        .flat_map(|model| {
+            let reference = shown_reference(parent, model);
+            let id = model.get(ID).and_then(Value::as_str).unwrap_or_default();
+            levels(model)
+                .filter_map(|level| level.get(ID).and_then(Value::as_str))
+                .filter(|level| subagent_model_choice_valid(id, level))
+                .map(move |level| format!("{reference}:{level}"))
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// Resolve an automatic choice against the current scope of usable model/level pairs.
 pub fn select_automatic_subagent_model(
     parent: &Map<String, Value>,
     choice: Option<&str>,
-) -> Result<SelectedSubagentModel, ShapeError> {
-    let has_choices = parent
-        .get(MODELS)
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(readable)
-        .any(|model| {
-            let Some(id) = model.get(ID).and_then(Value::as_str) else {
-                return false;
-            };
-            allows_subagent_model(parent, id)
-                && levels(model)
-                    .filter_map(|level| level.get(ID).and_then(Value::as_str))
-                    .any(|level| subagent_model_choice_valid(id, level))
-        });
-    if !has_choices {
-        return Err("model: the selectable subagent model and thinking level catalogue is empty");
-    }
-    let choice = choice.ok_or("model: required for automatic subagent dispatch")?;
-    let choice = resolve_choice_reference(parent, choice)?;
-    select_subagent_model(parent, None, Some(&choice))
-}
-
-/// Accept either `模型ID:档位` or, when exactly one selectable catalogue entry
-/// carries the display name, `显示名:档位`. Ambiguous names must use the ID.
-fn resolve_choice_reference<'a>(
-    parent: &Map<String, Value>,
-    choice: &'a str,
-) -> Result<std::borrow::Cow<'a, str>, ShapeError> {
-    if declared(parent, MODELS)
-        .and_then(|models| models.as_array())
-        .is_some_and(|models| {
-            models.iter().any(|model| {
-                model.get(ID).and_then(Value::as_str)
-                    == Some(choice.rsplit_once(':').map_or(choice, |(id, _)| id))
-            })
-        })
-    {
-        return Ok(std::borrow::Cow::Borrowed(choice));
-    }
-    let Some((label, level)) = choice.rsplit_once(':') else {
-        return Err("model: expected a model reference and thinking level separated by a colon");
-    };
-    let matches: Vec<&str> = declared(parent, MODELS)
-        .into_iter()
-        .filter_map(|models| models.as_array())
-        .flatten()
+) -> Result<SelectedSubagentModel, SubagentModelError> {
+    if selectable_models(parent)
         .filter(|model| {
             let Some(id) = model.get(ID).and_then(Value::as_str) else {
                 return false;
             };
-            let name = model
-                .get("label")
-                .and_then(Value::as_str)
-                .filter(|label| !label.trim().is_empty())
-                .or_else(|| model.get("name").and_then(Value::as_str));
-            name == Some(label) && allows_subagent_model(parent, id)
+            levels(model)
+                .filter_map(|level| level.get(ID).and_then(Value::as_str))
+                .any(|level| subagent_model_choice_valid(id, level))
         })
-        .filter_map(|model| model.get(ID).and_then(Value::as_str))
-        .collect();
-    match matches.as_slice() {
-        [id] => Ok(std::borrow::Cow::Owned(format!("{id}:{level}"))),
-        [] => Err("model: no selectable subagent model matches this reference"),
-        _ => Err("model: multiple subagent models share this display name; use the model ID"),
+        .next()
+        .is_none()
+    {
+        return Err(ModelReferenceError(
+            "model: the selectable subagent model and thinking level catalogue is empty".into(),
+        ).into());
+    }
+    let Some(choice) = choice else {
+        return Err(ModelReferenceError(format!(
+            "model: required for automatic subagent dispatch; choose from: {}",
+            usable_references(parent)
+        )).into());
+    };
+    let choice = resolve_model_reference(parent, choice)?;
+    select_subagent_model(parent, None, Some(&choice))
+}
+
+/// SA-17: accept the three spellings of one selectable catalogue entry — the
+/// display name (the declared model name when the entry has none), the
+/// catalogue id, or `provider/name` — and an optional `:level`. An omitted level
+/// selects the entry's declared default level. Every other input is one of the
+/// distinct SA-17 refusals; an entry outside the selectable scope is no entry.
+pub(crate) fn resolve_model_reference(
+    parent: &Map<String, Value>,
+    choice: &str,
+) -> Result<String, ModelReferenceError> {
+    let malformed = || {
+        ModelReferenceError(
+            "model: expected a model and an optional thinking level separated by a colon".into(),
+        )
+    };
+    // A display name may legitimately contain spaces ("Turbo Runner"); only
+    // the level half must be a single token.
+    if choice.is_empty() {
+        return Err(malformed());
+    }
+    // The level is the text after the last colon, but a `provider/name`
+    // reference carries no colon of its own, so the last colon always separates.
+    let (reference, explicit_level) = match choice.rsplit_once(':') {
+        Some((reference, level)) => (reference, Some(level)),
+        None => (choice, None),
+    };
+    if reference.is_empty()
+        || explicit_level.is_some_and(|level| {
+            level.is_empty() || level.chars().any(char::is_whitespace)
+        })
+    {
+        return Err(malformed());
+    }
+    // Ids are unique in one configuration, so only a display name or a
+    // `provider/name` can name several entries; each is refused with every candidate.
+    let by_id = selectable_models(parent)
+        .find(|model| model.get(ID).and_then(Value::as_str) == Some(reference));
+    let candidates: Vec<&str> = match by_id {
+        Some(model) => vec![model.get(ID).and_then(Value::as_str).unwrap_or_default()],
+        None => selectable_models(parent)
+            .filter(|model| {
+                display_name(model) == Some(reference)
+                    || provider_name(model).as_deref() == Some(reference)
+            })
+            .filter_map(|model| model.get(ID).and_then(Value::as_str))
+            .collect(),
+    };
+    let [id] = candidates.as_slice() else {
+        if candidates.len() > 1 {
+            return Err(ModelReferenceError(format!(
+                "model: \"{reference}\" matches {} models: {} — use a Model ID from the catalogue",
+                candidates.len(),
+                joined(candidates)
+            )));
+        }
+        // List each shown reference once, in the spelling the model was shown.
+        let names: Vec<&str> = selectable_models(parent)
+            .map(|model| shown_reference(parent, model))
+            .filter(|name| *name != reference)
+            .collect();
+        return Err(ModelReferenceError(if names.is_empty() {
+            format!("model: no subagent model named \"{reference}\"")
+        } else {
+            format!("model: no subagent model named \"{reference}\"; choose from: {}", joined(names))
+        }));
+    };
+    let model = by_id.unwrap_or_else(|| {
+        selectable_models(parent)
+            .find(|model| model.get(ID).and_then(Value::as_str) == Some(*id))
+            .expect("a candidate is a selectable entry")
+    });
+    let id = *id;
+    let level = match explicit_level {
+        Some(level) => {
+            let offered: Vec<&str> = selectable_levels(model, id).collect();
+            if offered.is_empty() {
+                return Err(ModelReferenceError(format!(
+                    "model: \"{reference}\" has no thinking level to choose from"
+                )));
+            }
+            if !offered.contains(&level) {
+                return Err(ModelReferenceError(format!(
+                    "model: \"{reference}\" has no level \"{level}\"; choose from: {}",
+                    joined(offered)
+                )));
+            }
+            level
+        }
+        None => default_level(model)
+            .ok()
+            .flatten()
+            .filter(|default| selectable_levels(model, id).any(|candidate| candidate == *default))
+            .ok_or_else(|| {
+                ModelReferenceError(format!(
+                    "model: \"{reference}\" has no default level; choose from: {}",
+                    joined(selectable_levels(model, id))
+                ))
+            })?,
+    };
+    Ok(format!("{id}:{level}"))
+}
+
+/// The entry's level ids that are valid to pass as `id:level`.
+fn selectable_levels<'a>(
+    model: &'a Map<String, Value>,
+    id: &'a str,
+) -> impl Iterator<Item = &'a str> + 'a {
+    levels(model)
+        .filter_map(|level| level.get(ID).and_then(Value::as_str))
+        .filter(move |level| subagent_model_choice_valid(id, level))
+}
+
+fn provider_name(model: &Map<String, Value>) -> Option<String> {
+    let provider = non_blank(model.get("provider"))?;
+    let name = non_blank(model.get("name"))?;
+    Some(format!("{provider}/{name}"))
+}
+
+/// Why a dispatch or follow-up model selection failed: either the model's
+/// reference resolved to no selectable entry (the SA-17 refusals), or the
+/// composed configuration itself is malformed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SubagentModelError {
+    Reference(ModelReferenceError),
+    Shape(ShapeError),
+}
+
+impl SubagentModelError {
+    /// The model-facing reason.
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Reference(reason) => reason.as_str(),
+            Self::Shape(reason) => reason,
+        }
+    }
+}
+
+impl fmt::Display for SubagentModelError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl std::error::Error for SubagentModelError {}
+
+impl From<ModelReferenceError> for SubagentModelError {
+    fn from(reason: ModelReferenceError) -> Self {
+        Self::Reference(reason)
+    }
+}
+
+impl From<ShapeError> for SubagentModelError {
+    fn from(reason: ShapeError) -> Self {
+        Self::Shape(reason)
     }
 }
 
@@ -623,7 +816,7 @@ pub fn select_subagent_model(
     parent: &Map<String, Value>,
     policy: Option<&Map<String, Value>>,
     choice: Option<&str>,
-) -> Result<SelectedSubagentModel, ShapeError> {
+) -> Result<SelectedSubagentModel, SubagentModelError> {
     if let Some(policy) = policy {
         validate_policy_shape(policy)?;
     }
@@ -642,13 +835,10 @@ pub fn select_subagent_model(
     }
     let override_policy;
     let requested = if let Some(choice) = choice {
-        let (id, level) = choice
+        let resolved = resolve_model_reference(parent, choice)?;
+        let (id, level) = resolved
             .rsplit_once(':')
-            .filter(|(id, level)| subagent_model_choice_valid(id, level))
-            .ok_or("model: expected a model ID and thinking level separated by a colon")?;
-        if !allows_subagent_model(parent, id) {
-            return Err("model: outside the subagent model scope");
-        }
+            .expect("a resolved `id:level`");
         override_policy = Map::from_iter([
             (MODEL_ID.into(), Value::String(id.into())),
             (THINKING_LEVEL.into(), Value::String(level.into())),
@@ -933,6 +1123,11 @@ mod tests {
         value.as_object().cloned().unwrap()
     }
 
+    /// The model-facing reason of a refused model reference.
+    fn reason_of(result: Result<SelectedSubagentModel, SubagentModelError>) -> String {
+        result.err().expect("the reference is refused").to_string()
+    }
+
     #[test]
     fn explicit_child_selection_uses_the_configured_scope() {
         let mut declaration = config(
@@ -1005,9 +1200,8 @@ mod tests {
         let parent = resolve(&declaration).unwrap();
         assert!(select_automatic_subagent_model(&parent, None).is_err());
         assert!(
-            select_automatic_subagent_model(&parent, Some("Turbo Runner:high")).is_err_and(
-                |reason| { reason.contains("display name") && reason.contains("model ID") }
-            )
+            reason_of(select_automatic_subagent_model(&parent, Some("Turbo Runner:high")))
+                .contains("\"Turbo Runner\" matches 2 models: fast, other — use a Model ID from the catalogue")
         );
 
         declaration[SUBAGENT_MODEL_IDS] = json!(["fast"]);
@@ -1016,11 +1210,89 @@ mod tests {
         assert_eq!(selected.model["id"], "fast");
         assert_eq!(selected.model["thinking_level"].as_str(), Some("high"));
         assert!(
-            select_automatic_subagent_model(&parent, Some("Deep Thinker:high"))
-                .is_err_and(|reason| { reason.contains("no selectable subagent model") })
+            reason_of(select_automatic_subagent_model(&parent, Some("Deep Thinker:high")))
+                .contains("model: no subagent model named \"Deep Thinker\"")
         );
         assert!(select_automatic_subagent_model(&parent, Some("Turbo Runner:missing")).is_err());
-        assert!(select_subagent_model(&parent, None, Some("Turbo Runner:high")).is_err());
+        // SA-05: a follow-up reference uses the SA-17 spellings, so the unique
+        // display name resolves there too.
+        assert_eq!(
+            select_subagent_model(&parent, None, Some("Turbo Runner:high")).unwrap().model["id"],
+            "fast"
+        );
+    }
+
+    // @scenario subagent-model-reference@45e6248c631986fb
+    // @proves SA-17
+    #[test]
+    fn a_model_reference_accepts_three_spellings_and_uses_the_default_level() {
+        let mut no_label = with_levels(model("plain"), "medium");
+        no_label.as_object_mut().unwrap().remove("label");
+        no_label["name"] = json!("kimi-k3");
+        let mut twin_a = with_levels(model("twin-a"), "medium");
+        twin_a["label"] = json!("Turbo Runner");
+        twin_a["name"] = json!("turbo-a");
+        twin_a["input_types"] = json!(["text/plain", "image/png"]);
+        let mut twin_b = with_levels(model("twin-b"), "medium");
+        twin_b["label"] = json!("Turbo Runner");
+        twin_b["name"] = json!("turbo-b");
+        twin_b["input_types"] = json!(["text/plain"]);
+        let mut glm = model("glm");
+        glm["label"] = json!("GLM-5.4");
+        glm["name"] = json!("glm-5.4");
+        glm[THINKING_LEVELS] = json!([{"id":"low"},{"id":"high"}]);
+        glm[DEFAULT_THINKING_LEVEL] = json!("low");
+        let mut declaration = config(
+            json!([glm, no_label, twin_a, twin_b]),
+            agent(json!({"model_id": "glm"})),
+        );
+        let parent = resolve(&declaration).unwrap();
+        let automatic = |choice: Option<&str>| select_automatic_subagent_model(&parent, choice);
+
+        // One entry, three spellings, plus the omitted level.
+        for (choice, id, level) in [
+            (Some("GLM-5.4:high"), "glm", "high"),
+            (Some("glm:high"), "glm", "high"),
+            (Some("openai-responses/glm-5.4:high"), "glm", "high"),
+            (Some("GLM-5.4"), "glm", "low"),
+            (Some("kimi-k3:medium"), "plain", "medium"),
+            (Some("openai-responses/kimi-k3"), "plain", "medium"),
+            (Some("twin-a:medium"), "twin-a", "medium"),
+        ] {
+            let selected = automatic(choice).unwrap_or_else(|reason| panic!("{choice:?}: {reason}"));
+            assert_eq!((selected.model["id"].as_str().unwrap(), selected.model["thinking_level"].as_str().unwrap()), (id, level), "{choice:?}");
+        }
+        // SA-17's four distinct refusals.
+        let missing = reason_of(automatic(None));
+        assert!(missing.contains("model: required"), "{missing}");
+        assert!(missing.contains("GLM-5.4:high") && missing.contains("kimi-k3:medium") && missing.contains("twin-b:medium"), "{missing}");
+        let unknown = reason_of(automatic(Some("Nope:high")));
+        assert!(unknown.contains("model: no subagent model named \"Nope\""), "{unknown}");
+        assert!(unknown.contains("GLM-5.4, kimi-k3, twin-a, twin-b"), "{unknown}");
+        let shared = reason_of(automatic(Some("Turbo Runner:low")));
+        assert!(shared.contains("model: \"Turbo Runner\" matches 2 models: twin-a, twin-b"), "{shared}");
+        assert!(automatic(Some("twin-a")).is_ok_and(|selected| selected.model["thinking_level"] == "medium"));
+        let level = reason_of(automatic(Some("GLM-5.4:ultra")));
+        assert!(level.contains("model: \"GLM-5.4\" has no level \"ultra\"; choose from: low, high"), "{level}");
+        // Out of scope resolves to "no such model", never to the hidden entry.
+        declaration.insert(SUBAGENT_MODEL_IDS.into(), json!(["glm"]));
+        let scoped = resolve(&declaration).unwrap();
+        let hidden = reason_of(select_automatic_subagent_model(&scoped, Some("twin-a:medium")));
+        assert!(hidden.contains("model: no subagent model named \"twin-a\""), "{hidden}");
+        // A shared display name outside the scope no longer collides.
+        declaration.insert(SUBAGENT_MODEL_IDS.into(), json!(["twin-a"]));
+        let scoped = resolve(&declaration).unwrap();
+        let selected = select_automatic_subagent_model(&scoped, Some("Turbo Runner:medium")).unwrap();
+        assert_eq!(selected.model["id"], "twin-a");
+        // An entry with no default level still requires the level.
+        let mut bare = model("bare");
+        bare["thinking_levels"] = json!([{"id":"low"},{"id":"high"}]);
+        declaration.insert(MODELS.into(), json!([bare]));
+        declaration.insert(SUBAGENT_MODEL_IDS.into(), json!(["bare"]));
+        declaration.insert("agent".into(), agent(json!({"model_id": "bare"})));
+        let bare = resolve(&declaration).unwrap();
+        let required = reason_of(select_automatic_subagent_model(&bare, Some("bare")));
+        assert!(required.contains("model: \"bare\" has no default level; choose from: low, high"), "{required}");
     }
 
     #[test]
@@ -1047,19 +1319,29 @@ mod tests {
             assert_eq!(selected.model["api_key"], sealed());
             assert_eq!(selected.context_window_tokens, Some(64000));
         }
-        for invalid in [
-            "deep",
-            "deep:",
-            ":high",
-            "deep: high",
-            "missing:high",
-            "fast:high",
-            "deep:missing",
+        // An omitted level takes the entry's default level (SA-17).
+        let defaulted = select_subagent_model(&parent, Some(&policy), Some("deep")).unwrap();
+        assert_eq!(defaulted.model["thinking_level"], "medium");
+        let mut undeclared = model("deep");
+        undeclared[THINKING_LEVELS] = json!([{"id":"medium"},{"id":"high"}]);
+        let without_default = config(
+            json!([undeclared]),
+            agent(json!({"model_id": "deep", "thinking_level": "high"})),
+        );
+        assert!(reason_of(select_subagent_model(
+            &resolve(&without_default).unwrap(), Some(&policy), Some("deep"),
+        )).contains("has no default level; choose from: medium, high"));
+        for (invalid, expected) in [
+            ("deep:", "expected a model and an optional thinking level"),
+            (":high", "expected a model and an optional thinking level"),
+            ("deep: high", "expected a model and an optional thinking level"),
+            ("missing:high", "no subagent model named \"missing\""),
+            ("fast:high", "has no thinking level to choose from"),
+            ("deep:missing", "has no level \"missing\"; choose from: medium, high"),
         ] {
-            assert!(
-                select_subagent_model(&parent, Some(&policy), Some(invalid)).is_err(),
-                "{invalid}"
-            );
+            let reason = select_subagent_model(&parent, Some(&policy), Some(invalid))
+                .err().unwrap_or_else(|| panic!("{invalid} must be refused"));
+            assert!(reason.to_string().contains(expected), "{invalid}: {reason}");
         }
     }
 

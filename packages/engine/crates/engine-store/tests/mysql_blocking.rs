@@ -217,7 +217,7 @@ fn approval(reviewer: ApprovalReviewer, deadline: f64) -> BlockStart {
 
 fn external() -> BlockStart {
     BlockStart::Wait(WaitStart::External {
-        block: ExternalWaitBlock { kind: "question".into(), payload: Map::new() },
+        block: ExternalWaitBlock { kind: "question".into(), payload: Map::new(), timeout_result: None },
         deadline: None,
     })
 }

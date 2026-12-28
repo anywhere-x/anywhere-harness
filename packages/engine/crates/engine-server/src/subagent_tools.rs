@@ -239,7 +239,7 @@ pub(crate) fn prepare(
     };
     let child_config = match definition.derive(config, &workspaces, args.model) {
         Ok(config) => config,
-        Err(detail) => return Ok(invalid("invalid_params", detail)),
+        Err(detail) => return Ok(invalid("invalid_params", &detail)),
     };
     let permission = definition
         .permission
@@ -379,28 +379,37 @@ impl Definition {
         parent: &EffectiveConfig,
         workspaces: &Object,
         model: Option<&str>,
-    ) -> Result<Object, &'static str> {
-        let mut child = self.derive_template(parent)?;
+    ) -> Result<Object, String> {
+        // The reason reaches the model as `invalid_params`; it names the SA-17 case.
+        let mut child = self.derive_template(parent).map_err(str::to_owned)?;
         let inline = self.model.as_ref().filter(|model| !model.is_empty());
-        let policy = SubagentModelPolicy::read(self.model_policy.as_ref())?;
+        let policy = SubagentModelPolicy::read(self.model_policy.as_ref()).map_err(str::to_owned)?;
         let selected = match policy {
             Some(policy) => {
                 if inline.is_some() {
-                    return Err("subagent.model cannot be combined with model_policy.");
+                    return Err("subagent.model cannot be combined with model_policy.".into());
                 }
                 let selected = match policy {
                     SubagentModelPolicy::Automatic => {
-                        select_automatic_subagent_model(&parent.value, model)?
+                        select_automatic_subagent_model(&parent.value, model)
+                            .map_err(|reason| reason.to_string())?
                     }
                     SubagentModelPolicy::Fixed(_) | SubagentModelPolicy::InheritFixed => {
                         if model.is_some() {
-                            return Err("model: only automatic selection accepts an explicit model");
+                            let rule = match policy {
+                                SubagentModelPolicy::InheritFixed => "inherits the main agent's model",
+                                _ => "uses a fixed model",
+                            };
+                            return Err(format!(
+                                "model: this subagent definition {rule}; omit the model argument"
+                            ));
                         }
                         let fixed = match policy {
                             SubagentModelPolicy::Fixed(fixed) => Some(fixed),
                             _ => None,
                         };
-                        select_subagent_model(&parent.value, fixed, None)?
+                        select_subagent_model(&parent.value, fixed, None)
+                            .map_err(|reason| reason.to_string())?
                     }
                 };
                 child.insert(SUBAGENT_MODEL_SELECTION.into(), json!(policy.selection()));
@@ -408,20 +417,20 @@ impl Definition {
             }
             None if model.is_some() => {
                 if inline.is_some() {
-                    return Err("subagent.model cannot be combined with a catalogue selection.");
+                    return Err("subagent.model cannot be combined with a catalogue selection.".into());
                 }
-                Some(select_subagent_model(&parent.value, None, model)?)
+                Some(select_subagent_model(&parent.value, None, model).map_err(|reason| reason.to_string())?)
             }
             None => None,
         };
         if let Some(selected) = selected {
-            EffectiveModel::parse(&selected.model).map_err(|_| "The selected model is invalid.")?;
+            EffectiveModel::parse(&selected.model).map_err(|_| "The selected model is invalid.".to_owned())?;
             child.insert("model".into(), selected.model);
             let inherit_fixed = matches!(policy, Some(SubagentModelPolicy::InheritFixed));
             if inherit_fixed && child["context"].get("$secret").is_some()
                 && child.get("context") != parent.value.get("context")
             {
-                return Err("subagent.context: cannot freeze the parent window in a sealed child context.");
+                return Err("subagent.context: cannot freeze the parent window in a sealed child context.".into());
             }
             if let Some(context) = child.get_mut("context").and_then(Value::as_object_mut)
                 .filter(|context| !context.contains_key("$secret"))
@@ -434,7 +443,7 @@ impl Definition {
             }
         } else if let Some(model) = inline {
             let model = json!(model);
-            EffectiveModel::parse(&model).map_err(|_| "subagent.model is invalid.")?;
+            EffectiveModel::parse(&model).map_err(|_| "subagent.model is invalid.".to_owned())?;
             child.insert("model".into(), model);
         }
         if let Some(workspace_config) = child.get_mut("workspaces").and_then(Value::as_object_mut) {

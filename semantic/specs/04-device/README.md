@@ -21,7 +21,7 @@ Constraint ids and wording follow the foundation: uniformly "MUST / MUST NOT", i
 | [`unified-device.md`](./unified-device.md) | Unified device operations, authorisation, fingerprints, the acceptance clock, recovery and runtime delivery |
 | [`devices.md`](./devices.md) | Devices and capabilities |
 | [`design.md`](./design.md) | Unified device, hidden resources and on-demand STDIO instances |
-| [`copy-paths.md`](./copy-paths.md) | CopyFile's device path declaration, approval resumption and bounded complete copies of at most 16 MiB |
+| [`copy-paths.md`](./copy-paths.md) | CopyFile's device path declaration, approval resumption, the chunked append copy and chunked append |
 | [`execution.md`](./execution.md) | Tool execution |
 | [`processes.md`](./processes.md) | Background processes |
 | [`sandbox.md`](./sandbox.md) | Sandbox |

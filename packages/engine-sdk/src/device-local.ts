@@ -6,6 +6,7 @@ import {
   validateDeviceDefinition, type AuthAuthContext, type DeviceParamsByOperation, type DeviceResultsByOperation,
   type DeviceExecResult, type DeviceOkResult, type DeviceDeleteResult, type DeviceFingerprintAuthIdentity, type DeviceStreamEvent,
   type Device, type DeviceExecOptions, type DeviceFiles, type FileWriteOptions, type SandboxFeatures, type TerminalStreamEvent,
+  type DeviceWriteResult, type DeviceWriteWholeParams,
 } from '@anywhere-x/device-protocol';
 import { LOCAL_LIST_PAGE_LIMIT, LocalIpcChannel, localAuthIdentity, localFramePairing, validLocalId, type LocalDeviceReady, type LocalOperation } from './device-local-ipc.js';
 import { assertFileWriteOptions } from './file-write-options.js';
@@ -292,13 +293,15 @@ export class LocalDevice implements Device {
           throw new DeviceContractError('RESOURCE_EXHAUSTED', 'Local Device file payload exceeds its write limit');
         }
         const payload = Buffer.from(bytes);
-        const params: DeviceParamsByOperation['file.write'] = {
+        // The one-shot complete write: the variant of `file.write` with no
+        // `mode`. The chunked-append variants (DV-52) are a different method.
+        const params: DeviceWriteWholeParams = {
           root: validateRoot(options?.root ?? this.root), path, data_b64: payload.toString('base64'),
           ...(createNew === undefined ? {} : { create_new: createNew }),
         };
         checkParams('write_params', params);
         return await this.channel.request('file.write', params, value => {
-          const result = checkResult<'file.write'>('write_result', value);
+          const result = checkResult<'file.write'>('write_result', value) as DeviceWriteResult;
           if (!matchesFileWriteContent(result, payload)) {
             throw new DeviceContractError('DEVICE_PROTOCOL_VIOLATION', 'Local Device file receipt does not match the publication');
           }

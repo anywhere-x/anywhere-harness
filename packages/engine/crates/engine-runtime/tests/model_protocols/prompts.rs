@@ -186,13 +186,12 @@ fn assert_engine_rules(text: &str, audience: &str, protocol: &str) {
         rules.contains("mid_run=\"true\"") && rules.contains("Acknowledge it first"),
         "{protocol}: engine guidance is missing the mid-run acknowledgement rule"
     );
-    // CF-22 / BL-13: the engine states on its own that any inbox message ends
-    // the wait, so the model never reads `resolved` as "the awaited source
-    // replied" while the product persona says nothing about it.
+    // CF-22 / BL-13: the engine's own rule teaches how to read a wait's result:
+    // the message read in right after it is the one that ended the wait,
+    // whatever its kind. The product persona says nothing about it.
     assert!(
-        rules.contains("whether or not it is the one you were waiting for")
-            && rules.contains("`resolved` does not mean the awaited source has replied"),
-        "{protocol}: engine guidance is missing the resolved-does-not-mean-replied rule"
+        rules.contains("read in at the next step right after a `WaitMailbox` result is the message that ended the wait"),
+        "{protocol}: engine guidance is missing the rule that pairs a wait's result with the next message"
     );
     for retired in ["ChangeWorkspace", "ChangeDirectory", "SwitchWorkspace", "SwitchDevice"] {
         assert!(!rules.contains(retired), "{protocol}: engine guidance still advertises {retired}");

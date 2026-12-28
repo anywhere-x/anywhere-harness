@@ -435,8 +435,15 @@ async fn forward(request: Request<Incoming>, state: Arc<RelayState>, client: Cli
         if operation == "exec" {
             *state.exec_policy.lock().unwrap() = body["params"].get("policy").cloned();
         }
+        // A chunked-append step (DV-52) is observed as `<operation>:<mode>`, so
+        // a test can count the `begin` of one copy and tell it from a one-shot
+        // write, while `operation == "file.write"` keeps naming the one-shot form.
+        let step = body["params"]["mode"]
+            .as_str()
+            .map(|mode| format!("{operation}:{mode}"))
+            .unwrap_or_else(|| operation.to_owned());
         (
-            operation.to_owned(),
+            step,
             body["runtime_instance_id"].as_str().map(str::to_owned),
             operation == "capabilities" && body["params"]["probe_sandbox"] == true,
         )
@@ -444,7 +451,8 @@ async fn forward(request: Request<Incoming>, state: Arc<RelayState>, client: Cli
     let gate = match operation.as_str() {
         "capabilities" if runtime.is_some() => state.clock_gate.lock().unwrap().take(),
         "file.write" => state.write_gate.lock().unwrap().take(),
-        "asset.pack" => state.pack_gate.lock().unwrap().take(),
+        // The source is first reached by the `begin` of its snapshot (DV-52).
+        "asset.pack" | "asset.pack:begin" => state.pack_gate.lock().unwrap().take(),
         _ => None,
     };
     let unsafe_scan = operation == "capabilities" && state.unsafe_scan.load(std::sync::atomic::Ordering::Acquire);
@@ -454,7 +462,10 @@ async fn forward(request: Request<Incoming>, state: Arc<RelayState>, client: Cli
         None
     };
     let lose_write = operation == "file.write" && state.lose_write_receipt.swap(false, std::sync::atomic::Ordering::AcqRel);
-    let omit_certainty = operation == "asset.unpack"
+    // The landing is executed but its receipt loses its certainty (DV-14). On
+    // the chunked path the landing is the `commit` step: an earlier step losing
+    // its certainty would be a different story (an append of unknown outcome).
+    let omit_certainty = operation == "asset.unpack:commit"
         && state.omit_unpack_certainty.swap(false, std::sync::atomic::Ordering::AcqRel);
     state.observed.lock().unwrap().push(Observation { operation, authenticated, runtime });
     if state.offline.load(std::sync::atomic::Ordering::Acquire) {
@@ -1414,8 +1425,12 @@ async fn copy_file_approval_keeps_both_endpoints_and_rejects_replaced_runtime() 
             assert_eq!(result["file_change"]["device_id"], "target");
             assert_eq!(result["file_change"]["path"], json!(destination));
             assert_eq!(fs::read_to_string(destination).unwrap(), "approved source");
+            // One chunked append to the approved target: one `begin`, one chunk, one `commit`
+            // (DV-36), and no one-shot write anywhere.
             assert_eq!(source_log.iter().filter(|entry| entry.operation == "file.read").count(), 1);
-            assert_eq!(target_log.iter().filter(|entry| entry.operation == "file.write").count(), 1);
+            assert_eq!(target_log.iter().filter(|entry| entry.operation == "file.write:begin").count(), 1);
+            assert_eq!(target_log.iter().filter(|entry| entry.operation == "file.write:commit").count(), 1);
+            assert!(target_log.iter().all(|entry| entry.operation != "file.write"), "no one-shot write");
             fs::remove_file(&alias).unwrap();
             symlink("original.txt", &alias).unwrap();
         }
@@ -1626,15 +1641,18 @@ async fn skill_uses_real_devices_version_paths_and_explicit_approval() {
         let source_ops = source_relay.take();
         let target_ops = selected_relay.take();
         assert!(idle_relay.take().is_empty(), "unselected target contacted: {turn}");
-        assert_eq!(count(&source_ops, "asset.pack"), usize::from(publish), "{turn}");
-        assert_eq!(count(&target_ops, "asset.unpack"), usize::from(publish), "{turn}");
+        assert_eq!(count(&source_ops, "asset.pack:begin"), usize::from(publish), "{turn}: one snapshot per sync");
+        assert_eq!(count(&target_ops, "asset.unpack:begin"), usize::from(publish), "{turn}: one chunked landing per sync");
+        assert_eq!(count(&target_ops, "asset.unpack:commit"), usize::from(publish), "{turn}: it is published");
+        assert_eq!(count(&source_ops, "asset.pack"), 0, "{turn}: no whole-package read");
+        assert_eq!(count(&target_ops, "asset.unpack"), 0, "{turn}: no whole-package landing");
         // No sync record is kept: neither a copy hit nor a transfer writes one.
         assert_no_skill_record(&ended.content, turn);
         if turn == "unknown-publication" {
             // The Device executed the landing but its receipt lost its
             // certainty. The call ends as `RESULT_UNKNOWN`: nothing is read
             // from a copy the engine could not confirm (TL-16, DV-14).
-            assert_eq!(ended.content["outcome"], "interrupted");
+            assert_eq!(ended.content["outcome"], "interrupted", "{target_ops:?}");
             assert_eq!(ended.content["error"]["code"], "RESULT_UNKNOWN");
             assert_eq!(count(&target_ops, "file.read"), 0);
             assert_no_skill_record(&ended.content, turn);
@@ -1783,8 +1801,16 @@ async fn skill_uses_real_devices_version_paths_and_explicit_approval() {
         assert_eq!(result["outcome"], "completed", "{call}: {result:?}");
         assert_skill_result(result, "target", &version_directory(&target_root, version), body);
         assert_no_skill_record(result, call);
-        assert_eq!(count(&source_relay.take(), "asset.pack"), 1, "{call}");
-        assert_eq!(count(&target_relay.take(), "asset.unpack"), 1, "{call}");
+        // One sync is one snapshot at the source and one chunked landing at the
+        // target (DV-52); neither end is asked for a whole package. `take`
+        // empties the log, so each relay is read once.
+        let source_ops = source_relay.take();
+        let target_ops = target_relay.take();
+        assert_eq!(count(&source_ops, "asset.pack:begin"), 1, "{call}");
+        assert_eq!(count(&target_ops, "asset.unpack:begin"), 1, "{call}");
+        assert_eq!(count(&target_ops, "asset.unpack:commit"), 1, "{call}");
+        assert_eq!(count(&source_ops, "asset.pack"), 0, "{call}");
+        assert_eq!(count(&target_ops, "asset.unpack"), 0, "{call}");
         assert!(alternate_relay.take().is_empty(), "{call}");
         if call == "cold-no-workspace" {
             let view = engine.post("/sessions/timeline/read", json!({"session_id":session})).await;
@@ -1811,7 +1837,10 @@ async fn skill_uses_real_devices_version_paths_and_explicit_approval() {
     let expired = engine.wait_for(&expired, "run.ended", false).await;
     let expired_result = fact(&expired, "tool.ended");
     assert_eq!(expired_result.content["message"]["metadata"]["code"], "REQUEST_EXPIRED");
-    assert_eq!(count(&source_relay.take(), "asset.pack"), 1);
+    // The source was reached (its snapshot's `begin` was held at the gate);
+    // the target never was (DV-52).
+    assert_eq!(count(&source_relay.take(), "asset.pack:begin"), 1);
+    assert_eq!(count(&target_relay.take(), "asset.unpack:begin"), 0);
     assert_eq!(count(&target_relay.take(), "asset.unpack"), 0);
     assert!(!version_directory(&target_root, "deadline").exists(), "an expired dispatch publishes nothing");
 
@@ -1870,8 +1899,10 @@ async fn skill_uses_real_devices_version_paths_and_explicit_approval() {
     assert_eq!(approved["outcome"], "completed", "denial: {}", approved["deny_basis"]);
     assert_skill_result(approved, "target", &approved_copy, body);
     assert_no_skill_record(approved, "ask");
-    assert_eq!(count(&source_relay.take(), "asset.pack"), 1);
-    assert_eq!(count(&target_relay.take(), "asset.unpack"), 1);
+    assert_eq!(count(&source_relay.take(), "asset.pack:begin"), 1);
+    let target_ops = target_relay.take();
+    assert_eq!(count(&target_ops, "asset.unpack:begin"), 1);
+    assert_eq!(count(&target_ops, "asset.unpack:commit"), 1);
 
     let first_approved_run = fact(&ended, "run.ended").run.clone();
     assert_eq!(engine.post("/sessions/inputs/submit", json!({

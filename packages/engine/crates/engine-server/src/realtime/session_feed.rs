@@ -247,6 +247,12 @@ enum PreviewKind<'a> {
     Compaction {
         label: &'a str,
     },
+    ToolProgress {
+        call_id: &'a str,
+        percent: u8,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        label: Option<&'a str>,
+    },
 }
 
 impl<'a> PreviewItem<'a> {
@@ -304,6 +310,15 @@ impl<'a> PreviewItem<'a> {
             },
             LiveKind::McpPrepare { name } => PreviewKind::McpPrepare { name },
             LiveKind::Compaction { label } => PreviewKind::Compaction { label },
+            LiveKind::ToolProgress {
+                call_id,
+                percent,
+                label,
+            } => PreviewKind::ToolProgress {
+                call_id,
+                percent: *percent,
+                label: label.as_deref(),
+            },
             LiveKind::ModelToolEvidence { .. } => return Err(Terminal::ProtocolError),
         };
         Ok(Self {

@@ -744,6 +744,18 @@ export interface LiveCompactionItem extends LiveItemBase {
 }
 
 /**
+ * A foreground tool is executing and can report its own progress (SV-13). `percent` is a whole 0..100 share with no
+ * unit: the tool decides how it is computed, and the product must not derive progress from arguments, output or
+ * elapsed time, nor convert it into bytes or remaining time. It disappears when the call ends.
+ */
+export interface LiveToolProgressItem extends LiveItemBase {
+  kind: "tool_progress";
+  call_id: string;
+  percent: number;
+  label?: string;
+}
+
+/**
  * One entry in the live document. These are the kinds the SDK knows (discriminated by `kind`); the engine may
  * also send kinds the SDK does not know -- store them in the document as usual and ignore them via the default
  * branch of `kind` during projection. Do not assume this union exhausts the runtime values.
@@ -756,7 +768,8 @@ export type LiveItem =
   | LiveModelAttemptItem
   | LiveMcpPrepareItem
   | LiveModelRetryWaitItem
-  | LiveCompactionItem;
+  | LiveCompactionItem
+  | LiveToolProgressItem;
 
 /**
  * The live document: one per agent, `rev` starting at 0 and increasing by one on every actual change.

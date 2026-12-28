@@ -23,7 +23,7 @@ carrier: markdown
 | [`unified-device.md`](./unified-device.zh.md) | 统一设备操作、授权、指纹、受理时钟、恢复与运行时交付 |
 | [`devices.md`](./devices.zh.md) | 设备与能力 |
 | [`design.md`](./design.zh.md) | 统一设备、隐藏资源与按需 STDIO 实例 |
-| [`copy-paths.md`](./copy-paths.zh.md) | CopyFile 的设备路径声明、审批恢复与至多 16 MiB 的完整复制 |
+| [`copy-paths.md`](./copy-paths.zh.md) | CopyFile 的设备路径声明、审批恢复、分块追加复制与分块追加写 |
 | [`execution.md`](./execution.zh.md) | 工具执行 |
 | [`processes.md`](./processes.zh.md) | 后台进程 |
 | [`sandbox.md`](./sandbox.zh.md) | 沙箱 |

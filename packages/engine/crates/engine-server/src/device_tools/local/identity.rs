@@ -145,6 +145,7 @@ impl Fixture {
             allow_unsandboxed: false,
             file_stat_hash: false,
             file_create_new: false,
+            file_append: false,
             max_frame_bytes: FRAME_LIMIT,
             max_file_bytes: FILE_LIMIT,
             max_file_write_bytes: FILE_LIMIT,

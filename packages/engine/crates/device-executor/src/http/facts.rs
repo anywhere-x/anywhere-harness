@@ -92,6 +92,10 @@ impl Profile {
         credential: &Credential,
         clock: Sample<'_>,
         file_create_new: bool,
+        // Whether THIS binding serves the chunked-append mode (DV-52). The
+        // device implements it; a binding that does not put the three
+        // primitives in scope does not serve it, and must not claim it.
+        file_append: bool,
         run: Option<(&str, &str, (&str, &str), bool)>,
         #[cfg(target_os = "windows")] private_tmp: Option<&str>,
     ) -> Value {
@@ -105,6 +109,7 @@ impl Profile {
             "sandbox": "none", "sandbox_reason": "Command execution is unavailable on this binding",
             "scan_no_follow_symlinks": true, "request_dedupe": false,
             "file_create_new": file_create_new,
+            "file_append": file_append,
             "credential_record": credential.record(device_id),
             "admission_clock": clock,
         });

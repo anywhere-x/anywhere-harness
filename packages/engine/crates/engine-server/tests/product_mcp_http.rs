@@ -1,6 +1,6 @@
 //! Real model HTTP and product Streamable HTTP MCP through a fresh Engine process.
 //! @proves TL-07 TL-08 TL-09 TL-10 TS-03 TS-05 A-04 A-08 SK-08 W-02
-// @scenario question-answer-body@799e587a09119ef0
+// @scenario question-answer-body@ae60c4bff8932b50
 // @scenario product-callback-races@e202266f73a798f3
 // @scenario toolsource-prepare-resume@498cac44752af72c
 
@@ -36,6 +36,8 @@ mod transport_negotiation;
 mod tool_result_offload;
 #[path = "product_mcp_http/tool_title.rs"]
 mod tool_title;
+#[path = "product_mcp_http/wait_timeout.rs"]
+mod wait_timeout;
 
 const LIMIT: Duration = Duration::from_secs(30);
 const PRODUCT: &str = "fixture-http-mcp";
@@ -236,6 +238,8 @@ async fn reply(
                         catalogue
                     }
                     Some("anywhere-suspended") => json!({"tools":[tool]}),
+                    Some(wait_timeout::TIMEOUT_MODE | wait_timeout::NO_SENTENCE_MODE | wait_timeout::BAD_SENTENCE_MODE) =>
+                        json!({"tools":[tool],"_meta":{"protocol":"anywhere-v2"}}),
                     Some("plain") => json!({"tools":[tool],"_meta":{"protocol":"anywhere-v3"}}),
                     _ => json!({"tools":[tool],"_meta":{"protocol":"anywhere-v2"}}),
                 }
@@ -260,6 +264,8 @@ async fn reply(
                     result
                 } else if mode == Some("anywhere-suspended") {
                     json!({"content":[],"_meta":{"protocol":"anywhere-v1","outcome":"suspended","block":block()}})
+                } else if let Some(block) = wait_timeout::block_for(mode) {
+                    json!({"content":[],"_meta":{"outcome":"suspended","block":block}})
                 } else if mode == Some("anywhere-unknown") {
                     json!({"content":[],"_meta":{"protocol":"anywhere-v99","outcome":"suspended","block":block()}})
                 } else if mode == Some("anywhere-invalid") {

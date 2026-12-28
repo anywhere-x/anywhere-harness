@@ -678,6 +678,7 @@ async fn park_child_question(
         block: ExternalWaitBlock {
             kind: "question".into(),
             payload: serde_json::Map::from_iter([("question".into(), json!("Choose an environment"))]),
+        timeout_result: None,
         },
         deadline: None,
     });

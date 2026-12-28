@@ -13,7 +13,7 @@ export function facts(probe: DeviceRequest): DeviceFacts {
     directory_status: { home: "available", tmp: "missing", desktop: "unsupported", downloads: "unsupported",
       documents: "missing", pictures: "unknown", music: "error", movies: "unsupported" },
     sandbox: "none", sandbox_reason: "fixture",
-    scan_no_follow_symlinks: true, request_dedupe: false, file_create_new: true,
+    scan_no_follow_symlinks: true, request_dedupe: false, file_create_new: true, file_append: true,
     admission_clock: { domain: "device_runtime_monotonic", clock_id: "fixture-clock", sample_id: "fixture-sample",
       runtime_instance_id: "fixture-instance", probe_request_id: probe.request_id,
       device_sent_at: "2030-01-01T00:00:00.000Z", sample_expires_at: "2030-01-01T00:05:30.000Z",

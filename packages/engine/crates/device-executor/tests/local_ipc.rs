@@ -37,6 +37,10 @@ mod terminal_prompt;
 #[path = "local_ipc/yield_control.rs"]
 mod yield_control;
 
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+#[path = "local_ipc/chunked_append.rs"]
+mod chunked_append;
+
 #[cfg(windows)]
 #[path = "local_ipc/windows_files.rs"]
 mod windows_files;
@@ -301,6 +305,29 @@ fn announces_the_identity_and_local_environment_facts() {
     assert!(proc.ready.get("host_policy_sha256").is_none());
     assert_eq!(proc.ready["file_stat_hash"], true);
     assert_eq!(proc.ready["file_create_new"], true);
+    // The chunked-append mode (DV-52) is served by this binding, and the
+    // ready frame says so because the frame contract requires the key: a
+    // caller reads the fact and never infers it.
+    assert_eq!(proc.ready["file_append"], true);
+    {
+        let frame: Value = serde_json::from_str(include_str!(
+            "../../../../device-protocol/contracts/device-local-frame.schema.json"
+        ))
+        .unwrap();
+        let required = frame["$defs"]["local_ready"]["required"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|key| key.as_str().unwrap())
+            .collect::<Vec<_>>();
+        assert!(required.contains(&"file_append"), "the frame contract must require file_append");
+        // Every key the frame contract requires of a ready frame is present
+        // in the one the device sent, so a new required fact cannot ship
+        // unannounced.
+        for key in required {
+            assert!(proc.ready.get(key).is_some_and(|value| !value.is_null()), "ready frame lacks required key {key}");
+        }
+    }
     assert_eq!(proc.ready["max_file_bytes"], MAX_FILE_BYTES);
     assert_eq!(proc.ready["max_file_write_bytes"], MAX_FILE_WRITE_BYTES);
     assert_eq!(proc.ready["max_frame_bytes"], MAX_FRAME_BYTES);

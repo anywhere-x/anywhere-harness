@@ -325,7 +325,7 @@ async fn respond(
             "directory_status":{"home":"missing", "tmp":"missing", "desktop":"missing", "downloads":"missing",
                 "documents":"missing", "pictures":"missing", "music":"missing", "movies":"missing"},
             "directories":{},
-            "scan_no_follow_symlinks":true,"request_dedupe":false,"file_create_new":true,"sandbox":sandbox,"sandbox_reason":"fixture",
+            "scan_no_follow_symlinks":true,"request_dedupe":false,"file_create_new":true,"file_append":true,"sandbox":sandbox,"sandbox_reason":"fixture",
             "admission_clock":{"domain":"device_runtime_monotonic", "clock_id":"clock-1", "sample_id":"sample-1",
                 "runtime_instance_id":INSTANCE, "probe_request_id":wire["request_id"], "device_sent_at":SENT_AT,
                 "sample_expires_at":"2030-01-01T00:05:30.000Z", "precision_ms":1,"max_rate_error_ppm":1000,
@@ -444,6 +444,49 @@ async fn respond(
             }
             "file.write" => {
                 assert!(params.get("expected_hash").is_none());
+                if let Some(mode) = params["mode"].as_str() {
+                    // The chunked-append mode (DV-52), served off the real disk:
+                    // the in-progress bytes live in a private file next to the
+                    // target until `commit` renames them onto it.
+                    let staging = local.with_extension("appending");
+                    let result = match mode {
+                        "begin" => {
+                            assert!(!staging.exists(), "one append at a time per target in this fixture");
+                            fs::write(&staging, Vec::new())?;
+                            json!({"append_id": format!("fixture-append-{}", local.file_name().unwrap().to_string_lossy())})
+                        }
+                        "append" => {
+                            let chunk = STANDARD.decode(params["data_b64"].as_str().unwrap()).unwrap();
+                            let mut file = fs::OpenOptions::new().append(true).open(&staging)?;
+                            std::io::Write::write_all(&mut file, &chunk)?;
+                            drop(file);
+                            let size = fs::metadata(&staging)?.len();
+                            json!({"append_id": params["append_id"], "size": size})
+                        }
+                        "commit" => {
+                            let held = fs::read(&staging)?;
+                            let digest = format!("{:x}", Sha256::digest(&held));
+                            if held.len() as u64 != params["size"].as_u64().unwrap() || digest != params["content_hash"].as_str().unwrap() {
+                                receipt["state"] = json!("rejected");
+                                receipt["result_certainty"] = json!("not_executed");
+                                receipt["error"] = json!({"code":"FILE_CONFLICT","detail":"fixture: the declared whole disagrees"});
+                                return Ok(response(receipt));
+                            }
+                            fs::rename(&staging, &local)?;
+                            json!({"ok":true,"size":held.len(),"content_hash":digest,"modified_at":SENT_AT})
+                        }
+                        "abort" => {
+                            let _ = fs::remove_file(&staging);
+                            json!({"aborted": true})
+                        }
+                        other => panic!("unexpected chunked-append mode {other}"),
+                    };
+                    receipt["result"] = result;
+                    // A completed write step is a confirmed result, like any
+                    // other completed `file.write` this fixture answers.
+                    receipt["result_certainty"] = json!("known");
+                    return Ok(response(receipt));
+                }
                 if matches!(write_reply, WriteReply::KnownFailure) {
                     receipt["state"] = json!("failed");
                     receipt["result_certainty"] = json!("not_executed");
@@ -1566,18 +1609,20 @@ fn the_fingerprint_matches_the_device_implementation() {
         "device_auth":{"scheme":"bearer","credential":"fixture-only"}});
     // DV-29. The two pinned values are what the Device implementation computes for these same
     // requests (device-executor `fingerprint.rs`): Engine and Device must agree byte for byte.
-    // Independently re-derived for protocol 1 by an RFC 8785 implementation of the projection.
+    // Independently re-derived for protocol 2 by the Device's own projection (device-protocol
+    // `fingerprintProjection` + `canonicalJson`, an RFC 8785 implementation): the `file.read`
+    // value below is what that implementation returns for this exact request.
     let request = json!({"protocol_version":crate::device_contract::PROTOCOL_VERSION,"device_id":"test-device","runtime_instance_id":"test-instance",
         "request_id":"req-ä","operation":"file.read","params":{"root":"/fixture","path":"/fixture/中.txt",
         "offset":3,"length":9007199254740991_u64},"admission_clock_id":"clock-1","admission_sample_id":"sample-1",
         "admission_deadline_at":DEADLINE,"authorization":authorization});
     assert_eq!(
         http::fingerprint(&request).as_deref(),
-        Some("b0150ba8d221fe9b3b0fe4b8f81a0674e7e95948f6922da182da0031adeebb94")
+        Some("b6939d4e0b5a9877f99b3976ec09823ce60260f770b5f53de3e2c7c9d32a8b41")
     );
     let mut capabilities = json!({"protocol_version":crate::device_contract::PROTOCOL_VERSION,"device_id":"test-device","request_id":"cap-1",
         "operation":"capabilities","params":{},"authorization":authorization});
-    let expected = Some("1f320d4f09b8209268096c3b04e581bbe9fcda7602b8cb6444c56eb0b5c59a93");
+    let expected = Some("856bc20ad1499c1e805ff3ec0ad1e9fe844045fc6ef2a2b19f0b04b39a40b233");
     assert_eq!(http::fingerprint(&capabilities).as_deref(), expected);
     capabilities["authorization"]["auth_context"]["product_auth_version"] = json!("8");
     capabilities["authorization"]["auth_context"]["product_key_version"] = json!("4");

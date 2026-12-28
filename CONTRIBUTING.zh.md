@@ -6,7 +6,7 @@
 
 提出新能力前，先读[什么属于引擎？](docs/engine-design.zh.md)。描述正常执行和中途崩溃两种情况，说明哪些决定应由产品方做，哪些事实必须由引擎保留。
 
-**如果你是 agent：** 先读 [AGENTS.md](AGENTS.md)。它是这个仓库的施工规则，规定了测试顺序、交付门槛和不得做的事，并指向 `develop-harness` 技能。本指南是给人读的同一条流程。
+**如果你是 agent：** 先读 [AGENTS.zh.md](AGENTS.zh.md)。它是这个仓库的施工规则，规定了测试顺序、交付门槛和不得做的事，并指向 `develop-harness` 技能。本指南是给人读的同一条流程。
 
 <a id="first-understand-how-this-repository-works"></a>
 
@@ -96,7 +96,7 @@ node .agents/skills/develop-harness/scripts/map.mjs --changed <the files you cha
 
 ### 5. 实现
 
-按场景实现。遵守 [AGENTS.md](AGENTS.md) 里的实现原则。
+按场景实现。遵守 [AGENTS.zh.md](AGENTS.zh.md) 里的实现原则。
 
 <a id="6-verify"></a>
 
@@ -185,7 +185,7 @@ BINARY_DIR=~/pack/in TARGET=aarch64-apple-darwin STAGING_DIR=~/pack/stage OUT_DI
 - **偶发失败也算失败。** “再跑一次过了”不等于问题解决了。
 - **API Key、Token、私钥和未脱敏的业务数据不进日志、不进普通响应、不进仓库。**
 
-完整的规则见 [AGENTS.md](AGENTS.md)。
+完整的规则见 [AGENTS.zh.md](AGENTS.zh.md)。
 
 <a id="glossary"></a>
 

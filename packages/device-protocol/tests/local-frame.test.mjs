@@ -130,7 +130,7 @@ test('the shipped private frame validates as a ready frame only when it speaks t
   // equality at the handshake. That comparison is the whole of pairing.
   const ready = { type: 'ready', ipc_version: manifest.local_ipc_version, protocol_version: manifest.protocol_version,
     runtime_instance_id: 'r', runtime_version: 'v', os: 'darwin', arch: 'arm64',
-    sandbox: 'none', sandbox_reason: '', request_dedupe: false, file_stat_hash: false, file_create_new: false,
+    sandbox: 'none', sandbox_reason: '', request_dedupe: false, file_stat_hash: false, file_create_new: false, file_append: false,
     max_frame_bytes: 1024, max_file_bytes: 1, max_file_write_bytes: 1, directories: {} };
   const { Ajv2020 } = await import('ajv/dist/2020.js');
   const ajv = new Ajv2020({ strict: false });
@@ -217,7 +217,7 @@ test('the generated schema enforces 512 code points and accepts the DV-21 statem
   const ready = (shellSyntax) => ({ type: 'ready', ipc_version: manifest.local_ipc_version, protocol_version: manifest.protocol_version,
     runtime_instance_id: 'r', runtime_version: 'v', os: 'windows', arch: 'x86_64',
     sandbox: 'none', sandbox_reason: '', shell: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe',
-    shell_syntax: shellSyntax, request_dedupe: false, file_stat_hash: false, file_create_new: false,
+    shell_syntax: shellSyntax, request_dedupe: false, file_stat_hash: false, file_create_new: false, file_append: false,
     max_frame_bytes: 1024, max_file_bytes: 1, max_file_write_bytes: 1, directories: {} });
   // 512 is inside the ceiling; 513 is not. Counted in code points, so a 300-character string of
   // 3-byte characters is still under the limit while being 900 UTF-8 bytes.

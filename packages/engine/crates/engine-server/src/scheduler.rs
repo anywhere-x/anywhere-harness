@@ -927,6 +927,11 @@ impl<S: EngineStore> Dispatcher<S> {
                     live.tool_output(run, step, call, text);
                 };
                 let mcp_progress = |run: &str, step, name: &str| live.mcp_prepare(run, step, name);
+                // SV-13: tools that can measure their own progress report a
+                // plain 0..100 share; the entry retires with the call.
+                let tool_progress = |run: &str, step: u64, call: &str, percent: u8, label: Option<&str>| {
+                    live.tool_progress(run, step, call, percent, label);
+                };
                 let bound_run = || signal.bound_run();
                 let tools = tools
                     .bind(
@@ -938,6 +943,7 @@ impl<S: EngineStore> Dispatcher<S> {
                     )
                     .with_pre_compact(&hook)
                     .with_tool_output(bus, &tool_output)
+                    .with_tool_progress(&tool_progress)
                     .with_mcp_progress(&mcp_progress)
                     // HK-03 / HK-05: the same client and codec serve the decision chain.
                     .with_decision_hooks(&pre_compact, &secrets, &bound_run)

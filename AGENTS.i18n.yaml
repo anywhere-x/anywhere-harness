@@ -1,0 +1,73 @@
+# Bilingual-pair consistency record for AGENTS.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write AGENTS.md
+/project-rules:
+  en: c2b05332b3266522
+  zh: 9cad990e6b8f3467
+/project-rules/what-this-repository-is:
+  en: 1ab4be6d050c38c2
+  zh: 78a0b483fa620066
+/project-rules/sources-of-authority:
+  en: 5064de314a29277e
+  zh: 0ead96c0a8556ecc
+/project-rules/before-you-start:
+  en: 923edfd82f377ad6
+  zh: 9d27247a009a8b32
+/project-rules/communicating-with-the-user:
+  en: 70939a861f10fb8f
+  zh: 31375b28dab14439
+/project-rules/communicating-with-the-user/the-developer-has-adhd:
+  en: 4cef12de2411e5e4
+  zh: 5d443a106de62a20
+/project-rules/implementation-principles:
+  en: 21a2b4bf0d099cbb
+  zh: 2cdcfaf13427e6a6
+/project-rules/rust-engine-rewrite-rules:
+  en: f8b1b10e784a0bf1
+  zh: 3f6118164c7fbbbb
+/project-rules/rust-engine-rewrite-rules/delivery-scope-and-code-responsibilities:
+  en: cfb4414c32161e25
+  zh: 139f0ad57cf10399
+/project-rules/rust-engine-rewrite-rules/execution-databases-and-the-in-memory-view:
+  en: 89027e05b3720a48
+  zh: 2c632d44562f304f
+/project-rules/rust-engine-rewrite-rules/device-and-product-boundary:
+  en: dc622eddad322a94
+  zh: 5f5102d06c7e1f04
+/project-rules/rust-engine-rewrite-rules/journal-public-read-surface-and-redis:
+  en: cb1b2729b4e0a141
+  zh: 7075aefd5b5ef05f
+/project-rules/rust-engine-rewrite-rules/performance-and-acceptance:
+  en: 03a75add2d5aff1e
+  zh: e6442205e393d362
+/project-rules/documentation-discipline:
+  en: 84d017afbaae5b45
+  zh: 50bd3a712b4b69e2
+/project-rules/security-boundary:
+  en: 225bcf5fca3b97ad
+  zh: fc94765798a04faf
+/project-rules/local-product-environment-and-session-troubleshooting:
+  en: bc43699d956e8a81
+  zh: 302ce0d30bb7e207
+/project-rules/testing-and-verification:
+  en: e049e6be7aef4f25
+  zh: 55a5d4d4797a0267
+/project-rules/testing-and-verification/fixed-entries-and-order:
+  en: 2bf63431ceffe2c1
+  zh: da0e488fe4139d7b
+/project-rules/testing-and-verification/environment-and-targeted-verification:
+  en: d89c13490d8fd009
+  zh: 1edf1e9031c2f2c7
+/project-rules/testing-and-verification/where-the-databases-live:
+  en: 865d01c881cef0b1
+  zh: d2ce9f0d3f222475
+/project-rules/testing-and-verification/final-delivery-gates:
+  en: ffb944f785d21ea5
+  zh: 27c1fe22374303bf
+/project-rules/testing-and-verification/hard-constraints-on-gate-duration:
+  en: 3e25945039819488
+  zh: b4b07214a450e685
+/project-rules/testing-and-verification/reliability-constraints:
+  en: 018a205c2268741c
+  zh: a4e427cdd0c01a93

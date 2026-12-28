@@ -54,6 +54,7 @@ async fn explicit_model_selection_requires_a_policy_only_for_fixed() {
 }
 
 // @scenario subagent-model-selection-policy@d4c479bcb334841c
+// @scenario subagent-model-reference@45e6248c631986fb
 // @proves SA-17 BL-01 BL-05
 #[tokio::test]
 async fn explicit_selection_checks_dispatch_and_survives_definition_changes() {
@@ -92,11 +93,11 @@ async fn explicit_selection_checks_dispatch_and_survives_definition_changes() {
     )).await;
     let mut turn = parent_peer.next().await;
     for (call, name, choice, detail) in [
-        ("missing", "auto", None, "model"),
-        ("unknown-level", "auto", Some("chosen:missing"), "thinking level"),
-        ("out-of-scope", "auto", Some("parent:medium"), "scope"),
-        ("override-fixed", "fixed", Some("chosen:medium"), "model"),
-        ("override-inherit", "inherit", Some("chosen:medium"), "model"),
+        ("missing", "auto", None, "model: required for automatic subagent dispatch; choose from: "),
+        ("unknown-level", "auto", Some("chosen:missing"), "model: \\\"chosen\\\" has no level \\\"missing\\\"; choose from: medium, high"),
+        ("out-of-scope", "auto", Some("parent:medium"), "model: no subagent model named \\\"parent\\\"; choose from: chosen, alternative"),
+        ("override-fixed", "fixed", Some("chosen:medium"), "model: this subagent definition uses a fixed model; omit the model argument"),
+        ("override-inherit", "inherit", Some("chosen:medium"), "model: this subagent definition inherits the main agent's model; omit the model argument"),
     ] {
         let mut args = json!({"template":name,"task":CHILD_TASK});
         if let Some(choice) = choice {
@@ -106,6 +107,17 @@ async fn explicit_selection_checks_dispatch_and_survives_definition_changes() {
         turn = parent_peer.next().await;
         assert_result(&turn, call, "invalid_params");
         assert_result(&turn, call, detail);
+        let refused = model_tool_result(&turn.request, call);
+        if call == "missing" {
+            // SA-17: a missing required model lists the usable combinations, never the out-of-scope entry.
+            assert!(refused.contains("choose from: chosen:medium, chosen:high, alternative:medium, alternative:high"), "{refused}");
+            assert!(!refused.contains("parent"), "an out-of-scope entry is never offered: {refused}");
+        }
+        if call == "out-of-scope" {
+            // SA-17: an unknown name lists the usable names, never the out-of-scope entry.
+            assert!(refused.contains("choose from: chosen, alternative"), "{refused}");
+            assert!(!refused.contains("parent:"), "an out-of-scope entry is never offered: {refused}");
+        }
         assert!(engine.journal(&session, &child_agent_id_for(&session, call).unwrap()).is_empty());
     }
     let cases = [
@@ -145,13 +157,13 @@ async fn explicit_selection_checks_dispatch_and_survives_definition_changes() {
     ]), json!(["alternative"]));
     resume::submit(&engine, &session, "after-edit", "Use the existing instances", &changed).await;
     let mut turn = parent_peer.next().await;
-    for name in ["fixed", "inherit"] {
+    for (name, rule) in [("fixed", "uses a fixed model"), ("inherit", "inherits the main agent's model")] {
         let call = format!("while-dispatched-{name}");
         let child = child_agent_id_for(&session, name).unwrap();
         turn.tool(&call, SEND, &json!({"agent_id":child,"task_title":call,"task":call,"model":"alternative:high"}));
         turn = parent_peer.next().await;
         assert_result(&turn, &call, "invalid_params");
-        assert_result(&turn, &call, "fixed model");
+        assert_result(&turn, &call, &format!("model: this subagent {rule}; omit the model argument"));
     }
     turn.dispatch("new-inherit", &json!({"template":"new-inherit","task":"New inherited task"}));
     let turn = parent_peer.next().await;
@@ -188,7 +200,7 @@ async fn explicit_selection_checks_dispatch_and_survives_definition_changes() {
         "agent_id":fixed,"task_title":"Reject override","task":"Do not enqueue this","model":"alternative:high",
     }));
     let turn = parent_peer.next().await;
-    assert_result(&turn, "inbox-fixed", "fixed model");
+    assert_result(&turn, "inbox-fixed", "model: this subagent uses a fixed model; omit the model argument");
     turn.finish("Inbox selection verified");
 
     probe.execute_batch(RELEASE_CHILD_START).unwrap();
@@ -215,8 +227,8 @@ async fn explicit_selection_checks_dispatch_and_survives_definition_changes() {
     let mut turn = parent_peer.next().await;
     for (name, choice, expected) in [
         ("auto", Some("alternative:high"), "sent"),
-        ("fixed", Some("alternative:high"), "fixed model"),
-        ("inherit", Some("alternative:high"), "fixed model"),
+        ("fixed", Some("alternative:high"), "model: this subagent uses a fixed model; omit the model argument"),
+        ("inherit", Some("alternative:high"), "model: this subagent inherits the main agent's model; omit the model argument"),
         ("legacy", Some("alternative:high"), "sent"),
         ("fixed", None, "sent"),
         ("inherit", None, "sent"),

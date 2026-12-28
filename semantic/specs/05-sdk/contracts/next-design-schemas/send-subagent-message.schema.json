@@ -9,6 +9,6 @@
     "agent_id": {"type": "string", "minLength": 1, "description": "已有的子智能体编号。"},
     "task_title": {"type": "string", "pattern": "\\S", "description": "任务标题。"},
     "task": {"type": "string", "description": "追加任务的正文。"},
-    "model": {"type": "string", "pattern": "^\\S+:[^\\s:]+$", "description": "Optional for automatic model selection: copy a model ID and thinking level from the current model notice (for example deepseek:high) if the follow-up task needs a different model. A display name also works when exactly one listed model carries it. Omit to keep the child's effective model and thinking level. For fixed models or inheritFixed, omit this argument."}
+    "model": {"type": "string", "pattern": "^[^\\s:]+(?: [^\\s:]+)*(?::[^\\s:]+)?$", "description": "Optional for automatic model selection: copy a `model:level` choice from the current model notice (for example GLM-5.4:high) if the follow-up task needs a different model. The model half may be the listed display name, the listed Model ID, or `provider/name`. Leave out the level to use that model's default level. Omit to keep the child's effective model and thinking level. For fixed models or inheritFixed, omit this argument."}
   }
 }

@@ -9,11 +9,11 @@
   en: d93b5ad9a16ea355
   zh: 0e5fedbe144d55a4
 /orchestration-tools/orchestration-tools/dispatching-a-subagent-dispatchsubagent:
-  en: 5f5e032e01770098
-  zh: 46152edaea9debf2
+  en: 50ef43174695c2d5
+  zh: d01dd9b83509c2c9
 /orchestration-tools/orchestration-tools/follow-up-sendsubagentmessage:
-  en: 1ee1ddc38b977b17
-  zh: 5c2bdcfdddadf670
+  en: e010932a621e3d08
+  zh: 0b710485a98cadd9
 /orchestration-tools/orchestration-tools/stopping-a-subagent-stopsubagent:
   en: d3cde10abefd70aa
   zh: dc998fd3aa77e008
@@ -24,17 +24,17 @@
   en: d908dcdff46323ea
   zh: 13a717ae42533738
 /orchestration-tools/orchestration-tools/inbox-wait-waitmailbox:
-  en: 443ccad500ccef6d
-  zh: 1820dab2ae6d4b7d
+  en: 663b551638b2676a
+  zh: 32dd96129a07d79b
 /orchestration-tools/orchestration-tools/sending-a-message-to-the-main-agent-sendparentmessage:
   en: 42d3b871e1026c77
   zh: 28ca1c305451c1d4
 /orchestration-tools/异常和边界场景:
-  en: 9cf96411965aa89a
-  zh: 0cd32ca7d907bc22
+  en: c44216b323cc437a
+  zh: bab381f260c8f60e
 /orchestration-tools/key-trade-offs:
-  en: a1412a280ef8d73c
-  zh: 333e457a12300f2d
+  en: 5c8f3a0364aab2ac
+  zh: e0ee05961db83846
 /orchestration-tools/glossary/terms-coined-here:
   en: bb958aed86a604a1
   zh: 19f2f9963d8423b7

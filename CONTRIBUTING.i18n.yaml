@@ -4,7 +4,7 @@
 #   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write CONTRIBUTING.md
 /contributing:
   en: 52b1d8850b3e3ac2
-  zh: 3318adddc00f7129
+  zh: f4b70ae89e555663
 /contributing/first-understand-how-this-repository-works:
   en: 73cfb5a5a834b32a
   zh: 8832298b882f4ea3
@@ -25,7 +25,7 @@
   zh: 785f082b214a2a1b
 /contributing/how-a-change-goes/5-implement:
   en: 811bbaf9a86ec4f4
-  zh: b77efdb980e6c86a
+  zh: 62d8fac5ed46aa4d
 /contributing/how-a-change-goes/6-verify:
   en: fce697ec4d5cac45
   zh: 32369c251fe6a494
@@ -43,7 +43,7 @@
   zh: f26f30bfaaa08724
 /contributing/a-few-rules-to-know:
   en: 5f6399bdf9225887
-  zh: cfe09ed40edb565b
+  zh: 7e5259a74da0ce8a
 /contributing/glossary:
   en: 22cb0290a4ffba9e
   zh: dfc5f50564b798c6

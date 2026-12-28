@@ -121,7 +121,7 @@ async function local() {
     const runtime_instance_id = ready.runtime_instance_id;
     async function call(operation, params, identity = {}) {
       const request_id = requestId();
-      const payload = Buffer.from(JSON.stringify({ protocol_version: 1,
+      const payload = Buffer.from(JSON.stringify({ protocol_version: PROTOCOL_VERSION,
         runtime_instance_id, request_id, operation, params, auth_identity, ...identity }));
       const header = Buffer.alloc(4);
       header.writeUInt32BE(payload.length);
@@ -252,7 +252,7 @@ async function http() {
     const authorization = { stage: 'device_dispatch', transport: 'http',
       device_auth: { scheme: 'bearer', credential }, auth_context: { kind: 'agent_session', product_id: 'fixture-product',
         product_auth_version: '1', product_key_version: '1', session_id, agent_id } };
-    const common = { protocol_version: 1, device_id, authorization };
+    const common = { protocol_version: PROTOCOL_VERSION, device_id, authorization };
     const caps = completed(await exchange(privateUrl, { ...common, request_id: requestId(), operation: 'capabilities', params: {} }));
     assert.equal(Object.hasOwn(caps, 'kind'), false);
     const admission = makeAdmissionFields(caps.admission_clock, 60_000);

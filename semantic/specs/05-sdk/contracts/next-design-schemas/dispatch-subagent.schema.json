@@ -11,6 +11,6 @@
     "task_title": {"type": "string", "description": "任务标题。省略或为空字符串时取任务正文的前 50 个字符。"},
     "task": {"type": "string", "pattern": "\\S", "description": "交给子智能体的任务。"},
     "inherit_context": {"type": "boolean", "default": false, "description": "是否将主智能体的可见上下文作为子代理背景。"},
-    "model": {"type": "string", "pattern": "^\\S+:[^\\s:]+$", "description": "For automatic model selection, required on dispatch: copy a model ID and thinking level from the current model notice (for example deepseek:high) suited to the task complexity. A display name also works when exactly one listed model carries it. For fixed models or inheritFixed, omit this argument."}
+    "model": {"type": "string", "pattern": "^[^\\s:]+(?: [^\\s:]+)*(?::[^\\s:]+)?$", "description": "For automatic model selection, required on dispatch: copy a `model:level` choice from the current model notice (for example GLM-5.4:high) suited to the task complexity. The model half may be the listed display name, the listed Model ID, or `provider/name`. Leave out the level to use that model's default level. For fixed models or inheritFixed, omit this argument."}
   }
 }

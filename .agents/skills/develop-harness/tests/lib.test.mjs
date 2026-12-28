@@ -245,6 +245,26 @@ function evidenceConfig(extra = {}) {
   };
 }
 
+test("a per-file record whose test file no longer exists is not stale evidence", (t) => {
+  // A package was renamed (1bdd41f): its old test files are gone, but their
+  // records stay in the evidence directory. Such a record proves nothing about
+  // any test that exists, so it is neither fresh nor stale: it is no evidence.
+  const root = temporaryDirectory(t, "harness-evidence-orphan-");
+  write(root, "tests/live.test.mjs", "// live\n");
+  const config = evidenceConfig();
+  const put = (file) => write(root, `${config.results}/sha-${Buffer.from(file).toString("hex").slice(0, 48)}.json`, JSON.stringify({
+    file, target: `test:${file}`, digest: targetDigestForFile(root, config, file), outcome: "pass", lane: "regular", database: null,
+  }));
+  put("tests/live.test.mjs");
+  put("tests/renamed-away.test.mjs"); // never created on disk
+  const loaded = loadResults(root, config);
+  assert.equal(loaded.state, "当前");
+  assert.equal(loaded.staleNonCluster, 0);
+  assert.equal(loaded.nonCluster, 1);
+  assert.equal(loaded.results["test:tests/live.test.mjs"], "pass");
+  assert.equal(loaded.records["tests/renamed-away.test.mjs"], undefined);
+});
+
 test("review signature does not change a target fingerprint", (t) => {
   const root = temporaryDirectory(t, "harness-review-fingerprint-");
   write(root, "tests/one.test.mjs", "// @" + "proves AB-01\n");

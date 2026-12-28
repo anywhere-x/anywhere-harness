@@ -78,7 +78,8 @@ impl RunTools for Tool {
                 assert_eq!(state.len(), 1);
                 let environment = &state["environment"];
                 assert_eq!((environment.updated_run.as_str(), environment.updated_step), ("r-original", 0));
-                assert_eq!(environment.value["model"]["identity"], "unknown/fixture");
+                // CF-19: the identity is the display name form, never `provider/name`.
+                assert_eq!(environment.value["model"]["identity"], "fixture");
                 return ToolCompletion::WithToolState {
                     result: ToolMessage::new(call, "synced", ToolStatus::Completed),
                     tool_state_update: Map::from_iter([(KEY.into(), synced())]),

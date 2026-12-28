@@ -294,6 +294,7 @@ impl DeviceTools {
             ai_reviewer: None,
             run_diagnostics: None,
             tool_output: None,
+            tool_progress: None,
             mcp_progress: None,
             agent_role: OnceLock::new(),
             mcp_sources: Mutex::default(),
@@ -351,6 +352,9 @@ pub(crate) struct BoundDeviceTools<'a> {
     /// deployment assembled the synchronous-hook client that owns it.
     run_diagnostics: Option<&'a crate::pre_compact::RunDiagnostics>,
     tool_output: Option<ToolOutput<'a>>,
+    /// SV-13: a foreground tool that can measure its own progress reports it
+    /// here as a plain 0..100 share; the tool decides how it is computed.
+    tool_progress: Option<&'a ToolProgress<'a>>,
     mcp_progress: Option<&'a McpProgress<'a>>,
     agent_role: OnceLock<bool>,
     mcp_sources: Mutex<Arc<anywhere_engine_store::store::ToolCatalogue>>,
@@ -389,10 +393,26 @@ struct ToolOutput<'a> {
 
 type McpProgress<'a> = dyn Fn(&str, u64, &str) -> Option<crate::run_live::McpPreparation> + Sync + 'a;
 
+/// `(run_id, step, call_id, percent, label)`; see `RunLive::tool_progress`.
+pub(crate) type ToolProgress<'a> = dyn Fn(&str, u64, &str, u8, Option<&str>) + Sync + 'a;
+
 impl<'a> BoundDeviceTools<'a> {
     pub(crate) fn with_mcp_progress(mut self, progress: &'a McpProgress<'a>) -> Self {
         self.mcp_progress = Some(progress);
         self
+    }
+
+    pub(crate) fn with_tool_progress(mut self, progress: &'a ToolProgress<'a>) -> Self {
+        self.tool_progress = Some(progress);
+        self
+    }
+
+    /// Report this call's progress to `live` (SV-13). A tool that cannot
+    /// measure anything simply never calls this.
+    pub(crate) fn report_progress(&self, run_id: &str, step: u64, call_id: &str, percent: u8, label: Option<&str>) {
+        if let Some(report) = self.tool_progress {
+            report(run_id, step, call_id, percent, label);
+        }
     }
 
     pub(crate) fn with_tool_output(
@@ -1261,6 +1281,18 @@ impl BoundDeviceTools<'_> {
             copy_allow_basis(basis_source, rule.filter(|(_, d)| *d == Decision::Allow).map(|(i, _)| i), resolved_paths, None))
     }
 
+    /// Where a running copy reports its share (SV-13): only a dispatch that
+    /// carries the Run's identity can reach `live`; an approved dispatch that
+    /// resumed without a fence, or a binding with no progress hook, simply
+    /// reports nothing.
+    fn copy_progress<'a>(&'a self, fence: Option<&'a DispatchFence<'_>>) -> Option<copy::CopyProgress<'a>> {
+        if self.tool_progress.is_none() {
+            return None;
+        }
+        let fence = fence?;
+        Some(copy::CopyProgress { tools: self, run_id: fence.run_id(), step: fence.step()? })
+    }
+
     /// The allow path of CopyFile: record both fixed ends and state why the copy
     /// is allowed. Shared by the judged allow and a hook's `allow` (HK-05).
     #[allow(clippy::too_many_arguments)]
@@ -1689,6 +1721,7 @@ impl BoundDeviceTools<'_> {
                     &source,
                     &copy.path,
                     &target,
+                    self.copy_progress(fence),
                     &CopyIds {
                         source_stat: &self.request_id(config, call, "copy-source-stat"),
                         source_read: &self.request_id(config, call, "copy-source-read"),
@@ -1864,6 +1897,7 @@ impl BoundDeviceTools<'_> {
                     &source,
                     &copy.path,
                     &target,
+                    self.copy_progress(fence),
                     &CopyIds {
                         source_stat: &self.request_id(config, call, "copy-source-stat"),
                         source_read: &self.request_id(config, call, "copy-source-read"),

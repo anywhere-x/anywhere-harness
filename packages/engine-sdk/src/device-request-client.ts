@@ -5,6 +5,7 @@ import {
   type AuthAuthContext, type AuthBearerDeviceAuth,
   type DeviceOperation, type DeviceParamsByOperation, type DeviceRequest,
   type DeviceResponse, type DeviceAdmissionClockSample, type DeviceFacts, type DeviceStreamEvent, validateDeviceDefinition,
+  type DeviceWriteParams, type DeviceWriteResult,
 } from "@anywhere-x/device-protocol";
 import { DeviceHttpNotSent, deviceHttpsFetch, isDeviceTlsError, type DeviceHttpFetch } from "./device-https-fetch.js";
 import { matchesFileWriteContent } from "./file-write-receipt.js";
@@ -113,9 +114,15 @@ export class DeviceRequestClient {
       throw new DeviceContractError("DEVICE_PROTOCOL_VIOLATION", "Device response Runtime does not match its request");
     }
     if (request.operation === "file.write" && response.operation === "file.write" && response.state === "completed") {
-      const bytes = Buffer.from(request.params.data_b64, "base64");
-      if (!response.result || !matchesFileWriteContent(response.result, bytes)) {
-        throw new DeviceContractError("DEVICE_PROTOCOL_VIOLATION", "File write receipt does not match the submitted bytes");
+      // A one-shot write (no `mode`) is checked against the submitted bytes.
+      // A chunked-append step (DV-52) has its own receipt shape per mode and
+      // is checked by the caller that issued it.
+      const params = request.params as DeviceWriteParams;
+      if (!("mode" in params)) {
+        const bytes = Buffer.from(params.data_b64, "base64");
+        if (!response.result || !matchesFileWriteContent(response.result as DeviceWriteResult, bytes)) {
+          throw new DeviceContractError("DEVICE_PROTOCOL_VIOLATION", "File write receipt does not match the submitted bytes");
+        }
       }
     }
     if (request.operation.startsWith("terminal.") && response.state === "rejected" && response.error?.code
@@ -202,7 +209,10 @@ export class DeviceRequestClient {
     const admission = { ...makeAdmissionFields(timing.sample, horizonMs),
                         runtime_instance_id: facts.runtime_instance_id };
     const request = this.build(operation, capturedParams, requestId, admission);
-    if (request.operation === 'file.write' && request.params.create_new === true && facts.file_create_new !== true) {
+    const createNew = request.operation === 'file.write'
+      ? (request.params as DeviceWriteParams as { create_new?: boolean }).create_new === true
+      : false;
+    if (request.operation === 'file.write' && createNew && facts.file_create_new !== true) {
       throw new DeviceTransportError('DEVICE_UNSUPPORTED', 'Atomic exclusive file creation is unavailable', 'not_sent', 'not_executed');
     }
     const prepared = freeze({ request, fingerprint: requestFingerprint(request) });

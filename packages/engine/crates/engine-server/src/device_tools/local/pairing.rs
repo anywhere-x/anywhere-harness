@@ -134,6 +134,7 @@ fn ready_frame() -> Value {
         "request_dedupe": false,
         "file_stat_hash": true,
         "file_create_new": false,
+        "file_append": false,
         "max_frame_bytes": 4 * 1024 * 1024,
         "max_file_bytes": 1024,
         "max_file_write_bytes": 0,

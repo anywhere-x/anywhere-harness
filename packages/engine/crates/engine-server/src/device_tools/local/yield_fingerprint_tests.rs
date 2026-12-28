@@ -25,6 +25,7 @@ fn runtime() -> Arc<LocalRuntime> {
         allow_unsandboxed: false,
         file_stat_hash: false,
         file_create_new: false,
+        file_append: false,
         max_frame_bytes: 1024 * 1024,
         max_file_bytes: 1024,
         max_file_write_bytes: 1024,

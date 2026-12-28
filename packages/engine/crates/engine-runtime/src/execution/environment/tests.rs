@@ -87,6 +87,49 @@ fn verified_workspace_fields_match_an_explicit_declaration_and_do_not_survive_re
     assert_eq!(input, config());
 }
 
+// @scenario subagent-model-reference@45e6248c631986fb
+// @proves CF-19
+#[test]
+fn the_model_notice_shows_one_copyable_spelling_per_catalogue_entry() {
+    let mut config = config();
+    config["model"] = json!({"id":"glm","provider":"openai-responses","name":"glm-5.4","input_types":["text/plain"]});
+    config["models"] = json!([
+        {"id":"glm","label":"GLM-5.4","name":"glm-5.4","provider":"openai-responses",
+         "thinking_levels":[{"id":"low"},{"id":"high"}],"default_thinking_level":"low"},
+        {"id":"plain","name":"kimi-k3","provider":"openai-responses",
+         "thinking_levels":[{"id":"low"},{"id":"high"}],"default_thinking_level":"low"},
+        {"id":"twin-a","label":"Turbo Runner","name":"turbo-a","provider":"openai-responses",
+         "input_types":["text/plain","image/png"],"thinking_levels":[{"id":"low"}],"default_thinking_level":"low"},
+        {"id":"twin-b","label":"Turbo Runner","name":"turbo-b","provider":"openai-responses",
+         "input_types":["text/plain"],"thinking_levels":[{"id":"low"}],"default_thinking_level":"low"},
+    ]);
+    config["subagent_model_ids"] = json!(["glm","plain","twin-a","twin-b"]);
+    let sources = ToolSources::new();
+    let state = ToolState::new();
+    let initial = produce(&config, &sources, &state).unwrap();
+    let text = &initial.messages[0].content;
+    // The current-model line uses the display name, the same spelling as the catalogue.
+    assert!(text.contains("- Model: `GLM-5.4`\n"), "{text}");
+    assert!(text.contains("use a listed `model:level` choice (for example `GLM-5.4:low`)"), "{text}");
+    // A unique display name: no model id anywhere.
+    assert!(text.contains("- **`GLM-5.4`**\n  - Model choices: `GLM-5.4:low`, `GLM-5.4:high`"), "{text}");
+    // No display name: the declared model name, still no protocol prefix.
+    assert!(text.contains("- **`kimi-k3`**\n  - Model choices: `kimi-k3:low`, `kimi-k3:high`"), "{text}");
+    // A shared display name: each entry shows its own id and capabilities.
+    assert!(text.contains("- **`Turbo Runner`**\n  - Model ID: `twin-a`\n  - Input types: `text/plain`, `image/png`\n  - Model choices: `twin-a:low`"), "{text}");
+    assert!(text.contains("- **`Turbo Runner`**\n  - Model ID: `twin-b`\n  - Input types: `text/plain`\n  - Model choices: `twin-b:low`"), "{text}");
+    // No protocol prefix and no id for the unique entry.
+    for hidden in ["openai-responses", "Model ID: `glm`", "Model ID: `plain`", "`glm:`", "`plain:`"] {
+        assert!(!text.contains(hidden), "{hidden} reached the model notice: {text}");
+    }
+    // A collision outside the selectable scope is not a collision.
+    config["subagent_model_ids"] = json!(["twin-a"]);
+    let scoped = produce(&config, &sources, &previous(initial)).unwrap();
+    let text = &scoped.messages[0].content;
+    assert!(text.contains("- **`Turbo Runner`**\n  - Input types: `text/plain`, `image/png`\n  - Model choices: `Turbo Runner:low`"), "{text}");
+    assert!(!text.contains("Model ID"), "{text}");
+}
+
 // @proves CF-19
 #[test]
 fn model_notices_track_only_the_public_main_agent_catalogue() {
@@ -106,7 +149,7 @@ fn model_notices_track_only_the_public_main_agent_catalogue() {
     let initial = produce(&config, &sources, &state).unwrap();
     assert!(initial.messages[0].content.contains("First choice"));
     assert!(initial.messages[0].content.contains("Review long documents"));
-    assert!(initial.messages[0].content.contains("Model choices: `selectable:low`, `selectable:high`"));
+    assert!(initial.messages[0].content.contains("Model choices: `First choice:low`, `First choice:high`"));
     assert!(!initial.messages[0].content.contains("default_thinking_level"));
     assert!(!initial.messages[0].content.contains("default-only"));
     assert!(!initial.messages[0].content.contains("private-example"));
@@ -121,7 +164,7 @@ fn model_notices_track_only_the_public_main_agent_catalogue() {
         .as_object_mut().unwrap().remove("catalogue_format");
     let refreshed = produce(&config, &sources, &previous_format).unwrap();
     assert_eq!(kinds(&refreshed), ["model_switch"]);
-    assert!(refreshed.messages[0].content.contains("Model choices: `selectable:low`, `selectable:high`"));
+    assert!(refreshed.messages[0].content.contains("Model choices: `First choice:low`, `First choice:high`"));
     assert!(produce(&config, &sources, &previous(refreshed)).is_none());
 
     config["models"][0]["api_key"] = json!("different-example");
@@ -132,8 +175,9 @@ fn model_notices_track_only_the_public_main_agent_catalogue() {
     config["model"]["name"] = json!("model-b");
     let switched = produce(&config, &sources, &state).unwrap();
     assert_eq!(kinds(&switched), ["model_switch"]);
-    assert!(switched.messages[0].content.contains("openai/model-b"));
-    assert!(switched.messages[0].content.contains("selectable"));
+    assert!(switched.messages[0].content.contains("- Current model: `model-b`"));
+    assert!(switched.messages[0].content.contains("`First choice:low`"));
+    assert!(!switched.messages[0].content.contains("selectable"), "a unique display name hides the id");
     assert!(switched.messages[0].content.contains("Review long documents"));
 
     let state = previous(switched);

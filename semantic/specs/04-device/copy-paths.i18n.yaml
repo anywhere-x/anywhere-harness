@@ -18,17 +18,17 @@
   en: 323a748a1ab60ecb
   zh: 15296e483e8ff7b3
 /copyfiles-device-path-declaration-and-approval-resumption/core-structure-and-data-flow:
-  en: 7cfec1b82ced1d3f
-  zh: 88b60ca6b88771cb
-/copyfiles-device-path-declaration-and-approval-resumption/bounded-complete-file-copy:
-  en: e4d031d3da6c662c
-  zh: dcda2adad93820ce
+  en: de6dc244ee9e6302
+  zh: 2f19f18098a48988
+/copyfiles-device-path-declaration-and-approval-resumption/chunked-append-copy:
+  en: a4226b0fba15a47b
+  zh: 2ecaf893f643c8de
 /copyfiles-device-path-declaration-and-approval-resumption/异常和边界场景:
-  en: e05f8f833d5fee03
-  zh: 0520faf6c4cd4665
+  en: 8ead5f0df8e763d4
+  zh: e119ef66174ac178
 /copyfiles-device-path-declaration-and-approval-resumption/key-trade-offs:
-  en: 96972a4c2c9d5e94
-  zh: 7f3bb0277c8a5a23
+  en: 6fd1d3aa1b8d7aac
+  zh: 75374a1ac7b84842
 /copyfiles-device-path-declaration-and-approval-resumption/reuse-and-implementation-constraints:
   en: 6cd0aaa2d8891209
   zh: c2fda7242e173197
@@ -36,5 +36,5 @@
   en: 4fcf793fcf329c09
   zh: 3ffd89b847107cd5
 /copyfiles-device-path-declaration-and-approval-resumption/glossary:
-  en: f32feff3655d9cac
-  zh: ebacfc41ce1e200b
+  en: 1053c7abcdbbe3d1
+  zh: a97f40f816d438c7

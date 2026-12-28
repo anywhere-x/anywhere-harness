@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "protocol_version": 10,
+  "protocol_version": 2,
   "constraints": [
     "DV-04",
     "DV-14",
@@ -15,8 +15,8 @@
     "platforms": ["macos", "linux"],
     "pack_request": ["root", "path"],
     "pack_result": ["delivery", "byte_length", "content_hash", "data_b64 or stream_id"],
-    "unpack_request": ["root", "name (relative path under the data root, declared by the caller)", "data_b64"],
-    "unpack_result": ["path", "content_hash"],
+    "unpack_request": ["root", "name (relative path under the data root, declared by the caller)", "data_b64 | mode: begin | append | commit | abort (chunked append, DV-52)"],
+    "unpack_result": ["path", "content_hash", "append_id (begin)", "append_id + size (append)", "aborted (abort)"],
     "archive_header": "ASCII DIRV followed by uint8 version 1",
     "entry_format": [
       "uint8 kind (0 directory, 1 regular file)",
@@ -32,7 +32,7 @@
     "content_hash": "SHA-256 of the complete encoded archive bytes.",
     "destination": "<root>/<name>/",
     "name_validation": "generic path safety only: nonempty relative segments, no escaping, no . or .., no separator ambiguity; segment count, prefix semantics and manifest files belong to the caller",
-    "publication": "Validate all entries before filesystem writes. Publish the complete private tree with one directory rename; when the destination already exists, discard this staging tree and return the existing directory path."
+    "publication": "Validate all entries before filesystem writes. Publish the complete private tree with one directory rename; when the destination already exists, discard this staging tree and return the existing directory path. With a mode the encoded package arrives by chunked append (DV-52): begin opens a private temporary file in the parent of name, append adds one chunk, commit checks the caller-declared size and content_hash against the whole before any unpacking, abort deletes it. An append in progress lives only in device memory; after a restart the old append_id is rejected, a leftover temporary file is never reused, and the next begin in that directory cleans up residue older than 24 hours."
   },
   "asset_pack": {
     "request": {

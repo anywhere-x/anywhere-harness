@@ -649,9 +649,15 @@ function toLiveEvent(event: Record<string, unknown>): LiveEvent | undefined {
   const patch = op["patch"];
   if (isRecord(patch) && nonBlank(patch["key"]) && isRecord(patch["set"])) {
     const set = patch["set"];
-    if (Object.entries(set).some(([key, value]) => key === "ended_at"
-      ? typeof value !== "number" || !Number.isFinite(value)
-      : key !== "remaining_s" || !isCount(value))) return undefined;
+    // The scalar fields a patch may carry: `ended_at` (thinking), `remaining_s`
+    // (model_retry_wait), `percent` and `label` (tool_progress, SV-13).
+    if (Object.entries(set).some(([key, value]) => {
+      if (key === "ended_at") return typeof value !== "number" || !Number.isFinite(value);
+      if (key === "remaining_s") return !isCount(value);
+      if (key === "percent") return !isCount(value) || value > 100;
+      if (key === "label") return typeof value !== "string";
+      return true;
+    })) return undefined;
     return { rev, op: "patch", key: patch["key"], set };
   }
   return undefined;

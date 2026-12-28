@@ -30,7 +30,7 @@
 ## 控制、流和交付
 
 - **DV-32** 流用stream_id、十进seq、绝对安全整数字节base_offset/next_offset；过旧游标声明gap，不按字符数猜偏移。关闭输出订阅只释放对应的观察句柄。HTTP 随响应流关闭而释放。本机 IPC 用 `observation.close`，反向 WS 用 `/v1/device/observations/close`。反向 WS 核对连接、订阅归属和当前授权。命令、后台任务、交互终端与 MCP 的生命周期各自独立。exec.yield是独立当前授权的新control request，按原exec request_id及fingerprint定位同一物理进程，原exec须允许转后台；它仅交付inbox让位事件，yield_requested不等于已转后台，最终backgrounded/process_id/reason由原exec结果声明，预算竞争返回真实reason。HTTP也只使用POST /v1/device完整请求，operation=exec.yield；不提供/exec/yield等别名，其他传输使用同operation，不建WS私有语义。PTY输入最近4096窗口内同ID异bytes冲突；resize按序号，不因迟到尺寸倒退；MCP保持消息边界，不当字节日志重放。
-- **DV-33** 发布的 Device 平台包携带对应平台的 Rust 执行器。Node SDK 使用宿主 Node，并经私有 IPC、HTTP 或反向 WS 调用统一协议。部署包只分发本平台执行所需的产物。文件、后台日志和资产按本次请求写入。Runtime 退出后旧句柄失效。关闭观察只结束观察，资源退出由 Runtime 的生命周期管理。
+- **DV-33** 发布的 Device 平台包携带对应平台的 Rust 执行器。Node SDK 使用宿主 Node，并经私有 IPC、HTTP 或反向 WS 调用统一协议。Rust 执行器与 `@anywhere-x/device` 的命令行都叫 `anywhere-device`，不是同一个程序：前者是平台包携带的执行器，后者运行一个独立设备的 Node 程序（RT-02）；写 `anywhere-device` 的文档要说明指的是哪一个。部署包只分发本平台执行所需的产物。文件、后台日志和资产按本次请求写入。Runtime 退出后旧句柄失效。关闭观察只结束观察，资源退出由 Runtime 的生命周期管理。
 
   前台命令可显式选择 `exec.log` 观察。设备声明此可选操作后，引擎在原 `exec` 中提供本次派发独有的 `output_observation_key`；缺少能力时仍按原请求取得最终回执。每次读都验证当前授权与原 Device Runtime、主体、请求编号和观察键；缺失或归属不符只交回空的 `unavailable`。观察键仅用于设备传输，不进入日志、公开事件和回执。设备从原命令管道持续采集标准输出和标准错误，观察者按累计字节游标取有界窗口。过旧游标用较大的 `base_offset` 声明缺口。读口关闭、请求取消和传输断开只影响观察。前台输出窗口随原调用结束而退休；转后台时同一进程及窗口接续 `process.log`（BP-12）。原 `exec` 回执仍独立声明结局。
 

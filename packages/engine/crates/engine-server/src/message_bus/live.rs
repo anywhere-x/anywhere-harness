@@ -95,13 +95,17 @@ pub(crate) enum AppendField {
     Arguments,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct LivePatch {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) ended_at: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) remaining_s: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) percent: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) label: Option<String>,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -188,6 +192,16 @@ pub(crate) enum LiveKind {
     },
     Compaction {
         label: String,
+    },
+    /// A foreground tool that can measure its own progress (SV-13). The tool
+    /// computes the share; `percent` carries no unit and says nothing about
+    /// what is measured. Never moves backwards: a lower value changes
+    /// nothing. Retired when the call ends.
+    ToolProgress {
+        call_id: String,
+        percent: u8,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        label: Option<String>,
     },
 }
 
@@ -298,6 +312,9 @@ impl From<&LiveItem> for LiveIdentity {
             LiveKind::ModelRetryWait { attempt, .. } => ("model_retry_wait", Some(*attempt), None),
             LiveKind::McpPrepare { .. } => ("mcp_prepare", None, None),
             LiveKind::Compaction { .. } => ("compaction", None, None),
+            LiveKind::ToolProgress { call_id, .. } => {
+                ("tool_progress", None, Some(call_id.clone()))
+            }
         };
         Self {
             key: item.key.clone(),
@@ -548,6 +565,30 @@ pub(crate) fn apply_operation(
                     if remaining <= MAX_SAFE_INTEGER =>
                 {
                     std::mem::replace(remaining_s, remaining) != remaining
+                }
+                (
+                    LiveKind::ToolProgress {
+                        percent: current,
+                        label: current_label,
+                        ..
+                    },
+                    None,
+                    None,
+                ) => {
+                    let mut changed = false;
+                    if let Some(next) = set.percent {
+                        // Progress never moves backwards: a lower or equal
+                        // share leaves the entry alone (SV-13).
+                        if next > *current {
+                            *current = next;
+                            changed = true;
+                        }
+                    }
+                    if let Some(next) = set.label.as_deref() {
+                        changed |= current_label.as_deref() != Some(next);
+                        *current_label = Some(next.to_owned());
+                    }
+                    changed
                 }
                 _ => return Err(LiveError::Invalid),
             };

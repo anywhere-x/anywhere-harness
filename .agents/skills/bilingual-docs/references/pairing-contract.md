@@ -42,11 +42,10 @@ The gate's limit, stated plainly: **a green gate means the pair was confirmed co
 
 ## Scope and exclusions
 
-**Scope** is declared in [translation-pairing.manifest.json](../scripts/translation-pairing.manifest.json): the root `README.md`, everything under `deploy/`, `CONTRIBUTING.md`, and this skill's own directory.
+**Scope** is declared in [translation-pairing.manifest.json](../scripts/translation-pairing.manifest.json): the root `README.md`, `AGENTS.md`, everything under `deploy/`, `CONTRIBUTING.md`, and this skill's own directory.
 
 **Not in scope:**
 
-- `AGENTS.md` — agent instructions, maintained in the repository language only.
 - `semantic/specs/`, `semantic/scenarios/`, `semantic/checks/`, `semantic/wording.md` — the specification corpus is authored in Chinese and checked by `npm run check` against constraint ids and binding digests. Pairing it is a separate decision; until then its Chinese is the single source.
 - The i18n tables themselves — [terminology.md](terminology.md) is bilingual by construction; `translation-rules.md` is paired.
 

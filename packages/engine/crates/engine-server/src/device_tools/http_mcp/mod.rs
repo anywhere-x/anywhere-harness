@@ -46,6 +46,8 @@ pub(super) use transport::Pool;
 const KIND: &str = "mcp";
 const PROTOCOL: &str = "anywhere-v2";
 const ANYWHERE_PROTOCOL: &str = "anywhere-v1";
+/// TL-10: the longest `timeout_result` a block may carry. One line for the model.
+const TIMEOUT_RESULT_MAX_CHARS: usize = 1024;
 const ANYWHERE_INPUT: &str = "anywhere/input";
 const DEFAULT_TIMEOUT_S: f64 = 30.0;
 const MAX_TIMEOUT_S: f64 = 300.0;
@@ -1701,8 +1703,9 @@ async fn outcome(
                         .ok_or(Fault::InvalidResult)
                 })
                 .transpose()?;
+            let timeout_result = timeout_sentence(block.get("timeout_result"), deadline.is_some())?;
             Ok(ToolCompletion::Suspended(ToolSuspension::External {
-                block: ExternalWaitBlock { kind, payload },
+                block: ExternalWaitBlock { kind, payload, timeout_result },
                 deadline,
             }))
         }
@@ -1726,6 +1729,24 @@ async fn outcome(
     }
 }
 
+/// TL-10. The sentence a product wants spoken when its wait times out. A non-blank
+/// string of at most `TIMEOUT_RESULT_MAX_CHARS` characters, and only beside a
+/// `deadline_at`: with no deadline there is no timeout for it to describe, and a
+/// field that can never take effect is a shape the contract does not have.
+fn timeout_sentence(value: Option<&Value>, has_deadline: bool) -> Result<Option<String>, Fault> {
+    let Some(value) = value.filter(|value| !value.is_null()) else {
+        return Ok(None);
+    };
+    if !has_deadline {
+        return Err(Fault::InvalidResult);
+    }
+    value
+        .as_str()
+        .filter(|text| !text.trim().is_empty() && text.chars().count() <= TIMEOUT_RESULT_MAX_CHARS)
+        .map(|text| Some(text.to_owned()))
+        .ok_or(Fault::InvalidResult)
+}
+
 fn validate_anywhere_outcome(declared: &Map<String, Value>, is_error: bool) -> Result<(), Fault> {
     let block = declared.get("block");
     let has_state = declared.contains_key("state");
@@ -1738,10 +1759,18 @@ fn validate_anywhere_outcome(declared: &Map<String, Value>, is_error: bool) -> R
             let valid_deadline = block.get("deadline_at").is_none_or(|value| {
                 value.as_f64().is_some_and(|seconds| seconds.is_finite() && seconds >= 0.0)
             });
+            let valid_sentence = timeout_sentence(
+                block.get("timeout_result"),
+                block.get("deadline_at").is_some_and(|value| !value.is_null()),
+            )
+            .is_ok();
             if !kind.is_some_and(|kind| !kind.trim().is_empty())
                 || !block.get("payload").is_some_and(Value::is_object)
                 || !valid_deadline
-                || block.keys().any(|key| !matches!(key.as_str(), "kind" | "payload" | "deadline_at"))
+                || !valid_sentence
+                || block
+                    .keys()
+                    .any(|key| !matches!(key.as_str(), "kind" | "payload" | "deadline_at" | "timeout_result"))
             {
                 return Err(Fault::InvalidExtension);
             }

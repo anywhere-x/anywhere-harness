@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assertDeviceFacts } from '../dist/index.js';
+import { DEVICE_PROTOCOL_VERSION, assertDeviceFacts } from '../dist/index.js';
 
 function facts() {
   return {
-    protocol_version: 1,
+    protocol_version: DEVICE_PROTOCOL_VERSION,
     device_id: 'fixture', runtime_instance_id: 'instance', runtime_version: 'fixture',
     os: 'darwin', arch: 'arm64', shell: '',
     directories: { home: '/fixture' },

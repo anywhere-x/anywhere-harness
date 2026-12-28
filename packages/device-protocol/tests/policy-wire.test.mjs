@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assertDeviceRequest, assertDeviceFacts, normalizeDevicePolicy } from '../dist/index.js';
+import { DEVICE_PROTOCOL_VERSION, assertDeviceRequest, assertDeviceFacts, normalizeDevicePolicy } from '../dist/index.js';
 
 // Policy wire shapes the Engine may put on an `exec` request, checked against the authoritative
 // Device contract. Which shape is sent is the Engine's decision (PM-23 / DV-09..12); this file only
@@ -10,13 +10,13 @@ import { assertDeviceRequest, assertDeviceFacts, normalizeDevicePolicy } from '.
 const auth = { stage: 'device_dispatch', transport: 'http',
   auth_context: { kind: 'agent_session', product_id: 'product', product_auth_version: '7', product_key_version: '3', session_id: 's', agent_id: 'a' },
   device_auth: { scheme: 'bearer', credential: 'TEST_ONLY' } };
-const exec = (policy) => ({ protocol_version: 1, device_id: 'test-device', runtime_instance_id: 'instance', request_id: 'r',
+const exec = (policy) => ({ protocol_version: DEVICE_PROTOCOL_VERSION, device_id: 'test-device', runtime_instance_id: 'instance', request_id: 'r',
   operation: 'exec', authorization: auth, admission_clock_id: 'clock', admission_sample_id: 'sample',
   admission_deadline_at: '2030-01-01T00:00:30.000Z',
   params: { root: '/tmp/fixture', cwd: '/tmp/fixture', command: 'true', timeout_ms: 1000, max_output_bytes: 10,
     background_on_budget: true, policy } });
 const sandbox = (extra = {}) => ({ seatbelt: 'seatbelt', bubblewrap: 'bubblewrap', 'windows-acl-write': 'windows-acl-write', none: 'none', ...extra });
-const facts = (sandboxValue, shell) => ({ protocol_version: 1, device_id: 'test-device',
+const facts = (sandboxValue, shell) => ({ protocol_version: DEVICE_PROTOCOL_VERSION, device_id: 'test-device',
   runtime_instance_id: 'instance', runtime_version: '11.0.0', os: 'posix', arch: 'fixture', shell, shell_syntax: 'posix',
   directories: {}, directory_status: { home: 'missing', tmp: 'missing', desktop: 'missing', downloads: 'missing', documents: 'missing', pictures: 'missing', music: 'missing', movies: 'missing' },
   sandbox: sandboxValue, sandbox_reason: 'fixture', scan_no_follow_symlinks: true,

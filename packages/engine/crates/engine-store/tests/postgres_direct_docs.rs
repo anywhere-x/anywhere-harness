@@ -864,7 +864,7 @@ async fn postgres_mixed_waits_reuse_the_authorized_blocks_but_keep_the_external_
         model.content.insert("usage".into(), json!({"prompt_tokens":42,"completion_tokens":7}));
         let deadline = fixture.store.block_clock().await.unwrap() + 600.0;
         let ask = BlockStart::Wait(WaitStart::External {
-            block: ExternalWaitBlock { kind: "question".into(), payload: Map::new() }, deadline: None,
+            block: ExternalWaitBlock { kind: "question".into(), payload: Map::new(), timeout_result: None }, deadline: None,
         });
         let committed = fixture.committed(&lease, version, &[
             row(RunRowKind::StepStarted, "start", json!({})), model,

@@ -312,6 +312,7 @@ fn external(deadline: Option<f64>) -> BlockStart {
         block: ExternalWaitBlock {
             kind: "question".into(),
             payload: Map::new(),
+        timeout_result: None,
         },
         deadline,
     })

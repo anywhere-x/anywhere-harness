@@ -2434,7 +2434,7 @@ impl RunTools for WaitingTool {
             use anywhere_engine_runtime::execution::ToolSuspension;
             use anywhere_engine_store::store::ExternalWaitBlock;
             ToolCompletion::Suspended(ToolSuspension::External {
-                block: ExternalWaitBlock { kind: "fixture".into(), payload: Map::new() },
+                block: ExternalWaitBlock { kind: "fixture".into(), payload: Map::new(), timeout_result: None },
                 deadline: None,
             })
         })

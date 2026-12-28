@@ -36,7 +36,7 @@ const ready = {
   type: 'ready', ipc_version: frameVersion, protocol_version: frameProtocolVersion,
   runtime_instance_id: 'fixture-instance', runtime_version: '0.1.0', os: 'posix', arch: 'fixture',
   sandbox: 'none', sandbox_reason: 'fixture has no command sandbox',
-  request_dedupe: false, file_stat_hash: false, file_create_new: true,
+  request_dedupe: false, file_stat_hash: false, file_create_new: true, file_append: true,
   max_frame_bytes: frameBytes, max_file_bytes: 16 * 1024 * 1024, max_file_write_bytes: 20 * 1024 * 1024,
   // The contract's `directories`: each resolved name carries its stable path.
   directories: { home: '/fixture/home', tmp: '/fixture/tmp' },
@@ -1220,7 +1220,7 @@ async function handshakeShell(t: TestContext, shell: string, shellSyntax: string
   // the shared fixture carries are dropped: without `file.write` they would be refused for a
   // reason that has nothing to do with the shell.
   const frame = { ...ready, os: 'windows' as const, arch: 'x86_64',
-    file_create_new: false, shell, shell_syntax: shellSyntax };
+    file_create_new: false, file_append: false, shell, shell_syntax: shellSyntax };
   const child = spawn(process.execPath, ['--input-type=module', '--eval', `
     const bytes = Buffer.from(JSON.stringify(${JSON.stringify(frame)}));
     const header = Buffer.alloc(4);

@@ -423,21 +423,14 @@ fn tool_result<'a>(request: &'a Value, call: &str) -> &'a str {
         .unwrap_or_else(|| panic!("the model must receive the result of {call}"))
 }
 
-/// BL-13. `resolved` is the model's only basis for telling "what I waited for has
-/// arrived" from "something else arrived". It must say all of this.
+/// BL-13. `resolved` says one thing: the inbox was updated, and the message
+/// read in next is the new message. It names no kind and no sender.
 fn assert_resolved_hint(hint: &str) {
-    for fragment in [
-        "Any inbox message ends the wait",
-        "a user message, a subagent report or a background-process notice",
-        "does not say that the source you were waiting for has replied",
-        "next step",
-    ] {
-        assert!(hint.contains(fragment), "BL-13: resolved hint must state {fragment:?}: {hint}");
-    }
+    assert_eq!(hint, "The inbox has been updated. The message read in next is the new message.");
 }
 
 // @proves A-06 A-07 BL-13 M-11
-// @scenario wait-mailbox-gates@168718ea87f29732
+// @scenario wait-mailbox-gates@05a80d257b3a10dd
 #[tokio::test]
 async fn a_user_message_ends_an_inbox_wait_opened_for_a_background_process() {
     // The case from practice. The agent waits on a source that is not the user (a

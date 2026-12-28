@@ -108,6 +108,10 @@ struct Facts {
     scan_no_follow_symlinks: bool,
     #[serde(default)]
     file_create_new: bool,
+    /// The Device's own declaration of the chunked-append mode (DV-52); a
+    /// Device that says nothing about it does not have it.
+    #[serde(default)]
+    file_append: bool,
     admission_clock: Sample,
 }
 
@@ -152,6 +156,7 @@ pub(super) struct Connected {
     remote_shell: Result<super::bash::remote::Claims, &'static str>,
     pub(super) scan_no_follow_symlinks: bool,
     pub(super) file_create_new: bool,
+    pub(super) file_append: bool,
 }
 
 pub(super) struct ExecTarget {
@@ -401,6 +406,16 @@ pub(super) struct InlineRead {
     pub(super) size: u64,
     pub(super) next_offset: u64,
     pub(super) eof: bool,
+}
+
+impl InlineRead {
+    /// Whether this page is exactly the chunk `[offset, offset + length)` of
+    /// a file still `size` bytes long: the read must not have been cut short,
+    /// and the handle's declared total must still agree with the length the
+    /// copy started from (DV-36).
+    pub(super) fn joins(&self, offset: u64, length: u64, size: u64) -> bool {
+        self.size == size && self.next_offset == offset + length && self.eof == (offset + length >= size)
+    }
 }
 
 impl ReadResult {
@@ -900,6 +915,7 @@ impl HttpClient {
                 remote_shell,
                 scan_no_follow_symlinks: facts.scan_no_follow_symlinks,
                 file_create_new: facts.file_create_new,
+                file_append: facts.file_append,
             },
             facts_value,
         ))
@@ -1230,6 +1246,20 @@ impl Connected {
             .await
     }
 
+    /// A chunked-append step of `file.write` (DV-52): the params carry `mode`
+    /// and what that mode needs, and each mode has its own receipt shape, so
+    /// the caller names the type it expects. Gated like any other write.
+    pub(super) async fn append_gated<T: DeserializeOwned>(
+        &self,
+        scope: &Scope<'_>,
+        id: &str,
+        path: &str,
+        params: Value,
+        gate: Option<DeviceGate<'_>>,
+    ) -> Result<T, DeviceError> {
+        self.call_gated(scope, id, "file.write", path, params, gate).await
+    }
+
     /// File operations carry their Run's durable dispatch authority as the
     /// transport gate instead of a one-shot pre-send authorization.
     pub(super) async fn call_gated<T: DeserializeOwned>(
@@ -1325,6 +1355,10 @@ impl Connected {
         receipt.verify()
     }
 
+    /// The whole-package landing (no `mode`), kept and unchanged for the
+    /// one-shot contract and its tests; a Skill sync lands through
+    /// `asset_step` by chunked append (DV-52).
+    #[allow(dead_code)]
     pub(super) async fn asset_unpack<F: Future<Output = Result<(), DeviceError>> + Send>(
         &self,
         scope: &Scope<'_>,
@@ -1350,6 +1384,34 @@ impl Connected {
             )
             .await?;
         target.verify(self.os, receipt, &pack.content_hash())
+    }
+
+    /// One step of a chunked asset operation (DV-52): `asset.pack` with a
+    /// `mode` (`begin`, `read`) or `asset.unpack` with a `mode` (`begin`,
+    /// `append`, `commit`, `abort`). The params carry `mode` and what that
+    /// mode needs, `root` is the data root the contract declares, and each
+    /// mode has its own receipt shape, so the caller names the type it
+    /// expects. Authorized and deadlined like the one-shot operations.
+    pub(super) async fn asset_step<
+        T: DeserializeOwned,
+        F: Future<Output = Result<(), DeviceError>> + Send,
+    >(
+        &self,
+        scope: &Scope<'_>,
+        id: &str,
+        operation: &'static str,
+        root: &str,
+        params: Value,
+        deadline: DispatchInstant,
+        authorize: impl Fn() -> F + Send + Sync,
+    ) -> Result<T, DeviceError> {
+        if !matches!(operation, "asset.pack" | "asset.unpack") {
+            return Err(DeviceError::before_send("INVALID_ARGUMENT"));
+        }
+        let mut params = params;
+        params["root"] = json!(root);
+        self.agent_operation(scope, id, operation, params, Some(deadline), authorize)
+            .await
     }
 
     pub(super) fn remote_shell(&self) -> Result<&super::bash::remote::Claims, &'static str> {
@@ -2238,7 +2300,9 @@ mod tests {
             "admission_deadline_at": "2026-11-29T01:00:30Z",
             "authorization": {"auth_context": DispatchContext::Agent(&scope).auth_context()}
         });
-        let expected = Some("6a281024871e376a877974d6ba8d584c8518ead74bad1d4464c417196357d55d");
+        // Pinned for protocol 2; the projection covers `protocol_version`, so
+        // a version bump moves every fingerprint (DV-29).
+        let expected = Some("b53d01739e11096ea660e7ad6c15ca811b709c26fff10314ed4b9e78a755516d");
         assert_eq!(
             auth_identity_projection(&request["authorization"]["auth_context"]),
             json!({

@@ -1,6 +1,7 @@
 {
   "scope": [
     "README.md",
+    "AGENTS.md",
     "CONTRIBUTING.md",
     "docs/README.md",
     "docs/engine-design.md",
@@ -465,6 +466,7 @@
     "semantic/scenarios/subagent-followup-explicit-model.md",
     "semantic/scenarios/subagent-followup-keeps-model-location.md",
     "semantic/scenarios/subagent-lifecycle.md",
+    "semantic/scenarios/subagent-model-reference.md",
     "semantic/scenarios/subagent-markdown-inheritance.md",
     "semantic/scenarios/subagent-removed-definition-resources.md",
     "semantic/scenarios/subagent-result-immediate-resume.md",
@@ -517,7 +519,8 @@
     "semantic/scenarios/sqlite-startup-fence.md",
     "semantic/scenarios/startup-history-bounded.md",
     "semantic/scenarios/stop-one-subagent.md",
-    "semantic/scenarios/takeover-live-reask.md"
+    "semantic/scenarios/takeover-live-reask.md",
+    "semantic/scenarios/wait-timeout-sentence.md"
   ],
   "excluded": [
     ".agents/skills/bilingual-docs/references/terminology.md",

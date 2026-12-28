@@ -21,6 +21,7 @@ use tokio::time::Instant;
 use crate::device_endpoint::Certainty;
 
 use super::{
+    MAX_SAFE_INTEGER,
     asset_source::{AssetSource, fetch_archive},
     BoundDeviceTools, DeviceError, DeviceOs, DevicePrincipal, EntryType, Failure, FileBinding,
     PAGE_BYTES, PathFact, Scope,
@@ -35,10 +36,21 @@ const INVALID_ARGUMENTS: &str = "Skill requires a skill name and a configured ta
 const ASSETS_PREFIX: &str = "assets/";
 
 const MAX_SKILL_BODY_BYTES: u64 = 1024 * 1024;
-// The Device protocol's inline profile bounds archives at 20 MiB. The reply also
-// carries a base64 envelope and bounded identity fields on the two byte streams.
+// The Device protocol's inline profile bounds one whole-package `asset.pack`
+// reply at 20 MiB (DV-14). It is the bound of the one-shot path only: a
+// chunked transfer (DV-52) is limited per chunk, never as a whole, so a
+// package may be any size.
 pub(super) const MAX_ASSET_BYTES: usize = 20 * 1024 * 1024;
+/// The reply budget of one whole-package `asset.pack` on the HTTP binding: the
+/// base64 envelope of `MAX_ASSET_BYTES` plus bounded identity fields. It
+/// serves the one-shot path's reply only; a chunked `read` answers in the
+/// `file.read` shape and uses that operation's own budget.
 pub(super) const ASSET_PACK_REPLY_BYTES: usize = MAX_ASSET_BYTES.div_ceil(3) * 4 + 16 * 1024;
+/// One chunk of a chunked Skill transfer (DV-52), the same size as a CopyFile
+/// chunk: small enough that its Base64 form stays far inside the 32 MiB frame
+/// cap of every Device transport, and fine enough that the reported
+/// percentage moves visibly on a large package.
+pub(super) const ASSET_CHUNK_BYTES: u64 = super::copy::COPY_CHUNK_BYTES;
 
 /// The `asset.pack` reply. The archive is always `directory-v1` (DV-14): the
 /// Device has no asset-type branches, so the receipt names no format.
@@ -82,7 +94,8 @@ impl PackedAsset {
         Self(bytes)
     }
 
-    #[cfg(test)]
+    /// The package bytes. A URL source lands whole-held bytes by chunked
+    /// append, cutting each chunk from here (DV-52).
     pub(in crate::device_tools) fn bytes(&self) -> &[u8] {
         &self.0
     }
@@ -108,6 +121,11 @@ impl PackedAsset {
     /// Device neither generates nor reserves the name. A source directory that
     /// already carries a `MANIFEST.json` is refused: two members cannot share
     /// one path, and the Engine's declaration must not be overwritten.
+    ///
+    /// The one-shot form of the declaration, kept for the whole-package path
+    /// and its tests; a Skill sync itself lands by chunked append (DV-52) and
+    /// appends the manifest as its last chunk instead.
+    #[allow(dead_code)]
     pub(super) fn with_manifest(
         mut self,
         name: &str,
@@ -172,6 +190,9 @@ fn directory_members(bytes: &[u8]) -> Option<Vec<DirectoryEntry<'_>>> {
 }
 
 /// The relative paths of the regular files in a `directory-v1` archive.
+/// The whole-package counterpart of `DirectoryScan`, kept with
+/// `PackedAsset::with_manifest`.
+#[allow(dead_code)]
 fn directory_entries(bytes: &[u8]) -> Option<Vec<&str>> {
     Some(
         directory_members(bytes)?
@@ -180,6 +201,165 @@ fn directory_entries(bytes: &[u8]) -> Option<Vec<&str>> {
             .map(|member| member.path)
             .collect(),
     )
+}
+
+/// Why a package is not one well-formed `directory-v1` archive.
+#[derive(Debug, PartialEq, Eq)]
+enum ScanError {
+    /// The header is missing or is another version.
+    Header,
+    /// An entry ends before its declared path or content is complete.
+    Truncated,
+    /// An entry path is not UTF-8.
+    Path,
+}
+
+/// An incremental `directory-v1` reader (DV-52). The Engine forwards a
+/// package chunk by chunk and must still know every regular file in it — that
+/// is the whole of `MANIFEST.json` — and the SHA-256 of the bytes as sent,
+/// without ever holding the package. Each chunk is hashed as it passes and
+/// fed to this reader, which keeps only the few bytes of an entry that a
+/// chunk boundary split, plus the paths collected so far. Entry content is
+/// counted through, never kept.
+///
+/// The format is a plain sequence: the header `DIRV\x01`, then for each entry
+/// kind(1) + execute(2) + path_len(4) + path + content_len(8) + content.
+struct DirectoryScan {
+    /// Bytes of the entry not yet consumed: at most a header, a path and a
+    /// content length, never content.
+    pending: Vec<u8>,
+    /// Where in the entry `pending` starts.
+    stage: ScanStage,
+    /// How many bytes of the archive header have arrived.
+    seen: usize,
+    kind: u8,
+    path_length: usize,
+    /// Content still to count through before the next entry begins.
+    content_left: u64,
+    /// The relative paths of every regular file, in archive order.
+    entries: Vec<String>,
+    /// The Engine's own declaration name is reserved (SW-08).
+    saw_manifest: bool,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum ScanStage {
+    /// The five-byte archive header `DIRV\x01`, compared byte by byte.
+    Header,
+    /// An entry's fixed prefix: kind(1) + execute(2) + path_len(4).
+    Prefix,
+    /// An entry's path, `path_length` bytes.
+    Path,
+    /// An entry's content length, eight bytes little-endian.
+    Length,
+    /// An entry's content, counted through and never kept.
+    Content,
+}
+
+impl DirectoryScan {
+    fn new() -> Self {
+        Self {
+            pending: Vec::new(),
+            stage: ScanStage::Header,
+            seen: 0,
+            kind: 0,
+            path_length: 0,
+            content_left: 0,
+            entries: Vec::new(),
+            saw_manifest: false,
+        }
+    }
+
+    /// Take bytes of the current fixed-width field, `width` bytes in all,
+    /// into `pending` until it is complete, and answer whether it is. A field
+    /// split across chunks is completed by the chunk that brings its last
+    /// byte, whichever one that is.
+    fn take(&mut self, rest: &mut &[u8], width: usize) -> bool {
+        let take = (width - self.pending.len()).min(rest.len());
+        self.pending.extend_from_slice(&rest[..take]);
+        *rest = &rest[take..];
+        self.pending.len() == width
+    }
+
+    /// Feed one chunk. `Err` means the bytes so far are not a prefix of any
+    /// well-formed archive; the transfer is abandoned (DV-14). Returns as soon
+    /// as the chunk is consumed, with at most one partial field remembered.
+    fn push(&mut self, chunk: &[u8]) -> Result<(), ScanError> {
+        let mut rest = chunk;
+        loop {
+            match self.stage {
+                ScanStage::Header => {
+                    let need = DIRECTORY_HEADER.len() - self.seen;
+                    let take = need.min(rest.len());
+                    if rest[..take] != DIRECTORY_HEADER[self.seen..self.seen + take] {
+                        return Err(ScanError::Header);
+                    }
+                    self.seen += take;
+                    rest = &rest[take..];
+                    if self.seen < DIRECTORY_HEADER.len() {
+                        return Ok(());
+                    }
+                    self.stage = ScanStage::Prefix;
+                }
+                ScanStage::Prefix => {
+                    if !self.take(&mut rest, 7) {
+                        return Ok(());
+                    }
+                    self.kind = self.pending[0];
+                    self.path_length = u32::from_le_bytes(
+                        self.pending[3..7].try_into().expect("four bytes"),
+                    ) as usize;
+                    self.pending.clear();
+                    self.stage = ScanStage::Path;
+                }
+                ScanStage::Path => {
+                    if !self.take(&mut rest, self.path_length) {
+                        return Ok(());
+                    }
+                    if self.kind == 1 {
+                        let Ok(path) = std::str::from_utf8(&self.pending) else {
+                            return Err(ScanError::Path);
+                        };
+                        self.saw_manifest |= path == MANIFEST;
+                        self.entries.push(path.to_owned());
+                    }
+                    self.pending.clear();
+                    self.stage = ScanStage::Length;
+                }
+                ScanStage::Length => {
+                    if !self.take(&mut rest, 8) {
+                        return Ok(());
+                    }
+                    self.content_left = u64::from_le_bytes(
+                        self.pending[..8].try_into().expect("eight bytes"),
+                    );
+                    self.pending.clear();
+                    self.stage = ScanStage::Content;
+                }
+                ScanStage::Content => {
+                    let take = (self.content_left as usize).min(rest.len());
+                    self.content_left -= take as u64;
+                    rest = &rest[take..];
+                    if self.content_left > 0 {
+                        return Ok(());
+                    }
+                    self.stage = ScanStage::Prefix;
+                }
+            }
+            if rest.is_empty() {
+                return Ok(());
+            }
+        }
+    }
+
+    /// The source package ended here. It is one complete archive only when the
+    /// header arrived and no entry is left half-read.
+    fn finish(&self) -> Result<(), ScanError> {
+        if self.seen < DIRECTORY_HEADER.len() || self.stage != ScanStage::Prefix {
+            return Err(ScanError::Truncated);
+        }
+        Ok(())
+    }
 }
 
 /// Append one regular-file entry in the `directory-v1` shape (assets.json):
@@ -200,6 +380,673 @@ fn push_entry(bytes: &mut Vec<u8>, path: &str, content: &[u8]) {
 pub(super) struct AssetUnpackReceipt {
     pub(in crate::device_tools) path: String,
     pub(in crate::device_tools) content_hash: String,
+}
+
+// -------------------------------------------------------------------------
+// Chunked landing (DV-52)
+// -------------------------------------------------------------------------
+
+/// One end of a chunked asset transfer: the source `asset.pack` snapshot or
+/// the target's chunked `asset.unpack`, on a binding that is already bound.
+pub(super) enum AssetEnd<'a> {
+    Http(&'a super::http::Connected, &'a Scope<'a>),
+    Local(&'a super::local::LocalDevice),
+}
+
+impl<'a> AssetEnd<'a> {
+    /// One end of the transfer on a binding that is already bound and
+    /// authorized for this Run.
+    pub(super) fn of(binding: &'a FileBinding, scope: &'a Scope<'a>) -> Self {
+        match binding {
+            FileBinding::Http(remote) => Self::Http(remote, scope),
+            FileBinding::Local(local, _) => Self::Local(local),
+        }
+    }
+}
+
+/// The data root a binding declares for asset operations: the `root` both
+/// `asset.*` operations take in their params (DV-14).
+pub(super) fn asset_root(binding: &FileBinding) -> &str {
+    match binding {
+        FileBinding::Http(remote) => remote.asset_root(),
+        FileBinding::Local(local, _) => local.asset_root(),
+    }
+}
+
+impl<'a> AssetEnd<'a> {
+    fn os(&self) -> DeviceOs {
+        match self {
+            Self::Http(remote, _) => remote.os,
+            Self::Local(local) => local.os(),
+        }
+    }
+
+    /// Whether the Device declared the chunked-append mode (DV-52). Checked
+    /// before anything is opened: a Device without it fails the sync without
+    /// touching the source or the target. The target needs it to take the
+    /// append; the source needs it for the ranged `asset.pack` reads.
+    pub(super) fn supports_append(&self) -> bool {
+        match self {
+            Self::Http(remote, _) => remote.file_append,
+            Self::Local(local) => local.file_append(),
+        }
+    }
+
+    /// Whether this end is the very binding an `AssetTarget` was prepared
+    /// on. The target's facts (its data root, the version directory's
+    /// parent) were stated by one Device; a landing declared from them is
+    /// only valid towards that same binding, never towards another
+    /// connection to the same or a different Device.
+    fn binds(&self, target: &AssetTarget<'_>) -> bool {
+        match self {
+            Self::Http(remote, _) => target.matches_remote(remote),
+            Self::Local(local) => target.matches_local(local),
+        }
+    }
+
+    /// One step of a chunked asset operation. The params carry `mode` and
+    /// what that mode needs; each mode has its own receipt shape, so the
+    /// caller names the type it expects. `root` is the data root the
+    /// operation's contract declares (both `asset.*` take `root`); `about`
+    /// names what the step is, which is how the Local binding picks the axis
+    /// it adjudicates the step on.
+    #[allow(clippy::too_many_arguments)]
+    async fn step<T: serde::de::DeserializeOwned, F: Future<Output = Result<(), DeviceError>> + Send>(
+        &self,
+        id: &str,
+        operation: &'static str,
+        root: &str,
+        about: About<'_>,
+        params: Value,
+        deadline: Instant,
+        authorize: &(impl Fn() -> F + Send + Sync),
+    ) -> Result<T, DeviceError> {
+        match self {
+            Self::Http(remote, scope) => {
+                remote
+                    .asset_step(scope, id, operation, root, params, deadline, authorize)
+                    .await
+            }
+            Self::Local(local) => {
+                let step = match about {
+                    About::Pack { path } => super::local::AssetStep::Pack { path },
+                    About::Unpack { parent } => super::local::AssetStep::Unpack { parent },
+                    About::Release => super::local::AssetStep::Release,
+                };
+                let slot = local.reserve().await?;
+                local
+                    .asset_step(slot, id, operation, step, params, deadline, authorize)
+                    .await
+            }
+        }
+    }
+}
+
+/// What a chunked step is about, for the Local binding's authorisation.
+pub(super) enum About<'a> {
+    /// Reading the source directory (scan axis).
+    Pack { path: &'a str },
+    /// Landing below the version directory's parent (write-tree axis).
+    Unpack { parent: &'a str },
+    /// Releasing the source snapshot: a cross-primitive abort at the source.
+    Release,
+}
+
+/// The source's `asset.pack` `begin` receipt (DV-52): the snapshot's id on
+/// the source Runtime, and the encoded length and SHA-256 of the package.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PackBegin {
+    append_id: String,
+    byte_length: u64,
+    content_hash: String,
+}
+
+/// The target's `asset.unpack` `begin` receipt.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UnpackBegin {
+    append_id: String,
+}
+
+/// The receipt of one `append`: the accumulated byte count of the temporary
+/// file after this chunk.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UnpackAppend {
+    append_id: String,
+    size: u64,
+}
+
+/// The receipt of one `abort`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UnpackAbort {
+    aborted: bool,
+}
+
+/// Why a chunked transfer stopped.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum TransferFailure {
+    /// A Device confirmed this step did not take effect, or the Engine
+    /// refused it before sending: abort both ends and report the refusal with
+    /// its own identity — code, dispatch stage and certainty alike.
+    Explicit(DeviceError),
+    /// A sent step without a trusted result: nothing is retried or aborted
+    /// (EX-04, DV-30, DE-06).
+    Unknown,
+}
+
+impl TransferFailure {
+    fn of(error: &DeviceError) -> Self {
+        if error.uncertain() {
+            Self::Unknown
+        } else {
+            Self::Explicit(error.clone())
+        }
+    }
+
+    /// The Engine's own refusal of a package it will not forward, in the
+    /// one-shot path's words: refused here, before anything more is sent.
+    fn refused(code: &'static str) -> Self {
+        Self::Explicit(DeviceError::before_send(code))
+    }
+}
+
+/// Where a running transfer reports its share to (SV-13): the live writer of
+/// this Run binding, plus the call's place in it. The same shape as
+/// `copy::CopyProgress`; a binding with no progress hook has nowhere to tell
+/// and the transfer simply does not report.
+pub(super) struct SkillProgress<'a> {
+    pub(super) tools: &'a BoundDeviceTools<'a>,
+    pub(super) run_id: &'a str,
+    pub(super) step: u64,
+}
+
+/// What a completed chunked transfer hands back: the SHA-256 and length of
+/// everything that was appended (source package plus the manifest), so the
+/// `commit` can declare them.
+struct Transferred {
+    digest: String,
+    size: u64,
+}
+
+/// The identities of one chunked transfer's Device requests. Every chunk's
+/// request id is `<pack>-<offset>` / `<unpack>-<offset>` so a chunk keeps a
+/// stable identity across a resumed dispatch (EX-01, EX-02).
+pub(super) struct TransferIds<'a> {
+    /// The id of the source's `asset.pack` `begin`; reads derive theirs.
+    pub(super) pack: &'a str,
+    /// The id of the target's `asset.unpack` `begin`; append/commit/abort
+    /// derive theirs.
+    pub(super) unpack: &'a str,
+}
+
+/// `(done / total)` as a whole number of percent, 0..=100. The total is the
+/// source's declared length, which the last chunk (the manifest) may exceed
+/// by a few hundred bytes; the share is capped so nothing over 100 is sent.
+fn transfer_share(done: u64, total: u64) -> u8 {
+    if total == 0 {
+        100
+    } else {
+        u8::try_from(done.saturating_mul(100) / total).unwrap_or(100).min(100)
+    }
+}
+
+/// Report the transfer's share when there is somewhere to report it to.
+fn report_transfer(
+    progress: Option<&SkillProgress<'_>>,
+    call_id: &str,
+    done: u64,
+    total: u64,
+) {
+    if let Some(progress) = progress {
+        progress.tools.report_progress(
+            progress.run_id,
+            progress.step,
+            call_id,
+            transfer_share(done, total),
+            None,
+        );
+    }
+}
+
+/// Land one package on the target by chunked append (DV-52), reading the
+/// source's snapshot chunk by chunk and forwarding each chunk at once. The
+/// Engine holds one chunk at a time, so whether a transfer is possible does
+/// not depend on the package size. `MANIFEST.json` is appended as the last
+/// chunk (SW-08), so the commit declares the length and SHA-256 of the source
+/// package plus that one entry.
+///
+/// The transfer is all-or-nothing. An explicit Device refusal aborts both the
+/// target append and the source snapshot, and keeps the refusing code; a step
+/// without a trusted result is neither retried nor aborted.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn sync_chunked<F: Future<Output = Result<(), DeviceError>> + Send>(
+    source: &AssetEnd<'_>,
+    source_path: &str,
+    source_root: &str,
+    target: &AssetEnd<'_>,
+    target_scope: &AssetTarget<'_>,
+    name: &str,
+    version: &str,
+    progress: Option<&SkillProgress<'_>>,
+    call_id: &str,
+    ids: &TransferIds<'_>,
+    deadline: Instant,
+    authorize: &(impl Fn() -> F + Send + Sync),
+) -> Result<String, TransferFailure> {
+    // 0. Both ends must be able to take a chunked append at all (DV-52): the
+    //    source reads its snapshot in ranged requests, the target takes the
+    //    append. Neither is touched otherwise.
+    if !source.supports_append() || !target.supports_append() {
+        return Err(TransferFailure::refused("DEVICE_UNSUPPORTED"));
+    }
+    bound_target(target, target_scope)?;
+    // 1. Open the source snapshot. Nothing has been written anywhere yet, so
+    //    a failure here is an ordinary failure with no cleanup.
+    let begun: PackBegin = source
+        .step(
+            ids.pack,
+            "asset.pack",
+            source_root,
+            About::Pack { path: source_path },
+            json!({"path": source_path, "mode": "begin"}),
+            deadline,
+            authorize,
+        )
+        .await
+        .map_err(|error| TransferFailure::of(&error))?;
+    let snapshot = begun.append_id;
+    if snapshot.is_empty()
+        || snapshot.len() > 256
+        || begun.byte_length > MAX_SAFE_INTEGER
+        || !valid_digest(&begun.content_hash)
+    {
+        return Err(TransferFailure::Unknown);
+    }
+    let PackBegin { byte_length: total, content_hash: source_hash, .. } = begun;
+    // 2. Open the target's chunked append before the first chunk is read.
+    let begun: UnpackBegin = target
+        .step(
+            ids.unpack,
+            "asset.unpack",
+            target_scope.root(),
+            About::Unpack { parent: target_scope.parent() },
+            // `name` is the complete relative path the Engine declares under
+            // the data root; no format (DV-14).
+            json!({"name": target_scope.namespace(), "mode": "begin"}),
+            deadline,
+            authorize,
+        )
+        .await
+        .map_err(|error| TransferFailure::of(&error))?;
+    let append = begun.append_id;
+    if append.is_empty() || append.len() > 256 {
+        return Err(TransferFailure::Unknown);
+    }
+    // From here an explicit failure releases the target append and the source
+    // snapshot both; an unknown step releases neither.
+    let forwarded = forward_chunks(
+        source,
+        source_path,
+        source_root,
+        &snapshot,
+        target,
+        target_scope,
+        &append,
+        name,
+        version,
+        total,
+        &source_hash,
+        progress,
+        call_id,
+        ids,
+        deadline,
+        authorize,
+    )
+    .await;
+    let transferred = match forwarded {
+        Ok(transferred) => transferred,
+        Err(failure @ TransferFailure::Explicit(_)) => {
+            let _ = release(source, source_root, target, target_scope, &snapshot, &append, ids, deadline, authorize).await;
+            return Err(failure);
+        }
+        Err(failure) => return Err(failure),
+    };
+    commit(target, target_scope, &append, &transferred, ids, deadline, authorize).await
+}
+
+/// Abort an explicit failure on both ends: the target's append and the source
+/// snapshot. The snapshot is released by an `asset.unpack` `abort` with the
+/// snapshot's own `append_id`: the Device keeps one id space for every chunked
+/// append, so the cross-primitive abort names it. `root` is the source's own
+/// data root and `name` the same safe relative name the Engine declared for
+/// the landing — both are required by the contract's parameter shape, and it
+/// is the id that names the snapshot. A failure here is never reported in
+/// place of the refusal that caused it.
+#[allow(clippy::too_many_arguments)]
+async fn release<F: Future<Output = Result<(), DeviceError>> + Send>(
+    source: &AssetEnd<'_>,
+    source_root: &str,
+    target: &AssetEnd<'_>,
+    target_scope: &AssetTarget<'_>,
+    snapshot: &str,
+    append: &str,
+    ids: &TransferIds<'_>,
+    deadline: Instant,
+    authorize: &(impl Fn() -> F + Send + Sync),
+) {
+    let _ = abort_target(target, target_scope, append, ids, deadline, authorize).await;
+    let _: std::result::Result<UnpackAbort, DeviceError> = source
+        .step(
+            &format!("{}-release", ids.pack),
+            "asset.unpack",
+            source_root,
+            About::Release,
+            json!({
+                "name": target_scope.namespace(), "mode": "abort", "append_id": snapshot,
+            }),
+            deadline,
+            authorize,
+        )
+        .await;
+}
+
+/// Forward the source snapshot to the target, one chunk at a time, then append
+/// the manifest. Each chunk is hashed and parsed as it passes, appended to
+/// the target before the next is asked for, and reported as progress.
+#[allow(clippy::too_many_arguments)]
+async fn forward_chunks<F: Future<Output = Result<(), DeviceError>> + Send>(
+    source: &AssetEnd<'_>,
+    source_path: &str,
+    source_root: &str,
+    snapshot: &str,
+    target: &AssetEnd<'_>,
+    target_scope: &AssetTarget<'_>,
+    append: &str,
+    name: &str,
+    version: &str,
+    total: u64,
+    source_hash: &str,
+    progress: Option<&SkillProgress<'_>>,
+    call_id: &str,
+    ids: &TransferIds<'_>,
+    deadline: Instant,
+    authorize: &(impl Fn() -> F + Send + Sync),
+) -> Result<Transferred, TransferFailure> {
+    let mut hasher = Sha256::new();
+    let mut scan = DirectoryScan::new();
+    let mut done = 0u64;
+    while done < total {
+        let length = ASSET_CHUNK_BYTES.min(total - done);
+        let request = format!("{}-{}", ids.pack, done);
+        let read: super::http::ReadResult = source
+            .step(
+                &request,
+                "asset.pack",
+                source_root,
+                About::Pack { path: source_path },
+                json!({"path": source_path, "mode": "read", "append_id": snapshot, "offset": done, "length": length}),
+                deadline,
+                authorize,
+            )
+            .await
+            .map_err(|error| TransferFailure::of(&error))?;
+        let page = read
+            .into_inline(done, length)
+            .ok_or(TransferFailure::refused("DEVICE_PROTOCOL_VIOLATION"))?;
+        if page.bytes.len() as u64 != length || !page.joins(done, length, total) {
+            return Err(TransferFailure::refused("DEVICE_PROTOCOL_VIOLATION"));
+        }
+        // A malformed package is refused the way the one-shot path refuses
+        // it, as a bad argument (DV-14); nothing is published. So is a source
+        // that carries the Engine's reserved `MANIFEST.json` (SW-08): the
+        // transfer stops at the chunk that first shows it, before that chunk
+        // reaches the target.
+        scan.push(&page.bytes).map_err(|_| TransferFailure::refused("INVALID_ARGUMENT"))?;
+        if scan.saw_manifest {
+            return Err(TransferFailure::refused("INVALID_ARGUMENT"));
+        }
+        hasher.update(&page.bytes);
+        done += length;
+        append_chunk(target, target_scope, append, &request, &page.bytes, done, deadline, authorize).await?;
+        report_transfer(progress, call_id, done, total);
+    }
+    scan.finish().map_err(|_| TransferFailure::refused("INVALID_ARGUMENT"))?;
+    // The whole has passed: its digest must be the one the source declared.
+    let digest_of_source = format!("{:x}", hasher.clone().finalize());
+    if digest_of_source != source_hash {
+        return Err(TransferFailure::refused("DEVICE_PROTOCOL_VIOLATION"));
+    }
+    // The manifest is the last chunk: one ordinary entry (SW-08).
+    let manifest = serde_json::to_vec(&json!({
+        "name": name, "version": version, "entries": scan.entries,
+    }))
+    .map_err(|_| TransferFailure::refused("INVALID_ARGUMENT"))?;
+    let mut last = Vec::with_capacity(manifest.len() + 15 + MANIFEST.len());
+    push_entry(&mut last, MANIFEST, &manifest);
+    hasher.update(&last);
+    let done = done + last.len() as u64;
+    append_chunk(target, target_scope, append, &format!("{}-manifest", ids.unpack), &last, done, deadline, authorize).await?;
+    report_transfer(progress, call_id, done, total);
+    Ok(Transferred {
+        digest: format!("{:x}", hasher.finalize()),
+        size: done,
+    })
+}
+
+// A digest-shaped string is the only `content_hash` a Device may report.
+fn valid_digest(hash: &str) -> bool {
+    hash.len() == 64
+        && hash.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+/// Where a running Skill sync reports its share (SV-13): only a dispatch that
+/// carries the Run's identity and a logical step can reach `live`. Whether the
+/// binding has a progress hook is the report's own business — without one it
+/// is a no-op — so the transfer reports whenever it has a place to report to.
+fn skill_progress<'a>(
+    bound: &'a BoundDeviceTools<'a>,
+    fence: &'a DispatchFence<'a>,
+) -> Option<SkillProgress<'a>> {
+    Some(SkillProgress { tools: bound, run_id: fence.run_id(), step: fence.step()? })
+}
+
+/// Land a package the Engine already holds whole — a URL source it fetched
+/// and repacked itself — by the same chunked append (DV-52). There is no
+/// source Device to read from, so the chunks are cut from the package in
+/// memory; the landing still never puts the whole package into one request.
+/// The package is parsed as it is appended, so a malformed one or one that
+/// carries the reserved `MANIFEST.json` is refused exactly as a Device source
+/// is, before the chunk that shows it reaches the target.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn land_whole<F: Future<Output = Result<(), DeviceError>> + Send>(
+    target: &AssetEnd<'_>,
+    target_scope: &AssetTarget<'_>,
+    pack: &PackedAsset,
+    name: &str,
+    version: &str,
+    progress: Option<&SkillProgress<'_>>,
+    call_id: &str,
+    ids: &TransferIds<'_>,
+    deadline: Instant,
+    authorize: &(impl Fn() -> F + Send + Sync),
+) -> Result<String, TransferFailure> {
+    // 0. The target must be able to take a chunked append at all (DV-52).
+    if !target.supports_append() {
+        return Err(TransferFailure::refused("DEVICE_UNSUPPORTED"));
+    }
+    bound_target(target, target_scope)?;
+    let begun: UnpackBegin = target
+        .step(
+            ids.unpack,
+            "asset.unpack",
+            target_scope.root(),
+            About::Unpack { parent: target_scope.parent() },
+            // `name` is the complete relative path the Engine declares under
+            // the data root; no format (DV-14).
+            json!({"name": target_scope.namespace(), "mode": "begin"}),
+            deadline,
+            authorize,
+        )
+        .await
+        .map_err(|error| TransferFailure::of(&error))?;
+    let append = begun.append_id;
+    if append.is_empty() || append.len() > 256 {
+        return Err(TransferFailure::Unknown);
+    }
+    let total = pack.len() as u64;
+    let mut hasher = Sha256::new();
+    let mut scan = DirectoryScan::new();
+    let mut done = 0u64;
+    let outcome: Result<Transferred, TransferFailure> = async {
+        while done < total {
+            let start = done as usize;
+            let end = (start + ASSET_CHUNK_BYTES as usize).min(pack.len());
+            let chunk = &pack.bytes()[start..end];
+            scan.push(chunk).map_err(|_| TransferFailure::refused("INVALID_ARGUMENT"))?;
+            if scan.saw_manifest {
+                return Err(TransferFailure::refused("INVALID_ARGUMENT"));
+            }
+            hasher.update(chunk);
+            done = end as u64;
+            append_chunk(target, target_scope, append.as_str(), &format!("{}-{}", ids.unpack, start), chunk, done, deadline, authorize).await?;
+            report_transfer(progress, call_id, done, total);
+        }
+        scan.finish().map_err(|_| TransferFailure::refused("INVALID_ARGUMENT"))?;
+        let manifest = serde_json::to_vec(&json!({
+            "name": name, "version": version, "entries": scan.entries,
+        }))
+        .map_err(|_| TransferFailure::refused("INVALID_ARGUMENT"))?;
+        let mut last = Vec::with_capacity(manifest.len() + 15 + MANIFEST.len());
+        push_entry(&mut last, MANIFEST, &manifest);
+        hasher.update(&last);
+        done += last.len() as u64;
+        append_chunk(target, target_scope, append.as_str(), &format!("{}-manifest", ids.unpack), &last, done, deadline, authorize).await?;
+        report_transfer(progress, call_id, done, total);
+        Ok(Transferred { digest: format!("{:x}", hasher.finalize()), size: done })
+    }
+    .await;
+    let transferred = match outcome {
+        Ok(transferred) => transferred,
+        Err(failure @ TransferFailure::Explicit(_)) => {
+            // No source snapshot to release on this path: only the target's
+            // temporary file is discarded.
+            let _ = abort_target(target, target_scope, &append, ids, deadline, authorize).await;
+            return Err(failure);
+        }
+        Err(failure) => return Err(failure),
+    };
+    commit(target, target_scope, &append, &transferred, ids, deadline, authorize).await
+}
+
+/// The landing is only valid towards the binding the target was prepared on.
+fn bound_target(target: &AssetEnd<'_>, target_scope: &AssetTarget<'_>) -> Result<(), TransferFailure> {
+    if target.binds(target_scope) {
+        Ok(())
+    } else {
+        Err(TransferFailure::refused("INVALID_ARGUMENT"))
+    }
+}
+
+/// Append one chunk to the target's open append and check the receipt names
+/// the same append and the accumulated length the Engine has kept.
+#[allow(clippy::too_many_arguments)]
+async fn append_chunk<F: Future<Output = Result<(), DeviceError>> + Send>(
+    target: &AssetEnd<'_>,
+    target_scope: &AssetTarget<'_>,
+    append: &str,
+    id: &str,
+    chunk: &[u8],
+    done: u64,
+    deadline: Instant,
+    authorize: &(impl Fn() -> F + Send + Sync),
+) -> Result<(), TransferFailure> {
+    bound_target(target, target_scope)?;
+    let appended: UnpackAppend = target
+        .step(
+            id,
+            "asset.unpack",
+            target_scope.root(),
+            About::Unpack { parent: target_scope.parent() },
+            json!({
+                "name": target_scope.namespace(), "mode": "append",
+                "append_id": append, "data_b64": STANDARD.encode(chunk),
+            }),
+            deadline,
+            authorize,
+        )
+        .await
+        .map_err(|error| TransferFailure::of(&error))?;
+    // Anything but the same id and the exact accumulated length leaves the
+    // outcome unknown: the Device may hold a different temporary file.
+    if appended.append_id != append || appended.size != done {
+        return Err(TransferFailure::Unknown);
+    }
+    Ok(())
+}
+
+/// Abort the target's open append. A failure here is reported by the caller
+/// only as "not confirmed", never in place of the refusal that caused it.
+async fn abort_target<F: Future<Output = Result<(), DeviceError>> + Send>(
+    target: &AssetEnd<'_>,
+    target_scope: &AssetTarget<'_>,
+    append: &str,
+    ids: &TransferIds<'_>,
+    deadline: Instant,
+    authorize: &(impl Fn() -> F + Send + Sync),
+) -> Result<(), DeviceError> {
+    if !target.binds(target_scope) {
+        return Err(DeviceError::before_send("INVALID_ARGUMENT"));
+    }
+    let aborted: UnpackAbort = target
+        .step(
+            &format!("{}-abort", ids.unpack),
+            "asset.unpack",
+            target_scope.root(),
+            About::Unpack { parent: target_scope.parent() },
+            json!({"name": target_scope.namespace(), "mode": "abort", "append_id": append}),
+            deadline,
+            authorize,
+        )
+        .await?;
+    aborted.aborted.then_some(()).ok_or_else(DeviceError::invalid_receipt)
+}
+
+/// Check and publish the target's open append; the receipt must name this
+/// version's directory and report the digest just declared (DV-14).
+async fn commit<F: Future<Output = Result<(), DeviceError>> + Send>(
+    target: &AssetEnd<'_>,
+    target_scope: &AssetTarget<'_>,
+    append: &str,
+    transferred: &Transferred,
+    ids: &TransferIds<'_>,
+    deadline: Instant,
+    authorize: &(impl Fn() -> F + Send + Sync),
+) -> Result<String, TransferFailure> {
+    bound_target(target, target_scope)?;
+    let committed: std::result::Result<AssetUnpackReceipt, DeviceError> = target
+        .step(
+            &format!("{}-commit", ids.unpack),
+            "asset.unpack",
+            target_scope.root(),
+            About::Unpack { parent: target_scope.parent() },
+            json!({
+                "name": target_scope.namespace(), "mode": "commit",
+                "append_id": append, "size": transferred.size,
+                "content_hash": transferred.digest,
+            }),
+            deadline,
+            authorize,
+        )
+        .await;
+    match committed {
+        Ok(receipt) => target_scope
+            .verify(target.os(), receipt, &transferred.digest)
+            .map_err(|error| TransferFailure::of(&error)),
+        Err(error) => Err(TransferFailure::of(&error)),
+    }
 }
 
 // This plan is constructed with path facts from the selected target Device.
@@ -798,8 +1645,20 @@ async fn load(
     authorize().await?;
     verify_approved_directory(frozen.as_ref(), &target_scope)?;
     authorize().await?;
-    let pack = match &selection.source {
+    // The landing is a chunked append (DV-52): the target opens one private
+    // temporary file and every chunk is appended to it, so no single Device
+    // request carries the whole package and a package may be any size. The
+    // progress share goes to `live` only when this dispatch carries the Run's
+    // identity (SV-13).
+    let progress = skill_progress(bound, fence);
+    let unpack_id = move_ids("unpack");
+    let ids = TransferIds { pack: &move_ids("pack"), unpack: &unpack_id };
+    let target_end = AssetEnd::of(&target, &scope);
+    let landed = match &selection.source {
         SkillSource::Http(url) => {
+            // A URL source has no source Device: the Engine fetched the ZIP and
+            // repacked it itself, so the package is already here whole. Only
+            // the landing is chunked.
             let pack = fetch_archive(url, deadline, &authorize).await?;
             let body = directory_members(&pack.0)
                 .and_then(|members| members.into_iter().find(|member| member.kind == 1 && member.path == "SKILL.md"))
@@ -807,7 +1666,19 @@ async fn load(
                 .and_then(|member| std::str::from_utf8(member.content).ok())
                 .ok_or_else(invalid_argument)?;
             verify_name(body.to_owned(), name)?;
-            pack
+            land_whole(
+                &target_end,
+                &target_scope,
+                &pack,
+                name,
+                &selection.version,
+                progress.as_ref(),
+                &call.id,
+                &ids,
+                deadline,
+                &authorize,
+            )
+            .await
         }
         SkillSource::Device { device, directory } => {
             let source = approval::bind(
@@ -818,51 +1689,33 @@ async fn load(
             if frozen.as_ref().is_some_and(|evidence| evidence.paths.source.as_deref() != Some(source_path.as_str())) {
                 return Err(approval::INVALID_EVIDENCE.into());
             }
-            let pack_id = move_ids("pack");
-            match &source {
-                FileBinding::Http(remote) => remote.asset_pack(&scope, &pack_id, &source_path, deadline, &authorize).await?,
-                FileBinding::Local(local, _) => {
-                    let slot = local.reserve().await?;
-                    local.asset_pack(slot, &pack_id, &source_path, deadline, &authorize).await?
-                }
-            }
+            let source_end = AssetEnd::of(&source, &scope);
+            sync_chunked(
+                &source_end,
+                &source_path,
+                asset_root(&source),
+                &target_end,
+                &target_scope,
+                name,
+                &selection.version,
+                progress.as_ref(),
+                &call.id,
+                &ids,
+                deadline,
+                &authorize,
+            )
+            .await
         }
     };
-    // SW-08: the Engine is the packing party. The manifest — name, version
-    // and the member list — is its declaration, appended to the archive as one
-    // ordinary file before anything is sent to the target (DV-14). It records
-    // what was packed, not where or when it landed.
-    let pack = pack.with_manifest(name, &selection.version)?;
-    let unpack_id = move_ids("unpack");
-    let receipt = match &target {
-        FileBinding::Http(remote) => {
-            remote
-                .asset_unpack(
-                    &scope,
-                    &unpack_id,
-                    &target_scope,
-                    &pack,
-                    deadline,
-                    &authorize,
-                )
-                .await
-        }
-        FileBinding::Local(local, _) => {
-            let slot = local.reserve().await?;
-            local
-                .asset_unpack(slot, &unpack_id, &target_scope, &pack, deadline, &authorize)
-                .await
-        }
+    // The landing refused any receipt that is not exactly this version's
+    // directory as unconfirmed, so `landed` is the version path.
+    let landed = match landed {
+        Ok(landed) => landed,
+        Err(TransferFailure::Unknown) => return Err(SkillError::UnconfirmedPublication),
+        // The Device's own refusal keeps its identity: its code and, with it,
+        // the fact that the step was sent and confirmed not executed.
+        Err(TransferFailure::Explicit(error)) => return Err(error.into()),
     };
-    // `asset_unpack` already refused any receipt that is not exactly this
-    // version's directory as unconfirmed, so `landed` is the version path.
-    let landed = receipt.map_err(|error| {
-        if error.uncertain() {
-            SkillError::UnconfirmedPublication
-        } else {
-            error.into()
-        }
-    })?;
     // A Device that landed the directory but still cannot return the body
     // reports that as a Device error; it is not synced a second time (SW-04).
     let text = read_version_body(&target, &scope, &move_ids, &target_scope, deadline, &authorize)

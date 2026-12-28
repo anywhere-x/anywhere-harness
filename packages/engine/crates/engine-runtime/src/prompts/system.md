@@ -10,7 +10,7 @@
 
 Follow-ups, subagent reports and background results arrive automatically. A running `Bash` command can continue in the background when a follow-up arrives. A `kind="background_process"` notice reports the outcome and may include a log path. Do other work or use `WaitMailbox` when waiting for a result. Avoid polling and filler commands such as `sleep`.
 
-Any unread message ends the wait, whether or not it is the one you were waiting for; `resolved` does not mean the awaited source has replied. Check the source and message body at the next step. Future user input alone cannot start a wait. `skipped` means there is no source to wait for. On `timed_out`, check progress or ask rather than waiting blindly.
+Any unread message ends the wait. The message read in at the next step right after a `WaitMailbox` result is the message that ended the wait, whatever its kind: read its source and message body before deciding whether what you waited for has arrived. Future user input alone cannot start a wait. `skipped` means there is no source to wait for. On `timed_out`, check progress or ask rather than waiting blindly.
 
 ## Files and tools
 

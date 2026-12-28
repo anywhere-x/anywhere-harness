@@ -47,7 +47,13 @@ impl BlockStart {
                 json!({"action": action, "reason": reason, "reviewer": reviewer, "deadline": deadline})
             }
             Self::Wait(WaitStart::External { block, deadline }) => {
-                if block.kind.trim().is_empty() || deadline.is_some_and(|at| !valid_deadline(at)) {
+                let valid_sentence = block.timeout_result.as_ref().is_none_or(|text| {
+                    deadline.is_some() && !text.trim().is_empty() && text.chars().count() <= 1024
+                });
+                if block.kind.trim().is_empty()
+                    || deadline.is_some_and(|at| !valid_deadline(at))
+                    || !valid_sentence
+                {
                     return Err(StoreError::RequestConflict);
                 }
                 let mut value = json!({"awaiting": "external_result", "block": block});
@@ -368,6 +374,61 @@ mod tests {
             .is_err()
         );
         assert!(decode_end(RunRowKind::WaitEnded, &json!({"block_id":"b-one", "call_id":"call-one", "outcome":"resolved", "result":{"awaiting":"inbox", "content":"private"}})).is_err());
+    }
+
+    /// TL-10 / A-08. The sentence a product declares for the timeout travels inside
+    /// `block` on the start row and comes back whole on decode, so a wait closed by
+    /// patrol on another node reports the same body. A sentence with no deadline
+    /// behind it is refused here as well as at the protocol: the row is the last
+    /// place that could persist a field that can never take effect.
+    // @proves A-08 TL-10
+    #[test]
+    fn an_external_wait_row_carries_the_declared_timeout_sentence_and_refuses_one_without_a_deadline() {
+        let sentence = "用户在 10 分钟内没有回答，已超时结束。";
+        let block = ExternalWaitBlock {
+            kind: "question".into(),
+            payload: Map::from_iter([("question".into(), json!("Pick one"))]),
+            timeout_result: Some(sentence.into()),
+        };
+        let start = BlockStart::Wait(WaitStart::External { block: block.clone(), deadline: Some(42.25) });
+        let id = start.id("run-one", "call-one");
+        let row = start.row(&id, "call-one").unwrap();
+        // The sentence sits on the row's block, not as a column of its own.
+        assert_eq!(row.content["block"]["timeout_result"], sentence);
+        assert_eq!(row.content["deadline"], 42.25);
+        assert_eq!(
+            decode_start(row.kind, &Value::Object(row.content)).unwrap(),
+            (id.as_str(), "call-one", start)
+        );
+        // No sentence declared: nothing is written for it, and the row still decodes.
+        let plain = BlockStart::Wait(WaitStart::External {
+            block: ExternalWaitBlock { timeout_result: None, ..block.clone() },
+            deadline: Some(42.25),
+        });
+        let plain_row = plain.row(&id, "call-one").unwrap();
+        assert!(plain_row.content["block"].get("timeout_result").is_none());
+        assert_eq!(decode_start(plain_row.kind, &Value::Object(plain_row.content)).unwrap().2, plain);
+        // A sentence with no deadline, a blank one, or one over the bound: refused.
+        for bad in [
+            BlockStart::Wait(WaitStart::External { block: block.clone(), deadline: None }),
+            BlockStart::Wait(WaitStart::External {
+                block: ExternalWaitBlock { timeout_result: Some("  ".into()), ..block.clone() },
+                deadline: Some(42.25),
+            }),
+            BlockStart::Wait(WaitStart::External {
+                block: ExternalWaitBlock { timeout_result: Some("长".repeat(1025)), ..block.clone() },
+                deadline: Some(42.25),
+            }),
+        ] {
+            assert!(matches!(bad.row(&id, "call-one"), Err(StoreError::RequestConflict)));
+        }
+        // Exactly at the bound is accepted.
+        BlockStart::Wait(WaitStart::External {
+            block: ExternalWaitBlock { timeout_result: Some("长".repeat(1024)), ..block },
+            deadline: Some(42.25),
+        })
+        .row(&id, "call-one")
+        .unwrap();
     }
 
     fn approval_start() -> BlockStart {

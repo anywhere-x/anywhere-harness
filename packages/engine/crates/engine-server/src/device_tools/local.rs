@@ -209,6 +209,8 @@ pub(crate) struct LocalRuntime {
     allow_unsandboxed: bool,
     file_stat_hash: bool,
     file_create_new: bool,
+    /// Whether the Runtime declared the chunked-append mode (DV-52).
+    file_append: bool,
     max_frame_bytes: usize,
     max_file_bytes: usize,
     max_file_write_bytes: usize,
@@ -348,6 +350,7 @@ impl LocalRuntime {
             allow_unsandboxed: settings.allow_unsandboxed,
             file_stat_hash: ready.file_stat_hash,
             file_create_new: ready.file_create_new,
+            file_append: ready.file_append,
             max_frame_bytes: ready.max_frame_bytes,
             max_file_bytes: ready.max_file_bytes,
             max_file_write_bytes: ready.max_file_write_bytes,
@@ -909,6 +912,18 @@ enum ProductPath {
     Entry,
 }
 
+/// What a chunked asset step is about, which decides the Local axis it is
+/// adjudicated on. A pack reads a directory (scan); an unpack onto the target
+/// writes a tree below the version directory's parent (write-tree); and the
+/// release of a source `asset.pack` snapshot — an `asset.unpack` `abort`
+/// carrying the snapshot's id — only deletes a private temporary file the scan
+/// created, so it is judged on the scan axis at the source data root (DV-52).
+pub(super) enum AssetStep<'a> {
+    Pack { path: &'a str },
+    Unpack { parent: &'a str },
+    Release,
+}
+
 impl LocalDevice {
     /// The identity this binding carries.
     pub(super) fn identity(&self) -> &LocalIdentity {
@@ -1359,11 +1374,11 @@ impl LocalDevice {
             if create && !runtime.file_create_new {
                 return Err(known("DEVICE_UNSUPPORTED"));
             }
-            let length = params["data_b64"]
-                .as_str()
-                .ok_or(known("INVALID_ARGUMENT"))?
-                .len();
-            if length > runtime.max_file_write_bytes.div_ceil(3) * 4 {
+            // A complete write or one `append` chunk carries bytes; the other
+            // chunked-append modes carry none (DV-52). The cap is on the bytes
+            // actually sent in this request.
+            let length = params["data_b64"].as_str().and_then(decoded_len).unwrap_or(0);
+            if length > runtime.max_file_write_bytes {
                 return Err(known("RESOURCE_EXHAUSTED"));
             }
         }
@@ -1626,6 +1641,11 @@ impl LocalDevice {
             .decode()
     }
 
+    /// Whether this Runtime declared the chunked-append mode (DV-52).
+    pub(super) fn file_append(&self) -> bool {
+        self.runtime.file_append
+    }
+
     pub(super) fn asset_root(&self) -> &str {
         &self.root
     }
@@ -1675,6 +1695,10 @@ impl LocalDevice {
         receipt.verify()
     }
 
+    /// The whole-package landing (no `mode`), kept and unchanged for the
+    /// one-shot contract and its tests; a Skill sync lands through
+    /// `asset_step` by chunked append (DV-52).
+    #[allow(dead_code)]
     pub(super) async fn asset_unpack<F: Future<Output = Result<(), DeviceError>>>(
         &self,
         slot: CommandSlot,
@@ -1817,6 +1841,76 @@ impl LocalDevice {
         }
         self.runtime.call(slot, &self.identity, id, "file.write", json!({"root":self.root,"path":path,"data_b64":STANDARD.encode(bytes), "create_new":create_new}), None).await?.decode()
     }
+
+    /// One chunked-append step of `file.write` (DV-52): same write-axis
+    /// permission as a complete write, the per-chunk byte cap checked on the
+    /// chunk actually sent, and the caller names the receipt shape it expects.
+    pub(super) async fn append_step<T: DeserializeOwned>(
+        &self,
+        slot: CommandSlot,
+        id: &str,
+        path: &str,
+        mut params: Value,
+    ) -> Result<T, DeviceError> {
+        self.permit("file.write", PathAccess::Write, path)?;
+        if let Some(encoded) = params.get("data_b64").and_then(Value::as_str)
+            && decoded_len(encoded).is_some_and(|len| len > self.runtime.max_file_write_bytes)
+        {
+            return Err(known("RESOURCE_EXHAUSTED"));
+        }
+        params["root"] = json!(self.root);
+        params["path"] = json!(path);
+        self.runtime.call(slot, &self.identity, id, "file.write", params, None).await?.decode()
+    }
+
+    /// One step of a chunked asset operation (DV-52): `asset.pack` with a
+    /// `mode` (`begin`, `read`), or `asset.unpack` with a `mode` (`begin`,
+    /// `append`, `commit`, `abort`). The per-chunk byte cap is checked on the
+    /// chunk actually sent, never on the whole package, so a package may be
+    /// any size; and the caller names the receipt shape it expects.
+    pub(super) async fn asset_step<
+        T: DeserializeOwned,
+        F: Future<Output = Result<(), DeviceError>>,
+    >(
+        &self,
+        slot: CommandSlot,
+        id: &str,
+        operation: &'static str,
+        step: AssetStep<'_>,
+        mut params: Value,
+        deadline: Instant,
+        authorize: impl FnMut() -> F,
+    ) -> Result<T, DeviceError> {
+        match (&step, operation) {
+            (AssetStep::Pack { path }, "asset.pack") => {
+                self.permit("asset.pack", PathAccess::Scan, path)?;
+                params["path"] = json!(path);
+            }
+            (AssetStep::Unpack { parent }, "asset.unpack") => {
+                self.permit("asset.unpack", PathAccess::WriteTree, parent)?;
+            }
+            (AssetStep::Release, "asset.unpack") => {
+                self.permit("asset.pack", PathAccess::Scan, &self.root.clone())?;
+            }
+            _ => return Err(known("INVALID_ARGUMENT")),
+        }
+        // The cap is on the decoded bytes of this one chunk, never on the
+        // whole package. The encoded length alone cannot tell `cap` from
+        // `cap + 1` or `cap + 2` (three byte counts share one Base64
+        // length), so the padding is taken off.
+        if let Some(encoded) = params.get("data_b64").and_then(Value::as_str) {
+            let padding = encoded.len() - encoded.trim_end_matches('=').len();
+            let decoded = encoded.len() / 4 * 3 - padding.min(2);
+            if decoded > self.runtime.max_file_write_bytes {
+                return Err(known("RESOURCE_EXHAUSTED"));
+            }
+        }
+        params["root"] = json!(self.root);
+        self.runtime
+            .call_at_head(slot, &self.identity, id, operation, params, deadline, authorize)
+            .await?
+            .decode()
+    }
 }
 
 #[derive(Deserialize)]
@@ -1839,6 +1933,7 @@ struct Ready {
     request_dedupe: bool,
     file_stat_hash: bool,
     file_create_new: bool,
+    file_append: bool,
     max_frame_bytes: usize,
     max_file_bytes: usize,
     max_file_write_bytes: usize,
@@ -2434,6 +2529,22 @@ async fn reap_status(child: &mut Child) -> Result<ExitStatus, &'static str> {
     }
 }
 
+/// The byte count a standard-Base64 payload decodes to, without decoding it.
+/// `None` when it is not standard Base64 (a multiple of four with at most two
+/// trailing `=`). The encoded length alone cannot answer this: `n`, `n+1` and
+/// `n+2` bytes can encode to the same length, so a cap checked on the encoded
+/// length would let one or two bytes over slip through.
+fn decoded_len(encoded: &str) -> Option<usize> {
+    if !encoded.len().is_multiple_of(4) {
+        return None;
+    }
+    let padding = encoded.len() - encoded.trim_end_matches('=').len();
+    if padding > 2 || encoded.bytes().any(|b| !(b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))) {
+        return None;
+    }
+    Some(encoded.len() / 4 * 3 - padding)
+}
+
 fn known(code: &'static str) -> DeviceError {
     DeviceError::before_send(code)
 }
@@ -2490,6 +2601,7 @@ pub(super) fn fixture_local_runtime(instance: &str, shell: &str, live: bool) -> 
         allow_unsandboxed: false,
         file_stat_hash: false,
         file_create_new: false,
+        file_append: false,
         max_frame_bytes: 1024 * 1024,
         max_file_bytes: 1024,
         max_file_write_bytes: 1024,
@@ -2548,6 +2660,9 @@ pub(super) fn fixture_identity(product: &str, session: &str, agent: &str) -> Loc
 #[cfg(test)]
 #[path = "asset_ipc_fixture.rs"]
 mod asset_ipc_fixture;
+#[cfg(test)]
+#[path = "local/asset_chunked_fixture.rs"]
+mod asset_chunked_fixture;
 #[cfg(test)]
 #[path = "bash_ipc_fixture.rs"]
 mod bash_ipc_fixture;

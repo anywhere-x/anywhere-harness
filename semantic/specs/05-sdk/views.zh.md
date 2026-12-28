@@ -85,13 +85,14 @@ HK-06 的同步钩子诊断由执行回调的进程维护。`single` 部署通�
 
   - `text` / `thinking`：`attempt, text, stats, ended_at?`——这次尝试的正文/思考还在输出，按当前步生效配置经 CF-30 逐段脱敏（跨段持留尾部窗口，正常结束未命中完整词的前缀原样补发）；`stats` 是到这个片段为止的估算速度 `{first_token_ms, output_tokens, tokens_per_s, estimated: true}`（准确值在 `agent` 快照的 `last_call`，SV-09）；`ended_at` 只有 `thinking` 会被设置：本步第一个 `text` 或 `tool_call` 片段到达时（"正在构思"由引擎决定何时结束）；
   - `tool_call`：`call_id, name, index, arguments, title?`。收到非空调用编号与工具名后立即发布，带上同一调用已收到的参数前缀，后续片段按该条目追加。`title` 取本步工具声明中的非空标题，与 `model.call` 持久调用和历史工具卡同源。展示字段按当前步生效配置经 CF-30 先遮后截，参数预览在脱敏后至多保留前 64 KiB（以完整 UTF-8 字符为界），每次尝试最多跟踪 16 个工具预览。完整参数以已提交的工具卡为准。
+  - `tool_progress`：`call_id, percent, label?`——一个前台工具正在执行且能报出进度。`percent` 是 0 到 100 的整数，表示这次调用已完成的比例，不含单位也不说明在计量什么；`label` 是可选的展示文字。工具自己决定比例怎么算，产品不得从参数、输出或已过时间推算进度，也不得把 `percent` 换算成字节或剩余时间。工具调用结束（完成、失败或被停止）时引擎 `remove` 该条目；工具卡由已提交流水取代后不再显示进度，流水与工具卡不保存进度。进度只用于展示，不进入任何持久视图。
   - `tool_output`：`call_id, text, dropped`——前台工具正在输出；`text` 只保留末尾 65536 个 Unicode 码点，`dropped` 是已丢弃的头部码点数，生产方与消费方按同一规则截尾；本节的字符长度、追加 `offset` 与 `dropped` 均以 Unicode 码点计数，组合字符分别计数，不使用 UTF-8 字节数或 UTF16 存储单元；
   - `model_attempt`：`label, attempt`——请求已发出、这一步还没有任何片段。若首片是 `thinking`，先发布首片再移除同一执行、步号和尝试编号的 `model_attempt`。消费方用这三个字段关联同一次尝试，有思考内容时可在原展示位置更新；
   - `mcp_prepare`：`name, label`——正在准备这个工具源；
   - `model_retry_wait`：`label, attempt, remaining_s`——退避等待中；
   - `compaction`：`label` 为 `Compacting Context`。产品按条目种类 `compaction` 本地化。
 
-  键（引擎生成）：`text` = `live:<run_id>:<step>:text`；`thinking` = `live:<run_id>:<step>:thinking`；`tool_call` = `live:tool_call:<call_id>`；`tool_output` = `live:tool_output:<call_id>`；`model_attempt` = `live:<run_id>:<step>:attempt`；`model_retry_wait` = `live:<run_id>:<step>:retry`；`mcp_prepare` = `live:<run_id>:mcp:<name>`；`compaction` = `live:<run_id>:compaction:<compaction_key>`。
+  键（引擎生成）：`text` = `live:<run_id>:<step>:text`；`thinking` = `live:<run_id>:<step>:thinking`；`tool_call` = `live:tool_call:<call_id>`；`tool_progress` = `live:tool_progress:<call_id>`；`tool_output` = `live:tool_output:<call_id>`；`model_attempt` = `live:<run_id>:<step>:attempt`；`model_retry_wait` = `live:<run_id>:<step>:retry`；`mcp_prepare` = `live:<run_id>:mcp:<name>`；`compaction` = `live:<run_id>:compaction:<compaction_key>`。
 
   四种操作（`event: live` 的 data，`id:` 仍为 `版本号-管道位置`）：
 
@@ -153,6 +154,10 @@ Debug 的 `payload` 逐行展示已提交的声明字段，保留正文、结构
 | 连接记下管道末尾之后、读库之前又有提交 | 该提交可由授权快照或后续管道记录交付，已覆盖的版本只消耗管道位置 | SV-03 |
 | 外部工具源连不上 | 准备期间 live 文档有 `mcp_prepare` 条目、结束 `remove`；`tools.resolved` 提交后推一条 `agent` 快照，`tool_sources` 里这个源 `status: failed` 并带原因；消息时间线保留一张带失败源名称和原因码的通知卡；执行照常继续 | SV-13、SV-09 |
 | 产品收到不认识的 `live` 种类 | 照常存入 live 文档、投影层不认识就不画（不报错） | SV-13 |
+| 工具能报出进度（如分块复制的 CopyFile、触发同步的 Skill） | live 文档有 `tool_progress` 条目，`percent` 随实际完成比例 `patch`；产品在工具卡上显示百分比 | SV-13 |
+| 工具执行结束、失败或被停止 | 引擎 `remove` 该调用的 `tool_progress`；工具卡由已提交流水取代，历史工具卡不显示进度 | SV-13 |
+| 工具报出的百分比越界或倒退 | 越界按协议错误丢弃该操作；不高于当前值的 `percent` 不改变条目、不涨 `rev`、不发事件 | SV-13 |
+| 产品收到不认识 `percent` 的旧工具卡数据 | 照常显示工具卡，不显示进度 | SV-13 |
 | 模型逐字输出很多，断线期间管道已截掉旧事件 | 重连走开屏：五份快照、live 快照与缺的条目都补回，不受截掉影响 | SV-03 |
 | 执行开始、结束或挂起 | 提交后推一个 `docs`，带新的 `agent` 快照；执行开始时另带新的执行卡与唤醒消息的输入卡，结束时带并进结局与结束时间的执行卡 | SV-09、SV-01 |
 | 模型请求失败、退避等待重试 | 流水不写行；模型插口决定重试时对 live 文档 `put` `model_retry_wait` 条目，等待期间每秒 `patch`（`label` 与 `remaining_s`），下一次尝试开始前 `remove`；`agent` 快照的 `stage` 保持 `null` | SV-13、SV-09 |

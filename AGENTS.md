@@ -1,151 +1,150 @@
-# 项目规则
+# Project rules
 
-本文件适用于整个仓库。目标目录中更近的 `AGENTS.md` 只补充局部约束。项目事实以规范、机器契约、源码和测试为准。
+English | [中文](AGENTS.zh.md)
 
-## 这个仓库是什么
+This file applies to the whole repository. A nearer `AGENTS.md` in a target directory only adds local constraints. The specification, the machine contracts, the source code and the tests are the authority on project facts.
 
-Anywhere Harness 是开源的 agent 执行引擎：产品通过 HTTP + JSON + SSE 接进来，引擎负责推进模型一步步调工具、派子代理、等审批，并在故障后恢复。它不是产品——用户、会话目录、模型目录和业务授权都由接入的产品自己管。
+## What this repository is
 
-第一次进入这个仓库，按这个顺序建立理解：
+Anywhere Harness is an open-source agent execution engine: products connect over HTTP + JSON + SSE, and the engine drives the model through calling tools step by step, dispatching subagents, waiting for approvals, and recovering after failures. It is not a product — users, the session directory, the model directory and business authorisation are all managed by the product that connects to it.
 
-1. 读根目录 [README.zh.md](README.zh.md)（英文 [README.md](README.md)）：它是什么、能做什么、不是什么、为什么这样设计。
-2. 读 [规范总览](semantic/specs/README.md)，再读[全局原则](semantic/specs/01-foundation/principles.md)——后面所有取舍的依据。
-3. 要改东西时按 `develop-harness` 技能的流程走：规范 → 场景 → 测试 → 实现 → 验证；命令见根目录 [CONTRIBUTING.zh.md](CONTRIBUTING.zh.md)。
+The first time you enter this repository, build your understanding in this order:
 
-引擎只有三层——接口层、编排层、事实层——外加内核和端口，依赖只能向下。`packages/engine` 是 Rust 工作区；`packages/engine-sdk` 等 Node 包在引擎之外，只依赖接口契约。
+1. Read the root [README.md](README.md) (Chinese `README.zh.md`): what it is, what it can do, what it is not, and why it is designed this way.
+2. Read the [specification overview](semantic/specs/README.md), then the [global principles](semantic/specs/01-foundation/principles.md) — the basis for every trade-off that follows.
+3. To change something, follow the `develop-harness` skill's workflow: specification → scenario → test → implementation → verification; the commands are in the root [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## 权威来源
+The engine has only three layers — interface, orchestration, facts — plus the kernel and the ports; dependencies point downward only. `packages/engine` is the Rust workspace; `packages/engine-sdk` and the other Node packages sit outside the engine and depend only on the interface contracts.
 
-- 语义材料统一放在 `semantic/`：规范、约束登记表、场景故事、问题登记、用词表、项目扩展检查和
- 接入配置 `config.json`。布局和格式见 `develop-harness` 技能的语义地图说明。
-- 规范在 `semantic/specs/`，每篇一个目录：`README.md` 是总览，其余每个 `.md` 是一章，`contracts/` 是机器登记表。
-- 约束编号是全库唯一锚点：规范、登记表、场景、测试都引用同一个编号。
-- 用词对齐表在 `semantic/wording.md`；同一概念全库只用一个词。
+## Sources of authority
 
-## 开始前
+- The semantic material lives under `semantic/`: the specification, the constraint registry, the scenario stories, the issue register, the wording table, the project extension checks and the intake configuration `config.json`. Its layout and format are described by the `develop-harness` skill's semantic map documentation.
+- The specification is under `semantic/specs/`, one directory per spec: `README.md` is the overview, every other `.md` is a chapter, and `contracts/` holds the machine registries.
+- A constraint id is a repository-wide unique anchor: the specification, the registry, the scenarios and the tests all cite the same id.
+- The wording alignment table is `semantic/wording.md`; one concept has exactly one word across the repository.
 
-- 修改文件前读取目标路径适用的全部 `AGENTS.md`。
-- 需求模糊或与设计冲突时不猜意图、不给方案：按 `develop-harness` 的学习关卡，请提需求的人先读相关设计、
- 用设计的话复述，核对通过后再继续。
-- 多步任务先写简短计划，列明成功标准和验证方式。
-- 委派子智能体时分小批，每批不超过约 30 分钟或 5 个文件。每完成一小块，在任务消息里汇报进度、证据位置、下一步和负责的文件。
-- `.harness/` 只供测试工具自动写入。测试按固定路径覆盖最新结果，共用有上限的缓存，并在退出时回收临时数据。智能体禁止在该目录写入检查点、交接、调查记录、手工日志、脚本或工作树。
+## Before you start
 
-## 与用户沟通
+- Before modifying a file, read every `AGENTS.md` that applies to the target path.
+- When a requirement is ambiguous or conflicts with the design, do not guess the intent and do not propose a solution: per the `develop-harness` learning gate, ask the person who raised the requirement to read the relevant design first, restate it in the design's own words, and continue only once that has been checked.
+- For a multi-step task, write a short plan first that names the success criteria and how they will be verified.
+- When delegating to subagents, use small batches of at most about 30 minutes or 5 files each. After each small piece, report progress in the task message: evidence locations, the next step, and the files it owns.
+- `.harness/` is written only by the test tooling, automatically. Tests overwrite the latest results at fixed paths, share a bounded cache, and reclaim temporary data on exit. Agents MUST NOT write checkpoints, hand-offs, investigation notes, manual logs, scripts or worktrees in that directory.
 
-- 说人话：专业术语在使用处用一两句通俗的话说明它是什么、为什么此刻相关。
-- 只修改完成任务必需的内容，不顺手重构、格式化或清理无关代码。
-- 工作树中的既有改动默认属于用户；不得擅自 stash、restore、reset、clean 或覆盖。
+## Communicating with the user
 
-### 开发者有 ADHD
+- Speak plainly: at the point of use, explain a technical term in a sentence or two of everyday language — what it is and why it matters right now.
+- Change only what the task needs; do not refactor, reformat or clean up unrelated code along the way.
+- Existing changes in the working tree belong to the user by default; you MUST NOT stash, restore, reset, clean or overwrite them on your own initiative.
 
-工作记忆小（不在屏幕上的就会忘）、启动最难、模糊的时间感受不到、看不见的进展等于没有。所以回复按下面的形状写，每轮都适用，换话题也不失效：
+### The developer has ADHD
 
-1. **第一行就是结论或下一步动作**：不铺垫背景、不先讲计划；命令、路径、代码片段放最前。
-2. **多步就编号**：每步一个有界动作，用最少的步数；能并进上一步的就并掉。
-3. **每轮重述进度**：如"第 3 步（共 5 步）完成：……；下一步：……"。不要求对方"记住前面说的 X"。
-4. **结尾只给一个具体动作**：两分钟内能做完的那件事，写在"你要做的"下面。
-5. **一次只处理一件事**：发现第二个问题，先做完第一个，再把第二个单独提出来问；不夹"顺便说一下"。
-6. **时间估计给具体单位**："约 15 分钟""一个下午"，不说"要花点功夫"。
-7. **完成的东西要看得见**：说清楚现在什么能用了、怎么验证，不埋在总结里。
-8. **出错就事论事**：直接写原因和修法，不说"糟糕""好像有点问题"。
-9. **列表每组不超过 5 项**：多了就分组、最相关的排前面；这只约束展示，不能因此漏掉该做的分析。
-10. **不寒暄、不复述、不客套收尾**：不以"好的""让我来"开头，不在结尾问"还有别的吗"。
+Small working memory (what is off the screen is forgotten), getting started is the hardest part, a vague sense of time, and progress that cannot be seen does not exist. So write replies in the shape below — on every turn, and it does not stop applying when the topic changes:
 
-例外：对方要求"讲清楚 / 带我过一遍"时完整讲，但加小标题方便跳读；删除、强推、数据库迁移等破坏性操作先确认；连续三轮"还是不行"就停下来，指出可能错的假设，只问一个诊断问题；需求真有歧义时问一个简短问题，不猜。
+1. **The first line is the conclusion or the next action**: no lead-up, no plan first; commands, paths and code snippets go first.
+2. **Number multi-step replies**: one bounded action per step, in as few steps as possible; merge a step into the previous one when it can be merged.
+3. **Restate progress on every turn**: for example "step 3 (of 5) done: …; next: …". Do not ask the reader to "remember X from before".
+4. **End with exactly one concrete action**: the one thing that can be finished within two minutes, written under "What you do".
+5. **Handle one thing at a time**: when you find a second problem, finish the first, then raise the second separately; no "by the way".
+6. **Give time estimates in concrete units**: "about 15 minutes", "an afternoon" — never "this will take some work".
+7. **Make what is finished visible**: say exactly what now works and how to verify it; do not bury it in the summary.
+8. **Be matter-of-fact about mistakes**: state the cause and the fix directly; do not say "oops" or "there seems to be a slight problem".
+9. **No more than 5 items per list group**: beyond that, group them and put the most relevant first; this constrains presentation only, and MUST NOT cause any due analysis to be left out.
+10. **No pleasantries, no restating, no polite closing**: do not open with "Sure" or "Let me", and do not close with "anything else?".
 
-发送前自查：只读第一行和最后一行，对方能否知道"刚发生了什么"和"下一步做什么"。
+Exceptions: when asked to "explain this clearly / walk me through it", give the full account with subheadings for skimming; confirm first before destructive operations (deleting, force-pushing, database migrations); after three consecutive rounds of "still not working", stop, point out the assumption that may be wrong, and ask one diagnostic question; when a requirement is genuinely ambiguous, ask one short question instead of guessing.
 
-## 实现原则
+Self-check before sending: reading only the first line and the last line, can the reader tell "what just happened" and "what to do next"?
 
-- **生产方声明大于消费方推理**：一件事是什么，由产生它的一方写成明确字段；使用方只按字段处理，不得依据
- 名称、正文、报错文本、时机或字段缺失去推断。缺省值只在契约里定义一次，使用方不得各自补默认值。
-- 权限字段语义以 `semantic/specs/03-tools/permissions.md` 的 PM-25、PM-26、PM-28 为准：不得把“子代理只能收窄父权限”解释为禁止 `permission.preset`，也不得因 `permission.name` 不参与权限计算而删除其透传、持久化或回显；变更必须同步规范、契约、完整调用链与场景。
-- 模型回显以 CF-23 为准：`model.id` 是产品模型身份，只透传保存与回显，不参与模型调用；主代理、子代理、SDK 和产品不得丢弃，也不得按型号或协议反查补身份。
-- 修复根因和完整调用链，不在表层增加绕过逻辑。
-- 一个状态只有一个权威所有者；派生视图不得反向覆盖事实。
-- 不为假设中的未来需求增加配置、抽象、兼容分支或空壳包；包和目录用到时才建。
-- 修改协议时先更新机器契约，再更新生产者、消费者和测试。
-- 持久化、重试、恢复、取消和并发路径必须保持稳定身份与幂等语义。
-- **数据库从 v1 起维护完整基线和连续的逐版增量 SQL，不兼容基线前的库**。引擎正常启动只初始化空库或核验当前库。独立部署由运维停机升级；本地产品在启动内嵌引擎前通过 SDK 显式调用引擎离线升级，自行管理产品库升级。真实数据操作按实际授权单独处理。
+## Implementation principles
 
-## Rust 引擎重构规则
+- **The producer's declaration over the consumer's inference**: what a thing is, is written by the party that produces it as explicit fields; consumers act on fields only and MUST NOT infer from names, bodies, error text, timing or the absence of a field. A default is defined exactly once, in the contract; consumers MUST NOT each add their own.
+- Permission field semantics follow PM-25, PM-26 and PM-28 of `semantic/specs/03-tools/permissions.md`: "a subagent can only narrow the parent's permissions" MUST NOT be read as forbidding `permission.preset`, and `permission.name` MUST NOT be dropped from pass-through, persistence or echo, or be removed, because it takes no part in the permission computation; a change MUST update the specification, the contracts, the complete call chain and the scenarios together.
+- Model echo follows CF-23: `model.id` is the product's model identity — passed through, stored and echoed only, never used to call a model. The main agent, subagents, the SDK and the product MUST NOT drop it, and MUST NOT reverse-lookup an identity from the model name or the protocol.
+- Fix the root cause and the complete call chain; do not add surface-level workarounds.
+- One state has exactly one authoritative owner; a derived view MUST NOT write back over the facts.
+- Do not add configuration, abstractions, compatibility branches or empty shell packages for hypothetical future needs; create a package or directory when it is used.
+- When changing a protocol, update the machine contracts first, then the producers, the consumers and the tests.
+- Persistence, retry, recovery, cancellation and concurrency paths MUST keep stable identities and idempotent semantics.
+- **From v1 the databases maintain a complete baseline and continuous per-version incremental SQL; databases older than the baseline are not supported.** Normal engine startup only initialises an empty database or verifies the current one. A standalone deployment is upgraded by operations with downtime; before starting the embedded engine, a local product calls the engine's offline upgrade explicitly through the SDK and manages its own product database upgrade. Operations on real data are handled separately under the actual authorisation.
 
-本节适用于引擎设计、实现、审查和验收。各模块的约束与测试锚点见 [Rust 引擎重构的交付要求](semantic/rust-engine-rewrite.md)。已有机器契约与已确认要求冲突时，同步修订对应的规范、机器契约、场景和调用链。
+## Rust engine rewrite rules
 
-### 交付范围与代码职责
+This section applies to engine design, implementation, review and acceptance. Each module's constraints and test anchors are in the [Rust engine rewrite delivery requirements](semantic/rust-engine-rewrite.md). When an existing machine contract conflicts with a confirmed requirement, revise the corresponding specification, machine contract, scenarios and call chain together.
 
-- Rust 引擎与 Rust 设备执行端落在现有 Anywhere Harness 工程的 `packages/engine`。完整引擎代码和行为测试迁至 Rust，移除旧 Python 引擎源码、启动链和解释器分发。SDK、Mock 测试服务和 Anywhere 产品使用 Node。Anywhere 定位为本地客户端，可连接本机引擎或云端引擎。保持原归档和指定参考仓可用于对照。
-- `anywhere` 的 `3cf781d2` 与 Anywhere 的 `33d2294c` 是行为基线。创建、发送与续发、撤回、回退与分叉、主动打断、故障接手、租约、流水、审批与等待、子代理、归档和读面等现有行为及场景都要保留。对比同一输入下的回执、流水顺序、终态和恢复结果。
-- 模块按领域和职责拆开。入口验证身份与参数，内核只依赖标准库并编排单步，Runtime 负责推进、取消和恢复，通过异步 Store 接口访问存储。Store 通用层维护会话、收件箱、流水、视图和租约的共用类型与规则。Provider 实现对应数据库的 SQL、事务、锁和时钟，由装配层选择。模型协议适配、设备 I/O 和公开投影各自独立。
-- 实现以 Rust 的实测为优化依据。关注参考仓的性能变化，采用能通过相同语义和故障场景的设计。代码、测试、安装和实际部署的证据齐备后才算完成重构。
+### Delivery scope and code responsibilities
 
-### 执行、数据库与内存视图
+- The Rust engine and the Rust device executor live in `packages/engine` of the existing Anywhere Harness project. The complete engine code and behaviour tests move to Rust; the old Python engine source, its startup chain and its interpreter distribution are removed. The SDK, the mock test service and the Anywhere product use Node. Anywhere is positioned as a local client that can connect to a local engine or a cloud engine. The original archive and the designated reference repositories may be kept for comparison.
+- `3cf781d2` of `anywhere` and `33d2294c` of Anywhere are the behaviour baseline. Existing behaviours and scenarios MUST all be preserved: create, send and follow-up, withdraw, rewind and fork, interrupt, failure takeover, leases, the journal, approval and wait, subagents, archive and the read surfaces. Compare receipts, journal order, terminal states and recovery results under the same input.
+- Modules are split by domain and responsibility. The entry point authenticates and validates parameters; the kernel depends only on the standard library and orchestrates single steps; the Runtime drives advancing, cancellation and recovery; storage is reached through the asynchronous Store interface. The Store common layer maintains the shared types and rules for sessions, inbox, journal, views and leases. The Provider implements the SQL, transactions, locks and clock of its database, selected by the assembly layer. Model protocol adapters, device I/O and the public projections are each independent.
+- Optimisation is based on what Rust actually measures. Watch the reference repository's performance changes and adopt designs that pass the same semantic and failure scenarios. The rewrite is done only when the evidence is complete: code, tests, installation and real deployment.
 
-- 每个节点只运行一个 Rust 引擎进程，使用 Tokio 多线程在分配到的 CPU 核上推进并发会话。旧独立 Worker 进程和 `server.execution_workers` 进程数配置退役。分别约束在途会话、阻塞 I/O、SQL 连接及订阅积压，取消后在实际操作结束时才释放资源名额。
-- 装配层按部署形态绑定组件。本机 `single` 使用 SQLite 与内存 MessageBus，云端 `cluster` 使用 PostgreSQL 或 MySQL 与 Redis MessageBus。三种组合通过同一组接口复用 Runtime、调度器、公开读面和 SSE，使用同一套行为契约。两种云端部署分别验收双节点并发、失权、打断、巡检与故障接手。
-- 云端引擎宿主只允许写部署日志。配置与密钥从只读配置或环境注入，持久事实写数据库，短期观测留在 Redis，工作文件及中间产物交给所选 Device。云端通过只读文件系统实测启动、执行、停止、接手和退出。`single` 持有本机独占部署锁和节点锁时可以加速撤销旧租约，随后仍走正常的数据库认领与执行路径。云端仅接手已到期的租约。
-- **整个 Run（一次执行）使用 Runtime 在内存中计算和维护的视图与快照。** 取得执行权或接手时装载一次已提交快照。上下文、生效配置、逻辑步、工具状态及其他可从提交批次计算出的视图按确认的增量更新。事务失败与回滚保留上个已提交版本。正常推进的全量快照重复读取数为零。对应规范为 [R-01、R-06](semantic/specs/01-foundation/runtime.md) 和 [MB-05](semantic/specs/01-foundation/principles.md)。
-- 数据库负责持久事实和执行权。同一请求编号与内容重试返回原结果，同号异内容拒绝。SK-03 的产品输入按会话只在待处理期间查重，待处理同号返回原受理结果，读入或撤回后同号可复用。产品请求编号与入箱来源键独立，每条新输入有自己的来源键。同一代理按租约串行推进，故障接手续做原 Run。失权即停派发及提交，终局与释放旧凭证同事务生效。续租、事务核验、新到跨节点输入的生效边界、版本缺口、冷历史与接手按需有界读库。能共用事务快照的准入核验合并为一次索引查询。提交只更新受影响的持久视图。模型、设备和 Redis 网络 I/O 在 SQL 事务外。
+### Execution, databases and the in-memory view
 
-### 设备与产品边界
+- Each node runs exactly one Rust engine process, using Tokio multi-threading to advance concurrent sessions on the CPU cores it is allocated. The old standalone Worker process and the `server.execution_workers` process-count configuration are retired. Bound in-flight sessions, blocking I/O, SQL connections and subscription backlog separately; after a cancellation, a resource slot is released only when the actual operation ends.
+- The assembly layer binds components by deployment mode. Local `single` uses SQLite and an in-memory MessageBus; cloud `cluster` uses PostgreSQL or MySQL with a Redis MessageBus. The three combinations reuse the Runtime, the scheduler, the public read surface and SSE through one set of interfaces, and share one behaviour contract. The two cloud deployments are each accepted on two-node concurrency, loss of ownership, interrupt, patrol and failure takeover.
+- A cloud engine host may write only its deployment logs. Configuration and secrets come from read-only configuration or environment injection; durable facts go to the database; short-lived observation stays in Redis; working files and intermediate products go to the selected Device. The cloud is verified, on a read-only file system, for start, execution, stop, takeover and exit. While `single` holds the local exclusive deployment lock and the node lock it may revoke old leases quickly, then follows the normal database claim and execution path. The cloud takes over expired leases only.
+- **The whole Run (one execution) uses views and snapshots computed and maintained in memory by the Runtime.** One committed snapshot is loaded when execution rights are acquired or taken over. Context, effective configuration, logical steps, tool state and the other views derivable from commit batches are updated by confirmed increments. A failed transaction or rollback keeps the last committed version. Under normal advancement the number of repeated full snapshot reads is zero. The governing specifications are [R-01, R-06](semantic/specs/01-foundation/runtime.md) and [MB-05](semantic/specs/01-foundation/principles.md).
+- The database owns durable facts and execution rights. The same request id with the same content returns the original result on retry; the same id with different content is refused. Product input under SK-03 is de-duplicated per session only while it is pending: the same id while pending returns the original acceptance result, and after it has been read in or withdrawn the same id may be reused. The product request id and the inbox origin key are independent, and every new input has its own origin key. The same agent advances serially under a lease, and failure takeover continues the original Run. Losing ownership stops dispatch and commit at once; the terminal state and the release of the old credential take effect in the same transaction. Lease renewal, transaction verification, the effective boundary of newly arrived cross-node input, version gaps, cold history and takeover read the database in bounded amounts as needed. Admission checks that can share a transaction snapshot are merged into one indexed query. A commit updates only the affected persistent views. Model, device and Redis network I/O stay outside SQL transactions.
 
-- Anywhere 自己管理技能、工具、智能体、模型和自有数据库与资源库。工作文件的浏览、搜索、读取、写入、搬运、技能来源读取与目标安装、在工作目录执行的 Git 和 Shell 都通过所选 Device，本机同样适用。产品和引擎不得借各自宿主的文件系统绕开 Device。
-- 一套 Rust `DeviceExecutor` 提供本机与远端设备执行。本机的预编译程序随 npm 平台包分发，远端部署同一实现。Node SDK 返回统一的 `Device`，由 SDK 处理本机私有 IPC、HTTP 直连或经绑定引擎转发的反向 WS。Rust `DeviceAdapter` 按声明能力用少量设备原语组合上层工具接口。
-- 设备入口保留鉴权、设备及资源归属、协议形状与能力检查。Device 文件原语使用设备进程当前系统账户的实际权限，工作目录仅用来解析相对路径。Device 不给文件操作另加限根、目录拒绝或凭据禁访。业务路径授权、审批与恢复由调用方处理。请求显式选择的受限命令由实际沙箱执行，能力不足时明确拒绝。设备执行端不维护业务去重账本。
-- 普通覆盖以最后一次真正成功发布为准，写前无需读取、摘要比较、版本仲裁或自动合并。显式仅新建由 Device 原子执行，同名冲突保留原文件。已送出但缺少可信回执的副作用按 `RESULT_UNKNOWN` 结案，只有显式新请求才可再执行。
+### Device and product boundary
 
-### 流水、公开读面与 Redis
+- Anywhere manages its own skills, tools, agents, models and its own databases and resource libraries. Browsing, searching, reading, writing and moving working files; reading skill sources and installing targets; and Git and Shell run in the working directory all go through the selected Device — locally too. The product and the engine MUST NOT bypass the Device through their own host's file systems.
+- One Rust `DeviceExecutor` provides local and remote device execution. The local prebuilt binary is distributed with the npm platform packages, and remote deployments run the same implementation. The Node SDK returns a unified `Device`, through which the SDK handles local private IPC, direct HTTP or reverse WS relayed through a bound engine. The Rust `DeviceAdapter` composes upper tool interfaces from a small number of device primitives according to the declared capabilities.
+- The device entry point keeps authentication, device and resource ownership, protocol shape and capability checks. Device file primitives use the actual permissions of the device process's current system account; the working directory is used only to resolve relative paths. The Device adds no separate root restriction, directory refusal or credential no-access of its own to file operations. Business path authorisation, approval and recovery are handled by the caller. A restricted command explicitly selected by a request is executed by the actual sandbox and refused explicitly when the capability is missing. The device executor keeps no business de-duplication ledger.
+- An ordinary overwrite is based on the last genuinely successful publish; no read-before-write, digest comparison, version arbitration or automatic merge is needed. An explicit create-only is executed atomically by the Device, and a name conflict keeps the original file. A side effect that has been sent but has no trustworthy receipt is closed as `RESULT_UNKNOWN`, and only an explicit new request may execute it again.
 
-- 内部流水保留完整执行事实。Rust 在公开读出口统一类型化过滤和转换，历史、断线补档及 SSE 共用字段白名单。大字段提供有界预览。获准查看的详情通过独立入口校验会话归属和当前授权，观察权限撤销后停止交付。SDK 和产品消费已声明的公开结构。
-- 保留支持历史分页和恢复的轻量索引。发布基于成功提交、可按版本续接的增量，正常实时推送避免逐帧回读视图表。首订阅以一致快照接续增量，旧版本不得使进度倒退，对版本缺口及末条通知丢失做有界补齐。用场景验证实时增量与流水重建结果一致。
-- **集群中对应观察范围没有有效订阅时，Redis 的 `docs` 和 `live` 观测发布次数为零。** 最后一个订阅断开或崩溃失效后停止发布。运行唤醒、停止和投递通知按需发送，由 SQL 事实与巡检保证正确性。有界临时进展服务首订阅及主动停止，终态按执行身份清理。
+### Journal, public read surface and Redis
 
-### 性能与验收
+- The internal journal keeps the complete execution facts. Rust applies typed filtering and transformation uniformly at the public read exit; history, disconnected catch-up and SSE share one field allow-list. Large fields get a bounded preview. A detail whose viewing is approved is checked, through a separate entry point, for session ownership and current authorisation; delivery stops once the observation permission is revoked. The SDK and the product consume the declared public structures.
+- Keep a lightweight index that supports history paging and recovery. Publication is based on successful commits, continues incrementally by version, and normal real-time pushes avoid reading the view table back frame by frame. A first subscription joins the increments from a consistent snapshot; an old version MUST NOT make progress go backwards; version gaps and a lost last notification are filled in boundedly. Scenarios verify that real-time increments agree with a rebuilt journal.
+- **When no valid subscription exists for an observation scope in the cluster, the number of `docs` and `live` observation publications to Redis is zero.** Publication stops after the last subscriber disconnects or crashes. Run wake-ups, stops and delivery notices are sent on demand; SQL facts and patrol guarantee correctness. Bounded temporary progress serves the first subscription and an explicit stop; terminal state is cleaned up by execution identity.
 
-- 云端单节点须实际推进 100+ 个活跃会话。同样的节点资源、每会话负载和 Mock 配置下，**120 路端到端 p95 不超过 2 路的 1.20 倍，32 路端到端 p95 不超过 2 路的 1.10 倍**。端到端从客户端发出消息起，到只读观察者看到持久终态为止，含模型与工具等待，不做任何扣除。测量负载为 `--workload workflow`：父代理写文件、派遣子代理、子代理经 Device 读文件、父代理 `WaitMailbox` 等结果后收尾，模型每轮约 1 秒。无订阅和每会话一个活跃订阅两种负载各自判定，同时报告 p50、p95、p99、失败数、资源用量和实际并发。
-- **云端三节点集群的 300 路端到端 p95 不超过同一三节点部署 2 路的 1.20 倍。** 三个节点采用同规格，两档使用相同的节点资源、每会话工作流负载及 Mock 配置，沿用上面的端到端计时口径。无订阅和每会话一个活跃订阅两种模式分别采集基线和压力波，两种模式均须通过。每波核实实际并发峰值达到请求档位，且全部会话达到成功持久终态。有订阅时每会话的活跃订阅须收到匹配的终态，无订阅时对应计数为零。每个 300 路波须有三个实际执行节点的证据。报告 p50、p95、p99、失败数、资源用量和实际并发。
-- 引擎自身耗时保留为内部诊断指标，不再是发布门槛。它从受理到持久终态逐会话计时，扣除可归因的模型与工具外部等待，重叠只扣一次；调度排队、内部处理、SQL 等待和提交计入。bench trace 照常采集并随报告输出，用于定位排队点。端到端口径含模型等待，分母大，对引擎自身退化的敏感度低；两个口径回答的问题不同，读数时并排看。
-- 按会话准入、步骤提交、续租、分页和补档统计数据库读写、实际往返、池排队及锁等待。分别测有观察者和无观察者的负载，记录 Redis 的运行提示、订阅管理和观测发布数量与字节数。
-- Mock 通过真实模型 HTTP 路径工作。每个模型用 `extra_headers` 指定测试场景，Mock 在响应头返回下一轮标记。引擎按 `response_header_forwarding` 带回标记，Mock 根据标记和之前的工具结果选回复。测试驱动启动和回收夹具，校验逐轮载荷和工具结果，以引擎提交的步和持久终态判定进展。Python 2/16 路对照用于定位优化收益，发布门槛采用 Rust 的单节点 32/120 路和三节点 300 路实测，各档均须在两种订阅模式下通过。
-- 用同级 Anywhere 的实际安装包运行现有端到端工作流，验证本机和远端设备、历史续流、正常退出与恢复。CPU、数据库、网络与依赖使用隔离夹具，测试失败或缺少环境时保留真实状态。
+### Performance and acceptance
 
-## 文档纪律
+- A single cloud node MUST actually advance 100+ active sessions. Under the same node resources, per-session load and mock configuration, **the 120-way end-to-end p95 MUST NOT exceed 1.20× the 2-way p95, and the 32-way end-to-end p95 MUST NOT exceed 1.10× the 2-way p95**. End-to-end runs from the client sending a message until a read-only observer sees the durable terminal state, including model and tool waits, with nothing deducted. The measured workload is `--workload workflow`: the parent agent writes a file and dispatches a subagent, the subagent reads the file through the Device, the parent agent waits for the result with `WaitMailbox` and then finishes; the model takes about 1 second per turn. Both the no-subscription and the one-active-subscription-per-session loads are judged separately, and p50, p95, p99, failure count, resource usage and actual concurrency are all reported.
+- **The 300-way end-to-end p95 of a three-node cloud cluster MUST NOT exceed 1.20× that of the same three-node deployment at 2 ways.** The three nodes are of the same specification; both levels use the same node resources, per-session workflow load and mock configuration, and the end-to-end timing above. For both the no-subscription and the one-active-subscription-per-session mode, baseline and stress waves are collected separately, and both modes MUST pass. For each wave, verify that the peak actual concurrency reaches the requested level and that every session reaches a successful durable terminal state. With subscriptions, every session's active subscriber MUST receive the matching terminal state; without subscriptions, the corresponding count MUST be zero. Every 300-way wave MUST have evidence of three actually executing nodes. Report p50, p95, p99, failure count, resource usage and actual concurrency.
+- The engine's own time is kept as an internal diagnostic and is no longer a release gate. It is timed per session from acceptance to the durable terminal state, deducting attributable external model and tool waits, deducting an overlap once only; scheduling queueing, internal processing, SQL waiting and commit are included. Bench traces are collected as before and output with the report, to locate queueing points. The end-to-end measure includes model waits, has a large denominator, and is less sensitive to engine-internal regressions; the two measures answer different questions, so read them side by side.
+- Count database reads and writes, actual round trips, pool queueing and lock waiting by session admission, step commit, lease renewal, paging and catch-up. Measure the load with and without observers separately, and record Redis run hints, subscription management and the count and byte size of observation publications.
+- The mock works through the real model HTTP path. Each model names its test scenario with `extra_headers`, and the mock returns the next-turn marker in the response headers. The engine carries the marker back per `response_header_forwarding`, and the mock picks its reply from the marker and the previous tool results. The test driver starts and reclaims fixtures, checks payloads and tool results turn by turn, and judges progress by the steps the engine commits and the durable terminal state. The Python 2/16-way comparison is used to locate optimisation gains; the release gate uses the measured Rust single-node 32/120-way and three-node 300-way runs, each of which MUST pass in both subscription modes.
+- Run the existing end-to-end workflows with a real installation package of the same Anywhere build, verifying local and remote devices, history continuation, normal exit and recovery. CPU, databases, network and dependencies use isolated fixtures; on test failure or a missing environment the real state is kept.
 
-- 文档只描述当前设计态；迁移过程和变更记录留在提交历史。
-- 设计文档不写"将来会"；没定的事登记为"待裁决"问题，裁决后写回设计文档。
-- 约束编号永不复用；废除时保留编号并标"已废除"，写法见 `develop-harness` 技能。
-- 每篇文档底部附术语表；同一概念全库严格同词。
-- 不假设读者有后端、分布式、数据库背景：从"没有它会遇到什么问题"讲起。
+## Documentation discipline
 
-## 安全边界
+- Documentation describes the current design state only; the migration process and change records stay in the commit history.
+- Design documents do not say "will in the future"; what is not settled is registered as a "pending decision" issue, and written back into the design document once decided.
+- Constraint ids are never reused; a retired one keeps its id and is marked "abolished", written as the `develop-harness` skill describes.
+- Every document ends with a glossary; one concept uses exactly the same word across the repository.
+- Do not assume the reader has a backend, distributed-systems or database background: start from "what goes wrong without it".
 
-- API Key、Token、Cookie、JWT、私钥和未脱敏业务数据不得进入日志、普通响应或仓库文件。
+## Security boundary
 
-## 本机产品环境与会话排查
+- API keys, tokens, cookies, JWTs, private keys and unredacted business data MUST NOT enter logs, ordinary responses or repository files.
 
-Anywhere Harness 的开发目录是 `/path/to/anywhere-harness`，Anywhere 产品的开发目录是同级的 `/path/to/anywhere-code`。早期引擎和产品的归档用作设计参考。排查用户会话先确定环境与实际数据根，避免读到同名旧库。
+## Local product environment and session troubleshooting
 
-| 环境 / 启动方式 | 产品库 | 内嵌引擎库 | 本机设备数据根 |
+The development directory of Anywhere Harness is `/path/to/anywhere-harness`, and the development directory of the Anywhere product is the sibling `/path/to/anywhere-code`. Archives of the early engine and product serve as design references. To troubleshoot a user session, first establish the environment and the actual data root, to avoid reading an old database of the same name.
+
+| Environment / how it is started | Product database | Embedded engine database | Local device data root |
 |---|---|---|---|
-| 开发：产品仓库 `./start.sh` 默认 | `~/.anywhere-code-dev/product.db` | `~/.anywhere-code-dev/engine/engine.db` | `~/.anywhere-code-dev/devices/local/` |
-| 开发：直接启动后端或未打包 Electron，且无路径覆盖 | `~/.anywhere-code-dev/product.db` | `~/.anywhere-code-dev/engine/engine.db` | `~/.anywhere-code-dev/devices/local/` |
-| 打包 App：宿主显式传入默认根 | `~/.anywhere-code/product.db` | 内嵌模式为 `~/.anywhere-code/engine/engine.db`；远端模式在引擎服务端 | `~/.anywhere-code/devices/local/`，或由 `devices.local_data_root` 明确覆盖 |
+| Development: default of the product repository's `./start.sh` | `~/.anywhere-code-dev/product.db` | `~/.anywhere-code-dev/engine/engine.db` | `~/.anywhere-code-dev/devices/local/` |
+| Development: backend started directly or unpackaged Electron, with no path override | `~/.anywhere-code-dev/product.db` | `~/.anywhere-code-dev/engine/engine.db` | `~/.anywhere-code-dev/devices/local/` |
+| Packaged app: the host passes the default root explicitly | `~/.anywhere-code/product.db` | Embedded mode: `~/.anywhere-code/engine/engine.db`; remote mode: on the engine server | `~/.anywhere-code/devices/local/`, or an explicit `devices.local_data_root` override |
 
-- `./start.sh --data <目录>` 或 `DATA=<目录>` 使用指定目录的扁平布局；`ANYWHERE_PRODUCT_DATA_ROOT` 覆盖产品数据根，内嵌引擎在其 `engine/` 下，`ANYWHERE_LOCAL_DATA_ROOT` 独立覆盖设备数据根。配置优先级以产品 `backend/src/config.ts` 为准。
-- 产品开发默认数据根为 HOME 下的 `~/.anywhere-code-dev`，仅打包 App 默认选择 `~/.anywhere-code` 并显式传给后端；单独设置 `NODE_ENV=production` 不改变后端默认数据根。两种 profile 都使用根目录的 `product.db` 与 `engine/`、`devices/` 子目录，不增加 `product/` 子层。`start.sh` 只设置环境并调用应用开发入口；后者在本轮后端明确就绪后启动前端。目录、数据库与身份材料由应用初始化。
-- 排查“开发环境的某会话”先确认产品 profile 与会话绑定的引擎。使用给定的 `session_id` 和 `agent_id` 在该引擎实际存储中核对 `journal`、`view_agent`、`view_context`。确认是默认的本机内嵌引擎后，才使用 `~/.anywhere-code-dev/engine/engine.db`。
-- 用 `lsof <库的绝对路径>` 核实运行进程实际打开的库。显式覆盖目录或备份中可能存在同名库，不能仅凭目录名认定实例；独立引擎默认 SQLite 路径是启动工作目录下的 `engine.db`，不能认定为当前产品的生产或开发实例。SDK 显式 `dataDir` 使用隔离目录。生产默认路径不等于已确认的生产部署路径。
-- SQLite 排查用 Python `sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)`，`path` 为绝对路径；不实例化会执行建表语句的 `SqliteStore`，不复制正在写入的裸 `.db` 忽略 WAL。只输出必要字段与聚合统计，不打印整行配置、凭证表或消息正文。
-- 上下文占用沿 `journal.model.call.usage` → `view_agent.context_used` → `docs.agent.context_usage.used` → 产品输入框圆环 / `ContextPanel` 核对。总量为最后一次完整 usage 的输入加输出，再加之后新增消息的估算。五项分布按估算权重缩放到标准总量并处理整数余数。验收时核实运行进程对应的 Rust 二进制，SDK 开发启动由显式可执行文件选项 `StartEngineOptions.executablePath` 指定，省略时用当前平台的引擎平台包。
+- `./start.sh --data <directory>` or `DATA=<directory>` uses the flat layout of the given directory; `ANYWHERE_PRODUCT_DATA_ROOT` overrides the product data root, with the embedded engine under its `engine/`; `ANYWHERE_LOCAL_DATA_ROOT` independently overrides the device data root. Configuration precedence follows the product's `backend/src/config.ts`.
+- The default data root for product development is `~/.anywhere-code-dev` under HOME; only the packaged app defaults to `~/.anywhere-code` and passes it to the backend explicitly; setting `NODE_ENV=production` alone does not change the backend's default data root. Both profiles use the root directory's `product.db` with `engine/` and `devices/` subdirectories, and add no `product/` sub-layer. `start.sh` only sets up the environment and calls the application's development entry; the latter starts the frontend once the backend is explicitly ready this turn. Directories, databases and identity material are initialised by the application.
+- To troubleshoot "a session in the development environment", first confirm the product profile and the engine the session is bound to. With the given `session_id` and `agent_id`, check `journal`, `view_agent` and `view_context` in that engine's actual storage. Use `~/.anywhere-code-dev/engine/engine.db` only after confirming it is the default local embedded engine.
+- Use `lsof <absolute path of the database>` to verify the database the running process actually has open. A database of the same name may exist in an explicitly overridden directory or a backup, so an instance MUST NOT be identified from the directory name alone; the standalone engine's default SQLite path is `engine.db` under the starting working directory, which MUST NOT be taken as the current product's production or development instance. An explicit SDK `dataDir` uses an isolated directory. The default production path is not the same as a confirmed production deployment path.
+- For SQLite troubleshooting use Python `sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)`, with `path` an absolute path; do not instantiate `SqliteStore`, which executes the CREATE TABLE statements, and do not copy a bare `.db` that is being written, ignoring WAL. Output only the necessary fields and aggregate statistics; do not print whole configuration rows, credential tables or message bodies.
+- Check context usage along `journal.model.call.usage` → `view_agent.context_used` → `docs.agent.context_usage.used` → the product's input box ring / `ContextPanel`. The total is the input plus output of the last complete usage, plus an estimate of messages added since. The five-part distribution is scaled to the standard total by estimated weight, with the integer remainder handled. At acceptance, verify the Rust binary of the running process; the SDK's development start is designated by the explicit executable option `StartEngineOptions.executablePath`, and when omitted the current platform's engine platform package is used.
 
-## 测试与验证
+## Testing and verification
 
-测试的通用规则在 [docs/testing.zh.md](docs/testing.zh.md)：零个用例不算通过、证据文件怎么读、运行期间输入不变、别人的改动不动、什么可以提交、报告必须写什么、怎么修缺陷。它与产品仓库各带一份逐字节相同的拷贝（附录除外），由 `semantic/checks/shared-documents.mjs` 守住；下面只写本仓库特有的入口、目录和门槛。
+The general testing rules are in [docs/testing.md](docs/testing.md): zero cases is not a pass, how to read evidence files, inputs do not change during a run, other people's changes are left alone, what may be committed, what a report must say, and how to fix a defect. Each repository carries a byte-identical copy of it (appendices aside), guarded by `semantic/checks/shared-documents.mjs`; the sections below cover only the entries, directories and gates specific to this repository.
 
-### 固定入口与顺序
+### Fixed entries and order
 
-先直接执行现成入口，不重新探索测试框架或临时拼环境。仓库根目录的标准整轮命令是：
+Run the existing entries directly first; do not re-explore the test framework or improvise an environment. The standard whole-run commands at the repository root are:
 
 ```sh
 npm run test:env
@@ -153,58 +152,65 @@ npm run check
 npm test
 ```
 
-三项均须真实退出 0。`npm test` 先运行锁定的 Rust 工作区测试，再依序构建和测试 device-protocol、engine-sdk、engine-runtime 等 Node 包。设备集成测试运行 Rust `anywhere-device`。三库契约、目标平台原生设备能力、浏览器与桌面安装验收分别由对应入口取证。
+All three MUST really exit 0. `npm test` first runs the locked Rust workspace tests, then builds and tests the device-protocol, engine-sdk, engine-runtime and other Node packages in order. The device integration tests run the Rust `anywhere-device`. The three-database contracts, native device capabilities on target platforms, and browser and desktop installation acceptance each take their evidence through their own entries.
 
-引擎测试会清理重建共享 SDK `dist`，**不得与产品构建或依赖 SDK 的产品测试并行**。同时验证两个仓库时，先完成本仓最终验证，再执行产品仓规范规定的测试。最终整轮运行期间不修改源码、测试、规范和构建输入；子智能体也必须遵守此顺序，不能并行清理同一套产物。
+The engine tests clean and rebuild the shared SDK `dist`, **MUST NOT run in parallel with the product build or with product tests that depend on the SDK**. When verifying both repositories, finish this repository's final verification first, then run the tests the product repository's specification requires. Do not modify source, tests, specifications or build inputs during a final whole run; subagents MUST follow this order too, and MUST NOT clean the same artefacts in parallel.
 
-### 环境与定向验证
+### Environment and targeted verification
 
-- 子进程默认 PATH 不含本机工具链：执行 cargo/rustup 前 export `PATH="$HOME/.rustup/toolchains/<版本>-aarch64-apple-darwin/bin:/usr/local/bin:/usr/bin:/bin:$PATH"`（npm、node 在 `/usr/local/bin`，cargo 只在 rustup 工具链目录，`which cargo` 找不到不是缺依赖）。写进命令前缀即可，无需猜路径。
-- 长跑日志不要放 `/tmp`（会被系统清理），用 `./.harness/` 之外的本机工作目录或工具提供的日志路径。
-- 环境先跑 `npm run doctor`：它逐项核对工具链和三个数据库的位置，全绿即表示集群档可以运行。**集群档不需要常驻的数据库服务，也不需要设置 `*_URL`**——`npm test -- --with-cluster[=pg|=mysql]` 用 `~/.config/anywhere-harness/machine.json` 记录的二进制自己启动隔离实例并在结束时回收；不要为此手动起数据库。只有绕开驱动、直接运行某个真库契约测试时才依赖 `ANYWHERE_TEST_POSTGRES_URL`、`ANYWHERE_TEST_MYSQL_URL`（Redis 用 `ENGINE_TEST_REDIS_SERVER`），未设置时这些测试**静默跑 0 例**——看到 `running 0 tests` 先查环境和变量，不要当成通过。自己起的 PostgreSQL 若给目录读计数用，必须 `-c shared_preload_libraries=pg_stat_statements`，且 `pg_stat_statements.max` 至少 3000。2026-12-08 全套 engine-store 契约并行实测单轮峰值是 1306 条（`dealloc` 一直是 0）；夹具删掉自己的库并按 dbid 清掉语句行之后，连续五轮结束时是 138、152、166、180、194。3000 是单轮峰值 2 倍（2612）向上取整。低于这个值，读计数测试会直接失败，不会把被挤掉的条目当成更少的读。
-- `npm run test:env` 使用本机平台的 Cargo，离线核对锁定依赖。缺依赖时在 `packages/engine` 显式执行 `cargo fetch --locked`。依赖可用就直接复用。下载失败作为环境准备失败记录。
-- 定向验证在仓库根目录使用 `npm run cargo -- test -p <crate> ...`，定向编译和检查分别用 `npm run cargo -- build ...`、`npm run cargo -- check ...`。入口在 `packages/engine` 执行，自动加 `--locked --offline`，与整轮测试共用 20 GiB 缓存及并发保护。不要直接运行裸 Cargo 测试或为每个实验另建长期 target。确需隔离的构建由启动方在结束时回收，保留报告，不删除其他工作树的产物。安装包与 SDK 测试使用本轮构建的 Rust 二进制和已冻结的 SDK 产物。
-- PostgreSQL、MySQL、Redis 的真实契约与故障验收使用专用测试连接及每轮隔离的数据库、schema 或键空间。所需环境缺失或未覆盖的平台要明确记为未验收。只用临时 SQLite 文件、预先隔离的产品 profile、端口和网络夹具。
-- 默认引擎验证走 Rust 和 Node 入口。Python 参考用例用于对照输入、行为及既有证据。测试驱动记录 `.harness/results.json`，并分别报告测试与依赖准备时长。
+- Subprocesses' default PATH does not include the local toolchain: before running cargo/rustup, export `PATH="$HOME/.rustup/toolchains/<version>-aarch64-apple-darwin/bin:/usr/local/bin:/usr/bin:/bin:$PATH"` (npm and node are in `/usr/local/bin`, cargo only in the rustup toolchain directory; `which cargo` finding nothing is not a missing dependency). Writing it into the command prefix is enough; no need to guess paths.
+- Do not put long-running logs in `/tmp` (the system clears it); use a local working directory outside `./.harness/` or the log path the tool provides.
+- Run `npm run doctor` first for the environment: it checks the toolchain and the location of the three databases item by item, and all green means the cluster tiers can run. **The cluster tiers need no persistent database service and no `*_URL` set** — `npm test -- --with-cluster[=pg|=mysql]` starts isolated instances from the binaries recorded in `~/.config/anywhere-harness/machine.json` and reclaims them at the end; do not start a database by hand for this. Only when bypassing the driver and running one real-database contract test directly do `ANYWHERE_TEST_POSTGRES_URL`, `ANYWHERE_TEST_MYSQL_URL` (and `ENGINE_TEST_REDIS_SERVER` for Redis) matter; when unset, these tests **silently run 0 cases** — on seeing `running 0 tests`, check the environment and the variables first; do not treat it as a pass. A PostgreSQL you start yourself, if it is used for directory read counts, MUST be started with `-c shared_preload_libraries=pg_stat_statements`, with `pg_stat_statements.max` of at least 3000. On 2026-12-08 the measured single-run peak of the full engine-store contracts in parallel was 1306 entries (`dealloc` was always 0); after the fixture drops its own database and clears the statement rows by dbid, five consecutive runs ended at 138, 152, 166, 180 and 194. 3000 is twice the single-run peak (2612) rounded up. Below that value the read-count test fails outright and does not treat evicted entries as fewer reads.
+- `npm run test:env` uses this platform's Cargo and verifies the locked dependencies offline. When a dependency is missing, run `cargo fetch --locked` explicitly in `packages/engine`. When the dependencies are available they are reused directly. A failed download is recorded as an environment preparation failure.
+- Targeted verification runs at the repository root with `npm run cargo -- test -p <crate> ...`; targeted builds and checks use `npm run cargo -- build ...` and `npm run cargo -- check ...` respectively. The entry runs inside `packages/engine`, adds `--locked --offline` automatically, and shares the 20 GiB cache and concurrency guard with the whole run. Do not run bare cargo tests or create a long-lived target for every experiment. A build that genuinely needs isolation is reclaimed by whoever started it when it ends; keep the report and do not delete other worktrees' artefacts. Installation packages and SDK tests use this run's Rust binaries and the frozen SDK artefacts.
+- The real contracts and failure acceptance of PostgreSQL, MySQL and Redis use dedicated test connections and a database, schema or key space isolated per run. A missing environment or a platform not covered MUST be recorded explicitly as not accepted. Use only temporary SQLite files, pre-isolated product profiles, and port and network fixtures.
+- The default engine verification goes through the Rust and Node entries. The Python reference cases are used to compare inputs, behaviour and existing evidence. The test driver records `.harness/results.json` and reports test time and dependency preparation time separately.
 
-### 最终交付门槛
+<a id="where-the-databases-live"></a>
 
-- 环境检查、一致性检查和目标平台的 `npm test` 均须退出 0。三库行为、集群故障、并发性能和平台专用场景按对应发布入口验收。沙箱和进程回收在目标系统上实测，测试报告标明实际平台与覆盖范围。
-- 不使用 `command | tail` 等管道掩盖被测命令退出码；长日志写入工具日志文件后读取，保留真实执行状态。
-- `.harness/results.json` 的整轮 `outcome` 必须为 `pass`，且 digest 对应当前输入；规范或测试输入后来有改动就重新形成对应证据，不能沿用旧通过结果。
-- 单库档的 `results-cluster-<db>.json` 有两个字段：`scope_outcome` 是这一档自己跑的范围，`outcome` 是按完整套件算的。只跑一个库时 `outcome` 必然是 `fail`（其余 lane 没在同一次调用里跑），这不是失败——按 `scope_outcome`、`exit_code` 和逐文件结果报告，并写明它是部分档。完整集群档的 `outcome` 才是完整套件的结论。
-- 用例数从结果文件的 `harnesses[].counts` 读，不从日志里刮：刮日志会把小节标题和汇总配错，报出假的通过或假的零。只为别的平台构建的二进制在本机 `running 0 tests`，驱动不把它记为证据，它所绑定的场景按“目标平台未验收”报告。
-- `review` 类约束的人工核对签名写在 `invariants.json` 的 `reviewed` 字段，不属于验证输入：签名之后整轮证据仍然有效，不必重跑。
-- 按 `.agents/skills/develop-harness/references/verify.md` 执行 `map.mjs --changed <本次全部改动路径>`，不得有阻塞；语义检查和场景测试缺一不可。
-- 平台专属的证据只在对应平台的主机上形成。只在 Windows 测试主机上运行的场景（`windows-engine-runtime`），在其他主机上记为未运行，它所证明的约束在那里就是“有证据未通过”，并作为阻塞列出。这不是可以用另一次通过解释的失败，也不是可以略过的阻塞：报告里按“目标平台未验收”原样写出约束编号和场景，交付仍以在目标主机上运行该场景为条件。只在 Windows 上运行的场景在其“前提”里写明这一点。
-- 偶发失败也属于本轮失败。先固定时间/资源/身份/并发前提并查根因；不能把“另一次通过”解释为失败已解决。使用 `-j` 调整资源并发时明确记录，不能缩小收集范围或跳过文件。
-- 提交推送前核对实质改动审查、`git diff --check`、最终测试证据和远端状态；报告命令、收集总数、警告及验证边界，保留未通过状态，不能先推送后声称全绿。
+### Where the databases live
 
-### 门禁耗时硬约束
+- The three databases — PostgreSQL, MySQL and Redis — are **neither downloaded nor built by this repository**; the user installs them. `npm run setup` only records where they are, with one exception: it moves a PostgreSQL it finds under `/tmp` out of there (see the comment at the top of `scripts/setup.mjs`).
+- The default locations are `~/tools/pg`, `~/tools/mysql` and `~/tools/redis`, and `npm run setup` records what it finds in `~/.config/anywhere-harness/machine.json`. Lookup order (`databaseTools` in `scripts/machine.mjs`): environment variable → the path recorded in `machine.json` → `~/tools`. The three environment variables are `ANYWHERE_TEST_POSTGRES_BIN` (its `bin/` directory), `ANYWHERE_TEST_MYSQL_BASE` (the MySQL base directory) and `ANYWHERE_TEST_REDIS_SERVER` (the `redis-server` executable).
+- **Why outside the repository rather than in a gitignored directory inside it**: the PostgreSQL binaries record the absolute paths they were built against; kept under `~/tools`, it is built once and shared by every clone, with no rebuild per clone (a `--with-lz4` build). This is a deliberate trade-off: the "Where things live" table in [docs/testing.md](docs/testing.md) marks both `~/.config/anywhere-harness/machine.json` and `~/tools/pg`, `~/tools/mysql`, `~/tools/redis` as outside the repository.
+- They **do not need to run as persistent services**: the cluster tiers start isolated instances and reclaim them at the end — see "Environment and targeted verification" above.
+- **To decide whether this machine has Redis, PostgreSQL or MySQL, do not check only `PATH` and brew.** By default they are not on `PATH`; they live under `machine.json` or `~/tools`. Run `npm run doctor` first, or look at `~/.config/anywhere-harness/machine.json` and `~/tools/` directly.
+- **Do not bypass `npm test` with a bare `cargo test`.** Under a direct `cargo test`, the database-dependent tests **silently run 0 cases or panic outright** for lack of `ENGINE_TEST_REDIS_SERVER` and the other variables (the source says `.expect("set ENGINE_TEST_REDIS_SERVER or run these tests through npm test")`) — neither outcome is a pass. By this repository's existing rules, targeted verification goes through the `npm run cargo -- …` entry (see "Environment and targeted verification").
 
-门禁是开发环的一部分，不是可以慢慢变慢的后台任务。以下数字来自 2026-12-24 在 15 核 / 12 slot 参考机上的热缓存实测（冷缓存首轮允许更长，但必须单独报告，不得混入热态统计）。新增或修改 lane、测试目标、构建步骤时按本节核对；违反任一条的改动不合入。
+<a id="final-delivery-gates"></a>
 
-- **标准整轮墙钟 P50 ≤ 2.5 分钟，P95 ≤ 4 分钟。** 口径是**墙钟**：一次 `npm test` 从启动到退出的时长，取最近 10 次热态通过记录。它**不是** `.harness/results.json` 各 stage `duration_ms` 之和——lane 是并行跑的，那个和是各 lane 时长累加后的量级（`7653bdc` 的同一轮：墙钟 125 秒，stage 之和 596 秒），只能用来找哪条 lane 长，不能当作整轮耗时。`results.json` 不记录墙钟，驱动日志也不打印起止时刻——墙钟只能由外层计时得到：跑 `npm test` 前后各取一次时间（例如 `time npm test`），把那两个数记进交接。基线：`4bc10009` 之后 129~142 秒（改前 178~216 秒）；`7653bdc` 实测 125 秒。超过 P95 的改动必须先说明是哪条 lane 变慢、为什么必要。
-- **单个 Rust 测试目标独占尾段不得超过 30 秒。** "独占尾段" = 该目标结束后其他目标已全部结束的时长，从 `.harness/rust-target-timings.json` 算。基线：`delivery_scenarios` 改前独跑 87~113 秒；按 2 个用例线程调度时独占尾段 22~28 秒。现在该目标在 `isolatedHeavyGroups` 的权重为 4（该二进制共 18 个用例——`delivery_scenarios/` 下 17 个，加夹具 `tests/support/delivery_engine.rs` 自带的 1 个——各自独立引擎进程、临时目录与端口 0，其中 3 个等引擎常量 `FAULT_INTERVAL = 30s` 的故障上报周期，4 条用例线程让其余 15 个不排在它们后面）：`7653bdc` 实测该目标运行 75.7 秒，结束后离 Rust 窗口收尾还有 25.2 秒，但这段时间被同样权重 4 的 `bash_device_process`（25.2 秒）占满，所以它的独占尾段为 0；该轮最长的独占尾段是 `bash_device_process` 的 7.8 秒。新目标若预期超过 30 秒，必须在 `scripts/rust-test-scheduling.mjs` 的 `isolatedHeavyGroups` 给出权重并说明用例隔离依据（独立临时目录、端口 0、无共享状态）。
-- **不得在同一输入哈希下重复执行已通过的 lane。** `npm test -- --with-cluster=pg|mysql` 各只跑 1 条集群 lane（已满足）；`--with-cluster` 完整集群档当前把 25 个标准 lane 内嵌进全串行链重跑，是已知待修项（见下），修好前每次推送在交接里写明完整集群档的耗时。
-- **审计数字必须来自热态实测，不得从单次日志推断。** 2026-12-24 的审计从 wave4c 日志读出"标准档 313 秒、G2 尾巴 68.9 秒、Node lane 饥饿到 54 秒"，热态实测是 178~216 秒、9 秒、Node lane 不等 slot——三个前提都不成立。任何"X 分钟"的说法必须附 ≥2 轮热态整轮的 `results.json` 路径。
-- **已知长尾要登记，不假装不存在。** 当前登记：`delivery_scenarios`（权重 4，`7653bdc` 实测 75.7 秒）里有三个用例（`ten_consecutive_failures…`、`a_temporarily_failing_delivery_backs_off…`、`a_delivery_older_than_five_minutes…`）各等引擎常量 `FAULT_INTERVAL = 30s` 的故障上报周期，不是等待开销；其余 15 个用例跑完后，整轮仍由这三个决定该目标的长度。`results.json` 只记每个测试目标的起止，不记单个用例的耗时，所以这里不写用例级秒数。要再压缩必须改测试形状（例如让被测周期可配置），属于测试改动，需单独评审。
-- **新增带 `database-contract-tests` 门控的单元测试时，必须登记它在哪个标准档阶段跑。** 当前有 26 个门控用例（`observe_counters::*` 18、`refusal_counts::*` 6、`sqlite_two_brokers_route_real_node_device` 1 等）只在 `--with-cluster` 的 `cluster:device-endpoint` 整 bin 里跑，标准档不覆盖——这是既有缺口，新增门控用例不得再扩大它。
-- **每次推送的交接里写明本波整轮耗时**（标准 / PG / MySQL / 完整集群各多少分钟，是否含重跑）。一天推送四波花五小时在整轮上是不可接受的；如果整轮总耗时超过 30 分钟/波，先停下来问是门禁变慢了还是改动范围错了，不要默默重跑。
+### Final delivery gates
 
-待修项（已登记，不阻塞当前推送）：完整集群档的全串行链（12.7 分钟，其中 25 个标准 lane 占 278 秒是原样重复）；冷缓存首轮的三次 feature 重编译（113 秒，合并为一次可降到约 40 秒，热态无收益）。
+- Environment check, consistency check and `npm test` on the target platform MUST all exit 0. The three-database behaviour, cluster failure, concurrency performance and platform-specific scenarios are accepted through their corresponding release entries. Sandbox and process reclamation are measured on the target system, and the test report states the actual platform and coverage.
+- Do not use pipes such as `command | tail` that hide the exit code of the command under test; write long logs to the tool's log file and read it from there, keeping the real execution status.
+- The whole-run `outcome` in `.harness/results.json` MUST be `pass`, and the digest MUST correspond to the current inputs; when the specification or test inputs change afterwards, form the corresponding evidence again — an old pass MUST NOT be reused.
+- A single-database tier's `results-cluster-<db>.json` has two fields: `scope_outcome` is the range that tier ran itself, `outcome` is computed over the full suite. When only one database runs, `outcome` is necessarily `fail` (the other lanes did not run in the same invocation), and this is not a failure — report by `scope_outcome`, `exit_code` and the per-file results, and state that it is a partial tier. Only the full cluster tier's `outcome` is the verdict over the full suite.
+- Read case counts from `harnesses[].counts` in the results file, never scraped from logs: scraping mis-pairs section headings with summaries and reports a false pass or a false zero. A binary built only for another platform reports `running 0 tests` on this machine; the driver does not record it as evidence, and the scenarios it is bound to are reported as "target platform not verified".
+- The manual review signatures of `review` constraints are written in the `reviewed` field of `invariants.json` and are not verification inputs: once signed, the whole-run evidence remains valid and need not be rerun.
+- Run `map.mjs --changed <every path you changed>` as `.agents/skills/develop-harness/references/verify.md` describes; there MUST be no blockers, and neither the semantic check nor the scenario tests may be skipped.
+- Platform-specific evidence is formed only on a host of that platform. Scenarios that run only on the Windows test host (`windows-engine-runtime`) are recorded as not run on other hosts; the constraints they prove are "evidence not passed" there and are listed as blockers. This is neither a failure that another pass can explain away nor a blocker that may be skipped: write the constraint ids and scenarios in the report as "target platform not verified", and delivery remains conditional on running that scenario on the target host. A scenario that runs only on Windows states this in its "Preconditions".
+- A flaky failure is a failure of this run too. First pin the time/resource/identity/concurrency preconditions and find the root cause; "it passed another time" MUST NOT be read as the failure being resolved. When using `-j` to adjust resource concurrency, record it explicitly; the collection range MUST NOT be narrowed and no file skipped.
+- Before committing and pushing, check the substantive-change review, `git diff --check`, the final test evidence and the remote state; report the commands, collected totals, warnings and verification boundary, keep the not-passed status, and never claim all green after pushing first.
 
-### 可靠性约束
+### Hard constraints on gate duration
 
-- 测试公开行为、跨组件关系和状态不变量，不用源码文本匹配锁定实现形状。
-- 回归测试先复现目标行为，再用最小实现使其通过。
-- 不用 skip、xfail、放宽断言或吞异常绕过失败。
-- 测试数据、环境变量、数据库、端口和进程相互隔离。
-- 测试不写固定时长的 sleep 等待：异步结果用事件、条件变量或直接调用同步入口
-  等待；确实要等外部状态时用带期限的轮询（等到达即返回），不用「睡 N 秒然后断言」
-  ——固定睡眠既拖慢套件，又在慢机器上必然抖动。唯一例外：被测行为本身就是
-  「时间流逝」（租约到期、退避间隔），睡的是时间本身，不是在等结果。
-- 轮询的期限给正常路径至少一个数量级的余量（慢机器不超时）；间隔按查询成本分档：
-  内存标志位 5ms、进程内 SQLite 查询 10ms、HTTP 往返 50ms——间隔远小于查询成本
-  只会堆无效请求。轮询条件用持久事实（流水行、视图状态），不用瞬时状态
-  （running 之类与模型延迟赛跑的窗口）。
+Gates are part of the development loop, not a background task allowed to slowly get slower. The numbers below come from hot-cache measurements on 2026-12-24 on a 15-core / 12-slot reference machine (a cold-cache first run may be longer, but MUST be reported separately and MUST NOT be mixed into hot-state statistics). Check this section when adding or changing a lane, test target or build step; a change that violates any item is not merged.
+
+- **Standard whole-run wall-clock P50 ≤ 2.5 minutes, P95 ≤ 4 minutes.** The measure is **wall-clock**: the duration of one `npm test` from start to exit, over the last 10 hot-cache passing runs. It is **not** the sum of each stage's `duration_ms` in `.harness/results.json` — lanes run in parallel, and that sum is the order of magnitude of the lane durations added up (the same run of `7653bdc`: 125 seconds wall-clock, 596 seconds summed over stages); it can only be used to find which lane is long, not as the whole-run duration. `results.json` does not record wall-clock, and the driver log prints no start or end time — wall-clock can only be obtained by timing from outside: take a timestamp before and after running `npm test` (for example `time npm test`), and record those two numbers in the hand-off. Baseline: after `4bc10009`, 129–142 seconds (before the change 178–216 seconds); `7653bdc` measured 125 seconds. A change that exceeds P95 MUST first say which lane got slower and why that is necessary.
+- **The exclusive tail of a single Rust test target MUST NOT exceed 30 seconds.** The "exclusive tail" = the time after that target ends during which every other target has already finished, computed from `.harness/rust-target-timings.json`. Baseline: `delivery_scenarios` ran alone for 87–113 seconds before the change; scheduled with 2 case threads its exclusive tail is 22–28 seconds. That target now has weight 4 in `isolatedHeavyGroups` (that binary has 18 cases in total — 17 under `delivery_scenarios/`, plus the 1 that the fixture `tests/support/delivery_engine.rs` carries itself — each with its own engine process, temporary directory and port 0, of which 3 wait for the fault-report period of the engine constant `FAULT_INTERVAL = 30s`; 4 case threads keep the other 15 from queuing behind them): in `7653bdc` that target ran for a measured 75.7 seconds, and 25.2 seconds remained to the end of the Rust window after it finished, but that time was fully occupied by `bash_device_process` (25.2 seconds), also of weight 4, so its exclusive tail was 0; the longest exclusive tail of that run was `bash_device_process`'s 7.8 seconds. A new target expected to exceed 30 seconds MUST be given a weight in `isolatedHeavyGroups` in `scripts/rust-test-scheduling.mjs`, with the case-isolation rationale (independent temporary directories, port 0, no shared state).
+- **A lane that has passed MUST NOT be run again under the same input hash.** `npm test -- --with-cluster=pg|mysql` runs only 1 cluster lane each (already satisfied); the full cluster tier of `--with-cluster` currently embeds 25 standard lanes into a fully serial chain and runs them again, which is a known item to fix (see below); until it is fixed, state the duration of the full cluster tier in the hand-off with every push.
+- **Audit numbers MUST come from hot-cache measurements and MUST NOT be inferred from a single log.** The audit of 2026-12-24 read "standard tier 313 seconds, G2 tail 68.9 seconds, Node lanes starved to 54 seconds" out of the wave4c logs; the hot-cache measurements were 178–216 seconds, 9 seconds, and Node lanes not waiting for a slot — none of the three premises held. Any "X minutes" claim MUST attach the `results.json` paths of ≥2 hot-cache whole runs.
+- **Known long tails are registered, not pretended away.** Currently registered: inside `delivery_scenarios` (weight 4, measured at 75.7 seconds in `7653bdc`) three cases (`ten_consecutive_failures…`, `a_temporarily_failing_delivery_backs_off…`, `a_delivery_older_than_five_minutes…`) each wait for the fault-report period of the engine constant `FAULT_INTERVAL = 30s`, which is not waiting overhead; once the other 15 cases have finished, the whole run is still determined by these three for the length of that target. `results.json` records only each test target's start and end, not individual case durations, so no case-level seconds are written here. Compressing it further MUST change the test shape (for example making the period under test configurable), which is a test change and needs separate review.
+- **When adding a unit test gated by `database-contract-tests`, you MUST register the standard-tier stage in which it runs.** There are currently 26 gated cases (`observe_counters::*` 18, `refusal_counts::*` 6, `sqlite_two_brokers_route_real_node_device` 1, and others) that run only in the whole `cluster:device-endpoint` binary of `--with-cluster`, which the standard tier does not cover — this is an existing gap, and new gated cases MUST NOT widen it further.
+- **State this wave's whole-run durations in the hand-off with every push** (standard / PG / MySQL / full cluster, how many minutes each, and whether it includes reruns). Spending five hours a day on four waves of whole runs is unacceptable; if the total whole-run time exceeds 30 minutes per wave, stop and ask whether the gate got slower or the scope of the change is wrong instead of silently rerunning.
+
+Items to fix (registered, not blocking the current push): the fully serial chain of the full cluster tier (12.7 minutes, of which the 25 standard lanes take 278 seconds as a verbatim repeat); three feature recompilations on a cold-cache first run (113 seconds; merging them into one would bring it to about 40 seconds, with no hot-state gain).
+
+### Reliability constraints
+
+- Test public behaviour, cross-component relationships and state invariants; do not pin implementation shape with source-text matching.
+- For a regression test, reproduce the target behaviour first, then make it pass with the minimal implementation.
+- Do not bypass a failure with skip, xfail, loosened assertions or swallowed exceptions.
+- Test data, environment variables, databases, ports and processes are isolated from one another.
+- Tests do not use fixed-duration sleeps to wait: for an asynchronous result, wait with an event, a condition variable or by calling the synchronous entry directly; when waiting for external state really is needed, use polling with a deadline (return as soon as it arrives), not "sleep N seconds then assert" — a fixed sleep both slows the suite and necessarily flutters on slow machines. The one exception: when the behaviour under test is itself "time passing" (lease expiry, back-off interval), what is slept is time itself, not a wait for a result.
+- A polling deadline gives the normal path at least one order of magnitude of headroom (so slow machines do not time out); the interval is tiered by query cost: 5 ms for an in-memory flag, 10 ms for an in-process SQLite query, 50 ms for an HTTP round trip — an interval far below the query cost only piles up useless requests. Poll on a durable fact (a journal row, a view state), not on a transient state (a window such as `running` that races with model latency).

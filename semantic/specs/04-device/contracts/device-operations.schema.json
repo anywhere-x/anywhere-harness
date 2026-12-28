@@ -82,7 +82,7 @@
       ],
       "properties": {
         "protocol_version": {
-          "const": 1
+          "const": 2
         },
         "device_id": {
           "$ref": "#/$defs/id"
@@ -295,7 +295,7 @@
       ],
       "properties": {
         "protocol_version": {
-          "const": 1
+          "const": 2
         },
         "device_id": {
           "$ref": "#/$defs/id"
@@ -780,6 +780,16 @@
       "$comment": "with_metadata requests modified_at from the opened file. A single optional 1-based line anchor or last-N-lines anchor selects the actual offset on Device, counting LF and ignoring a terminal empty fragment. Omitting length reads at most 16 MiB. The dispatcher bounds each range read. Size and bytes come from the same open handle. The Device account's operating system permissions apply. root resolves relative paths."
     },
     "write_params": {
+      "oneOf": [
+        {"$ref": "#/$defs/write_whole_params"},
+        {"$ref": "#/$defs/write_begin_params"},
+        {"$ref": "#/$defs/write_append_params"},
+        {"$ref": "#/$defs/write_commit_params"},
+        {"$ref": "#/$defs/write_abort_params"}
+      ],
+      "$comment": "Ordinary writes publish the complete file, and the last successful publication determines its contents; device account operating system permissions apply. The same primitive is a chunked append (DV-52) when a mode is given: the temporary file is private to the device account, lives only while the append is in progress and is published by one rename at commit. Each mode has its own complete parameter shape, so exactly one of the five matches any request."
+    },
+    "write_whole_params": {
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -803,7 +813,115 @@
           "description": "Atomically create a new entry. An occupied name returns FILE_CONFLICT and leaves the entry unchanged."
         }
       },
-      "$comment": "Ordinary writes publish the complete file. The last successful publication determines its contents. Device account operating system permissions apply. Large payloads use authenticated bounded streams under this same request."
+      "$comment": "One complete file: the original shape, no mode."
+    },
+    "write_begin_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root",
+        "path",
+        "mode"
+      ],
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "mode": {
+          "const": "begin"
+        }
+      },
+      "$comment": "begin: open a private temporary file in the target's directory; nothing is written to a formal entry yet."
+    },
+    "write_append_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root",
+        "path",
+        "mode",
+        "append_id",
+        "data_b64"
+      ],
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "mode": {
+          "const": "append"
+        },
+        "append_id": {
+          "$ref": "#/$defs/id"
+        },
+        "data_b64": {
+          "$ref": "#/$defs/bytes"
+        }
+      },
+      "$comment": "append: add this one chunk to the end of the temporary file named by append_id."
+    },
+    "write_commit_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root",
+        "path",
+        "mode",
+        "append_id",
+        "size",
+        "content_hash"
+      ],
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "mode": {
+          "const": "commit"
+        },
+        "append_id": {
+          "$ref": "#/$defs/id"
+        },
+        "size": {
+          "$ref": "#/$defs/offset"
+        },
+        "content_hash": {
+          "$ref": "#/$defs/digest"
+        }
+      },
+      "$comment": "commit: check the temporary file against the caller-declared size and content_hash, then publish by one rename. A disagreement is rejected and nothing is published."
+    },
+    "write_abort_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root",
+        "path",
+        "mode",
+        "append_id"
+      ],
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "mode": {
+          "const": "abort"
+        },
+        "append_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "$comment": "abort: delete the temporary file; no formal entry changes."
     },
     "search_params": {
       "type": "object",
@@ -856,16 +974,58 @@
       }
     },
     "asset_pack_params": {
+      "oneOf": [
+        {"$ref": "#/$defs/asset_pack_whole_params"},
+        {"$ref": "#/$defs/asset_pack_begin_params"},
+        {"$ref": "#/$defs/asset_pack_read_params"}
+      ],
+      "$comment": "Generic directory archive (directory-v1): preserves empty directories, file bytes and Unix execute bits; rejects symlinks and special entries. The device has no asset-type branches; manifests are ordinary members supplied by the caller. Without a mode the whole encoded archive comes back in one reply. With a mode the archive is read in range requests off a snapshot the device keeps in a private temporary file (DV-52): begin packs and returns its length and digest, read returns one range. Reading has no side effect, so there is no commit or abort."
+    },
+    "asset_pack_whole_params": {
       "type": "object",
       "additionalProperties": false,
       "required": ["root", "path"],
       "properties": {
         "root": {"$ref": "#/$defs/absolute_path"},
         "path": {"$ref": "#/$defs/path"}
+      }
+    },
+    "asset_pack_begin_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["root", "path", "mode"],
+      "properties": {
+        "root": {"$ref": "#/$defs/absolute_path"},
+        "path": {"$ref": "#/$defs/path"},
+        "mode": {"const": "begin"}
       },
-      "$comment": "Generic directory archive (directory-v1): preserves empty directories, file bytes and Unix execute bits; rejects symlinks and special entries. The device has no asset-type branches; manifests are ordinary members supplied by the caller."
+      "$comment": "Pack the directory once into a private snapshot and return its append_id, byte_length and content_hash."
+    },
+    "asset_pack_read_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["root", "path", "mode", "append_id", "offset"],
+      "properties": {
+        "root": {"$ref": "#/$defs/absolute_path"},
+        "path": {"$ref": "#/$defs/path"},
+        "mode": {"const": "read"},
+        "append_id": {"$ref": "#/$defs/id"},
+        "offset": {"$ref": "#/$defs/offset"},
+        "length": {"$ref": "#/$defs/offset"}
+      },
+      "$comment": "One range of the snapshot, answered in the file.read result shape (delivery, size, byte_length, offset, next_offset, eof, data_b64): size is the snapshot's whole length, offset/next_offset the range actually returned, eof whether it reached the end. length omitted reads to the end of the snapshot, capped at the Device read cap."
     },
     "asset_params": {
+      "oneOf": [
+        {"$ref": "#/$defs/asset_whole_params"},
+        {"$ref": "#/$defs/asset_begin_params"},
+        {"$ref": "#/$defs/asset_append_params"},
+        {"$ref": "#/$defs/asset_commit_params"},
+        {"$ref": "#/$defs/asset_abort_params"}
+      ],
+      "$comment": "name is a relative path under the data root fully declared by the caller (e.g. assets/skills/<name>/<version> or assets/mcp/<name>/<version>). The device validates generic path safety only; segment count, prefix semantics and manifest files belong to the caller. Publication renames the complete staging tree onto that path; an existing destination is reused unchanged. With a mode the package arrives by chunked append (DV-52): the temporary file holds the encoded package and is unpacked only at commit, after the whole has been checked. Each mode has its own complete parameter shape, so exactly one of the five matches any request."
+    },
+    "asset_whole_params": {
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -885,7 +1045,119 @@
           "$ref": "#/$defs/bytes"
         }
       },
-      "$comment": "name is a relative path under the data root fully declared by the caller (e.g. assets/skills/<name>/<version> or assets/mcp/<name>/<version>). The device validates generic path safety only; segment count, prefix semantics and manifest files belong to the caller. Publication renames the complete staging tree onto that path; an existing destination is reused unchanged."
+      "$comment": "One complete package: the original shape, no mode."
+    },
+    "asset_begin_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root",
+        "name",
+        "mode"
+      ],
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "const": "begin"
+        }
+      },
+      "$comment": "begin: open a private temporary file for the package in the parent of name; nothing is published yet."
+    },
+    "asset_append_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root",
+        "name",
+        "mode",
+        "append_id",
+        "data_b64"
+      ],
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "const": "append"
+        },
+        "append_id": {
+          "$ref": "#/$defs/id"
+        },
+        "data_b64": {
+          "$ref": "#/$defs/bytes"
+        }
+      },
+      "$comment": "append: add this one chunk of the encoded package to the temporary file named by append_id."
+    },
+    "asset_commit_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root",
+        "name",
+        "mode",
+        "append_id",
+        "size",
+        "content_hash"
+      ],
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "const": "commit"
+        },
+        "append_id": {
+          "$ref": "#/$defs/id"
+        },
+        "size": {
+          "$ref": "#/$defs/offset"
+        },
+        "content_hash": {
+          "$ref": "#/$defs/digest"
+        }
+      },
+      "$comment": "commit: check the whole package against the caller-declared size and content_hash, then unpack into a private staging directory and publish by one rename. A disagreement is rejected and nothing is published."
+    },
+    "asset_abort_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root",
+        "name",
+        "mode",
+        "append_id"
+      ],
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "const": "abort"
+        },
+        "append_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "$comment": "abort: delete the temporary package file; no published copy changes."
     },
     "sandbox_policy": {
       "type": "object",
@@ -1561,7 +1833,7 @@
       ],
       "properties": {
         "protocol_version": {
-          "const": 1
+          "const": 2
         },
         "device_id": {
           "$ref": "#/$defs/id"
@@ -1837,6 +2109,45 @@
           "$ref": "#/$defs/time"
         }
       }
+    },
+    "append_begin_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["append_id"],
+      "properties": {
+        "append_id": {"$ref": "#/$defs/id"}
+      },
+      "$comment": "Receipt of file.write / asset.unpack mode=begin (DV-52). The id names this one append on this Runtime and is invalid after a restart."
+    },
+    "append_chunk_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["append_id", "size"],
+      "properties": {
+        "append_id": {"$ref": "#/$defs/id"},
+        "size": {"$ref": "#/$defs/offset"}
+      },
+      "$comment": "Receipt of one mode=append (DV-52): size is the accumulated byte count of the temporary file after this chunk."
+    },
+    "append_pack_begin_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["append_id", "byte_length", "content_hash"],
+      "properties": {
+        "append_id": {"$ref": "#/$defs/id"},
+        "byte_length": {"$ref": "#/$defs/offset"},
+        "content_hash": {"$ref": "#/$defs/digest"}
+      },
+      "$comment": "Receipt of asset.pack mode=begin (DV-52): the snapshot's id on this Runtime, its encoded length and SHA-256. The snapshot lives only while the Runtime does and is released by an asset.unpack abort with the same id or by the 24-hour residue cleanup."
+    },
+    "append_abort_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["aborted"],
+      "properties": {
+        "aborted": {"const": true}
+      },
+      "$comment": "Receipt of mode=abort (DV-52): the temporary file is gone and no formal entry changed."
     },
     "delete_result": {
       "type": "object",
@@ -2824,7 +3135,12 @@
           "then": {
             "properties": {
               "result": {
-                "$ref": "#/$defs/write_result"
+                "oneOf": [
+                  {"$ref": "#/$defs/write_result"},
+                  {"$ref": "#/$defs/append_begin_result"},
+                  {"$ref": "#/$defs/append_chunk_result"},
+                  {"$ref": "#/$defs/append_abort_result"}
+                ]
               }
             }
           }
@@ -2890,7 +3206,11 @@
           "then": {
             "properties": {
               "result": {
-                "$ref": "#/$defs/asset_pack_result"
+                "oneOf": [
+                  {"$ref": "#/$defs/asset_pack_result"},
+                  {"$ref": "#/$defs/append_pack_begin_result"},
+                  {"$ref": "#/$defs/file_read_result"}
+                ]
               }
             }
           }
@@ -2906,7 +3226,12 @@
           "then": {
             "properties": {
               "result": {
-                "$ref": "#/$defs/asset_unpack_result"
+                "oneOf": [
+                  {"$ref": "#/$defs/asset_unpack_result"},
+                  {"$ref": "#/$defs/append_begin_result"},
+                  {"$ref": "#/$defs/append_chunk_result"},
+                  {"$ref": "#/$defs/append_abort_result"}
+                ]
               }
             }
           }
@@ -3477,7 +3802,7 @@
       ],
       "properties": {
         "protocol_version": {
-          "const": 1
+          "const": 2
         },
         "device_id": {
           "$ref": "#/$defs/id"
@@ -3547,6 +3872,11 @@
           "type": "boolean",
           "default": false,
           "description": "The Runtime supports atomic exclusive publication for file.write with create_new=true."
+        },
+        "file_append": {
+          "type": "boolean",
+          "default": false,
+          "description": "The Runtime supports the chunked-append mode of file.write, asset.unpack and asset.pack (DV-52)."
         }
       },
       "allOf": [

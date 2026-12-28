@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 use super::{Fault, MAX_FILE_BYTES, MAX_FILE_WRITE_BYTES};
 use crate::{publish_new, publish_write, read_open_range};
 
-const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
+pub(super) const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 const MAX_BASE64_WRITE_BYTES: usize = MAX_FILE_WRITE_BYTES.div_ceil(3) * 4;
 
 #[derive(Deserialize)]
@@ -214,7 +214,17 @@ pub(super) fn read(params: &RawValue, cancelled: &dyn Fn() -> bool) -> Result<Va
     Ok(result)
 }
 
-pub(super) fn write(params: &RawValue) -> Result<Value, Fault> {
+/// `file.write`. Without `mode` it writes one complete file and this is the
+/// whole of it; with `mode` it is one step of a chunked append (DV-52) and
+/// the segmented state machine serves it.
+pub(super) fn write(
+    registry: &super::append::AppendRegistry,
+    params: &RawValue,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Value, Fault> {
+    if let Some(result) = super::append::dispatch(registry, super::append::Target::Write, params, cancelled)? {
+        return Ok(result);
+    }
     let params: WriteParams = parse(params)?;
     let create_new = params.create_new;
     let path = target(&params.root, &params.path)?;

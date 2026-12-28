@@ -101,7 +101,7 @@ prompts（带参数的提示模板）。两者都以**工具**形态进清单—
 - **TL-13** `Read` 读到图片（按扩展名识别：png/jpg/jpeg/webp/gif）时按**当前生效配置的模型能力**（`model.input_types`，M-06）决定处理方式：模型支持图片 → 把字节写到当前空间引用设备的数据根 `media/`（DV-20，会话工作区之外），结果消息带 `Attachment` 引用（模型直接看图）；不支持 → Read 返回 `model_not_multimodal` 工具错误，正文明确说明“当前模型不支持查看图片”，不带附件；这次调用失败不终止 run，模型仍可继续调用其他工具或回答。用户在消息里上传图片不受这一工具检查限制，合法图片仍按地基 M-06、服务接口 SK-11 接收并保存，纯文字模型的投影按 M-06 给出能力不足说明。文本文件照旧返回正文。媒体目录的内容不参与路径校验的可写范围（它由工具落盘，不是模型直写）。
 - **TL-14** 已废除。
 
-- **TL-10** `anywhere-v2` 只规定三处字段。结果里的 `_meta.outcome`：`completed`（缺省）/ `failed` / `suspended`——**挂起由结果判定**：引擎内部工具用 ToolOutcome 形态表达（`message=None, suspended=True`），外挂工具（MCP）声明了本协议的服务器其响应按协议解析，`outcome = suspended` 就是挂起；纯 MCP 没有挂起概念。`outcome = suspended` 时 `_meta.block` 必填，内容是 `{kind, payload, deadline_at?}`——`block_id` 由引擎创建等待时生成，经 pending 和时间线下发，产品答复时原样带回来，`kind` 必须是非空字符串，`payload` 必须是 JSON 对象，两者是产品自己的说法（如 `"question"` 加问题与选项），引擎只把它们记进流水给人和视图看、不解读，`deadline_at` 可选，没有就是无上限等待（地基 A-05、A-08）。`isError=true` 与显式 completed/suspended 冲突时按 mcp_invalid_result 拒绝；没有 outcome 时 isError 仍表示失败。可选的结果 `_meta.state` 是这个工具的新状态，落 `tool_state`（地基 TS-09；`null` 表示删除这个键）。挂起之后产品带 `block_id` 调答复入口（SDK 规范 SK-08），引擎把产品给的正文当成这一步的工具结果。
+- **TL-10** `anywhere-v2` 只规定三处字段。结果里的 `_meta.outcome`：`completed`（缺省）/ `failed` / `suspended`——**挂起由结果判定**：引擎内部工具用 ToolOutcome 形态表达（`message=None, suspended=True`），外挂工具（MCP）声明了本协议的服务器其响应按协议解析，`outcome = suspended` 就是挂起；纯 MCP 没有挂起概念。`outcome = suspended` 时 `_meta.block` 必填，内容是 `{kind, payload, deadline_at?}`——`block_id` 由引擎创建等待时生成，经 pending 和时间线下发，产品答复时原样带回来，`kind` 必须是非空字符串，`payload` 必须是 JSON 对象，两者是产品自己的说法（如 `"question"` 加问题与选项），引擎只把它们记进流水给人和视图看、不解读，`deadline_at` 可选，没有就是无上限等待（地基 A-05、A-08）。`timeout_result` 也可选：生产方为“到了 `deadline_at` 仍没有人答复”这个结局写的一句非空字符串，到点后引擎把它作为失败的 `tool.ended` 的正文——等的是什么、该怎么向模型说，只有生产方知道；没写就是引擎自己的 `The wait timed out.`；它只能和 `deadline_at` 一起出现，没有截止时间就没有超时可描述。`isError=true` 与显式 completed/suspended 冲突时按 mcp_invalid_result 拒绝；没有 outcome 时 isError 仍表示失败。可选的结果 `_meta.state` 是这个工具的新状态，落 `tool_state`（地基 TS-09；`null` 表示删除这个键）。挂起之后产品带 `block_id` 调答复入口（SDK 规范 SK-08），引擎把产品给的正文当成这一步的工具结果。
 
 `anywhere-v2` 的声明位置是清单响应。没有该清单声明时，标准 MCP 按正文和 `isError` 处理。`anywhere-v1` 由每次 `tools/call` 结果的 `_meta.protocol` 明确声明，结局按 TL-10 处理。这个声明优先于清单响应的 `anywhere-v2`。未知 `anywhere-*` 版本和不符合扩展契约的结果按 `mcp_invalid_result` 结束本次调用，同一工具源照常可用。`anywhere-v1` 的 `suspended` 使用同一待答复事项和原调用的恢复机制（TL-10、A-08）。
 
@@ -162,6 +162,8 @@ prompts（带参数的提示模板）。两者都以**工具**形态进清单—
 | 纯 MCP 服务器在结果里带了 `_meta` | 未声明 `anywhere-*` 时只认正文与 `isError` | TL-10 |
 | 服务器声明了引擎不认识的协议版本（如 `anywhere-v3`） | 按纯 MCP 处理，`_meta` 忽略（版本不兼容就不假装认得） | TL-10 |
 | `anywhere-v2` 的服务器返回 `suspended` 却没给合法 block | 这次调用失败（协议要求的那一项缺了） | TL-10 |
+| 挂起的 block 带了 `deadline_at`，到点没有人答复 | `wait.ended(timed_out)` → `tool.ended(failed)`，正文是 block 里声明的 `timeout_result`，没声明就是引擎自己的 `The wait timed out.` | TL-10、地基 A-03、地基 A-08 |
+| 挂起的 block 声明了 `timeout_result` 却没给 `deadline_at` | `mcp_invalid_result`：没有截止时间就没有超时可描述，这次调用失败、不挂起 | TL-10 |
 | 调用结果声明 `anywhere-v1` 并返回合法的 `suspended` | 生成待答复事项，答复继续原调用 | TL-10、A-08 |
 | 调用结果声明未知 `anywhere-*` 版本或违反出口字段契约 | 以 `mcp_invalid_result` 结束本次调用，工具源继续可用 | TL-10 |
 | 产品答复时给的正文 | 就是这一步的工具结果，模型直接看到它 | TL-10、A-08 |

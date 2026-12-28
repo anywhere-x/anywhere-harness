@@ -370,7 +370,8 @@ async fn check_download_copies(
             assert_eq!(fs::read_to_string(destination).unwrap(), APPROVED_CONTENT);
             assert_eq!(result["file_change"]["device_id"], "first");
             assert_eq!(result["file_change"]["path"], json!(destination));
-            assert_eq!(first.take().iter().filter(|seen| seen.operation == "file.write").count(), 1);
+            assert_eq!(first.take().iter().filter(|seen| seen.operation == "file.write:begin").count(), 1,
+                "{call}: one chunked append to the authorized target");
             assert_eq!(second.take().iter().filter(|seen| seen.operation == "file.read").count(), 1);
         } else {
             assert!(!destination.exists());

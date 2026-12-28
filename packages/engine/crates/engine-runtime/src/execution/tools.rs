@@ -1326,6 +1326,7 @@ mod no_display_mirror_tests {
                         block: ExternalWaitBlock {
                             kind: "question".into(),
                             payload,
+                        timeout_result: None,
                         },
                         deadline: None,
                     })

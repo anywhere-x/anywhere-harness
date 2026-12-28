@@ -198,6 +198,16 @@ fn valid_params(operation: &str, params: &Map<String, Value>) -> bool {
                 .is_some_and(|path| std::path::Path::new(path).is_absolute())
     };
     let with_path = || root() && path("path");
+    // `asset.unpack` names its target `name`: a nonempty string whose shape is
+    // checked here and whose safety as a path is the handler's own question.
+    let asset_name = || {
+        params
+            .get("name")
+            .and_then(Value::as_str)
+            .is_some_and(|name| !name.is_empty())
+    };
+    // An `append_id` is an id: nonempty, at most 256 characters, no control byte.
+    let append_id = || params.get("append_id").and_then(Value::as_str).is_some_and(id);
     match operation {
         "exec" if params.contains_key("file_mutation") => {
             root() && serde_json::from_value::<crate::local_ipc::mutation::ExecFileMutation>(
@@ -210,19 +220,57 @@ fn valid_params(operation: &str, params: &Map<String, Value>) -> bool {
         }
         // One generic directory archive (DV-14). A `format` member belongs to
         // no version of these two operations and is refused as unknown.
-        "asset.pack" => only(&["root", "path"]) && with_path(),
-        "asset.unpack" => {
-            only(&["root", "name", "data_b64"])
-                && root()
-                && params
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .is_some_and(|name| !name.is_empty())
-                && params
-                    .get("data_b64")
-                    .and_then(Value::as_str)
-                    .is_some_and(base64_shape)
-        }
+        // With `mode` the two are the segmented forms of DV-52: `asset.pack`
+        // packs once into a snapshot and reads ranges off it, `asset.unpack`
+        // receives a package by chunked append. Each mode is its own complete
+        // parameter shape in the contract, so the gate admits exactly the keys
+        // that shape lists and no other.
+        "asset.pack" => match params.get("mode").and_then(Value::as_str) {
+            None => only(&["root", "path"]) && with_path(),
+            Some("begin") => only(&["root", "path", "mode"]) && with_path(),
+            Some("read") => {
+                only(&["root", "path", "mode", "append_id", "offset", "length"])
+                    && with_path()
+                    && id(params["append_id"].as_str().unwrap_or(""))
+                    && params.get("offset").is_some_and(safe_offset)
+                    && optional("length", safe_offset)
+            }
+            Some(_) => false,
+        },
+        "asset.unpack" => match params.get("mode").and_then(Value::as_str) {
+            None => {
+                only(&["root", "name", "data_b64"])
+                    && root()
+                    && asset_name()
+                    && params
+                        .get("data_b64")
+                        .and_then(Value::as_str)
+                        .is_some_and(base64_shape)
+            }
+            Some("begin") => only(&["root", "name", "mode"]) && root() && asset_name(),
+            Some("append") => {
+                only(&["root", "name", "mode", "append_id", "data_b64"])
+                    && root()
+                    && asset_name()
+                    && append_id()
+                    && params
+                        .get("data_b64")
+                        .and_then(Value::as_str)
+                        .is_some_and(base64_shape)
+            }
+            Some("commit") => {
+                only(&["root", "name", "mode", "append_id", "size", "content_hash"])
+                    && root()
+                    && asset_name()
+                    && append_id()
+                    && params.get("size").is_some_and(safe_offset)
+                    && params.get("content_hash").and_then(Value::as_str).is_some_and(digest)
+            }
+            Some("abort") => {
+                only(&["root", "name", "mode", "append_id"]) && root() && asset_name() && append_id()
+            }
+            Some(_) => false,
+        },
         "search" => {
             only(&["root", "path", "pattern", "include", "max_matches"])
                 && with_path()
@@ -256,15 +304,38 @@ fn valid_params(operation: &str, params: &Map<String, Value>) -> bool {
                 && params.get("offset").is_some_and(safe_offset)
                 && optional("length", safe_offset)
         }
-        "file.write" => {
-            only(&["root", "path", "data_b64", "create_new"])
-                && with_path()
-                && params
-                    .get("data_b64")
-                    .and_then(Value::as_str)
-                    .is_some_and(base64_shape)
-                && optional("create_new", Value::is_boolean)
-        }
+        // Without `mode` one complete file; with it one step of a chunked
+        // append (DV-52), each mode being its own complete parameter shape.
+        "file.write" => match params.get("mode").and_then(Value::as_str) {
+            None => {
+                only(&["root", "path", "data_b64", "create_new"])
+                    && with_path()
+                    && params
+                        .get("data_b64")
+                        .and_then(Value::as_str)
+                        .is_some_and(base64_shape)
+                    && optional("create_new", Value::is_boolean)
+            }
+            Some("begin") => only(&["root", "path", "mode"]) && with_path(),
+            Some("append") => {
+                only(&["root", "path", "mode", "append_id", "data_b64"])
+                    && with_path()
+                    && append_id()
+                    && params
+                        .get("data_b64")
+                        .and_then(Value::as_str)
+                        .is_some_and(base64_shape)
+            }
+            Some("commit") => {
+                only(&["root", "path", "mode", "append_id", "size", "content_hash"])
+                    && with_path()
+                    && append_id()
+                    && params.get("size").is_some_and(safe_offset)
+                    && params.get("content_hash").and_then(Value::as_str).is_some_and(digest)
+            }
+            Some("abort") => only(&["root", "path", "mode", "append_id"]) && with_path() && append_id(),
+            Some(_) => false,
+        },
         _ => true,
     }
 }
@@ -360,9 +431,22 @@ mod tests {
         }
     }
 
-    /// The HTTP fingerprint bytes are unchanged by moving the projection and
-    /// digest into `crate::fingerprint`: this digest was captured from the
-    /// listener before the move.
+    /// The digest of one fixed projection, for one protocol version.
+    ///
+    /// Derived by an implementation independent of this crate (an RFC 8785
+    /// canonicalizer and SHA-256 outside Rust) from the projection
+    /// `fingerprint::Projection` defines, and cross-checked against the value
+    /// this test pinned before the protocol version moved: the same projection
+    /// at version 1 digests to `e8b572038301d23c255d6a7b9e355c35db23090478151e9ec3f41ff6b5b35fe7`, the original pin. The protocol version is one of
+    /// the projected fields, so each version has its own digest; a move of the
+    /// version therefore fails here by name and asks for a new independent
+    /// derivation, which is the point of pinning.
+    const MCP_FINGERPRINT_AT_VERSION_2: &str =
+        "c3c50bfb12ff96086e548c32faec81838e95123c57ae20d90fe2116fdbeab190";
+
+    /// The HTTP fingerprint is the digest of the canonical projection, and the
+    /// request is parsed at the protocol version THIS build speaks: the fixture
+    /// states the version by reference, never as a literal that can go stale.
     ///
     /// @proves DV-29 TL-09
     #[test]
@@ -371,42 +455,52 @@ mod tests {
         let request = schema
             .parse(mcp_send(r#"{"nested":[-0.125,1.0,18446744073709551615]}"#).as_bytes())
             .unwrap();
-        assert_eq!(
-            request.fingerprint().unwrap(),
-            // Verified independently: the SHA-256 of the canonical projection as serialized, and
-            // the same bytes with protocol_version put back to 11 give the value this test used to
-            // pin, so the version number is the only difference between the two.
-            "e8b572038301d23c255d6a7b9e355c35db23090478151e9ec3f41ff6b5b35fe7"
-        );
+        assert_eq!(request.protocol_version, PROTOCOL_VERSION, "the fixture is parsed at this build's version");
+        let expected = match PROTOCOL_VERSION {
+            2 => MCP_FINGERPRINT_AT_VERSION_2,
+            other => panic!("no independently derived fingerprint is pinned for protocol version {other}"),
+        };
+        assert_eq!(request.fingerprint().unwrap(), expected);
     }
 
     /// The same anchor for an `exec` request carrying a real admission clock
-    /// sample. Its digest also predates the move.
+    /// sample. Derived the same way as the MCP digest above and cross-checked
+    /// the same way: at version 1 this projection digests to the value the
+    /// test pinned before the move, `b49111a0ffefe50f08580eec2755bdaa292220c1e3ef3e2c405a3f9c3e4b9fb0`.
+    const EXEC_FINGERPRINT_AT_VERSION_2: &str =
+        "96ca3f7c8d0b26269cc34bfd3afdc76b7f9c53faaf8054ded6d94599a3c905c4";
+
+    /// The fixture states the protocol version by reference to this build's
+    /// own constant. A literal here is what went stale when the version moved:
+    /// a request at another version is refused as too old or incompatible
+    /// before any fingerprint is taken, which is the right outcome for a peer
+    /// and the wrong one for a fixture.
     ///
     /// @proves DV-29
     #[test]
     fn http_exec_fingerprint_bytes_are_pinned() {
         let schema = Schema::load().unwrap();
+        let protocol_version = PROTOCOL_VERSION;
         let request = schema
             .parse(
-                br#"{"protocol_version":1,"device_id":"dev-local-1","runtime_instance_id":"runtime-7",
+                format!(r#"{{"protocol_version":{protocol_version},"device_id":"dev-local-1","runtime_instance_id":"runtime-7",
                 "request_id":"req-exec-1","operation":"exec",
                 "admission_clock_id":"clock-1","admission_sample_id":"sample-1",
                 "admission_deadline_at":"2026-05-01T00:00:00Z",
-                "authorization":{"stage":"device_dispatch","transport":"http",
-                    "auth_context":{"kind":"direct_device","authorization_context_id":"ctx-9"},
-                    "device_auth":{"scheme":"bearer","credential":"fixture"}},
-                "params":{"root":"/tmp/device-root","command":"printf ok","cwd":"/tmp/device-root",
+                "authorization":{{"stage":"device_dispatch","transport":"http",
+                    "auth_context":{{"kind":"direct_device","authorization_context_id":"ctx-9"}},
+                    "device_auth":{{"scheme":"bearer","credential":"fixture"}}}},
+                "params":{{"root":"/tmp/device-root","command":"printf ok","cwd":"/tmp/device-root",
                     "timeout_ms":5000,"max_output_bytes":4096,"background_on_budget":true,
-                    "policy":{"sandbox":"none","sandbox_paths":[]}}}"#,
+                    "policy":{{"sandbox":"none","sandbox_paths":[]}}}}}}"#)
+                .as_bytes(),
             )
             .unwrap();
-        assert_eq!(
-            request.fingerprint().unwrap(),
-            // Pinned by an independent RFC 8785 implementation of the DV-29 projection. The
-            // protocol version is part of the projection, so this is the value for protocol 1.
-            "b49111a0ffefe50f08580eec2755bdaa292220c1e3ef3e2c405a3f9c3e4b9fb0"
-        );
+        let expected = match PROTOCOL_VERSION {
+            2 => EXEC_FINGERPRINT_AT_VERSION_2,
+            other => panic!("no independently derived fingerprint is pinned for protocol version {other}"),
+        };
+        assert_eq!(request.fingerprint().unwrap(), expected);
     }
 
     // @proves DV-29 TL-09

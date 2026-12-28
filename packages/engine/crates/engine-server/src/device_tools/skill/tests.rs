@@ -1,3 +1,8 @@
+// @proves DV-52
+//
+// The chunked-landing tests at the end of this file prove DV-52 for the
+// Engine side of a Skill sync: both ends of the transfer are chunked appends,
+// the Engine holds one chunk at a time, and a failure never publishes.
 use std::{
     fs, io,
     num::NonZeroU64,
@@ -1529,4 +1534,952 @@ fn binding_reuse_checks_effective_credential_and_transport_before_borrowing_a_de
     });
     assert!(!first.same_connection(&http("ca1"), &Credentials));
     assert!(!http("ca1").same_connection(&http("ca2"), &Credentials));
+}
+
+
+// ---------------------------------------------------------------------------
+// Chunked landing (DV-52, SW-05, SW-08, SV-13)
+//
+// A Skill sync whose package is larger than one Device request. The Engine
+// reads the source `asset.pack` snapshot in chunks, forwards each chunk to the
+// target's chunked `asset.unpack`, and appends its `MANIFEST.json` as the last
+// chunk. Only the Device peers are scripted; the Engine side is the production
+// `sync_chunked` / `land_whole` over the real `Connected` binding.
+// ---------------------------------------------------------------------------
+
+/// A `directory-v1` directory member: kind 0, no execute bits, a path, no
+/// content (assets.json `entry_format`).
+fn push_directory(bytes: &mut Vec<u8>, path: &str) {
+    bytes.push(0);
+    bytes.extend_from_slice(&0_u16.to_le_bytes());
+    bytes.extend_from_slice(&(path.len() as u32).to_le_bytes());
+    bytes.extend_from_slice(path.as_bytes());
+    bytes.extend_from_slice(&0_u64.to_le_bytes());
+}
+
+/// Like `push_entry`, with explicit execute bits so a script keeps its mode.
+fn push_entry_with_mode(bytes: &mut Vec<u8>, path: &str, execute: u16, content: &[u8]) {
+    bytes.push(1);
+    bytes.extend_from_slice(&execute.to_le_bytes());
+    bytes.extend_from_slice(&(path.len() as u32).to_le_bytes());
+    bytes.extend_from_slice(path.as_bytes());
+    bytes.extend_from_slice(&(content.len() as u64).to_le_bytes());
+    bytes.extend_from_slice(content);
+}
+
+/// A skill directory as the source Device packs it: `SKILL.md`, a script with
+/// its execute bit, an explicit empty directory, and reference files large
+/// enough that the whole package is more than three chunks (> 3 MiB).
+fn large_fixture_archive() -> Vec<u8> {
+    let mut bytes = b"DIRV\x01".to_vec();
+    push_entry_with_mode(&mut bytes, "SKILL.md", 0, b"---\nname: fixture\n---\n");
+    push_entry_with_mode(&mut bytes, "run.sh", 0o111, b"#!/bin/sh\necho fixture\n");
+    push_directory(&mut bytes, "refs/empty");
+    for index in 0..4 {
+        push_entry_with_mode(
+            &mut bytes,
+            &format!("refs/notes-{index}.md"),
+            0,
+            &vec![b'a' + index as u8; ASSET_CHUNK_BYTES as usize],
+        );
+    }
+    bytes
+}
+
+/// How the scripted source answers one `asset.pack` `read`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum PackFault {
+    None,
+    /// The source explicitly refuses the `read` of the second chunk.
+    RejectSecondRead,
+}
+
+/// How the scripted target answers the chunked `asset.unpack`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum UnpackFault {
+    None,
+    /// The receipt of the third `append` reports a wrong accumulated size.
+    WrongAppendSize,
+}
+
+/// One recorded Device request: the operation, its `mode`, and for an append
+/// the decoded size of the chunk.
+type Recorded = (String, String, usize);
+
+/// A scripted Device peer of a chunked sync, served over HTTP by `HttpFixture`.
+/// It answers the way a faithful Device would unless a fault is armed, records
+/// every request in arrival order, and — as the target — assembles the
+/// package chunk by chunk exactly as the contract says the temporary file
+/// grows, so the landed bytes can be compared with the source.
+struct ChunkPeer {
+    /// The `directory-v1` bytes the source hands out.
+    source: Vec<u8>,
+    pack: PackFault,
+    unpack: UnpackFault,
+    /// Whether the Device declares the chunked-append mode in its
+    /// capabilities (DV-52). Off, every `mode` request is unsupported.
+    file_append: bool,
+    requests: Mutex<Vec<Recorded>>,
+    /// The package the target assembled, before commit publishes it.
+    staging: Mutex<Vec<u8>>,
+    /// The published copy, once `commit` accepted it.
+    published: Mutex<Option<(Vec<u8>, String)>>,
+    reads: std::sync::atomic::AtomicUsize,
+}
+
+impl ChunkPeer {
+    fn new(source: Vec<u8>, pack: PackFault, unpack: UnpackFault) -> Arc<Self> {
+        Arc::new(Self {
+            source,
+            pack,
+            unpack,
+            file_append: true,
+            requests: Mutex::new(Vec::new()),
+            staging: Mutex::new(Vec::new()),
+            published: Mutex::new(None),
+            reads: std::sync::atomic::AtomicUsize::new(0),
+        })
+    }
+
+    fn digest(bytes: &[u8]) -> String {
+        format!("{:x}", Sha256::digest(bytes))
+    }
+
+    /// The request sequence with the role spelled out: `asset.pack …` is the
+    /// source's, `asset.unpack …` the target's. A request with no `mode` is
+    /// the one-shot shape and is printed bare.
+    fn sequence(&self) -> Vec<String> {
+        self.requests
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(operation, mode, _)| {
+                if mode.is_empty() { operation.clone() } else { format!("{operation} {mode}") }
+            })
+            .collect()
+    }
+
+    /// The decoded size of every `append` the target received, in order.
+    fn append_sizes(&self) -> Vec<usize> {
+        self.requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(operation, mode, _)| operation == "asset.unpack" && mode == "append")
+            .map(|(_, _, size)| *size)
+            .collect()
+    }
+
+    /// The copy the target published: its package and the hash it reported.
+    fn published(&self) -> Option<(Vec<u8>, String)> {
+        self.published.lock().unwrap().clone()
+    }
+
+    fn response(&self, wire: &Value) -> Value {
+        let operation = wire["operation"].as_str().unwrap();
+        let params = &wire["params"];
+        let mode = params["mode"].as_str().unwrap_or("").to_owned();
+        self.requests.lock().unwrap().push((operation.to_owned(), mode.clone(), 0));
+        let mut reply = json!({"device_id":DEVICE,"runtime_instance_id":RUNTIME,"request_id":wire["request_id"],
+            "operation":operation,"request_fingerprint":http::fingerprint(wire).unwrap(),"state":"completed","result_certainty":"known"});
+        if operation == "capabilities" {
+            // The binding probe: the same facts the other fixtures state,
+            // plus this Device's own declaration of the chunked-append mode.
+            let mut facts = json!({"device_id":DEVICE,"runtime_instance_id":RUNTIME,
+                "protocol_version":crate::device_contract::PROTOCOL_VERSION as u64});
+            facts.as_object_mut().unwrap().extend(json!({
+                "os":"posix", "directories":{},
+                "directory_status":{"home":"missing","tmp":"missing","desktop":"missing","downloads":"missing",
+                    "documents":"missing","pictures":"missing","music":"missing","movies":"missing"},
+                "scan_no_follow_symlinks":true, "request_dedupe":false,
+                "file_append":self.file_append,
+                "admission_clock":{"domain":"device_runtime_monotonic","clock_id":"clock-1","sample_id":"sample-1",
+                    "runtime_instance_id":RUNTIME,"probe_request_id":wire["request_id"],"device_sent_at":TIME,
+                    "sample_expires_at":"2030-01-01T00:05:30.000Z","precision_ms":1,"max_rate_error_ppm":1000,
+                    "default_admission_horizon_ms":30000,"max_admission_horizon_ms":300000},
+            }).as_object().unwrap().clone());
+            reply["result"] = facts;
+            return reply;
+        }
+        assert_eq!(wire["runtime_instance_id"], RUNTIME);
+        let reject = |reply: &mut Value, code: &str| {
+            reply["state"] = json!("rejected");
+            reply["result_certainty"] = json!("not_executed");
+            reply["error"] = json!({"code":code,"detail":"isolated refusal"});
+        };
+        if !mode.is_empty() && !self.file_append {
+            // What a Device that never learnt the mode does with one (DV-52).
+            reject(&mut reply, "DEVICE_UNSUPPORTED");
+            return reply;
+        }
+        match (operation, mode.as_str()) {
+            ("file.stat", _) => {
+                let path = params["path"].as_str().unwrap();
+                reply["result"] = match path {
+                    ROOT | "/workspace" | SKILL => {
+                        json!({"exists":true,"resolved_path":path,"type":"dir","size":0,"modified_at":TIME})
+                    }
+                    _ => json!({"exists":false,"resolved_path":path}),
+                };
+            }
+            ("asset.pack", "begin") => {
+                assert_eq!(params["root"], ROOT);
+                assert_eq!(params["path"], SKILL);
+                reply["result"] = json!({
+                    "append_id":"source-snapshot","byte_length":self.source.len(),
+                    "content_hash":Self::digest(&self.source),
+                });
+            }
+            ("asset.pack", "read") => {
+                assert_eq!(params["append_id"], "source-snapshot");
+                let offset = params["offset"].as_u64().unwrap();
+                let length = params["length"].as_u64().unwrap();
+                let read = self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                if self.pack == PackFault::RejectSecondRead && read == 1 {
+                    reject(&mut reply, "INVALID_ARGUMENT");
+                    return reply;
+                }
+                let end = (offset + length).min(self.source.len() as u64);
+                let bytes = &self.source[offset as usize..end as usize];
+                reply["result"] = json!({"delivery":"inline","size":self.source.len(),"byte_length":bytes.len(),
+                    "offset":offset,"next_offset":end,"eof":end == self.source.len() as u64,
+                    "data_b64":STANDARD.encode(bytes)});
+            }
+            ("asset.unpack", "begin") => {
+                assert_eq!(params["root"], ROOT);
+                assert_eq!(params["name"], VERSION_PATH);
+                assert!(params.get("data_b64").is_none(), "begin carries no bytes");
+                *self.staging.lock().unwrap() = Vec::new();
+                reply["result"] = json!({"append_id":"target-append"});
+            }
+            ("asset.unpack", "append") => {
+                assert_eq!(params["root"], ROOT);
+                assert_eq!(params["name"], VERSION_PATH);
+                assert_eq!(params["append_id"], "target-append");
+                let bytes = STANDARD.decode(params["data_b64"].as_str().unwrap()).unwrap();
+                let mut requests = self.requests.lock().unwrap();
+                *requests.last_mut().unwrap() = (operation.to_owned(), mode.clone(), bytes.len());
+                drop(requests);
+                let mut staging = self.staging.lock().unwrap();
+                staging.extend_from_slice(&bytes);
+                let mut size = staging.len() as u64;
+                let count = self.append_sizes().len();
+                if self.unpack == UnpackFault::WrongAppendSize && count == 3 {
+                    size += 1;
+                }
+                reply["result"] = json!({"append_id":"target-append","size":size});
+            }
+            ("asset.unpack", "commit") => {
+                assert_eq!(params["append_id"], "target-append");
+                let staging = self.staging.lock().unwrap().clone();
+                let declared = params["size"].as_u64().unwrap();
+                let hash = params["content_hash"].as_str().unwrap();
+                if declared != staging.len() as u64 || hash != Self::digest(&staging) {
+                    reject(&mut reply, "INVALID_ARGUMENT");
+                    return reply;
+                }
+                *self.published.lock().unwrap() = Some((staging.clone(), Self::digest(&staging)));
+                reply["result"] = json!({"path":COPY,"content_hash":Self::digest(&staging)});
+            }
+            ("asset.unpack", "abort") => {
+                *self.staging.lock().unwrap() = Vec::new();
+                reply["result"] = json!({"aborted":true});
+            }
+            _ => panic!("unexpected fixture operation {operation} {mode}"),
+        }
+        reply
+    }
+}
+
+impl ReverseDeviceClient for ChunkPeer {
+    fn call<'a>(
+        &'a self,
+        _: &'a ProductGeneration,
+        _: &'a str,
+        _: endpoint::Path,
+        _: Option<Map<String, Value>>,
+        _: Option<&'a Generation>,
+        _: Option<endpoint::SendDeadline<'a>>,
+        _: Option<endpoint::SendGate<'a>>,
+    ) -> PortFuture<'a, Result<endpoint::Reply, endpoint::Failure>> {
+        panic!("the chunked fixture is served over HTTP only")
+    }
+}
+
+/// Serve one `ChunkPeer` over HTTP, reusing `HttpFixture`'s server shape.
+async fn serve(peer: Arc<ChunkPeer>) -> HttpFixture {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let accept = tokio::spawn(async move {
+        while let Ok((socket, _)) = listener.accept().await {
+            let peer = peer.clone();
+            tokio::spawn(async move {
+                let service = service_fn(move |request: Request<Incoming>| {
+                    let peer = peer.clone();
+                    async move {
+                        let result = if request.method() == Method::GET {
+                            assert_eq!(request.uri().path(), "/v1/device/identity");
+                            json!({"device_id":DEVICE,"runtime_instance_id":RUNTIME,
+                                "protocol_version":crate::device_contract::PROTOCOL_VERSION as u64})
+                        } else {
+                            assert_eq!(request.uri().path(), "/v1/device");
+                            let body = request.into_body().collect().await.map_err(io::Error::other)?.to_bytes();
+                            let wire: Value = serde_json::from_slice(&body)?;
+                            assert_eq!(wire["device_id"], DEVICE);
+                            peer.response(&wire)
+                        };
+                        Ok::<_, io::Error>(Response::builder().header("content-type", "application/json")
+                            .body(Full::new(Bytes::from(serde_json::to_vec(&result).unwrap()))).unwrap())
+                    }
+                });
+                let _ = http1::Builder::new().keep_alive(false).serve_connection(TokioIo::new(socket), service).await;
+            });
+        }
+    });
+    HttpFixture { base, accept }
+}
+
+/// A progress recorder standing in for `live` (SV-13): the percent of every
+/// report, in order, for the call and step it was asked about.
+#[derive(Default)]
+struct ProgressLog {
+    reports: Mutex<Vec<(String, u64, String, u8)>>,
+}
+
+impl ProgressLog {
+    /// The `tool_progress` hook `BoundDeviceTools::with_tool_progress` takes.
+    fn hook(self: Arc<Self>) -> impl Fn(&str, u64, &str, u8, Option<&str>) + Sync {
+        move |run, step, call, percent, label| {
+            assert!(label.is_none(), "a Skill transfer reports a bare percentage");
+            self.reports.lock().unwrap().push((run.to_owned(), step, call.to_owned(), percent))
+        }
+    }
+
+    fn percents(&self) -> Vec<u8> {
+        self.reports.lock().unwrap().iter().map(|(_, _, _, percent)| *percent).collect()
+    }
+}
+
+/// Both ends of a chunked sync against scripted Devices. With one peer the
+/// source and the target are two `Connected` bindings to the same scripted
+/// Device, so the two roles are told apart in the request log by operation
+/// alone; with two, the target Device can declare something different.
+struct SyncFixture {
+    source: Arc<ChunkPeer>,
+    target: Arc<ChunkPeer>,
+    /// Whether `target` is its own Device rather than a second binding to
+    /// `source`.
+    separate_target: bool,
+}
+
+impl SyncFixture {
+    /// One Device serving both roles.
+    fn one(source: Arc<ChunkPeer>) -> Self {
+        Self { target: Arc::clone(&source), source, separate_target: false }
+    }
+
+    /// Two Devices: the target keeps its own request log and capabilities,
+    /// and lands the same package because it is given the source's bytes.
+    fn two(source: Arc<ChunkPeer>, target: Arc<ChunkPeer>) -> Self {
+        Self { source, target, separate_target: true }
+    }
+
+    /// Every request both Devices saw, source first then target.
+    fn sequence(&self) -> Vec<String> {
+        let mut all = self.source.sequence();
+        if self.separate_target {
+            all.extend(self.target.sequence());
+        }
+        all
+    }
+}
+
+/// Run the production `sync_chunked` against scripted Devices and hand back
+/// its result with the peers and the progress log.
+async fn run_sync_on(
+    fixture: SyncFixture,
+    with_progress: bool,
+) -> (Result<String, TransferFailure>, Arc<ProgressLog>) {
+    let SyncFixture { source, target, separate_target } = &fixture;
+    // A separate target peer answers `asset.pack` from nothing: it is the
+    // target. It only ever needs the source's bytes to check `commit`, and
+    // those are already inside it when the caller built it.
+    let source_http = serve(Arc::clone(source)).await;
+    let own_target = separate_target.then(|| Arc::clone(target));
+    let target_http = match &own_target {
+        Some(target) => Some(serve(Arc::clone(target)).await),
+        None => None,
+    };
+    let principal = principal();
+    let scope = scope(&principal);
+    let source_binding = http_binding(&source_http, &scope).await;
+    let target_binding = match &target_http {
+        Some(target) => http_binding(target, &scope).await,
+        None => http_binding(&source_http, &scope).await,
+    };
+    let target_scope = AssetTarget::prepare(
+        &target_binding,
+        &scope,
+        &str::to_owned,
+        VERSION_PATH,
+        AssetUse::Publish,
+    )
+    .await
+    .unwrap();
+    let FileBinding::Http(source_remote) = &source_binding else { unreachable!() };
+    let FileBinding::Http(target_remote) = &target_binding else { unreachable!() };
+    let source_end = AssetEnd::Http(source_remote, &scope);
+    let target_end = AssetEnd::Http(target_remote, &scope);
+    let authorize = || std::future::ready(Ok(()));
+    let deadline = Instant::now() + std::time::Duration::from_secs(30);
+    let ids = TransferIds { pack: "pack", unpack: "unpack" };
+    let progress_log = Arc::new(ProgressLog::default());
+    let hook = with_progress.then(|| Arc::clone(&progress_log).hook());
+    let tools = super::super::DeviceTools::new().unwrap();
+    let bound = tools.bind_device_run("fixture-product", "fixture-session", "fixture-agent", &TargetCredential, &TargetAuthority);
+    let bound = match hook.as_ref() {
+        Some(hook) => bound.with_tool_progress(hook),
+        None => bound,
+    };
+    let progress = with_progress.then(|| SkillProgress { tools: &bound, run_id: "fixture-run", step: 7 });
+    let result = sync_chunked(
+        &source_end,
+        SKILL,
+        ROOT,
+        &target_end,
+        &target_scope,
+        "fixture",
+        "v-default",
+        progress.as_ref(),
+        "fixture-call",
+        &ids,
+        deadline,
+        &authorize,
+    )
+    .await;
+    (result, progress_log)
+}
+
+/// The common case: one scripted Device serves both ends.
+async fn run_sync(
+    source: Vec<u8>,
+    pack: PackFault,
+    unpack: UnpackFault,
+    with_progress: bool,
+) -> (Result<String, TransferFailure>, Arc<ChunkPeer>, Arc<ProgressLog>) {
+    let peer = ChunkPeer::new(source, pack, unpack);
+    let (result, log) = run_sync_on(SyncFixture::one(Arc::clone(&peer)), with_progress).await;
+    (result, peer, log)
+}
+
+/// Decode a `directory-v1` archive into (kind, execute, path, content).
+fn members(bytes: &[u8]) -> Vec<(u8, u16, String, Vec<u8>)> {
+    directory_entries_with_kinds(bytes).expect("a well-formed directory-v1 archive")
+}
+
+// @scenario asset-chunked-landing@455816e98a91e23f
+// @proves DV-14 DV-52 SW-05 SW-08
+#[tokio::test]
+async fn skill_lands_a_package_larger_than_three_chunks_byte_for_byte_by_chunked_append() {
+    let source = large_fixture_archive();
+    assert!(
+        source.len() as u64 > ASSET_CHUNK_BYTES * 3,
+        "the fixture must exceed three chunks ({} bytes)",
+        source.len()
+    );
+    let (landed, peer, _) = run_sync(source.clone(), PackFault::None, UnpackFault::None, false).await;
+    assert_eq!(landed.unwrap(), COPY);
+    // The published package is the source byte for byte with the manifest
+    // appended as the very last entry, nothing else changed.
+    let (published, reported) = peer.published().expect("the copy was published");
+    assert_eq!(reported, format!("{:x}", Sha256::digest(&published)));
+    assert!(published.starts_with(&source), "the packed members are kept byte for byte");
+    let all = members(&published);
+    let (kind, execute, path, content) = all.last().unwrap();
+    assert_eq!((*kind, *execute), (1, 0), "the manifest is the last entry, a non-executable regular file");
+    assert_eq!(path, MANIFEST);
+    let manifest: Value = serde_json::from_slice(content).unwrap();
+    // Every regular file of the source, in archive order, and not the
+    // manifest itself (SW-08).
+    assert_eq!(
+        manifest,
+        json!({"name":"fixture", "version":"v-default", "entries": [
+            "SKILL.md", "run.sh", "refs/notes-0.md", "refs/notes-1.md", "refs/notes-2.md", "refs/notes-3.md"
+        ]})
+    );
+    // The execute bit survived the transfer, and so did the empty directory.
+    let script = all.iter().find(|(_, _, path, _)| path == "run.sh").unwrap();
+    assert_eq!(script.0, 1);
+    assert_eq!(script.1, 0o111);
+    let empty = all.iter().find(|(_, _, path, _)| path == "refs/empty").unwrap();
+    assert_eq!(empty.0, 0, "the empty directory is a directory member");
+    assert_eq!(empty.3.len(), 0);
+    // The Device saw exactly the chunked shape: begin, N appends, commit —
+    // on both ends, with no whole-package request anywhere.
+    let sequence = peer.sequence();
+    let unpack: Vec<&str> = sequence.iter().map(String::as_str).filter(|s| s.starts_with("asset.unpack")).collect();
+    assert_eq!(unpack.first(), Some(&"asset.unpack begin"), "{sequence:?}");
+    assert_eq!(unpack.last(), Some(&"asset.unpack commit"), "{sequence:?}");
+    assert!(unpack[1..unpack.len() - 1].iter().all(|s| *s == "asset.unpack append"), "{sequence:?}");
+    let pack: Vec<&str> = sequence.iter().map(String::as_str).filter(|s| s.starts_with("asset.pack")).collect();
+    assert_eq!(pack.first(), Some(&"asset.pack begin"), "{sequence:?}");
+    assert!(pack[1..].iter().all(|s| *s == "asset.pack read"), "{sequence:?}");
+    assert!(!sequence.iter().any(|s| s.ends_with(" ") || s == "asset.unpack" || s == "asset.pack"),
+        "no whole-package request was made: {sequence:?}");
+    // Every append is at most one chunk, and there were several of them.
+    let sizes = peer.append_sizes();
+    assert!(sizes.len() >= 4, "{sizes:?}");
+    assert!(sizes.iter().all(|size| *size <= ASSET_CHUNK_BYTES as usize), "{sizes:?}");
+    // The reads and the appends interleave: read one, forward one.
+    let ops: Vec<&str> = sequence.iter().map(String::as_str).collect();
+    let first_read = ops.iter().position(|s| *s == "asset.pack read").unwrap();
+    let first_append = ops.iter().position(|s| *s == "asset.unpack append").unwrap();
+    assert!(first_read < first_append, "a chunk is read before it is appended: {ops:?}");
+}
+
+// @scenario asset-chunked-landing@455816e98a91e23f
+// @proves DV-52
+#[tokio::test]
+async fn skill_never_puts_a_whole_package_into_one_append() {
+    // Far larger than any single chunk: the whole point of the transfer.
+    let mut source = b"DIRV\x01".to_vec();
+    push_entry_with_mode(&mut source, "SKILL.md", 0, b"---\nname: fixture\n---\n");
+    push_entry_with_mode(&mut source, "refs/big.bin", 0, &vec![0x5a; ASSET_CHUNK_BYTES as usize * 6]);
+    let (_, peer, _) = run_sync(source.clone(), PackFault::None, UnpackFault::None, false).await;
+    let sizes = peer.append_sizes();
+    let (published, _) = peer.published().unwrap();
+    // The source package is forwarded in whole chunks with one short tail
+    // (the package is 6 MiB plus SKILL.md's entry, so the tail is tiny), and
+    // the manifest follows as its own last chunk.
+    let chunks = source.len().div_ceil(ASSET_CHUNK_BYTES as usize);
+    assert_eq!(sizes.len(), chunks + 1, "N chunks of package plus the manifest: {sizes:?}");
+    assert!(sizes[..chunks].iter().all(|size| *size <= ASSET_CHUNK_BYTES as usize), "{sizes:?}");
+    assert!(sizes[..chunks - 1].iter().all(|size| *size == ASSET_CHUNK_BYTES as usize), "every chunk but the tail is exactly one chunk: {sizes:?}");
+    assert_eq!(sizes[chunks - 1], source.len() - ASSET_CHUNK_BYTES as usize * (chunks - 1), "the tail is what is left of the package: {sizes:?}");
+    // The largest is exactly one chunk, which shows the bound is tight and
+    // not merely loose.
+    assert_eq!(sizes.iter().max().copied(), Some(ASSET_CHUNK_BYTES as usize));
+    assert!(published.starts_with(&source));
+    assert_eq!(published.len(), source.len() + sizes.last().unwrap());
+}
+
+// @scenario asset-chunked-landing@455816e98a91e23f
+// @proves DV-52 SV-13
+#[tokio::test]
+async fn skill_reports_a_monotonic_share_that_ends_at_one_hundred() {
+    let source = large_fixture_archive();
+    let (landed, _, log) = run_sync(source, PackFault::None, UnpackFault::None, true).await;
+    landed.unwrap();
+    let reports = log.reports.lock().unwrap().clone();
+    assert!(!reports.is_empty(), "every append reports");
+    for (run, step, call, _) in &reports {
+        assert_eq!((run.as_str(), *step, call.as_str()), ("fixture-run", 7, "fixture-call"));
+    }
+    let percents = log.percents();
+    assert!(percents.windows(2).all(|pair| pair[0] <= pair[1]), "monotonic: {percents:?}");
+    assert_eq!(percents.last().copied(), Some(100), "{percents:?}");
+    assert!(percents.iter().any(|p| *p > 0 && *p < 100), "an intermediate share is visible: {percents:?}");
+    assert!(percents.iter().all(|p| *p <= 100), "never over 100: {percents:?}");
+}
+
+// @scenario asset-chunked-landing@455816e98a91e23f
+// @proves DV-14 DV-52 SW-05
+#[tokio::test]
+async fn skill_refuses_a_corrupt_source_package_aborts_both_ends_and_publishes_nothing() {
+    // A well-formed package whose header is wrong, an entry is truncated, or
+    // a path is not UTF-8 — each is refused as INVALID_ARGUMENT, the way the
+    // whole-package path refuses bytes that are not one archive.
+    let good = large_fixture_archive();
+    let bad_header = {
+        let mut bytes = b"DIRV\x02".to_vec();
+        bytes.extend_from_slice(&good[5..]);
+        bytes
+    };
+    // Cut the package inside the second chunk, in the middle of an entry's
+    // content: the chunk boundary and the entry boundary do not line up.
+    let truncated = good[..(ASSET_CHUNK_BYTES as usize) * 2 + 10].to_vec();
+    let bad_path = {
+        let mut bytes = b"DIRV\x01".to_vec();
+        bytes.push(1);
+        bytes.extend_from_slice(&0_u16.to_le_bytes());
+        bytes.extend_from_slice(&2_u32.to_le_bytes());
+        bytes.extend_from_slice(&[0xff, 0xfe]);
+        bytes.extend_from_slice(&0_u64.to_le_bytes());
+        bytes
+    };
+    for (label, source) in [
+        ("wrong header", bad_header),
+        ("truncated entry", truncated),
+        ("non-utf-8 path", bad_path),
+    ] {
+        let (landed, peer, _) = run_sync(source, PackFault::None, UnpackFault::None, false).await;
+        let error = landed.err().unwrap_or_else(|| panic!("{label}: a corrupt package was landed"));
+        let TransferFailure::Explicit(error) = error else { panic!("{label}: expected an explicit refusal") };
+        assert_eq!(error.code, "INVALID_ARGUMENT", "{label}");
+        assert_eq!(error.result_certainty, Certainty::NotExecuted, "{label}");
+        let sequence = peer.sequence();
+        // The target's append was aborted, and so was the source snapshot.
+        assert!(sequence.contains(&"asset.unpack abort".to_owned()), "{label}: {sequence:?}");
+        let aborts = sequence.iter().filter(|s| *s == "asset.unpack abort").count();
+        assert_eq!(aborts, 2, "{label}: the target append and the source snapshot are both released: {sequence:?}");
+        // Nothing was published: no commit, no copy.
+        assert!(!sequence.contains(&"asset.unpack commit".to_owned()), "{label}: {sequence:?}");
+        assert!(peer.published().is_none(), "{label}: the version path must not be created");
+    }
+}
+
+// @scenario asset-chunked-landing@455816e98a91e23f
+// @proves SW-08 DV-52
+#[tokio::test]
+async fn skill_refuses_a_source_that_already_carries_a_manifest_before_that_chunk_lands() {
+    let mut source = b"DIRV\x01".to_vec();
+    push_entry_with_mode(&mut source, "SKILL.md", 0, b"---\nname: fixture\n---\n");
+    push_entry_with_mode(&mut source, MANIFEST, 0, b"{}");
+    // A big file after the manifest proves the refusal stops the transfer
+    // early instead of forwarding the whole package first.
+    push_entry_with_mode(&mut source, "refs/large.bin", 0, &vec![b'z'; ASSET_CHUNK_BYTES as usize * 3]);
+    let (landed, peer, _) = run_sync(source, PackFault::None, UnpackFault::None, false).await;
+    let error = landed.err().expect("a source with MANIFEST.json is refused");
+    let TransferFailure::Explicit(error) = error else { panic!("expected an explicit refusal") };
+    assert_eq!(error.code, "INVALID_ARGUMENT");
+    // The chunk that first shows the manifest is never appended: the
+    // manifest is in the first chunk, so nothing reaches the target.
+    assert!(peer.append_sizes().is_empty(), "no chunk is appended: {:?}", peer.sequence());
+    assert!(peer.published().is_none(), "the version path must not be created");
+    let sequence = peer.sequence();
+    assert!(sequence.contains(&"asset.unpack abort".to_owned()), "{sequence:?}");
+    assert!(!sequence.contains(&"asset.unpack commit".to_owned()), "{sequence:?}");
+}
+
+// @scenario asset-chunked-landing@455816e98a91e23f
+// @proves DV-52 DV-30 EX-04
+#[tokio::test]
+async fn skill_treats_a_wrong_accumulated_size_as_an_unknown_outcome_and_neither_retries_nor_aborts() {
+    let source = large_fixture_archive();
+    let (landed, peer, _) = run_sync(source, PackFault::None, UnpackFault::WrongAppendSize, false).await;
+    assert_eq!(landed, Err(TransferFailure::Unknown));
+    let sequence = peer.sequence();
+    // The Device's receipt disagreed with what the Engine kept: the outcome
+    // of that append is unknown, so nothing is sent again and neither end is
+    // aborted — the Device cleans its own residue (DV-30, EX-04).
+    assert!(!sequence.contains(&"asset.unpack abort".to_owned()), "{sequence:?}");
+    assert!(!sequence.contains(&"asset.unpack commit".to_owned()), "{sequence:?}");
+    let appends = sequence.iter().filter(|s| *s == "asset.unpack append").count();
+    assert_eq!(appends, 3, "the transfer stops at the disagreeing append: {sequence:?}");
+    assert!(peer.published().is_none());
+}
+
+// @scenario asset-chunked-landing@455816e98a91e23f
+// @proves DV-52 EX-04
+#[tokio::test]
+async fn skill_aborts_both_ends_when_a_source_read_is_refused_and_keeps_the_code() {
+    let source = large_fixture_archive();
+    let (landed, peer, _) = run_sync(source, PackFault::RejectSecondRead, UnpackFault::None, false).await;
+    let error = landed.err().expect("a refused read fails the sync");
+    let TransferFailure::Explicit(error) = error else { panic!("expected an explicit refusal") };
+    assert_eq!(error.code, "INVALID_ARGUMENT", "the Device's own refusal keeps its code");
+    assert_eq!(error.result_certainty, Certainty::NotExecuted);
+    assert!(error.receipt_verified, "the refusal came back as a verified receipt");
+    let sequence = peer.sequence();
+    let aborts = sequence.iter().filter(|s| *s == "asset.unpack abort").count();
+    assert_eq!(aborts, 2, "the target append and the source snapshot are both released: {sequence:?}");
+    assert!(!sequence.contains(&"asset.unpack commit".to_owned()), "{sequence:?}");
+    assert!(peer.published().is_none(), "the version path must not be created");
+    // The refusal was on the second read; the first chunk had been appended.
+    let appends = sequence.iter().filter(|s| *s == "asset.unpack append").count();
+    assert_eq!(appends, 1, "{sequence:?}");
+}
+
+// @scenario asset-chunked-landing@455816e98a91e23f
+// @proves DV-52
+#[tokio::test]
+async fn skill_lands_a_url_source_by_chunked_append_with_progress() {
+    // A URL source is repacked by the Engine, so the package is held whole;
+    // only the landing is chunked. The same target peer serves it.
+    let pack = PackedAsset::from_archive(large_fixture_archive());
+    let peer = ChunkPeer::new(Vec::new(), PackFault::None, UnpackFault::None);
+    let http = serve(peer.clone()).await;
+    let principal = principal();
+    let scope = scope(&principal);
+    let target_binding = http_binding(&http, &scope).await;
+    let target_scope = AssetTarget::prepare(&target_binding, &scope, &str::to_owned, VERSION_PATH, AssetUse::Publish)
+        .await
+        .unwrap();
+    let FileBinding::Http(target_remote) = &target_binding else { unreachable!() };
+    let target_end = AssetEnd::Http(target_remote, &scope);
+    let authorize = || std::future::ready(Ok(()));
+    let deadline = Instant::now() + std::time::Duration::from_secs(30);
+    let ids = TransferIds { pack: "pack", unpack: "unpack" };
+    let log = Arc::new(ProgressLog::default());
+    let hook = Arc::clone(&log).hook();
+    let tools = super::super::DeviceTools::new().unwrap();
+    let bound = tools.bind_device_run("fixture-product", "fixture-session", "fixture-agent", &TargetCredential, &TargetAuthority);
+    let bound = bound.with_tool_progress(&hook);
+    let progress = SkillProgress { tools: &bound, run_id: "fixture-run", step: 7 };
+    let landed = land_whole(
+        &target_end,
+        &target_scope,
+        &pack,
+        "fixture",
+        "v-default",
+        Some(&progress),
+        "fixture-call",
+        &ids,
+        deadline,
+        &authorize,
+    )
+    .await;
+    assert_eq!(landed.unwrap(), COPY);
+    // The binding probe and the target's path facts come first; then the
+    // landing, with no source Device anywhere in it.
+    let sequence = peer.sequence();
+    assert!(sequence.iter().all(|s| !s.starts_with("asset.pack")), "a URL source has no source Device: {sequence:?}");
+    let landing: Vec<&str> = sequence.iter().map(String::as_str).filter(|s| s.starts_with("asset.unpack")).collect();
+    assert_eq!(landing.first(), Some(&"asset.unpack begin"), "{sequence:?}");
+    assert_eq!(landing.last(), Some(&"asset.unpack commit"), "{sequence:?}");
+    assert!(landing[1..landing.len() - 1].iter().all(|s| *s == "asset.unpack append"), "{sequence:?}");
+    let sizes = peer.append_sizes();
+    assert!(sizes.iter().all(|size| *size <= ASSET_CHUNK_BYTES as usize), "{sizes:?}");
+    assert!(sizes.len() >= 4, "{sizes:?}");
+    let (published, _) = peer.published().unwrap();
+    let all = members(&published);
+    assert_eq!(all.last().unwrap().2, MANIFEST);
+    let manifest: Value = serde_json::from_slice(&all.last().unwrap().3).unwrap();
+    assert_eq!(manifest["entries"], json!(["SKILL.md", "run.sh", "refs/notes-0.md", "refs/notes-1.md", "refs/notes-2.md", "refs/notes-3.md"]));
+    let percents = log.percents();
+    assert!(percents.windows(2).all(|pair| pair[0] <= pair[1]), "{percents:?}");
+    assert_eq!(percents.last().copied(), Some(100), "{percents:?}");
+    assert!(percents.iter().any(|p| *p > 0 && *p < 100), "{percents:?}");
+}
+
+// @proves DV-52
+#[test]
+fn skill_incremental_directory_reader_matches_the_whole_package_decoder_across_every_split() {
+    // Feed the same archive one byte at a time and in every chunk size: the
+    // collected entries must equal what the whole-package decoder finds.
+    let archive = large_fixture_archive();
+    let expected = directory_entries(&archive).unwrap();
+    for chunk in [1usize, 3, 7, 64, 1000, ASSET_CHUNK_BYTES as usize] {
+        let mut scan = DirectoryScan::new();
+        for piece in archive.chunks(chunk) {
+            scan.push(piece).unwrap();
+        }
+        scan.finish().unwrap();
+        assert_eq!(scan.entries, expected, "chunk {chunk}");
+        assert!(!scan.saw_manifest);
+        // Nothing but a partial field is ever remembered: the pending buffer
+        // never grows to an entry's content.
+        assert!(scan.pending.len() < 8, "chunk {chunk}: pending {} bytes", scan.pending.len());
+    }
+    // Reserved name and every malformation are detected at the byte that
+    // shows them, never later.
+    let mut reserved = b"DIRV\x01".to_vec();
+    push_entry(&mut reserved, MANIFEST, b"{}");
+    let mut scan = DirectoryScan::new();
+    scan.push(&reserved).unwrap();
+    assert!(scan.saw_manifest);
+    for (label, bytes) in [
+        ("no header", b"XXXX\x01".to_vec()),
+        ("later version", b"DIRV\x02".to_vec()),
+    ] {
+        assert_eq!(DirectoryScan::new().push(&bytes), Err(ScanError::Header), "{label}");
+    }
+    // An archive with no entry at all is still one complete archive — the
+    // whole-package decoder accepts it, so a skill directory with no file
+    // lands as a package holding only the manifest.
+    let mut scan = DirectoryScan::new();
+    scan.push(b"DIRV\x01").unwrap();
+    assert_eq!(scan.finish(), Ok(()));
+    assert!(scan.entries.is_empty());
+    // A header that is itself cut short is not.
+    let mut scan = DirectoryScan::new();
+    scan.push(b"DIRV").unwrap();
+    assert_eq!(scan.finish(), Err(ScanError::Truncated), "a partial header is truncated");
+    let mut truncated = b"DIRV\x01".to_vec();
+    push_entry(&mut truncated, "a", b"hello world");
+    let mut scan = DirectoryScan::new();
+    scan.push(&truncated[..truncated.len() - 3]).unwrap();
+    assert_eq!(scan.finish(), Err(ScanError::Truncated));
+    let mut bad_path = b"DIRV\x01".to_vec();
+    bad_path.push(1);
+    bad_path.extend_from_slice(&0_u16.to_le_bytes());
+    bad_path.extend_from_slice(&2_u32.to_le_bytes());
+    bad_path.extend_from_slice(&[0xff, 0xfe]);
+    bad_path.extend_from_slice(&0_u64.to_le_bytes());
+    assert_eq!(DirectoryScan::new().push(&bad_path), Err(ScanError::Path));
+}
+
+// @proves DV-52
+#[test]
+fn skill_transfer_share_is_a_capped_whole_percent() {
+    assert_eq!(transfer_share(0, 100), 0);
+    assert_eq!(transfer_share(1, 100), 1);
+    assert_eq!(transfer_share(50, 100), 50);
+    assert_eq!(transfer_share(99, 100), 99);
+    assert_eq!(transfer_share(100, 100), 100);
+    // The manifest makes the total exceed the source's declared length.
+    assert_eq!(transfer_share(120, 100), 100);
+    assert_eq!(transfer_share(u64::MAX, 1), 100);
+    // An empty source is done at once.
+    assert_eq!(transfer_share(0, 0), 100);
+}
+
+// @scenario asset-chunked-landing@455816e98a91e23f
+// @proves DV-52
+#[tokio::test]
+async fn skill_refuses_before_any_begin_when_the_target_cannot_take_a_chunked_append() {
+    // The target Device leaves the chunked-append mode out of its
+    // capabilities. The sync fails as unsupported before either end is
+    // opened: no snapshot is packed, no temporary file is begun.
+    let source = large_fixture_archive();
+    let source_peer = ChunkPeer::new(source.clone(), PackFault::None, UnpackFault::None);
+    let mut target = ChunkPeer::new(source, PackFault::None, UnpackFault::None);
+    Arc::get_mut(&mut target).unwrap().file_append = false;
+    let target_peer = target;
+    let (landed, _) = run_sync_on(SyncFixture::two(Arc::clone(&source_peer), Arc::clone(&target_peer)), false).await;
+    let error = landed.err().expect("a target without the mode is unsupported");
+    let TransferFailure::Explicit(error) = error else { panic!("expected an explicit refusal") };
+    assert_eq!(error.code, "DEVICE_UNSUPPORTED");
+    assert_eq!(error.dispatch_stage, DispatchStage::NotSent);
+    assert_eq!(error.result_certainty, Certainty::NotExecuted);
+    // Neither Device saw an asset operation: the only traffic is the binding
+    // probe and the target's path facts. No `begin` was ever sent.
+    for (label, peer) in [("source", &source_peer), ("target", &target_peer)] {
+        let sequence = peer.sequence();
+        assert!(
+            sequence.iter().all(|s| s == "capabilities" || s == "file.stat"),
+            "{label}: no asset operation was sent: {sequence:?}"
+        );
+    }
+    assert!(target_peer.published().is_none());
+}
+
+// @scenario asset-chunked-landing@455816e98a91e23f
+// @proves DV-52
+#[tokio::test]
+async fn skill_refuses_before_any_begin_when_the_source_cannot_read_its_snapshot_in_ranges() {
+    // The source Device leaves the mode out: its `asset.pack` cannot be read
+    // in ranges, so the sync is unsupported before either end is opened.
+    let source = large_fixture_archive();
+    let mut source = ChunkPeer::new(source, PackFault::None, UnpackFault::None);
+    Arc::get_mut(&mut source).unwrap().file_append = false;
+    let source_peer = source;
+    // The target is capable: that alone does not make the sync possible.
+    let target_peer = ChunkPeer::new(large_fixture_archive(), PackFault::None, UnpackFault::None);
+    let (landed, _) = run_sync_on(SyncFixture::two(Arc::clone(&source_peer), Arc::clone(&target_peer)), false).await;
+    let error = landed.err().expect("a source without the mode is unsupported");
+    let TransferFailure::Explicit(error) = error else { panic!("expected an explicit refusal") };
+    assert_eq!(error.code, "DEVICE_UNSUPPORTED");
+    assert_eq!(error.dispatch_stage, DispatchStage::NotSent);
+    for (label, peer) in [("source", &source_peer), ("target", &target_peer)] {
+        let sequence = peer.sequence();
+        assert!(
+            sequence.iter().all(|s| s == "capabilities" || s == "file.stat"),
+            "{label}: no asset operation was sent: {sequence:?}"
+        );
+    }
+    assert!(target_peer.published().is_none());
+}
+
+// @proves DV-14 DV-52
+#[tokio::test]
+async fn skill_chunked_landing_goes_only_to_the_binding_the_target_was_prepared_on() {
+    // The target's facts were stated by one Device binding. A second
+    // connection — to the same Device or another — is not that binding, and a
+    // landing declared from those facts is not valid towards it. The one-shot
+    // path refuses this before anything is sent; the chunked path must too.
+    let source = large_fixture_archive();
+    let peer = ChunkPeer::new(source, PackFault::None, UnpackFault::None);
+    let http = serve(Arc::clone(&peer)).await;
+    let principal = principal();
+    let scope = scope(&principal);
+    let source_binding = http_binding(&http, &scope).await;
+    // `target_scope` is prepared on one binding…
+    let prepared_on = http_binding(&http, &scope).await;
+    let target_scope = AssetTarget::prepare(&prepared_on, &scope, &str::to_owned, VERSION_PATH, AssetUse::Publish)
+        .await
+        .unwrap();
+    // …and the landing is pointed at another.
+    let other = http_binding(&http, &scope).await;
+    let FileBinding::Http(source_remote) = &source_binding else { unreachable!() };
+    let FileBinding::Http(other_remote) = &other else { unreachable!() };
+    let source_end = AssetEnd::Http(source_remote, &scope);
+    let target_end = AssetEnd::Http(other_remote, &scope);
+    let authorize = || std::future::ready(Ok(()));
+    let deadline = Instant::now() + std::time::Duration::from_secs(30);
+    let ids = TransferIds { pack: "pack", unpack: "unpack" };
+    let error = sync_chunked(
+        &source_end,
+        SKILL,
+        ROOT,
+        &target_end,
+        &target_scope,
+        "fixture",
+        "v-default",
+        None,
+        "fixture-call",
+        &ids,
+        deadline,
+        &authorize,
+    )
+    .await
+    .err()
+    .expect("a landing towards another binding is refused");
+    let TransferFailure::Explicit(error) = error else { panic!("expected an explicit refusal") };
+    assert_eq!(error.code, "INVALID_ARGUMENT");
+    assert_eq!(error.dispatch_stage, DispatchStage::NotSent);
+    assert_eq!(error.result_certainty, Certainty::NotExecuted);
+    // Refused before anything is opened: neither a snapshot nor an append.
+    let sequence = peer.sequence();
+    assert!(
+        sequence.iter().all(|s| s == "capabilities" || s == "file.stat"),
+        "no asset operation was sent: {sequence:?}"
+    );
+    assert!(peer.published().is_none());
+}
+
+// @proves DV-52
+#[tokio::test]
+async fn skill_whole_held_landing_goes_only_to_the_binding_the_target_was_prepared_on() {
+    // The URL-source landing has no source end, so the same rule is all that
+    // stands between the package and a wrong Device.
+    let pack = PackedAsset::from_archive(large_fixture_archive());
+    let peer = ChunkPeer::new(Vec::new(), PackFault::None, UnpackFault::None);
+    let http = serve(Arc::clone(&peer)).await;
+    let principal = principal();
+    let scope = scope(&principal);
+    let prepared_on = http_binding(&http, &scope).await;
+    let target_scope = AssetTarget::prepare(&prepared_on, &scope, &str::to_owned, VERSION_PATH, AssetUse::Publish)
+        .await
+        .unwrap();
+    let other = http_binding(&http, &scope).await;
+    let FileBinding::Http(other_remote) = &other else { unreachable!() };
+    let target_end = AssetEnd::Http(other_remote, &scope);
+    let authorize = || std::future::ready(Ok(()));
+    let deadline = Instant::now() + std::time::Duration::from_secs(30);
+    let ids = TransferIds { pack: "pack", unpack: "unpack" };
+    let error = land_whole(
+        &target_end,
+        &target_scope,
+        &pack,
+        "fixture",
+        "v-default",
+        None,
+        "fixture-call",
+        &ids,
+        deadline,
+        &authorize,
+    )
+    .await
+    .err()
+    .expect("a landing towards another binding is refused");
+    let TransferFailure::Explicit(error) = error else { panic!("expected an explicit refusal") };
+    assert_eq!(error.code, "INVALID_ARGUMENT");
+    assert_eq!(error.dispatch_stage, DispatchStage::NotSent);
+    let sequence = peer.sequence();
+    assert!(
+        sequence.iter().all(|s| s == "capabilities" || s == "file.stat"),
+        "no asset operation was sent: {sequence:?}"
+    );
+    assert!(peer.published().is_none());
 }

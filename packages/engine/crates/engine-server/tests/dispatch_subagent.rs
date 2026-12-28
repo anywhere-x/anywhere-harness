@@ -377,7 +377,7 @@ async fn eventually<T>(description: &str, mut read: impl FnMut() -> Option<T>) -
     .unwrap_or_else(|_| panic!("missing persisted {description}"))
 }
 
-// @scenario subagent-dispatch-catalogue-selection@bb01c8d3e22b02b5
+// @scenario subagent-dispatch-catalogue-selection@f84aef83ab1b79e4
 #[tokio::test]
 async fn catalogue_dispatch_sends_the_selected_model_and_thinking_level() {
     let engine = Engine::start().await;
@@ -423,17 +423,18 @@ async fn catalogue_dispatch_sends_the_selected_model_and_thinking_level() {
     assert!(declaration["parameters"]["properties"].get("thinking_level").is_none());
     let description = declaration["description"].as_str().unwrap();
     let directory = model_directory(&parent.request, "model_init");
+    // CF-19: one copyable spelling per entry — a unique display name shows no id.
     let expected_catalogue = concat!(
         "### Available models for subagents\n\n",
-        "For automatic selection, use a listed `model:level` choice. A unique display name can replace the model ID.\n\n",
+        "For automatic selection, use a listed `model:level` choice (for example `Reviewer:medium`).\n\n",
         "- **`Reviewer`**\n",
-        "  - Model ID: `catalogue-child`\n",
         "  - Use: Read \\&lt;reports\\&gt;\n",
         "  - Context window: 32000 tokens\n",
         "  - Input types: `text`, `image`\n",
-        "  - Model choices: `catalogue-child:medium`, `catalogue-child:high`",
+        "  - Model choices: `Reviewer:medium`, `Reviewer:high`",
     );
     assert!(directory.contains(expected_catalogue), "{directory}");
+    assert!(!directory.contains("Model ID"), "a unique display name hides the id: {directory}");
     assert!(!description.contains("catalogue-child"));
     assert!(!description.contains(&model.url));
     assert!(!directory.contains(&model.url));
@@ -461,16 +462,20 @@ async fn catalogue_dispatch_sends_the_selected_model_and_thinking_level() {
     let preview_xml = details["system_messages"].as_array().unwrap().iter()
         .find(|entry| entry["source"] == "product").unwrap();
     assert_eq!(preview_xml["content"], model_xml);
-    parent.dispatch("missing-level", &json!({
-        "template":"explore","task":CHILD_TASK,"model":"catalogue-child",
+    parent.dispatch("unknown-name", &json!({
+        "template":"explore","task":CHILD_TASK,"model":"Nope:high",
     }));
     let parent = model.next().await;
-    assert!(model_tool_result(&parent.request, "missing-level").contains("invalid_params"));
+    let refused = model_tool_result(&parent.request, "unknown-name");
+    assert!(refused.contains("invalid_params"), "{refused}");
+    assert!(refused.contains("model: no subagent model named \\\"Nope\\\"; choose from: Reviewer"), "{refused}");
     parent.dispatch("outside-scope", &json!({
         "template":"explore","task":CHILD_TASK,"model":"catalogue-parent:high",
     }));
     let parent = model.next().await;
-    assert!(model_tool_result(&parent.request, "outside-scope").contains("invalid_params"));
+    let refused = model_tool_result(&parent.request, "outside-scope");
+    assert!(refused.contains("invalid_params"), "{refused}");
+    assert!(refused.contains("model: no subagent model named \\\"catalogue-parent\\\""), "{refused}");
     parent.dispatch(CALL, &json!({"template":"explore","task":CHILD_TASK,"model":"catalogue-child:high"}));
     let first = model.next().await;
     let (parent, child) = if first.request["model"] == "parent-wire-model" {
@@ -564,12 +569,15 @@ async fn catalogue_dispatch_sends_the_selected_model_and_thinking_level() {
         "agent_id":child_id,"task_title":"Follow-up","task":FOLLOW_UP,"model":"replacement:",
     }));
     let parent = model.next().await;
-    assert!(model_tool_result(&parent.request, "missing-followup-level").contains("invalid_params"));
+    let refused = model_tool_result(&parent.request, "missing-followup-level");
+    assert!(refused.contains("invalid_params"), "{refused}");
     parent.tool("outside-followup", "SendSubagentMessage", &json!({
         "agent_id":child_id,"task_title":"Follow-up","task":FOLLOW_UP,"model":"catalogue-parent:high",
     }));
     let parent = model.next().await;
-    assert!(model_tool_result(&parent.request, "outside-followup").contains("invalid_params"));
+    let refused = model_tool_result(&parent.request, "outside-followup");
+    assert!(refused.contains("invalid_params"), "{refused}");
+    assert!(refused.contains("model: no subagent model named \\\"catalogue-parent\\\""), "{refused}");
     parent.tool("followup-call", "SendSubagentMessage", &json!({
         "agent_id":child_id,"task_title":"Follow-up","task":FOLLOW_UP,
     }));

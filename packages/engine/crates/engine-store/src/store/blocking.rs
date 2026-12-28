@@ -64,6 +64,11 @@ pub enum ApprovalReviewer {
 pub struct ExternalWaitBlock {
     pub kind: String,
     pub payload: Map<String, Value>,
+    /// What the product asked to be told when the deadline passes with no answer
+    /// (TL-10). It rides inside `block` on `wait.started`, so the failed tool
+    /// result reads it back from the committed row whoever closed the wait.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_result: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

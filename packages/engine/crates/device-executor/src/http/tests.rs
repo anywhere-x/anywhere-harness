@@ -26,6 +26,8 @@ use crate::local_ipc::PROTOCOL_VERSION;
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod tls_posix;
+#[path = "tests/chunked_append.rs"]
+mod chunked_append;
 
 const DEVICE: &str = "device-fixture";
 const TOKEN: &str = "synthetic-device-credential";

@@ -62,6 +62,8 @@ export interface LocalDeviceReady {
   readonly request_dedupe: false;
   readonly file_stat_hash: boolean;
   readonly file_create_new: boolean;
+  /** The Runtime declared the chunked-append mode of file.write / asset.unpack / asset.pack (DV-52). */
+  readonly file_append: boolean;
   readonly max_frame_bytes: number;
   /** Maximum bytes returned by one range read. */
   readonly max_file_bytes: number;
@@ -132,7 +134,7 @@ interface Pending {
 const readyFields = [
   'type', 'ipc_version', 'protocol_version', 'runtime_instance_id',
   'runtime_version', 'os', 'arch', 'sandbox', 'sandbox_reason', 'request_dedupe',
-  'file_stat_hash', 'file_create_new', 'max_frame_bytes', 'max_file_bytes', 'max_file_write_bytes',
+  'file_stat_hash', 'file_create_new', 'file_append', 'max_frame_bytes', 'max_file_bytes', 'max_file_write_bytes',
   'directories',
 ];
 const replyFields = ['runtime_instance_id', 'request_id', 'operation', 'state', 'result_certainty'];
@@ -341,6 +343,7 @@ function checkReady(value: JsonObject, { deviceId, pairing }: ChannelOptions): L
     || (Object.hasOwn(value, 'shell') && (!validLocalId(value.shell)
       || !validDeclaredSyntax(value.shell_syntax, pairing.shell_syntax_max)))
     || typeof value.file_stat_hash !== 'boolean' || typeof value.file_create_new !== 'boolean'
+    || typeof value.file_append !== 'boolean'
     || value.max_frame_bytes !== MAX_FRAME_BYTES || typeof value.max_file_bytes !== 'number'
     || !Number.isSafeInteger(value.max_file_bytes) || value.max_file_bytes < 1 || value.max_file_bytes > MAX_FILE_BYTES
     || typeof value.max_file_write_bytes !== 'number' || !Number.isSafeInteger(value.max_file_write_bytes)

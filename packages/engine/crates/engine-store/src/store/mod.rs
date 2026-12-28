@@ -8,7 +8,8 @@ pub mod background_process;
 pub(crate) mod blocking;
 pub(crate) mod catalog_config;
 pub use catalog_config::{
-    SUBAGENT_MODEL_SELECTION, SelectedSubagentModel, SubagentModelPolicy, SubagentModelSelection,
+    ModelReferenceError, SUBAGENT_MODEL_REFERENCE, SUBAGENT_MODEL_SELECTION, SelectedSubagentModel,
+    SubagentModelError, SubagentModelPolicy, SubagentModelSelection,
     select_automatic_subagent_model, select_subagent_model, subagent_prompt_models,
     validate_shapes as validate_catalog_shapes,
 };

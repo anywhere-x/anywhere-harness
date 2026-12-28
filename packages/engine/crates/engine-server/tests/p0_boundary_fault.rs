@@ -376,7 +376,8 @@ async fn boundary_notice_committed_then_killed_before_step_close_delivers_exactl
             tool_state(&db, &session, "environment").expect("the environment snapshot is durable");
         assert_eq!(updated_run, run_id);
         assert_eq!(snapshot["version"], 1);
-        assert_eq!(snapshot["model"]["identity"], "openai-responses/p0-fault");
+        // CF-19: the identity is the display name form, never `provider/name`.
+        assert_eq!(snapshot["model"]["identity"], "p0-fault");
         run_id
     };
     // The parked writer holds a *valid* lease: what follows is a recovery

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   PLATFORMS, UNPUBLISHED_PLATFORMS, auditPlatformEntries, checkLockfilePlatforms, describeFailures, entryProblem,
@@ -239,16 +239,29 @@ test('a platform that is published cannot be recorded as unresolvable, on the ru
 });
 
 test('the lockfile of a670efa is refused on a warm cache and on a cold one alike', { timeout: 120_000 }, async () => {
-  const broken = '.agents/skills/develop-harness/tests/fixtures/package-lock.a670efa.broken.json';
-  const manifest = '.agents/skills/develop-harness/tests/fixtures/package.a670efa.json';
+  const fixtures = '.agents/skills/develop-harness/tests/fixtures';
+  const broken = `${fixtures}/package-lock.a670efa.broken.json`;
+  const manifest = `${fixtures}/package.a670efa.json`;
+  // Every manifest of the same commit, so that the tree is the one that lockfile belonged to. The
+  // tree is built from the manifests git tracks today, and a dependency version raised since
+  // a670efa makes today's subpackage manifest disagree with that lockfile: on a cold cache npm then
+  // has to ask the registry, and `--offline` refuses with ENOTCACHED for a reason that has nothing
+  // to do with the lockfile's shape. The subpackage manifests are restored from the commit too.
+  // `trackedPaths` yields absolute paths, so each is made relative before it is matched. The copies
+  // end in `.txt`: under their real name `materialize` would copy them into the tree as well.
+  const subpackageManifests = trackedPaths(repo)
+    .map(path => relative(repo, path))
+    .filter(path => /^packages\/[^/]+\/package\.json$/u.test(path));
+  assert.notEqual(subpackageManifests.length, 0, 'the subpackage manifests were not found, so the tree would not be the one of a670efa');
+  const commitManifests = join(fixtures, 'a670efa');
   const coldCache = mkdtempSync(join(tmpdir(), 'workspace-platforms-cache-'));
   try {
     for (const [label, cache] of [['warm', undefined], ['cold', coldCache]]) {
-      // The manifests of the same commit, so that the tree is the one that lockfile belonged to.
       const tree = materialize(repo, { manifestsOnly: true });
       try {
         writeFileSync(join(tree, 'package.json'), readFileSync(join(repo, manifest)));
         writeFileSync(join(tree, 'package-lock.json'), readFileSync(join(repo, broken)));
+        for (const path of subpackageManifests) writeFileSync(join(tree, path), readFileSync(join(repo, commitManifests, `${path}.txt`)));
         // npm alone gives two answers for one lockfile, and which one depends on the machine. Warm,
         // it refuses the plan; cold — a fresh clone — it plans it, and an install then has no engine.
         const [os, cpu] = hostPlatform.split('-');

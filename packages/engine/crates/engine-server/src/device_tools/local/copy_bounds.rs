@@ -1,12 +1,13 @@
-//! DV-36: CopyFile verifies one bounded, complete source snapshot before the
-//! single atomic target write. The Engine side is the production path
-//! (`DeviceTools::prepare` / `execute` -> `copy_end` -> `copy_between` -> the
-//! `LocalDevice` bindings and the private frame protocol); only the Device peer
-//! at the other end of the channel is scripted, so its `file.read` receipt can
-//! be made to disagree with its own `file.stat`.
+//! DV-36 / DV-52: CopyFile copies a file of any size by chunked append —
+//! one `stat` fixes the source, every chunk is read and appended at once,
+//! the source is re-checked before the last chunk, and the device publishes
+//! by one rename at `commit`. The Engine side is the production path
+//! (`DeviceTools::prepare` / `execute` -> `copy_end` -> `copy_between`); only
+//! the Device peer at the other end of the channel is scripted, so its
+//! receipts can be made to disagree with its own earlier answers.
 //!
-//! @scenario copy-file-transfer-bounds@a17cdb4bee1637ef
-//! @proves DV-36
+//! @scenario copy-file-transfer-bounds@63b2d01215168ef7
+//! @proves DV-36 DV-52
 
 use std::{num::NonZeroU64, path::PathBuf, sync::Arc};
 
@@ -36,51 +37,90 @@ const FRAME_LIMIT: usize = 32 * 1024 * 1024;
 const FILE_LIMIT: usize = 16 * 1024 * 1024;
 const BUDGET: Duration = Duration::from_secs(30);
 
-/// How the scripted Device answers the one bounded `file.read` of the source.
+/// How the scripted Device refuses a step: `Rejected` is a device-confirmed
+/// "nothing happened" (`state: rejected`, `not_executed`), and `Lost` is a
+/// reply that never arrives — the Engine cannot learn what, if anything, the
+/// Device did.
+enum Refusal {
+    Rejected(&'static str),
+    Lost,
+}
+
+/// One fault the scripted Device can be told to commit during a copy.
 #[derive(Clone, Copy, PartialEq)]
-enum ReadReceipt {
-    /// The faithful receipt: the whole file, its real total size, EOF reached.
-    Faithful,
-    /// The body is the whole source, but the handle says a byte still follows.
-    NotAtEof,
-    /// Fewer bytes than the stat declared, while still claiming EOF.
-    ShortBody,
-    /// The declared byte count, but a body whose SHA-256 is not the stat digest.
-    WrongDigest,
-    /// The same bytes and self-consistent, but the handle's declared total
-    /// length is smaller than the stat size.
-    HandleSmaller,
-    /// The same bytes, with EOF claimed, but the handle's declared total is
-    /// larger than the stat size.
-    HandleLarger,
+enum Fault {
+    /// The faithful Device.
+    None,
+    /// The chunk read at `at` has one byte cut off its body while still
+    /// claiming EOF at the right place.
+    ShortChunk { at: u64 },
+    /// The chunk read at `at` answers a different offset than asked.
+    MisjoinedChunk { at: u64 },
+    /// The chunk read at `at` fails outright, before anything is executed.
+    ReadFails { at: u64 },
+    /// The `append` of the chunk starting at `at` is refused outright.
+    AppendRefused { at: u64 },
+    /// The `append` of the chunk starting at `at` is sent, then the reply is
+    /// lost: the Device did append, the Engine never learns.
+    AppendReplyLost { at: u64 },
+    /// After the body has been read, the source's modification time changes.
+    SourceTouchedAfterRead,
+    /// After the body has been read, the source's length changes.
+    SourceGrowsAfterRead,
+    /// The `commit` reply claims a different digest than the one computed.
+    CommitReceiptDisagrees,
+    /// The `commit` is sent, then the reply is lost.
+    CommitReplyLost,
+    /// The `begin` reply is lost.
+    BeginReplyLost,
+    /// The Device reports no chunked-append support in its Ready facts.
+    Unsupported,
 }
 
 /// What the scripted Device reports, and what it did. It owns the two files it
 /// reports, records every admitted request in arrival order, and answers over
-/// the same framed protocol the production `LocalRuntime` speaks.
+/// the same framed protocol the production `LocalRuntime` speaks. It is a
+/// faithful little chunked-append Device: `begin` opens a private temporary
+/// file, `append` extends it, `commit` checks the whole and renames it onto
+/// the target, `abort` discards it.
 struct Peer {
     requests: Mutex<Vec<(String, bool, String)>>,
-    writes: Mutex<Vec<(String, Vec<u8>)>>,
+    /// Every `append` in arrival order: (request id, bytes).
+    appends: Mutex<Vec<(String, Vec<u8>)>>,
+    /// The committed whole, when a `commit` succeeded.
+    committed: Mutex<Option<(Vec<u8>, String)>>,
+    aborted: std::sync::atomic::AtomicUsize,
     source: Vec<u8>,
     target: Mutex<Vec<u8>>,
-    read: ReadReceipt,
-    /// The digest the hashed source stat reports once the body has been read.
-    after_read: Mutex<Option<String>>,
-    /// Set when the source body has been served: from then on a hashed source
-    /// stat reports `after_read` instead of the real digest.
+    /// The temporary file of the append in progress, if any.
+    staging: Mutex<Option<(String, Vec<u8>)>>,
+    fault: Fault,
+    /// Whether the source has already been read past `at` (for the "after
+    /// read" faults): set once the last chunk has been served.
     body_read: std::sync::atomic::AtomicBool,
+    /// The modified time the source reports once `body_read` is set.
+    modified_after_read: std::sync::atomic::AtomicBool,
+    /// Whether the source reports a different length once `body_read` is set.
+    length_after_read: std::sync::atomic::AtomicBool,
+    /// Whether the Device answered a commit that named another digest.
+    lied_commit: std::sync::atomic::AtomicBool,
 }
 
 impl Peer {
-    fn new(source: Vec<u8>, target: Vec<u8>, read: ReadReceipt) -> Self {
+    fn new(source: Vec<u8>, target: Vec<u8>, fault: Fault) -> Self {
         Self {
             requests: Mutex::new(Vec::new()),
-            writes: Mutex::new(Vec::new()),
+            appends: Mutex::new(Vec::new()),
+            committed: Mutex::new(None),
+            aborted: std::sync::atomic::AtomicUsize::new(0),
             source,
             target: Mutex::new(target),
-            read,
-            after_read: Mutex::new(None),
+            staging: Mutex::new(None),
+            fault,
             body_read: std::sync::atomic::AtomicBool::new(false),
+            modified_after_read: std::sync::atomic::AtomicBool::new(false),
+            length_after_read: std::sync::atomic::AtomicBool::new(false),
+            lied_commit: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
@@ -89,32 +129,50 @@ impl Peer {
     }
 
     /// The request log with the per-request path reduced to the file's role,
-    /// so a sequence reads as the story does.
+    /// so a sequence reads as the story does. A chunked-append step is logged
+    /// with its mode.
     async fn sequence(&self) -> Vec<String> {
         self.requests
             .lock()
             .await
             .iter()
             .map(|(operation, with_hash, path)| {
-                let end = if path == SOURCE { "source" } else { "target" };
+                let end = if path.starts_with(SOURCE) { "source" } else { "target" };
+                let operation = operation.replace(SOURCE, "source").replace(TARGET, "target");
                 format!("{operation}{} {end}", if *with_hash { "+hash" } else { "" })
             })
             .collect()
     }
 
-    async fn writes(&self) -> Vec<(String, Vec<u8>)> {
-        self.writes.lock().await.clone()
+    async fn appends(&self) -> Vec<(String, Vec<u8>)> {
+        self.appends.lock().await.clone()
     }
 
-    async fn answer(&self, operation: &str, params: &Value) -> Value {
+    async fn committed(&self) -> Option<(Vec<u8>, String)> {
+        self.committed.lock().await.clone()
+    }
+
+    fn aborts(&self) -> usize {
+        self.aborted.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    fn staging_left(&self) -> bool {
+        self.staging.try_lock().is_ok_and(|staging| staging.is_some())
+    }
+
+    async fn answer(&self, request_id: &str, operation: &str, params: &Value) -> Result<Value, Refusal> {
         let path = params["path"].as_str().unwrap();
         match operation {
             "file.stat" => {
                 let source = path == SOURCE;
+                let read = self.body_read.load(std::sync::atomic::Ordering::Acquire);
+                let touched = self.modified_after_read.load(std::sync::atomic::Ordering::Acquire);
+                let grew = self.length_after_read.load(std::sync::atomic::Ordering::Acquire);
                 let mut stat = if source {
                     json!({
                         "exists": true, "resolved_path": path, "type": "file",
-                        "size": self.source.len(), "modified_at": MODIFIED,
+                        "size": if read && grew { self.source.len() + 1 } else { self.source.len() },
+                        "modified_at": if read && touched { "2030-01-02T00:00:00.000Z" } else { MODIFIED },
                     })
                 } else {
                     let size = self.target.lock().await.len();
@@ -124,99 +182,169 @@ impl Peer {
                     })
                 };
                 if params["with_hash"] == true {
-                    let digest =
-                        if source && self.body_read.load(std::sync::atomic::Ordering::Acquire) {
-                            self.after_read
-                                .lock()
-                                .await
-                                .clone()
-                                .unwrap_or_else(|| Self::digest(&self.source))
-                        } else if source {
-                            Self::digest(&self.source)
-                        } else {
-                            Self::digest(&self.target.lock().await)
-                        };
+                    let digest = if source {
+                        Self::digest(&self.source)
+                    } else {
+                        Self::digest(&self.target.lock().await)
+                    };
                     stat["content_hash"] = json!(digest);
                 }
-                stat
+                Ok(stat)
             }
             "file.read" => {
                 assert_eq!(params["root"], ROOT);
-                assert_eq!(params["offset"], 0, "a copy reads from offset 0");
+                let offset = params["offset"].as_u64().unwrap();
                 let requested = params["length"].as_u64().unwrap();
                 if path == SOURCE {
-                    self.body_read
-                        .store(true, std::sync::atomic::Ordering::Release);
-                    self.source_receipt(requested)
+                    self.source_range(offset, requested)
                 } else {
                     // The target's previous content (TL-16), returned whole.
                     let target = self.target.lock().await;
-                    json!({
+                    Ok(json!({
                         "delivery": "inline", "size": target.len(), "byte_length": target.len(),
                         "offset": 0, "next_offset": target.len(), "eof": true,
                         "data_b64": STANDARD.encode(&*target),
-                    })
+                    }))
                 }
             }
             "file.write" => {
                 assert_eq!(params["root"], ROOT);
-                assert_eq!(
-                    params["create_new"], false,
-                    "a copy is an ordinary overwrite"
-                );
-                let bytes = STANDARD
-                    .decode(params["data_b64"].as_str().unwrap())
-                    .unwrap();
-                self.writes
-                    .lock()
-                    .await
-                    .push((path.to_owned(), bytes.clone()));
-                *self.target.lock().await = bytes.clone();
-                json!({
-                    "ok": true, "size": bytes.len(),
-                    "content_hash": Self::digest(&bytes), "modified_at": MODIFIED,
-                })
+                assert_ne!(params["create_new"], true, "a copy is an ordinary overwrite");
+                match params["mode"].as_str().unwrap_or("") {
+                    "begin" => {
+                        let mut staging = self.staging.lock().await;
+                        assert!(staging.is_none(), "one append at a time in this fixture");
+                        if self.fault == Fault::Unsupported {
+                            return Err(Refusal::Rejected("DEVICE_UNSUPPORTED"));
+                        }
+                        *staging = Some((APPEND_ID.to_owned(), Vec::new()));
+                        if self.fault == Fault::BeginReplyLost {
+                            return Err(Refusal::Lost);
+                        }
+                        Ok(json!({"append_id": APPEND_ID}))
+                    }
+                    "append" => {
+                        assert_eq!(params["append_id"], APPEND_ID);
+                        let bytes = STANDARD
+                            .decode(params["data_b64"].as_str().unwrap())
+                            .unwrap();
+                        assert!(
+                            bytes.len() as u64 <= CHUNK,
+                            "a chunk is at most one chunk: {}",
+                            bytes.len()
+                        );
+                        let already = self.staging.lock().await.as_ref().map_or(0, |(_, held)| held.len() as u64);
+                        if self.fault == (Fault::AppendRefused { at: already }) {
+                            return Err(Refusal::Rejected("RESOURCE_EXHAUSTED"));
+                        }
+                        if self.fault == (Fault::AppendReplyLost { at: already }) {
+                            // The Device does the work; the reply never arrives.
+                            let mut staging = self.staging.lock().await;
+                            staging.as_mut().unwrap().1.extend_from_slice(&bytes);
+                            return Err(Refusal::Lost);
+                        }
+                        self.appends.lock().await.push((request_id.to_owned(), bytes.clone()));
+                        let mut staging = self.staging.lock().await;
+                        let held = &mut staging.as_mut().expect("append without begin").1;
+                        held.extend_from_slice(&bytes);
+                        Ok(json!({"append_id": APPEND_ID, "size": held.len()}))
+                    }
+                    "commit" => {
+                        assert_eq!(params["append_id"], APPEND_ID);
+                        let (declared_size, declared_hash) =
+                            (params["size"].as_u64().unwrap(), params["content_hash"].as_str().unwrap().to_owned());
+                        let staging = self.staging.lock().await.as_ref().unwrap().1.clone();
+                        if staging.len() as u64 != declared_size || Self::digest(&staging) != declared_hash {
+                            return Err(Refusal::Rejected("FILE_CONFLICT"));
+                        }
+                        *self.target.lock().await = staging.clone();
+                        *self.committed.lock().await = Some((staging.clone(), declared_hash.clone()));
+                        *self.staging.lock().await = None;
+                        if self.fault == Fault::CommitReceiptDisagrees {
+                            self.lied_commit.store(true, std::sync::atomic::Ordering::Release);
+                            return Ok(json!({
+                                "ok": true, "size": staging.len(),
+                                "content_hash": "0".repeat(64), "modified_at": MODIFIED,
+                            }));
+                        }
+                        if self.fault == Fault::CommitReplyLost {
+                            return Err(Refusal::Lost);
+                        }
+                        Ok(json!({
+                            "ok": true, "size": staging.len(),
+                            "content_hash": declared_hash, "modified_at": MODIFIED,
+                        }))
+                    }
+                    "abort" => {
+                        assert_eq!(params["append_id"], APPEND_ID);
+                        self.aborted.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+                        *self.staging.lock().await = None;
+                        Ok(json!({"aborted": true}))
+                    }
+                    // The one-shot complete write, still a legal shape.
+                    _ => {
+                        let bytes = STANDARD
+                            .decode(params["data_b64"].as_str().unwrap())
+                            .unwrap();
+                        *self.target.lock().await = bytes.clone();
+                        Ok(json!({
+                            "ok": true, "size": bytes.len(),
+                            "content_hash": Self::digest(&bytes), "modified_at": MODIFIED,
+                        }))
+                    }
+                }
             }
             _ => panic!("unexpected Device operation {operation}"),
         }
     }
 
-    fn source_receipt(&self, requested: u64) -> Value {
+    /// One range of the source, in the `file.read` result shape, applying the
+    /// read faults that target this range.
+    fn source_range(&self, offset: u64, requested: u64) -> Result<Value, Refusal> {
         let size = self.source.len() as u64;
-        assert!(
-            requested >= size.max(1),
-            "the one bounded read must be able to reach the whole declared file"
-        );
-        let b64 = |bytes: &[u8]| STANDARD.encode(bytes);
-        let receipt = |size: u64, byte_length: u64, eof: bool, data: String| {
-            json!({
-                "delivery": "inline", "size": size, "byte_length": byte_length,
-                "offset": 0, "next_offset": byte_length, "eof": eof, "data_b64": data,
-            })
-        };
-        // Every receipt is self-consistent as a read receipt: `eof` agrees with
-        // `next_offset >= size`, and `next_offset == byte_length`.
-        match self.read {
-            ReadReceipt::Faithful => receipt(size, size, true, b64(&self.source)),
-            ReadReceipt::NotAtEof => receipt(size + 1, size, false, b64(&self.source)),
-            ReadReceipt::ShortBody => {
-                assert!(size > 0, "a short body needs a non-empty source");
-                let body = &self.source[..size as usize - 1];
-                receipt(body.len() as u64, body.len() as u64, true, b64(body))
-            }
-            ReadReceipt::WrongDigest => {
-                let mut body = self.source.clone();
-                body[0] ^= 0xff;
-                receipt(size, size, true, b64(&body))
-            }
-            ReadReceipt::HandleSmaller => {
-                assert!(size > 0, "a smaller handle needs a non-empty source");
-                receipt(size - 1, size, true, b64(&self.source))
-            }
-            ReadReceipt::HandleLarger => receipt(size + 1, size, true, b64(&self.source)),
+        if self.fault == (Fault::ReadFails { at: offset }) {
+            return Err(Refusal::Rejected("DEVICE_UNAVAILABLE"));
         }
+        let body = &self.source[offset as usize..(offset + requested).min(size) as usize];
+        let next = offset + body.len() as u64;
+        if next >= size {
+            // The last chunk has been served: arm the "after read" changes so
+            // only the re-check that follows observes them.
+            self.body_read.store(true, std::sync::atomic::Ordering::Release);
+            match self.fault {
+                Fault::SourceTouchedAfterRead => self.modified_after_read.store(true, std::sync::atomic::Ordering::Release),
+                Fault::SourceGrowsAfterRead => self.length_after_read.store(true, std::sync::atomic::Ordering::Release),
+                _ => (),
+            }
+        }
+        let (byte_length, data, eof) = match self.fault {
+            Fault::ShortChunk { at } if at == offset => {
+                let cut = &body[..body.len() - 1];
+                (cut.len() as u64, STANDARD.encode(cut), false)
+            }
+            Fault::MisjoinedChunk { at } if at == offset => {
+                (body.len() as u64, STANDARD.encode(body), next >= size)
+            }
+            _ => (body.len() as u64, STANDARD.encode(body), next >= size),
+        };
+        let offset_in_receipt = if matches!(self.fault, Fault::MisjoinedChunk { at } if at == offset) {
+            offset + 1
+        } else {
+            offset
+        };
+        Ok(json!({
+            "delivery": "inline", "size": size, "byte_length": byte_length,
+            "offset": offset_in_receipt, "next_offset": offset_in_receipt + byte_length, "eof": eof,
+            "data_b64": data,
+        }))
     }
 }
+
+/// The append id the scripted Device always hands back (it is the Device's
+/// choice; the Engine must take what it is given).
+const APPEND_ID: &str = "fixture-append-01";
+/// The chunk size the Engine is expected to use (DV-36).
+const CHUNK: u64 = 1024 * 1024;
 
 struct Opener;
 
@@ -290,17 +418,31 @@ async fn serve_peer(peer: Arc<Peer>, mut device: tokio::io::DuplexStream) {
             params["root"], ROOT,
             "every file primitive is bound to the data root"
         );
+        // A chunked-append step is logged with its mode, so the sequence reads
+        // as the story does: `file.write:append target`.
+        let step = params["mode"].as_str().map(|mode| format!("{operation}:{mode}")).unwrap_or_else(|| operation.clone());
         peer.requests.lock().await.push((
-            operation.clone(),
+            step,
             params["with_hash"].as_bool().unwrap_or(false),
             params["path"].as_str().unwrap().to_owned(),
         ));
-        let result = peer.answer(&operation, &params).await;
-        let reply = json!({
-            "runtime_instance_id": INSTANCE,
-            "request_id": request["request_id"], "operation": operation,
-            "state": "completed", "result_certainty": "known", "result": result,
-        });
+        let reply = match peer.answer(request["request_id"].as_str().unwrap(), &operation, &params).await {
+            Ok(result) => json!({
+                "runtime_instance_id": INSTANCE,
+                "request_id": request["request_id"], "operation": operation,
+                "state": "completed", "result_certainty": "known", "result": result,
+            }),
+            Err(Refusal::Rejected(code)) => json!({
+                "runtime_instance_id": INSTANCE,
+                "request_id": request["request_id"], "operation": operation,
+                "state": "rejected", "result_certainty": "not_executed",
+                "error": {"code": code, "detail": "scripted refusal"},
+            }),
+            // The reply is lost: the Device closes the channel without
+            // answering, which is what a crashed or disconnected peer looks
+            // like from the Engine's side.
+            Err(Refusal::Lost) => break,
+        };
         // The same framing the production Device writes: a four-byte
         // big-endian length, then one UTF-8 JSON object.
         let reply = serde_json::to_vec(&reply).unwrap();
@@ -308,33 +450,27 @@ async fn serve_peer(peer: Arc<Peer>, mut device: tokio::io::DuplexStream) {
         device.write_all(&reply).await.unwrap();
         device.flush().await.unwrap();
     }
+    // Dropping `device` closes the Engine's side of the channel.
 }
 
 /// What one scripted copy produced: the tool message, the Device request
 /// sequence, every target write the Device received, and the target's bytes.
 struct Outcome {
+    /// `Sent` when the Engine reported an unknown outcome instead of a
+    /// message (the fixture marks that with a synthetic message).
     message: ToolMessage,
     sequence: Vec<String>,
-    writes: Vec<(String, Vec<u8>)>,
+    appends: Vec<(String, Vec<u8>)>,
+    committed: Option<(Vec<u8>, String)>,
+    aborts: usize,
+    staging_left: bool,
     target: Vec<u8>,
 }
 
 /// Run one CopyFile through the production path against a scripted Device.
-async fn copy(source: Vec<u8>, target: Vec<u8>, read: ReadReceipt, stat_hash: bool) -> Outcome {
-    copy_then(source, target, read, stat_hash, || None).await
-}
-
-/// `digest_after_read` is the digest the scripted Device's hashed source stat
-/// reports once the body has been read; `None` keeps reporting the real one.
-async fn copy_then(
-    source: Vec<u8>,
-    target: Vec<u8>,
-    read: ReadReceipt,
-    stat_hash: bool,
-    digest_after_read: impl FnOnce() -> Option<String>,
-) -> Outcome {
+async fn copy(source: Vec<u8>, target: Vec<u8>, fault: Fault, append_supported: bool) -> Outcome {
     timeout(BUDGET, async move {
-        let peer = Arc::new(Peer::new(source, target, read));
+        let peer = Arc::new(Peer::new(source, target, fault));
             let settings = crate::config::LocalRuntimeSettings {
                     operations: ["file.stat", "file.read", "file.write"].into_iter().map(str::to_owned).collect(),
             profile_dir: PathBuf::from(ROOT),
@@ -363,7 +499,8 @@ async fn copy_then(
             shell: None,
             shell_syntax: None,
             allow_unsandboxed: false,
-            file_stat_hash: stat_hash,
+            file_stat_hash: true,
+            file_append: append_supported,
             file_create_new: false,
             max_frame_bytes: FRAME_LIMIT,
             max_file_bytes: FILE_LIMIT,
@@ -415,27 +552,35 @@ async fn copy_then(
         let ToolAuthorization::Allow { .. } = bound.prepare(&config, &call).await.unwrap() else {
             panic!("the isolated copy must be allowed to dispatch");
         };
-        // Armed after the fixing stats and before any body is read, so only
-        // the re-check that follows the read observes the changed digest.
-        *peer.after_read.lock().await = digest_after_read();
         let completion = bound.execute(&config, &call).await;
         let message = match completion {
             ToolCompletion::Result(message) => message,
             ToolCompletion::WithFileChange { result, .. } => result,
+            ToolCompletion::Unknown => ToolMessage::new(&call, "RESULT_UNKNOWN", ToolStatus::Failed),
             _ => panic!("the copy ended without a tool message"),
         };
         let sequence = peer.sequence().await;
-        let writes = peer.writes().await;
+        let appends = peer.appends().await;
+        let committed = peer.committed().await;
+        let aborts = peer.aborts();
+        let staging_left = peer.staging_left();
         let target = peer.target.lock().await.clone();
+        // Same teardown as the production channel: release the binding and the
+        // runtime so the request queue closes, then let both tasks finish.
+        // `worker` may already have ended when a lost reply closed the channel,
+        // so its result is not asserted.
         drop(bound);
         drop(tools);
         runtime.close().await.unwrap();
-        worker.await.unwrap();
-        serving.await.unwrap();
+        let _ = worker.await;
+        let _ = serving.await;
         Outcome {
             message,
             sequence,
-            writes,
+            appends,
+            committed,
+            aborts,
+            staging_left,
             target,
         }
     })
@@ -458,182 +603,209 @@ fn failed(message: &ToolMessage, code: &str) {
 const FIXING: [&str; 2] = ["file.stat source", "file.stat target"];
 const OLD_TARGET: &[u8] = b"old target\n";
 
+/// A body of `chunks` whole chunks plus `extra` bytes, with no run of equal
+/// bytes so a misplaced chunk cannot pass unnoticed.
+fn body(chunks: usize, extra: usize) -> Vec<u8> {
+    (0..(chunks as u64 * CHUNK) as usize + extra)
+        .map(|index| (index % 251) as u8)
+        .collect()
+}
+
+/// The device steps of a faithful copy of `n` chunks, after the two fixing
+/// stats: the source's stat, the target's previous content, `begin`, then
+/// each chunk in turn as (read, append) so the engine holds one chunk at a
+/// time, with the source re-check between the last read and its append, and
+/// `commit` at the end. An empty file reads nothing: the re-check runs once.
+fn steps(chunks: usize) -> Vec<String> {
+    let mut steps = vec![
+        "file.stat source".to_owned(),
+        "file.stat target".to_owned(),
+        "file.read target".to_owned(),
+        "file.write:begin target".to_owned(),
+    ];
+    for index in 0..chunks {
+        steps.push("file.read source".to_owned());
+        if index + 1 == chunks {
+            steps.push("file.stat source".to_owned());
+        }
+        steps.push("file.write:append target".to_owned());
+    }
+    if chunks == 0 {
+        steps.push("file.stat source".to_owned());
+    }
+    steps.push("file.write:commit target".to_owned());
+    steps
+}
+
 #[tokio::test]
-async fn a_small_file_and_an_empty_file_copy_whole_after_full_verification() {
-    for (name, body) in [
-        ("ordinary", b"from the source\n".to_vec()),
-        ("empty", Vec::new()),
+async fn a_small_file_an_empty_file_and_a_file_of_several_chunks_all_copy_whole() {
+    // DV-36: the copy does not depend on the file size. One chunk fewer or
+    // more than the bound changes nothing about the shape.
+    for (name, body, chunks) in [
+        ("ordinary", b"from the source\n".to_vec(), 1),
+        ("one byte", vec![b'x'], 1),
+        ("empty", Vec::new(), 0),
+        ("exactly one chunk", body(1, 0), 1),
+        ("three chunks and a tail", body(3, 777), 4),
     ] {
-        let outcome = copy(
-            body.clone(),
-            OLD_TARGET.to_vec(),
-            ReadReceipt::Faithful,
-            true,
-        )
-        .await;
+        let outcome = copy(body.clone(), OLD_TARGET.to_vec(), Fault::None, true).await;
+        assert_eq!(outcome.message.outcome, ToolStatus::Completed, "{name}: {:?}", outcome.message);
+        assert_eq!(outcome.message.content, format!("copied {} bytes", body.len()), "{name}");
+        assert_eq!(outcome.target, body, "{name}: the target holds exactly the source bytes");
         assert_eq!(
-            outcome.message.outcome,
-            ToolStatus::Completed,
-            "{name}: {:?}",
-            outcome.message
+            outcome.committed.as_ref().map(|(held, _)| held.clone()),
+            Some(body.clone()),
+            "{name}: the device published exactly what was appended"
         );
-        assert_eq!(
-            outcome.message.content,
-            format!("copied {} bytes", body.len()),
-            "{name}"
-        );
-        assert_eq!(
-            outcome.target, body,
-            "{name}: the target holds exactly the source bytes"
-        );
-        assert_eq!(
-            outcome.writes,
-            vec![(TARGET.to_owned(), body)],
-            "{name}: exactly one complete write to the fixed target"
-        );
+        let expected_appends: Vec<Vec<u8>> = if body.is_empty() {
+            Vec::new()
+        } else {
+            body.chunks(CHUNK as usize).map(<[u8]>::to_vec).collect()
+        };
+        let appended: Vec<Vec<u8>> = outcome.appends.iter().map(|(_, bytes)| bytes.clone()).collect();
+        assert_eq!(appended, expected_appends, "{name}: the chunks are appended in order, whole");
+        // Each chunk's append carries the request id of its own read: one id
+        // per chunk, all distinct, and derived from the call so the same chunk
+        // keeps its identity across a resumed dispatch (EX-01, EX-02).
+        let ids: Vec<&str> = outcome.appends.iter().map(|(id, _)| id.as_str()).collect();
+        let distinct: std::collections::BTreeSet<&str> = ids.iter().copied().collect();
+        assert_eq!(distinct.len(), ids.len(), "{name}: no two chunks share a request id");
+        for (index, (_, bytes)) in outcome.appends.iter().enumerate() {
+            assert!(bytes.len() as u64 <= CHUNK, "{name}: never more than one chunk in flight");
+            assert!(
+                outcome.sequence.iter().filter(|step| step.as_str() == "file.read source").count() >= outcome.appends.len(),
+                "{name}: every appended chunk was read: chunk {index}"
+            );
+        }
         assert_eq!(
             outcome.sequence,
-            [
-                // prepare: both ends are fixed by the Device's declared paths
-                FIXING[0],
-                FIXING[1],
-                // execute: the source is pinned by a hashed stat before any body
-                "file.stat+hash source",
-                "file.read source",
-                // the source is re-checked after the read
-                "file.stat+hash source",
-                // the target's previous content (TL-16), then the one write
-                "file.stat target",
-                "file.read target",
-                "file.write target",
-            ],
+            [FIXING[0].to_owned(), FIXING[1].to_owned()].into_iter().chain(steps(chunks)).collect::<Vec<String>>(),
             "{name}"
+        );
+        assert_eq!(outcome.aborts, 0, "{name}: nothing to abort");
+        assert!(!outcome.staging_left, "{name}: commit released the temporary file");
+    }
+}
+
+#[tokio::test]
+async fn the_engine_never_holds_more_than_one_chunk() {
+    // The point of chunking: every append carries at most one chunk, however
+    // large the file, and no request carries the whole body.
+    let body = body(40, 0);
+    let outcome = copy(body.clone(), Vec::new(), Fault::None, true).await;
+    assert_eq!(outcome.message.outcome, ToolStatus::Completed, "{:?}", outcome.message);
+    assert_eq!(outcome.appends.len(), 40);
+    assert!(outcome.appends.iter().all(|(_, bytes)| bytes.len() as u64 == CHUNK));
+    assert_eq!(outcome.target, body);
+}
+
+#[tokio::test]
+async fn a_file_larger_than_one_read_still_copies() {
+    // The old bound was one 16 MiB read; a copy of 20 MiB is now ordinary.
+    let body = body(20, 0);
+    let outcome = copy(body.clone(), Vec::new(), Fault::None, true).await;
+    assert_eq!(outcome.message.outcome, ToolStatus::Completed, "{:?}", outcome.message);
+    assert_eq!(outcome.message.content, "copied 20971520 bytes");
+    assert_eq!(outcome.target, body);
+}
+
+#[tokio::test]
+async fn a_failed_or_misjoined_chunk_aborts_and_keeps_the_target() {
+    let body = body(3, 0);
+    for (name, fault) in [
+        ("short chunk", Fault::ShortChunk { at: CHUNK }),
+        ("misjoined chunk", Fault::MisjoinedChunk { at: 2 * CHUNK }),
+        ("read fails", Fault::ReadFails { at: CHUNK }),
+        ("append refused", Fault::AppendRefused { at: CHUNK }),
+    ] {
+        let outcome = copy(body.clone(), OLD_TARGET.to_vec(), fault, true).await;
+        let code = if matches!(fault, Fault::AppendRefused { .. }) {
+            "RESOURCE_EXHAUSTED"
+        } else if matches!(fault, Fault::ReadFails { .. }) {
+            "DEVICE_UNAVAILABLE"
+        } else {
+            "DEVICE_PROTOCOL_VIOLATION"
+        };
+        failed(&outcome.message, code);
+        assert_eq!(outcome.aborts, 1, "{name}: the engine aborted the append exactly once");
+        assert_eq!(outcome.target, OLD_TARGET, "{name}: the target keeps its original content");
+        assert!(outcome.committed.is_none(), "{name}: nothing was published");
+        assert!(!outcome.staging_left, "{name}: the abort discarded the temporary file");
+        assert!(
+            outcome.sequence.last().map(String::as_str) == Some("file.write:abort target"),
+            "{name}: the copy stops at the abort: {:?}", outcome.sequence
+        );
+        assert!(outcome.appends.len() <= 2, "{name}: no chunk past the faulty one was appended");
+    }
+}
+
+#[tokio::test]
+async fn a_source_that_changes_under_the_copy_is_a_conflict_and_keeps_the_target() {
+    // The source is re-checked before the last chunk is appended: a file that
+    // changed under the copy is never published (DV-36).
+    for (name, fault) in [
+        ("touched", Fault::SourceTouchedAfterRead),
+        ("grew", Fault::SourceGrowsAfterRead),
+    ] {
+        let outcome = copy(body(3, 0), OLD_TARGET.to_vec(), fault, true).await;
+        failed(&outcome.message, "FILE_CONFLICT");
+        assert_eq!(outcome.aborts, 1, "{name}");
+        assert_eq!(outcome.target, OLD_TARGET, "{name}");
+        assert!(outcome.committed.is_none(), "{name}");
+        assert_eq!(
+            outcome.appends.len(),
+            2,
+            "{name}: the re-check happens before the last chunk is appended"
         );
     }
 }
 
 #[tokio::test]
-async fn a_source_over_16_mib_is_refused_before_its_body_or_the_target_is_touched() {
-    // One byte over the bound is refused by the stat size alone.
-    let over = vec![b'x'; 16 * 1024 * 1024 + 1];
-    let outcome = copy(over, OLD_TARGET.to_vec(), ReadReceipt::Faithful, true).await;
-    failed(&outcome.message, "RESOURCE_EXHAUSTED");
-    assert_eq!(
-        outcome.sequence,
-        [FIXING[0], FIXING[1], "file.stat+hash source"],
-        "only the fixing stats and the size-checking hashed stat happened"
-    );
-    assert!(outcome.writes.is_empty(), "the target was not written");
-    assert_eq!(
-        outcome.target, OLD_TARGET,
-        "the target keeps its original content"
-    );
+async fn a_lost_reply_leaves_the_outcome_unknown_and_is_neither_retried_nor_aborted() {
+    // EX-04 / DV-30 / DE-06: a step that was sent without a trusted result is
+    // not resent and not aborted; the Device is left to its own cleanup.
+    let body = body(3, 0);
+    for (name, fault, appended_before) in [
+        ("begin", Fault::BeginReplyLost, 0),
+        ("append", Fault::AppendReplyLost { at: CHUNK }, 1),
+        ("commit", Fault::CommitReplyLost, 3),
+    ] {
+        let outcome = copy(body.clone(), OLD_TARGET.to_vec(), fault, true).await;
+        assert_ne!(outcome.message.outcome, ToolStatus::Completed, "{name}");
+        assert_eq!(outcome.aborts, 0, "{name}: an unknown step is not aborted");
+        assert!(
+            !outcome.sequence.iter().any(|step| step.starts_with("file.write:append") && step != "file.write:append target"),
+            "{name}: nothing is resent"
+        );
+        let appends = outcome.sequence.iter().filter(|step| *step == "file.write:append target").count();
+        assert_eq!(appends, appended_before + usize::from(name == "append"), "{name}: the lost step was sent once");
+        if name == "commit" {
+            // The Device did publish; the Engine only cannot confirm it.
+            assert_eq!(outcome.target, body, "commit: the device published the whole");
+            assert!(outcome.committed.is_some());
+        } else {
+            assert_eq!(outcome.target, OLD_TARGET, "{name}: the target was never published over");
+        }
+    }
 }
 
 #[tokio::test]
-async fn exactly_16_mib_is_still_inside_the_bound() {
-    let edge: Vec<u8> = (0..16 * 1024 * 1024)
-        .map(|index| (index % 251) as u8)
-        .collect();
-    let outcome = copy(edge.clone(), Vec::new(), ReadReceipt::Faithful, true).await;
-    assert_eq!(
-        outcome.message.outcome,
-        ToolStatus::Completed,
-        "{:?}",
-        outcome.message
-    );
-    assert_eq!(outcome.message.content, "copied 16777216 bytes");
-    assert_eq!(outcome.writes.len(), 1);
-    assert!(
-        outcome.writes[0].1 == edge,
-        "the whole 16 MiB arrived in one write"
-    );
-    assert!(outcome.target == edge);
+async fn a_commit_receipt_that_disagrees_leaves_the_publication_unknown() {
+    let outcome = copy(body(2, 0), Vec::new(), Fault::CommitReceiptDisagrees, true).await;
+    assert_ne!(outcome.message.outcome, ToolStatus::Completed, "{:?}", outcome.message);
+    assert_eq!(outcome.aborts, 0, "the commit was sent: its outcome is not ours to undo");
 }
 
 #[tokio::test]
-async fn a_source_device_without_stat_digest_support_is_unsupported_and_untouched() {
-    // The Device declares no `file.stat` digest support in its Ready facts.
-    let outcome = copy(
-        b"from the source\n".to_vec(),
-        OLD_TARGET.to_vec(),
-        ReadReceipt::Faithful,
-        false,
-    )
-    .await;
+async fn a_device_without_chunked_append_fails_before_the_body_is_read() {
+    // DV-52: the capability is declared in the Ready facts, so an unsupported
+    // Device is refused before any body or target access.
+    let outcome = copy(b"from the source\n".to_vec(), OLD_TARGET.to_vec(), Fault::None, false).await;
     failed(&outcome.message, "DEVICE_UNSUPPORTED");
     assert_eq!(
         outcome.sequence,
         [FIXING[0], FIXING[1]],
-        "only the path-fixing stats happened: no hashed stat, no body, no target access"
+        "only the path-fixing stats happened: no body, no target access"
     );
-    assert!(outcome.writes.is_empty());
-    assert_eq!(outcome.target, OLD_TARGET);
-}
-
-#[tokio::test]
-async fn a_read_that_does_not_match_the_stat_fails_and_keeps_the_target() {
-    // Every receipt is self-consistent as a read receipt; each one disagrees
-    // with the source's own hashed stat in exactly one way.
-    let source = b"from the source\n".to_vec();
-    for (name, read) in [
-        ("not at EOF", ReadReceipt::NotAtEof),
-        ("short body", ReadReceipt::ShortBody),
-        ("wrong digest", ReadReceipt::WrongDigest),
-        (
-            "handle total smaller than the stat",
-            ReadReceipt::HandleSmaller,
-        ),
-        (
-            "handle total larger than the stat",
-            ReadReceipt::HandleLarger,
-        ),
-    ] {
-        let outcome = copy(source.clone(), OLD_TARGET.to_vec(), read, true).await;
-        failed(&outcome.message, "DEVICE_PROTOCOL_VIOLATION");
-        assert_eq!(outcome.message.tool_call_id, "copy", "{name}");
-        assert_eq!(
-            outcome.sequence,
-            [
-                FIXING[0],
-                FIXING[1],
-                "file.stat+hash source",
-                "file.read source"
-            ],
-            "{name}: the copy stops right after the unverifiable read"
-        );
-        assert!(outcome.writes.is_empty(), "{name}: nothing was written");
-        assert_eq!(
-            outcome.target, OLD_TARGET,
-            "{name}: the target keeps its original content"
-        );
-    }
-}
-
-#[tokio::test]
-async fn a_source_that_changes_after_the_read_is_a_conflict_and_keeps_the_target() {
-    // The read is faithful, but the re-check finds a different digest: the
-    // snapshot is no longer what was verified, so nothing is published.
-    let outcome = copy_then(
-        b"from the source\n".to_vec(),
-        OLD_TARGET.to_vec(),
-        ReadReceipt::Faithful,
-        true,
-        || Some("0".repeat(64)),
-    )
-    .await;
-    failed(&outcome.message, "FILE_CONFLICT");
-    assert_eq!(
-        outcome.sequence,
-        [
-            FIXING[0],
-            FIXING[1],
-            "file.stat+hash source",
-            "file.read source",
-            "file.stat+hash source",
-        ],
-        "the copy stops at the re-check, before the target is touched"
-    );
-    assert!(outcome.writes.is_empty());
     assert_eq!(outcome.target, OLD_TARGET);
 }

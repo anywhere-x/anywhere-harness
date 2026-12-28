@@ -117,6 +117,9 @@ impl ObservationRepair {
 enum ToolObservation {
     Dispatched,
     Output { truncated: bool },
+    /// A `tool_progress` entry for this call is in the live document and must
+    /// be retired with the call (SV-13).
+    Progress,
     Closed,
 }
 
@@ -248,6 +251,7 @@ enum Progress {
         title: Option<String>,
     },
     ToolOutput { call_id: String, text: String },
+    ToolProgress { call_id: String, percent: u8, label: Option<String>, started: bool },
     Retry(Duration),
     Ended,
 }
@@ -624,7 +628,9 @@ impl<S: LeaseStore + CommittedDocsStore + Clone + 'static> RunLive<S> {
         let mut closed = Vec::new();
         for call_id in calls {
             if let Some(active) = tools.get_mut(call_id) {
-                if matches!(std::mem::replace(active, ToolObservation::Closed), ToolObservation::Output { .. }) {
+                if matches!(std::mem::replace(active, ToolObservation::Closed),
+                    ToolObservation::Output { .. } | ToolObservation::Progress)
+                {
                     closed.push(call_id.to_owned());
                 }
             } else if tools.len() < 1024 {
@@ -661,6 +667,35 @@ impl<S: LeaseStore + CommittedDocsStore + Clone + 'static> RunLive<S> {
                 text: text.to_owned(),
             });
             *state = ToolObservation::Output { truncated: !accepted };
+        }
+    }
+
+    /// A foreground tool reports its own progress (SV-13). The first report
+    /// puts the entry; later reports patch `percent`, which never moves
+    /// backwards. The entry is retired with the call by `tools_committed`.
+    pub(crate) fn tool_progress(&self, run_id: &str, step: u64, call_id: &str, percent: u8, label: Option<&str>) {
+        if step == 0 || percent > 100 {
+            return;
+        }
+        let Some(attachment) = self.attachment.get().filter(|attachment| attachment.run.run_id == run_id) else {
+            return;
+        };
+        let mut tools = self.tools.lock().unwrap();
+        // `Dispatched` puts the entry; `Progress` patches it. Anything else
+        // (closed, or only ever an output entry) is not a progress-bearing call.
+        let started = match tools.get(call_id) {
+            Some(ToolObservation::Dispatched) => true,
+            Some(ToolObservation::Progress) => false,
+            _ => return,
+        };
+        let accepted = self.enqueue_progress(&attachment.run, step, None, true, || Progress::ToolProgress {
+            call_id: call_id.to_owned(),
+            percent,
+            label: label.map(str::to_owned),
+            started,
+        });
+        if accepted && started {
+            tools.insert(call_id.to_owned(), ToolObservation::Progress);
         }
     }
 
@@ -1146,10 +1181,7 @@ impl<S: LeaseStore + CommittedDocsStore> Consumer<'_, S> {
                 step,
                 LiveOperation::Patch {
                     key,
-                    set: LivePatch {
-                        ended_at: None,
-                        remaining_s: Some(remaining_s),
-                    },
+                    set: LivePatch { remaining_s: Some(remaining_s), ..Default::default() },
                 },
             )
             .await;
@@ -1166,6 +1198,12 @@ impl<S: LeaseStore + CommittedDocsStore> Consumer<'_, S> {
                 self.queue_tool(step, call_id, text).await;
             }
             Progress::ToolOutput { .. } => (),
+            Progress::ToolProgress { call_id, percent, label, started }
+                if step >= self.retired_step && !self.closed_tools.contains(&call_id) =>
+            {
+                self.publish_tool_progress(step, call_id, percent, label, started).await;
+            }
+            Progress::ToolProgress { .. } => (),
             _ if step <= self.retired_step => (),
             Progress::Delta(fragment, text) => self.queue_delta(step, number, fragment, text).await,
             Progress::ToolCall { index, call_id, name, arguments, title }
@@ -1286,6 +1324,24 @@ impl<S: LeaseStore + CommittedDocsStore> Consumer<'_, S> {
         }
     }
 
+    /// First report puts the `tool_progress` entry; later ones patch `percent`
+    /// (and `label`). The document itself refuses a `percent` that does not
+    /// advance, so a stale queued report is a no-op.
+    async fn publish_tool_progress(
+        &mut self, step: u64, call_id: String, percent: u8, label: Option<String>, started: bool,
+    ) {
+        let key = format!("live:tool_progress:{call_id}");
+        let operation = if started {
+            LiveOperation::Put { item: LiveItem {
+                key, run_id: self.attachment.run.run_id.clone(), step, started_at: epoch_seconds(),
+                details: LiveKind::ToolProgress { call_id, percent, label },
+            }}
+        } else {
+            LiveOperation::Patch { key, set: LivePatch { percent: Some(percent), label, ..Default::default() }}
+        };
+        self.apply(step, operation).await;
+    }
+
     async fn queue_tool(&mut self, step: u64, call_id: String, text: String) {
         if let Some(pending) = &mut self.pending_tool
             && pending.step == step && pending.call_id == call_id
@@ -1385,10 +1441,7 @@ impl<S: LeaseStore + CommittedDocsStore> Consumer<'_, S> {
                 step,
                 LiveOperation::Patch {
                     key,
-                    set: LivePatch {
-                        ended_at: Some(epoch_seconds()),
-                        remaining_s: None,
-                    },
+                    set: LivePatch { ended_at: Some(epoch_seconds()), ..Default::default() },
                 },
             )
             .await;
@@ -1602,10 +1655,7 @@ impl<S: LeaseStore + CommittedDocsStore> Consumer<'_, S> {
                 step,
                 LiveOperation::Patch {
                     key,
-                    set: LivePatch {
-                        ended_at: Some(epoch_seconds()),
-                        remaining_s: None,
-                    },
+                    set: LivePatch { ended_at: Some(epoch_seconds()), ..Default::default() },
                 },
             )
             .await;
@@ -1942,9 +1992,12 @@ impl<S: LeaseStore + CommittedDocsStore> Consumer<'_, S> {
             return true;
         }
         let identities: Vec<_> = snapshot.items.values().filter(|item| {
-            item.run_id == self.attachment.run.run_id && matches!(&item.details,
-                LiveKind::ToolOutput { call_id, .. }
-                    if calls.contains(call_id) && self.tool_offsets.contains_key(&(item.step, call_id.clone())))
+            item.run_id == self.attachment.run.run_id && match &item.details {
+                LiveKind::ToolOutput { call_id, .. } =>
+                    calls.contains(call_id) && self.tool_offsets.contains_key(&(item.step, call_id.clone())),
+                LiveKind::ToolProgress { call_id, .. } => calls.contains(call_id),
+                _ => false,
+            }
         }).map(LiveIdentity::from).collect();
         if identities.is_empty() {
             return true;

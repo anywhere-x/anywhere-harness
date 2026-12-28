@@ -33,7 +33,7 @@ Reproduce with a real engine process plus a scripted model service. The main age
   is alive at this moment (A-07).
 - The meaning of completion is only "the inbox has content"; the body is seen only at intake (BL-13).
 - On a skip the result carries a reason and a hint of what to do next, so the model need not guess (BL-22).
-- On completion the result states that some inbox message ended the wait, that this may be a user message and not the awaited report, and that the body is read in at the next step. The user's message is then read in carrying `mid_run`; no subagent report is delivered, and the wait's result and the read-in together give the model no reason to expect one (BL-13, A-06, M-11).
+- On completion the result says that the inbox has been updated and that the message read in next is the new message. The user's message is then read in right after it, carrying `mid_run`; that position tells the model the user ended the wait, and no subagent report is delivered (BL-13, A-06, M-11).
 
 ## Glossary
 
