@@ -15,13 +15,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
 import { main } from "./publish-packages.mjs";
 
-const script = new URL("./publish-packages.mjs", import.meta.url).pathname;
+const script = fileURLToPath(new URL("./publish-packages.mjs", import.meta.url));
 const scope = "@anywhere-x";
 const version = "0.1.0";
 const address = "http://127.0.0.1:1/";
@@ -469,4 +470,39 @@ test("run as a program, it reports a failure the way the shell sees it: one tagg
   assert.equal(child.status, 1);
   assert.match(child.stderr, /^\[publish-packages\] --registry is required\n/u);
   assert.match(child.stderr, /Usage: node scripts\/publish-packages\.mjs --registry <url>/u);
+});
+
+test("run as a program from a path with a space in it, the entry point still runs: it refuses, and never exits 0 in silence", () => {
+  // The entry test decides whether this module is the program by comparing it with the entry path.
+  // Read from `import.meta.url` as a `.pathname`, that path keeps a space percent-encoded (`%20`)
+  // and on Windows carries a leading `/C:`, so the comparison never matches there and the module
+  // is imported, prints nothing, and exits 0 — a publish that was never attempted reads as a
+  // success. The directory name has a space; the script imports nothing of its own, so a copy is
+  // the whole program. This child needs no network and no npm.
+  const spaced = mkdtempSync(join(tmpdir(), "sp ace-"));
+  const copied = join(spaced, "publish-packages.mjs");
+  copyFileSync(script, copied);
+  assert.match(copied, / /u, "the fixture must be in a path with a space, or this test proves nothing");
+  const env = { HOME: root, PATH: process.env.PATH, TMPDIR: root };
+  try {
+    const bare = spawnSync(process.execPath, [copied], { encoding: "utf8", cwd: root, env });
+    assert.equal(bare.status, 1, `no arguments must be a refusal, not silence (stdout ${JSON.stringify(bare.stdout)}, stderr ${JSON.stringify(bare.stderr)})`);
+    assert.match(bare.stderr, /^\[publish-packages\] --registry is required\n/u);
+    assert.match(bare.stderr, /Usage: node scripts\/publish-packages\.mjs --registry <url>/u);
+    assert.equal(bare.stdout, "", "a refusal prints nothing to stdout");
+
+    // With arguments that reach main(), a tarball that is not there is still a stop. What is
+    // asserted is that the run is not a silent success; which check refuses first is main()'s
+    // own order and is not this test's to pin.
+    const missing = join(spaced, "not-there-0.1.0.tgz");
+    assert.equal(missing.includes(" "), true);
+    const planned = spawnSync(process.execPath,
+      [copied, "--registry", address, "--npm", npmCli(), "--plan", missing], { encoding: "utf8", cwd: root, env });
+    assert.notEqual(planned.status, 0, `--plan over a missing tarball must not exit 0 (stdout ${JSON.stringify(planned.stdout)})`);
+    assert.match(planned.stderr, /^\[publish-packages\] /u, "the stop is the program's own tagged line, so main() ran");
+    assert.match(planned.stderr, /Usage: node scripts\/publish-packages\.mjs --registry <url>/u);
+    assert.equal(planned.stdout, "", "nothing was planned or published");
+  } finally {
+    rmSync(spaced, { recursive: true, force: true });
+  }
 });

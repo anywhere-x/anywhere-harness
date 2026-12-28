@@ -27,6 +27,139 @@ export function readOpenCodeTables(errorsSrc) {
     .filter(Boolean).join("\n");
 }
 
+/* 引擎 `LivePatch` 结构体的字段名，按声明读出。这条比对的全部价值是"不漏"，所以边界不能靠
+ * `[^}]*` 之类吞到第一个 `}` 的写法：字段类型本身可以含 `}`（如常量泛型 `[u8; { N }]`），那会
+ * 提前截断、丢掉其后的每个字段；`^pub(crate)` 的行首锚又会漏掉同一行的第二个字段。
+ *
+ * 做法：先把注释、字符串和字符字面量抹成等长空白（blankRust，保留换行），再在抹过的文本上
+ * 手写配对找到与开括号配对的闭括号，并在边界内按出现顺序抽每个 `pub(crate) <name> :`。配对与
+ * 抽取读的是同一份抹过的文本，所以注释或字符串里形似字段的文本（`// pub(crate) fake: u8`、
+ * `#[doc = "pub(crate) fake: u8"]`）不会被当成字段——否则会多抽、报成"不在白名单"。
+ * 不引入依赖。读不到结构体、或有字面量/注释/括号配不上，返回 null，由调用方报"无法比对"
+ * 而不是当成零字段。 */
+export function livePatchFields(source) {
+  const blanked = blankRust(source);
+  if (blanked === null) return null;
+  source = blanked;
+  /* `struct LivePatch` 与主体 `{` 之间只允许空白和一份泛型参数表（`<'a>`、`<T: Bound>`）；遇到
+   * `;`、`(` 或 `where` 就不是这份声明。参数表按尖括号配对：生命周期 `'a` 不含尖括号，数 `<`/`>` 就够。 */
+  const head = source.match(/\bstruct\s+LivePatch\b([^;{(]*)\{/);
+  if (!head) return null;
+  const generics = head[1];
+  let angleDepth = 0;
+  for (const char of generics) {
+    if (char === "<") angleDepth += 1;
+    else if (char === ">") angleDepth -= 1;
+    if (angleDepth < 0) return null;
+  }
+  if (angleDepth !== 0 || /\bwhere\b/.test(generics)) return null;
+  const bodyStart = head.index + head[0].length;
+  let depth = 1;
+  let index = bodyStart;
+  while (index < source.length && depth > 0) {
+    /* 此处只剩代码：注释与字面量已被抹掉，括号配对无需再区分它们。 */
+    const char = source[index];
+    if (char === "{") depth += 1;
+    else if (char === "}") depth -= 1;
+    index += 1;
+  }
+  if (depth !== 0) return null;
+  const body = source.slice(bodyStart, index - 1);
+  /* 字段：`pub(crate) <name> :`。不锚行首，同一行写几个就抽几个。注释与字符串已抹成空白，其中的
+   * 形似字段不会命中；属性行（`#[…]`）的参数若是字面量也已被抹掉。 */
+  return [...body.matchAll(/\bpub(?:\([^)]*\))?\s+([A-Za-z_]\w*)\s*:/g)].map((m) => m[1]);
+}
+
+/* 把 Rust 源文本里的注释、字符串字面量、字符字面量抹成等长空白：换行保留（行号不变，行注释才
+ * 能在行尾终止），其余每个字符换成一个空格。抹掉后 `{`/`}` 的配对与字段抽取看到的只有代码。
+ * 有未闭合的字面量或注释时返回 null。已覆盖：行注释、块注释（Rust 允许嵌套，按深度配对）、
+ * 普通与字节字符串（`"…"`、`b"…"`，反斜杠转义）、原始字符串（`r"…"`、`br"…"`、`r#"…"#` 等
+ * 任意数量 `#`）、字符字面量（`'{'`、`'\''`、`'\u{7b}'`）；生命周期 `'a` 不是字符字面量，不抹。
+ * 不处理：macro 调用里的非 Rust 语法（`serde_json::json!({...})` 的括号会被当代码配对）。 */
+function blankRust(source) {
+  let out = "";
+  let index = 0;
+  const blank = (text) => text.replace(/[^\n]/g, " ");
+  while (index < source.length) {
+    const char = source[index];
+    /* 行注释：到行尾（不含换行）。 */
+    if (char === "/" && source[index + 1] === "/") {
+      const end = source.indexOf("\n", index);
+      const stop = end === -1 ? source.length : end;
+      out += blank(source.slice(index, stop));
+      index = stop;
+      continue;
+    }
+    /* 块注释：按深度配对——外层开注释后内层再开一层，要两层闭注释才结束，整体是一个注释。 */
+    if (char === "/" && source[index + 1] === "*") {
+      let depth = 1;
+      let cursor = index + 2;
+      while (cursor < source.length && depth > 0) {
+        if (source[cursor] === "/" && source[cursor + 1] === "*") { depth += 1; cursor += 2; continue; }
+        if (source[cursor] === "*" && source[cursor + 1] === "/") { depth -= 1; cursor += 2; continue; }
+        cursor += 1;
+      }
+      if (depth !== 0) return null;
+      out += blank(source.slice(index, cursor));
+      index = cursor;
+      continue;
+    }
+    /* 原始字符串：`r`、`br`、`r#`、`br##`… 开头，到第一个同数量的 `"`+`#`×n 结束；内部无转义。 */
+    const raw = source.slice(index).match(/^(b?r)(#*)"/);
+    if (raw && !/[A-Za-z0-9_]/.test(source[index - 1] ?? "")) {
+      const opener = raw[0];
+      const hashes = raw[2];
+      /* 从开引号之后到第一个闭合序列 `"#+` 为止：按 Rust 规则，这样的内容里不可能出现该序列，
+       * 所以第一个就是闭合（`r##"a "# b"##` 里的 `"#` 对两个 `#` 的串不是闭合）。 */
+      const close = source.indexOf(`"${hashes}`, index + opener.length);
+      if (close === -1) return null;
+      const stop = close + 1 + hashes.length;
+      out += blank(source.slice(index, stop));
+      index = stop;
+      continue;
+    }
+    /* 普通与字节字符串：`"…"`、`b"…"`，反斜杠转义其后一个字符。 */
+    if ((char === '"' || (char === "b" && source[index + 1] === '"'))
+      && (char === '"' || !/[A-Za-z0-9_]/.test(source[index - 1] ?? ""))) {
+      let cursor = char === "b" ? index + 2 : index + 1;
+      while (cursor < source.length) {
+        if (source[cursor] === "\\") { cursor += 2; continue; }
+        if (source[cursor] === '"') break;
+        cursor += 1;
+      }
+      if (cursor >= source.length) return null;
+      out += blank(source.slice(index, cursor + 1));
+      index = cursor + 1;
+      continue;
+    }
+    /* 字符字面量：`'{'`、`'\n'`、`'\''`、`'\u{7b}'`。生命周期 `'a` 不在此列，留给代码。 */
+    const length = char === "'" ? charLiteralLength(source, index) : 0;
+    if (length) {
+      out += blank(source.slice(index, index + length));
+      index += length;
+      continue;
+    }
+    out += char;
+    index += 1;
+  }
+  return out;
+}
+
+/* 从 `source[at] === "'"` 起若是合法 Rust 字符字面量，返回其长度；否则返回 0（生命周期标注、
+ * 标签等）。合法形态：`'x'`（任一非引号非反斜杠字符）、`'\n'`、`'\''`、`'\\'`、`'\u{7b}'`。 */
+function charLiteralLength(source, at) {
+  if (source[at] !== "'") return 0;
+  if (source[at + 1] === "\\") {
+    if (source[at + 2] === "u" && source[at + 3] === "{") {
+      const close = source.indexOf("}", at + 4);
+      return close === -1 || source[close + 1] !== "'" ? 0 : close + 2 - at;
+    }
+    return source[at + 2] === "'" ? 0 : (source[at + 3] === "'" ? 4 : 0);
+  }
+  const second = source[at + 1];
+  return second && second !== "'" && second !== "\\" && source[at + 2] === "'" ? 3 : 0;
+}
+
 export default function checkSdkContract({ root, sem, read, options, specs, fail }) {
   const sdkDir = options.sdkDir ?? "packages/engine-sdk/src";
   const specName = options.spec ?? "服务接口";
@@ -121,6 +254,31 @@ export default function checkSdkContract({ root, sem, read, options, specs, fail
       { cwd: root, timeout: 10_000, stdio: "pipe" });
   } catch {
     fail("SDK 请求配置契约", "配置契约、生成类型、静态校验模块或发布副本不一致；先运行 SDK build，再重新验证当前输入");
+  }
+
+  /* 4. A live `patch` the engine can write is one the observation schema accepts. The schema closes
+   * `set` (`additionalProperties: false`), so a field the engine's `LivePatch` serialises but the
+   * schema omits is a frame every validating consumer rejects (the review found `label` this way:
+   * three frame shapes the engine emits were INVALID). Read-only: the engine's field set must be a
+   * subset of the schema's; the schema is allowed to name more. The Rust struct is the producer's
+   * own declaration, so it is read as written and not inferred from what any emitter happens to send
+   * today; its braces are paired by hand (see livePatchFields), so a field type containing `}` or a
+   * second field on the same line is still read. */
+  const livePatchSrc = readFileSync(join(root,
+    options.livePatchFile ?? "packages/engine/crates/engine-server/src/message_bus/live.rs"), "utf8");
+  const engineFields = livePatchFields(livePatchSrc);
+  const schemaPath = options.observationSchemaFile ?? "semantic/specs/05-sdk/contracts/next-design-schemas/sessions/observation.schema.json";
+  if (engineFields === null) {
+    fail("live patch 白名单", "未在 live.rs 里找到 `pub(crate) struct LivePatch { … }` 的声明，无法据以比对");
+  } else {
+    if (!engineFields.length) fail("live patch 白名单", "LivePatch 没有可识别的字段（每个字段应写作 `pub(crate) <name>: <type>`）");
+    const setProperties = JSON.parse(readFileSync(join(root, schemaPath), "utf8")).$defs?.livePatch?.properties?.patch?.properties?.set?.properties ?? {};
+    const schemaFields = new Set(Object.keys(setProperties));
+    const unlisted = engineFields.filter((field) => !schemaFields.has(field));
+    if (unlisted.length) {
+      fail("live patch 白名单",
+        `引擎 LivePatch 的字段不在 observation.schema.json 的 livePatch.set.properties 白名单里：${unlisted.join(", ")}（引擎会发、按 schema 校验的接入方会拒；在规范侧与 docs 副本同步补上）`);
+    }
   }
 
   return `SDK 契约一致：错误码 ${catalog.size} 个、产品面路由 ${productRoutes.length} 条全覆盖；请求配置生成物只读核对`;

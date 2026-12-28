@@ -36,6 +36,37 @@ pub const SQLITE_POLL: Duration = Duration::from_millis(10);
 /// One HTTP round trip to the Engine listener.
 pub const HTTP_POLL: Duration = Duration::from_millis(50);
 
+/// The delivery pump's two periods as this fixture's Engine runs them.
+///
+/// Production defaults are a 5 s repair tick and a 30 s least interval
+/// between fault reports. Two scenarios wait for a fault report, and a report
+/// is due only on a patrol tick, so what they wait is the behaviour's own
+/// period: the AGENTS.md exception "the behaviour under test is time passing".
+/// The Engine reads both from the `ANYWHERE_TEST_DELIVERY_*_INTERVAL_MS`
+/// variables (its `PumpPeriods::from_env`), which no deployment key reads and
+/// nothing but this fixture sets; unset, the Engine keeps the defaults.
+/// Both are shortened together on purpose: shortening only the fault interval
+/// would leave the report waiting for the next 5 s tick, so the period under
+/// test would still be 5 s.
+pub const PUMP_PATROL_INTERVAL: Duration = Duration::from_millis(250);
+pub const PUMP_FAULT_INTERVAL: Duration = Duration::from_millis(1_000);
+
+/// The environment a fixture Engine is started with, so that every launcher
+/// of the subprocess (a fresh start and a restart alike) hands it the same
+/// periods.
+fn pump_periods() -> [(String, String); 2] {
+    [
+        (
+            "ANYWHERE_TEST_DELIVERY_PATROL_INTERVAL_MS".to_owned(),
+            PUMP_PATROL_INTERVAL.as_millis().to_string(),
+        ),
+        (
+            "ANYWHERE_TEST_DELIVERY_FAULT_INTERVAL_MS".to_owned(),
+            PUMP_FAULT_INTERVAL.as_millis().to_string(),
+        ),
+    ]
+}
+
 /// One journal row, as the Engine committed it.
 ///
 /// `step`, `source_key` and `commit_first_seq` are not asserted on directly.
@@ -425,6 +456,7 @@ async fn launch(dir: &TempDir, config: &std::path::Path) -> (Child, String) {
     command
         .env_clear()
         .envs(fixture_environment::system_environment())
+        .envs(pump_periods())
         .current_dir(dir.path())
         .arg("--config")
         .arg(config)

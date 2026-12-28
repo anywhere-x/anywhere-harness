@@ -1207,6 +1207,10 @@
                   "minimum": 0,
                   "maximum": 100,
                   "description": "tool_progress only: replaces percent; a value not greater than the current one changes nothing and emits no event."
+                },
+                "label": {
+                  "type": "string",
+                  "description": "tool_progress only: replaces label, the optional display text of the entry."
                 }
               }
             }
@@ -1350,6 +1354,10 @@
           "minimum": 0,
           "maximum": 100,
           "description": "tool_progress only: the share of this tool call that has completed, an integer 0..100. The tool computes it; the product displays it and must not convert it into bytes or time."
+        },
+        "label": {
+          "type": "string",
+          "description": "Optional display text of this entry (model_attempt, model_retry_wait, mcp_prepare, compaction, tool_progress)."
         }
       }
     },

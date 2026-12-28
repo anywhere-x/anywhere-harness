@@ -301,8 +301,9 @@ async fn assert_resumed_without_patrol(
 // disables only some of them "passes" for the wrong reason.
 //
 // Verified by disabling all four: the result path then resumes after the
-// delivery pump's own 5 s repair interval, and the report path follows the
-// scheduler's patrol instead of the cue.
+// delivery pump's own repair interval (production 5 s; the fixture's Engine
+// runs `PUMP_PATROL_INTERVAL`), and the report path follows the scheduler's
+// patrol instead of the cue.
 // @scenario subagent-result-immediate-resume@1c6600bef9f8e968
 // @proves O-05 A-06 W-04 SA-04 D-07
 #[tokio::test]

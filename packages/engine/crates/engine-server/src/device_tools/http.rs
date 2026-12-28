@@ -42,9 +42,13 @@ use super::{
     paths::DeviceOs,
     product::ProductAdmission,
     reverse::{ReverseDeviceClient, Route},
-    skill::{ASSET_PACK_REPLY_BYTES, AssetPackReceipt, AssetTarget, AssetUnpackReceipt, PackedAsset},
+    skill::{ASSET_PACK_REPLY_BYTES, AssetPackReceipt, PackedAsset},
     workspace_device::{Observations, ObservationTarget},
 };
+// Only the whole-package `asset_unpack` names these two, and it is built for
+// the tests alone (see its own note).
+#[cfg(test)]
+use super::skill::{AssetTarget, AssetUnpackReceipt};
 
 /// The protocol version, as the number the HTTP contract states it (u64 in every receipt).
 const PROTOCOL: u64 = crate::device_contract::PROTOCOL_VERSION as u64;
@@ -1355,10 +1359,13 @@ impl Connected {
         receipt.verify()
     }
 
-    /// The whole-package landing (no `mode`), kept and unchanged for the
-    /// one-shot contract and its tests; a Skill sync lands through
-    /// `asset_step` by chunked append (DV-52).
-    #[allow(dead_code)]
+    /// The whole-package landing (no `mode`): the `asset_whole_params`
+    /// variant of `asset.unpack` in the Device contract, which the Device
+    /// still serves. No Engine path sends it in production (a Skill sync
+    /// lands through `asset_step` by chunked append, DV-52), so it is built
+    /// for the tests only; they lock that the Engine can still form a
+    /// request the contract admits and the Device accepts.
+    #[cfg(test)]
     pub(super) async fn asset_unpack<F: Future<Output = Result<(), DeviceError>> + Send>(
         &self,
         scope: &Scope<'_>,

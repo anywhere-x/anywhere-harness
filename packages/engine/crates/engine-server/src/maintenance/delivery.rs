@@ -36,8 +36,46 @@ const SCAN_REFILL: usize = 8;
 /// One page stays the locked window (`PAGE_SIZE`); this only moves the scan.
 const RESERVATION_BUDGET: usize = PAGE_SIZE + PAGE_SIZE;
 const PATROL_INTERVAL: Duration = Duration::from_secs(5);
+/// How often the pump reports stuck deliveries. It is checked only on a
+/// patrol tick, so the report period is at least `PATROL_INTERVAL` whatever
+/// this says: a fault interval below the patrol interval would be rounded up
+/// by the next tick. Production uses the defaults. A test that waits for the
+/// report period itself shortens both through `PumpPeriods::from_env` (the
+/// `ANYWHERE_TEST_DELIVERY_*_INTERVAL_MS` variables); unset, the defaults
+/// apply and no clock behaves differently from before.
 const FAULT_INTERVAL: Duration = Duration::from_secs(30);
 const FAULT_LIMIT: usize = 16;
+
+/// The two periods the pump runs on. Production uses [`PumpPeriods::DEFAULT`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PumpPeriods {
+    /// The repair tick: periodic rescans, and the only moments at which a
+    /// fault report is due.
+    pub(crate) patrol: Duration,
+    /// The least time between two fault reports.
+    pub(crate) fault: Duration,
+}
+
+impl PumpPeriods {
+    pub(crate) const DEFAULT: Self = Self { patrol: PATROL_INTERVAL, fault: FAULT_INTERVAL };
+
+    /// Test-only process-level entry. Each period is read from its own
+    /// variable, in whole milliseconds; an unset or malformed value leaves
+    /// that period at its default. Nothing but a test fixture sets these,
+    /// and no deployment configuration key reads them.
+    pub(crate) fn from_env() -> Self {
+        let period = |name: &str, default: Duration| {
+            std::env::var_os(name)
+                .and_then(|value| value.into_string().ok())
+                .and_then(|value| value.parse::<u64>().ok())
+                .map_or(default, Duration::from_millis)
+        };
+        Self {
+            patrol: period("ANYWHERE_TEST_DELIVERY_PATROL_INTERVAL_MS", PATROL_INTERVAL),
+            fault: period("ANYWHERE_TEST_DELIVERY_FAULT_INTERVAL_MS", FAULT_INTERVAL),
+        }
+    }
+}
 
 /// One pending signal is enough: the scan reads all accepted work through its DB watermark.
 #[derive(Clone)]
@@ -64,12 +102,15 @@ pub(crate) fn start_delivery_pump<S: CrossAgentDeliveryStore + BlockingStore + '
     recovery: RecoveryBarrier,
     stopping: watch::Receiver<bool>,
     holder: Arc<str>,
+    periods: PumpPeriods,
     trace: Option<Arc<Trace>>,
 ) -> (DeliveryWake, JoinHandle<()>) {
-    // Repair once on opening the barrier, then spread the periodic reads across nodes.
-    let phase = Duration::from_millis(1 + rand::random::<u64>() % 5_000);
-    let patrol = interval_at(Instant::now() + phase, PATROL_INTERVAL);
-    spawn_pump(store, bus, observation, retirements, recovery, stopping, holder, patrol, trace)
+    // Repair once on opening the barrier, then spread the periodic reads
+    // across nodes. The spread never exceeds the period it spreads.
+    let spread = periods.patrol.as_millis().min(5_000) as u64;
+    let phase = Duration::from_millis(1 + rand::random::<u64>() % spread.max(2));
+    let patrol = interval_at(Instant::now() + phase, periods.patrol);
+    spawn_pump(store, bus, observation, retirements, recovery, stopping, holder, patrol, periods.fault, trace)
 }
 
 fn spawn_pump<S: CrossAgentDeliveryStore + BlockingStore + 'static>(
@@ -81,6 +122,7 @@ fn spawn_pump<S: CrossAgentDeliveryStore + BlockingStore + 'static>(
     mut stopping: watch::Receiver<bool>,
     holder: Arc<str>,
     mut patrol: Interval,
+    fault_interval: Duration,
     trace: Option<Arc<Trace>>,
 ) -> (DeliveryWake, JoinHandle<()>) {
     let wake = DeliveryWake(Arc::new(Notify::new()));
@@ -210,7 +252,7 @@ fn spawn_pump<S: CrossAgentDeliveryStore + BlockingStore + 'static>(
                                 report_faults(&store).await;
                             }
                         });
-                        next_diagnostics = Instant::now() + FAULT_INTERVAL;
+                        next_diagnostics = Instant::now() + fault_interval;
                     }
                 }
                 Some(()) = diagnostics.next() => {}

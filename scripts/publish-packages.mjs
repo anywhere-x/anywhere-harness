@@ -32,7 +32,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { basename, resolve } from "node:path";
+import { basename } from "node:path";
 import { parseArgs } from "node:util";
 
 const usage = [
@@ -198,7 +198,10 @@ export async function main({ registry: client, run: npmRun, pause = (ms) => new 
 }
 
 // Runs when started as the program; a test imports main() and hands in its own registry and npm.
-if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) {
+// `import.meta.main` is decided by the module loader from the entry URL itself, so it holds in a
+// path with a space (where a `.pathname` keeps the `%20` and never equals `argv[1]`), on Windows
+// (where `.pathname` carries a leading `/C:`), and through a symlink. It needs Node 24.2+.
+if (import.meta.main) {
   try {
     process.exitCode = await main();
   } catch (error) {

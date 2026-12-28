@@ -67,11 +67,11 @@ test('the curated plan is empty on Windows and on a one-job budget', () => {
 });
 
 test('delivery_scenarios runs four isolated case threads and the plan still fits the budget', () => {
-  // Its 17 cases each own an Engine process, a temporary root and port 0, so
-  // they are independent. Three of them wait on the engine's FAULT_INTERVAL;
-  // with two threads the other fourteen drained early and left the slots
-  // idle. Four is the most this target may charge on the 12-slot reference
-  // machine, so the curated plan must carry exactly that.
+  // Its 18 cases each own an Engine process, a temporary root and port 0, so
+  // they are independent. Two of them wait for the pump's fault report, a
+  // period the fixture now shortens; with two threads the rest drained early
+  // and left the slots idle. Four is the most this target may charge on the
+  // 12-slot reference machine, so the curated plan must carry exactly that.
   assert.equal(isolatedHeavyGroups.get('--test delivery_scenarios'), 4);
   const plan = curatedTargetWeights({}, 12, 'darwin');
   assert.ok(plan.split(';').includes('--test delivery_scenarios=4'));

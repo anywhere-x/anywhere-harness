@@ -338,7 +338,7 @@ async fn serve_node<S: EngineStore>(
     );
     let (delivery_wake, delivery_worker) = maintenance::start_delivery_pump(
         store.clone(), publications.clone(), bus.clone(), retirements.clone(), recovery.clone(), node.stopping.clone(), Arc::clone(&node.id),
-        workflow_trace.clone(),
+        maintenance::PumpPeriods::from_env(), workflow_trace.clone(),
     );
     let block_patrol = maintenance::start_block_patrol(
         store.clone(), publications.clone(), recovery.clone(), node.stopping.clone(), workflow_trace,

@@ -70,9 +70,10 @@ export const isolatedHeavyGroups = new Map([
   ['--lib', 2],
   // 18 cases (17 under delivery_scenarios/ plus one in the shared fixture
   // tests/support/delivery_engine.rs), each with its own Engine process,
-  // temporary root and port 0. Three wait on the engine's FAULT_INTERVAL; four
-  // lanes keep the other fifteen from queueing behind them (they used to
-  // leave 184 slot-seconds idle in the last 30 s of the target).
+  // temporary root and port 0, so four may run at once. Two of them wait for
+  // the pump's fault report, a period the fixture now shortens (it used to be
+  // the production 30 s, which made this target 75 s long); with two threads
+  // the other sixteen drained early and left the slots idle.
   ['--test delivery_scenarios', 4],
   ['--test dispatch_subagent', 3],
   ['--test local_ipc', 3],

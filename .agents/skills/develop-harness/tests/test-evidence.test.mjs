@@ -1378,53 +1378,19 @@ async function waitUntil(predicate, message) {
   }
 }
 
-test('the formal driver builds a fresh SDK once before Rust reverse tests load it', async t => {
-  for (const stale of [false, true]) await t.test(stale ? 'stale SDK dist' : 'no SDK dist', t => {
-    const { root, config } = fixture(t, { pass });
-    function put(file, body) {
-      const path = join(root, file);
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, body);
-    }
-    const driver = 'scripts/test-engine.mjs';
-    mkdirSync(join(root, 'scripts'));
-    for (const path of [...driverScripts, 'scripts/rust-test-scheduling.test.mjs']) {
-      cpSync(new URL(`../../../../${path}`, import.meta.url), join(root, path));
-    }
-    cpSync(new URL('../scripts', import.meta.url), join(root, '.agents/skills/develop-harness/scripts'), { recursive: true });
-    const productDeviceFile = 'packages/engine/crates/engine-server/src/product_device/ws_smoke.mjs';
-    const nativeProduct = ['darwin', 'linux', 'win32'].includes(process.platform);
-    put('semantic/config.json', JSON.stringify({ ...config, tests: ['packages/*/tests/**', dirname(productDeviceFile), 'scripts/rust-test-scheduling.test.mjs'] }));
-    mkdirSync(join(root, 'packages/engine'), { recursive: true });
-    if (stale) {
-      put('packages/engine-sdk/dist/index.js', 'export const sdk = "stale";');
-      put('packages/engine-sdk/dist/obsolete.js', 'throw new Error("obsolete SDK")');
-    }
-    const passingTest = 'import { test } from "node:test";\ntest("executed", () => {});';
-    const reverseFiles = ['rust', 'sdk'].map(name => `packages/engine-sdk/tests/reverse-device-${name}.test.mjs`);
-    for (const file of reverseFiles) put(file, `import { sdk } from '../dist/index.js';
-      import assert from 'node:assert/strict';
-      import { basename } from 'node:path';
-      import { test } from 'node:test';
-      test('the reverse fixture gets a fresh SDK and the built Device in its own workspace', () => {
-        assert.equal(sdk, 'fresh');
-        assert.equal(basename(process.cwd()), 'engine-sdk');
-        assert.equal(basename(process.env.ANYWHERE_TEST_DEVICE_BIN), 'anywhere-device${exeSuffix}');
-      });`);
-    put(productDeviceFile, `import assert from 'node:assert/strict';
-      import { readFileSync } from 'node:fs';
-      import { basename } from 'node:path';
-      import { test } from 'node:test';
-      import { pathToFileURL } from 'node:url';
-      test('product Device smoke uses the paired SDK and Rust artifacts', async () => {
-        const { sdk } = await import(pathToFileURL(process.env.PRODUCT_DEVICE_SDK_ENTRY));
-        assert.equal(sdk, 'fresh');
-        assert.equal(basename(process.env.PRODUCT_DEVICE_ENGINE_BIN), 'anywhere-engine${exeSuffix}');
-        assert.equal(basename(process.env.PRODUCT_DEVICE_RUST_DEVICE_BIN), 'anywhere-device${exeSuffix}');
-        assert.equal(readFileSync(process.env.PRODUCT_DEVICE_ENGINE_BIN, 'utf8'), 'anywhere-engine');
-        assert.equal(readFileSync(process.env.PRODUCT_DEVICE_RUST_DEVICE_BIN, 'utf8'), 'anywhere-device');
-      });`);
-    for (const testPath of [
+/* Every file pattern a Node stage of the real driver selects, plus the three
+ * diagnostic modules the instrumented bin filters to. A pattern that matches
+ * nothing here makes the driver refuse its stage ("No files match"), so both
+ * driver tests seed each of them; a test that needs a particular body for one
+ * of them writes that body on top. The cluster tier runs the same Node stages
+ * in its Rust window, before any cluster lane, so it needs them too. */
+const stageInputFiles = [
+  // The SDK-build test writes these three with particular bodies; they are in
+  // the list so the cluster test, which runs the same stages first, has a
+  // file for each of their patterns.
+  'scripts/rust-test-scheduling.test.mjs',
+  'packages/engine-sdk/tests/reverse-device-rust.test.mjs', 'packages/engine-sdk/tests/reverse-device-sdk.test.mjs',
+  'packages/engine/crates/engine-server/src/product_device/ws_smoke.mjs',
       'packages/device-protocol/tests/protocol.test.mjs', 'packages/engine-sdk/tests/sdk.test.ts',
       'packages/engine-sdk/tests/sdk.test.mjs', 'packages/engine-runtime/tests/runtime.test.ts',
       'packages/engine-runtime/tests/launcher-isolation.test.ts', 'packages/engine-runtime/tests/spawn-error.test.ts',
@@ -1457,7 +1423,58 @@ test('the formal driver builds a fresh SDK once before Rust reverse tests load i
       '.agents/skills/develop-harness/tests/fixture.test.mjs', 'semantic/checks/fixture.test.mjs',
       // The cluster tier selects the cross-platform install case from this one file by name.
       '.agents/skills/develop-harness/tests/workspace-platforms.test.mjs',
-    ]) put(testPath, testPath.endsWith('.rs') ? '#[test] fn diagnostic_case() {}\n' : passingTest);
+];
+const passingNodeTest = 'import { test } from "node:test";\ntest("executed", () => {});';
+function seedStageInputs(put) {
+  for (const testPath of stageInputFiles) put(testPath, testPath.endsWith('.rs') ? '#[test] fn diagnostic_case() {}\n' : passingNodeTest);
+}
+
+test('the formal driver builds a fresh SDK once before Rust reverse tests load it', async t => {
+  for (const stale of [false, true]) await t.test(stale ? 'stale SDK dist' : 'no SDK dist', t => {
+    const { root, config } = fixture(t, { pass });
+    function put(file, body) {
+      const path = join(root, file);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, body);
+    }
+    const driver = 'scripts/test-engine.mjs';
+    mkdirSync(join(root, 'scripts'));
+    for (const path of [...driverScripts, 'scripts/rust-test-scheduling.test.mjs']) {
+      cpSync(new URL(`../../../../${path}`, import.meta.url), join(root, path));
+    }
+    cpSync(new URL('../scripts', import.meta.url), join(root, '.agents/skills/develop-harness/scripts'), { recursive: true });
+    const productDeviceFile = 'packages/engine/crates/engine-server/src/product_device/ws_smoke.mjs';
+    const nativeProduct = ['darwin', 'linux', 'win32'].includes(process.platform);
+    put('semantic/config.json', JSON.stringify({ ...config, tests: ['packages/*/tests/**', dirname(productDeviceFile), 'scripts/rust-test-scheduling.test.mjs'] }));
+    mkdirSync(join(root, 'packages/engine'), { recursive: true });
+    if (stale) {
+      put('packages/engine-sdk/dist/index.js', 'export const sdk = "stale";');
+      put('packages/engine-sdk/dist/obsolete.js', 'throw new Error("obsolete SDK")');
+    }
+    const reverseFiles = ['rust', 'sdk'].map(name => `packages/engine-sdk/tests/reverse-device-${name}.test.mjs`);
+    for (const file of reverseFiles) put(file, `import { sdk } from '../dist/index.js';
+      import assert from 'node:assert/strict';
+      import { basename } from 'node:path';
+      import { test } from 'node:test';
+      test('the reverse fixture gets a fresh SDK and the built Device in its own workspace', () => {
+        assert.equal(sdk, 'fresh');
+        assert.equal(basename(process.cwd()), 'engine-sdk');
+        assert.equal(basename(process.env.ANYWHERE_TEST_DEVICE_BIN), 'anywhere-device${exeSuffix}');
+      });`);
+    put(productDeviceFile, `import assert from 'node:assert/strict';
+      import { readFileSync } from 'node:fs';
+      import { basename } from 'node:path';
+      import { test } from 'node:test';
+      import { pathToFileURL } from 'node:url';
+      test('product Device smoke uses the paired SDK and Rust artifacts', async () => {
+        const { sdk } = await import(pathToFileURL(process.env.PRODUCT_DEVICE_SDK_ENTRY));
+        assert.equal(sdk, 'fresh');
+        assert.equal(basename(process.env.PRODUCT_DEVICE_ENGINE_BIN), 'anywhere-engine${exeSuffix}');
+        assert.equal(basename(process.env.PRODUCT_DEVICE_RUST_DEVICE_BIN), 'anywhere-device${exeSuffix}');
+        assert.equal(readFileSync(process.env.PRODUCT_DEVICE_ENGINE_BIN, 'utf8'), 'anywhere-engine');
+        assert.equal(readFileSync(process.env.PRODUCT_DEVICE_RUST_DEVICE_BIN, 'utf8'), 'anywhere-device');
+      });`);
+    seedStageInputs(put);
     put('packages/engine-sdk/tests/sdk.test.ts', `
       import assert from 'node:assert/strict';
       import { basename } from 'node:path';
@@ -1670,9 +1687,9 @@ test('the cluster suite records the complete macOS SQLite target before starting
   writeFileSync(join(root, 'fake-cargo.mjs'), `
     import assert from 'node:assert/strict';
     import childProcess from 'node:child_process';
-    import { writeSync } from 'node:fs';
+    import { mkdirSync, writeFileSync, writeSync } from 'node:fs';
     import { syncBuiltinESMExports } from 'node:module';
-    import { basename, resolve } from 'node:path';
+    import { basename, dirname, resolve } from 'node:path';
     const original = childProcess.spawnSync;
     childProcess.spawnSync = (command, args, options) => {
       if (command === process.execPath && args[0]?.endsWith('rust-target-cache.mjs')) {
@@ -1681,6 +1698,17 @@ test('the cluster suite records the complete macOS SQLite target before starting
       if (basename(command) === 'cluster-cargo-proxy.mjs') return { status: 7 };
       if (!/^cargo(?:[.]exe)?$/i.test(basename(command))) return original(command, args, options);
       if (args[0] === '--version') return { status: 0 };
+      if (args[0] === 'build') {
+        // A default build: report a stand-in executable. The cluster layout now
+        // builds before any cluster lane runs, so this is reached.
+        const name = args[args.indexOf('--bin') + 1];
+        const executable = resolve(options.env.CARGO_TARGET_DIR, name + '${exeSuffix}');
+        // The driver freezes each default build into a private copy, so the
+        // file has to exist.
+        mkdirSync(dirname(executable), { recursive: true });
+        writeFileSync(executable, name, { mode: 0o755 });
+        return { status: 0, stdout: JSON.stringify({ reason: 'compiler-artifact', target: { name, kind: ['bin'] }, executable }) };
+      }
       assert.equal(resolve(options.env.CARGO_TARGET_DIR, '../../..'), process.env.CARGO_TARGET_DIR);
       const sqlite = args.includes('dispatch_subagent');
       if (sqlite) assert.deepEqual(args, ['test', '--locked', '--offline', '-p', 'anywhere-engine-server',
@@ -1696,27 +1724,55 @@ test('the cluster suite records the complete macOS SQLite target before starting
     };
     syncBuiltinESMExports();
   `);
+    // The cluster tier runs the standard Node stages in its Rust window, before
+    // any cluster lane; each needs a file to run, or its stage is refused.
+    const put = (file, body) => {
+      const path = join(root, file);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, body);
+    };
+    seedStageInputs(put);
+    writeFileSync(join(root, 'fake-npm.mjs'), `
+      import { writeFileSync } from 'node:fs';
+      // A build is a no-op here: this test is about the order of the recorded
+      // stages around a failed cluster lane, not about build products.
+      if (process.argv[2] === 'run' && process.argv[3] === 'build') process.exit(0);
+      writeFileSync('unexpected-npm-call.log', process.argv.join(' ') + '\\n', { flag: 'a' });
+      process.exit(1);
+    `);
   const run = spawnSync(process.execPath, ['--import', './fake-cargo.mjs', driver, 'suite', '--with-cluster'], {
     cwd: root, encoding: 'utf8', timeout: 15000,
     env: { ...process.env, NODE_OPTIONS: '', NODE_TEST_CONTEXT: '', ENGINE_TEST_REDIS_SERVER: process.execPath, ANYWHERE_RUST_TARGET_JOBS: '1',
       ANYWHERE_RUST_TARGET_WEIGHTS: '', RUST_TEST_THREADS: '1', CARGO_TARGET_DIR: targetDir,
-      ANYWHERE_DRIVER_TARGET_DIR: targetDir, npm_execpath: process.execPath },
+      ANYWHERE_DRIVER_TARGET_DIR: targetDir, npm_execpath: join(root, 'fake-npm.mjs') },
   });
   assert.equal(run.status, 7, run.stdout + run.stderr);
   const evidence = JSON.parse(readFileSync(join(root, config.results), 'utf8'));
   const macos = process.platform === 'darwin';
-  const [workspace, ...afterWorkspace] = evidence.stages;
+  const names = evidence.stages.map(stage => stage.name);
+  const at = name => names.indexOf(name);
+  // The order that matters: the Rust window, then the complete SQLite target,
+  // then the first cluster lane. Nothing that starts a cloud fixture may be
+  // recorded before the SQLite target has passed.
+  const workspace = evidence.stages[at('rust-workspace:test')];
   assert.equal(workspace.status, 'pass');
+  const storeContracts = at('cluster:store-contracts');
+  assert.ok(storeContracts > at('rust-workspace:test'));
   if (macos) {
-    const stage = afterWorkspace.shift();
-    assert.equal(stage.name, 'engine-server:sqlite-long-session');
+    const stage = evidence.stages[at('engine-server:sqlite-long-session')];
+    assert.ok(at('engine-server:sqlite-long-session') < storeContracts);
     assert.equal(stage.status, 'pass');
     assert.equal(stage.files[sqliteFile].status, 'pass');
     assert.equal(evidence.results['test:' + sqliteFile], 'pass');
   }
-  assert.equal(afterWorkspace[0].name, 'cluster:store-contracts');
-  assert.equal(afterWorkspace[0].status, 'fail');
-  assert.equal(evidence.stages.find(stage => stage.name === 'engine-sdk:build').status, 'not_run');
+  assert.equal(evidence.stages[storeContracts].status, 'fail');
+  // The tier stops at that failure: nothing after the store-contracts group
+  // runs, so the sequence that rewrites the Engine executable and the private
+  // HTTP stage are never started.
+  assert.equal(evidence.stages.find(stage => stage.name === 'engine-server:diagnostics').status, 'not_run');
+  assert.equal(evidence.stages.find(stage => stage.name === 'cluster:admin').status, 'not_run');
+  assert.ok(!evidence.stages.some(stage => stage.name === 'cluster:device-endpoint' && stage.status !== 'not_run'));
+  assert.equal(evidence.outcome, 'fail');
 });
 
 test('regenerating identical Device contracts keeps both Cargo feature graphs fresh', t => {

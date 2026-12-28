@@ -2377,6 +2377,7 @@ impl WorkflowFixture {
             RecoveryBarrier::expired_only(),
             stopped.clone(),
             Arc::from(HOLDER),
+            crate::maintenance::PumpPeriods::DEFAULT,
             None,
         );
         // No docs subscription. The scenario's premise is an unwatched

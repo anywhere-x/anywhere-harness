@@ -252,7 +252,23 @@ struct LegacyBus {
 #[derive(Default)]
 struct LegacyState {
     broken: bool,
-    waiters: HashMap<u64, oneshot::Sender<Result<Value, Fault>>>,
+    /// Each pending request, by the JSON-RPC id it was sent with, next to the
+    /// size limit of the one response it is waiting for (TL-27): the stream
+    /// carries every response of the connection in sequence, so the reader
+    /// bounds each frame on its own rather than the connection's lifetime total.
+    waiters: HashMap<u64, (oneshot::Sender<Result<Value, Fault>>, usize)>,
+}
+
+/// Whose response was oversized, as far as the reader knows when it refuses
+/// the stream.
+#[derive(Clone, Copy)]
+enum Culprit {
+    /// The finished frame's id: `None` when no request is parked for it, so
+    /// the frame was nobody's response and every parked call is a bystander.
+    Known(Option<u64>),
+    /// The frame is not finished and its id is unreadable; only a request
+    /// parked with at least this limit could own a frame this large.
+    ByLimit(usize),
 }
 
 impl LegacyBus {
@@ -260,11 +276,88 @@ impl LegacyBus {
         self.state.lock().expect("MCP legacy bus").broken
     }
 
+    /// Park a reply waiter and the limit of the response it accepts.
+    fn register(
+        &self,
+        id: u64,
+        waiter: oneshot::Sender<Result<Value, Fault>>,
+        limit: usize,
+    ) {
+        self.state
+            .lock()
+            .expect("MCP legacy bus")
+            .waiters
+            .insert(id, (waiter, limit));
+    }
+
+    /// The size limit of the response the given id is parked for; a frame
+    /// nobody is waiting for (a notification, a late or unknown id) keeps the
+    /// ordinary message limit.
+    fn frame_limit(&self, id: Option<u64>) -> usize {
+        id.and_then(|id| {
+            self.state
+                .lock()
+                .expect("MCP legacy bus")
+                .waiters
+                .get(&id)
+                .map(|(_, limit)| *limit)
+        })
+        .unwrap_or(MAX_MESSAGE)
+    }
+
+    /// The largest limit any parked waiter would accept. While a frame is
+    /// still arriving its id is not known yet, so this is the ceiling up to
+    /// which the reader lets it grow; the finished frame is then judged
+    /// against its own id's limit.
+    fn admission_limit(&self) -> usize {
+        self.state
+            .lock()
+            .expect("MCP legacy bus")
+            .waiters
+            .values()
+            .map(|(_, limit)| *limit)
+            .max()
+            .unwrap_or(MAX_MESSAGE)
+    }
+
+    /// Whether a request is parked for this id: only then is an oversized
+    /// frame with that id its response, and only then is it the culprit.
+    fn is_parked(&self, id: Option<u64>) -> bool {
+        id.is_some_and(|id| {
+            self.state
+                .lock()
+                .expect("MCP legacy bus")
+                .waiters
+                .contains_key(&id)
+        })
+    }
+
     fn fail_all(&self, fault: Fault) {
         let mut state = self.state.lock().expect("MCP legacy bus");
         state.broken = true;
-        for (_, waiter) in state.waiters.drain() {
+        for (_, (waiter, _)) in state.waiters.drain() {
             let _ = waiter.send(Err(fault.clone()));
+        }
+    }
+
+    /// Invalidate the connection because one response was too large (TL-26:
+    /// each call ends with its own failure). The call whose response was
+    /// oversized ends as `Capacity`; every other call parked on the stream
+    /// ends as `SessionGone`, since its own response was never the problem —
+    /// the stream it was waiting on is gone. `culprit` names the oversized
+    /// response's id when it is known; before its id can be read, the only
+    /// requests whose response could have exceeded `admission` are those
+    /// parked with that very limit, and they are the culprits.
+    fn fail_oversized(&self, culprit: Culprit) {
+        let mut state = self.state.lock().expect("MCP legacy bus");
+        state.broken = true;
+        for (id, (waiter, limit)) in state.waiters.drain() {
+            let mine = match culprit {
+                Culprit::Known(None) => false,
+                Culprit::Known(Some(culprit)) => culprit == id,
+                Culprit::ByLimit(admission) => limit >= admission,
+            };
+            let _ = waiter.send(Err(if mine { Fault::Capacity } else { Fault::SessionGone }));
         }
     }
 
@@ -278,7 +371,7 @@ impl LegacyBus {
         let Some(id) = message.get("id").and_then(Value::as_u64) else {
             return;
         };
-        if let Some(waiter) = state.waiters.remove(&id) {
+        if let Some((waiter, _)) = state.waiters.remove(&id) {
             let _ = waiter.send(Ok(message));
         }
     }
@@ -500,11 +593,7 @@ impl Connection {
         let bus = Arc::new(LegacyBus::default());
         let wire_id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (sender, receiver) = oneshot::channel();
-        bus.state
-            .lock()
-            .expect("MCP legacy bus")
-            .waiters
-            .insert(wire_id, sender);
+        bus.register(wire_id, sender, MAX_MESSAGE);
         let reader = tokio::spawn(read_legacy_stream(stream, events, Arc::clone(&bus)));
         let link = LegacyLink {
             postings: postings.clone(),
@@ -721,13 +810,29 @@ impl Connection {
         if body.len() > MAX_REQUEST {
             return Err(Fault::Capacity);
         }
+        // TL-27: a tools/call response may carry images, so it gets the
+        // larger budget; every other reply keeps the ordinary message limit.
+        let limit = if method == "tools/call" {
+            MAX_TOOL_CALL_RESPONSE
+        } else {
+            MAX_MESSAGE
+        };
         let (sender, receiver) = oneshot::channel();
-        link.bus
-            .state
-            .lock()
-            .expect("MCP legacy bus")
-            .waiters
-            .insert(id, sender);
+        link.bus.register(id, sender, limit);
+        // Whatever ends this exchange, its waiter (and the limit parked with
+        // it) leaves the bus: a leftover would keep admitting oversized frames.
+        struct Parked<'a>(&'a LegacyBus, u64);
+        impl Drop for Parked<'_> {
+            fn drop(&mut self) {
+                self.0
+                    .state
+                    .lock()
+                    .expect("MCP legacy bus")
+                    .waiters
+                    .remove(&self.1);
+            }
+        }
+        let parked = Parked(&link.bus, id);
         let posted = self.legacy_post(&link.postings, body).await?;
         if posted.status() == StatusCode::NOT_FOUND {
             // The session behind the message endpoint is gone.
@@ -737,24 +842,13 @@ impl Connection {
         if !posted.status().is_success() {
             return Err(Fault::Unreachable);
         }
-        let limit = if method == "tools/call" {
-            MAX_TOOL_CALL_RESPONSE
-        } else {
-            MAX_MESSAGE
-        };
-        let _ = limit;
         let reply = timeout_at(deadline, async {
             let _ = posted.text().await.map_err(transport_error)?;
             receiver.await.map_err(|_| Fault::SessionGone)
         })
         .await
         .map_err(|_| Fault::TimedOut)??;
-        link.bus
-            .state
-            .lock()
-            .expect("MCP legacy bus")
-            .waiters
-            .remove(&id);
+        drop(parked);
         match reply {
             Ok(Value::Object(message)) => {
                 let message = validate_reply(message, id)?;
@@ -911,7 +1005,12 @@ async fn read_legacy_stream(
     mut events: Events,
     bus: Arc<LegacyBus>,
 ) {
-    let mut received = 0usize;
+    // Raw bytes read since the last frame was dispatched in full. This, not
+    // the parser's payload count, is what bounds memory while a frame grows:
+    // it holds for every frame shape (one long `data:` line, many lines, or
+    // a server that never sends a newline at all) and is the same accounting
+    // the Streamable path's `read_response` applies to a whole response.
+    let mut inflight = 0usize;
     loop {
         let chunk = match stream.chunk().await {
             Ok(Some(chunk)) => chunk,
@@ -922,16 +1021,29 @@ async fn read_legacy_stream(
                 return;
             }
         };
-        received += chunk.len();
-        if received > MAX_MESSAGE {
-            bus.fail_all(Fault::Capacity);
+        inflight += chunk.len();
+        // TL-27: the limit is per response, as on the Streamable path. This
+        // stream is one long-lived connection carrying every response in turn
+        // (TL-33), so `inflight` is reset at every frame boundary and never
+        // accumulates over the connection. Judged per chunk, before any of
+        // its bytes are parsed or buffered, so an oversized frame is refused
+        // at the limit rather than after it has been held whole.
+        let admission = bus.admission_limit();
+        if inflight > admission {
+            bus.fail_oversized(Culprit::ByLimit(admission));
             return;
         }
-        for byte in chunk {
-            if let Some(frame) = events.push(byte) {
+        for (index, byte) in chunk.iter().enumerate() {
+            if let Some(frame) = events.push(*byte) {
                 match serde_json::from_slice::<Value>(&frame) {
                     Ok(message) => {
                         if message.get("method").is_none() {
+                            let id = message.get("id").and_then(Value::as_u64);
+                            if frame.len() > bus.frame_limit(id) {
+                                let culprit = bus.is_parked(id).then_some(id).flatten();
+                                bus.fail_oversized(Culprit::Known(culprit));
+                                return;
+                            }
                             bus.deliver(message);
                         }
                     }
@@ -940,7 +1052,13 @@ async fn read_legacy_stream(
                         return;
                     }
                 }
-
+                // A frame boundary, possibly in the middle of this chunk:
+                // the count restarts from what the parser already holds for
+                // the next frame plus the bytes of this chunk not yet pushed,
+                // so a short frame followed by a long one in the same chunk
+                // does not hand the long one a free head start.
+                let consumed = index + 1;
+                inflight = events.pending() + (chunk.len() - consumed);
             }
         }
     }
@@ -1075,6 +1193,14 @@ impl Events {
         self.line.clear();
         message
     }
+
+    /// Payload bytes accumulated for the frame still being received: the
+    /// `data:` joined so far plus the line still open. The line counts
+    /// because the commonest shape is one whole response on a single long
+    /// `data:` line, which sits in `line` until its newline arrives.
+    fn pending(&self) -> usize {
+        self.data.len() + self.line.len()
+    }
 }
 
 #[cfg(test)]
@@ -1115,4 +1241,618 @@ mod legacy_events_tests {
         assert_eq!(push_all(&mut events, a.as_bytes()).len(), 0);
         assert_eq!(push_all(&mut events, b.as_bytes()).len(), 1);
     }
+
+    #[test]
+    fn pending_counts_the_line_still_being_received() {
+        // The commonest shape of all: one whole response on a single `data:`
+        // line. Until its newline arrives nothing sits in `data`, so a
+        // pending() that ignored `line` would report an empty frame for a
+        // frame of any size, and nothing could bound it while it grows.
+        let mut events = Events::default();
+        push_all(&mut events, b"event:message\n");
+        assert_eq!(events.pending(), 0, "a completed line carries no payload");
+        push_all(&mut events, b"data:{\"id\":7,\"result\":{\"content\":\"");
+        let before = events.pending();
+        assert!(before > 0, "a `data:` line counts as soon as it starts: {before}");
+        for _ in 0..64 {
+            push_all(&mut events, &[b'x'; 1024]);
+        }
+        let after = events.pending();
+        assert_eq!(after, before + 64 * 1024, "pending() grows with the open line");
+        assert!(push_all(&mut events, b"}}\n\n").len() == 1, "the line ends the frame");
+        assert_eq!(events.pending(), 0, "a dispatched frame leaves nothing pending");
+    }
 }
+
+/// TL-27 / TL-33: on the legacy HTTP+SSE transport the size limit belongs to
+/// one response, exactly as on the Streamable path. The event stream is a
+/// long-lived connection, so its lifetime total is not a limit.
+#[cfg(test)]
+mod legacy_limit_tests {
+    use std::{convert::Infallible, sync::Mutex};
+
+    use hyper::{
+        Request, Response, StatusCode,
+        body::{Bytes, Frame, Incoming},
+        server::conn::http1,
+        service::service_fn,
+    };
+    use hyper_util::rt::TokioIo;
+    use http_body_util::{BodyExt, Empty, StreamBody, combinators::UnsyncBoxBody};
+    use tokio::net::TcpListener;
+
+     use super::*;
+
+     const MIB: usize = 1024 * 1024;
+    /// How big a chunk the scripted server writes, and how long it waits
+    /// between two: small enough that a frame arrives over many reads, as a
+    /// real server on a real socket delivers it.
+    const CHUNK: usize = 64 * 1024;
+    const CHUNK_PAUSE: Duration = Duration::from_millis(2);
+
+     /// One legacy MCP server (TL-33): POST to the configured URL answers 404,
+     /// so the engine degrades; GET opens the event stream whose first event
+     /// names `/messages` as the message endpoint; each JSON-RPC reply is one
+     /// `message` event on that stream. A `tools/call` for the tool `t<N>`
+     /// answers with an N MiB text result; `tools/list` answers a catalogue of
+     /// one tool whose `description` is as long as the request's `cursor` asks.
+    /// A `tools/call` for the tool `s<N>` answers with one N MiB single-line
+    /// `data:` frame pushed slowly, in `CHUNK`-sized pieces, and counts the
+    /// bytes it managed to push before the client went away.
+     /// The server counts the event streams it opened, so a test can tell a
+     /// reused connection from a rebuilt one.
+     #[derive(Clone)]
+     struct LegacyServer {
+         url: Url,
+         streams_opened: Arc<AtomicU64>,
+         stream: Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<Bytes>>>>,
+        pushed: Arc<AtomicU64>,
+        /// `tools/list` calls acknowledged but deliberately never answered.
+        held: Arc<AtomicU64>,
+     }
+
+     impl LegacyServer {
+         async fn start() -> Self {
+             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+             let url =
+                 Url::parse(&format!("http://{}/sse", listener.local_addr().unwrap())).unwrap();
+             let server = Self {
+                 url,
+                 streams_opened: Arc::new(AtomicU64::new(0)),
+                 stream: Arc::new(Mutex::new(None)),
+                pushed: Arc::new(AtomicU64::new(0)),
+                held: Arc::new(AtomicU64::new(0)),
+             };
+             // The accept loop lives as long as the test runtime.
+             tokio::spawn({
+                 let server = server.clone();
+                 async move {
+                     while let Ok((socket, _)) = listener.accept().await {
+                         let server = server.clone();
+                         tokio::spawn(async move {
+                             let _ = http1::Builder::new()
+                                 .serve_connection(
+                                     TokioIo::new(socket),
+                                     service_fn(move |request| {
+                                         let server = server.clone();
+                                         async move {
+                                             Ok::<_, Infallible>(server.reply(request).await)
+                                         }
+                                     }),
+                                 )
+                                 .await;
+                         });
+                     }
+                 }
+             });
+             server
+         }
+
+         fn streams_opened(&self) -> u64 {
+             self.streams_opened.load(Ordering::SeqCst)
+         }
+
+         /// The scripted size rides in the tool name: `t<N>` asks for N MiB.
+         fn mib(name: &Value) -> usize {
+             name.as_str().unwrap().trim_start_matches('t').parse().unwrap()
+         }
+
+        /// Bytes the scripted server pushed onto the event stream so far.
+        fn pushed(&self) -> usize {
+            usize::try_from(self.pushed.load(Ordering::SeqCst)).unwrap()
+        }
+
+        /// How many `tools/list` calls the server is holding without an
+        /// answer.
+        fn held(&self) -> u64 {
+            self.held.load(Ordering::SeqCst)
+        }
+
+        /// Push one single-line `data:` frame of `mib` MiB in `CHUNK`-sized
+        /// pieces with a pause between them, counting what was pushed, and
+        /// stop as soon as the client closes the stream. The frame opens with
+        /// `event: message` and its `data:` line is the long one; the line is
+        /// still open when the client refuses, so the terminator is never
+        /// reached.
+        async fn push_slowly(&self, id: u64, mib: usize) {
+            let head = format!(
+                "event: message\ndata: {{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{{\"content\":[{{\"type\":\"text\",\"text\":\""
+            )
+            .into_bytes();
+            let tail = b"\"}]}}\n\n".to_vec();
+            self.push_pieces(head, tail, mib).await;
+        }
+
+        /// A frame boundary with a long open line behind it. The first write
+        /// is a complete 9-byte frame (`data:1\n\n`: a reply to nobody,
+        /// dropped on arrival) immediately followed by the start of one long
+        /// `data:` line with no newline, all in one write, so the boundary
+        /// falls inside the client's first read of it with that read's
+        /// remaining bytes behind it. The rest of the line follows in
+        /// `CHUNK`-sized writes with a pause, with no further boundary; the
+        /// line is still open when the client refuses. Stopped as soon as the
+        /// client closes the stream.
+        async fn push_boundaries_then_payload(&self, mib: usize) {
+            let sender = self
+                .stream
+                .lock()
+                .unwrap()
+                .as_ref()
+                .expect("an open event stream")
+                .clone();
+            // First, one MiB of SSE comment lines. They carry no data and so
+            // end no frame and open none, but they are what grows the
+            // client's read buffer from its small start to its full size, so
+            // that the boundary below lands in a large read rather than in
+            // the first few KiB of the stream.
+            // Whole lines only: a truncated last one would leave its line
+            // open and swallow the `data:1` that follows into the same line.
+            const COMMENT: &[u8] = b": keepalive\n";
+            let filler: Vec<u8> =
+                COMMENT.iter().cycle().take(MIB / COMMENT.len() * COMMENT.len()).cloned().collect();
+            self.pushed.fetch_add(filler.len() as u64, Ordering::SeqCst);
+            if sender.send(Bytes::from(filler)).is_err() {
+                return;
+            }
+            tokio::time::sleep(CHUNK_PAUSE).await;
+            // One write: the whole tiny frame, then the first MiB of the long
+            // line. The client's first read of it holds the boundary with
+            // that read's remaining bytes behind it.
+            let mut first = b"data:1\n\ndata:".to_vec();
+            first.resize(MIB, b'x');
+            self.pushed.fetch_add(first.len() as u64, Ordering::SeqCst);
+            if sender.send(Bytes::from(first)).is_err() {
+                return;
+            }
+            tokio::time::sleep(CHUNK_PAUSE).await;
+            let mut piece = vec![b'x'; CHUNK];
+            for _ in 0..(mib - 1) * MIB / CHUNK {
+                // The client refused and dropped the stream: stop pushing.
+                if sender.send(Bytes::copy_from_slice(&piece)).is_err() {
+                    break;
+                }
+                self.pushed.fetch_add(piece.len() as u64, Ordering::SeqCst);
+                tokio::time::sleep(CHUNK_PAUSE).await;
+            }
+        }
+
+        /// The writes themselves: `head`, then `mib` MiB of `x` on the same
+        /// open line, then `tail`, a terminator the client must never reach,
+        /// in `CHUNK`-sized pieces with a pause between them, stopped as soon
+        /// as the client closes the stream.
+        async fn push_pieces(&self, head: Vec<u8>, tail: Vec<u8>, mib: usize) {
+            let sender = self
+                .stream
+                .lock()
+                .unwrap()
+                .as_ref()
+                .expect("an open event stream")
+                .clone();
+            // The whole frame is materialised on the server side (it is the
+            // scripted peer, not the code under test) and handed over in
+            // pieces, so the client sees it arrive over many reads.
+            let mut frame = head;
+            frame.extend(std::iter::repeat_n(b'x', mib * MIB));
+            frame.extend_from_slice(&tail);
+            for piece in frame.chunks(CHUNK) {
+                // The client refused and dropped the stream: stop pushing.
+                if sender.send(Bytes::copy_from_slice(piece)).is_err() {
+                    break;
+                }
+                self.pushed.fetch_add(piece.len() as u64, Ordering::SeqCst);
+                tokio::time::sleep(CHUNK_PAUSE).await;
+            }
+        }
+
+         fn plain(status: StatusCode) -> Response<UnsyncBoxBody<Bytes, Infallible>> {
+             Response::builder()
+                 .status(status)
+                .body(UnsyncBoxBody::new(Empty::<Bytes>::new()))
+                 .unwrap()
+         }
+
+         async fn reply(&self, request: Request<Incoming>) -> Response<UnsyncBoxBody<Bytes, Infallible>> {
+             let (parts, incoming) = request.into_parts();
+             match (parts.method.as_str(), parts.uri.path()) {
+                 // The streamable probe: a structured 404 degrades to legacy.
+                 ("POST", "/sse") => Self::plain(StatusCode::NOT_FOUND),
+                 ("GET", "/sse") => {
+                     self.streams_opened.fetch_add(1, Ordering::SeqCst);
+                     let (sender, receiver) = tokio::sync::mpsc::unbounded_channel::<Bytes>();
+                     *self.stream.lock().unwrap() = Some(sender);
+                     let first = Bytes::from_static(b"event: endpoint\ndata: /messages\n\n");
+                     let opened = futures_util::stream::once(async move {
+                         Ok::<_, Infallible>(Frame::data(first))
+                     });
+                     let replies =
+                         futures_util::stream::unfold(receiver, |mut receiver| async move {
+                             receiver.recv().await.map(|data| {
+                                 (Ok::<_, Infallible>(Frame::data(data)), receiver)
+                             })
+                         });
+                     let stream = futures_util::StreamExt::chain(opened, replies);
+                     Response::builder()
+                         .status(StatusCode::OK)
+                         .header(CONTENT_TYPE, "text/event-stream")
+                         .body(UnsyncBoxBody::new(StreamBody::new(stream)))
+                         .unwrap()
+                 }
+                 ("POST", "/messages") => {
+                     let body = incoming.collect().await.unwrap().to_bytes();
+                     let message: Value = serde_json::from_slice(&body).unwrap();
+                    let Some(id) = message["id"].as_u64() else {
+                        // A notice (`notifications/initialized`) is acknowledged
+                        // and never answered.
+                        assert!(
+                            message["method"].as_str().is_some_and(|method| method.starts_with("notifications/")),
+                            "only a notice carries no id: {message}"
+                        );
+                        return Self::plain(StatusCode::ACCEPTED);
+                    };
+                    // `cursor: "held"` asks for a `tools/list` the server
+                    // acknowledges but never answers, so the call stays parked
+                    // on the stream for as long as the test needs a bystander.
+                    if message["method"] == "tools/list"
+                        && message["params"]["cursor"] == "held"
+                    {
+                        self.held.fetch_add(1, Ordering::SeqCst);
+                        return Self::plain(StatusCode::ACCEPTED);
+                    }
+                    // `s<N>` or `b<N>` as the tool name (`tools/call`) or as
+                    // the cursor (`tools/list`) asks for a long open `data:`
+                    // line of N MiB pushed in pieces by a detached task, while
+                    // this POST is acknowledged at once so the client is
+                    // already waiting on the stream when the bytes arrive.
+                    // `s`: the line is the frame's own `data:` line from the
+                    // start. `b`: every write is a complete 9-byte frame
+                    // followed by payload, so frame boundaries land inside the
+                    // client's reads, each with payload behind it.
+                    let scripted = message["params"]["name"]
+                        .as_str()
+                        .or(message["params"]["cursor"].as_str())
+                        .and_then(|value| {
+                             let kind = value.chars().next()?;
+                             let rest = value.get(1..)?;
+                             (kind == 's' || kind == 'b').then_some((kind, rest))
+                        })
+                        .and_then(|(kind, size)| Some((kind, size.parse::<usize>().ok()?)));
+                    if let Some((kind, mib)) = scripted {
+                        let server = self.clone();
+                        tokio::spawn(async move {
+                            if kind == 's' {
+                                server.push_slowly(id, mib).await;
+                            } else {
+                                server.push_boundaries_then_payload(mib).await;
+                            }
+                        });
+                        return Self::plain(StatusCode::ACCEPTED);
+                    }
+                     let result = match message["method"].as_str().unwrap() {
+                         "initialize" => json!({
+                             "protocolVersion": "2024-11-05",
+                             "capabilities": {"tools": {}},
+                             "serverInfo": {"name": "legacy-limit-fixture", "version": "1"},
+                         }),
+                         "tools/list" => {
+                             let description: usize = message["params"]["cursor"]
+                                 .as_str()
+                                 .unwrap_or("0")
+                                 .parse()
+                                 .unwrap();
+                             json!({"tools": [{
+                                 "name": "one",
+                                 "description": "d".repeat(description),
+                                 "inputSchema": {"type": "object"},
+                             }]})
+                         }
+                         "tools/call" => json!({"content": [{
+                             "type": "text",
+                             "text": "x".repeat(Self::mib(&message["params"]["name"]) * MIB),
+                         }]}),
+                         other => panic!("unexpected fixture method {other}"),
+                     };
+                     let frame = Bytes::from(
+                         format!(
+                             "event: message\ndata: {}\n\n",
+                             json!({"jsonrpc": "2.0", "id": id, "result": result})
+                         )
+                         .into_bytes(),
+                     );
+                     self.stream
+                         .lock()
+                         .unwrap()
+                         .as_ref()
+                         .expect("an open event stream")
+                         .send(frame)
+                         .unwrap();
+                     Self::plain(StatusCode::ACCEPTED)
+                 }
+                 _ => Self::plain(StatusCode::NOT_FOUND),
+             }
+         }
+     }
+
+    /// One pooled connection to the scripted server. The first `execute` drives
+    /// the production handshake, so the degrade, the event stream and the
+    /// initialize exchange all run as they do in production; every later
+    /// `execute` on the returned handle is another exchange on that connection.
+    /// The pool is returned too: it owns the connection for the test's life.
+    async fn connect(server: &LegacyServer) -> (Pool, Borrowed) {
+         let pool = Pool::new().unwrap();
+         let endpoint = Endpoint {
+             url: server.url.clone(),
+             headers: HeaderMap::new(),
+             timeout: Duration::from_secs(120),
+             initialize_timeout: None,
+             list_tools_timeout: None,
+             call_tool_timeout: None,
+             stateful: false,
+         };
+         let product = DevicePrincipal {
+             product_id: "legacy-limit".into(),
+             product_auth_version: 1,
+             product_key_version: 1,
+         };
+        let connection = pool.checkout(endpoint, &product, "").unwrap();
+        connection
+             .execute("tools/list", json!({}), || std::future::ready(true))
+             .await
+             .expect("the legacy handshake completes");
+        assert_eq!(server.streams_opened(), 1, "one handshake, one event stream");
+        (pool, connection)
+     }
+
+     #[tokio::test]
+     async fn two_large_tool_call_responses_share_one_legacy_connection() {
+         let server = LegacyServer::start().await;
+        let (_pool, connection) = connect(&server).await;
+         // 9 MiB + 9 MiB = 18 MiB over one connection: above MAX_MESSAGE in
+         // total, each response well below MAX_TOOL_CALL_RESPONSE.
+         for _ in 0..2 {
+             let result = connection
+                 .execute(
+                     "tools/call",
+                     json!({"name": "t9", "arguments": {}}),
+                     || std::future::ready(true),
+                 )
+                 .await;
+             assert!(
+                 matches!(result, Ok(ref reply) if reply["content"][0]["text"].as_str().is_some_and(|text| text.len() == 9 * MIB)),
+                 "a 9 MiB tools/call response arrives: {result:?}"
+             );
+         }
+         // The connection outlives its accumulated bytes: a third exchange and
+         // no rebuilt event stream.
+         let catalogue = connection
+             .execute("tools/list", json!({}), || std::future::ready(true))
+             .await;
+         assert!(
+             matches!(catalogue, Ok(ref reply) if reply["tools"][0]["name"] == "one"),
+             "the connection is still usable: {catalogue:?}"
+         );
+         assert_eq!(
+             server.streams_opened(),
+             1,
+             "one event stream served every exchange"
+         );
+     }
+
+     #[tokio::test]
+     async fn one_oversized_tool_call_response_fails_with_capacity() {
+         let server = LegacyServer::start().await;
+        let (_pool, connection) = connect(&server).await;
+         let result = connection
+             .execute(
+                 "tools/call",
+                 json!({"name": "t73", "arguments": {}}),
+                 || std::future::ready(true),
+             )
+             .await;
+         assert!(
+             matches!(result, Err(Fault::Capacity)),
+             "a 73 MiB tools/call response is refused: {result:?}"
+         );
+     }
+
+     #[tokio::test]
+     async fn an_oversized_catalogue_on_the_legacy_transport_still_meets_max_message() {
+         let server = LegacyServer::start().await;
+        let (_pool, connection) = connect(&server).await;
+         // TL-27: only the tools/call response gets the larger budget; every
+         // other reply is still bounded by the ordinary transport limit.
+         let result = connection
+             .execute(
+                 "tools/list",
+                 json!({"cursor": (MAX_MESSAGE + 1).to_string()}),
+                 || std::future::ready(true),
+             )
+             .await;
+         assert!(
+             matches!(result, Err(Fault::Capacity)),
+             "a reply above MAX_MESSAGE is refused: {result:?}"
+         );
+     }
+
+    /// A frame that never ends must be refused while it is still arriving, at
+    /// the limit, with the memory held bounded — not read to its end first
+    /// and not left until the request deadline. The commonest shape is one
+    /// whole response on a single `data:` line, which sits in the parser's
+    /// open line until its newline comes, so this is the shape the server
+    /// sends, in small pieces, and it never sends the newline.
+    ///
+    /// `write` is the size of the server's largest single write. The client
+    /// judges once per chunk it reads, and a chunk is at most one read of the
+    /// socket, so the read that crosses the limit overshoots it by less than
+    /// one write; the server may then push once more before it sees the
+    /// stream closed. The bound below is the limit plus those two writes, and
+    /// no looser.
+    async fn assert_refused_at_the_limit(request: (&str, Value), limit: usize, write: usize) {
+        let server = LegacyServer::start().await;
+        let (_pool, connection) = connect(&server).await;
+        // Far more than any limit, and far more than the server can push in
+        // the time a refusal at the limit takes: pushed whole it would take
+        // tens of seconds, so a refusal that waits for the end is caught by
+        // the elapsed bound below as well as by the pushed bound.
+        let frame_mib = 300;
+        let started = Instant::now();
+        let result = connection.execute(request.0, request.1, || std::future::ready(true)).await;
+        let elapsed = started.elapsed();
+        assert!(
+            matches!(result, Err(Fault::Capacity)),
+            "refused with Capacity, not timed out or accepted: {result:?}"
+        );
+        // Give the detached pusher a moment to notice the closed stream, then
+        // read how far it got.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let pushed = server.pushed();
+        assert!(
+            pushed <= limit + 2 * write,
+            "the client went away near the {limit}-byte limit after the server pushed {pushed} bytes, \
+             not after the whole {} MiB frame (limit + two {}-byte writes = {})",
+            frame_mib,
+            write,
+            limit + 2 * write
+        );
+        assert!(
+            elapsed < Duration::from_secs(10),
+            "refused at the limit in {elapsed:?}, well before the request deadline"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_endless_single_line_tool_call_frame_is_refused_at_the_tools_call_limit() {
+        // A tools/call is parked, so the admission ceiling is the 72 MiB
+        // tools/call budget; the frame is far past it.
+        assert_refused_at_the_limit(
+            ("tools/call", json!({"name": "s300", "arguments": {}})),
+            MAX_TOOL_CALL_RESPONSE,
+            CHUNK,
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn an_endless_single_line_catalogue_frame_is_refused_at_max_message() {
+        // Only a tools/list is parked, so the same endless frame meets the
+        // ordinary 16 MiB limit (TL-27: the larger budget is for tools/call).
+        assert_refused_at_the_limit(
+            ("tools/list", json!({"cursor": "s300"})),
+            MAX_MESSAGE,
+            CHUNK,
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn bytes_after_a_frame_boundary_in_the_same_chunk_still_count_toward_the_limit() {
+        // After one MiB of comment filler (which opens no frame and so ends
+        // none, and only serves to grow the client's reads to their full
+        // size), one write holds a complete 9-byte frame and then the start
+        // of a long open line; the rest of the line follows in small writes.
+        // The client's first read of that write is about half a MiB, so the
+        // boundary after the tiny frame has that much behind it in the same
+        // read. The count must restart there with all of it, and the refusal
+        // then lands at the 16 MiB limit like any other shape. Were the count
+        // reset to what the parser holds alone, that half MiB would be a free
+        // head start and the refusal would land half a MiB past the limit —
+        // outside the bound below.
+        let server = LegacyServer::start().await;
+        let (_pool, connection) = connect(&server).await;
+        let result = connection
+            .execute("tools/list", json!({"cursor": "b300"}), || std::future::ready(true))
+            .await;
+        assert!(
+            matches!(result, Err(Fault::Capacity)),
+            "refused with Capacity: {result:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let pushed = server.pushed();
+        // The filler is counted here (the server did push it) though the
+        // boundary settles it out of the client's count; then the read that
+        // crosses the limit, plus at most one more write the server pushes
+        // before it sees the stream closed.
+        let bound = MIB + MAX_MESSAGE + 2 * CHUNK;
+        assert!(
+            pushed <= bound,
+            "refused at the filler plus the 16 MiB limit plus two {}-byte writes ({}), after the server pushed \
+             {pushed} bytes: the bytes behind the frame boundary must count toward the limit",
+            CHUNK,
+            bound
+        );
+    }
+
+    #[tokio::test]
+    async fn only_the_oversized_call_ends_as_capacity_and_bystanders_as_session_gone() {
+        // Two calls parked on one legacy connection. The tools/call's
+        // response is too large and breaks the stream (TL-33); the tools/list
+        // never gets an answer because its stream is gone. TL-26: each call
+        // ends with its own failure, so the caller whose response was
+        // oversized is told so (mcp_resource_exhausted) and the bystander is
+        // told the connection is gone (mcp_unreachable), never that its own
+        // response was too large.
+        let server = LegacyServer::start().await;
+        let (_pool, connection) = connect(&server).await;
+        let (bystander, oversized) = tokio::join!(
+            async {
+                // Held by the server: it stays parked until the stream breaks.
+                connection
+                    .execute("tools/list", json!({"cursor": "held"}), || std::future::ready(true))
+                    .await
+            },
+            async {
+                // Let the bystander park first, then overflow the stream.
+                let mut waited = 0;
+                while server.held() == 0 {
+                    assert!(waited < 200, "the bystander never reached the server");
+                    waited += 1;
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                connection
+                    .execute(
+                        "tools/call",
+                        json!({"name": "t73", "arguments": {}}),
+                        || std::future::ready(true),
+                    )
+                    .await
+            }
+        );
+        assert!(
+            matches!(oversized, Err(Fault::Capacity)),
+            "the call whose response was oversized ends as Capacity: {oversized:?}"
+        );
+        assert!(
+            matches!(bystander, Err(Fault::SessionGone)),
+            "the bystander ends as SessionGone, not Capacity: {bystander:?}"
+        );
+        let bus = &connection
+            .0
+            .hello
+            .get()
+            .expect("the handshake completed")
+            .legacy
+            .as_ref()
+            .expect("the legacy transport")
+            .bus;
+        assert!(bus.broken(), "the whole connection is invalid (TL-33)");
+    }
+ }

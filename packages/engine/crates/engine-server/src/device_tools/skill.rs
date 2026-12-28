@@ -122,10 +122,12 @@ impl PackedAsset {
     /// already carries a `MANIFEST.json` is refused: two members cannot share
     /// one path, and the Engine's declaration must not be overwritten.
     ///
-    /// The one-shot form of the declaration, kept for the whole-package path
-    /// and its tests; a Skill sync itself lands by chunked append (DV-52) and
-    /// appends the manifest as its last chunk instead.
-    #[allow(dead_code)]
+    /// The one-shot form of the declaration, for the whole-package path
+    /// (`asset_whole_params`, no `mode`), which no production Skill sync
+    /// sends: a sync lands by chunked append (DV-52) and appends the manifest
+    /// as its last chunk instead. Built for the tests only, with
+    /// `LocalDevice::asset_unpack` / `Connected::asset_unpack`.
+    #[cfg(test)]
     pub(super) fn with_manifest(
         mut self,
         name: &str,
@@ -190,9 +192,9 @@ fn directory_members(bytes: &[u8]) -> Option<Vec<DirectoryEntry<'_>>> {
 }
 
 /// The relative paths of the regular files in a `directory-v1` archive.
-/// The whole-package counterpart of `DirectoryScan`, kept with
-/// `PackedAsset::with_manifest`.
-#[allow(dead_code)]
+/// The whole-package counterpart of `DirectoryScan`, read by
+/// `PackedAsset::with_manifest`; tests only, for the same reason.
+#[cfg(test)]
 fn directory_entries(bytes: &[u8]) -> Option<Vec<&str>> {
     Some(
         directory_members(bytes)?

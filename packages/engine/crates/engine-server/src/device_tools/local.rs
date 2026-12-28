@@ -41,8 +41,12 @@ use super::{
     local_scope::{HostScope, PathAccess},
     paths::DeviceOs,
     product::ProductAdmission,
-    skill::{ASSET_PACK_REPLY_BYTES, AssetPackReceipt, AssetTarget, AssetUnpackReceipt, PackedAsset},
+    skill::{ASSET_PACK_REPLY_BYTES, AssetPackReceipt, PackedAsset},
 };
+// Only the whole-package `asset_unpack` names these two, and it is built for
+// the tests alone (see its own note).
+#[cfg(test)]
+use super::skill::{AssetTarget, AssetUnpackReceipt};
 
 /// Who a Local call is made for. Every frame carries one, and it is the same
 /// five-key projection the HTTP request copies (`fingerprint_auth_identity`),
@@ -1696,10 +1700,13 @@ impl LocalDevice {
         receipt.verify()
     }
 
-    /// The whole-package landing (no `mode`), kept and unchanged for the
-    /// one-shot contract and its tests; a Skill sync lands through
-    /// `asset_step` by chunked append (DV-52).
-    #[allow(dead_code)]
+    /// The whole-package landing (no `mode`): the `asset_whole_params`
+    /// variant of `asset.unpack` in the Device contract, which the Device
+    /// still serves. No Engine path sends it in production (a Skill sync
+    /// lands through `asset_step` by chunked append, DV-52), so it is built
+    /// for the tests only; they lock that the Engine can still form a
+    /// request the contract admits and the Device accepts.
+    #[cfg(test)]
     pub(super) async fn asset_unpack<F: Future<Output = Result<(), DeviceError>>>(
         &self,
         slot: CommandSlot,

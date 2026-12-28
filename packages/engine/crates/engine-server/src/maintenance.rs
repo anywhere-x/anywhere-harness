@@ -4,7 +4,7 @@ pub(crate) mod background_process;
 mod blocking;
 mod delivery;
 
-pub(crate) use delivery::{DeliveryWake, start_delivery_pump};
+pub(crate) use delivery::{DeliveryWake, PumpPeriods, start_delivery_pump};
 
 use std::{panic::AssertUnwindSafe, time::Duration};
 

@@ -238,14 +238,29 @@ npm test
 门禁是开发环的一部分，不是可以慢慢变慢的后台任务。以下数字来自 2026-12-24 在 15 核 / 12 slot 参考机上的热缓存实测（冷缓存首轮允许更长，但必须单独报告，不得混入热态统计）。新增或修改 lane、测试目标、构建步骤时按本节核对；违反任一条的改动不合入。
 
 - **标准整轮墙钟 P50 ≤ 2.5 分钟，P95 ≤ 4 分钟。** 口径是**墙钟**：一次 `npm test` 从启动到退出的时长，取最近 10 次热态通过记录。它**不是** `.harness/results.json` 各 stage `duration_ms` 之和——lane 是并行跑的，那个和是各 lane 时长累加后的量级（`7653bdc` 的同一轮：墙钟 125 秒，stage 之和 596 秒），只能用来找哪条 lane 长，不能当作整轮耗时。`results.json` 不记录墙钟，驱动日志也不打印起止时刻——墙钟只能由外层计时得到：跑 `npm test` 前后各取一次时间（例如 `time npm test`），把那两个数记进交接。基线：`4bc10009` 之后 129~142 秒（改前 178~216 秒）；`7653bdc` 实测 125 秒。超过 P95 的改动必须先说明是哪条 lane 变慢、为什么必要。
-- **单个 Rust 测试目标独占尾段不得超过 30 秒。** "独占尾段" = 该目标结束后其他目标已全部结束的时长，从 `.harness/rust-target-timings.json` 算。基线：`delivery_scenarios` 改前独跑 87~113 秒；按 2 个用例线程调度时独占尾段 22~28 秒。现在该目标在 `isolatedHeavyGroups` 的权重为 4（该二进制共 18 个用例——`delivery_scenarios/` 下 17 个，加夹具 `tests/support/delivery_engine.rs` 自带的 1 个——各自独立引擎进程、临时目录与端口 0，其中 3 个等引擎常量 `FAULT_INTERVAL = 30s` 的故障上报周期，4 条用例线程让其余 15 个不排在它们后面）：`7653bdc` 实测该目标运行 75.7 秒，结束后离 Rust 窗口收尾还有 25.2 秒，但这段时间被同样权重 4 的 `bash_device_process`（25.2 秒）占满，所以它的独占尾段为 0；该轮最长的独占尾段是 `bash_device_process` 的 7.8 秒。新目标若预期超过 30 秒，必须在 `scripts/rust-test-scheduling.mjs` 的 `isolatedHeavyGroups` 给出权重并说明用例隔离依据（独立临时目录、端口 0、无共享状态）。
-- **不得在同一输入哈希下重复执行已通过的 lane。** `npm test -- --with-cluster=pg|mysql` 各只跑 1 条集群 lane（已满足）；`--with-cluster` 完整集群档当前把 25 个标准 lane 内嵌进全串行链重跑，是已知待修项（见下），修好前每次推送在交接里写明完整集群档的耗时。
+- **单个 Rust 测试目标独占尾段不得超过 30 秒。** "独占尾段" = 该目标结束后其他目标已全部结束的时长，从 `.harness/rust-target-timings.json` 算。基线：`delivery_scenarios` 改前独跑 87~113 秒；按 2 个用例线程调度时独占尾段 22~28 秒。该目标在 `isolatedHeavyGroups` 的权重为 4（该二进制共 18 个用例——`delivery_scenarios/` 下 17 个，加夹具 `tests/support/delivery_engine.rs` 自带的 1 个——各自独立引擎进程、临时目录与端口 0，4 条用例线程让这些用例不互相排队）：`7653bdc` 实测该目标运行 75.7 秒，结束后离 Rust 窗口收尾还有 25.2 秒，但这段时间被同样权重 4 的 `bash_device_process`（25.2 秒）占满，所以它的独占尾段为 0；该轮最长的独占尾段是 `bash_device_process` 的 7.8 秒。新目标若预期超过 30 秒，必须在 `scripts/rust-test-scheduling.mjs` 的 `isolatedHeavyGroups` 给出权重并说明用例隔离依据（独立临时目录、端口 0、无共享状态）。
+- **不得在同一输入哈希下重复执行已通过的 lane。** `npm test -- --with-cluster=pg|mysql` 各只跑 1 条集群 lane（已满足）；`--with-cluster` 完整集群档仍在同一次调用里重跑标准 lane，是已知待修项（见下），修好前每次推送在交接里写明完整集群档的耗时。
 - **审计数字必须来自热态实测，不得从单次日志推断。** 2026-12-24 的审计从 wave4c 日志读出"标准档 313 秒、G2 尾巴 68.9 秒、Node lane 饥饿到 54 秒"，热态实测是 178~216 秒、9 秒、Node lane 不等 slot——三个前提都不成立。任何"X 分钟"的说法必须附 ≥2 轮热态整轮的 `results.json` 路径。
-- **已知长尾要登记，不假装不存在。** 当前登记：`delivery_scenarios`（权重 4，`7653bdc` 实测 75.7 秒）里有三个用例（`ten_consecutive_failures…`、`a_temporarily_failing_delivery_backs_off…`、`a_delivery_older_than_five_minutes…`）各等引擎常量 `FAULT_INTERVAL = 30s` 的故障上报周期，不是等待开销；其余 15 个用例跑完后，整轮仍由这三个决定该目标的长度。`results.json` 只记每个测试目标的起止，不记单个用例的耗时，所以这里不写用例级秒数。要再压缩必须改测试形状（例如让被测周期可配置），属于测试改动，需单独评审。
+- **已知长尾要登记，不假装不存在。** 2026-12-29 已修：`delivery_scenarios`（权重 4）在 `7653bdc` 实测 75.7 秒。原登记说有三个用例等故障上报周期，这是错的——等的是两个（`ten_consecutive_failures…` 与 `a_delivery_older_than_five_minutes…`，经 `reported_fault`），而 `a_temporarily_failing_delivery_backs_off…` 靠改 `next_attempt_at` 让每次重试立即到期，从不等上报。投递泵的两个周期（生产默认：5 秒修复节拍、30 秒故障上报最小间隔）现在是泵的参数（`PumpPeriods`），夹具的引擎从 `ANYWHERE_TEST_DELIVERY_PATROL_INTERVAL_MS` / `ANYWHERE_TEST_DELIVERY_FAULT_INTERVAL_MS` 读测试专用值（没有任何部署配置键读它们；未设置时用默认值）。这两个用例的断言一条没改；各自另加一条自己的断言，陈述上报在三个故障周期内到达。这条断言不增加任何界限——它所在的那次轮询本就跑在 `timeout(REPORT_BUDGET, …)` 之内。让按生产周期跑的引擎失败的是 `REPORT_BUDGET` 本身：它由夹具周期推导（三个 1 秒周期，原先则是写死的 90 秒），所以 30 秒才到的上报永远不会在期限之内到达。已核对：不给引擎传这些变量时，两个用例都在那次轮询的期限处失败。实测该目标 18 个用例 6.5 秒跑完。`results.json` 只记每个测试目标的起止，不记单个用例的耗时。
 - **新增带 `database-contract-tests` 门控的单元测试时，必须登记它在哪个标准档阶段跑。** 当前有 26 个门控用例（`observe_counters::*` 18、`refusal_counts::*` 6、`sqlite_two_brokers_route_real_node_device` 1 等）只在 `--with-cluster` 的 `cluster:device-endpoint` 整 bin 里跑，标准档不覆盖——这是既有缺口，新增门控用例不得再扩大它。
 - **每次推送的交接里写明本波整轮耗时**（标准 / PG / MySQL / 完整集群各多少分钟，是否含重跑）。一天推送四波花五小时在整轮上是不可接受的；如果整轮总耗时超过 30 分钟/波，先停下来问是门禁变慢了还是改动范围错了，不要默默重跑。
 
-待修项（已登记，不阻塞当前推送）：完整集群档的全串行链（12.7 分钟，其中 25 个标准 lane 占 278 秒是原样重复）；冷缓存首轮的三次 feature 重编译（113 秒，合并为一次可降到约 40 秒，热态无收益）。
+待修项（已登记，不阻塞当前推送）：完整集群档仍在同一次调用里重跑标准 lane（2026-12-29 布局调整前实测 13m21s；哪些可以重叠、哪些不可以见「完整集群档布局」一节）。
+
+2026-12-29 已修：冷缓存首轮的三次 feature 重编译。标准档原来用两个 feature 集编译 `anywhere-engine-server`（`engine-server:diagnostics` 用 `database-contract-tests`，`engine-server:p0-exact-fault` 用 `exact-fault-hooks`），集群档用第三个并集；现在两个阶段都用同一个并集，该 crate 的依赖对所有这些阶段只编译一次。精确故障钩子在没拿到 `ANYWHERE_ENGINE_EXACT_FAULT` 的进程里不起作用（门只读一次，没有该变量时为 `None`；每个调用点都是同步的 `pause()`），所以诊断模块的行为不变——其 harness 仍报与改前相同的 63 个通过用例（被过滤的数量取决于该 bin 其余用例的总数，会随新增测试变动，所以不在这里写死）。热态无收益；这是冷缓存项。
+
+**完整集群档布局**（`npm test -- --with-cluster`，2026-12-29 调整）。原来是一条把标准阶段与集群阶段全部串起来的链：参考机热缓存实测 800.7 秒。现在是顺序的四段，哪些可以重叠由本仓库的两个事实决定，不凭偏好：
+
+1. `engine-server` 的几乎所有集成测试都经 `env!("CARGO_BIN_EXE_anywhere-engine")` 启动引擎，这是一条编译期固定到 `<target>/debug/anywhere-engine` 的路径。每次选中这类目标的 Cargo 调用都会用自己的 feature 集重写该文件。所以每个会重写它的阶段都跑在**同一条**序列里——`engine-server:sqlite-long-session`、`engine-server:diagnostics`、`engine-server:p0-exact-fault`、`engine-server:device-receipt:test`，然后 `cluster:admin`、`cluster:process`、`cluster:tool-manifest`、`cluster:p0-exact-fault`、`cluster:device-endpoint`、`cluster:device-endpoint-public`——而每个 Node lane 跑的是驱动刚构建完就冻结下来的副本。让两次这样的 Cargo 调用重叠，等于让标准档的证据跑在按另一个 feature 集构建的引擎上，这是正确性错误，不是调度问题。
+2. 集群 lane 预留回环端口的方式是监听 0 端口、关闭、再把端口交给稍后才绑定的服务（`cluster_support/run.mjs` 的 `reservePorts`；参考机上三个服务在 runner 启动 1.6 秒后报告就绪）。服务绑定之前，任何其他监听 0 端口的东西都可能拿到这些端口之一。Rust 窗口不停地绑 0 端口，所以其中不跑任何集群 lane；两个集群 lane 也从不同时跑。
+
+各段依次是：各构建；Rust 窗口，Node lane 在旁用冻结副本并行（其中不跑集群 lane）；macOS SQLite 目标单独跑，先于任何云夹具，这样它失败时整档在付出 PostgreSQL 和 MySQL 的代价之前就停下；`cluster:store-contracts` 单独跑（它只构建 `anywhere-engine-store`、不重写任何可执行文件，但能与它并行的 Node lane 要么已在 Rust 窗口旁跑过，要么不绑任何值得冒险的端口——早期一版让它与 mock/staging lane 重叠，结果那条 lane 跑了两遍）；另一平台的安装；上面的序列；私有 HTTP 阶段。
+
+改后实测：551.9 秒，1010/1010，`digest == end_digest`（1 轮，开跑时 1 分钟负载 3.65）。比基线的 1007 多出的 3 个用例来自 `packages/engine-runtime/tests/platform-fallback.test.ts`，原来的串行集群档根本没跑它，现在跑了。重写引擎可执行文件的那些阶段是按此顺序排列的 9 个独立组；套件记录器一次跑一组，首个失败的组之后停下，其余记为 `not_run`，与其他任何串行阶段完全一样——证据的记录方式没有任何差别。
+
+仍未解决：集群档仍在同一次调用里重跑标准 lane。按输入哈希复用标准档的记录，需要套件报告写明哪些记录是借来的，并且 `results.json` 的每个读者都理解这一点，才能让一次 `--with-cluster` 调用仍是一份完整证据。
+
+另一条仍未解决、且早于本次改动：`notice_intake_postgres.rs` 声明在 `cluster_files.postgres` 下，但只有 `--with-cluster=pg` 会选中它（该 lane 的 `storeContractSelections` 取所选数据库与 shared 列表里声明的文件）。完整集群档的 `cluster:store-contracts` 只构建 `anywhere-engine-store`，而这个目标属于 `anywhere-engine-server`，所以完整集群档从不运行它，它的文件在完整集群档的 `results.json` 里不存在；标准档运行它时没有 PostgreSQL URL，即 0 例。所以完整集群档从不刷新它的记录。因此不论完整集群档跑没跑，改代码后 `npm run test:release` 都需要一次 `--with-cluster=pg`。
 
 <a id="reliability-constraints"></a>
 

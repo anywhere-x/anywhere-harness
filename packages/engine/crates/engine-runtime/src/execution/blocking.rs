@@ -147,7 +147,6 @@ pub(super) fn resume_call(
                     block.timeout_result.clone().unwrap_or_else(wait_timed_out_text),
                     ToolStatus::Failed,
                 ),
-                (_, WaitEnd::TimedOut) => (wait_timed_out_text(), ToolStatus::Failed),
                 (_, WaitEnd::Cancelled) => ("The wait was cancelled.".into(), ToolStatus::Failed),
                 _ => return Err(IntakeError::InvalidProjection),
             };

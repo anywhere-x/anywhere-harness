@@ -8,11 +8,11 @@
 //! The engine is never told why a row is due; it only reads the durable fact.
 
 use super::{
-    delivery_engine::{BUDGET, Engine, eventually_in, eventually_outbox},
+    delivery_engine::{BUDGET, Engine, PUMP_FAULT_INTERVAL, eventually_in, eventually_outbox},
     dispatch_responses::Responses,
 };
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const TOOL: &str = "DispatchSubagent";
 const SEND: &str = "SendParentMessage";
@@ -529,15 +529,19 @@ async fn a_claim_that_expired_is_delivered_again_and_applies_once() {
 /// returned: `attempts` never decreases, so a report that is not behind the
 /// row describes the row as it is.
 ///
-/// Reports repeat every `FAULT_INTERVAL` and every poll re-checks each line
+/// Reports repeat every fault interval and every poll re-checks each line
 /// the pump has written against the row, so this returns as soon as a report
 /// the row has caught up with exists. On timeout it names the missing
 /// diagnostic only; the captured stderr is deliberately not printed.
+///
+/// Returns the line and row, and how long the report took to arrive, so a
+/// caller can assert it arrived within the periods it was waiting for.
 async fn reported_fault(
     engine: &Engine,
     session: &str,
     id: &str,
-) -> (String, super::delivery_engine::OutboxRow) {
+) -> (String, super::delivery_engine::OutboxRow, Duration) {
+    let started = Instant::now();
     // A bounded poll: returns as soon as the pair exists, panics at the
     // deadline.
     tokio::time::timeout(REPORT_BUDGET, async {
@@ -568,7 +572,7 @@ async fn reported_fault(
                     .find(|(_, attempts)| *attempts == Some(row.attempts))
                     .map(|(line, _)| line)
             {
-                return (line, row);
+                return (line, row, started.elapsed());
             }
             tokio::time::sleep(REPORT_POLL).await;
         }
@@ -606,23 +610,54 @@ const SECRET_BODY: &str = "CONTENT-MUST-NOT-LEAK-7f3a91";
 /// How long to wait for a report, and why this number.
 ///
 /// What is awaited here is the behaviour's own period, not a result that could
-/// arrive sooner: the pump reports faults at most once per `FAULT_INTERVAL`
-/// (30 s) and only on a patrol tick. That is the AGENTS.md exception "被测行为
-/// 本身就是时间流逝", so the rule "give the normal path 10× headroom" for
-/// polling deadlines does not apply to the period itself. The deadline is
-/// still a bounded poll that returns the moment the line appears; it is never
-/// a fixed sleep.
+/// arrive sooner: the pump reports faults at most once per fault interval and
+/// only on a patrol tick. That is the AGENTS.md exception "被测行为本身就是
+/// 时间流逝", so the rule "give the normal path 10× headroom" for polling
+/// deadlines does not apply to the period itself. The deadline is still a
+/// bounded poll that returns the moment the line appears; it is never a fixed
+/// sleep.
+///
+/// The period is the one the fixture's Engine runs (`PUMP_FAULT_INTERVAL`,
+/// handed to the subprocess; production's is 30 s), not a number written here:
+/// the two tests that use this poll wait for **three** fault intervals, and
+/// that multiple is what each of them asserts on. Changing the fixture's
+/// period moves the budget with it, so the tests can never wait for longer
+/// than the period they claim to wait for.
 ///
 /// Three periods, not one: with the generic `BUDGET` (30 s) the deadline equalled
 /// the period, which passed in isolation and failed under load (the report
 /// landed at the far end of its window). Three is the floor that leaves the
 /// normal path real room; if this ever proves tight, the fix is a longer
 /// deadline on this same poll, never a sleep elsewhere.
-const REPORT_BUDGET: Duration = Duration::from_secs(90);
+const REPORT_PERIODS: u32 = 3;
+/// Three fault intervals, read from the fixture's period: `REPORT_PERIODS`
+/// is the multiple both tests assert on, so the budget and the assertion can
+/// never disagree.
+const REPORT_BUDGET: Duration =
+    Duration::from_millis(PUMP_FAULT_INTERVAL.as_millis() as u64 * REPORT_PERIODS as u64);
 /// Each poll re-reads the captured stderr file, which costs more than a
-/// prepared SQLite statement, so the interval is 500 ms rather than the 10 ms
-/// used for database polls (AGENTS.md: interval follows query cost).
-const REPORT_POLL: Duration = Duration::from_millis(500);
+/// prepared SQLite statement, so the interval is 100 ms rather than the 10 ms
+/// used for database polls (AGENTS.md: interval follows query cost). It was
+/// 500 ms when a period was 30 s; at the fixture's 1 s period that granularity
+/// would have been half of what the elapsed-time assertion measures, so it
+/// was scaled with the period. It is still a poll that returns as soon as the
+/// line appears, never a fixed sleep.
+const REPORT_POLL: Duration = Duration::from_millis(100);
+
+/// The report arrived within the periods this test waited for. This states
+/// in the test's own terms how long was waited; it does not add a bound of
+/// its own, because `reported_fault` already polls inside
+/// `timeout(REPORT_BUDGET, …)` and a return from it is within that budget.
+/// What makes an Engine on the production 30 s period fail is the budget
+/// itself: it is three of the fixture's 1 s periods, not three of 30 s, so
+/// such a report never arrives inside it and the poll times out.
+fn assert_within_report_periods(elapsed: Duration) {
+    assert!(
+        elapsed <= REPORT_BUDGET,
+        "the fault report took {elapsed:?}, more than the {REPORT_PERIODS} fault intervals \
+         ({REPORT_BUDGET:?}) this test waits for (PUMP_FAULT_INTERVAL = {PUMP_FAULT_INTERVAL:?})"
+    );
+}
 
 async fn stuck_delivery(engine: &Engine, peers: &mut Peers, session: &str) -> rusqlite::Connection {
     let probe = engine.probe();
@@ -674,7 +709,8 @@ async fn ten_consecutive_failures_are_exposed_as_facts_without_the_content() {
         .find(|row| row.kind == "return_result")
         .expect("the stuck delivery");
     assert!(row.attempts >= 10, "at the fault threshold: {}", row.attempts);
-    let (line, row) = reported_fault(&engine, &session, &row.delivery_id).await;
+    let (line, row, elapsed) = reported_fault(&engine, &session, &row.delivery_id).await;
+    assert_within_report_periods(elapsed);
     assert!(
         row.attempts >= 10,
         "the report is of a delivery at the fault threshold: {}",
@@ -724,7 +760,8 @@ async fn a_delivery_older_than_five_minutes_is_exposed_as_facts_without_the_cont
         )
         .unwrap();
     assert!(waited > 300.0, "aged past five minutes: {waited}");
-    let (line, row) = reported_fault(&engine, &session, &id).await;
+    let (line, row, elapsed) = reported_fault(&engine, &session, &id).await;
+    assert_within_report_periods(elapsed);
     // Only the age trigger applies here: the report is of a delivery that is
     // old, not one that has reached the attempt threshold.
     assert!(

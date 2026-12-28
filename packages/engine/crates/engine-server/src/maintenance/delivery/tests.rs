@@ -488,6 +488,7 @@ async fn advances_after_commit_and_projects_an_already_consumed_input_for_a_watc
         stopping,
         Arc::from("pump-fixture"),
         timer(NO_TIMER),
+        FAULT_INTERVAL,
         None,
     );
     // Startup repairs the delivery whose producer cue was lost. The slow
@@ -660,6 +661,7 @@ async fn a_stop_announces_the_exact_run_and_scans_the_result_past_the_watermark(
         stopping.clone(),
         Arc::from("stop-pump"),
         timer(NO_TIMER),
+        FAULT_INTERVAL,
         None,
     );
     assert!(
@@ -839,6 +841,7 @@ async fn the_delivery_pump_writes_the_buffered_answer_when_live_is_empty() {
         stopping,
         Arc::from("buffer-stop"),
         timer(NO_TIMER),
+        FAULT_INTERVAL,
         None,
     );
     let deadline = Instant::now() + TIMEOUT;
@@ -1315,6 +1318,7 @@ async fn later_pages_and_a_new_watermark_advance_while_a_group_is_busy() {
         stopping,
         Arc::from("page-fixture"),
         timer(NO_TIMER),
+        FAULT_INTERVAL,
         None,
     );
     timeout(TIMEOUT, first_page.notified()).await.unwrap();
@@ -1371,6 +1375,7 @@ async fn stopping_leaves_accepted_work_for_recovery() {
         RecoveryBarrier::expired_only(),
         stopping,
         Arc::from("draining-pump"),
+        PumpPeriods::DEFAULT,
         None,
     );
     wake.trigger();
@@ -1405,6 +1410,7 @@ async fn periodic_repair_revisits_a_rolled_back_delivery_without_another_commit_
         RecoveryBarrier::expired_only(),
         stopping,
         Arc::from("recovery-fixture"),
+        PumpPeriods::DEFAULT,
         None,
     );
     timeout(TIMEOUT, async {
@@ -1595,7 +1601,7 @@ mod gated {
         let (_wake, worker) = spawn_pump(
             GatedStore { events, gates: gates.clone(), session_of },
             publications, bus, ProgressRetirements::detached(), RecoveryBarrier::expired_only(), stopping,
-            Arc::from("gated-fixture"), timer(NO_TIMER), trace,
+            Arc::from("gated-fixture"), timer(NO_TIMER), FAULT_INTERVAL, trace,
         );
         Pump { receipt, gates, worker, stop, publisher }
     }

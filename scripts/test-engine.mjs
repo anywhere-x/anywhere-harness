@@ -835,9 +835,17 @@ async function suiteMain(devPaths) {
     }
   } };
   const posix = ["darwin", "linux"].includes(process.platform);
-  // Cluster stages interleave Cargo tests with default builds. Those tests can
-  // replace the executable at its usual path, so each later build runs again.
-  const completedBuilds = includeCluster ? undefined : { paths: new Map() };
+  // Every default build is frozen into a private copy as soon as it is made.
+  // Nearly every engine-server integration test launches the Engine through
+  // `env!("CARGO_BIN_EXE_anywhere-engine")`, a path fixed at compile time to
+  // `<target>/debug/anywhere-engine`, so each later Cargo invocation that
+  // selects such a target rebuilds that file with its own feature set. A Node
+  // lane must therefore never run the file at its usual path while a Rust
+  // stage may be rewriting it; it runs the frozen copy. The cluster tier used
+  // to rebuild instead of freezing because its stages were serial; now that
+  // some overlap, it freezes too. (Rust stages cannot be redirected that way,
+  // which is why every stage that rewrites the file runs in one sequence.)
+  const completedBuilds = { paths: new Map() };
   const receipt = posix ? deviceReceiptStage("engine-server:device-receipt", deviceReceipt, completedBuilds) : [];
   const reverse = nativeStages("engine-sdk:rust-reverse", deviceIntegration, completedBuilds, { slots });
   const product = posix || process.platform === "win32" || includeCluster
@@ -864,6 +872,18 @@ async function suiteMain(devPaths) {
     ["maintenance::delivery::tests::", "maintenance/delivery/tests.rs"],
     ["scheduler::tests::", "scheduler.rs"],
   ]);
+  // Both instrumented stages build `anywhere-engine-server` with this one
+  // feature set, which is also the cluster tier's (`cluster:p0-exact-fault`
+  // and `cluster:device-endpoint`), so a cold cache compiles the crate's
+  // dependencies once for all of them instead of once per set. The exact-fault
+  // hooks are inert unless a process is given `ANYWHERE_ENGINE_EXACT_FAULT`
+  // and a target file (engine-store `exact_fault.rs`: the gate is read once
+  // and is `None` without the variable, and every call site is a synchronous
+  // `pause()` that returns at once), so the diagnostic modules' behaviour is
+  // unchanged by them; nothing in the standard tier sets that variable. The
+  // p0 targets use no `database-contract-tests` gate and no rusqlite
+  // hook/trace API, so that feature adds no path to them either.
+  const instrumentedServerFeatures = "database-contract-tests,exact-fault-hooks";
   const instrumentedServer = [
     // The complete feature-enabled bin also needs two databases and a Device.
     // cluster:device-endpoint owns that run. Locally require every declared
@@ -874,7 +894,7 @@ async function suiteMain(devPaths) {
         const execution = runRustTests({
           root, watched: new Set(files), cargo, assertUnchanged, spawnOptions, allowFiltered: true,
           cargoArgs: ["test", "--locked", "--offline", "-p", "anywhere-engine-server",
-            "--features", "database-contract-tests", "--bin", "anywhere-engine",
+            "--features", instrumentedServerFeatures, "--bin", "anywhere-engine",
             "--message-format=json-render-diagnostics", "--", `--test-threads=${threads}`, ...diagnostics.keys()],
         });
         const missing = files.filter(file => execution.files[file]?.status !== "pass");
@@ -887,7 +907,7 @@ async function suiteMain(devPaths) {
       (cargo, spawnOptions) => runRustTests({
         root, watched, cargo, assertUnchanged, spawnOptions,
         cargoArgs: ["test", "--locked", "--offline", "-p", "anywhere-engine-server",
-          "--features", "exact-fault-hooks", "--test", "p0_exact_fault", "--test", "p0_boundary_fault",
+          "--features", instrumentedServerFeatures, "--test", "p0_exact_fault", "--test", "p0_boundary_fault",
           "--message-format=json-render-diagnostics"],
       }),
     ) },
@@ -941,46 +961,105 @@ async function suiteMain(devPaths) {
       return stage.run(...args);
     },
   })) : [];
-  const stages = includeCluster ? [
-    rustWorkspace,
-    ...(process.platform === "darwin" ? [
-      { name: "engine-server:sqlite-long-session", run: (watched, assertUnchanged) => withCargo(
-        (cargo, spawnOptions) => {
-          assertUnchanged();
-          return runRustTests({
-            root, watched, cargo, spawnOptions,
-            cargoArgs: ["test", "--locked", "--offline", "-p", "anywhere-engine-server",
-              "--features", "database-contract-tests", "--test", "dispatch_subagent",
-              "--message-format=json-render-diagnostics", "--", `--test-threads=${threads}`, "--show-output"],
-          });
-        },
-      ) },
-    ] : []),
-    ...["store-contracts", "admin", "process", "tool-manifest", "p0-exact-fault"].map(lane => ({
-      name: `cluster:${lane}`,
-      lane: "cluster",
-      run: (watched, assertUnchanged) => withClusterCargo(clusterModes.get(lane), [], cluster => {
+  // Stages of the cluster tier that the standard tier does not have.
+  const sqliteLongSession = process.platform === "darwin" ? [
+    { name: "engine-server:sqlite-long-session", run: (watched, assertUnchanged) => withCargo(
+      (cargo, spawnOptions) => {
         assertUnchanged();
-        return runRustTests({ root, watched, ...cluster });
-      }),
-    })),
-    ...instrumentedServer,
+        return runRustTests({
+          root, watched, cargo, spawnOptions,
+          cargoArgs: ["test", "--locked", "--offline", "-p", "anywhere-engine-server",
+            "--features", "database-contract-tests", "--test", "dispatch_subagent",
+            "--message-format=json-render-diagnostics", "--", `--test-threads=${threads}`, "--show-output"],
+        });
+      },
+    ) },
+  ] : [];
+  const clusterLane = lane => ({
+    name: `cluster:${lane}`,
+    lane: "cluster",
+    run: (watched, assertUnchanged) => withClusterCargo(clusterModes.get(lane), [], cluster => {
+      assertUnchanged();
+      return runRustTests({ root, watched, ...cluster });
+    }),
+  });
+  const clusterStoreContracts = clusterLane("store-contracts");
+  // The cluster lanes that start PostgreSQL/MySQL/Redis fixtures, in the order
+  // they ran when the whole tier was one chain. Each one reserves loopback
+  // ports, hands them to its services and waits for them to bind, so no two
+  // of these may overlap: two reservations open at once can name the same
+  // free port. `cluster:device-endpoint` and `cluster:device-endpoint-public`
+  // ride with the product-Device build (see `deviceClusterStages`).
+  const clusterLanesWithFixtures = ["admin", "process", "tool-manifest", "p0-exact-fault"].map(clusterLane);
+  const stages = includeCluster ? [
+    /* Cluster tier layout. What overlaps is decided by two facts about this
+     * checkout, not by taste:
+     *
+     * 1. `env!("CARGO_BIN_EXE_anywhere-engine")` is a compile-time path to
+     *    `<target>/debug/anywhere-engine`, and nearly every engine-server
+     *    integration test launches the Engine from it. Every Cargo invocation
+     *    that selects such a target rewrites that file with its own feature
+     *    set. So the stages that rewrite it are listed one after another
+     *    below, each a group of its own for the suite recorder (which runs
+     *    one group at a time), and every Node lane runs a frozen copy
+     *    (`completedBuilds`). To let two such Cargo invocations overlap would
+     *    be to run the standard tier's evidence on an Engine built with
+     *    another feature set.
+     * 2. A cluster lane reserves its loopback ports by listening on 0, closing,
+     *    and handing the port to a service that binds a moment later
+     *    (`cluster_support/run.mjs` `reservePorts`). Until the service binds,
+     *    any other listener that binds port 0 can take the port. The Rust
+     *    window binds port 0 constantly (every Engine, Device and Redis fixture
+     *    it starts), so no cluster lane opens a reservation during it, and two
+     *    cluster lanes never run at once.
+     *
+     * Measured on the 15-core / 12-slot reference machine, hot cache, before
+     * this layout (the whole tier was one chain): 800 seconds. */
     build("device-protocol:build", "@anywhere-x/device-protocol"),
-    tests("device-protocol:test", "packages/device-protocol", "tests/*.test.mjs"),
     build("engine-sdk:build", "@anywhere-x/engine-sdk"),
-    ...conversationBuilds,
-    conversationTest,
-    ...receipt,
-    ...reverse,
-    ...product,
-    ...fixed,
-    ...sdkNode,
     build("engine-runtime:build", "@anywhere-x/engine-runtime"),
-    tests("engine-runtime:test", "packages/engine-runtime", "tests/runtime.test.ts", "tests/launcher-isolation.test.ts",
-      "tests/spawn-error.test.ts", "tests/trusted-seed.test.ts", "tests/package-cold.test.ts", "tests/sync-engine.test.ts"),
-    ...sdkEngine,
+    ...conversationBuilds,
+    ...buildsOf(receipt),
+    ...buildsOf(reverse),
+    ...buildsOf(product),
+    ...buildsOf(fixed),
+    ...buildsOf(sdkNode),
+    ...buildsOf(sdkEngine),
+    // The Rust window: the standard tier's own layout, with the Node lanes
+    // that need Cargo's executables beside it on frozen copies. No cluster
+    // lane runs in this window: the two that ride with the product-Device
+    // build are held for the sequence below.
+    { parallel: [rustWorkspace, ...besideRust,
+      ...afterRust.filter(stage => stage.lane !== "cluster")] },
+    // The complete macOS SQLite target is recorded on its own, before any
+    // cloud fixture is started, so a failure here stops the tier before it
+    // pays for PostgreSQL and MySQL. It rewrites the Engine executable (its
+    // test launches the Engine through `CARGO_BIN_EXE_anywhere-engine`), so
+    // it cannot share the Rust window above; it is too short to be worth
+    // overlapping anything that binds a port.
+    ...sqliteLongSession,
+    // `store-contracts` builds `anywhere-engine-store` only, so it rewrites
+    // no executable. It is the longest single lane of the tier (228–277 s),
+    // and nothing is left to run beside it: every Node lane that needs an
+    // executable already ran beside the Rust window, and the remaining pure
+    // Node lanes either open no listener and take ten seconds (the
+    // other-platform install, run below) or are the mock/staging lane, which
+    // the Rust window already ran. Overlapping a cluster lane with a lane that
+    // binds port 0 is the one thing rule 2 forbids, so it runs alone.
+    clusterStoreContracts,
+    // The other-platform install (the case `standardOnly` skipped in the Rust
+    // window); it downloads packages and starts no listener.
+    otherPlatforms,
+    // Everything that rewrites the Engine executable, each a stage of its own,
+    // in this order. They are separate groups for the suite recorder, which
+    // runs one group at a time and stops at the first that fails, so no two of
+    // them overlap and a failure leaves the rest `not_run` — the same as any
+    // other serial stage. The order is this array; nothing else arranges it.
+    ...instrumentedServer,
+    ...testsOf(receipt),
+    ...clusterLanesWithFixtures,
+    ...testsOf(product).filter(stage => stage.lane === "cluster"),
     ...(process.platform === "darwin" ? [macosPrivateDeviceStage(threads)] : []),
-    mockTest, otherPlatforms,
   ] : [
     build("device-protocol:build", "@anywhere-x/device-protocol"),
     build("engine-sdk:build", "@anywhere-x/engine-sdk"),

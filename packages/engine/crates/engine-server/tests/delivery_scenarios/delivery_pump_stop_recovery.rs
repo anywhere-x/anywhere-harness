@@ -11,7 +11,7 @@
 //! take it, and the child is created and receive its task exactly once.
 
 use super::{
-    delivery_engine::{BUDGET, Engine, child_id, eventually_in},
+    delivery_engine::{BUDGET, Engine, PUMP_PATROL_INTERVAL, child_id, eventually_in},
     dispatch_responses::Responses,
 };
 use serde_json::{Value, json};
@@ -23,11 +23,24 @@ const MAIN: &str = "m";
 const CHILD_TASK: &str = "Produce the stop-recovery fixture result";
 const CHILD_TITLE: &str = "Stop-recovery child";
 const CHILD_RESULT: &str = "Child finished the stop-recovery fixture";
-/// The delivery pump repairs the outbox on its own cadence, once per
-/// `PATROL_INTERVAL` (5 s). A repair that waited for one interval therefore
-/// costs at most one interval plus the patrol tick, so three intervals leave
-/// the normal path ample room. Time passing is the behaviour under test.
-const REPAIR_BUDGET: Duration = Duration::from_secs(15);
+/// The delivery pump repairs the outbox on its own cadence, once per patrol
+/// interval (production: 5 s; this fixture's Engine runs
+/// `PUMP_PATROL_INTERVAL`, see `delivery_engine`), and only for a row whose
+/// `next_attempt_at` has passed: the first failed attempt puts the row two
+/// seconds back (O-07, `1 << attempts`), and every failed attempt after it
+/// doubles that. So the repair of a row that failed once waits for one backoff
+/// delay plus at most one patrol tick. With production's 5 s tick the tick
+/// dominated; with the fixture's 250 ms tick the backoff delay does, and a
+/// budget derived from the tick alone would have timed out before the row was
+/// due. The budget is therefore three times that bound: time passing is the
+/// behaviour under test, and the budget is read from the periods themselves
+/// so it cannot disagree with them.
+const REPAIR_PERIODS: u64 = 3;
+/// The first backoff delay of a failed delivery, as O-07 computes it.
+const FIRST_BACKOFF_DELAY: Duration = Duration::from_secs(2);
+/// `Duration` addition is not a `const fn`; the periods are summed as milliseconds.
+const REPAIR_BUDGET: Duration =
+    Duration::from_millis((FIRST_BACKOFF_DELAY.as_millis() + PUMP_PATROL_INTERVAL.as_millis()) as u64 * REPAIR_PERIODS);
 
 struct Peers {
     parent: Responses,
