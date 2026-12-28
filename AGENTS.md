@@ -141,6 +141,8 @@ Anywhere Harness 的开发目录是 `/path/to/anywhere-harness`，Anywhere 产�
 
 ## 测试与验证
 
+测试的通用规则在 [docs/testing.zh.md](docs/testing.zh.md)：零个用例不算通过、证据文件怎么读、运行期间输入不变、别人的改动不动、什么可以提交、报告必须写什么、怎么修缺陷。它与产品仓库各带一份逐字节相同的拷贝（附录除外），由 `semantic/checks/shared-documents.mjs` 守住；下面只写本仓库特有的入口、目录和门槛。
+
 ### 固定入口与顺序
 
 先直接执行现成入口，不重新探索测试框架或临时拼环境。仓库根目录的标准整轮命令是：
@@ -159,7 +161,7 @@ npm test
 
 - 子进程默认 PATH 不含本机工具链：执行 cargo/rustup 前 export `PATH="$HOME/.rustup/toolchains/<版本>-aarch64-apple-darwin/bin:/usr/local/bin:/usr/bin:/bin:$PATH"`（npm、node 在 `/usr/local/bin`，cargo 只在 rustup 工具链目录，`which cargo` 找不到不是缺依赖）。写进命令前缀即可，无需猜路径。
 - 长跑日志不要放 `/tmp`（会被系统清理），用 `./.harness/` 之外的本机工作目录或工具提供的日志路径。
-- PG/MySQL 真库契约依赖 `ANYWHERE_TEST_POSTGRES_URL`、`ANYWHERE_TEST_MYSQL_URL`（Redis 用 `ENGINE_TEST_REDIS_SERVER`）。未设置时这些测试**静默跑 0 例**——看到 `running 0 tests` 先查环境变量，不要当成通过。自己起的 PostgreSQL 若给目录读计数用，必须 `-c shared_preload_libraries=pg_stat_statements`，且 `pg_stat_statements.max` 至少 3000。2026-12-08 全套 engine-store 契约并行实测单轮峰值是 1306 条（`dealloc` 一直是 0）；夹具删掉自己的库并按 dbid 清掉语句行之后，连续五轮结束时是 138、152、166、180、194。3000 是单轮峰值 2 倍（2612）向上取整。低于这个值，读计数测试会直接失败，不会把被挤掉的条目当成更少的读。
+- 环境先跑 `npm run doctor`：它逐项核对工具链和三个数据库的位置，全绿即表示集群档可以运行。**集群档不需要常驻的数据库服务，也不需要设置 `*_URL`**——`npm test -- --with-cluster[=pg|=mysql]` 用 `~/.config/anywhere-harness/machine.json` 记录的二进制自己启动隔离实例并在结束时回收；不要为此手动起数据库。只有绕开驱动、直接运行某个真库契约测试时才依赖 `ANYWHERE_TEST_POSTGRES_URL`、`ANYWHERE_TEST_MYSQL_URL`（Redis 用 `ENGINE_TEST_REDIS_SERVER`），未设置时这些测试**静默跑 0 例**——看到 `running 0 tests` 先查环境和变量，不要当成通过。自己起的 PostgreSQL 若给目录读计数用，必须 `-c shared_preload_libraries=pg_stat_statements`，且 `pg_stat_statements.max` 至少 3000。2026-12-08 全套 engine-store 契约并行实测单轮峰值是 1306 条（`dealloc` 一直是 0）；夹具删掉自己的库并按 dbid 清掉语句行之后，连续五轮结束时是 138、152、166、180、194。3000 是单轮峰值 2 倍（2612）向上取整。低于这个值，读计数测试会直接失败，不会把被挤掉的条目当成更少的读。
 - `npm run test:env` 使用本机平台的 Cargo，离线核对锁定依赖。缺依赖时在 `packages/engine` 显式执行 `cargo fetch --locked`。依赖可用就直接复用。下载失败作为环境准备失败记录。
 - 定向验证在仓库根目录使用 `npm run cargo -- test -p <crate> ...`，定向编译和检查分别用 `npm run cargo -- build ...`、`npm run cargo -- check ...`。入口在 `packages/engine` 执行，自动加 `--locked --offline`，与整轮测试共用 20 GiB 缓存及并发保护。不要直接运行裸 Cargo 测试或为每个实验另建长期 target。确需隔离的构建由启动方在结束时回收，保留报告，不删除其他工作树的产物。安装包与 SDK 测试使用本轮构建的 Rust 二进制和已冻结的 SDK 产物。
 - PostgreSQL、MySQL、Redis 的真实契约与故障验收使用专用测试连接及每轮隔离的数据库、schema 或键空间。所需环境缺失或未覆盖的平台要明确记为未验收。只用临时 SQLite 文件、预先隔离的产品 profile、端口和网络夹具。
@@ -170,6 +172,9 @@ npm test
 - 环境检查、一致性检查和目标平台的 `npm test` 均须退出 0。三库行为、集群故障、并发性能和平台专用场景按对应发布入口验收。沙箱和进程回收在目标系统上实测，测试报告标明实际平台与覆盖范围。
 - 不使用 `command | tail` 等管道掩盖被测命令退出码；长日志写入工具日志文件后读取，保留真实执行状态。
 - `.harness/results.json` 的整轮 `outcome` 必须为 `pass`，且 digest 对应当前输入；规范或测试输入后来有改动就重新形成对应证据，不能沿用旧通过结果。
+- 单库档的 `results-cluster-<db>.json` 有两个字段：`scope_outcome` 是这一档自己跑的范围，`outcome` 是按完整套件算的。只跑一个库时 `outcome` 必然是 `fail`（其余 lane 没在同一次调用里跑），这不是失败——按 `scope_outcome`、`exit_code` 和逐文件结果报告，并写明它是部分档。完整集群档的 `outcome` 才是完整套件的结论。
+- 用例数从结果文件的 `harnesses[].counts` 读，不从日志里刮：刮日志会把小节标题和汇总配错，报出假的通过或假的零。只为别的平台构建的二进制在本机 `running 0 tests`，驱动不把它记为证据，它所绑定的场景按“目标平台未验收”报告。
+- `review` 类约束的人工核对签名写在 `invariants.json` 的 `reviewed` 字段，不属于验证输入：签名之后整轮证据仍然有效，不必重跑。
 - 按 `.agents/skills/develop-harness/references/verify.md` 执行 `map.mjs --changed <本次全部改动路径>`，不得有阻塞；语义检查和场景测试缺一不可。
 - 平台专属的证据只在对应平台的主机上形成。只在 Windows 测试主机上运行的场景（`windows-engine-runtime`），在其他主机上记为未运行，它所证明的约束在那里就是“有证据未通过”，并作为阻塞列出。这不是可以用另一次通过解释的失败，也不是可以略过的阻塞：报告里按“目标平台未验收”原样写出约束编号和场景，交付仍以在目标主机上运行该场景为条件。只在 Windows 上运行的场景在其“前提”里写明这一点。
 - 偶发失败也属于本轮失败。先固定时间/资源/身份/并发前提并查根因；不能把“另一次通过”解释为失败已解决。使用 `-j` 调整资源并发时明确记录，不能缩小收集范围或跳过文件。

@@ -4,6 +4,7 @@
     "CONTRIBUTING.md",
     "docs/README.md",
     "docs/engine-design.md",
+    "docs/testing.md",
     "semantic/specs/01-foundation/",
     "semantic/scenarios/agent-directory.md",
     "semantic/scenarios/approval-suspend.md",

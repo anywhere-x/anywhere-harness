@@ -1,0 +1,52 @@
+# Bilingual-pair consistency record for docs/testing.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write docs/testing.md
+/testing-rules:
+  en: d7aabdcbf7bac55a
+  zh: 4bae710d62219901
+/testing-rules/why-this-exists:
+  en: 67c7c743d8ea2312
+  zh: 499c1adf1998a354
+/testing-rules/1-use-the-existing-entries:
+  en: 208605469902848c
+  zh: 6394f84af9846895
+/testing-rules/2-zero-cases-is-not-a-pass:
+  en: 7209ff1ebaa46da2
+  zh: 2ea2e50b4739716e
+/testing-rules/3-read-the-evidence-file-correctly:
+  en: e76722987d4b6d0d
+  zh: ce0c828031677f3f
+/testing-rules/4-one-input-during-a-run:
+  en: be23ed51617a41da
+  zh: 22cfaddb1a8a739e
+/testing-rules/5-other-peoples-changes:
+  en: 1c963993e0fa65c2
+  zh: 1cdc82b7c177ae7b
+/testing-rules/6-what-may-be-committed:
+  en: 5ebb2ca8d8f9485f
+  zh: 7a56852621a61043
+/testing-rules/7-what-a-report-must-say:
+  en: 9286a722ec20d30d
+  zh: 87e5d4c4217c8322
+/testing-rules/8-fixing-a-bug:
+  en: 457edac3238caec4
+  zh: 904c03c1c7d95460
+/testing-rules/appendix-a--engine-repository-anywhere-harness/entries:
+  en: 5c5652adc27e9c26
+  zh: f915e2158a18ec09
+/testing-rules/appendix-a--engine-repository-anywhere-harness/where-things-live:
+  en: b536327a9182ee1e
+  zh: c4f65542087b283d
+/testing-rules/appendix-a--engine-repository-anywhere-harness/notes:
+  en: ea9ad32852847511
+  zh: 59fd3e526ffa6092
+/testing-rules/appendix-b--product-repository-anywhere-code/entries:
+  en: ea94b84e7931390e
+  zh: ba769f21db4ebf63
+/testing-rules/appendix-b--product-repository-anywhere-code/where-things-live:
+  en: af8ec2b840a5ef30
+  zh: 933752d0f0d5a4c3
+/testing-rules/appendix-b--product-repository-anywhere-code/notes:
+  en: e461490ba086b152
+  zh: 9691ff8d0dbe004a

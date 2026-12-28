@@ -940,6 +940,9 @@
       "module": "docs-schemas.mjs"
     },
     {
+      "module": "shared-documents.mjs"
+    },
+    {
       "module": "coverage.mjs"
     },
     {
