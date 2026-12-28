@@ -1,4 +1,4 @@
-import { ProtocolError, TransportError, EngineError, type ErrorCode } from './errors.js';
+import { ProtocolError, TransportError, EngineError } from './errors.js';
 import { signProductJwt, type ProductJwtInput } from './engine-identity.js';
 import { identitySchemaAccepts, adminSchemaAccepts } from './engine-identity-schema.js';
 import { newRequestId } from './request-id.js';
@@ -75,7 +75,7 @@ export async function performProductKeyRotation(input: AuthorizedProductRotation
   try { value = await response.json(); } catch { throw new ProtocolError('Product key rotation returned invalid JSON'); }
   if (!adminSchemaAccepts('mutation_response', value)) {
     if (!response.ok && value && typeof value === 'object' && 'error' in value && typeof value.error === 'string') {
-      throw new EngineError(value.error as ErrorCode, 'Product key rotation authentication or request was rejected', response.status, { retryable: false });
+      throw new EngineError(value.error, 'Product key rotation authentication or request was rejected', response.status, { retryable: false });
     }
     throw new ProtocolError('Product key rotation response does not match the declared mutation receipt contract');
   }

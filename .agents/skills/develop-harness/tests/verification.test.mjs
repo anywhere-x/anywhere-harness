@@ -7,7 +7,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import * as lib from '../scripts/lib.mjs';
 import { buildMap } from '../scripts/model.mjs';
-import checkSdk from '../../../../semantic/checks/sdk-contract.mjs';
+import checkSdk, { OPEN_CODE_TABLES, readOpenCodeTables } from '../../../../semantic/checks/sdk-contract.mjs';
+import { readFileSync as readFileUnchanged } from 'node:fs';
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'semantic-verification-'));
@@ -480,12 +481,17 @@ function sdkCheck(source) {
   // still validates the real, read-only contract and generated SDK files.
   const clientPath = join(root, 'packages/engine-sdk/src/client.ts');
   const errorsPath = join(root, 'packages/engine-sdk/src/errors.ts');
+  // The Device-egress reverse check reads the engine's Device HTTP egress, the real catalogue on disk
+  // and the SDK's open-code tables. None varies with the catalogue this fixture replaces, so the
+  // tables are carried with the fixture source and the check keeps its own real references.
+  const tables = readOpenCodeTables(readFileUnchanged(errorsPath, 'utf8'));
+  assert.equal(tables.split('\n').length, OPEN_CODE_TABLES.length, 'the real errors.ts declares every open-code table');
   const failures = [];
   checkSdk({ root, sem, options: {},
     specs: [{ name: '服务接口', dir: specDir }],
     read(path) {
       if (path === contractPath) return JSON.stringify(contract);
-      if (path === errorsPath) return source;
+      if (path === errorsPath) return `${source}\n${tables}`;
       assert.equal(path, clientPath);
       return readFileSync(path, 'utf8');
     },

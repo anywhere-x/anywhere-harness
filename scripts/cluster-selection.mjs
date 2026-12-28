@@ -1,7 +1,16 @@
-const store = 'packages/engine/crates/engine-store/';
 
-// Some Store contract sources are loaded by the library harness instead of
-// standalone Cargo targets. MySQL delivery is mounted as `delivery::tests`.
+// The crates a single-database lane builds, by directory under `packages/engine/crates/`.
+// The Store crate is the one whose library harness the gated Store cases run through; any
+// other declared source is a standalone integration test of the crate it lives in. Each
+// crate is its own Cargo call: `--test <name>` names a target of every package the call
+// selects, so two crates in one call would each be asked for the other's targets.
+const crates = new Map([
+  ['engine-store', 'anywhere-engine-store'],
+  ['engine-server', 'anywhere-engine-server'],
+]);
+const store = 'packages/engine/crates/engine-store/';
+const storeCrate = crates.get('engine-store');
+
 const libraryModules = new Map([
   ['src/providers/postgres/database/tests.rs', 'providers::postgres::database::tests::'],
   ['src/providers/postgres/delivery_tests.rs', 'providers::postgres::delivery_tests::'],
@@ -34,18 +43,31 @@ export const gatedStoreCases = [
 
 export function storeContractSelections(files) {
   if (!Array.isArray(files) || files.length === 0) throw new Error('No single-database Store targets declared.');
-  const tests = new Set();
+  // Standalone test targets, by the crate that owns them, in declaration order.
+  const tests = new Map();
   const modules = [...gatedStoreCases];
+  const declare = (crate, test) => {
+    if (!tests.has(crate)) tests.set(crate, new Set());
+    tests.get(crate).add(test);
+  };
+  const crateOf = (file) => {
+    const match = /^packages\/engine\/crates\/([a-z0-9-]+)\//.exec(file);
+    if (!match || !crates.has(match[1])) throw new Error(`No single-database target is declared for a source outside ${[...crates.keys()].join(', ')}: ${file}`);
+    return { crate: crates.get(match[1]), source: file.slice(match[0].length) };
+  };
   for (const file of files) {
-    const source = file.startsWith(store) ? file.slice(store.length) : '';
+    const { crate, source } = crateOf(file);
     const integration = /^tests\/([a-zA-Z0-9_-]+)\.rs$/.exec(source);
-    if (integration) tests.add(integration[1]);
-    else if (integrationModules.has(source)) tests.add(integrationModules.get(source));
-    else if (libraryModules.has(source)) modules.push(libraryModules.get(source));
-    else throw new Error(`No Store contract target is declared for ${file}.`);
+    if (integration) declare(crate, integration[1]);
+    else if (crate === storeCrate && integrationModules.has(source)) declare(storeCrate, integrationModules.get(source));
+    else if (crate === storeCrate && libraryModules.has(source)) modules.push(libraryModules.get(source));
+    else throw new Error(`No ${crate} target is declared for ${file}.`);
   }
+  // The package is part of the selection, not the runner's: each entry is one Cargo call.
   return [
-    ...(modules.length ? [{ targets: ['--lib'], filters: modules }] : []),
-    ...(tests.size ? [{ targets: [...tests].flatMap(test => ['--test', test]), filters: [] }] : []),
+    ...(modules.length ? [{ package: storeCrate, targets: ['-p', storeCrate, '--lib'], filters: modules }] : []),
+    ...[...tests].map(([crate, names]) => ({
+      package: crate, targets: ['-p', crate, ...[...names].flatMap(test => ['--test', test])], filters: [],
+    })),
   ];
 }

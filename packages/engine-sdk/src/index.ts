@@ -1,6 +1,6 @@
 /* The @anywhere-x/engine-sdk main entry: for a product backend. The frontend data layer lives in ./browser (it never touches keys). */
 export { EngineError, TransportError, ProtocolError, ERROR_CODES } from "./errors.js";
-export type { ErrorCode, ErrorCategory, ErrorRecovery, DispatchStage, ResultCertainty, ResendSafety } from "./errors.js";
+export type { ErrorCode, EngineErrorCode, ErrorCategory, ErrorRecovery, DispatchStage, ResultCertainty, ResendSafety } from "./errors.js";
 export { AnywhereClient, type SessionSearchHit } from "./client.js";
 export type { EngineWsDevice } from "./engine-ws-device.js";
 export { validateRequestConfig, assertValidRequestConfig, RequestConfigValidationError } from "./request-config.js";

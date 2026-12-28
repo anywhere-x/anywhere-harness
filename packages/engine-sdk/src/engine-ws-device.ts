@@ -1,7 +1,7 @@
 import { assertDeviceFacts, DeviceContractError, FileWriteError,
   type DeviceFacts, type DeviceExecOptions, type DeviceExecOutcome, type FileWriteOptions } from "@anywhere-x/device-protocol";
 import type { AnywhereClient } from "./client.js";
-import { DeviceMutationNotSentError, EngineError, ProtocolError, TransportError, unconfirmedDeviceMutation, type ErrorCode } from "./errors.js";
+import { DeviceMutationNotSentError, EngineError, ProtocolError, TransportError, unconfirmedDeviceMutation } from "./errors.js";
 import { assertFileWriteOptions } from "./file-write-options.js";
 import { unconfirmedFileWrite } from "./file-write-receipt.js";
 import { newRequestId } from "./request-id.js";
@@ -57,7 +57,7 @@ function failDeviceOperation(code: unknown): never {
   const status = Object.hasOwn(DEVICE_ERROR_STATUS, code) ? DEVICE_ERROR_STATUS[code] : 502;
   // Probe and per-path list/stat have no side effects and can be safely requested again after a disconnect.
   const retryable = code === "DEVICE_UNREACHABLE" || code === "DEVICE_UNAVAILABLE";
-  throw new EngineError(code as ErrorCode, code, status, { retryable });
+  throw new EngineError(code, code, status, { retryable });
 }
 
 function singleResult<T extends { path: string; ok: boolean; error?: string }>(results: T[] | undefined, path: string): T {
@@ -105,7 +105,7 @@ export function bindEngineWsDevice(
     } catch (error) {
       const failure = error as { code?: unknown; status?: unknown } | null | undefined;
       const code = typeof failure?.code === "string" && /^[A-Z][A-Z0-9_]{0,79}$/.test(failure.code)
-        ? failure.code as ErrorCode : "FORBIDDEN";
+        ? failure.code : "FORBIDDEN";
       const status = typeof failure?.status === "number" && Number.isInteger(failure.status) && failure.status >= 400 && failure.status <= 599
         ? failure.status : 403;
       throw new DeviceMutationNotSentError(code, "Current Device authorization could not be confirmed before dispatch", status);

@@ -68,10 +68,11 @@ export function rustTestScheduling(env, cpuCount = availableParallelism(), platf
 export const isolatedHeavyGroups = new Map([
   ['--test bash_device_process', 4],
   ['--lib', 2],
-  // 17 cases, each with its own Engine process, temporary root and port 0.
-  // Three wait on the engine's FAULT_INTERVAL; four lanes keep the other
-  // fourteen from queueing behind them (they used to leave 184 slot-seconds
-  // idle in the last 30 s of the target).
+  // 18 cases (17 under delivery_scenarios/ plus one in the shared fixture
+  // tests/support/delivery_engine.rs), each with its own Engine process,
+  // temporary root and port 0. Three wait on the engine's FAULT_INTERVAL; four
+  // lanes keep the other fifteen from queueing behind them (they used to
+  // leave 184 slot-seconds idle in the last 30 s of the target).
   ['--test delivery_scenarios', 4],
   ['--test dispatch_subagent', 3],
   ['--test local_ipc', 3],

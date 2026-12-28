@@ -248,7 +248,7 @@ impl ProcessDevice for ScriptedDevice {
     }
 }
 
-// @scenario process-callback-loss@1fac53342a06b12b
+// @scenario process-callback-loss@4dd8378410fe7b9d
 #[tokio::test]
 async fn recovered_registrations_settle_only_authenticated_terminal_facts() {
     let fixture = Fixture::new().await;

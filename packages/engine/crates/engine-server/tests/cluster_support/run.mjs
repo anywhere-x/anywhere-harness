@@ -320,8 +320,11 @@ WHERE NAME = 'wait/io/table/sql/handler';
     }
     const libtestArgs = storeContracts ? ['--include-ignored', '--test-threads=1', ...testArgs] : testArgs;
     const runs = lane
+      // Each selection names its own package: the declared Store sources and a gated
+      // integration test of another crate cannot share one Cargo call, whose `--test`
+      // names a target of every package it selects.
       ? lane.map(({ targets, filters }) => ({
-        targets: ['--no-fail-fast', '-p', 'anywhere-engine-store', ...targets],
+        targets: ['--no-fail-fast', ...targets],
         args: [...libtestArgs, ...filters],
       }))
       : [{ targets: target, args: libtestArgs }];

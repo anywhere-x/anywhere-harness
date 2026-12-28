@@ -73,6 +73,20 @@ export function entryProblem(entry, name) {
   }
   if (typeof entry.integrity !== "string" || !/^sha512-/.test(entry.integrity)) return `integrity is not sha512 (${entry.integrity ? String(entry.integrity).split("-")[0] : "none"})`;
   if (!sha512Digest(entry.integrity)) return `integrity is not a 64-byte sha512 digest (${entry.integrity.length > 24 ? entry.integrity.slice(0, 24) + "…" : entry.integrity})`;
+  // The package's own name says which platform it is for, and npm installs it only where
+  // `os` and `cpu` both match the host. An entry that names one platform and declares another is
+  // skipped there with no message and exit 0 — the same silent "no engine" as a missing version.
+  // A missing field is as wrong as a wrong one: it is what a hand-merged or hand-written entry
+  // looks like, and nothing then ties the tarball to the platform its name claims.
+  const expected = PLATFORM_PACKAGE.exec(name);
+  if (expected) {
+    for (const [field, want] of [["os", expected[1]], ["cpu", expected[2]]]) {
+      const got = entry[field];
+      const list = value => (Array.isArray(value) ? `[${value.join(", ")}]` : JSON.stringify(value));
+      if (got === undefined) return `no ${field} (expected ["${want}"])`;
+      if (!Array.isArray(got) || got.length !== 1 || got[0] !== want) return `${field} is ${list(got)}, expected ["${want}"]`;
+    }
+  }
   return null;
 }
 

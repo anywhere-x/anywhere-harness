@@ -2,7 +2,8 @@
  *
  * - Under SK-09 the injector supplies the product JWT in Authorization: Bearer.
  *   The engine derives the caller's product ID from that verified JWT.
- * - Error translation: {"error", "detail"} -> EngineError (code is a closed union); a network failure ->
+ * - Error translation: {"error", "detail"} -> EngineError (code is a catalogue code, or a Device
+ *   producer's open code on the Device entries); a network failure ->
  *   TransportError; a non-JSON 2xx -> ProtocolError. Truthful shapes (not_found / not_active and
  *   friends) are 200 responses and are never thrown here.
  * - SSE and raw byte reads do not go through here (they need a streaming body), but they share the same auth injector.
@@ -173,7 +174,7 @@ export class Http {
       || (dispatch_stage === "not_sent" && result_certainty !== "not_executed")) {
       throw unconfirmedDeviceMutation();
     }
-    throw new EngineError(error as ErrorCode, detail, response.status, { dispatch_stage, result_certainty });
+    throw new EngineError(error, detail, response.status, { dispatch_stage, result_certainty });
   }
 
   /** Assembles only a resource name and an action name (SK-12): identifiers, device definitions and cursors all live in the request body. */
@@ -220,7 +221,7 @@ export class Http {
           if (body.details !== undefined) {
             throw new ProtocolError("unexpected details in a flat engine error");
           }
-          throw new EngineError(body.error as ErrorCode, typeof body.detail === "string" ? body.detail : "", response.status, {
+          throw new EngineError(body.error, typeof body.detail === "string" ? body.detail : "", response.status, {
             dispatch_stage: stage as "not_sent" | "sent" | undefined,
             result_certainty: certainty as "not_executed" | "unknown" | "known" | undefined,
           });

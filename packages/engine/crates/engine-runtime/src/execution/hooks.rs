@@ -42,9 +42,14 @@ const MAX_COMPACTION_RETRIES: u32 = 50;
 /// the number is pending in the spec (HK-14). It is a fixed value here, not a
 /// configuration key, until the spec supplies one.
 ///
-/// The count is per advance: it lives in memory for this Run's current holder
-/// and starts again on takeover. That matches the rule's own word
-/// "consecutive", and the persistent hard limit (K-14) still bounds the Run.
+/// The count is per holder: it lives in memory for this Run's current holder
+/// and starts again from zero on takeover. Nothing durable identifies a veto
+/// as a stop veto (its notice row has the same declared fields as a
+/// `step_boundary` injection), so a taking-over holder does not reconstruct
+/// the count and never parses source keys to guess it. A Run that is handed
+/// over N times can therefore be vetoed up to N times this limit; what bounds
+/// that across takeovers is the persistent hard limit (K-14): the step budget,
+/// `budget.max_steps`, whose default is 500.
 pub const STOP_VETO_LIMIT: usize = 8;
 
 pub(super) struct Boundaries<'a, 'claim, S, M: RunModel, T> {
@@ -921,7 +926,7 @@ where
             // did), refresh, resolve the tool sources exactly once, apply a
             // manual intent read after the pre-step check, and read the Device
             // facts asynchronously.
-            let (intake, resolved, mut source) = match merged {
+            let (intake, resolved, source) = match merged {
                 Some(merged) => merged,
                 None => {
                     let intake = match intake {
@@ -961,13 +966,12 @@ where
                     None => {}
                 }
                 drop(resident);
+                // The asynchronous read answers by its own authority: the merged
+                // source is offered to the synchronous read above and to nothing else.
                 let facts = self
                     .window
                     .external(self.tools.workspace_device_info(&workspace_config))
                     .await?;
-                // The asynchronous read answered by its own authority; the
-                // merged source is not used past this point.
-                source = None;
                 break 'facts (facts, Some(seq));
             };
 

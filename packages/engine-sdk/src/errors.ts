@@ -1,8 +1,13 @@
-/* Error model: a closed catalogue of engine rejections (code + retryable + category + recovery).
+/* Error model: a closed catalogue of engine rejections plus the open device-producer codes (code + retryable + category + recovery).
  *
  * Two layers of errors:
  * - EngineError: an engine rejection ({"error", "detail"}, with a closed error-code catalogue, 05-sdk/errors.md).
  *   The product branches on code; retryable is false unless resend safety is explicitly declared.
+ *   The catalogue (ERROR_CODES) is closed, but not every envelope carries a catalogue code: the
+ *   Device operation entries (/v1/devices/*) forward the Device producer's own code, which the
+ *   contract declares as an open pattern (05-sdk/contracts/result-certainty.schema.json,
+ *   device_mutation_failure.error). `EngineError.code` is therefore typed open; whether a code is
+ *   in the catalogue is answered by `ERROR_CODES.includes`, never by the type.
  * - TransportError / ProtocolError: transport-layer failures (cannot connect, wrong response shape).
  *
  * Truthful shapes (not_found / not_active / already_handled) are 200 responses, not errors --
@@ -54,9 +59,13 @@ export const ERROR_CODES = [
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
-export type ErrorCategory = "auth" | "input" | "state" | "device" | "transport" | "protocol";
+/** Any code an engine rejection may carry: a catalogue code, or a Device producer's open code. */
+export type EngineErrorCode = ErrorCode | (string & {});
 
-export type ErrorRecovery = "none" | "retry" | "reconnect" | "fix_input" | "check_device";
+/** `transient`: capacity or availability that a later request may not meet; `unknown`: no catalogue entry. */
+export type ErrorCategory = "auth" | "input" | "state" | "device" | "transport" | "protocol" | "transient" | "unknown";
+
+export type ErrorRecovery = "none" | "retry" | "reconnect" | "fix_input" | "check_device" | "unknown";
 
 export type DispatchStage = "not_sent" | "sent";
 export type ResultCertainty = "not_executed" | "unknown" | "known";
@@ -84,8 +93,8 @@ export interface EngineErrorOptions {
 
 /** The single exception shape thrown for an engine rejection (4xx/5xx with an error code). */
 export class EngineError extends Error {
-  /** A closed code from the error-code catalogue; the product branches on it. */
-  readonly code: ErrorCode;
+  /** The code as the engine sent it: a catalogue code, or a Device producer's open code. The product branches on it. */
+  readonly code: EngineErrorCode;
   /** The one-line explanation the engine supplies. */
   readonly detail: string;
   /** HTTP status code. */
@@ -97,7 +106,7 @@ export class EngineError extends Error {
   readonly dispatch_stage?: DispatchStage;
   readonly result_certainty?: ResultCertainty;
 
-  constructor(code: ErrorCode, detail: string, status: number, options: EngineErrorOptions = {}) {
+  constructor(code: EngineErrorCode, detail: string, status: number, options: EngineErrorOptions = {}) {
     super(`${code}: ${detail}`);
     this.name = "EngineError";
     this.code = code;
@@ -121,7 +130,7 @@ export class EngineError extends Error {
 
 /** The SDK itself refused to start HTTP dispatch. A paired Engine error uses EngineError. */
 export class DeviceMutationNotSentError extends EngineError {
-  constructor(code: ErrorCode, detail: string, status: number) {
+  constructor(code: EngineErrorCode, detail: string, status: number) {
     super(code, detail, status, { dispatch_stage: "not_sent", result_certainty: "not_executed" });
   }
 }
@@ -172,19 +181,32 @@ export class ProtocolError extends Error {
   }
 }
 
-function categoryOf(code: ErrorCode): ErrorCategory {
-  if (code === "UNAUTHORIZED" || code === "FORBIDDEN") return "auth";
+/* Device producer codes the engine forwards verbatim on /v1/devices/* (product_device/mod.rs,
+ * `device_detail` / `status`). They are not catalogue entries; this table only gives them a
+ * category and a recovery so an unlisted code is never misreported as a `state` problem. */
+const DEVICE_AUTH_CODES = ["PERMISSION_DENIED", "AUTHORIZATION_REVOKED", "CREDENTIAL_INVALID", "CREDENTIAL_ROTATED"];
+const DEVICE_PROTOCOL_CODES = ["DEVICE_PROTOCOL_VIOLATION", "DEVICE_PROTOCOL_INCOMPATIBLE"];
+const TRANSIENT_CODES = ["RESOURCE_EXHAUSTED"];
+
+function categoryOf(code: string): ErrorCategory {
+  if (code === "UNAUTHORIZED" || code === "FORBIDDEN" || DEVICE_AUTH_CODES.includes(code)) return "auth";
   if (code.startsWith("DEVICE_") || code.startsWith("PATH_") || code.startsWith("FILE_") ||
       code === "NOT_A_FILE" || code === "NOT_A_DIRECTORY" || code === "PROCESS_NOT_FOUND" ||
       code === "PROCESS_LOG_UNAVAILABLE") return "device";
   if (code === "INVALID_ARGUMENT" || code === "INVALID_BACKGROUND" || code === "INVALID_CONFIG" || code === "PAYLOAD_TOO_LARGE") return "input";
+  if (TRANSIENT_CODES.includes(code)) return "transient";
+  if (!ERROR_CODES.includes(code as ErrorCode)) return "unknown";
   return "state";
 }
 
-function recoveryOf(code: ErrorCode): ErrorRecovery {
+function recoveryOf(code: string): ErrorRecovery {
   if (code === "DEVICE_UNAVAILABLE" || code === "DEVICE_UNREACHABLE" || code === "RESULT_UNKNOWN" ||
       code === "DEVICE_TLS_VERIFICATION_FAILED") return "check_device";
-  if (code === "UNAUTHORIZED" || code === "FORBIDDEN") return "none";
+  if (code === "UNAUTHORIZED" || code === "FORBIDDEN" || DEVICE_AUTH_CODES.includes(code)) return "none";
   if (code === "INVALID_ARGUMENT" || code === "INVALID_BACKGROUND" || code === "INVALID_CONFIG" || code === "PAYLOAD_TOO_LARGE") return "fix_input";
+  // A protocol violation is the device's answer, not the request's: check the device before another try.
+  if (DEVICE_PROTOCOL_CODES.includes(code)) return "check_device";
+  if (TRANSIENT_CODES.includes(code)) return "retry";
+  if (!ERROR_CODES.includes(code as ErrorCode)) return "unknown";
   return "none";
 }

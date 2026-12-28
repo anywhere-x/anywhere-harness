@@ -257,6 +257,51 @@ test('a platform condition is not a gate: its tests ran here and the file is sti
     { ran: ['always_present', 'gated_helper_case', 'second_always_present'], wrapper: block })?.status, 'pass');
 });
 
+test('a condition that holds in the standard build is no gate, whatever shape it is written in', () => {
+  // A gate is a condition that is FALSE with `test` on and every feature off.
+  // These are TRUE there, so the case exists and a harness that does not report
+  // it has failed. Asking whether a feature is merely mentioned read all of
+  // them for gates and let such a harness pass the file.
+  const holds = [
+    '#[cfg(any(test, feature = "database-contract-tests"))]\n',
+    '#[cfg(not(all(feature = "a", feature = "b")))]\n',
+    '#[cfg(all(not(feature = "a"), not(feature = "b")))]\n',
+    '#[cfg(not(feature = "database-contract-tests"))]\n',
+    '#[cfg(all(test, not(feature = "database-contract-tests")))]\n',
+    '#[cfg(any(test, feature = "a", feature = "b"))]\n',
+    '#[cfg(not(any(feature = "a", feature = "b")))]\n',
+  ];
+  for (const gate of holds) {
+    // The case exists and ran: an ordinary pass.
+    assert.equal(mixedSource(gate, { ran: ['always_present', 'behind_the_feature', 'second_always_present'] })?.status, 'pass', gate.trim());
+    // The case exists and was not reported: a real failure, not an excused absence.
+    assert.equal(mixedSource(gate, { ran: ['always_present', 'second_always_present'] }), undefined, gate.trim());
+  }
+  // These are FALSE in the standard build: the case is honestly absent, so the
+  // file is proven by its always-present tests and the gated name is not required.
+  const absent = [
+    '#[cfg(feature = "database-contract-tests")]\n',
+    '#[cfg(all(test, feature = "database-contract-tests"))]\n',
+    '#[cfg(any(feature = "a", feature = "b"))]\n',
+    '#[cfg(not(test))]\n',
+    '#[cfg(all(test, any(feature = "a", feature = "b")))]\n',
+    // A feature that is off makes the whole `all` false, whatever the platform member is.
+    '#[cfg(all(unix, feature = "a"))]\n',
+  ];
+  for (const gate of absent) {
+    assert.equal(mixedSource(gate, { ran: ['always_present', 'second_always_present'] })?.status, 'pass', gate.trim());
+  }
+  // A predicate this does not know never decides on its own: on its own, or
+  // beside a feature in `any`, the condition is `unknown` and the case stays
+  // required — `any(unix, feature = "a")` may well hold here, so its absence
+  // is a harness that did not report it, not a build that lacks it.
+  for (const gate of ['#[cfg(unix)]\n', '#[cfg(debug_assertions)]\n', '#[cfg(any(unix, feature = "a"))]\n',
+    '#[cfg(not(unix))]\n', '#[cfg(any(unix, windows))]\n', '#[cfg(miri)]\n']) {
+    assert.equal(mixedSource(gate, { ran: ['always_present', 'second_always_present'] }), undefined, gate.trim());
+    assert.equal(mixedSource(gate, { ran: ['always_present', 'behind_the_feature', 'second_always_present'] })?.status, 'pass', gate.trim());
+  }
+});
+
 /* The regression this guards against was found on real files, so it is locked on
  * real files: each anchor is read from this checkout and attributed from a
  * harness that ran exactly the functions the standard lane ran for it. */
@@ -543,7 +588,10 @@ test('standalone cluster evidence shares the target directory and keeps its scop
 
 /* The adversarial corpus, one test per case, so a failure names the exact
  * shape that regressed instead of stopping at the first. */
-const DELIBERATELY_UNCOVERED = new Set(['E16 no-separator', 'R1 cargo registry token']);
+// E16 and R1 are the two shapes the first audit left uncovered. N0 joins them from the second
+// audit: excusing a bare number behind a bare colon (so `key: 3` and `token.rs:42:10` survive)
+// also leaves a numeric password in that exact shape alone.
+const DELIBERATELY_UNCOVERED = new Set(['E16 no-separator', 'R1 cargo registry token', 'N0 numeric credential behind a bare colon']);
 const recordedFailure = (transcript) => collectRustEvidence({ root: '/fixture', cwd: '/fixture',
   output: transcript, exitCode: 1, watched: new Set(), readDependency: () => '', readSource: () => '' }).failure ?? '';
 
@@ -557,12 +605,16 @@ for (const [id, transcript, secrets, keep] of REDACTION_CASES) {
   });
 }
 
-test('the two uncovered shapes are left alone on purpose, because covering them damages real reasons', () => {
+test('the uncovered shapes are left alone on purpose, because covering them damages real reasons', () => {
   // A key and a value separated only by whitespace look exactly like a sentence
   // that mentions a credential word. Covering `password hunter2x` would redact
   // the next word of `password authentication failed for user "cluster"`, which
   // is the reason a reader needs. A credential in the middle of a sentence with
   // no key beside it and no issuer prefix has no structure to recognise at all.
+  // A number behind a bare colon is the shape of a compared value and of a `line:column`
+  // position (`assertion failed: key: 3`, `src/auth/token.rs:42:10`); taking it would remove
+  // the value that was compared and the line the failure is on. Behind `=`, in quotes, or
+  // starting with a letter it is still taken (N8, N9).
   for (const id of DELIBERATELY_UNCOVERED) {
     const [, transcript, secrets] = REDACTION_CASES.find(([caseId]) => caseId === id);
     assert.ok(secrets.some(secret => recordedFailure(transcript).includes(secret)),

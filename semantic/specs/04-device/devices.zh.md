@@ -10,7 +10,7 @@
 
 设备可报告 `scan_no_follow_symlinks: true`，承诺内容扫描不打开符号链接文件、不跟随目录符号链接，`.gitignore` 等扫描辅助输入也不通过符号链接读取。目录列举对子项目用不解引用的元信息。未声明或非布尔真时不具备这项能力，有读拒绝边界的扫描按 PM-26 拒绝。该能力不改变最低设备协议或 HTTP 扫描原语参数。Windows 上，声明这一能力须使用 `FILE_FLAG_OPEN_REPARSE_POINT` 打开并检查实际对象。整个读取和遍历期间须持有全部祖先目录的只共享读取句柄，防止目录改名、删除或写入 reparse 元信息造成路径替换。子句柄保留父目录资格，由本机所有者在关闭或工作线程终止后释放。普通子文件的新增与写入仍可进行。
 
-设备能力报告的 `directories` 是home/tmp/desktop/downloads/documents/pictures/music/movies到设备真实现存绝对路径的字符串map；同一快照的 `directory_status` 对八项明确声明available/missing/unsupported/error/unknown，available当且仅当有路径，其他状态不得带路径。目录来自设备原生配置、支持重定向，不拼英文目录名、不创建缺失目录；Python权限内部snapshot在明确边界转换，不能保留第二种wire对象。目录存在不授权限。唯一结构见DV-27及 `contracts/device-operations.schema.json`。
+设备能力报告的 `directories` 是home/tmp/desktop/downloads/documents/pictures/music/movies到设备真实现存绝对路径的字符串map；同一快照的 `directory_status` 对八项明确声明available/missing/unsupported/error/unknown，available当且仅当有路径，其他状态不得带路径。目录来自设备原生配置、支持重定向，不拼英文目录名、不创建缺失目录；设备在启动时把它们一次探测进同一份内部快照，在一处把这份快照转换成报告里的 `directories` 与 `directory_status`，除此之外不保留第二种wire对象。目录存在不授权限。唯一结构见DV-27及 `contracts/device-operations.schema.json`。
 
 设备是工具真正运行的地方。引擎不执行任何工具——裁决放行之后，执行请求发给设备；结果从设备送回来。产品在**请求配置**里声明两段：`devices`（引擎系统运行需要的信息：连接与数据根）与 `workspaces`（面向智能体运行的工作空间，每项引用一台设备，CF-01）。**devices 是引擎的运行信息，workspaces 是智能体的工作对象**。模型看到空间及其引用的设备。产品通过请求配置选择位置。设备类型为 Local、HTTP 与 WS。`server.local_devices` 控制引擎所在机器的 Local 执行（CF-13）。
 
@@ -91,8 +91,8 @@
 
   - `search(pattern, path, include, max_matches)`：按正则搜文件内容。`include` 按文件名过滤（fnmatch，缺省 `*`）；`max_matches` 是命中条数上限（缺省 1000）。返回 `{matches, truncated, skipped_oversized, budget_exceeded}`：每条命中 `{path, line_number, line}`——`path` 相对**搜索起点**（不是数据根），`line_number` 1 起，`line` 是去尾换行的命中行（超过 2048 字符截断并加标记）。`truncated` 是命中满额截断；`skipped_oversized` 是超过单文件大小上限（10 MB）被跳过的文件；`budget_exceeded` 是总扫描预算（30 秒 wall-clock）耗尽——**部分返回不报错**，调用方必须把部分性转告模型（缩小范围重试，不是翻页）。
   - `glob(pattern, path)`：按通配找路径。返回 `{paths, truncated, budget_exceeded}`：`paths` 相对搜索起点、排序后截断到收集上限（50000）。
-  - 遍历骨架统一 `os.walk` 驱动（`rglob`/`iglob` 只在产出匹配时交还控制权，无匹配 pattern 在巨型树上预算检查点永不触发）；默认 prune 噪声目录（node_modules/.git/dist 等）并尊重搜索根内 `.gitignore` 的目录模式——忽略是**性能优化不是访问边界**（DV-16）：显式把起点设在被忽略目录内时仍搜该根。
-  - 双层防护正交：单文件无进展超时（10 秒，按文件进展重置，行粒度检查，灾难性回溯抛 `SearchTimeoutError` 报错）与总扫描预算（30 秒，部分返回）。超长行（>2048 字符）先截断再匹配——单行 C 级回溯持 GIL，行间检查点在 `re.search` 返回前没机会跑，截断把回溯输入压到有界。扫描跑在专用线程池（与通用 `to_thread` 池隔离，卡死线程不拖垮引擎其他操作）；调用方取消时置位共享事件，扫描线程在下一个检查点自行退出。
+  - 遍历是对树的一次显式走查：每个目录的条目经持有的目录句柄一次读出、排序后逐个访问，读条目时、访问每个子项前、匹配每行前都检查预算与取消标志——pattern 无匹配时，走查在巨型树上仍然每过一个条目就过一次检查点。默认 prune 噪声目录（node_modules/.git/dist 等），并尊重搜索根内 `.gitignore` 的目录模式（只读根目录这一份文件）——忽略是**性能优化不是访问边界**（DV-16）：显式把起点设在被忽略目录内时仍搜该根。走查在形状上也同样有界：深度超过 128、或访问条目超过 500000 个，扫描以 `budget_exceeded` 结束。pattern 超过 4096 字节、glob 超过 64 段，在走查开始前按 `INVALID_ARGUMENT` 拒绝。
+  - 双层防护正交：单文件无进展窗口（10 秒，在每次 64 KiB 读取和每次行匹配上计时；超出则以 `RESOURCE_EXHAUSTED` 设备故障收尾——`Device search file made no progress within its budget` 或 `Device search expression exceeded its file budget`——结局 `failed`）与总扫描预算（30 秒，部分返回并置 `budget_exceeded`）。表达式由 Rust 的 `regex` 引擎编译，用有限自动机匹配、不回溯，所以一个 pattern 不会随文本变长而耗时增长；它能增长的是编译期内存，而这一点在扫描开始前就有界：编译出的程序超过 1 MiB 按 `INVALID_ARGUMENT` 拒绝（`Invalid or unsupported Device search expression`）；另一条界只压在完整确定性自动机上——它超过 512 KiB 时只是不预先编译，引擎改跑惰性自动机，所以这条界只改变匹配怎么跑，从不拒绝 pattern。超长行（超过 2048 字符）在匹配前截断，交回的命中行是截断后的行加上 ` [line truncated]`。扫描在设备的操作 worker 里运行；一次读取或一次匹配到达检查点时若调用方已取消、或已过 30 秒预算，就在那里停下：置 `budget_exceeded`，返回到那一刻收集到的结果。
 
 - **DV-17** `exec_shell` 必须收 `cwd`（缺省**本次调用的数据根**——根随调用下发，DV-20；给了就按 DV-16 的路径解析，目录不存在由起进程这一步如实失败）与输出上限 `max_output_bytes`（超出保留开头、交回 `truncated: true`），交回 `exit_code`、`output`、`truncated`、`timed_out` 与 `backgrounded`（缺省 false）。调用方没有声明 `background_on_budget` 时，到预算必须结束进程并交回 `timed_out: true`、`backgrounded: false`。声明了转后台时按 DV-18，不得再杀进程。`read_process_log(process_id, offset, max_bytes, wait_ms)` 必须交回 `data`、`next_offset`（字节位置）与 `exited`（进程已退出且输出已读到末尾）。设备从进程启动起持续收集它的输出，不依赖有人来读（没人读时输出管道写满会让进程卡在写上、永远走不到退出）；收集缓冲有上界，超出时丢最早的部分，字节位置仍按从启动起的累计字节计——`offset` 落在已丢部分时从缓冲里最早的字节读起。`wait_ms`（选填，缺省 0）大于 0 时，`offset` 之后还没有输出、进程也没退出，设备等到有新输出或进程退出再交回，最多等 `wait_ms`；等到期限仍没有就交回空 `data`。持续收集与 `wait_ms` 属于当前设备协议版本：低于它的设备按 DV-04 拒绝连接，不做兼容——不认 `wait_ms` 的设备会立即交回，日志流就变成空转轮询。
 
@@ -172,7 +172,7 @@ Windows 命令在创建为挂起状态后，先把保留的进程句柄分配到
 | 配置变更删掉了有后台进程在跑的设备 | 登记行不删：等待者按 BP-07 继续等；读输出与停止按 BP-02 的 `DEVICE_NOT_FOUND` 拒绝，用户可放弃 | DV-08、BP-02、BP-05 |
 | 已有空间 A，用户消息配置选择 B | 配置读入后活跃空间与有效配置同时变为 B，后续工具和提醒使用 B | DV-08、CF-03 |
 | 已提交的旧工具位置声明参与历史配置重放 | 工具提交的 `tool.ended.workspaces` 进入下一条输入的配置基线；回退与分叉按有效历史重建该基线 | DV-08、CF-21 |
-| 搜索原语在巨型树与灾难 pattern 下的有界返回 | 总预算（30 秒）耗尽返回部分结果并置 `budget_exceeded`；灾难回溯在单文件窗口（10 秒）内抛 `SearchTimeoutError`；超长行先截断再匹配，回溯输入有界 | DV-22 |
+| 搜索原语在巨型树与灾难 pattern 下的有界返回 | 总预算（30 秒）耗尽返回部分结果并置 `budget_exceeded`；单个文件 10 秒无进展以 `RESOURCE_EXHAUSTED` 设备故障收尾（结局 `failed`，不返回部分结果）；正则不回溯，编译体积超限在扫描前按 `INVALID_ARGUMENT` 拒绝；超长行先截断再匹配，命中行带 `[line truncated]` 标记 | DV-22 |
 | 读输出 / 停止后台进程没声明设备 | 设备由登记行给出；登记行没有设备时派发之前拒绝 | DV-01、BP-01 |
 | 命令用 `cwd` 定位符选择活跃空间之外的设备并转入后台 | 登记行记引用该设备的工作空间（多台共享时取编号最小的），不记活跃空间；之后读输出、停止与等待者按登记空间解析回原设备 | DV-01、BP-01、BP-02 |
 | 引擎重启 | 每个代理的当前空间与当前工作目录在视图里，视图重建也从流水算出同一个值，相对路径照旧解析 | DV-08 |

@@ -9,7 +9,7 @@
  * retry semantics themselves pass it explicitly.
  * Streaming endpoints (event stream, process log) return an SseConnection, and breaking out unsubscribes. */
 import { DeviceContractError, parseDeviceJson, validateDeviceDefinition, type FileWriteOptions } from "@anywhere-x/device-protocol";
-import { EngineError, ProtocolError, TransportError, type ErrorCode } from "./errors.js";
+import { EngineError, ProtocolError, TransportError } from "./errors.js";
 import { assertFileWriteOptions } from "./file-write-options.js";
 import { matchesFileWriteContent, unconfirmedFileWrite } from "./file-write-receipt.js";
 import { bindEngineWsDevice, type EngineWsDevice } from "./engine-ws-device.js";
@@ -641,7 +641,7 @@ export class AnywhereClient {
       && typeof error === "string" && /^[A-Z][A-Z0-9_]{0,79}$/.test(error) && error !== "RESULT_UNKNOWN"
       && typeof detail === "string" && (dispatch_stage === "not_sent" || dispatch_stage === "sent")
       && result_certainty === "not_executed") {
-      throw new EngineError(error as ErrorCode, detail, response.status, { dispatch_stage, result_certainty });
+      throw new EngineError(error, detail, response.status, { dispatch_stage, result_certainty });
     }
     throw unconfirmedFileWrite(identity);
   }

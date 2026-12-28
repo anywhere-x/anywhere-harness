@@ -34,7 +34,7 @@ edge: [执行设备环境：设备重启后进程不见了]
 - `runtime_ended` 通知是 lost，原因为“执行环境结束”；只写一次、登记删除，不产生新 `run.started`，不主动 wake，不解除已有 run 的收件箱等待。正常步边界仍可读入真实通知，普通 silent progress 与正常命令结局保持原唤醒规则。
 - 关闭软件只关闭它拥有的 Local Runtime/内嵌引擎，独立远端 Device 继续运行。普通前台成功后自行 `&`/`nohup` 服务不因有子孙而纳管。非纳管没有主动清理信号，输出观察 FD 仍随宿主关闭，writer 可按普通 PIPE 语义遇到 EPIPE/SIGPIPE；不承诺保活、不代管输出、不新增 spool，独立服务自行重定向或交服务管理器。cleanup complete 仅描述纳管清理范围。
 - 纳管依据只有工具前台转后台的明确分支；关闭与注册并发不会留下已经纳管却未清理的进程。
-- POSIX 对未 reap 的原纳管 child，在同一 owner 锁内核对并终止原组；宿主不得另行 waitpid(-1)/自动回收。leader 已 reap 的历史 PGID 不再被追杀，无法确认的后代给出固定非秘密 cleanup_unverified 诊断。主动另建会话/脱组、底层 Python worker 或内嵌 Engine 遭 SIGKILL 的清理保障仍受平台限制，不以 exit 回调冒充强杀保障；Windows 整树清理未实施或验收。
+- POSIX 对未 reap 的原纳管 child，在同一 owner 锁内核对并终止原组；宿主不得另行 waitpid(-1)/自动回收。leader 已 reap 的历史 PGID 不再被追杀，无法确认的后代给出固定非秘密 cleanup_unverified 诊断。主动另建会话/脱组，或持有这条登记的引擎进程遭 SIGKILL 时，清理保障仍受平台限制，不以 exit 回调冒充强杀保障；Windows 整树清理未实施或验收。
 
 <a id="glossary"></a>
 

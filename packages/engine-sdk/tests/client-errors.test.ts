@@ -369,3 +369,101 @@ test("an unreachable engine preserves TransportError without promising safe rese
     (error: unknown) => error instanceof TransportError && !error.retryable && error.resendSafety === "unknown",
   );
 });
+
+// @proves SV-01
+// @scenario sdk-client@b267230c703a849d
+/* The engine's Device operation entries (/v1/devices/*) forward the Device
+ * producer's own code, which the machine contract declares as an open pattern
+ * (result-certainty.schema.json, device_mutation_failure.error). The catalogue
+ * (ERROR_CODES) stays closed; the SDK must carry such a code through unchanged
+ * instead of asserting it is a catalogue code, and must not file it under a
+ * category the code does not have. These run through the real client HTTP
+ * path: the injected fetch answers the wire shape the engine sends
+ * (product_device/mod.rs `status` / `into_response`). */
+const OPEN_DEVICE_CODES = [
+  { code: "PERMISSION_DENIED", status: 403, category: "auth", recovery: "none",
+    evidence: { dispatch_stage: "not_sent", result_certainty: "not_executed" } },
+  { code: "RESOURCE_EXHAUSTED", status: 503, category: "transient", recovery: "retry",
+    evidence: { dispatch_stage: "not_sent", result_certainty: "not_executed" } },
+  { code: "DEVICE_PROTOCOL_VIOLATION", status: 502, category: "device", recovery: "check_device",
+    evidence: { dispatch_stage: "sent", result_certainty: "unknown" } },
+] as const;
+
+const deviceWorkspace = () => ({ id: "ws", path: "/tmp", device: { id: "d", type: "local" as const, root: "/tmp" } });
+
+/* One client whose fetch answers `body` with `status` for the Device mutation route `path`. */
+function deviceRouteClient(path: string, body: unknown, status: number, seen: { url: string; init?: RequestInit }[]) {
+  return new AnywhereClient({ baseUrl: "http://engine.test", auth: noAuth(), authorizationContextId: "choice",
+    fetch: (async (url, init) => {
+      seen.push({ url: String(url), init });
+      assert.equal(String(url), `http://engine.test${path}`);
+      return Response.json(body, { status });
+    }) as typeof fetch });
+}
+
+for (const { code, status, category, recovery, evidence } of OPEN_DEVICE_CODES) {
+  test(`a Device producer code reaches the product unchanged and keeps its own category: ${code}`, async () => {
+    // Negative control on the fixture itself: none of these is a catalogue code,
+    // so a passing run cannot be explained by the catalogue having been widened.
+    assert.equal(ERROR_CODES.includes(code as (typeof ERROR_CODES)[number]), false);
+    const detail = `engine detail for ${code}`;
+    const body = { error: code, detail, ...evidence };
+    const seen: { url: string; init?: RequestInit }[] = [];
+    const client = deviceRouteClient("/v1/devices/files/mkdir", body, status, seen);
+    await assert.rejects(client.filesMkdir(deviceWorkspace(), "dir"), (error: unknown) => {
+      assert.ok(error instanceof EngineError);
+      assert.equal(error.code, code, "the code is the string the engine sent");
+      assert.equal(error.detail, detail);
+      assert.equal(error.status, status);
+      assert.equal(error.dispatch_stage, evidence.dispatch_stage);
+      assert.equal(error.result_certainty, evidence.result_certainty);
+      assert.equal(error.retryable, false, "an open code never declares safe resend");
+      assert.equal(error.category, category);
+      assert.equal(error.recovery, recovery);
+      return true;
+    });
+    assert.equal(seen.length, 1, "a Device mutation is sent exactly once");
+
+    // The same code on a read entry (flat envelope, no execution evidence).
+    const read = deviceRouteClient("/v1/devices/files/list", { error: code, detail }, status, []);
+    await assert.rejects(read.filesList(deviceWorkspace(), ["."]), (error: unknown) =>
+      error instanceof EngineError && error.code === code && error.status === status &&
+      error.category === category && error.recovery === recovery);
+  });
+}
+
+test("a Device producer code the SDK has never seen is not filed under a wrong category", async () => {
+  const seen: { url: string; init?: RequestInit }[] = [];
+  const client = deviceRouteClient("/v1/devices/exec",
+    { error: "FIXTURE_PRODUCER_CODE", detail: "producer detail", dispatch_stage: "sent", result_certainty: "unknown" },
+    400, seen);
+  await assert.rejects(client.exec(deviceWorkspace(), { command: "fixture" }), (error: unknown) =>
+    error instanceof EngineError && error.code === "FIXTURE_PRODUCER_CODE" && error.status === 400 &&
+    error.category === "unknown" && error.recovery === "unknown" && !error.retryable);
+  assert.equal(seen.length, 1);
+});
+
+test("the nested envelope still refuses a code outside the catalogue", async () => {
+  // /sessions/* use {"error":{"code","message"}}; that envelope is closed and
+  // an unknown code there is a protocol violation, not an open producer code.
+  const client = new AnywhereClient({ baseUrl: "http://engine.test", auth: noAuth(),
+    fetch: async () => Response.json({ error: { code: "PERMISSION_DENIED", message: "not a session code" } }, { status: 403 }) });
+  await assert.rejects(client.archiveSessionNext({ session_id: "session-1", request_id: "archive-open" }), ProtocolError);
+});
+
+test("catalogue codes keep the category and recovery they had before the code type opened", () => {
+  const expectations: Array<[string, string, string]> = [
+    ["UNAUTHORIZED", "auth", "none"], ["FORBIDDEN", "auth", "none"],
+    ["INVALID_ARGUMENT", "input", "fix_input"], ["PAYLOAD_TOO_LARGE", "input", "fix_input"],
+    ["DEVICE_UNAVAILABLE", "device", "check_device"], ["DEVICE_TLS_VERIFICATION_FAILED", "device", "check_device"],
+    ["RESULT_UNKNOWN", "state", "check_device"], ["PATH_EXISTS", "device", "none"],
+    ["ENGINE_UNAVAILABLE", "state", "none"], ["SESSION_NOT_FOUND", "state", "none"],
+    ["CONTEXT_TOO_LARGE", "state", "none"], ["NOT_FOUND", "state", "none"],
+  ];
+  for (const [code, category, recovery] of expectations) {
+    assert.ok(ERROR_CODES.includes(code as (typeof ERROR_CODES)[number]), code);
+    const error = new EngineError(code, "fixture", 400);
+    assert.equal(error.category, category, code);
+    assert.equal(error.recovery, recovery, code);
+  }
+});

@@ -32,9 +32,9 @@ You need:
 - **MySQL** — `mysqld` and `mysql`, for the MySQL contract tests
 - **Redis** — `redis-server`. `npm test` needs it before it starts anything else and stops with an error when it is missing.
 
-The three databases are yours to install; nothing in this repository downloads or builds them. `npm run setup` only records where they are. Put each one under `~/tools` (`~/tools/pg/bin`, `~/tools/mysql`, `~/tools/redis/bin/redis-server`), or point the environment variable named in the error at wherever it is. When one is missing or unsuitable, `npm run setup` stops and says for each one what it needs, how it is usually installed, and which variable to set.
+The three databases are yours to install; nothing in this repository downloads or builds them. `npm run setup` only records where they are, moving PostgreSQL out of `/tmp` when it finds it there. Put each one under `~/tools` (`~/tools/pg/bin`, `~/tools/mysql`, `~/tools/redis/bin/redis-server`), or point the environment variable named in the error at wherever it is. When one is missing or unsuitable, `npm run setup` stops and says for each one what it needs, how it is usually installed, and which variable to set.
 
-Keep PostgreSQL out of `/tmp`. Its binaries record the absolute paths they were built against, and macOS clears `/tmp` on restart, after which `initdb` aborts and `npm test -- --with-cluster=pg` fails with `harnesses: []`. Check that first: when the build is kept elsewhere but still expects `/tmp` paths, restoring the symbolic links it names is the repair, before looking anywhere else.
+Keep PostgreSQL out of `/tmp`. Its binaries record the absolute paths they were built against, and macOS clears `/tmp` on restart, after which `initdb` aborts and `npm test -- --with-cluster=pg` fails with `harnesses: []`. Check that first: when the build is kept elsewhere but still expects `/tmp` paths, restoring the symbolic links it names is the repair, before looking anywhere else. `npm run setup` itself copies a PostgreSQL it finds under `/tmp` to `~/tools/pg` (its `bin`, `lib` and `share`, checked by running the copy) and records that location instead; it refuses when `~/tools/pg` is already occupied, so set `ANYWHERE_TEST_POSTGRES_BIN` to an installation outside `/tmp` and run it again.
 
 From the repository root: `npm run setup` checks the toolchain, installs Node dependencies and records where the databases are; `npm run doctor` checks the machine item by item and a failure says how to fix it; the last line installs the pre-commit hook, once per clone.
 
@@ -45,7 +45,7 @@ npm run doctor
 sh scripts/install-forbidden-text-hook.sh
 ```
 
-`npm run setup` checks the Node version, checks the Rust toolchain, installs Node dependencies, builds the admin console and records the location of the three databases in `~/.config/anywhere-harness/machine.json`. It downloads nothing and builds no database. It writes inside the repository only `node_modules` and the admin console's `dist`; the databases stay where you put them and a system database is never touched.
+`npm run setup` checks the Node version, checks the Rust toolchain, installs Node dependencies, builds the admin console and records the location of the three databases in `~/.config/anywhere-harness/machine.json`. It downloads nothing and builds no database. It writes inside the repository only `node_modules` and the admin console's `dist`; the databases stay where you put them (except a PostgreSQL under `/tmp`, see above) and a system database is never touched.
 
 The pre-commit hook refuses a commit that carries text the project keeps out of its files, and a change to one side of a paired document whose pairing record was not re-recorded. Each clone installs it for itself, because git does not clone hooks; run the script again after a fresh clone.
 

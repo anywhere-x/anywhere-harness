@@ -34,7 +34,7 @@ const testDeviceExecutable = () => {
 // @scenario archive-close-active@331eb0ca38137d13
 // @proves AR-15 AR-01 AR-03 AR-08 AR-13 SK-07 SK-09 RT-08
 
-test("real Runtime SDK closes busy parent and child atomically, preserving HTTP blockers and quiet queued tasks", async () => {
+test("real Runtime SDK closes busy parent and child atomically, preserving HTTP blockers and quiet queued tasks", async t => {
   let markBusy!: () => void;
   const busy = new Promise<void>(resolve => { markBusy = resolve; });
   let parentCalls = 0;
@@ -59,12 +59,22 @@ test("real Runtime SDK closes busy parent and child atomically, preserving HTTP 
     // All later calls intentionally remain in flight until archive revokes their rights.
     if (parentCalls >= 2 && childCalls >= 1) markBusy();
   });
+  // Before the port is opened: the fixture below can throw before the `try`
+  // (no executable, a failed launch), and the server's handle would then keep
+  // this process alive after the test had already failed.
+  const roots: string[] = [];
+  t.after(() => {
+    model.closeAllConnections();
+    model.close();
+    for (const root of roots) rmSync(root, { recursive: true, force: true });
+  });
   model.listen(0, "127.0.0.1");
   await once(model, "listening");
   const address = model.address();
   assert.ok(address && typeof address !== "string");
   const modelUrl = `http://127.0.0.1:${address.port}`;
   const deviceRoot = mkdtempSync(join(tmpdir(), "archive-runtime-device-"));
+  roots.push(deviceRoot);
   const engine = await startEngine({ executablePath: testEngineExecutable(), config: {
     server: { deployment_mode: "single", local_devices: "allow", local_runtime: {
       device_executable: testDeviceExecutable(),
@@ -170,10 +180,7 @@ test("real Runtime SDK closes busy parent and child atomically, preserving HTTP 
     assert.equal(childCalls, 1);
   } finally {
     clearTimeout(timer);
-    model.closeAllConnections();
-    model.close();
     assert.equal((await engine.stop()).how, "terminated");
-    rmSync(deviceRoot, { recursive: true, force: true });
   }
 });
 
@@ -181,12 +188,15 @@ test("real Runtime SDK closes busy parent and child atomically, preserving HTTP 
 for (const allow of [false, true]) {
   test(`launcher forwards archive retention and allow_archive_delete=${allow}`, async () => {
     const dataDir = mkdtempSync(join(tmpdir(), "archive-retention-runtime-"));
-    const engine = await startEngine({ executablePath: testEngineExecutable(), dataDir, config: {
-      server: { deployment_mode: "single", archive_retention_s: 321.5, allow_archive_delete: allow },
-      auth: { allow_product_registration: true },
-      components: { store: { type: "sqlite", config: { path: "engine.db" } }, message_bus: { type: "in_process", config: {} } },
-    } });
+    // The start is inside the `try`: without the executable it throws before
+    // the engine exists, and the data directory must still go.
+    let engine: Awaited<ReturnType<typeof startEngine>> | undefined;
     try {
+      engine = await startEngine({ executablePath: testEngineExecutable(), dataDir, config: {
+        server: { deployment_mode: "single", archive_retention_s: 321.5, allow_archive_delete: allow },
+        auth: { allow_product_registration: true },
+        components: { store: { type: "sqlite", config: { path: "engine.db" } }, message_bus: { type: "in_process", config: {} } },
+      } });
       const registration = await registerProduct({ baseUrl: engine.baseUrl, name: "archive-runtime" });
       const { identity } = await probeProductIdentity({ baseUrl: engine.baseUrl,
         productId: registration.product_id, privateKeyPem: registration.private_key_pem });
@@ -230,7 +240,7 @@ for (const allow of [false, true]) {
         })).status, "restored");
       }
     } finally {
-      assert.equal((await engine.stop()).how, "terminated");
+      if (engine) assert.equal((await engine.stop()).how, "terminated");
       rmSync(dataDir, { recursive: true, force: true });
     }
   });

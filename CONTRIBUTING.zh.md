@@ -36,9 +36,9 @@
 - **MySQL**——`mysqld` 和 `mysql`，给 MySQL 契约测试用
 - **Redis**——`redis-server`。`npm test` 在启动任何东西之前就需要它，缺了会报错退出。
 
-这三个数据库要你自己装，仓库里没有任何命令会下载或编译它们。`npm run setup` 只记录它们在哪。把各自放在 `~/tools` 下（`~/tools/pg/bin`、`~/tools/mysql`、`~/tools/redis/bin/redis-server`），或者把报错里点名的环境变量指到它实际所在的位置。有哪一样缺失或不合格时，`npm run setup` 会停下，逐样说明它需要什么、通常怎么装、该设哪个变量。
+这三个数据库要你自己装，仓库里没有任何命令会下载或编译它们。`npm run setup` 只记录它们在哪，唯一的例外是把在 `/tmp` 下找到的 PostgreSQL 挪出去。把各自放在 `~/tools` 下（`~/tools/pg/bin`、`~/tools/mysql`、`~/tools/redis/bin/redis-server`），或者把报错里点名的环境变量指到它实际所在的位置。有哪一样缺失或不合格时，`npm run setup` 会停下，逐样说明它需要什么、通常怎么装、该设哪个变量。
 
-不要把 PostgreSQL 放在 `/tmp` 下。编出来的二进制文件记着它构建时依赖的绝对路径，而 macOS 重启会清空 `/tmp`，之后 `initdb` 会直接中止，`npm test -- --with-cluster=pg` 失败且 `harnesses: []`。先查这一条：构建本身放在别处、却仍期待 `/tmp` 下的路径时，修法是把它点名的符号链接恢复回去，然后再去别处找原因。
+不要把 PostgreSQL 放在 `/tmp` 下。编出来的二进制文件记着它构建时依赖的绝对路径，而 macOS 重启会清空 `/tmp`，之后 `initdb` 会直接中止，`npm test -- --with-cluster=pg` 失败且 `harnesses: []`。先查这一条：构建本身放在别处、却仍期待 `/tmp` 下的路径时，修法是把它点名的符号链接恢复回去，然后再去别处找原因。`npm run setup` 自己会把在 `/tmp` 下找到的 PostgreSQL 复制到 `~/tools/pg`（`bin`、`lib`、`share` 三份，复制后实际运行一次核对），并改记这个位置；`~/tools/pg` 已被占用时它会拒绝，请把 `ANYWHERE_TEST_POSTGRES_BIN` 指到 `/tmp` 之外的一份安装再跑。
 
 从仓库根目录运行：`npm run setup` 检查工具链、安装 Node 依赖并记录三个数据库在哪；`npm run doctor` 逐项检查本机是否就绪，失败项会给出修法；最后一行安装 pre-commit 钩子，每个 clone 跑一次。
 
@@ -49,7 +49,7 @@ npm run doctor
 sh scripts/install-forbidden-text-hook.sh
 ```
 
-`npm run setup` 会检查 Node 版本、检查 Rust 工具链、安装 Node 依赖、构建管理台，并把三个数据库的位置记到 `~/.config/anywhere-harness/machine.json`。它不下载任何东西，也不编译数据库。它在仓库内只写 `node_modules` 和管理台的 `dist`；数据库留在你放的地方，系统数据库不会被碰。
+`npm run setup` 会检查 Node 版本、检查 Rust 工具链、安装 Node 依赖、构建管理台，并把三个数据库的位置记到 `~/.config/anywhere-harness/machine.json`。它不下载任何东西，也不编译数据库。它在仓库内只写 `node_modules` 和管理台的 `dist`；数据库留在你放的地方（`/tmp` 下的 PostgreSQL 例外，见上文），系统数据库不会被碰。
 
 pre-commit 钩子会拒绝两类提交：带着项目禁止出现的文字的提交，以及改了配对文档的一侧却没有重新记录配对的提交。git 不会克隆钩子，所以每个 clone 要自己装一次；重新 clone 之后要再跑一遍这个脚本。
 

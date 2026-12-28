@@ -35,9 +35,10 @@
 - 目录里每个文件要么在 `PAIRS` 里有规范来源，要么登记在 `DOCS_ONLY`（手册独有的契约）；两者都不是 → 未登记来源的副本，阻塞；
 - 有规范来源的副本，规范化 `$ref` 后必须与规范来源深度相等；规范改了副本没跟上（或反过来）→ 阻塞；
 - `DOCS_ONLY` 里的文件若规范侧出现了同名契约，登记必须改成 `PAIRS`，否则它一直逃过比对；
-- `PAIRS` / `DOCS_ONLY` 指向的文件必须存在。
+- `PAIRS` / `DOCS_ONLY` 指向的文件必须存在；
+- 规范 `05-sdk/contracts/` 顶层的每份 `*.schema.json` 要么有手册副本（在 `PAIRS` 里），要么登记在 `SPEC_ONLY`（有意不发布副本的契约，登记时写明理由）；两者都不是 → 阻塞。`SPEC_ONLY` 登记的契约在规范侧消失、或同一份既在 `PAIRS` 又在 `SPEC_ONLY` → 阻塞。只查这一层目录：`next-design-schemas/` 下的各份已按目录逐一登记在 `PAIRS`，由副本那一侧带进来。
 
-规范侧新增契约文件时要在这里登记一行，否则检查会报"未登记来源"——这是有意的：不让副本悄悄逃过比对。
+两个方向都有人管：手册目录里多出一份副本而没有规范来源，报的是"未登记来源"；规范顶层多出一份契约而没有副本，报的是"既没有手册副本也不在 SPEC_ONLY"。后者不要求一定发布副本——`admin`、`request-config`、`device-endpoints`、`result-certainty` 四份经各自的包（`engine-sdk`、`device-protocol`）发布或被 `openapi.json` 引用，接入手册不另发副本——但这个决定要写进 `SPEC_ONLY`，不能靠没人注意。
 
 ## `scenario-evidence.mjs`
 

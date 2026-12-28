@@ -223,7 +223,7 @@
           "maxLength": 2048
         }
       },
-      "$comment": "Closed target identities; DEV-004 maps existing lowercase Python MCP/not_found and transport errors once, not by parsing detail. No execution result is inferred from transport failure."
+      "$comment": "Closed set of error identities. The device executor emits these names directly and nothing on either side maps or re-derives them; `detail` is for the person reading it and no decision is made by parsing it. A transport failure yields no execution result: its certainty is stated by `result_certainty`, never inferred from the failure."
     },
     "admission_clock_sample": {
       "type": "object",

@@ -185,6 +185,17 @@ const MALFORMED = [
     () => ({ integrity: `sha512-${Buffer.alloc(65, 1).toString('base64')}` }), /^integrity is not a 64-byte sha512 digest \(/u],
   ['integrity is not sha512',
     lock => ({ integrity: lock.integrity.replace('sha512-', 'sha384-') }), /^integrity is not sha512 \(sha384\)/u],
+  // The entry's name says which platform it is for; npm installs it only where `os` and `cpu`
+  // both match. An entry that names darwin-arm64 and declares another platform — or declares
+  // none — is skipped there without a word and with exit 0: the engine is simply not installed.
+  ['cpu names another architecture',
+    () => ({ cpu: ['x64'] }), /^cpu is \[x64\], expected \["arm64"\]$/u],
+  ['os names another system',
+    () => ({ os: ['linux'] }), /^os is \[linux\], expected \["darwin"\]$/u],
+  ['cpu is missing',
+    () => ({ cpu: undefined }), /^no cpu \(expected \["arm64"\]\)$/u],
+  ['os is missing',
+    () => ({ os: undefined }), /^no os \(expected \["darwin"\]\)$/u],
 ];
 
 test('an entry whose resolved or integrity does not describe its own tarball blocks', () => {
@@ -193,7 +204,9 @@ test('an entry whose resolved or integrity does not describe its own tarball blo
   const good = lock.packages[key];
   assert.ok(good?.version, 'the lockfile holds no engine-darwin-arm64 to malformed');
   for (const [label, corrupt, rule] of MALFORMED) {
-    const entry = { ...good, ...corrupt(good) };
+    // A field set to `undefined` is removed: a lockfile read from disk never holds a key whose
+    // value is undefined, so "the field is missing" is the only shape that stands for it.
+    const entry = Object.fromEntries(Object.entries({ ...good, ...corrupt(good) }).filter(([, value]) => value !== undefined));
     const problem = entryProblem(entry, '@anywhere-x/engine-darwin-arm64');
     assert.ok(problem, `${label}: passed`);
     assert.match(problem, rule, `${label}: the rule it breaks is not the one named`);

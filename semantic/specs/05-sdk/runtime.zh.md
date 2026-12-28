@@ -36,15 +36,15 @@
 | 设备操作 | `semantic/specs/04-device/contracts/device-operations.schema.json` | Rust 使用由权威契约生成的设备协议副本。 |
 | 类型注册表 | `semantic/specs/01-foundation/contracts/journal-types.json` | Rust 交付及 J-07 缺失、非法拒绝的绑定待证。 |
 | 后台消息 | `semantic/specs/01-foundation/contracts/background-messages.schema.json` | Rust 交付绑定待证。 |
-| 设备授权 | `semantic/specs/04-device/contracts/device-authorization.schema.json` | 参与编入 Rust 的设备协议清单指纹。完整交付校验待证。 |
-| 部署身份 | `semantic/specs/05-sdk/contracts/deployment-identity.schema.json` | 参与同一设备协议清单指纹。完整交付校验待证。 |
+| 设备授权 | `semantic/specs/04-device/contracts/device-authorization.schema.json` | 不编入 Rust。由 `device-protocol` 包的生成脚本读取，写出 TypeScript 副本 `packages/device-protocol/contracts/device-authorization.schema.json`，并由它生成该包的请求与身份类型；Rust 引擎与设备都不嵌入它。 |
+| 部署身份 | `semantic/specs/05-sdk/contracts/deployment-identity.schema.json` | 不编入 Rust。同一个 `device-protocol` 生成脚本写出 TypeScript 副本 `packages/device-protocol/contracts/deployment-identity.schema.json`，`packages/engine-sdk/scripts/build-identity-contract.mjs` 写出 SDK 副本；Rust 引擎不嵌入它。 |
 | 反向 WS 设备接入 | `semantic/specs/05-sdk/contracts/device-endpoints.schema.json` | Rust 交付绑定待证。 |
 | 管理员接口 | `semantic/specs/05-sdk/contracts/admin.schema.json` | Rust 交付绑定待证。 |
 | 代理事件流 | `semantic/specs/05-sdk/contracts/agent-stream.schema.json` | Rust 交付绑定待证。 |
 | 请求配置 | `semantic/specs/05-sdk/contracts/request-config.schema.json` | Rust 交付绑定待证。 |
 | 管理界面静态资产 | `packages/admin-console` 的构建产物 `dist/index.html`、`dist/admin.js`、`dist/admin.css` | 宿主发布物的静态资产绑定待证。 |
 
-本表登记的编入方式可从源码核对。离开开发仓库的安装包验收和各目标平台验收分别取证。设备侧 Python 运行配置不属于 Rust 引擎交付资产。
+本表登记的编入方式可从源码核对。离开开发仓库的安装包验收和各目标平台验收分别取证。宿主的 `server.local_runtime` 部署配置（CF-13）是启动时提供的配置，不属于 Rust 引擎交付资产。
 
 ## 异常和边界场景
 

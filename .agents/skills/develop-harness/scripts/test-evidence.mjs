@@ -46,16 +46,61 @@ const gatedFnsOf = (() => {
   // Reading a platform condition as a gate emptied `required` and made the
   // collector skip files whose tests had in fact run.
   //
-  // The feature condition must be asked for, not denied: under
-  // `not(feature = "…")` the case exists in the standard build, so that is no
-  // gate either. A denied feature inside `all(...)`/`any(...)` is taken at face
-  // value (the expression may still require the feature); only a `not` that
-  // wraps the whole condition is read as a denial.
-  const FEATURE = /\bfeature\s*=/;
+  // The condition is evaluated, not read for the presence of a feature word: a
+  // gate is a condition that is false in the standard build, and only that.
+  // Under `not(feature = "…")`, `any(test, feature = "…")` or
+  // `all(not(feature = "a"), not(feature = "b"))` the case exists there, so
+  // none of them is a gate — and requiring the case is what catches a harness
+  // that never reported it. Asking whether a feature is merely mentioned took
+  // all three for gates and let such a harness pass the file.
+  //
+  // Evaluated under the standard build: `test` is on, every feature is off.
+  // Three-valued, so that nothing has to be guessed: a platform condition
+  // (`unix`, `target_os`, …) and any predicate this does not know is `unknown`,
+  // which is not `false` and therefore never a gate — the rule that reading a
+  // platform condition as a gate once cost seventeen files their record.
+  // `all` is false when any member is false, `any` is true when any member is
+  // true, and only an `unknown` left at the top stays unknown.
+  const standard = (text) => {
+    const trimmed = text.replace(/\s+/g, '');
+    let inner;
+    if ((inner = /^all\((.*)\)$/.exec(trimmed))) {
+      const values = inner[1] === '' ? [true] : splitArguments(inner[1]).map(standard);
+      // A member that is false makes the whole `all` false whatever the others
+      // are; otherwise an unknown member leaves it unknown.
+      return values.includes(false) ? false : values.includes(null) ? null : true;
+    }
+    if ((inner = /^any\((.*)\)$/.exec(trimmed))) {
+      const values = inner[1] === '' ? [false] : splitArguments(inner[1]).map(standard);
+      // Likewise a member that is true makes the whole `any` true.
+      return values.includes(true) ? true : values.includes(null) ? null : false;
+    }
+    if ((inner = /^not\((.*)\)$/.exec(trimmed))) {
+      const value = standard(inner[1]);
+      return value === null ? null : !value;
+    }
+    if (trimmed === 'test') return true;
+    if (/^feature="[^"]*"$/.test(trimmed)) return false;
+    return null;
+  };
+  // The arguments of `all(…)`/`any(…)`, split on the commas that are not
+  // inside a nested pair of parentheses or a string literal.
+  const splitArguments = (text) => {
+    const parts = [];
+    let depth = 0, quoted = false, start = 0;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (quoted) { if (ch === '"') quoted = false; continue; }
+      if (ch === '"') quoted = true;
+      else if (ch === '(') depth++;
+      else if (ch === ')') depth--;
+      else if (ch === ',' && depth === 0) { parts.push(text.slice(start, i)); start = i + 1; }
+    }
+    parts.push(text.slice(start));
+    return parts;
+  };
   const gates = (condition) => {
-    const text = condition.replace(/\s+/g, '');
-    const denied = /^not\((.*)\)$/.exec(text);
-    return FEATURE.test(denied ? '' : text);
+    return standard(condition) === false;
   };
   const isTestFn = (lines, index) => {
     // Anchored at the line start so a comment or a string that merely mentions
@@ -284,9 +329,13 @@ const PEM_BLOCK = /-----BEGIN [A-Z0-9 ]+-----[\s\S]*?-----END [A-Z0-9 ]+-----/g;
 
 /* A whole request header whose value is one or more credentials: the cookie
  * headers carry the session, and `Authorization` carries the token whatever its
- * scheme or with none. The header name stays. */
-const COOKIE_HEADER = /(\b(?:set-)?cookie\s*:\s*)[^\r\n]+/gi;
-const AUTHORIZATION_HEADER = /(\b(?:proxy-)?authorization\s*:\s*)((?:bearer|basic|digest|token|jwt|negotiate|oauth)\s+)?[^\r\n]+/gi;
+ * scheme or with none. The header name stays.
+ *
+ * A header is separated from its value by one colon. Two colons in a row are
+ * the path separator of a Rust module (`authorization::tests::token_is_rejected`),
+ * the name of a test case in a libtest transcript, and never a header. */
+const COOKIE_HEADER = /(\b(?:set-)?cookie\s*:(?!:)\s*)[^\r\n]+/gi;
+const AUTHORIZATION_HEADER = /(\b(?:proxy-)?authorization\s*:(?!:)\s*)((?:bearer|basic|digest|token|jwt|negotiate|oauth)\s+)?[^\r\n]+/gi;
 
 /* The user information of a URL: everything between `scheme://` and the `@`
  * that ends it, with or without a colon. A token used as the user name
@@ -304,8 +353,13 @@ const AUTHORIZATION_HEADER = /(\b(?:proxy-)?authorization\s*:\s*)((?:bearer|basi
  * the user information ends and the host begins, the whole URL up to the next
  * whitespace goes: the host is then not recoverable, and a credential left in
  * place is the worse loss. */
-const URL_USERINFO = /(\b[a-z][a-z0-9+.-]*:\/\/)(?:[^\s/?#]|[/?#](?![^\s/?#]*@))*@/gi;
-const URL_WITH_AMBIGUOUS_CREDENTIAL = /\b[a-z][a-z0-9+.-]*:\/\/[^\s]*[^\s/] [^\s]*@|\b[a-z][a-z0-9+.-]*:\/\/[^\s/]*\/[^\s/]*@/gi;
+// The `@` that ends user information never follows a `/` directly: a password
+// or user name has at least one character of its own, so between that `/` and
+// the `@` there is always something. `https://registry.npmjs.org/@scope/name`
+// is a scoped package in the path, not a credential, and its registry host
+// stays readable. The same holds for the ambiguous form below.
+const URL_USERINFO = /(\b[a-z][a-z0-9+.-]*:\/\/)(?:[^\s/?#]|[/?#](?![^\s/?#]*@))*@(?<!\/@)/gi;
+const URL_WITH_AMBIGUOUS_CREDENTIAL = /\b[a-z][a-z0-9+.-]*:\/\/[^\s]*[^\s/] [^\s]*@|\b[a-z][a-z0-9+.-]*:\/\/[^\s/]*\/[^\s/]+@/gi;
 
 /* A credential given to a command as the value of a flag: `docker login -p x`,
  * `--password=x`, `--token x`. The flag stays so the command is still readable. */
@@ -324,19 +378,30 @@ const CREDENTIAL_FLAG = /(\s--?(?:p|password|pw|pwd|token|api-key|apikey|secret)
  * credential word (`bypass`) is taken for one; that over-redaction is accepted
  * in exchange for never missing `SECRET_KEY_BASE`.
  *
- * The separator is `=`, `:` (also the full-width colon) or a tab. Whitespace
- * alone is deliberately not a separator: `password authentication failed` and
+ * The separator is `=`, `:` (also the full-width colon) or a tab. A colon
+ * followed by another colon is not one: `authorization::tests::token_is_rejected`
+ * and `token.rs:42:10`-style module paths name a Rust item, and no value follows
+ * the word that happens to hold a credential word. Whitespace alone is
+ * deliberately not a separator either: `password authentication failed` and
  * `Using a password on the command line` are sentences, not key and value, and
  * redacting the next word of each would destroy the reason a reader needs. A
  * quoted value is taken whole; an unquoted one ends at whitespace, a separator
- * or `&`, so the rest of a query string stays readable. */
+ * or `&`, so the rest of a query string stays readable.
+ *
+ * Behind a bare colon a value that is a number, or a `line:column` position, is
+ * not a credential: `assertion failed: key: 3` and `src/auth/token.rs:42:10`
+ * are a counter and a location, and redacting them removed the value that was
+ * compared and the line the failure is on. A value behind `=`, in quotes, or
+ * one that merely begins with a digit is still taken whole (`password=123456`,
+ * `key: 3abc`). A bare `password: 123456` is then left alone, which the corpus
+ * records as a shape not covered. */
 const CREDENTIAL_WORD = '(?:key|token|secret|password|passwd|pwd|pw|pass|auth|credential|cookie|session)';
 // The key must be followed by its separator, and must not be the one word the
 // two header rules above already finished: `Authorization: Bearer <redacted>`
 // would otherwise have its scheme word read as a value by this rule.
 const NAMED_VALUE = new RegExp(
-  `((?<!<redacted>)(?!(?:proxy-)?authorization\\s*[:=])(?:[\\w.\\-/\\[\\]]*${CREDENTIAL_WORD}(?![A-Za-z])` +
-  `[\\w.\\-/\\]]*["']?(?:\\s*(?:=|:|：|\\t)\\s*|["']?\\s*,\\s*["'])))` +
+  `((?<!<redacted>)(?!(?:proxy-)?authorization\\s*(?::(?!:)|=))(?:[\\w.\\-/\\[\\]]*${CREDENTIAL_WORD}(?![A-Za-z])` +
+  `[\\w.\\-/\\]]*["']?(?:\\s*(?:=|：|\\t)\\s*|["']?\\s*,\\s*["']|\\s*:(?!:)\\s*(?!\\d+(?::\\d+)*(?:$|[\\s,;&)\\]}&])))))` +
   `(?:"[^"\\r\\n]*"|'[^'\\r\\n]*'|[^\\s,;&)\\]}]+)`, 'gi');
 
 /* A credential that arrives with no key at all, known by the prefix its issuer

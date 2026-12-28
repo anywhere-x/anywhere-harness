@@ -32,15 +32,15 @@ This chapter belongs to the [service interface spec](./README.md). For how const
 | Device operations | `semantic/specs/04-device/contracts/device-operations.schema.json` | Rust uses the device-protocol copy generated from the authoritative contract. |
 | Type registry | `semantic/specs/01-foundation/contracts/journal-types.json` | Rust delivery and the J-07 missing / illegal rejection binding are yet to be proven. |
 | Background messages | `semantic/specs/01-foundation/contracts/background-messages.schema.json` | Rust delivery binding yet to be proven. |
-| Device authorisation | `semantic/specs/04-device/contracts/device-authorization.schema.json` | Takes part in the device-protocol manifest fingerprint compiled into Rust. Full delivery validation yet to be proven. |
-| Deployment identity | `semantic/specs/05-sdk/contracts/deployment-identity.schema.json` | Takes part in the same device-protocol manifest fingerprint. Full delivery validation yet to be proven. |
+| Device authorisation | `semantic/specs/04-device/contracts/device-authorization.schema.json` | Not compiled into Rust. The `device-protocol` package's generation script reads this file and writes the TypeScript copy `packages/device-protocol/contracts/device-authorization.schema.json`, from which the package's request and identity types are generated; the Rust engine and device embed none of it. |
+| Deployment identity | `semantic/specs/05-sdk/contracts/deployment-identity.schema.json` | Not compiled into Rust. The same `device-protocol` generation script writes the TypeScript copy `packages/device-protocol/contracts/deployment-identity.schema.json`, and `packages/engine-sdk/scripts/build-identity-contract.mjs` writes the SDK copy; the Rust engine embeds none of it. |
 | Reverse WS device access | `semantic/specs/05-sdk/contracts/device-endpoints.schema.json` | Rust delivery binding yet to be proven. |
 | Admin interface | `semantic/specs/05-sdk/contracts/admin.schema.json` | Rust delivery binding yet to be proven. |
 | Agent event stream | `semantic/specs/05-sdk/contracts/agent-stream.schema.json` | Rust delivery binding yet to be proven. |
 | Request configuration | `semantic/specs/05-sdk/contracts/request-config.schema.json` | Rust delivery binding yet to be proven. |
 | Admin UI static assets | The build outputs `dist/index.html`, `dist/admin.js`, `dist/admin.css` of `packages/admin-console` | The static-asset binding of the host release is yet to be proven. |
 
-The compilation registered in this table can be verified from source. Acceptance of an installation package that leaves the development repository and acceptance on each target platform are evidenced separately. The device-side Python runtime configuration is not a Rust engine delivery asset.
+The compilation registered in this table can be verified from source. Acceptance of an installation package that leaves the development repository and acceptance on each target platform are evidenced separately. The host's `server.local_runtime` deployment configuration (CF-13) is configuration supplied at start-up, not a Rust engine delivery asset.
 
 ## 异常和边界场景
 

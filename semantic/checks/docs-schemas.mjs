@@ -8,7 +8,10 @@
  *      两者都不是 → 出现了未登记来源的副本，无法判断对错；
  *   2. 有规范来源的副本，规范化 `$ref`（去掉文件路径，只留文件名和片段）后必须与规范来源深度相等；
  *   3. 登记在 DOCS_ONLY 的文件如果规范侧出现了同名契约，登记必须改成 PAIRS——否则它会一直逃过比对；
- *   4. PAIRS / DOCS_ONLY 指向的文件必须存在。
+ *   4. PAIRS / DOCS_ONLY 指向的文件必须存在；
+ *   5. 规范 `05-sdk/contracts/` 顶层的每份 `*.schema.json` 要么有手册副本（在 PAIRS 里），要么登记在
+ *      SPEC_ONLY（有意不发布副本的契约）；两者都不是 → 新增了一份接入方看不到、也没人决定要不要发布的契约。
+ *      只看顶层：`next-design-schemas/` 的各份按目录逐一登记在 PAIRS，新增时由副本那一侧带进来。
  */
 import { existsSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -48,6 +51,17 @@ export const DOCS_ONLY = new Map([
   ["hook-callback.schema.json", "Hook 回调请求与同步答复（HK-02 引用）"],
   ["tool-result.schema.json", "MCP tools/call 结果扩展（TL-27）"],
 ]);
+
+/* 规范 `05-sdk/contracts/` 顶层有意不发布手册副本的契约：副本文件名 → 不发布的理由。
+ * 要发布时删掉这一行并在 PAIRS 里登记来源（检查 5 随即要求副本存在）。 */
+export const SPEC_ONLY = new Map([
+  ["admin.schema.json", "管理接口契约：由 packages/engine-sdk/scripts/build-identity-contract.mjs 发布到 SDK 的 contracts/，接入手册按接口文字引用"],
+  ["request-config.schema.json", "请求配置契约：由 packages/engine-sdk/scripts/build-config-contract.mjs 发布到 SDK 的 contracts/，接入手册按字段说明引用"],
+  ["device-endpoints.schema.json", "反向 WS 设备接入契约：由 packages/device-protocol/scripts/build-contracts.mjs 发布到 device-protocol 的 contracts/（RT-09）"],
+  ["result-certainty.schema.json", "结果确定性契约：被同目录 openapi.json 以 $ref 引用，随 openapi.json 一起读；engine-sdk 只在源码里引用它（src/errors.ts），不另发副本"],
+]);
+
+const SPEC_CONTRACTS_DIR = "05-sdk/contracts";
 
 /* 副本目录是拍平的：`../mcp/tool-input.schema.json#/$defs/x` 与 `tool-input.schema.json#/$defs/x` 指同一份文件。
  * 只归一化 `$ref` 的文件部分，其余键值（含 $id、title、description）原样比对。 */
@@ -142,5 +156,23 @@ export default function checkDocsSchemas({ root, sem, read, fail }) {
     const sameName = specContracts.filter((file) => basename(file) === name);
     if (sameName.length) fail(where, `${DOCS_DIR}/${name} 登记为手册独有，但规范侧已有同名契约 ${sameName.map((f) => f.slice(root.length + 1)).join("、")}：请改为 PAIRS 并核对结构`);
   }
-  return `接入手册 Schema：${PAIRS.size} 份副本与规范一致（仅 $ref 路径前缀不同），${DOCS_ONLY.size} 份手册独有`;
+
+  /* 规范顶层新增契约时没有人决定要不要发布副本：这里要求副本或登记二选一，不让它悄悄留在规范里。 */
+  const top = join(sem, "specs", SPEC_CONTRACTS_DIR);
+  const published = new Set(PAIRS.keys());
+  for (const name of existsSync(top) ? readdirSync(top).filter((entry) => entry.endsWith(".schema.json")).sort() : []) {
+    if (published.has(name)) {
+      if (SPEC_ONLY.has(name)) fail(where, `semantic/specs/${SPEC_CONTRACTS_DIR}/${name} 同时登记在 PAIRS 与 SPEC_ONLY`);
+      continue;
+    }
+    if (!SPEC_ONLY.has(name)) {
+      fail(where, `semantic/specs/${SPEC_CONTRACTS_DIR}/${name} 既没有手册副本 ${DOCS_DIR}/${name}，也不在 SPEC_ONLY：请发布副本并在 PAIRS 登记，或登记不发布的理由`);
+    }
+  }
+  for (const name of SPEC_ONLY.keys()) {
+    if (!specContracts.some((file) => join(sem, "specs", SPEC_CONTRACTS_DIR, name) === file)) {
+      fail(where, `SPEC_ONLY 登记了 semantic/specs/${SPEC_CONTRACTS_DIR}/${name}，但规范侧没有这份契约：请删掉登记`);
+    }
+  }
+  return `接入手册 Schema：${PAIRS.size} 份副本与规范一致（仅 $ref 路径前缀不同），${DOCS_ONLY.size} 份手册独有，${SPEC_ONLY.size} 份规范独有`;
 }

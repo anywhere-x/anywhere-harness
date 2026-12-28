@@ -137,6 +137,26 @@ export const CASES = [
   ['R43 credential (generic)', 'credential: hunter2x', ['hunter2x'], 'credential: <redacted>'],
   ['R44 token in user portion of URL', 'postgres://ghp_abcdefghijklmnopqrst@h/db', ['ghp_abcdefghijklmnopqrst'], 'postgres://<redacted>@h/db'],
   ['R45 token as URL user w/ colon-empty pw', 'postgres://ghp_abcdefghijklmnopqrst:@h/db', ['ghp_abcdefghijklmnopqrst'], 'postgres://<redacted>@h/db'],
+  // ---- ordinary lines a transcript must keep (second audit): each carries no credential, and
+  // redacting it removed the test name, the line number, the registry host or the compared value
+  // that a reader needs to understand a real cargo/npm failure. The whole line must come back. ----
+  ['N1 rust test name with a module path', 'test authorization::tests::token_is_rejected ... FAILED', [], 'test authorization::tests::token_is_rejected ... FAILED'],
+  ['N2 rust test name, deeper path', 'test providers::postgres::auth::tests::session_is_rejected ... FAILED', [], 'test providers::postgres::auth::tests::session_is_rejected ... FAILED'],
+  ['N3 compiler location in a path with a credential word', '--> packages/engine/crates/engine-server/src/auth/token.rs:42:10', [], '--> packages/engine/crates/engine-server/src/auth/token.rs:42:10'],
+  ['N4 npm scope in a registry URL', 'npm error 404 Not Found - GET https://registry.npmjs.org/@anywhere-x/engine-linux-x64 - Not found', [], 'https://registry.npmjs.org/@anywhere-x/engine-linux-x64'],
+  ['N5 compared integer in an assertion', 'assertion failed: key: 3', [], 'assertion failed: key: 3'],
+  ['N6 compared integer, labelled assertion', 'assertion `left == right` failed: key: 3', [], 'assertion `left == right` failed: key: 3'],
+  ['N7 a credential word in a module path, passed', 'test session::tests::cookie_is_scoped ... ok', [], 'test session::tests::cookie_is_scoped ... ok'],
+  // The price of N5/N6: a number that really is the credential, behind a bare colon, has the
+  // same shape as a counter and is left alone. That holds whether or not the key is quoted:
+  // `password: 123456` and `"password": 123456` are both left as they are, because
+  // `"key": 3` and `"password": 123456` cannot be told apart by shape. `=` still takes it
+  // (N8), so a fixture that must print a numeric secret writes it behind `=`.
+  // Deliberately NOT covered: a bare colon followed by digits, quoted key or not.
+  ['N0 numeric credential behind a bare colon', 'password: 123456 "password": 123456', ['123456'], 'password'],
+  ['N8 numeric credential behind = and quotes', 'password=123456 secret="123456" pwd=\'123456\'', ['123456'], 'password=<redacted>'],
+  ['N9 numeric credential that starts with a letter', 'token: 3abc key: 42x', ['3abc', '42x'], 'token: <redacted> key: <redacted>'],
+  ['N10 scoped package in a tarball URL', 'GET https://registry.npmjs.org/@anywhere-x/engine/-/engine-0.1.0.tgz', [], 'https://registry.npmjs.org/@anywhere-x/engine/-/engine-0.1.0.tgz'],
   // ---- detail corpus (C6b-adversarial-redaction-detail*.log) ----
   ['D1 ESC ( B charset', 'reason \x1b(Bpassword=hunter2x', ['hunter2x'], 'reason password=<redacted>'],
   ['D2 OSC 110 reset title', 'reason\n\x1b[]110;\x07\npassword=hunter2x', ['hunter2x'], ['reason', 'password=<redacted>']],

@@ -66,10 +66,10 @@
 | `workspace_auto` | unattended | cautious | `{workspace}` `{tmp}` | 工作区外写入或外发拒绝 |
 | `full_ask` | attended | cautious | `*` | 全盘直接执行，危险操作需确认 |
 | `full_auto` | unattended | cautious | `*` | 全盘直接执行，危险操作直接拒 |
-| `full_access` | attended | proceed | `*` | 全盘执行，只有红线级会问 |
-| `full_access_auto` | unattended | proceed | `*` | 全盘执行，红线级直接拒 |
+| `full_access` | attended | proceed | `*` | 全盘直接执行，只有点名要问的操作会问 |
+| `full_access_auto` | unattended | proceed | `*` | 全盘直接执行，点名要问的操作直接拒 |
 
-表中写路径列是预设范围，含 `{tmp}` 时临时目录也在范围内；实际操作仍要应用规则、红线和父权限边界。完整 `config` 要显式给根 `permission`。`config_patch` 没写这一段表示保留已有选择。
+表中写路径列是预设范围，含 `{tmp}` 时临时目录也在范围内；实际操作仍要应用规则和父权限边界。完整 `config` 要显式给根 `permission`。`config_patch` 没写这一段表示保留已有选择。
 
 有预设引用时，引擎负责展开完整定义，产品不能只镜像写路径而漏掉随预设声明的 `ask` 规则。
 开关、路径等对应显式值按现有契约覆盖；`rules` 是例外：显式规则追加到预设规则后，保留原有 `ask`、`deny`，不能整体替换。
@@ -106,7 +106,7 @@
 **两个维度决定结论**：
 
 - `presence`：`attended`（有人在场，拿不准就问人）/ `unattended`（无人值守，拿不准就拒）
-- `attitude`：`cautious`（判据算危险就问/拒）/ `proceed`（放行，只有红线级才问）/ `ai_review`（交给 AI 审查员判断）
+- `attitude`：`cautious`（判据算危险就问/拒）/ `proceed`（放行，拿不准也直接做，只有点名要问的才问）/ `ai_review`（交给 AI 审查员判断）
 
 **两轴路径**：`paths.write.{allow,deny}` 与 `paths.read.deny`（读只有拒绝清单，`paths.read.allow` 是未知字段）。
 
