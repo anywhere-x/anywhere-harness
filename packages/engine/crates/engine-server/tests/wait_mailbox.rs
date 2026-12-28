@@ -398,6 +398,19 @@ fn result_json(request: &Value) -> Value {
     .unwrap()
 }
 
+/// BL-13. `resolved` is the model's only basis for telling "what I waited for
+/// has arrived" from "something else arrived". It must say all of this.
+fn assert_resolved_hint(hint: &str) {
+    for fragment in [
+        "Any inbox message ends the wait",
+        "a user message, a subagent report or a background-process notice",
+        "does not say that the source you were waiting for has replied",
+        "next step",
+    ] {
+        assert!(hint.contains(fragment), "BL-13: resolved hint must state {fragment:?}: {hint}");
+    }
+}
+
 fn assert_immediate(rows: &[(String, Value)], arguments: &Value, result: &Value) -> usize {
     let (dispatch, payload) = fact(rows, "tool.dispatched");
     assert_eq!(payload["call_id"], "wait");
@@ -541,8 +554,8 @@ async fn rewriting_the_concurrency_limit_on_disk_does_not_change_the_live_node()
 }
 
 // @proves A-06 A-07 BL-12 BL-13 BL-22 TL-15 M-11
-// @scenario mailbox-immediate-outcomes@b9d4aeaf81663696
-// @scenario wait-mailbox-gates@52e7427512531f51
+// @scenario mailbox-immediate-outcomes@29c3a1a32c718dc5
+// @scenario wait-mailbox-gates@168718ea87f29732
 // @scenario mailbox-optional-label-no-source@5fd28e02fcd236aa
 // @scenario journal-order-and-fields@2728028b20bbd983
 // @scenario delegation-inflight-boundaries@745844b76ee5dc89
@@ -603,6 +616,12 @@ async fn completes_ready_and_no_source_through_the_local_runtime() {
     assert_eq!(parameters["properties"]["timeout_ms"]["maximum"], 900_000);
     assert_eq!(parameters["required"], json!(["timeout_ms"]));
     assert_eq!(parameters["additionalProperties"], false);
+    // BL-12: the description must say that a resolved result does not mean
+    // the awaited source has replied (BL-13), or the model reads it as such.
+    let description = wait_tool["description"].as_str().unwrap();
+    for fragment in ["any inbox message ends the wait", "does not mean the awaited source has replied"] {
+        assert!(description.contains(fragment), "BL-12: WaitMailbox description must state {fragment:?}: {description}");
+    }
     first.call(&[("wait", r#"{"timeout_ms":5000}"#)]);
     let later = model.next().await;
     let skipped = result_json(&later.request);
@@ -638,11 +657,7 @@ async fn completes_ready_and_no_source_through_the_local_runtime() {
     let resolved = result_json(&later.request);
     assert_eq!(resolved["status"], "resolved");
     assert_eq!(resolved.as_object().unwrap().len(), 2);
-    assert!(
-        resolved["hint"]
-            .as_str()
-            .is_some_and(|text| !text.is_empty())
-    );
+    assert_resolved_hint(resolved["hint"].as_str().expect("BL-13: resolved carries a hint"));
     assert!(!tool_output(&later.request, "wait").contains(FOLLOWUP));
     let followup_wire = later.request["input"]
         .as_array()

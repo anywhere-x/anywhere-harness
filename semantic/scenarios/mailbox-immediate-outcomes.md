@@ -19,7 +19,7 @@ The main agent can call the inbox wait. Set up respectively a session with no me
 ## Then
 
 - With no source it returns skipped directly, with a reason and a hint.
-- With a message already present it returns the completion hint immediately. The message body does not enter the tool result; it is handed to the model only at the next intake.
+- With a message already present it returns the completion hint immediately. The message body does not enter the tool result; it is handed to the model only at the next intake. The completion hint says that some inbox message ended the wait and that this says nothing about the awaited source; the skip result states why it did not wait and what to do next.
 - Neither call produces an inbox-wait start record, and the tool winds down on the spot.
 
 ## Glossary

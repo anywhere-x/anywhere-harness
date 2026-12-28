@@ -1675,8 +1675,8 @@ mod send_parent {
     use super::*;
 
     const SEND: &str = "SendParentMessage";
-    const SILENT: &str = "send-silent";
-    const WAKE: &str = "send-wake";
+    const REPORT: &str = "send-report";
+    const FORGED: &str = "send-forged-wake";
 
     // @proves BL-15 BL-16 BL-17 TL-15
     #[tokio::test]
@@ -1713,9 +1713,9 @@ mod send_parent {
             .expect("child model must receive SendParentMessage");
         let schema = &declaration["parameters"];
         let properties: Vec<_> = schema["properties"].as_object().unwrap().keys().map(String::as_str).collect();
-        assert_eq!(properties, ["title", "body", "wake"]);
+        // BL-15: the tool has no wake argument; whether to wake is not the model's call.
+        assert_eq!(properties, ["title", "body"]);
         assert_eq!(schema["required"], json!(["title","body"]));
-        assert_eq!(schema["properties"]["wake"]["default"], false);
 
         child.tool("blank-title", SEND, &json!({"title":" \t","body":"a report"}));
         let child = model.next().await;
@@ -1723,30 +1723,31 @@ mod send_parent {
         child.tool("missing-body", SEND, &json!({"title":"Report"}));
         let child = model.next().await;
         assert_invalid(&engine, &session, &child_id, "missing-body");
-        child.tool(SILENT, SEND, &report);
+        child.tool(FORGED, SEND, &json!({"title":"Forged","body":"the model may not declare wake","wake":false}));
         let child = model.next().await;
-        assert_eq!(model_tool_result(&child.request, SILENT).split_once('>').unwrap().1, r#"{"status":"sent"}</tool-result>"#);
-        assert_report_commit(&engine, &session, &child_id, SILENT);
+        assert_invalid(&engine, &session, &child_id, FORGED);
+        let queued: i64 = engine.db.query_row(
+            "SELECT count(*) FROM inbox WHERE session_id=?1 AND agent_id=?2 AND kind='subagent_message'",
+            [&session, MAIN], |row| row.get(0),
+        ).unwrap();
+        assert_eq!(queued, 0, "a refused call writes no delivery (BL-17)");
+        child.tool(REPORT, SEND, &report);
+        let child = model.next().await;
+        assert_eq!(model_tool_result(&child.request, REPORT).split_once('>').unwrap().1, r#"{"status":"sent"}</tool-result>"#);
+        assert_report_commit(&engine, &session, &child_id, REPORT);
 
-        let silent = eventually("silent progress", || progress(&engine, &session, 1)).await;
-        assert_eq!(silent, [json!({
-            "title":CHILD_TITLE,"body":CHILD_RESULT,"wake":0,"origin":{"agent_id":child_id}
+        // SA-13: the producer sets the wake flag; the model declared nothing.
+        let reports = eventually("waking progress", || progress(&engine, &session, 1)).await;
+        assert_eq!(reports, [json!({
+            "title":CHILD_TITLE,"body":CHILD_RESULT,"wake":1,"origin":{"agent_id":child_id}
         })]);
-        child.tool(WAKE, SEND, &json!({"title":"Wake","body":"Wake the parent","wake":true}));
-        let child = model.next().await;
-        assert_eq!(model_tool_result(&child.request, WAKE).split_once('>').unwrap().1, r#"{"status":"sent"}</tool-result>"#);
-        assert_report_commit(&engine, &session, &child_id, WAKE);
-        let reports = eventually("explicitly waking progress", || progress(&engine, &session, 2)).await;
-        assert_eq!(reports[1], json!({
-            "title":"Wake","body":"Wake the parent","wake":1,"origin":{"agent_id":child_id}
-        }));
         assert!(engine.returned(&session).is_none());
 
         child.finish(CHILD_RESULT);
         let result = eventually("child result", || engine.returned(&session)).await;
-        assert_eq!(result["title"], silent[0]["title"]);
-        assert_eq!(result["body"], silent[0]["body"]);
-        assert_eq!(result["origin"], silent[0]["origin"]);
+        assert_eq!(result["title"], reports[0]["title"]);
+        assert_eq!(result["body"], reports[0]["body"]);
+        assert_eq!(result["origin"], reports[0]["origin"]);
         parent.finish("Parent completed the first round");
         let parent = model.next().await;
         let input = parent.request["input"].to_string();
@@ -1807,7 +1808,7 @@ mod send_parent {
         let messages = eventually("approved report", || progress(&engine, &session, 1)).await;
         assert_eq!(messages[0]["title"], report["title"]);
         assert_eq!(messages[0]["body"], report["body"]);
-        assert_eq!(messages[0]["wake"], 0);
+        assert_eq!(messages[0]["wake"], 1, "SA-13: the producer sets the wake flag");
         let rows = engine.journal(&session, &child_id);
         let dispatch = one(&rows, "tool.dispatched");
         assert_eq!(dispatch.content["block_id"], approval["block_id"]);

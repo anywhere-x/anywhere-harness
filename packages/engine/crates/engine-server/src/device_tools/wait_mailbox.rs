@@ -32,8 +32,10 @@ pub(super) fn declaration(config: &EffectiveConfig) -> Option<ResponsesTool> {
     enabled(config).then(|| ResponsesTool {
         custom_grammar: None,
         name: NAME.into(),
-        description: "Wait for inbox mail, not a fixed delay. Unread mail returns immediately. \
-            Read the message at the next step. Do not repeat a skipped or timed-out wait blindly.".into(),
+        description: "Wait for inbox mail, not a fixed delay. Unread mail returns immediately; \
+            any inbox message ends the wait, including a user message, so a resolved result \
+            does not mean the awaited source has replied. Read the messages at the next step \
+            and judge from them. Do not repeat a skipped or timed-out wait blindly.".into(),
         side_effect: false,
         inbox_wait_only: true,
         title: Some(TITLE.into()),

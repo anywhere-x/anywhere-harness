@@ -457,7 +457,7 @@ async fn versioned_delivery_uses_the_last_observation_slot_for_both_agents() {
 }
 
 // @scenario delivery-pump-stop-recovery@556779d0f9006ede
-// @scenario subagent-result-immediate-resume@a0caa511acd41dd2
+// @scenario subagent-result-immediate-resume@1c6600bef9f8e968
 // @scenario drive-register-before-start@87a44bf6d0a11348
 #[tokio::test]
 async fn advances_after_commit_and_projects_an_already_consumed_input_for_a_watcher() {
@@ -1790,7 +1790,7 @@ async fn rows_of_different_sessions_apply_together_without_waiting_for_each_othe
 }
 
 // @scenario delivery-fair-scan@7f76f51d1ef5e9f7
-// @scenario subagent-result-immediate-resume@a0caa511acd41dd2
+// @scenario subagent-result-immediate-resume@1c6600bef9f8e968
 // @proves O-09 O-05
 #[tokio::test]
 async fn rows_of_one_session_take_effect_in_scan_order_while_other_sessions_proceed() {

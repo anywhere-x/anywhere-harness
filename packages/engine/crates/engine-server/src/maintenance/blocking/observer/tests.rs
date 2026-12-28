@@ -149,11 +149,19 @@ impl Fixture {
     }
 
     fn seed_quiet_input(&self, run: &Run, request_id: &str, kind: &str, origin: Value) {
+        self.seed_input(run, request_id, kind, origin, 0);
+    }
+
+    fn seed_waking_input(&self, run: &Run, request_id: &str, kind: &str, origin: Value) {
+        self.seed_input(run, request_id, kind, origin, 1);
+    }
+
+    fn seed_input(&self, run: &Run, request_id: &str, kind: &str, origin: Value, wake: i64) {
         self.sql.execute(
             "INSERT INTO inbox (session_id, agent_id, source_key, kind, title, body, wake,
                                 config, request_id, source_principal, origin, product_id)
-             VALUES (?1, ?2, ?3, ?4, 'Fixture', 'Synthetic', 0, '{}', ?3, '{}', ?5, ?6)",
-            params![run.session, MAIN, request_id, kind, origin.to_string(), PRODUCT.product_id],
+             VALUES (?1, ?2, ?3, ?4, 'Fixture', 'Synthetic', ?7, '{}', ?3, '{}', ?5, ?6)",
+            params![run.session, MAIN, request_id, kind, origin.to_string(), PRODUCT.product_id, wake],
         ).unwrap();
     }
 }
@@ -210,7 +218,7 @@ impl RunningObserver {
     }
 }
 
-// @scenario subagent-result-immediate-resume@a0caa511acd41dd2
+// @scenario subagent-result-immediate-resume@1c6600bef9f8e968
 #[tokio::test]
 async fn queued_input_at_31_and_32_resolves_before_the_next_patrol_tick() {
     let fixture = Fixture::new().await;
@@ -293,10 +301,10 @@ async fn wait_start_and_park_cues_close_the_race_with_preflight() {
     observer.stop().await;
 }
 
-// @scenario wake-inbox-selection@7bd0070d4904a208
-// @scenario subagent-result-immediate-resume@a0caa511acd41dd2
+// @scenario wake-inbox-selection@c66f78e062b933eb
+// @scenario subagent-result-immediate-resume@1c6600bef9f8e968
 #[tokio::test]
-async fn a_delayed_cue_ignores_withdrawn_and_runtime_ended_input_but_sees_nonwaking_progress() {
+async fn a_delayed_cue_ignores_every_row_without_the_wake_flag_but_sees_a_waking_report() {
     let fixture = Fixture::new().await;
     let deadline = fixture.store.block_clock().await.unwrap() + 600.0;
     let run = fixture.park("quiet-input", deadline).await;
@@ -319,10 +327,29 @@ async fn a_delayed_cue_ignores_withdrawn_and_runtime_ended_input_but_sees_nonwak
     observer.barrier(&fixture, "quiet-gate", deadline).await;
     assert!(fixture.ends(&run).is_empty());
 
-    fixture.seed_quiet_input(&run, "progress", "subagent_message", json!({"agent_id":"child"}));
+    // A-06 / W-06: the wake flag has one meaning whether the agent is idle or
+    // suspended. A delivery without it releases nothing whatever its kind.
+    fixture.seed_quiet_input(&run, "quiet-progress", "subagent_message", json!({"agent_id":"child"}));
+    observer.cue(&run);
+    observer.barrier(&fixture, "quiet-progress-gate", deadline).await;
+    assert!(fixture.ends(&run).is_empty());
+    fixture.seed_quiet_input(&run, "quiet-result", "subagent_result", json!({"agent_id":"child"}));
+    observer.cue(&run);
+    observer.barrier(&fixture, "quiet-result-gate", deadline).await;
+    assert!(fixture.ends(&run).is_empty());
+    fixture.seed_quiet_input(&run, "quiet-notice", "background_process", json!({
+        "process_id":"live-process", "device_id":"device", "call_id":"live-call", "outcome":"completed",
+    }));
+    observer.cue(&run);
+    observer.barrier(&fixture, "quiet-notice-gate", deadline).await;
+    assert!(fixture.ends(&run).is_empty());
+
+    // The same report carrying the wake flag ends the wait; every quiet row
+    // stays in the inbox for the ordinary step boundary to read in.
+    fixture.seed_waking_input(&run, "progress", "subagent_message", json!({"agent_id":"child"}));
     observer.cue(&run);
     observer.assert_wake(&run).await;
-    fixture.assert_resolved(&run, 2);
+    fixture.assert_resolved(&run, 5);
     observer.stop().await;
 }
 
@@ -386,7 +413,7 @@ impl BlockingStore for GatedStore {
     }
 }
 
-// @scenario subagent-result-immediate-resume@a0caa511acd41dd2
+// @scenario subagent-result-immediate-resume@1c6600bef9f8e968
 #[tokio::test]
 async fn an_unrelated_mailbox_resumes_while_another_resolution_is_blocked() {
     let fixture = Fixture::new().await;

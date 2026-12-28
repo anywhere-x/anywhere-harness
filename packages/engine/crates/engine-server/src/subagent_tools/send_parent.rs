@@ -22,7 +22,7 @@ pub(crate) fn declaration(config: &EffectiveConfig, main: bool) -> Option<Respon
     (!main && enabled(config, NAME)).then(|| ResponsesTool {
         custom_grammar: None,
         name: NAME.into(),
-        description: "Send your parent an important finding while your work is in progress. Continue working after sending. Your final reply is delivered separately.".into(),
+        description: "Send your parent an important finding while your work is in progress. The report wakes an idle parent. Continue working after sending; your final reply is delivered separately.".into(),
         side_effect: false,
         inbox_wait_only: false,
         title: Some(TITLE.into()),
@@ -30,8 +30,7 @@ pub(crate) fn declaration(config: &EffectiveConfig, main: bool) -> Option<Respon
             "type":"object",
             "properties":{
                 "title":{"type":"string","minLength":1,"description":"Short, non-blank report title. Write it before the body."},
-                "body":{"type":"string","description":"Progress report for your parent."},
-                "wake":{"type":"boolean","default":false,"description":"Wake the parent so it can read the message."}
+                "body":{"type":"string","description":"Progress report for your parent."}
             },
             "required":["title","body"],
             "additionalProperties":false
@@ -42,7 +41,6 @@ pub(crate) fn declaration(config: &EffectiveConfig, main: bool) -> Option<Respon
 pub(crate) struct Arguments<'a> {
     title: &'a str,
     body: &'a str,
-    wake: Option<bool>,
 }
 
 impl<'a> Arguments<'a> {
@@ -68,11 +66,11 @@ impl<'a> Arguments<'a> {
             || call
                 .arguments
                 .keys()
-                .any(|key| !matches!(key.as_str(), "title" | "body" | "wake"))
+                .any(|key| !matches!(key.as_str(), "title" | "body"))
         {
             return Err(invalid(
                 "invalid_params",
-                "Provide title, body, and optionally wake.",
+                "Provide title and body.",
             ));
         }
         let Some(Arg::String(title)) = call
@@ -88,22 +86,14 @@ impl<'a> Arguments<'a> {
         let Some(Arg::String(body)) = call.arguments.get("body") else {
             return Err(invalid("invalid_params", "body must be a string."));
         };
-        let wake = match call.arguments.get("wake") {
-            Some(Arg::Bool(wake)) => Some(*wake),
-            None => None,
-            _ => return Err(invalid("invalid_params", "wake must be a boolean.")),
-        };
-        Ok(Self { title, body, wake })
+        Ok(Self { title, body })
     }
 
     pub(crate) fn approved_action(&self) -> ApprovedAction {
-        let mut arguments = Object::from_iter([
+        let arguments = Object::from_iter([
             ("title".into(), json!(self.title)),
             ("body".into(), json!(self.body)),
         ]);
-        if let Some(wake) = self.wake {
-            arguments.insert("wake".into(), json!(wake));
-        }
         ApprovedAction {
             name: NAME.into(),
             title: TITLE.into(),
@@ -120,7 +110,8 @@ impl<'a> Arguments<'a> {
         let action = ToolDeliveryAction::SubagentMessage(ChildProgress {
             title: self.title.into(),
             body: self.body.into(),
-            wake: self.wake.unwrap_or(false),
+            // SA-13, BL-15: a midway report always carries the wake flag.
+            wake: true,
         });
         let result = ToolMessage::new(
             call,

@@ -12,7 +12,9 @@ use crate::store::{
 use super::{PostgresProvider, Target, comparison_clock, end_pending, lock_blocked_agent};
 use super::super::delivery::waitable_delivery;
 
-// A-06/W-06. Runtime-ended notices remain quiet at the mailbox wait boundary.
+// A-06/W-06/DV-18. The wake flag has one meaning: only a delivery row that
+// carries it releases the mailbox wait and yields the foreground. A row
+// without it stays for intake at a normal step boundary.
 macro_rules! inbox_has_content {
     ($session:literal, $agent:literal, $product:literal) => {
         concat!(
@@ -20,9 +22,8 @@ macro_rules! inbox_has_content {
             $session,
             " AND i.agent_id = ",
             $agent,
-            " AND i.product_id = ", $product, " AND i.kind IN ('user_message', 'subagent_message', 'subagent_result', 'background_process')
-              AND NOT (NOT i.wake AND i.kind = 'background_process'
-                       AND COALESCE(i.origin::json ->> 'reason', '') = 'runtime_ended'))"
+            " AND i.product_id = ", $product, "
+             AND i.wake AND i.kind IN ('user_message', 'subagent_message', 'subagent_result', 'background_process'))"
         )
     };
 }

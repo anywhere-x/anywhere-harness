@@ -395,9 +395,9 @@ async fn simultaneous_approval_and_stop_commit_one_end_across_connections() {
     }
 }
 
-// @scenario wake-inbox-selection@7bd0070d4904a208
+// @scenario wake-inbox-selection@c66f78e062b933eb
 // @scenario wake-decision@43beb1696f54a838
-// @scenario blocking-closure@a7186339026caecf
+// @scenario blocking-closure@f95f1cd7c221fa4f
 // @scenario question-answer-body@799e587a09119ef0
 // @proves A-03 A-06 D-05 W-06
 #[tokio::test]
@@ -438,7 +438,7 @@ async fn point_inbox_wait_uses_separate_commits_and_leaves_due_wait_to_deadline_
     assert_eq!(pending, "not a tool result");
 }
 
-// @scenario wake-inbox-selection@7bd0070d4904a208
+// @scenario wake-inbox-selection@c66f78e062b933eb
 // @scenario wake-decision@43beb1696f54a838
 // @scenario startup-history-bounded@7858309bde68d74f
 // @proves P-02 P-04 W-06 D-05
@@ -499,7 +499,7 @@ async fn inbox_patrol_keeps_committed_changes_and_advances_past_a_failed_candida
 }
 
 // @scenario question-answer-body@799e587a09119ef0
-// @scenario blocking-closure@a7186339026caecf
+// @scenario blocking-closure@f95f1cd7c221fa4f
 #[tokio::test]
 async fn answer_edges_and_patrol_preserve_typed_conclusions_and_recheck_authorization() {
     let fixture = Fixture::new().await;
@@ -550,7 +550,7 @@ async fn answer_edges_and_patrol_preserve_typed_conclusions_and_recheck_authoriz
 // DV-18. The Bash probe checks the current Run's inbox after model dispatch.
 // Received inputs may make it yield. Live producers only make WaitMailbox waitable.
 // @proves DV-18
-// @scenario bash-inbox-yield@ac8a906ce9aac679
+// @scenario bash-inbox-yield@9cdf159fe66ec94d
 #[tokio::test]
 async fn inbox_wait_status_is_ready_exactly_for_yieldable_input_while_a_tool_runs() {
     use anywhere_engine_store::store::InboxWaitStatus;
@@ -591,7 +591,7 @@ async fn inbox_wait_status_is_ready_exactly_for_yieldable_input_while_a_tool_run
             params![fixture.session, AGENT, key]).unwrap();
     };
 
-    // Only the explicit runtime_ended + wake=false notice is excluded.
+    // runtime_ended is a wake=false row like any other: it releases nothing.
     let quiet = r#"{"process_id":"p-live","device_id":"resolved","call_id":"bash-call","outcome":"lost","reason":"runtime_ended","stable_device_id":"stable","runtime_instance_id":"runtime"}"#;
     insert_notice("quiet", "background_process", 0, Some(quiet));
     assert_eq!(worker.inbox_wait_status(probe()).await.unwrap(), InboxWaitStatus::Waitable);
@@ -608,18 +608,28 @@ async fn inbox_wait_status_is_ready_exactly_for_yieldable_input_while_a_tool_run
     }
     remove_input("hook-notice");
 
-    // Ordinary inputs yield regardless of their wake flag.
-    for (key, kind, wake, origin) in [
+    // A-06 / DV-18: the wake flag has one meaning whether the agent is idle or
+    // suspended. Only a delivery carrying it releases the wait and yields; a
+    // delivery without it does neither, whatever its kind, and stays for intake
+    // at a normal step boundary. runtime_ended is one such row, not a special case.
+    for (key, kind, wake, origin, releases) in [
         ("plain-notice", "background_process", 1,
-            Some(r#"{"process_id":"p-live","device_id":"resolved","call_id":"bash-call","outcome":"completed"}"#)),
+            Some(r#"{"process_id":"p-live","device_id":"resolved","call_id":"bash-call","outcome":"completed"}"#), true),
+        ("child-result", "subagent_result", 1, Some(r#"{"agent_id":"child"}"#), true),
+        ("child-message", "subagent_message", 1, Some(r#"{"agent_id":"child"}"#), true),
         ("quiet-notice", "background_process", 0,
-            Some(r#"{"process_id":"p-live","device_id":"resolved","call_id":"bash-call","outcome":"failed"}"#)),
-        ("child-result", "subagent_result", 1, Some(r#"{"agent_id":"child"}"#)),
-        ("quiet-message", "subagent_message", 0, Some(r#"{"agent_id":"child"}"#)),
+            Some(r#"{"process_id":"p-live","device_id":"resolved","call_id":"bash-call","outcome":"failed"}"#), false),
+        ("quiet-message", "subagent_message", 0, Some(r#"{"agent_id":"child"}"#), false),
+        ("quiet-result", "subagent_result", 0, Some(r#"{"agent_id":"child"}"#), false),
     ] {
         insert_notice(key, kind, wake, origin);
-        assert_eq!(worker.inbox_wait_status(probe()).await.unwrap(), InboxWaitStatus::Ready, "{key}");
-        assert!(worker.has_inbox_yield_input(probe()).await.unwrap(), "{key}");
+        let expected = if releases { InboxWaitStatus::Ready } else { InboxWaitStatus::Waitable };
+        assert_eq!(worker.inbox_wait_status(probe()).await.unwrap(), expected, "{key}");
+        assert_eq!(worker.has_inbox_yield_input(probe()).await.unwrap(), releases, "{key}");
+        // The row is left in place for the step boundary either way.
+        assert_eq!(fixture.observer().query_row(
+            "SELECT count(*) FROM inbox WHERE session_id = ?1 AND agent_id = ?2 AND source_key = ?3",
+            params![fixture.session, AGENT, key], |row| row.get::<_, i64>(0)).unwrap(), 1, "{key}");
         remove_input(key);
         assert_eq!(worker.inbox_wait_status(probe()).await.unwrap(), InboxWaitStatus::Waitable, "{key} removed");
         assert!(!worker.has_inbox_yield_input(probe()).await.unwrap(), "{key} removed");

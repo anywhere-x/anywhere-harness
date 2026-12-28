@@ -268,7 +268,7 @@ async fn subagent_public_surfaces_and_status_details_never_leak_child_terms_whil
     child_turn_2.tool(
         "child-send-parent",
         SEND_PARENT,
-        &json!({"title": mid_title, "body": mid_body, "wake": false}),
+        &json!({"title": mid_title, "body": mid_body}),
     );
     let child_turn_3 = model.next().await;
     assert_eq!(child_turn_3.request["model"], CHILD_MODEL);

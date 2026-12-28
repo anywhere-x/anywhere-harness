@@ -30,6 +30,6 @@ Session `s-bl`, main agent `m`, no subagent running, and the background-process 
 - A block has only one ending row: the first to commit takes effect, and a duplicate answer receives "already ended".
 - A timeout gives the outcome by kind: approval → `approval.ended(timed_out)` and the tool is not executed again; wait → `wait.ended(timed_out)` and the tool returns as failed.
 - Stopping ends pending blocks with `cancelled`, leaving no dangling block.
-- The completion of an inbox wait says only "the inbox has content", and the body is not in the wait result; after resumption the message is intaken as usual at the next step boundary.
+- The completion of an inbox wait says only "the inbox has content", and the body is not in the wait result; after resumption the message is intaken as usual at the next step boundary. It does not say which message ended the wait, nor whether the awaited source has replied.
 - When there is no waitable source the wait does not begin: no `wait.started` is written, nothing is suspended, and the tool call ends on the spot with "no waitable message source".
 - Resumption looks only at the pending-block view and does not read the delivery content.

@@ -486,7 +486,7 @@ impl RunTools for MailboxTool {
     }
 }
 
-// @scenario blocking-closure@a7186339026caecf
+// @scenario blocking-closure@f95f1cd7c221fa4f
 // @proves A-06 W-04 W-06 BL-22
 // Scope: this locks the *claim* a parked Run gives up. The Runtime no longer
 // owns a task-slot pool (`ExecutionPool` was removed with the Runtime-side
@@ -508,7 +508,9 @@ async fn parked_mailbox_releases_its_claim_and_leaves_input_in_its_inbox() {
     let first = fixture.provider().await;
     let worker = first.clone();
     let session = fixture.session.clone();
-    let result = json!({"status": "resolved", "hint": "The inbox has messages. They will be read at the next step boundary."}).to_string();
+    // BL-13: the resumed step writes the resolved result, and its hint says
+    // that any inbox message ended the wait, not that the awaited source replied.
+    let result = json!({"status": "resolved", "hint": "The inbox has unread messages, so the wait ended. Any inbox message ends the wait: a user message, a subagent report or a background-process notice. This status does not say that the source you were waiting for has replied; judge that only from the messages read in at the next step."}).to_string();
     let model = std::sync::Arc::new(Model {
         calls: 0.into(),
         proposals: vec![call("blocked", "WaitMailbox")],
@@ -577,7 +579,7 @@ async fn parked_mailbox_releases_its_claim_and_leaves_input_in_its_inbox() {
 }
 
 // @scenario delegation-inflight-boundaries@745844b76ee5dc89
-// @scenario blocking-closure@a7186339026caecf
+// @scenario blocking-closure@f95f1cd7c221fa4f
 // @proves BL-22
 #[tokio::test]
 async fn mailbox_without_a_source_settles_with_a_hint_without_opening_a_block() {
@@ -602,7 +604,7 @@ async fn mailbox_without_a_source_settles_with_a_hint_without_opening_a_block() 
 }
 
 // @scenario product-callback-races@e202266f73a798f3
-// @scenario blocking-closure@a7186339026caecf
+// @scenario blocking-closure@f95f1cd7c221fa4f
 // @scenario approval-suspend@2f665adc90443b82
 #[tokio::test]
 // @scenario approval-before-dispatch@2464a66b9deab261

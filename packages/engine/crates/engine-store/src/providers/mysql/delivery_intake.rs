@@ -18,9 +18,8 @@ pub(super) use idle_wake_input;
 macro_rules! inbox_has_content {
     ($session:literal, $agent:literal, $product:literal) => { concat!(
         "EXISTS (SELECT 1 FROM inbox AS i WHERE i.session_id = ", $session, " AND i.agent_id = ", $agent,
-        " AND i.product_id = ", $product, " AND i.kind IN ('user_message', 'subagent_message', 'subagent_result', 'background_process')
-          AND NOT (i.wake = 0 AND i.kind = 'background_process'
-                   AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(i.origin, '$.reason')), '') = 'runtime_ended'))"
+        " AND i.product_id = ", $product, "
+         AND i.wake = 1 AND i.kind IN ('user_message', 'subagent_message', 'subagent_result', 'background_process'))"
     ) };
 }
 pub(super) use inbox_has_content;

@@ -203,7 +203,7 @@ fn facts(connection: &Connection) -> Vec<(String, Option<String>, Option<i64>, V
         .unwrap()
 }
 
-// @scenario wake-inbox-selection@7bd0070d4904a208
+// @scenario wake-inbox-selection@c66f78e062b933eb
 // @scenario inbox-received-time@234e2c4634fb6c1c
 // @scenario message-metadata@2bcd7a2ebb0ad66a
 // @proves IB-04 IB-05 IB-11 CF-21 C-10 V-15 V-20
@@ -476,7 +476,7 @@ async fn reopening_resumes_the_same_run_and_fences_the_old_credential() {
     assert_eq!(intake.version, version(5, 4));
 }
 
-// @scenario wake-inbox-selection@7bd0070d4904a208
+// @scenario wake-inbox-selection@c66f78e062b933eb
 // @scenario wake-decision@43beb1696f54a838
 // @proves IB-06
 #[test]

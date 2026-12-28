@@ -2564,7 +2564,7 @@ async fn parked_return(fixture: &mut Fixture, i: usize) -> (ReturnDelivery, RunV
     (delivery, version, block)
 }
 
-// @scenario subagent-result-immediate-resume@a0caa511acd41dd2
+// @scenario subagent-result-immediate-resume@1c6600bef9f8e968
 // @proves A-06 C-04 D-05 IB-03 O-03 V-20 W-06
 #[tokio::test]
 async fn failed_wait_resolution_keeps_the_committed_delivery_for_recovery() {

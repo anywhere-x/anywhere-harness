@@ -206,8 +206,18 @@ fn denied_text<'a>(
     Ok((body, suffix))
 }
 
+/// BL-13. The wait ends on *any* inbox message, so `resolved` alone cannot
+/// say that the awaited source has replied; the result is the model's only
+/// basis and must say so (in practice it reads a bare status as "the
+/// subagent has answered", then waits again for a reply that never comes).
 pub(super) fn inbox_ready() -> String {
-    json!({"status": "resolved", "hint": "The inbox has messages. They will be read at the next step boundary."}).to_string()
+    json!({
+        "status": "resolved",
+        "hint": "The inbox has unread messages, so the wait ended. Any inbox message ends the wait: \
+            a user message, a subagent report or a background-process notice. This status does not say \
+            that the source you were waiting for has replied; judge that only from the messages read \
+            in at the next step.",
+    }).to_string()
 }
 
 fn inbox_skipped() -> String {

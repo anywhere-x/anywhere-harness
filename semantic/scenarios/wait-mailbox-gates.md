@@ -1,8 +1,8 @@
 ---
 id: wait-mailbox-gates
 title: The two gates of an inbox wait - with a message it completes at once, with no waitable source it skips directly
-proves: [BL-13, A-07]
-edge: [工具与权限：`WaitMailbox` 等待中收件箱进了消息, 工具与权限：没有在途投递、没有执行中的子代理、也没有后台进程行, 工具与权限：子代理调用 `WaitMailbox`，自己既没有在途投递也没有后台进程行, 地基：目标是自己的一条“停止子代理”投递在途]
+proves: [BL-13, A-07, A-06, M-11]
+edge: [工具与权限：`WaitMailbox` 等待中收件箱进了消息, 工具与权限：`WaitMailbox` 等的是子代理结果，等待中来的却是用户消息, 工具与权限：没有在途投递、没有执行中的子代理、也没有后台进程行, 工具与权限：子代理调用 `WaitMailbox`，自己既没有在途投递也没有后台进程行, 地基：目标是自己的一条“停止子代理”投递在途]
 ---
 
 # The two gates of an inbox wait - with a message it completes at once, with no waitable source it skips directly
@@ -25,6 +25,7 @@ Reproduce with a real engine process plus a scripted model service. The main age
 4. A subagent calls the inbox wait while it itself has neither an in-flight delivery nor a background-process row: always skipped
    (it has no subagents, which prevents the main agent and a subagent waiting for each other) (BL-22).
 5. The only in-flight delivery is a stop of this agent: it writes no message body, and does not count as a waitable source.
+6. The main agent dispatches a subagent and calls the inbox wait for its result. While it is suspended, no subagent message exists; instead the user sends an ordinary message.
 
 ## Then
 
@@ -32,6 +33,7 @@ Reproduce with a real engine process plus a scripted model service. The main age
   is alive at this moment (A-07).
 - The meaning of completion is only "the inbox has content"; the body is seen only at intake (BL-13).
 - On a skip the result carries a reason and a hint of what to do next, so the model need not guess (BL-22).
+- On completion the result states that some inbox message ended the wait, that this may be a user message and not the awaited report, and that the body is read in at the next step. The user's message is then read in carrying `mid_run`; no subagent report is delivered, and the wait's result and the read-in together give the model no reason to expect one (BL-13, A-06, M-11).
 
 ## Glossary
 

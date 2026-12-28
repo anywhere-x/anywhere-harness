@@ -10,7 +10,10 @@ use crate::store::{
 };
 
 // The ready query for W-06 and A-06 and the DB-filtered intake for D-07 have
-// different roles. The former considers non-waking progress for a running Run.
+// different roles, but they read the wake flag the same way (D-07, A-06, DV-18):
+// a row without it neither starts a Run nor releases a wait nor yields the
+// foreground; it is read in at a normal step boundary. Only the machine kinds
+// take the last outcome into account for waking an idle agent.
 macro_rules! idle_wake_input {
     ($last_outcome:literal) => { concat!(
         "i.wake = 1 AND (i.kind = 'user_message' OR (i.kind IN ('subagent_message', 'subagent_result', 'background_process') AND coalesce(",
@@ -23,9 +26,8 @@ macro_rules! inbox_content {
     ($hook:literal) => { concat!(
         "SELECT EXISTS (SELECT 1 FROM inbox AS i WHERE i.session_id = ?1 AND i.agent_id = ?2
           AND i.product_id = ?3
-          AND ((i.kind IN ('user_message', 'subagent_message', 'subagent_result', 'background_process')
-                AND NOT (i.wake = 0 AND i.kind = 'background_process'
-                    AND coalesce(json_extract(i.origin, '$.reason'), '') = 'runtime_ended'))",
+          AND (i.wake = 1
+                AND i.kind IN ('user_message', 'subagent_message', 'subagent_result', 'background_process')",
         $hook, "))",
     ) };
 }

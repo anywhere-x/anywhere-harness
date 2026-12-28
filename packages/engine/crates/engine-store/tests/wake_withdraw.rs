@@ -135,7 +135,7 @@ fn target(session_id: &str, agent_id: &str, product_id: &str) -> WakeTarget {
     }
 }
 
-// @scenario wake-inbox-selection@7bd0070d4904a208
+// @scenario wake-inbox-selection@c66f78e062b933eb
 // @scenario wake-decision@43beb1696f54a838
 #[tokio::test]
 // @scenario inbox-read-wake@74efb011ea85bbd1

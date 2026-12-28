@@ -1147,10 +1147,11 @@ async fn inbox_wait_status_is_ready_exactly_for_yieldable_input_while_a_tool_run
                 .bind(session).bind(AGENT).bind(key).execute(inspect).await.unwrap();
         };
 
-        // Only the explicit runtime_ended + wake=false notice is excluded.
+        // runtime_ended is a wake=false row like any other: it releases nothing.
         let quiet = r#"{"process_id":"p-live","device_id":"resolved","call_id":"bash-call","outcome":"lost","reason":"runtime_ended","stable_device_id":"stable","runtime_instance_id":"runtime"}"#;
         insert_input(&mut f.inspect, "quiet", "background_process", false, Some(quiet)).await;
         assert_eq!(f.second.inbox_wait_status(f.run(&lease)).await.unwrap(), InboxWaitStatus::Waitable);
+        assert!(!f.first.has_inbox_yield_input(f.run(&lease)).await.unwrap(), "runtime_ended must not yield");
 
         assert!(!f.first.has_inbox_yield_input(f.run(&lease)).await.unwrap());
         insert_input(&mut f.inspect, "hook-notice", "system_notice", false, None).await;
@@ -1162,18 +1163,30 @@ async fn inbox_wait_status_is_ready_exactly_for_yieldable_input_while_a_tool_run
         }
         remove_input(&mut f.inspect, "hook-notice").await;
 
-        // Ordinary inputs yield regardless of their wake flag.
-        for (key, kind, wake, origin) in [
+        // A-06 / DV-18: only a row carrying the wake flag releases the wait and
+        // yields. A row without it does neither, whatever its kind, and stays for
+        // intake at a normal step boundary. runtime_ended is one such row, not a
+        // special case.
+        for (key, kind, wake, origin, releases) in [
             ("plain-notice", "background_process", true,
-                Some(r#"{"process_id":"p-live","device_id":"resolved","call_id":"bash-call","outcome":"completed"}"#)),
+                Some(r#"{"process_id":"p-live","device_id":"resolved","call_id":"bash-call","outcome":"completed"}"#), true),
+            ("child-result", "subagent_result", true, Some(r#"{"agent_id":"child"}"#), true),
+            ("child-message", "subagent_message", true, Some(r#"{"agent_id":"child"}"#), true),
             ("quiet-notice", "background_process", false,
-                Some(r#"{"process_id":"p-live","device_id":"resolved","call_id":"bash-call","outcome":"failed"}"#)),
-            ("child-result", "subagent_result", true, Some(r#"{"agent_id":"child"}"#)),
-            ("quiet-message", "subagent_message", false, Some(r#"{"agent_id":"child"}"#)),
+                Some(r#"{"process_id":"p-live","device_id":"resolved","call_id":"bash-call","outcome":"failed"}"#), false),
+            ("quiet-message", "subagent_message", false, Some(r#"{"agent_id":"child"}"#), false),
+            ("quiet-result", "subagent_result", false, Some(r#"{"agent_id":"child"}"#), false),
+            ("runtime-ended", "background_process", false,
+                Some(r#"{"process_id":"p-live","device_id":"resolved","call_id":"bash-call","outcome":"lost","reason":"runtime_ended","stable_device_id":"stable","runtime_instance_id":"runtime"}"#), false),
         ] {
             insert_input(&mut f.inspect, key, kind, wake, origin).await;
-            assert_eq!(f.first.inbox_wait_status(f.run(&lease)).await.unwrap(), InboxWaitStatus::Ready, "{key}");
-            assert!(f.first.has_inbox_yield_input(f.run(&lease)).await.unwrap(), "{key}");
+            let expected = if releases { InboxWaitStatus::Ready } else { InboxWaitStatus::Waitable };
+            assert_eq!(f.first.inbox_wait_status(f.run(&lease)).await.unwrap(), expected, "{key}");
+            assert_eq!(f.first.has_inbox_yield_input(f.run(&lease)).await.unwrap(), releases, "{key}");
+            // The row is left in place for the step boundary either way.
+            let left: i64 = query_scalar("SELECT count(*) FROM inbox WHERE session_id = $1 AND agent_id = $2 AND source_key = $3")
+                .bind(session).bind(AGENT).bind(key).fetch_one(&mut f.inspect).await.unwrap();
+            assert_eq!(left, 1, "{key}");
             remove_input(&mut f.inspect, key).await;
             assert_eq!(f.first.inbox_wait_status(f.run(&lease)).await.unwrap(), InboxWaitStatus::Waitable, "{key} removed");
             assert!(!f.first.has_inbox_yield_input(f.run(&lease)).await.unwrap(), "{key} removed");

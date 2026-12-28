@@ -1965,10 +1965,29 @@ async fn protected_mailbox_preflight_prefers_ready_and_uses_the_declared_origin(
         InboxWaitStatus::Waitable
     );
 
-    let progress = InternalInboxMessage::background_process(BackgroundProcessNotice {
+    // A-06: the wake flag decides, not the kind. The producer declares an
+    // ordinary completion waking (BP-03: everything but runtime_ended is), so the
+    // same notice without the flag must leave the wait exactly where it was.
+    let quiet_progress = InternalInboxMessage::background_process(BackgroundProcessNotice {
         process_id: "ordinary-process",
         outcome: BackgroundProcessOutcome::Completed,
         runtime_ended: None,
+        ..quiet
+    })
+    .unwrap();
+    f.db.write(|tx| internal_inbox::put(tx, target, Some(PRODUCT.product_id), &quiet_progress))
+        .unwrap();
+    assert_eq!(
+        provider.inbox_wait_status(state).await.unwrap(),
+        InboxWaitStatus::Waitable,
+        "a row without the wake flag releases nothing, whatever its kind"
+    );
+    // A distinct process: the inbox keys a notice by its process identity.
+    let progress = InternalInboxMessage::background_process(BackgroundProcessNotice {
+        process_id: "waking-process",
+        outcome: BackgroundProcessOutcome::Completed,
+        runtime_ended: None,
+        wake: true,
         ..quiet
     })
     .unwrap();
@@ -1993,11 +2012,21 @@ async fn protected_mailbox_preflight_prefers_ready_and_uses_the_declared_origin(
     let inbox = docs["inbox"]["items"].as_array().unwrap();
     assert_eq!(
         inbox.len(),
-        2,
-        "the source check does not consume either notice"
+        3,
+        "the source check consumes no row: not the quiet ones it skipped, not the waking one it took"
     );
     assert_eq!(inbox[0]["origin"]["runtime_instance_id"], "runtime-old");
     assert_eq!(inbox[1]["origin"]["call_id"], "original/start/call");
+    // The public inbox item does not publish the flag; the flags are read
+    // from the store itself, where the producer declared them.
+    let wake: Vec<i64> = f.db.connection().unwrap()
+        .prepare("SELECT wake FROM inbox WHERE session_id = ?1 AND agent_id = ?2 ORDER BY arrival")
+        .unwrap()
+        .query_map(params![f.session, MAIN], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(wake, [0, 0, 1], "each row keeps the flag its producer declared");
 }
 
 // @scenario workspace-device-removal-fallback@914b67cf862bb3ff

@@ -736,10 +736,11 @@ async fn inbox_wait_status_is_ready_exactly_for_yieldable_input_while_a_tool_run
                 .bind(&session).bind(MAIN).bind(key).execute(inspect).await.unwrap();
         };
 
-        // Only the explicit runtime_ended + wake=false notice is excluded.
+        // runtime_ended is a wake=0 row like any other: it releases nothing.
         let quiet = r#"{"process_id":"p-live","device_id":"resolved","call_id":"bash-call","outcome":"lost","reason":"runtime_ended","stable_device_id":"stable","runtime_instance_id":"runtime"}"#;
         insert_input(&mut fixture.inspect, "quiet", "background_process", 0, Some(quiet)).await;
         assert_eq!(reader.inbox_wait_status(scope).await.unwrap(), InboxWaitStatus::Waitable);
+        assert!(!reader.has_inbox_yield_input(scope).await.unwrap(), "runtime_ended must not yield");
 
         assert!(!reader.has_inbox_yield_input(scope).await.unwrap());
         insert_input(&mut fixture.inspect, "hook-notice", "system_notice", 0, None).await;
@@ -751,18 +752,30 @@ async fn inbox_wait_status_is_ready_exactly_for_yieldable_input_while_a_tool_run
         }
         remove_input(&mut fixture.inspect, "hook-notice").await;
 
-        // Ordinary inputs yield regardless of their wake flag.
-        for (key, kind, wake, origin) in [
+        // A-06 / DV-18: only a row carrying the wake flag releases the wait and
+        // yields. A row without it does neither, whatever its kind, and stays for
+        // intake at a normal step boundary. runtime_ended is one such row, not a
+        // special case.
+        for (key, kind, wake, origin, releases) in [
             ("plain-notice", "background_process", 1,
-                Some(r#"{"process_id":"p-live","device_id":"resolved","call_id":"bash-call","outcome":"completed"}"#)),
+                Some(r#"{"process_id":"p-live","device_id":"resolved","call_id":"bash-call","outcome":"completed"}"#), true),
+            ("child-result", "subagent_result", 1, Some(r#"{"agent_id":"child"}"#), true),
+            ("child-message", "subagent_message", 1, Some(r#"{"agent_id":"child"}"#), true),
             ("quiet-notice", "background_process", 0,
-                Some(r#"{"process_id":"p-live","device_id":"resolved","call_id":"bash-call","outcome":"failed"}"#)),
-            ("child-result", "subagent_result", 1, Some(r#"{"agent_id":"child"}"#)),
-            ("quiet-message", "subagent_message", 0, Some(r#"{"agent_id":"child"}"#)),
+                Some(r#"{"process_id":"p-live","device_id":"resolved","call_id":"bash-call","outcome":"failed"}"#), false),
+            ("quiet-message", "subagent_message", 0, Some(r#"{"agent_id":"child"}"#), false),
+            ("quiet-result", "subagent_result", 0, Some(r#"{"agent_id":"child"}"#), false),
+            ("runtime-ended", "background_process", 0,
+                Some(r#"{"process_id":"p-live","device_id":"resolved","call_id":"bash-call","outcome":"lost","reason":"runtime_ended","stable_device_id":"stable","runtime_instance_id":"runtime"}"#), false),
         ] {
             insert_input(&mut fixture.inspect, key, kind, wake, origin).await;
-            assert_eq!(reader.inbox_wait_status(scope).await.unwrap(), InboxWaitStatus::Ready, "{key}");
-            assert!(reader.has_inbox_yield_input(scope).await.unwrap(), "{key}");
+            let expected = if releases { InboxWaitStatus::Ready } else { InboxWaitStatus::Waitable };
+            assert_eq!(reader.inbox_wait_status(scope).await.unwrap(), expected, "{key}");
+            assert_eq!(reader.has_inbox_yield_input(scope).await.unwrap(), releases, "{key}");
+            // The row is left in place for the step boundary either way.
+            let left: i64 = query_scalar("SELECT count(*) FROM inbox WHERE session_id = ? AND agent_id = ? AND source_key = ?")
+                .bind(&session).bind(MAIN).bind(key).fetch_one(&mut fixture.inspect).await.unwrap();
+            assert_eq!(left, 1, "{key}");
             remove_input(&mut fixture.inspect, key).await;
             assert_eq!(reader.inbox_wait_status(scope).await.unwrap(), InboxWaitStatus::Waitable, "{key} removed");
             assert!(!reader.has_inbox_yield_input(scope).await.unwrap(), "{key} removed");

@@ -3,7 +3,7 @@
 //! Every run uses the real processes and fixture files. Timed delivery tests
 //! wait only to create the two intended arrival times. The journal, mailbox
 //! and files establish when the other prerequisites are met:
-// @scenario bash-inbox-yield@ac8a906ce9aac679
+// @scenario bash-inbox-yield@9cdf159fe66ec94d
 //!
 //! * the command announces that it started by writing its PID and a marker line;
 //! * the synthetic message is sent only once that marker exists, and it counts as
@@ -410,6 +410,151 @@ async fn a_real_background_completion_makes_the_foreground_command_yield() {
     let log_path = end["background_process"]["log_path"].as_str().unwrap();
     until(|| fs::read_to_string(log_path).ok().filter(|text| text.contains("foreground done"))).await;
     engine.stop().await;
+}
+
+/// The tool result of one call, as the model received it in `request`.
+fn tool_result<'a>(request: &'a Value, call: &str) -> &'a str {
+    request["input"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["type"] == "function_call_output" && item["call_id"] == call)
+        .and_then(|item| item["output"].as_str())
+        .unwrap_or_else(|| panic!("the model must receive the result of {call}"))
+}
+
+/// BL-13. `resolved` is the model's only basis for telling "what I waited for has
+/// arrived" from "something else arrived". It must say all of this.
+fn assert_resolved_hint(hint: &str) {
+    for fragment in [
+        "Any inbox message ends the wait",
+        "a user message, a subagent report or a background-process notice",
+        "does not say that the source you were waiting for has replied",
+        "next step",
+    ] {
+        assert!(hint.contains(fragment), "BL-13: resolved hint must state {fragment:?}: {hint}");
+    }
+}
+
+// @proves A-06 A-07 BL-13 M-11
+// @scenario wait-mailbox-gates@168718ea87f29732
+#[tokio::test]
+async fn a_user_message_ends_an_inbox_wait_opened_for_a_background_process() {
+    // The case from practice. The agent waits on a source that is not the user (a
+    // registered background process, A-07 kind 4). Nothing of that source arrives;
+    // the user writes instead. The wait ends at once, and nothing in the result may
+    // read as "the awaited source has replied".
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let work = root.join("work");
+    fs::create_dir(&work).unwrap();
+    let engine = Engine::start(&root, true).await;
+    let producer = "awaited-producer";
+    let wait = "wait-for-producer";
+    let message = "user-interjects";
+    let model = Model::start_with_tool_rounds(
+        vec![
+            // Round 1: start the process the agent will wait for.
+            vec![(
+                producer,
+                "Bash",
+                json!({"intent":"Wait in the background until released","timeout_ms":1500,
+                    "command":"while [ ! -f release-producer ]; do /bin/sleep .05; done; printf 'producer done\\n'"}),
+            )],
+            // Round 2: wait on the inbox for that process.
+            vec![(
+                wait,
+                "WaitMailbox",
+                json!({"wait_for":"等待进程结果","timeout_ms":60000}),
+            )],
+            // Round 3: the wait has ended; the model only needs to receive the result.
+            vec![],
+        ],
+        None,
+    )
+    .await;
+    let session = engine
+        .run_with_tools(&model, &root, &work, "user-ends-wait", "unattended", Value::Null,
+            Some(json!(["Bash", "WaitMailbox"])))
+        .await;
+    let db = open_db(&root);
+    let producer_end = until(|| ended(&db, &session, producer)).await;
+    assert_eq!(producer_end["background_process"]["reason"], "budget");
+    assert_eq!(registered_count(&db, &session), 1);
+
+    // The wait opens on the registered process and suspends the agent.
+    until(|| fact_at(&db, &session, "wait.started")).await;
+    assert!(fact_at(&db, &session, "wait.ended").is_none());
+    assert_eq!(registered_count(&db, &session), 1, "the awaited process is still running");
+
+    // The user writes while the agent is suspended.
+    let receipt = engine
+        .post(
+            "/sessions/inputs/submit",
+            json!({"session_id":session,"request_id":message,
+            "input":{"kind":"message","text":"A user message sent while the agent waits for the process."},
+            "config":followup_config(&model, &root, &work, "unattended")}),
+        )
+        .await;
+    assert_eq!(receipt, json!({"status":"accepted","request_id":message}));
+
+    // Any inbox message ends the wait (A-06); the process never reported.
+    let ended_wait = until(|| {
+        facts(&db, &session)
+            .into_iter()
+            .find(|(kind, _)| kind == "wait.ended")
+    })
+    .await;
+    assert_eq!(ended_wait.1["outcome"], "resolved");
+    let tool_end = until(|| ended(&db, &session, wait)).await;
+    assert_eq!(tool_end["outcome"], "completed");
+    assert_eq!(registered_count(&db, &session), 1, "the awaited source has not reported");
+
+    // The result the model reads says what it does and does not mean (BL-13).
+    // The third model request is proven by a durable fact: the step that read the
+    // result in has started.
+    until(|| (facts(&db, &session).iter().filter(|(kind, _)| kind == "step.started").count() >= 3)
+        .then_some(())).await;
+    let requests = model.seen.lock().await;
+    assert!(requests.len() >= 3, "the model must have received the wait result");
+    let output = tool_result(&requests[2], wait);
+    // Same shape `wait_mailbox.rs` reads: the envelope, then the JSON body.
+    let body = output
+        .strip_prefix("<tool-result ")
+        .and_then(|rest| rest.split_once('>'))
+        .map(|(_, body)| body)
+        .unwrap_or_else(|| panic!("tool result envelope: {output}"));
+    let body = body.strip_suffix("</tool-result>").unwrap_or_else(|| panic!("tool result envelope: {output}"));
+    let result: Value = serde_json::from_str(body)
+        .unwrap_or_else(|error| panic!("resolved result must be JSON ({error}): {body:?}"));
+    assert_eq!(result["status"], "resolved");
+    assert_resolved_hint(result["hint"].as_str().expect("BL-13: resolved carries a hint"));
+
+    // The user's message is read in at the step boundary carrying mid_run (M-11),
+    // and no report of the awaited source was ever delivered.
+    let wire = requests[2]["input"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["role"] == "user" && item["content"].to_string().contains("user message sent while"))
+        .expect("the user's message is read in at the next step boundary")["content"]
+        .as_str()
+        .unwrap();
+    assert!(wire.starts_with("<user received_at=") && wire.contains(" mid_run=\"true\""), "{wire}");
+    // The intake fact declares the kind of what it read (IB-04): the opening
+    // message, the environment notice, and the user's message — nothing else.
+    let kinds: Vec<String> = facts(&db, &session)
+        .into_iter()
+        .filter(|(kind, _)| kind == "input.received")
+        .filter_map(|(_, body)| body["kind"].as_str().map(str::to_owned))
+        .collect();
+    assert_eq!(kinds.iter().filter(|kind| kind.as_str() == "user_message").count(), 2, "{kinds:?}");
+    assert!(kinds.iter().all(|kind| matches!(kind.as_str(), "user_message" | "system_notice")), "{kinds:?}");
+    drop(requests);
+    fs::write(work.join("release-producer"), "go").unwrap();
+    until(|| fact_at(&db, &session, "run.ended")).await;
+    engine.stop().await;
+    drop(model);
 }
 
 #[tokio::test]

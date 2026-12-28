@@ -274,7 +274,7 @@ async fn a_later_delivery_of_the_same_group_cannot_overtake_one_in_backoff() {
     child_turn.tool(
         "report",
         SEND,
-        &json!({"title":"Progress","body":"checkpoint","wake":false}),
+        &json!({"title":"Progress","body":"checkpoint"}),
     );
     eventually_in(&engine, &session, "the progress delivery deferred", BUDGET, || {
         engine

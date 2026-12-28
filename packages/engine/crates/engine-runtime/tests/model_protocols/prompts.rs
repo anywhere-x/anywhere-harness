@@ -186,6 +186,14 @@ fn assert_engine_rules(text: &str, audience: &str, protocol: &str) {
         rules.contains("mid_run=\"true\"") && rules.contains("Acknowledge it first"),
         "{protocol}: engine guidance is missing the mid-run acknowledgement rule"
     );
+    // CF-22 / BL-13: the engine states on its own that any inbox message ends
+    // the wait, so the model never reads `resolved` as "the awaited source
+    // replied" while the product persona says nothing about it.
+    assert!(
+        rules.contains("whether or not it is the one you were waiting for")
+            && rules.contains("`resolved` does not mean the awaited source has replied"),
+        "{protocol}: engine guidance is missing the resolved-does-not-mean-replied rule"
+    );
     for retired in ["ChangeWorkspace", "ChangeDirectory", "SwitchWorkspace", "SwitchDevice"] {
         assert!(!rules.contains(retired), "{protocol}: engine guidance still advertises {retired}");
     }
@@ -273,8 +281,15 @@ async fn child_prompt(protocol: &str, persona: Option<&str>) {
         .unwrap();
     let [request]: [Request; 1] = mock.requests().try_into().ok().unwrap();
     let text = system_slot(&request, protocol);
-    assert!(text.contains("SendParentMessage") && text.contains("wake: true"),
+    assert!(text.contains("SendParentMessage"),
         "{protocol}: missing guidance for mid-task updates");
+    // BL-15: the tool has no wake argument and the producer always sets the
+    // flag, so the child rules state that a report wakes an idle parent and no
+    // longer tell the model to set `wake` itself.
+    assert!(
+        text.contains("A report wakes an idle parent") && !text.contains("wake: true"),
+        "{protocol}: child guidance must declare that a report wakes an idle parent"
+    );
     for kind in ["subagent_message", "subagent_result"] {
         assert!(!text.contains(kind), "{protocol}: recipient-only label in child guidance: {kind}");
     }

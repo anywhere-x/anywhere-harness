@@ -206,7 +206,7 @@ printf 'final marker\n'
 }
 
 // @proves DV-18 DV-32
-// @scenario bash-inbox-yield@ac8a906ce9aac679
+// @scenario bash-inbox-yield@9cdf159fe66ec94d
 #[tokio::test]
 async fn real_bash_handoff_continues_at_the_foreground_byte_cursor() {
     let tmp = tempfile::tempdir().unwrap();

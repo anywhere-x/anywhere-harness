@@ -303,7 +303,7 @@ async fn assert_resumed_without_patrol(
 // Verified by disabling all four: the result path then resumes after the
 // delivery pump's own 5 s repair interval, and the report path follows the
 // scheduler's patrol instead of the cue.
-// @scenario subagent-result-immediate-resume@a0caa511acd41dd2
+// @scenario subagent-result-immediate-resume@1c6600bef9f8e968
 // @proves O-05 A-06 W-04 SA-04 D-07
 #[tokio::test]
 async fn child_result_ends_the_wait_without_patrol_and_is_read_exactly_once() {
@@ -356,7 +356,7 @@ async fn child_result_ends_the_wait_without_patrol_and_is_read_exactly_once() {
     engine.stop().await;
 }
 
-// @scenario subagent-result-immediate-resume@a0caa511acd41dd2
+// @scenario subagent-result-immediate-resume@1c6600bef9f8e968
 // @proves O-03 O-05 SA-04 W-09
 #[tokio::test]
 async fn a_rolled_back_terminal_commit_sends_nothing_and_the_retried_one_sends_once() {
@@ -484,30 +484,28 @@ async fn a_rolled_back_terminal_commit_sends_nothing_and_the_retried_one_sends_o
     engine.stop().await;
 }
 
-// @scenario subagent-result-immediate-resume@a0caa511acd41dd2
-// @proves A-06 D-07 W-06
+// @scenario subagent-result-immediate-resume@1c6600bef9f8e968
+// @proves A-06 D-07 SA-13 W-06
 #[tokio::test]
-async fn a_quiet_progress_report_ends_an_open_wait_but_does_not_wake_an_idle_agent() {
+async fn a_progress_report_ends_an_open_wait_and_wakes_an_idle_agent() {
     let engine = Engine::start().await;
     let mut peers = Peers::start().await;
     let (session, _child) = parked(&engine, &mut peers, json!([SEND])).await;
     let child_turn = peers.child.next().await;
     let before = start_between_patrols(&engine).await;
+    // The tool has no wake argument: the producer always sets the flag.
     child_turn.tool(
         "report",
         SEND,
-        &json!({"title":"Progress","body":"Halfway through","wake":false}),
+        &json!({"title":"Progress","body":"Halfway through"}),
     );
     let ended = wait_ended(&engine, &session).await;
     let after = engine.patrol_rounds().await;
     assert_eq!(
         ended.content["outcome"], "resolved",
-        "a non-waking progress report still ends an open Inbox wait (A-06, W-06)"
+        "a progress report ends an open Inbox wait (A-06, W-06)"
     );
     assert_eq!(after, before, "the open wait ended without a patrol round");
-    // The resumed main agent reads the report at its next step boundary, so
-    // the durable evidence of the report is the `input.received` row, not an
-    // unread inbox item. Its wake flag is what the producer declared.
     let report = eventually_in(
         &engine,
         &session,
@@ -542,72 +540,34 @@ async fn a_quiet_progress_report_ends_an_open_wait_but_does_not_wake_an_idle_age
     })
     .await;
 
-    // Now the main agent is idle. A second quiet report must not start a Run.
+    let child_turn = peers.child.next().await;
+    child_turn.tool(
+        "report-2",
+        SEND,
+        &json!({"title":"Progress","body":"Still working"}),
+    );
     let runs_before = engine
         .journal(&session, MAIN)
         .iter()
         .filter(|row| row.kind == "run.started")
         .count();
-    let child_turn = peers.child.next().await;
-    child_turn.tool(
-        "report-2",
-        SEND,
-        &json!({"title":"Progress","body":"Still working","wake":false}),
-    );
-    // The first report was read by the resumed Run; the second is the only
-    // unread one, and it stays unread because nothing wakes the idle agent.
     eventually_in(
         &engine,
         &session,
-        "the second quiet report in the inbox",
+        "the second report read by a new Run on the idle main agent",
         BUDGET,
         || {
-            let unread: Vec<_> = engine
-                .inbox(&session, MAIN)
-                .into_iter()
-                .filter(|item| {
-                    item["kind"] == "subagent_message" && item["body"] == "Still working"
-                })
-                .collect();
-            (unread.len() == 1).then_some(())
-        },
-    )
-    .await;
-    // Give a wrongly issued wake ample time to start a Run before denying it.
-    tokio::time::sleep(Duration::from_millis(1_500)).await;
-    assert_eq!(
-        engine
-            .journal(&session, MAIN)
-            .iter()
-            .filter(|row| row.kind == "run.started")
-            .count(),
-        runs_before,
-        "a non-waking report must not wake an idle main agent (D-07)"
-    );
-    assert_eq!(engine.status(&session, MAIN).as_deref(), Some("idle"));
-    // The final result carries the wake flag (SA-04). The main agent's last
-    // execution completed normally, so D-07 lets a waking machine delivery
-    // start a new Run: the control case for the two quiet reports above.
-    let child_turn = peers.child.next().await;
-    child_turn.finish(CHILD_RESULT);
-    let results = eventually_in(
-        &engine,
-        &session,
-        "both reports and the result read by one new Run",
-        BUDGET,
-        || {
-            let read: Vec<_> = engine
+            let read = engine
                 .journal(&session, MAIN)
                 .into_iter()
                 .filter(|row| {
                     row.kind == "input.received"
-                        && matches!(
-                            row.content["kind"].as_str(),
-                            Some("subagent_message" | "subagent_result")
-                        )
+                        && row.content["kind"] == "subagent_message"
+                        && row.content.pointer("/messages/0/content")
+                            == Some(&json!("Still working"))
                 })
-                .collect();
-            (read.len() == 3).then_some(read)
+                .count();
+            (read == 1).then_some(())
         },
     )
     .await;
@@ -618,21 +578,61 @@ async fn a_quiet_progress_report_ends_an_open_wait_but_does_not_wake_an_idle_age
             .filter(|row| row.kind == "run.started")
             .count(),
         runs_before + 1,
-        "the waking result starts exactly one new Run on the idle main agent (D-07)"
+        "a progress report wakes an idle main agent into exactly one new Run (SA-13, D-07)"
     );
+    peers
+        .parent
+        .next_with_timeout(BUDGET)
+        .await
+        .finish("Parent read the second report");
+    eventually("the main agent idle", BUDGET, || {
+        (engine.status(&session, MAIN).as_deref() == Some("idle")).then_some(())
+    })
+    .await;
+    // The final result carries the wake flag (SA-04) and wakes the same way.
+    let child_turn = peers.child.next().await;
+    child_turn.finish(CHILD_RESULT);
+    let results = eventually_in(
+        &engine,
+        &session,
+        "the result read by one new Run",
+        BUDGET,
+        || {
+            let read: Vec<_> = engine
+                .journal(&session, MAIN)
+                .into_iter()
+                .filter(|row| {
+                    row.kind == "input.received"
+                        && row.content["kind"] == "subagent_result"
+                })
+                .collect();
+            (read.len() == 1).then_some(read)
+        },
+    )
+    .await;
     assert_eq!(
-        results
+        engine
+            .journal(&session, MAIN)
             .iter()
-            .filter(|row| row.content["kind"] == "subagent_message")
+            .filter(|row| row.kind == "run.started")
             .count(),
-        2
+        runs_before + 2,
+        "the waking result starts exactly one further new Run on the idle main agent (D-07)"
     );
-    assert_eq!(
-        results
+    assert_eq!(results[0].content["wake"], json!(true), "SA-04: the result wakes");
+    let messages = engine
+        .journal(&session, MAIN)
+        .into_iter()
+        .filter(|row| {
+            row.kind == "input.received" && row.content["kind"] == "subagent_message"
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(messages.len(), 2, "both progress reports were read");
+    assert!(
+        messages
             .iter()
-            .filter(|row| row.content["kind"] == "subagent_result")
-            .count(),
-        1
+            .all(|row| row.content["wake"] == json!(true)),
+        "SA-13: every progress report carries the wake flag, whatever the model sent"
     );
     peers
         .parent
@@ -642,7 +642,7 @@ async fn a_quiet_progress_report_ends_an_open_wait_but_does_not_wake_an_idle_age
     engine.stop().await;
 }
 
-// @scenario subagent-result-immediate-resume@a0caa511acd41dd2
+// @scenario subagent-result-immediate-resume@1c6600bef9f8e968
 // @proves D-07 S-06
 #[tokio::test]
 async fn a_late_result_after_the_main_agent_is_stopped_does_not_restart_it() {
@@ -714,7 +714,7 @@ async fn a_late_result_after_the_main_agent_is_stopped_does_not_restart_it() {
     engine.stop().await;
 }
 
-// @scenario subagent-result-immediate-resume@a0caa511acd41dd2
+// @scenario subagent-result-immediate-resume@1c6600bef9f8e968
 // @proves O-05 P-02 W-06
 #[tokio::test]
 async fn a_delivery_whose_effect_failed_is_retried_by_patrol_and_applies_once() {
