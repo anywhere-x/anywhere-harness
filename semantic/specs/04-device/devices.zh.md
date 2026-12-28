@@ -76,7 +76,7 @@
 
 - **DV-16** 文件原语（DV-03 的必备能力）共用 Device 路径解析。文件大小由 `file.stat` 随文件元数据一并返回。相对路径按**本次调用的数据根**解析（DV-20），绝对路径按设备操作系统处理。父目录、绝对路径及符号链接遵循设备系统账户的权限。根目录只提供相对路径的基准。写入的末段必须是文件名。仅新建按系统顺序解析父路径，由系统原子裁定末段目录项是否已占用。缺失的父路径分量后接 `..` 时拒绝请求，保留原目录。设备认证和调用方的业务授权各有自己的入口。代理工具按权限规则与写入范围判定写入，显式命令沙箱按 DV-11 执行。
   - `read(path, offset, length)`：按有界字节范围读。省略 `length` 时最多读取 16 MiB。`with_metadata=true` 时从读取正文的同一文件句柄取得 `modified_at`。此时可在 `offset=0` 且指定 `length` 时给出 `start_line`（从 1 起的行号）或 `tail_lines`（末尾行数），二者互斥。设备按 LF 分行，末尾换行不产生额外空行，从相应方向分块定位并返回实际字节起点。定位最多扫描 256 MiB、25 秒，检查取消，超限明确返回 `RESOURCE_EXHAUSTED`，不把未定位到的内容当作空文件。
-  - `write(path, data, create_new)`：按操作系统权限创建必要的父目录，在目标文件系统原子发布完整文件。普通写入以最后一次成功发布为准。显式 `create_new: true` 由系统原语排他创建，同名时返回 `FILE_CONFLICT` 并保留原条目。 带 `mode` 时是分块追加写（DV-52），`commit` 一次改名发布。
+  - `write(path, data, create_new)`：按操作系统权限创建必要的父目录，在目标文件系统原子发布完整文件。普通写入以最后一次成功发布为准。显式 `create_new: true` 由系统原语排他创建，同名时返回 `FILE_CONFLICT` 并保留原条目。 带 `mode` 时是分块追加写（DV-52），`commit` 一次改名发布。`commit` 发布的就是追加所组装的那份临时文件本身，经它自己的句柄改名到目标位置；在设备支持的每一个宿主上——Unix 与 Windows 一视同仁——`commit` 不把它读回内存，也不把它另写一遍，因此设备在 `commit` 时的内存占用不取决于文件大小（DV-36）。
   - `stat(path, with_hash)`：每个成功响应都交回 `exists` 与 `resolved_path`，后者是设备按文件原语同一过程解析的完整真实绝对路径，包含符号链接解析结果；目标或父目录不存在时仍解析已存在的部分并保留未存在的路径部分，不创建目标。存在时另带 `type`（`file` / `dir` / `symlink`）、`size`、`modified_at`；`with_hash` 为真时文件另带 `content_hash`。不存在交回 `exists: false`，仍必须带 `resolved_path`。字段缺失、空值、错误类型或不是设备操作系统下的完整绝对路径按 `DEVICE_PROTOCOL_VIOLATION` 失败，不按参数或数据根补值。CopyFile 两端声明及审批恢复见 [`copy-paths.md`](./copy-paths.zh.md)。
   - `list(path)`：每项 `name`、`type`、`size`、`modified_at`；路径不是目录按 `NOT_A_DIRECTORY` 失败。
   目录新建、移动和删除使用 `exec.params.file_mutation`。设备按具体动作核对文件授权，再直接执行原生文件操作。所有路径都是字面参数。转移到 `exec` 后，移动仍由操作系统原子裁定目标冲突。
@@ -85,7 +85,7 @@
   - `delete(path)`：删文件或整棵目录；不存在交回 `deleted: false`。
   - `move(from, to, overwrite)`：来源不存在 `PATH_NOT_FOUND`；目标已存在且 `overwrite` 不为真 `PATH_EXISTS`。
 
-  引擎配对所用的协议版本是随包契约声明的版本；写作时为 `1`，只在生成的 manifest 中声明一次（DV-26）。目录事实、逐操作设备授权、请求身份与请求响应配对、时钟/标准指纹和当前实例与资源句柄共用唯一机器契约 `contracts/device-operations.schema.json`。配对只由版本决定：与契约声明不同的版本按 DV-04 作为协议不兼容拒绝，不做降级，也不比对任何契约摘要。
+  引擎配对所用的协议版本是随包契约声明的版本；它只在生成的 manifest（`packages/device-protocol/contracts/manifest.json`）中声明一次，这里不再重复（DV-26）。目录事实、逐操作设备授权、请求身份与请求响应配对、时钟/标准指纹和当前实例与资源句柄共用唯一机器契约 `contracts/device-operations.schema.json`。配对只由版本决定：与契约声明不同的版本按 DV-04 作为协议不兼容拒绝，不做降级，也不比对任何契约摘要。
 
 - **DV-22** 搜索原语（search / glob）全部经 DV-16 的同一条路径解析（起点字段 `path`，相对路径按本次调用的数据根解析，绝对路径原样使用；数据根不是访问边界也不是输出基准）：
 

@@ -25,8 +25,8 @@ use anywhere_engine_runtime::{
 };
 use anywhere_engine_store::store::{
     ApprovalReviewer, ApprovedAction, ExternalWaitBlock, McpToolDeclaration as DeclaredTool,
-    McpToolOperation as Operation, ToolCatalogue, ToolSourceResolution, ToolSourceStatus,
-    ToolSources, ToolState,
+    McpToolOperation as Operation, TIMEOUT_RESULT_MAX_CHARS, ToolCatalogue, ToolSourceResolution,
+    ToolSourceStatus, ToolSources, ToolState,
     anywhere_mcp_state, mcp_identifier as identifier,
 };
 use futures_util::future::join_all;
@@ -46,8 +46,6 @@ pub(super) use transport::Pool;
 const KIND: &str = "mcp";
 const PROTOCOL: &str = "anywhere-v2";
 const ANYWHERE_PROTOCOL: &str = "anywhere-v1";
-/// TL-10: the longest `timeout_result` a block may carry. One line for the model.
-const TIMEOUT_RESULT_MAX_CHARS: usize = 1024;
 const ANYWHERE_INPUT: &str = "anywhere/input";
 const DEFAULT_TIMEOUT_S: f64 = 30.0;
 const MAX_TIMEOUT_S: f64 = 300.0;

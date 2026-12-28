@@ -147,6 +147,9 @@ fn http_gate_admits_exactly_the_keys_of_each_modes_contract_shape() {
         ("asset.pack", { let mut p = path.clone(); p["mode"] = json!("begin"); p }),
         ("asset.pack", { let mut p = path.clone(); p["mode"] = json!("read"); p["append_id"] = json!(id); p["offset"] = json!(0); p }),
         ("asset.pack", { let mut p = path.clone(); p["mode"] = json!("read"); p["append_id"] = json!(id); p["offset"] = json!(0); p["length"] = json!(16); p }),
+        // The snapshot's release is the primitive's own mode (DV-52), so its
+        // contract shape is admitted like any other.
+        ("asset.pack", { let mut p = path.clone(); p["mode"] = json!("abort"); p["append_id"] = json!(id); p }),
     ];
     for (operation, params) in &admitted {
         assert!(admit(operation, params.clone()), "{operation} refused a contract shape: {params}");
@@ -175,13 +178,28 @@ fn http_gate_admits_exactly_the_keys_of_each_modes_contract_shape() {
         ("asset.unpack", with(with(name.clone(), "mode", json!("begin")), "path", json!("x")), "unpack carrying a path key"),
         ("asset.pack", with(with(path.clone(), "mode", json!("append")), "append_id", json!(id)), "pack has no append"),
         ("asset.pack", with(with(path.clone(), "mode", json!("commit")), "append_id", json!(id)), "pack has no commit"),
-        ("asset.pack", with(with(path.clone(), "mode", json!("abort")), "append_id", json!(id)), "pack has no abort"),
+        ("asset.pack", with(with(path.clone(), "mode", json!("abort")), "data_b64", json!("eA==")), "pack abort carrying data and no id"),
         ("asset.pack", with(with(path.clone(), "mode", json!("read")), "append_id", json!(id)), "read without an offset"),
         ("asset.pack", with(with(with(path.clone(), "mode", json!("read")), "offset", json!(0)), "append_id", json!(id)), "read with a zero offset and an id: admitted below"),
         ("asset.pack", with(with(with(path.clone(), "mode", json!("read")), "append_id", json!(id)), "offset", json!(-1)), "read with a negative offset"),
         ("asset.pack", with(with(with(with(path.clone(), "mode", json!("read")), "append_id", json!(id)), "offset", json!(0)), "length", json!(1.5)), "read with a fractional length"),
         ("asset.pack", with(with(path.clone(), "mode", json!("begin")), "data_b64", json!("eA==")), "pack begin carrying data"),
     ];
+    // The pack abort takes exactly root, path, mode and append_id: a key of
+    // another mode beside them, or the id spelled wrongly, is refused.
+    for (params, what) in [
+        (with(with(path.clone(), "mode", json!("abort")), "append_id", json!(id)), "the whole shape: admitted"),
+        (with(with(with(path.clone(), "mode", json!("abort")), "append_id", json!(id)), "offset", json!(0)), "abort carrying an offset"),
+        (with(with(with(path.clone(), "mode", json!("abort")), "append_id", json!(id)), "data_b64", json!("eA==")), "abort carrying data"),
+        (with(with(with(path.clone(), "mode", json!("abort")), "append_id", json!(id)), "size", json!(1)), "abort carrying a size"),
+        (with(with(path.clone(), "mode", json!("abort")), "append_id", json!("")), "abort with an empty id"),
+    ] {
+        if what.starts_with("the whole shape") {
+            assert!(admit("asset.pack", params.clone()), "{what}: {params}");
+        } else {
+            assert!(!admit("asset.pack", params.clone()), "asset.pack admitted {what}: {params}");
+        }
+    }
     // Two entries above are stated only to be told apart from their neighbours
     // and are in fact admitted; they are checked as such and left out here.
     for (index, (operation, params, what)) in refusals.iter().enumerate() {
@@ -202,4 +220,48 @@ fn http_gate_admits_exactly_the_keys_of_each_modes_contract_shape() {
         params["format"] = json!("mcp-directory-v1");
         assert!(!admit(operation, params), "{operation} admitted a retired key beside a mode");
     }
+}
+
+/// `file_append` is one capability fact that a caller reads as "a chunked
+/// transfer can run on this binding" (DV-52). A transfer needs `file.write`
+/// append, `asset.pack` begin/read/abort and `asset.unpack`
+/// begin/append/commit/abort, each authorized by its own primitive's grant, so
+/// the fact is true only for a binding that grants all three. A binding that
+/// grants only some of them used to state true, and a caller that trusted it
+/// reached `PERMISSION_DENIED` halfway through the transfer.
+///
+/// @proves DV-52
+#[test]
+fn file_append_is_stated_only_for_a_binding_that_grants_every_chunked_primitive() {
+    use super::super::state::Binding;
+    use std::collections::HashSet;
+
+    let reverse = |granted: &[&str]| Binding::Reverse {
+        operations: granted.iter().map(|op| op.to_string()).collect::<HashSet<String>>(),
+    };
+    let all = ["file.write", "asset.pack", "asset.unpack"];
+    // The public listener's scope is the whole contract, so it states true.
+    assert!(Binding::Http.serves_chunked_append());
+    // All three: true.
+    assert!(reverse(&all).serves_chunked_append());
+    assert!(reverse(&["capabilities", "file.stat", "file.write", "asset.pack", "asset.unpack"]).serves_chunked_append());
+    // Only some of them: false, whichever is missing and whatever else is granted.
+    for missing in 0..all.len() {
+        let partial: Vec<&str> = all
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| *index != missing)
+            .map(|(_, op)| *op)
+            .collect();
+        assert!(
+            !reverse(&partial).serves_chunked_append(),
+            "a binding granting only {partial:?} stated the chunked-append mode"
+        );
+    }
+    // Each one alone, and none: false.
+    for alone in all {
+        assert!(!reverse(&[alone]).serves_chunked_append(), "a binding granting only {alone} stated the mode");
+    }
+    assert!(!reverse(&[]).serves_chunked_append());
+    assert!(!reverse(&["capabilities", "file.stat", "file.read", "exec"]).serves_chunked_append());
 }

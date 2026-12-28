@@ -147,6 +147,72 @@ mod windows_publication {
         Err(io::Error::new(io::ErrorKind::AlreadyExists, "could not allocate a staging file"))
     }
 
+    /// Publish a file that is already complete on disk, through the handle it
+    /// was written with, onto `name` in `parent_path`.
+    ///
+    /// The destination's access policy is carried onto the staged inode, a
+    /// destination that appears during publication is re-inspected rather
+    /// than overwritten blindly, and the publication itself is one rename by
+    /// handle: the staged object is what is published, so the target is
+    /// unchanged until the rename and the rename is atomic. This is the one
+    /// publication of an ordinary write and of a chunked append's `commit`;
+    /// they differ only in where the complete file came from, and so in who
+    /// removes it when publication fails: an ordinary write's own staging
+    /// file is removed by the Stage that owns it, and a chunked append's
+    /// temporary file is left to the caller, who can still abort it.
+    ///
+    /// The receipt closure reads the staged file before publication, so the
+    /// time it reports belongs to the inode that was published and not to
+    /// whatever replaces the destination later.
+    fn publish_handle<T>(
+        parent_path: &Path,
+        name: &str,
+        staged: fs::File,
+        receipt: impl FnOnce(&fs::File) -> io::Result<T>,
+    ) -> Result<T, super::PublishError> {
+        let parent = ParentDirectory::open(parent_path)?;
+        let directory = parent.file()?;
+        let mut existing = capture(&directory, Path::new(name))?;
+        let result = receipt(&staged)?;
+        for _ in 0..8 {
+            let inherited;
+            let access = match existing.as_ref() {
+                Some((_, access)) => access,
+                None => {
+                    // Derive new-file access late, after flushing the staged data.
+                    inherited = Access::inherited_file(&directory)?;
+                    &inherited
+                }
+            };
+            access.apply_to(&staged)?;
+            let current = capture(&directory, Path::new(name))?;
+            if current != existing {
+                existing = current;
+                continue;
+            }
+            if existing.is_none() && *access != Access::inherited_file(&directory)? {
+                continue;
+            }
+            if *access != Access::of(&staged)? {
+                continue;
+            }
+            let published = if existing.is_some() {
+                rename_over(&staged, &parent, name)
+            } else {
+                rename_new(&staged, &parent, name)
+            };
+            match published {
+                Ok(()) => return Ok(result),
+                Err(failure) if existing.is_none() && failure.source().kind() == io::ErrorKind::AlreadyExists => {
+                    existing = capture(&directory, Path::new(name))?;
+                }
+                Err(failure) => return Err(super::PublishError::publication(failure.into_source())),
+            }
+        }
+        Err(io::Error::new(io::ErrorKind::WouldBlock,
+            "Device destination access changed during publication").into())
+    }
+
     pub(super) fn publish_write<T>(
         target: &Path,
         bytes: &[u8],
@@ -160,48 +226,39 @@ mod windows_publication {
         let directory = parent.file()?;
         let mut staged = stage(&directory, name, bytes)?;
         staged.file.sync_all()?;
-        let mut existing = capture(&directory, Path::new(name))?;
-        let result = receipt(&staged.file)?;
-        for _ in 0..8 {
-            let inherited;
-            let access = match existing.as_ref() {
-                Some((_, access)) => access,
-                None => {
-                    // Derive new-file access late, after flushing the staged data.
-                    inherited = Access::inherited_file(&directory)?;
-                    &inherited
-                }
-            };
-            access.apply_to(&staged.file)?;
-            let current = capture(&directory, Path::new(name))?;
-            if current != existing {
-                existing = current;
-                continue;
-            }
-            if existing.is_none() && *access != Access::inherited_file(&directory)? {
-                continue;
-            }
-            if *access != Access::of(&staged.file)? {
-                continue;
-            }
-            let published = if existing.is_some() {
-                rename_over(&staged.file, &parent, name)
-            } else {
-                rename_new(&staged.file, &parent, name)
-            };
-            match published {
-                Ok(()) => {
-                    staged.published = true;
-                    return Ok(result);
-                }
-                Err(failure) if existing.is_none() && failure.source().kind() == io::ErrorKind::AlreadyExists => {
-                    existing = capture(&directory, Path::new(name))?;
-                }
-                Err(failure) => return Err(super::PublishError::publication(failure.into_source())),
-            }
-        }
-        Err(io::Error::new(io::ErrorKind::WouldBlock,
-            "Device destination access changed during publication").into())
+        // Publication renames by handle through a duplicate, so the Stage can
+        // keep its own handle and remove the staging file if publication
+        // fails; on success the file has been renamed away and the Stage
+        // leaves it alone.
+        let published = publish_handle(parent_path, name, staged.file.try_clone()?, receipt);
+        staged.published = published.is_ok();
+        published
+    }
+
+    /// Publish the caller's already-complete file onto `target` by renaming
+    /// that very file (DV-52). Nothing is read back into memory and nothing is
+    /// written twice: the temporary file a chunked append assembled is the
+    /// object that lands at the destination. The file is left in place, still
+    /// the caller's to abort, whenever publication does not succeed.
+    ///
+    /// `staged` is a duplicate of the handle the caller wrote the whole
+    /// through. The append opened that file with every right publication
+    /// needs -- DELETE for the rename by handle, WRITE_DAC to carry a
+    /// destination ACL onto the file, WRITE_OWNER and READ_CONTROL to read and
+    /// install owner and policy, and the synchronize and read-attributes
+    /// rights every handle here carries -- so the object that is renamed is
+    /// the object that was written, by identity and not merely by name, and
+    /// the file is never reopened by path while the caller's handle is open.
+    pub(super) fn publish_staged<T>(
+        target: &Path,
+        staged: fs::File,
+        receipt: impl FnOnce(&fs::File) -> io::Result<T>,
+    ) -> Result<T, super::PublishError> {
+        let name = target.file_name().ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?
+            .to_str().ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+        let parent_path = target.parent().ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+        fs::create_dir_all(parent_path)?;
+        publish_handle(parent_path, name, staged, receipt)
     }
 }
 
@@ -359,7 +416,12 @@ pub(crate) fn publish_staged<T>(
         )
         .into())
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        require_regular_file(&file.metadata()?)?;
+        windows_publication::publish_staged(&target, file.try_clone()?, receipt)
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         publish_staged_portable(&target, &staged, receipt)
     }
@@ -381,12 +443,14 @@ fn require_same_directory(staged: &Path, target: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// The publication of an already-staged file on a host that is not Unix.
-/// The destination's access policy is carried by the same staged-inode
-/// mechanism an ordinary write uses there: the bytes are copied into a new
-/// staged file next to the destination and published by the host's own
-/// exclusive or replacing rename, after which the caller's file is removed.
-#[cfg(not(unix))]
+/// The publication of an already-staged file on a host that is neither Unix
+/// nor Windows. The destination's access policy is carried by the same
+/// staged-inode mechanism an ordinary write uses there: the bytes are copied
+/// into a new staged file next to the destination and published by the host's
+/// own exclusive or replacing rename, after which the caller's file is
+/// removed. This copy is the known cost of such a host: it reads the whole
+/// staged file into memory, where Unix and Windows rename the file itself.
+#[cfg(not(any(unix, windows)))]
 fn publish_staged_portable<T>(
     target: &Path,
     staged: &Path,

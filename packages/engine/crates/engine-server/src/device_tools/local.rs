@@ -915,13 +915,14 @@ enum ProductPath {
 /// What a chunked asset step is about, which decides the Local axis it is
 /// adjudicated on. A pack reads a directory (scan); an unpack onto the target
 /// writes a tree below the version directory's parent (write-tree); and the
-/// release of a source `asset.pack` snapshot — an `asset.unpack` `abort`
+/// release of a source `asset.pack` snapshot — the primitive's own `abort`
 /// carrying the snapshot's id — only deletes a private temporary file the scan
-/// created, so it is judged on the scan axis at the source data root (DV-52).
+/// created, so it is judged on the scan axis, at the source directory and
+/// under the same `asset.pack` permission as the pack itself (DV-52).
 pub(super) enum AssetStep<'a> {
     Pack { path: &'a str },
     Unpack { parent: &'a str },
-    Release,
+    Release { path: &'a str },
 }
 
 impl LocalDevice {
@@ -1864,8 +1865,8 @@ impl LocalDevice {
     }
 
     /// One step of a chunked asset operation (DV-52): `asset.pack` with a
-    /// `mode` (`begin`, `read`), or `asset.unpack` with a `mode` (`begin`,
-    /// `append`, `commit`, `abort`). The per-chunk byte cap is checked on the
+    /// `mode` (`begin`, `read`, `abort`), or `asset.unpack` with a `mode`
+    /// (`begin`, `append`, `commit`, `abort`). The per-chunk byte cap is checked on the
     /// chunk actually sent, never on the whole package, so a package may be
     /// any size; and the caller names the receipt shape it expects.
     pub(super) async fn asset_step<
@@ -1889,21 +1890,22 @@ impl LocalDevice {
             (AssetStep::Unpack { parent }, "asset.unpack") => {
                 self.permit("asset.unpack", PathAccess::WriteTree, parent)?;
             }
-            (AssetStep::Release, "asset.unpack") => {
-                self.permit("asset.pack", PathAccess::Scan, &self.root.clone())?;
+            (AssetStep::Release { path }, "asset.pack") => {
+                self.permit("asset.pack", PathAccess::Scan, path)?;
+                params["path"] = json!(path);
             }
             _ => return Err(known("INVALID_ARGUMENT")),
         }
         // The cap is on the decoded bytes of this one chunk, never on the
-        // whole package. The encoded length alone cannot tell `cap` from
-        // `cap + 1` or `cap + 2` (three byte counts share one Base64
-        // length), so the padding is taken off.
-        if let Some(encoded) = params.get("data_b64").and_then(Value::as_str) {
-            let padding = encoded.len() - encoded.trim_end_matches('=').len();
-            let decoded = encoded.len() / 4 * 3 - padding.min(2);
-            if decoded > self.runtime.max_file_write_bytes {
-                return Err(known("RESOURCE_EXHAUSTED"));
-            }
+        // whole package, and it is the same bound `append_step` applies to a
+        // `file.write` chunk: one function decides it. The encoded length
+        // alone cannot tell `cap` from `cap + 1` or `cap + 2` (three byte
+        // counts share one Base64 length), so the decoded count is what is
+        // compared, with the padding taken off.
+        if let Some(encoded) = params.get("data_b64").and_then(Value::as_str)
+            && decoded_len(encoded).is_some_and(|len| len > self.runtime.max_file_write_bytes)
+        {
+            return Err(known("RESOURCE_EXHAUSTED"));
         }
         params["root"] = json!(self.root);
         self.runtime

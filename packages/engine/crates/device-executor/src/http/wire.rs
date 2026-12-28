@@ -221,10 +221,10 @@ fn valid_params(operation: &str, params: &Map<String, Value>) -> bool {
         // One generic directory archive (DV-14). A `format` member belongs to
         // no version of these two operations and is refused as unknown.
         // With `mode` the two are the segmented forms of DV-52: `asset.pack`
-        // packs once into a snapshot and reads ranges off it, `asset.unpack`
-        // receives a package by chunked append. Each mode is its own complete
-        // parameter shape in the contract, so the gate admits exactly the keys
-        // that shape lists and no other.
+        // packs once into a snapshot, reads ranges off it and releases it by
+        // `abort`; `asset.unpack` receives a package by chunked append. Each
+        // mode is its own complete parameter shape in the contract, so the
+        // gate admits exactly the keys that shape lists and no other.
         "asset.pack" => match params.get("mode").and_then(Value::as_str) {
             None => only(&["root", "path"]) && with_path(),
             Some("begin") => only(&["root", "path", "mode"]) && with_path(),
@@ -234,6 +234,9 @@ fn valid_params(operation: &str, params: &Map<String, Value>) -> bool {
                     && id(params["append_id"].as_str().unwrap_or(""))
                     && params.get("offset").is_some_and(safe_offset)
                     && optional("length", safe_offset)
+            }
+            Some("abort") => {
+                only(&["root", "path", "mode", "append_id"]) && with_path() && append_id()
             }
             Some(_) => false,
         },

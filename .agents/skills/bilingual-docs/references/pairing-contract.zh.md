@@ -52,7 +52,7 @@ npm run test:i18n                                               # the gate's own
 
 **不在范围内：**
 
-- `semantic/specs/`、`semantic/scenarios/`、`semantic/checks/`、`semantic/wording.md`——规范语料库用中文写成，由 `npm run check` 按约束编号和绑定指纹检查。是否为它配对是另一个决定；在此之前其中文是唯一来源。
+- `semantic/` 下清单没有列出的部分。按规则只保留中文的有三类：问题登记 `semantic/issues/`、项目检查 `semantic/checks/`、用词表 `semantic/wording.md`。除此之外，还有个别单篇文档和个别场景只是尚未登记。规范和场景与仓库其他文档一样配对；哪些在范围内由清单说了算，本页不逐一列举。
 - i18n 表自身——[术语表](terminology.md)本身即双语；`translation-rules.md` 已配对。
 
 **排除**的源文件不得有 `.zh.md`，也不得有 `.i18n.yaml`：

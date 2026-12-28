@@ -53,10 +53,11 @@ export type DeviceWriteCommitParams = { "root": DeviceAbsolutePath; "path": Devi
 export type DeviceWriteAbortParams = { "root": DeviceAbsolutePath; "path": DevicePath; "mode": "abort"; "append_id": DeviceId; };
 export type DeviceSearchParams = { "root": DeviceAbsolutePath; "path": DevicePath; "pattern": string; "include": string; "max_matches": number; };
 export type DeviceGlobParams = { "root": DeviceAbsolutePath; "path": DevicePath; "pattern": string; };
-export type DeviceAssetPackParams = (DeviceAssetPackWholeParams) | (DeviceAssetPackBeginParams) | (DeviceAssetPackReadParams);
+export type DeviceAssetPackParams = (DeviceAssetPackWholeParams) | (DeviceAssetPackBeginParams) | (DeviceAssetPackReadParams) | (DeviceAssetPackAbortParams);
 export type DeviceAssetPackWholeParams = { "root": DeviceAbsolutePath; "path": DevicePath; };
 export type DeviceAssetPackBeginParams = { "root": DeviceAbsolutePath; "path": DevicePath; "mode": "begin"; };
 export type DeviceAssetPackReadParams = { "root": DeviceAbsolutePath; "path": DevicePath; "mode": "read"; "append_id": DeviceId; "offset": DeviceOffset; "length"?: DeviceOffset; };
+export type DeviceAssetPackAbortParams = { "root": DeviceAbsolutePath; "path": DevicePath; "mode": "abort"; "append_id": DeviceId; };
 export type DeviceAssetParams = (DeviceAssetWholeParams) | (DeviceAssetBeginParams) | (DeviceAssetAppendParams) | (DeviceAssetCommitParams) | (DeviceAssetAbortParams);
 export type DeviceAssetWholeParams = { "root": DeviceAbsolutePath; "name": string; "data_b64": DeviceBytes; };
 export type DeviceAssetBeginParams = { "root": DeviceAbsolutePath; "name": string; "mode": "begin"; };
@@ -186,7 +187,7 @@ export interface DeviceResultsByOperation {
 "mcp.close_owner": DeviceOkResult;
 "search": DeviceSearchResult;
 "glob": DeviceGlobResult;
-"asset.pack": (DeviceAssetPackResult) | (DeviceAppendPackBeginResult) | (DeviceFileReadResult);
+"asset.pack": (DeviceAssetPackResult) | (DeviceAppendPackBeginResult) | (DeviceFileReadResult) | (DeviceAppendAbortResult);
 "asset.unpack": (DeviceAssetUnpackResult) | (DeviceAppendBeginResult) | (DeviceAppendChunkResult) | (DeviceAppendAbortResult);
 "exec": DeviceExecOperationResult;
 "exec.yield": DeviceExecYieldResult;

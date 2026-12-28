@@ -239,7 +239,7 @@ impl Writer<'_> {
 // whole in exactly the shape a whole-file `write` returns, and the published
 // file is byte-for-byte what one ordinary write of the same content produces.
 //
-// @scenario copy-file-transfer-bounds@63b2d01215168ef7
+// @scenario copy-file-transfer-bounds@1cf1f78520416767
 #[test]
 fn three_chunks_publish_their_concatenation_like_one_whole_write() {
     let directory = tempfile::tempdir().unwrap();
@@ -315,7 +315,7 @@ fn three_chunks_publish_their_concatenation_like_one_whole_write() {
 // Step 2 of DV-52 (DV-36): an empty file is `begin` and a zero-chunk `commit`
 // that checks the zero length and the empty-content digest.
 //
-// @scenario copy-file-transfer-bounds@63b2d01215168ef7
+// @scenario copy-file-transfer-bounds@1cf1f78520416767
 #[test]
 fn an_empty_file_commits_with_zero_size_and_the_empty_digest() {
     let directory = tempfile::tempdir().unwrap();
@@ -347,7 +347,7 @@ fn an_empty_file_commits_with_zero_size_and_the_empty_digest() {
 // Step 3 of DV-52: an unknown `append_id`, and one whose append already
 // finished, are refused with `INVALID_ARGUMENT` and change nothing.
 //
-// @scenario copy-file-transfer-bounds@63b2d01215168ef7
+// @scenario copy-file-transfer-bounds@1cf1f78520416767
 #[test]
 fn unknown_and_finished_append_ids_are_refused_as_invalid_arguments() {
     let directory = tempfile::tempdir().unwrap();
@@ -401,7 +401,7 @@ fn unknown_and_finished_append_ids_are_refused_as_invalid_arguments() {
 // content. The append stays in progress, so the caller can still abort it or
 // commit it again with the right declaration.
 //
-// @scenario copy-file-transfer-bounds@63b2d01215168ef7
+// @scenario copy-file-transfer-bounds@1cf1f78520416767
 #[test]
 fn a_disagreeing_commit_is_a_file_conflict_and_publishes_nothing() {
     let directory = tempfile::tempdir().unwrap();
@@ -457,7 +457,7 @@ fn a_disagreeing_commit_is_a_file_conflict_and_publishes_nothing() {
 // Step 5 of DV-52: one chunk over `MAX_FILE_WRITE_BYTES` is `RESOURCE_EXHAUSTED`,
 // a rejection that leaves the accumulated length where it was.
 //
-// @scenario copy-file-transfer-bounds@63b2d01215168ef7
+// @scenario copy-file-transfer-bounds@1cf1f78520416767
 #[test]
 fn a_chunk_over_the_cap_is_resource_exhausted_and_changes_nothing() {
     use anywhere_device_executor::local_ipc::MAX_FILE_WRITE_BYTES;
@@ -502,7 +502,7 @@ fn a_chunk_over_the_cap_is_resource_exhausted_and_changes_nothing() {
 // aborting an already-aborted id still answers `aborted: true`, because abort
 // is the idempotent cleanup.
 //
-// @scenario copy-file-transfer-bounds@63b2d01215168ef7
+// @scenario copy-file-transfer-bounds@1cf1f78520416767
 #[test]
 fn abort_removes_the_temporary_file_and_is_idempotent() {
     let directory = tempfile::tempdir().unwrap();
@@ -544,7 +544,7 @@ fn abort_removes_the_temporary_file_and_is_idempotent() {
 // The behaviour under test is time passing, so the test sets each file's mtime
 // to the evidence it wants rather than waiting for it to pass.
 //
-// @scenario copy-file-transfer-bounds@63b2d01215168ef7
+// @scenario copy-file-transfer-bounds@1cf1f78520416767
 #[test]
 fn begin_cleans_only_its_own_residue_older_than_a_day() {
     let directory = tempfile::tempdir().unwrap();
@@ -621,11 +621,123 @@ fn begin_cleans_only_its_own_residue_older_than_a_day() {
     device.finish(true);
 }
 
+// Step 7b of DV-52: an append that is still in progress is not residue,
+// however long it has been open. The residue rule is "older than a day is
+// residue" only for a file no entry names; a live append's temporary file is
+// spared, so an append open for more than a day still appends and publishes
+// instead of writing into an unlinked inode and failing at commit.
+//
+// The age is set on the file's mtime directly, as Step 7 does.
+//
+// @scenario copy-file-transfer-bounds@1cf1f78520416767
+// @proves DV-52
+#[test]
+fn an_append_in_progress_is_not_residue_however_old_its_file_is() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = canonical(directory.path());
+    let target_directory = root.join("dir");
+    fs::create_dir(&target_directory).unwrap();
+    let now = SystemTime::now();
+    let stale_age = RESIDUE_AFTER + Duration::from_secs(60 * 60);
+    let mut device = Process::start();
+    let writer = Writer { root: &root };
+
+    // An append opens, takes one chunk, and then its file grows a day old.
+    let live = writer.begin_ok(&mut device, "begin-live", "dir/live.bin");
+    writer.append(&mut device, "append-live-1", "dir/live.bin", &live, b"first ");
+    let live_temp = append_temps(&target_directory)[0].clone();
+    touch(&live_temp, now - stale_age);
+    // Real residue sits beside it, of the same age: it must still go.
+    let residue = target_directory.join(format!("{TEMP_PREFIX}{}", "f".repeat(32)));
+    fs::write(&residue, b"residue").unwrap();
+    touch(&residue, now - stale_age);
+
+    // A second append in the SAME directory runs the residue scan there.
+    let second = writer.begin_ok(&mut device, "begin-second", "dir/second.bin");
+    assert!(!residue.exists(), "true residue past a day was not cleaned");
+    assert!(live_temp.exists(), "the live append's file was removed as residue");
+    assert_eq!(append_temps(&target_directory).len(), 2, "{:?}", names(&target_directory));
+
+    // The long-lived append is intact: its next chunk lands in its own file,
+    // the accumulated length carries on from where it was, and its commit
+    // publishes exactly what was appended.
+    let receipt = writer.append(&mut device, "append-live-2", "dir/live.bin", &live, b"second");
+    assert_eq!(receipt["size"], 12, "{receipt}");
+    assert_eq!(fs::read(&live_temp).unwrap(), b"first second");
+    let published = writer.commit_ok(&mut device, "commit-live", "dir/live.bin", &live, b"first second");
+    assert_eq!(published["size"], 12);
+    assert_eq!(fs::read(root.join("dir/live.bin")).unwrap(), b"first second");
+    // The other append is untouched and finishes on its own.
+    let published = writer.commit_ok(&mut device, "commit-second", "dir/second.bin", &second, b"");
+    assert_eq!(published["size"], 0);
+    assert_eq!(temp_files(&target_directory), Vec::<PathBuf>::new(), "{:?}", names(&target_directory));
+    device.finish(true);
+}
+
+// Step 7c of DV-52: the table of entries in progress is bounded. Each entry
+// holds an open file, so a Runtime that is never told to abort must not
+// accumulate them without end: a `begin` past the cap is `RESOURCE_EXHAUSTED`,
+// a rejection that leaves no temporary file behind, and the entries already in
+// progress are untouched. An `abort` frees a place, and the next `begin`
+// takes it.
+//
+// @proves DV-52
+#[test]
+fn the_append_table_is_bounded_and_a_full_table_refuses_without_residue() {
+    use anywhere_device_executor::local_ipc::{MAX_APPEND_ENTRIES, MAX_FILE_WRITE_BYTES};
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = canonical(directory.path());
+    let mut device = Process::start();
+    let writer = Writer { root: &root };
+    let mut ids = Vec::new();
+    for index in 0..MAX_APPEND_ENTRIES {
+        ids.push(writer.begin_ok(&mut device, &format!("begin-{index}"), &format!("dir/file-{index}.bin")));
+    }
+    assert_eq!(append_temps(&root.join("dir")).len(), MAX_APPEND_ENTRIES);
+    // One more is refused, and the refusal created nothing.
+    let over = writer.common("dir/file-over.bin", "begin");
+    refused(&device.exchange("begin-over", "file.write", over), "RESOURCE_EXHAUSTED");
+    assert_eq!(append_temps(&root.join("dir")).len(), MAX_APPEND_ENTRIES, "a refused begin left a temporary file");
+    assert!(!root.join("dir/file-over.bin").exists());
+    // The same bound holds for a snapshot, which takes an entry of the same table.
+    let source = source(&root);
+    let packer = Packer { root: &root, path: source.to_str().unwrap() };
+    let pack_over = device.exchange("pack-over", "asset.pack", json!({"root": root, "path": source, "mode": "begin"}));
+    refused(&pack_over, "RESOURCE_EXHAUSTED");
+    assert_eq!(append_temps(&root).len(), 0, "{:?}", names(&root));
+    // Every entry already in progress is intact: the first one still appends
+    // and publishes, and the last one is still addressable.
+    writer.append(&mut device, "append-first", "dir/file-0.bin", &ids[0], b"still open");
+    let published = writer.commit_ok(&mut device, "commit-first", "dir/file-0.bin", &ids[0], b"still open");
+    assert_eq!(published["size"], 10);
+    // A commit published an entry, so one place is free again.
+    let refilled = writer.begin_ok(&mut device, "begin-refilled", "dir/file-refilled.bin");
+    let over_again = writer.common("dir/file-over.bin", "begin");
+    refused(&device.exchange("begin-over-again", "file.write", over_again), "RESOURCE_EXHAUSTED");
+    // An abort frees a place too, and the snapshot takes it.
+    let last = MAX_APPEND_ENTRIES - 1;
+    writer.abort_ok(&mut device, "abort-last", &format!("dir/file-{last}.bin"), &ids[last]);
+    let pack = packer.begin(&mut device, "pack-refilled");
+    assert_outcome(&pack, "completed", "known", None);
+    let pack_id = pack["result"]["append_id"].as_str().unwrap().to_owned();
+    assert_eq!(append_temps(&root).len(), 1, "the snapshot's temporary file");
+    assert_eq!(packer.abort(&mut device, "pack-release", &pack_id)["result"], json!({"aborted": true}));
+    writer.abort_ok(&mut device, "abort-refilled", "dir/file-refilled.bin", &refilled);
+    // Clean up the rest so the Device exits tidy.
+    for (index, id) in ids.iter().enumerate().skip(1).take(last - 1) {
+        writer.abort_ok(&mut device, &format!("cleanup-{index}"), &format!("dir/file-{index}.bin"), id);
+    }
+    assert_eq!(temp_files(&root.join("dir")), Vec::<OsString>::new(), "{:?}", names(&root.join("dir")));
+    assert_eq!(append_temps(&root), Vec::<PathBuf>::new());
+    device.finish(true);
+}
+
 // Step 8 of DV-52: the later modes of one append must name the same `root`
 // and `path` as the `begin` did. Another one is `INVALID_ARGUMENT`, and the
 // append it tried to reach is untouched.
 //
-// @scenario copy-file-transfer-bounds@63b2d01215168ef7
+// @scenario copy-file-transfer-bounds@1cf1f78520416767
 #[test]
 fn a_mode_naming_another_root_or_path_than_its_begin_is_refused() {
     let directory = tempfile::tempdir().unwrap();
@@ -730,7 +842,7 @@ impl Unpacker<'_> {
 // is what one whole unpack produces — execute bits and empty directories
 // included — and a commit whose digest disagrees publishes nothing.
 //
-// @scenario asset-chunked-landing@455816e98a91e23f
+// @scenario asset-chunked-landing@ae075cd7a2be20f3
 #[test]
 fn a_package_arriving_in_chunks_publishes_what_one_whole_unpack_publishes() {
     let directory = tempfile::tempdir().unwrap();
@@ -922,6 +1034,16 @@ impl Packer<'_> {
         }
         device.exchange(id, "asset.pack", params)
     }
+
+    /// The snapshot's release: `asset.pack`'s own `abort`, naming the id
+    /// and the same `root` and `path` its `begin` took.
+    fn abort(&self, device: &mut Process, id: &str, append_id: &str) -> Value {
+        device.exchange(
+            id,
+            "asset.pack",
+            json!({"root": self.root, "path": self.path, "mode": "abort", "append_id": append_id}),
+        )
+    }
 }
 
 /// A source tree with everything a pack preserves: a nested executable, a
@@ -1088,14 +1210,16 @@ fn a_package_read_in_ranges_off_its_snapshot_is_the_whole_pack() {
     device.finish(true);
 }
 
-// Step 12 of DV-52: a snapshot is released by an `asset.unpack abort` naming
-// the same id, so the engine can free the source end when it aborts the
-// target end of one transfer. The two primitives share one id namespace for
-// exactly this; afterwards the snapshot's id reads as unknown.
+// Step 12 of DV-52: a snapshot is released by an `asset.pack abort` naming
+// the id, so the engine frees the source end of a transfer through the source
+// device's own primitive and a source that serves `asset.pack` alone needs no
+// grant of `asset.unpack`. Afterwards the snapshot's id reads as unknown. An
+// abort of another primitive naming that id is refused and releases nothing:
+// an entry is ended only by the request that addresses it.
 //
 // @proves DV-52
 #[test]
-fn an_unpack_abort_with_the_snapshots_id_releases_the_snapshot() {
+fn a_pack_abort_releases_the_snapshot_and_no_other_primitive_can() {
     let directory = tempfile::tempdir().unwrap();
     let root = canonical(directory.path());
     let source = source(&root);
@@ -1108,14 +1232,27 @@ fn an_unpack_abort_with_the_snapshots_id_releases_the_snapshot() {
     let first = packer.read(&mut device, "read-1", &append_id, 0, Some(16));
     assert_outcome(&first, "completed", "known", None);
 
-    // The release: `asset.unpack`'s abort, with the snapshot's id. It needs a
-    // `name` and `root` because every `asset.unpack` request does; a snapshot
-    // is not bound to a target, so any safe name releases it.
-    let released = device.exchange(
-        "release",
-        "asset.unpack",
-        json!({"root": root, "name": "assets/anywhere", "mode": "abort", "append_id": append_id}),
+    // Another primitive's abort cannot reach the snapshot, whichever name it
+    // offers: the entry is another primitive's in-flight work.
+    refused(
+        &device.exchange(
+            "release-as-unpack",
+            "asset.unpack",
+            json!({"root": root, "name": "assets/anywhere", "mode": "abort", "append_id": append_id}),
+        ),
+        "INVALID_ARGUMENT",
     );
+    let as_write = json!({"root": root, "path": "file.bin", "mode": "abort", "append_id": append_id});
+    refused(&device.exchange("release-as-write", "file.write", as_write), "INVALID_ARGUMENT");
+    assert_eq!(append_temps(&root).len(), 1, "a refused release removed the snapshot");
+    // The snapshot is intact and still readable: the refused releases touched
+    // neither its file nor its entry.
+    assert_outcome(&packer.read(&mut device, "read-after-refused", &append_id, 0, Some(16)), "completed", "known", None);
+
+    // The release: `asset.pack`'s own abort, with the snapshot's id.
+    let released = packer.abort(&mut device, "release", &append_id);
+    assert_outcome(&released, "completed", "known", None);
+    // `append_abort_result` is exactly `{aborted: true}`.
     assert_eq!(released["result"], json!({"aborted": true}));
     assert_eq!(append_temps(&root), Vec::<PathBuf>::new(), "the snapshot file was not removed");
     // The id is gone with it: a read is refused as naming an unknown id, and
@@ -1125,12 +1262,20 @@ fn an_unpack_abort_with_the_snapshots_id_releases_the_snapshot() {
         "INVALID_ARGUMENT",
     );
     assert!(!root.join("assets").exists(), "an abort published something");
+    assert_eq!(tree(&source).len(), 3, "the source tree is untouched");
     // Releasing again is the idempotent cleanup, not a fault.
-    let again = device.exchange(
-        "release-again",
-        "asset.unpack",
-        json!({"root": root, "name": "assets/anywhere", "mode": "abort", "append_id": append_id}),
-    );
+    let again = packer.abort(&mut device, "release-again", &append_id);
     assert_eq!(again["result"], json!({"aborted": true}));
+    // An abort that names another root or path than the begin did is refused,
+    // as every mode is, and the snapshot it fails to reach stays.
+    let second = packer.begin(&mut device, "begin-2");
+    assert_outcome(&second, "completed", "known", None);
+    let second = second["result"]["append_id"].as_str().unwrap().to_owned();
+    let elsewhere = json!({"root": root, "path": "elsewhere", "mode": "abort", "append_id": second});
+    refused(&device.exchange("release-other-path", "asset.pack", elsewhere), "INVALID_ARGUMENT");
+    assert_eq!(append_temps(&root).len(), 1, "a misaddressed abort released a live snapshot");
+    let released = packer.abort(&mut device, "release-2", &second);
+    assert_eq!(released["result"], json!({"aborted": true}));
+    assert_eq!(append_temps(&root), Vec::<PathBuf>::new());
     device.finish(true);
 }

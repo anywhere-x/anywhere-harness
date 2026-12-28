@@ -131,6 +131,134 @@ fn the_model_notice_shows_one_copyable_spelling_per_catalogue_entry() {
 }
 
 // @proves CF-19
+// @scenario config-change-hints@cee0b3398160252b
+// The display name is deliberately one copyable spelling with no protocol in
+// it (the test above). But a switch MUST still be noticed when only the
+// protocol changes: two providers can serve the same model name, and without a
+// catalogue `id` the name alone is not an identity. Before this, the snapshot
+// compared the display spelling only, so `{provider: a, name: x}` →
+// `{provider: b, name: x}` produced no `model_switch` at all.
+#[test]
+fn a_model_switch_across_providers_is_noticed_even_when_the_display_name_stays_the_same() {
+    let mut shared = config();
+    shared["model"] = json!({"provider":"provider-a","name":"shared-name","input_types":["text/plain"]});
+    let sources = ToolSources::new();
+    let first = produce(&shared, &sources, &ToolState::new()).unwrap();
+    assert_eq!(kinds(&first)[0], "model_init");
+    assert!(first.messages[0].content.contains("- Model: `shared-name`"));
+    let state = previous(first);
+
+    // Same name, same capability, different provider: this is a model switch.
+    shared["model"]["provider"] = json!("provider-b");
+    let switched = produce(&shared, &sources, &state).unwrap();
+    assert_eq!(kinds(&switched), ["model_switch"], "a protocol change with the same name is still a switch");
+    let text = &switched.messages[0].content;
+    assert!(text.contains("Model Switched"), "{text}");
+    // The spelling is the same on both sides, so the body says what changed:
+    // the connection, not the model.
+    assert!(text.contains("served through a different connection"), "{text}");
+    assert!(!text.contains("Previous model"), "{text}");
+    // The display channel stays free of the protocol and keeps one spelling.
+    for hidden in ["provider-a", "provider-b"] {
+        assert!(!text.contains(hidden), "{hidden} reached the model notice: {text}");
+    }
+    // The new snapshot remembers what was switched to, so the same config is
+    // now unchanged, and switching back is noticed again.
+    let settled = previous(switched);
+    assert!(produce(&shared, &sources, &settled).is_none());
+    shared["model"]["provider"] = json!("provider-a");
+    assert_eq!(kinds(&produce(&shared, &sources, &settled).unwrap()), ["model_switch"]);
+
+    // With an `id` the id IS the identity (CF-23: it is the product's model
+    // identity). The same id on another provider is not a switch, and a
+    // different id is one even when name and provider all read the same.
+    let mut identified = config();
+    identified["model"] = json!({"id":"m-1","provider":"provider-a","name":"shared-name","input_types":["text/plain"]});
+    let first = produce(&identified, &sources, &ToolState::new()).unwrap();
+    let state = previous(first);
+    identified["model"]["provider"] = json!("provider-b");
+    assert!(produce(&identified, &sources, &state).is_none(), "the id is the identity, not the provider under it");
+    identified["model"]["id"] = json!("m-2");
+    assert_eq!(kinds(&produce(&identified, &sources, &state).unwrap()), ["model_switch"]);
+    // Connection-only changes stay out of the comparison (CF-19).
+    let mut tuned = config();
+    tuned["model"]["temperature"] = json!(0.2);
+    let first = produce(&tuned, &sources, &ToolState::new()).unwrap();
+    let mut retuned = tuned.clone();
+    retuned["model"]["temperature"] = json!(0.9);
+    assert!(produce(&retuned, &sources, &previous(first)).is_none());
+
+    // A snapshot written before the key existed has none. That absence alone
+    // is not a switch: the first step after it must not claim one.
+    let mut before = config();
+    before["model"] = json!({"provider":"provider-a","name":"shared-name","input_types":["text/plain"]});
+    let mut after = before.clone();
+    after["model"]["provider"] = json!("provider-b");
+    let mut legacy = previous(produce(&before, &sources, &ToolState::new()).unwrap());
+    legacy.get_mut(SOURCE).unwrap().value["model"]
+        .as_object_mut().unwrap().remove("key");
+    assert!(produce(&after, &sources, &legacy).is_none(), "a key-less prior snapshot is not a connection change");
+    // WHEN the gap closes (CF-19). A snapshot is written back only together
+    // with a notice, so a key-less snapshot is not mended by a step that has
+    // nothing to say. It is mended by the next step that DOES say something —
+    // any other difference, here a permission change — and from then on the
+    // connection is compared again. Pin the whole arc so the window is a
+    // known, bounded one rather than an accident:
+    // The key never reaches the model, and the snapshot keeps it out of the
+    // display spelling: the public shape of the notice is unchanged.
+    let fresh = produce(&after, &sources, &ToolState::new()).unwrap();
+    assert!(fresh.messages.iter().all(|message| !message.content.contains("provider-b/shared-name")));
+    assert_eq!(fresh.snapshot["model"]["key"], json!("provider-b/shared-name"));
+    assert_eq!(fresh.snapshot["model"]["identity"], json!("shared-name"));
+    let identified = produce(&identified, &sources, &ToolState::new()).unwrap();
+    assert_eq!(identified.snapshot["model"]["key"], json!("id:m-2"), "an id is the key when there is one");
+}
+
+// @proves CF-19
+// @scenario config-change-hints@cee0b3398160252b
+// A snapshot written before the comparison key existed has none (CF-19). Such
+// a snapshot is not mended by a step that has nothing else to say, because a
+// snapshot is only written back together with a notice. This test pins the
+// exact arc so the gap is bounded and visible: while unmended, a same-name
+// provider change is not detected; the first step with any other difference
+// writes the key back without claiming a switch; from then on it is detected.
+#[test]
+fn a_key_less_snapshot_is_mended_by_the_next_notice_and_detection_resumes_after_it() {
+    let sources = ToolSources::new();
+    let mut config = config();
+    config["model"] = json!({"provider":"provider-a","name":"shared-name","input_types":["text/plain"]});
+    let mut legacy = previous(produce(&config, &sources, &ToolState::new()).unwrap());
+    legacy.get_mut(SOURCE).unwrap().value["model"]
+        .as_object_mut().unwrap().remove("key");
+
+    // 1. Unmended and otherwise identical: nothing is said, and nothing is
+    //    written — the caller only persists a snapshot that comes with a notice.
+    assert!(produce(&config, &sources, &legacy).is_none());
+    assert!(legacy[SOURCE].value["model"].get("key").is_none());
+    //    So a same-name provider change is still not detected at this point.
+    config["model"]["provider"] = json!("provider-b");
+    assert!(produce(&config, &sources, &legacy).is_none(), "not yet mended: no detection");
+
+    // 2. The next step with any other difference mends it. The notice is about
+    //    that difference only — it does not claim a model switch.
+    config["permission"]["description"] = json!("Ask before every write");
+    let mended = produce(&config, &sources, &legacy).unwrap();
+    assert_eq!(kinds(&mended), ["permission_switch"], "mending never announces a switch");
+    assert!(!mended.messages[0].content.contains("Model Switched"));
+    assert_eq!(mended.snapshot["model"]["key"], json!("provider-b/shared-name"), "the key is now in the snapshot");
+
+    // 3. Detection resumes on the very next step.
+    let state = previous(mended);
+    config["model"]["provider"] = json!("provider-a");
+    let switched = produce(&config, &sources, &state).unwrap();
+    assert_eq!(kinds(&switched), ["model_switch"], "after mending the connection is compared again");
+    assert!(switched.messages[0].content.contains("served through a different connection"));
+    for hidden in ["provider-a", "provider-b"] {
+        assert!(!switched.messages[0].content.contains(hidden));
+    }
+}
+
+// @proves CF-19
 #[test]
 fn model_notices_track_only_the_public_main_agent_catalogue() {
     let mut config = config();

@@ -46,7 +46,7 @@ The gate's limit, stated plainly: **a green gate means the pair was confirmed co
 
 **Not in scope:**
 
-- `semantic/specs/`, `semantic/scenarios/`, `semantic/checks/`, `semantic/wording.md` — the specification corpus is authored in Chinese and checked by `npm run check` against constraint ids and binding digests. Pairing it is a separate decision; until then its Chinese is the single source.
+- Under `semantic/`, what the manifest does not list. By rule, three kinds are kept in Chinese only: the issue register `semantic/issues/`, the project checks `semantic/checks/` and the wording table `semantic/wording.md`. Besides those, a few single documents and the occasional scenario are simply not recorded yet. The specifications and the scenarios are paired like the rest of this repository; which ones are in scope is the manifest's to say, not this page's.
 - The i18n tables themselves — [terminology.md](terminology.md) is bilingual by construction; `translation-rules.md` is paired.
 
 **Excluded** sources may have neither a `.zh.md` nor an `.i18n.yaml`:

@@ -71,6 +71,9 @@ fn observation_slots() -> usize {
     PROCESS_OBSERVATION_SLOTS
 }
 
+/// The primitives whose segmented form is the chunked-append mode (DV-52).
+const CHUNKED_APPEND_PRIMITIVES: &[&str] = &["file.write", "asset.pack", "asset.unpack"];
+
 /// The scope a lane admits: the public listener's whole contract, or the operation
 /// set granted by a reverse host, independently of the requesting product.
 pub(super) enum Binding {
@@ -95,6 +98,23 @@ impl Binding {
                 operations.contains(if operation == "exec.log" { "exec" } else { operation })
             }
         }
+    }
+
+    /// Whether this binding serves the chunked-append mode (DV-52), which it
+    /// states as the one capability fact `file_append`.
+    ///
+    /// `mode` never changes the operation a request is authorized as, so a
+    /// binding serves a primitive's segmented form by that primitive's own
+    /// grant. The fact is one boolean and a caller reads it as "a transfer can
+    /// run here", so it is true only when the binding grants ALL of
+    /// `file.write`, `asset.pack` and `asset.unpack`: a binding that granted
+    /// only some of them would stop a transfer halfway with PERMISSION_DENIED,
+    /// after the caller had trusted a yes. One that grants none, or only some,
+    /// states false.
+    pub(super) fn serves_chunked_append(&self) -> bool {
+        CHUNKED_APPEND_PRIMITIVES
+            .iter()
+            .all(|operation| self.grants(operation))
     }
 
     /// The operations a binding puts in scope. The public listener's scope is
@@ -475,14 +495,7 @@ impl State {
                         &self.credential,
                         sample,
                         binding.grants("file.write"),
-                        // Chunked append is a mode of these three primitives
-                        // (DV-52). A binding that grants any of them serves
-                        // its segmented form by the same grant, since `mode`
-                        // never changes the operation a request is authorized
-                        // as; one that grants none does not serve it at all.
-                        FILE_OPERATIONS
-                            .iter()
-                            .any(|operation| matches!(*operation, "file.write" | "asset.unpack" | "asset.pack") && binding.grants(operation)),
+                        binding.serves_chunked_append(),
                         run(),
                         #[cfg(target_os = "windows")]
                         self.run_private_tmp(private_lane),

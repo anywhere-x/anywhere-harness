@@ -13,6 +13,15 @@ pub(crate) mod projection;
 
 pub use approval_config::{ApprovalConfig, ApprovalConfigScope};
 
+/// TL-10: the longest `timeout_result` a block may carry, in Unicode
+/// characters. It is one line the producer writes for the model to read as the
+/// failed tool result's body, so the bound is a count of characters, not of
+/// encoded bytes: 1024 CJK characters are one sentence and are accepted. The
+/// protocol adapter that first reads the block and the Store that persists it
+/// apply this same bound, so a block admitted by one is never refused by the
+/// other.
+pub const TIMEOUT_RESULT_MAX_CHARS: usize = 1024;
+
 /// The complete effective action as it stood before approval. The caller restores
 /// its historical configuration at the approval start, and independently checks
 /// that execution is still authorized before any external dispatch.

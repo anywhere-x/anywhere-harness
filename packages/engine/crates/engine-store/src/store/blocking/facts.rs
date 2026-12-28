@@ -6,7 +6,7 @@ use crate::store::{RunCommitRow, RunRowKind, StoreError, valid_identifier};
 
 use super::{
     ApprovalEnd, ApprovalReviewer, ApprovedAction, BlockEnd, BlockStart, ExternalWaitBlock,
-    WaitEnd, WaitResult, WaitStart, valid_block_id,
+    TIMEOUT_RESULT_MAX_CHARS, WaitEnd, WaitResult, WaitStart, valid_block_id,
 };
 
 pub(crate) fn start_key(block_id: &str) -> String {
@@ -48,7 +48,9 @@ impl BlockStart {
             }
             Self::Wait(WaitStart::External { block, deadline }) => {
                 let valid_sentence = block.timeout_result.as_ref().is_none_or(|text| {
-                    deadline.is_some() && !text.trim().is_empty() && text.chars().count() <= 1024
+                    deadline.is_some()
+                        && !text.trim().is_empty()
+                        && text.chars().count() <= TIMEOUT_RESULT_MAX_CHARS
                 });
                 if block.kind.trim().is_empty()
                     || deadline.is_some_and(|at| !valid_deadline(at))
@@ -416,19 +418,61 @@ mod tests {
                 deadline: Some(42.25),
             }),
             BlockStart::Wait(WaitStart::External {
-                block: ExternalWaitBlock { timeout_result: Some("长".repeat(1025)), ..block.clone() },
+                block: ExternalWaitBlock {
+                    timeout_result: Some("长".repeat(TIMEOUT_RESULT_MAX_CHARS + 1)),
+                    ..block.clone()
+                },
                 deadline: Some(42.25),
             }),
         ] {
             assert!(matches!(bad.row(&id, "call-one"), Err(StoreError::RequestConflict)));
         }
         // Exactly at the bound is accepted.
+        let at_bound = "长".repeat(TIMEOUT_RESULT_MAX_CHARS);
+        // The bound counts characters, not encoded bytes: this sentence is
+        // three times the bound in bytes and is still one line for the model.
+        assert_eq!(at_bound.len(), 3 * TIMEOUT_RESULT_MAX_CHARS);
         BlockStart::Wait(WaitStart::External {
-            block: ExternalWaitBlock { timeout_result: Some("长".repeat(1024)), ..block },
+            block: ExternalWaitBlock { timeout_result: Some(at_bound), ..block },
             deadline: Some(42.25),
         })
         .row(&id, "call-one")
         .unwrap();
+    }
+
+    /// TL-10. The bound is one number shared by the protocol adapter that reads
+    /// the block and the Store that persists it, so a sentence the first admits
+    /// is never refused by the second. It is a count of Unicode characters:
+    /// 1024 three-byte characters pass, 1025 of any width are refused, and the
+    /// refusals are exactly one character past the bound on either side of it.
+    // @proves TL-10
+    #[test]
+    fn the_timeout_sentence_bound_is_counted_in_characters_by_one_shared_number() {
+        let id = |sentence: String| {
+            let start = BlockStart::Wait(WaitStart::External {
+                block: ExternalWaitBlock {
+                    kind: "question".into(),
+                    payload: Map::new(),
+                    timeout_result: Some(sentence),
+                },
+                deadline: Some(42.25),
+            });
+            start.row("b-bound", "call-bound").map(|row| row.content["block"]["timeout_result"].clone())
+        };
+        assert_eq!(TIMEOUT_RESULT_MAX_CHARS, 1024, "the bound is the one the protocol adapter applies");
+        // At the bound, in one-, two-, three- and four-byte characters: accepted.
+        for character in ["a", "é", "长", "𠀀"] {
+            let sentence = character.repeat(TIMEOUT_RESULT_MAX_CHARS);
+            assert!(sentence.len() > TIMEOUT_RESULT_MAX_CHARS || character == "a");
+            assert_eq!(id(sentence.clone()).unwrap(), json!(sentence), "{character} is measured in characters");
+        }
+        // One past the bound, in the same widths: refused.
+        for character in ["a", "é", "长", "𠀀"] {
+            assert!(
+                matches!(id(character.repeat(TIMEOUT_RESULT_MAX_CHARS + 1)), Err(StoreError::RequestConflict)),
+                "{character}: one character past the bound is refused"
+            );
+        }
     }
 
     fn approval_start() -> BlockStart {

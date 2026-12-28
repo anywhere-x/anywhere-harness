@@ -93,8 +93,11 @@ impl Profile {
         clock: Sample<'_>,
         file_create_new: bool,
         // Whether THIS binding serves the chunked-append mode (DV-52). The
-        // device implements it; a binding that does not put the three
-        // primitives in scope does not serve it, and must not claim it.
+        // device implements it for every primitive; the fact is true only
+        // for a binding that puts ALL of file.write, asset.pack and
+        // asset.unpack in scope, because one boolean is read as "a transfer
+        // can run here" and a binding that granted only some of them would
+        // stop a transfer halfway. Such a binding must not claim it.
         file_append: bool,
         run: Option<(&str, &str, (&str, &str), bool)>,
         #[cfg(target_os = "windows")] private_tmp: Option<&str>,

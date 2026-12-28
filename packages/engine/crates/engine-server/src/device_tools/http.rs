@@ -1387,8 +1387,8 @@ impl Connected {
     }
 
     /// One step of a chunked asset operation (DV-52): `asset.pack` with a
-    /// `mode` (`begin`, `read`) or `asset.unpack` with a `mode` (`begin`,
-    /// `append`, `commit`, `abort`). The params carry `mode` and what that
+    /// `mode` (`begin`, `read`, `abort`) or `asset.unpack` with a `mode`
+    /// (`begin`, `append`, `commit`, `abort`). The params carry `mode` and what that
     /// mode needs, `root` is the data root the contract declares, and each
     /// mode has its own receipt shape, so the caller names the type it
     /// expects. Authorized and deadlined like the one-shot operations.

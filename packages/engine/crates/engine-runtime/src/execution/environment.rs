@@ -26,14 +26,36 @@ struct Snapshot {
     unavailable: BTreeMap<String, String>,
 }
 
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 struct Model {
     identity: String,
     capability: String,
+    /// What makes this "the same model" between two snapshots (CF-19). The
+    /// `identity` is a display spelling — a catalogue label or a bare model
+    /// name — and two providers can serve the same name, so it cannot alone
+    /// decide whether a `model_switch` happened. The comparison key is the
+    /// catalogue `id` when there is one, else `provider/name`. It is never
+    /// shown to the model. Absent on snapshots written before it existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    key: Option<String>,
     #[serde(default)]
     catalogue_format: u8,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     subagent_models: Vec<Value>,
+}
+
+/// Two snapshots describe the same model when everything the model is told
+/// is the same. The comparison `key` is deliberately not part of this: a
+/// snapshot written before it existed has none, and that alone is not a
+/// change. Whether the connection changed is decided separately, from two
+/// present keys, in `notice`.
+impl PartialEq for Model {
+    fn eq(&self, other: &Self) -> bool {
+        self.identity == other.identity
+            && self.capability == other.capability
+            && self.catalogue_format == other.catalogue_format
+            && self.subagent_models == other.subagent_models
+    }
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -142,13 +164,30 @@ pub(super) fn notice(
             push("workspace_init", "Current Workspace", current.workspace_text(false));
         }
         Some(previous) => {
-            if model != &previous.model {
+            // A connection change under the same display name is a switch too
+            // (CF-19): two providers can serve one model name, and without a
+            // catalogue `id` the name alone is not an identity. Only two
+            // present keys decide it — a snapshot without one is not a change.
+            let other_connection = matches!(
+                (model.key.as_deref(), previous.model.key.as_deref()),
+                (Some(current), Some(prior)) if current != prior
+            );
+            if model != &previous.model || other_connection {
+                // The display spelling is one copyable name with no protocol in
+                // it, so a provider change under the same name shows as the
+                // same word twice. Say what actually changed without naming the
+                // connection: the model is told it now runs elsewhere, not where.
                 let text = if model.identity != previous.model.identity {
                     format!(
                         "- Previous model: {}\n- Current model: {}\n- Input capability: {}",
                         code(&previous.model.identity),
                         code(&model.identity),
                         model.capability
+                    )
+                } else if other_connection {
+                    format!(
+                        "- Model: {}\n- Input capability: {}\n\nThe model is now served through a different connection; the model itself has not changed.",
+                        code(&model.identity), model.capability,
                     )
                 } else if model.capability != previous.model.capability {
                     format!(
@@ -290,6 +329,15 @@ impl Snapshot {
             })
             .map(str::to_owned)
             .unwrap_or_else(|| model_name.to_owned());
+        // The comparison key (CF-19): the catalogue `id` when the model has
+        // one, else the provider and name together. Never shown to the model.
+        let key = model["id"]
+            .as_str()
+            .filter(|id| !id.is_empty())
+            .map(|id| format!("id:{id}"))
+            .unwrap_or_else(|| {
+                format!("{}/{}", model["provider"].as_str().unwrap_or_default(), model_name)
+            });
         let inputs = model["input_types"].as_array();
         let types: Vec<_> = ["text", "image", "audio", "video"]
             .into_iter()
@@ -383,6 +431,7 @@ impl Snapshot {
             model: Model {
                 identity,
                 capability: format!("{capability} input"),
+                key: Some(key),
                 catalogue_format: u8::from(!subagent_models.is_empty()),
                 subagent_models,
             },

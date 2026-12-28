@@ -6,7 +6,7 @@
 //! the Device peer at the other end of the channel is scripted, so its
 //! receipts can be made to disagree with its own earlier answers.
 //!
-//! @scenario copy-file-transfer-bounds@63b2d01215168ef7
+//! @scenario copy-file-transfer-bounds@1cf1f78520416767
 //! @proves DV-36 DV-52
 
 use std::{num::NonZeroU64, path::PathBuf, sync::Arc};
@@ -71,6 +71,10 @@ enum Fault {
     CommitReceiptDisagrees,
     /// The `commit` is sent, then the reply is lost.
     CommitReplyLost,
+    /// The device explicitly refuses the `commit`, as it does when the
+    /// destination cannot be replaced: nothing was published, and the device
+    /// says so.
+    CommitRefused,
     /// The `begin` reply is lost.
     BeginReplyLost,
     /// The Device reports no chunked-append support in its Ready facts.
@@ -255,6 +259,12 @@ impl Peer {
                             (params["size"].as_u64().unwrap(), params["content_hash"].as_str().unwrap().to_owned());
                         let staging = self.staging.lock().await.as_ref().unwrap().1.clone();
                         if staging.len() as u64 != declared_size || Self::digest(&staging) != declared_hash {
+                            return Err(Refusal::Rejected("FILE_CONFLICT"));
+                        }
+                        if self.fault == Fault::CommitRefused {
+                            // A faithful device keeps the entry in progress
+                            // after a refused commit, so the caller can still
+                            // abort it; the entry is gone once that abort comes.
                             return Err(Refusal::Rejected("FILE_CONFLICT"));
                         }
                         *self.target.lock().await = staging.clone();
@@ -790,10 +800,42 @@ async fn a_lost_reply_leaves_the_outcome_unknown_and_is_neither_retried_nor_abor
 }
 
 #[tokio::test]
+async fn a_refused_commit_fails_with_its_own_code_and_still_aborts_the_append() {
+    // DV-36, DV-52: the device explicitly refuses the commit. The copy fails
+    // with the refusal's own code -- FILE_CONFLICT, the conflict fact the
+    // caller is told, exactly as before -- and the target keeps its original
+    // content. The append is then aborted as well, so the device keeps no
+    // entry for a transfer that has already ended. The abort follows the
+    // refusal and never replaces it: the message is the refusal's.
+    let outcome = copy(body(2, 0), OLD_TARGET.to_vec(), Fault::CommitRefused, true).await;
+    failed(&outcome.message, "FILE_CONFLICT");
+    assert_eq!(outcome.aborts, 1, "the engine aborted the append exactly once");
+    assert_eq!(outcome.target, OLD_TARGET, "the target keeps its original content");
+    assert!(outcome.committed.is_none(), "nothing was published");
+    assert!(!outcome.staging_left, "the abort released the entry the refused commit kept");
+    let steps: Vec<&str> = outcome.sequence.iter().map(String::as_str).collect();
+    let commit = steps.iter().position(|s| *s == "file.write:commit target").unwrap();
+    let abort = steps.iter().position(|s| *s == "file.write:abort target").unwrap();
+    assert!(abort > commit, "the abort follows the refused commit: {steps:?}");
+    assert_eq!(steps.last(), Some(&"file.write:abort target"), "{steps:?}");
+}
+
+#[tokio::test]
 async fn a_commit_receipt_that_disagrees_leaves_the_publication_unknown() {
     let outcome = copy(body(2, 0), Vec::new(), Fault::CommitReceiptDisagrees, true).await;
     assert_ne!(outcome.message.outcome, ToolStatus::Completed, "{:?}", outcome.message);
     assert_eq!(outcome.aborts, 0, "the commit was sent: its outcome is not ours to undo");
+}
+
+#[tokio::test]
+async fn a_successful_copy_never_aborts_and_leaves_no_entry_behind() {
+    // The success path is the one that must not abort: the commit published
+    // the entry, so there is nothing left to end.
+    let outcome = copy(body(2, 0), OLD_TARGET.to_vec(), Fault::None, true).await;
+    assert_eq!(outcome.message.outcome, ToolStatus::Completed);
+    assert_eq!(outcome.aborts, 0);
+    assert!(!outcome.sequence.iter().any(|step| step == "file.write:abort target"), "{:?}", outcome.sequence);
+    assert_eq!(outcome.sequence.last().map(String::as_str), Some("file.write:commit target"));
 }
 
 #[tokio::test]

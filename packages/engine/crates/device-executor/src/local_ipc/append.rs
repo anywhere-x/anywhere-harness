@@ -11,18 +11,25 @@
 //!
 //! A segmented pack sends a whole in pieces: `asset.pack begin` packs the
 //! directory once into a private snapshot and hands back its id, length and
-//! digest; `read` returns one range of it, with the range rules of `file.read`.
-//! Reading changes nothing, so a pack has no commit and no abort of its own.
+//! digest; `read` returns one range of it, with the range rules of `file.read`;
+//! `abort` releases the snapshot. Reading changes nothing, so a pack has no
+//! commit.
 //!
-//! Both live in one table under one id namespace, because one transfer has a
-//! source end and a target end and the engine aborts them together: an
-//! `asset.unpack abort` naming a snapshot's id releases the snapshot.
+//! Both live in one table, because one Runtime has one bounded set of entries
+//! in progress: a transfer's source end and target end are two entries of it.
+//! An entry is released only by an `abort` of its own primitive, so a source
+//! device that serves `asset.pack` alone needs no grant of `asset.unpack` to
+//! have its snapshots released.
 //!
 //! An entry in progress lives only in device memory ([`AppendRegistry`]), so it
 //! is gone when the device restarts and its id is refused afterwards. A
 //! leftover temporary file is therefore possible, never reused (a new `begin`
-//! mints a new name and never looks an old one up), and cleaned by the next
-//! `begin` in the same directory once it is older than a day. Its name is fixed
+//! mints a new name and never looks an old one up). The table itself is
+//! bounded: a `begin` past the entry cap is refused, and an entry nobody has
+//! touched for the idle span is released as if it had been aborted. A leftover
+//! temporary file is cleaned by the next `begin` in the same directory once it
+//! is older than a day, unless an entry still live in the table names it: an
+//! append in progress for more than a day is not residue. Its name is fixed
 //! and recognisable for exactly that reason, and nothing without that name is
 //! ever removed.
 
@@ -32,7 +39,7 @@ use std::{
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard},
-    time::{Duration, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -48,13 +55,23 @@ use crate::local_ipc::asset;
 /// device's own random.
 pub(crate) const TEMP_PREFIX: &str = ".append-";
 /// A leftover temporary file older than this is removed by the next `begin`
-/// in its directory.
+/// in its directory, unless a live entry of the table still names it.
 const RESIDUE_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
+/// The most appends and snapshots one Runtime keeps in progress at once. Each
+/// holds one open file and one table entry, so the set is bounded: a `begin`
+/// that would exceed it is refused with `RESOURCE_EXHAUSTED` and changes
+/// nothing. Far above any honest transfer, which uses two.
+pub const MAX_APPEND_ENTRIES: usize = 256;
+/// How long an entry may go without any mode naming it before the Device
+/// releases it itself. Long enough for a transfer that pauses between chunks
+/// (the Engine may wait arbitrarily long, DV-52), short enough that an
+/// abandoned entry cannot hold its file for the life of the Runtime.
+pub const APPEND_IDLE_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_BASE64_CHUNK_BYTES: usize = MAX_FILE_WRITE_BYTES.div_ceil(3) * 4;
 
 /// Which primitive an entry belongs to. The primitives share the state
-/// machine but not their handles: an id opened by one is not continued by
-/// another, except that any `asset.unpack abort` releases a snapshot.
+/// machine but not their handles: an id opened by one is neither continued nor
+/// released by another.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Primitive {
     Write,
@@ -67,7 +84,9 @@ enum Primitive {
 /// Cloning shares the table: every dispatcher the Runtime serves a request
 /// through must hold the same one, or a `begin` on one path could never be
 /// continued on another. The table is never written to disk and never enters
-/// a ledger.
+/// a ledger. It holds at most [`MAX_APPEND_ENTRIES`] entries and releases one
+/// that has been idle for [`APPEND_IDLE_AFTER`], so a Runtime that is never
+/// told to abort cannot accumulate entries without end.
 #[derive(Clone, Default)]
 pub(crate) struct AppendRegistry {
     entries: Arc<Mutex<HashMap<String, Entry>>>,
@@ -91,6 +110,11 @@ struct Entry {
     /// The digest of everything written so far, carried forward chunk by chunk
     /// so `commit` checks the whole without reading the file again.
     hash: Sha256,
+    /// When a mode last named this entry. An entry nobody has named for
+    /// [`APPEND_IDLE_AFTER`] is released by the next `begin`, whatever
+    /// directory that `begin` is in: the sweep is the one place that walks
+    /// the whole table, so it is the one place an abandoned entry is noticed.
+    idle_since: Instant,
 }
 
 /// The parameter shape the modes share, before each mode's own keys.
@@ -213,7 +237,8 @@ fn parse_mode(raw: &RawValue, target: Target) -> Result<ModeParams, Fault> {
         (Target::Write | Target::Unpack, Mode::Abort) => &["append_id"],
         (Target::Pack, Mode::Begin) => &[],
         (Target::Pack, Mode::Read) => &["append_id", "offset"],
-        // A write has no read; a pack has no append, commit or abort.
+        (Target::Pack, Mode::Abort) => &["append_id"],
+        // A write has no read; a pack has no append or commit.
         _ => return Err(invalid()),
     };
     // Exactly the shape's keys, all of them: the request carries every key the
@@ -277,11 +302,28 @@ impl AppendRegistry {
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Value, Fault> {
         let named = named(target, &params.root, params)?;
+        // Entries nobody has named for the idle span are released first, so
+        // the cap below counts only entries that are still somebody's: a
+        // table full of abandoned entries reclaims them before it refuses.
+        self.sweep();
+        // The cap is consulted before anything is created, so a refused
+        // `begin` leaves no temporary file behind. It is consulted again
+        // under the lock that inserts the entry, because two `begin`s may
+        // pass this check at once.
+        if self.lock()?.len() >= MAX_APPEND_ENTRIES {
+            return Err(Fault::rejected(
+                "RESOURCE_EXHAUSTED",
+                "Device append table is full",
+            ));
+        }
         // Residue of earlier entries that never finished is cleaned first, in
         // this one directory and of this device's own name only. A failure to
         // clean is not a reason to refuse: the new entry does not depend on it.
         let parent = publication_directory(target, &named, &params.root, params.name.as_deref(), cancelled)?;
-        clean_residue(&parent, cancelled);
+        // A temporary file that an entry still in progress names is not
+        // residue, however old it is: only the table's own live paths are
+        // spared, and nothing else about a file is asked.
+        clean_residue(&parent, &self.live_temporaries(), cancelled);
         // The target as the filesystem names it, so that another spelling of
         // the same path is recognised as the same target and no other is.
         let resolved = resolved_target(target, &named, &parent)?;
@@ -304,12 +346,24 @@ impl AppendRegistry {
         let content_hash = format!("{:x}", hash.clone().finalize());
         let append_id = fresh_id()?;
         let mut entries = self.lock()?;
-        if entries.contains_key(&append_id) {
-            // 128 random bits: two begins never share an id. The table is
-            // consulted so the statement stays true rather than probable.
+        // The cap, again under the lock that inserts: a concurrent `begin`
+        // may have taken the last place since the check above. The temporary
+        // file just created goes with the refusal, so a full table refuses
+        // without leaving anything behind.
+        let full = entries.len() >= MAX_APPEND_ENTRIES;
+        // 128 random bits: two begins never share an id. The table is
+        // consulted so the statement stays true rather than probable.
+        let taken = entries.contains_key(&append_id);
+        if full || taken {
+            drop(entries);
+            let _ = fs::remove_file(&temp);
             return Err(Fault::rejected(
                 "RESOURCE_EXHAUSTED",
-                "Device could not allocate a unique append id",
+                if full {
+                    "Device append table is full"
+                } else {
+                    "Device could not allocate a unique append id"
+                },
             ));
         }
         entries.insert(
@@ -322,6 +376,7 @@ impl AppendRegistry {
                 file,
                 size,
                 hash,
+                idle_since: Instant::now(),
             },
         );
         drop(entries);
@@ -350,6 +405,7 @@ impl AppendRegistry {
         }
         let mut entries = self.lock()?;
         let append = self.locate(&mut entries, target, params)?;
+        append.idle_since = Instant::now();
         append.file.write_all(&chunk).map_err(files::file_error)?;
         append.hash.update(&chunk);
         append.size += chunk.len() as u64;
@@ -372,6 +428,7 @@ impl AppendRegistry {
         let mut entries = self.lock()?;
         let append_id = params.append_id.clone().ok_or_else(invalid)?;
         let entry = self.locate(&mut entries, target, params)?;
+        entry.idle_since = Instant::now();
         // The digest is carried forward from what was written, so the whole
         // file need not be read again; the file itself is still asked for its
         // length, so a temporary file changed behind the device's back cannot
@@ -423,26 +480,21 @@ impl AppendRegistry {
         Ok(result)
     }
 
-    /// `abort`: end the entry an id names. An append loses its temporary file
-    /// and is forgotten. A snapshot -- whichever primitive's `abort` names it,
-    /// since a pack has none of its own -- is released the same way. An id that
-    /// is unknown or already finished answers `aborted` as well: the cleanup is
-    /// idempotent, and the caller's purpose -- nothing of this entry remains
-    /// -- is already true.
+    /// `abort`: end the entry an id names, and only the request that
+    /// addresses it can: the same primitive, root and target as its `begin`.
+    /// An append loses its temporary file and is forgotten; a snapshot is
+    /// released by `asset.pack`'s own `abort`, so a source device needs no
+    /// grant of another primitive to have its snapshots released. An id that
+    /// is unknown or already finished answers `aborted` as well: the cleanup
+    /// is idempotent, and the caller's purpose -- nothing of this entry
+    /// remains -- is already true. An entry of another primitive, or one
+    /// bound to another root or target, is another caller's in-flight work:
+    /// the request is refused and that entry is left alone.
     fn abort(&self, target: Target, params: &ModeParams) -> Result<Value, Fault> {
         let append_id = params.append_id.as_deref().ok_or_else(invalid)?;
-        // A snapshot is released by any abort, and an unpack's abort is the
-        // one the engine sends when it abandons a transfer. An append of the
-        // other primitive is not released: it is another caller's in-flight
-        // work, and the request does not address it.
         let removed = {
             let mut entries = self.lock()?;
             match entries.get_mut(append_id) {
-                // A snapshot is released by any abort.
-                Some(entry) if entry.primitive == Primitive::Pack => entries.remove(append_id),
-                // An append is ended only by the request that addresses it:
-                // its own primitive, root and target. Another one is refused,
-                // and the append is left in flight.
                 Some(entry) if !entry_matches(Some(entry), target, params) => return Err(invalid()),
                 Some(_) => entries.remove(append_id),
                 None => None,
@@ -467,6 +519,7 @@ impl AppendRegistry {
         }
         let mut entries = self.lock()?;
         let entry = self.locate(&mut entries, Target::Pack, params)?;
+        entry.idle_since = Instant::now();
         let size = entry.size;
         // An omitted length reads at most the device read cap.
         let length = params.length.unwrap_or(MAX_FILE_BYTES as u64).min(MAX_FILE_BYTES as u64);
@@ -502,6 +555,46 @@ impl AppendRegistry {
             return Err(invalid());
         }
         Ok(entry)
+    }
+
+    /// Release every entry that no mode has named for the idle span
+    /// ([`APPEND_IDLE_AFTER`]). Called before the next `begin`, so a transfer
+    /// abandoned without an `abort` -- its caller vanished, or lost the id --
+    /// cannot hold its file and its table place for the life of the Runtime.
+    /// The entries are taken out under the lock and their files removed
+    /// after it, exactly as an `abort` of each would have done. A poisoned
+    /// table is left for `lock` to report.
+    fn sweep(&self) {
+        let now = Instant::now();
+        let expired: Vec<Entry> = {
+            let Ok(mut entries) = self.entries.lock() else {
+                return;
+            };
+            let stale: Vec<String> = entries
+                .iter()
+                .filter(|(_, entry)| now.saturating_duration_since(entry.idle_since) >= APPEND_IDLE_AFTER)
+                .map(|(id, _)| id.clone())
+                .collect();
+            stale
+                .into_iter()
+                .filter_map(|id| entries.remove(&id))
+                .collect()
+        };
+        for entry in expired {
+            let _ = fs::remove_file(&entry.temp);
+        }
+    }
+
+    /// The paths of every temporary file a live entry names. The residue scan
+    /// spares exactly these, whatever their age: an append in progress for
+    /// longer than the residue span is still in progress, and unlinking its
+    /// file would let every later `append` answer a length for bytes that no
+    /// path names, until a `commit` fails on a target that is not there.
+    fn live_temporaries(&self) -> Vec<PathBuf> {
+        self.entries
+            .lock()
+            .map(|entries| entries.values().map(|entry| entry.temp.clone()).collect())
+            .unwrap_or_default()
     }
 }
 
@@ -653,11 +746,15 @@ fn leaf_directory(path: &Path) -> Result<PathBuf, Fault> {
 const MAX_RESIDUE_SCAN: usize = 10_000;
 
 /// Remove the device's own leftover temporary files in `directory` whose
-/// modification time is older than a day. Nothing else is touched: not an
-/// entry without the exact name, not a directory, not a young file. A failure
-/// to clean -- an unreadable directory, a cancelled request, a scan past its
-/// bound -- is swallowed: the caller's `begin` does not depend on it.
-fn clean_residue(directory: &Path, cancelled: &dyn Fn() -> bool) {
+/// modification time is older than a day, and that no entry in progress
+/// names. Nothing else is touched: not an entry without the exact name, not a
+/// directory, not a young file, and not the temporary file of an append or
+/// snapshot still live in the table, however old it is. The age alone would
+/// not tell residue from an append that has simply been open for more than a
+/// day: the table does. A failure to clean -- an unreadable directory, a
+/// cancelled request, a scan past its bound -- is swallowed: the caller's
+/// `begin` does not depend on it.
+fn clean_residue(directory: &Path, live: &[PathBuf], cancelled: &dyn Fn() -> bool) {
     let deadline = SystemTime::now()
         .checked_sub(RESIDUE_AFTER)
         .unwrap_or(SystemTime::UNIX_EPOCH);
@@ -673,6 +770,11 @@ fn clean_residue(directory: &Path, cancelled: &dyn Fn() -> bool) {
         // The name is the whole authority to remove: the fixed prefix and
         // then exactly 32 lower-case hex digits.
         if !is_temp_name(&entry.file_name()) {
+            continue;
+        }
+        // An entry still in progress owns its file until it is finished,
+        // aborted or expired; age is not a verdict on it.
+        if live.iter().any(|path| path == &entry.path()) {
             continue;
         }
         match entry.metadata() {
@@ -869,5 +971,94 @@ mod tests {
         assert_eq!(names.len(), 2, "{names:?}");
         assert_eq!(names.iter().filter(|name| is_temp_name(name)).count(), 1);
         assert_eq!(fs::read_dir(&source).unwrap().count(), 1, "the source was not written into");
+    }
+
+    // @proves DV-52
+    //
+    // An entry nobody names for the idle span is released by the next
+    // `begin`, exactly as an abort would have released it: gone from the
+    // table, its temporary file removed, its id refused afterwards. An entry
+    // that was named inside the span is kept. The clock is the entry's own
+    // idle marker, set here directly, because the span is a day.
+    #[test]
+    fn an_entry_idle_past_the_span_is_released_by_the_next_begin() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        let source = root.join("source");
+        fs::create_dir_all(&source).unwrap();
+        fs::write(source.join("note"), b"kept").unwrap();
+        let code = |result: Result<Value, Fault>| result.map_err(|fault| fault.error.code.to_owned());
+        let registry = AppendRegistry::default();
+        let params = |path: &str, mode, append_id: Option<&str>| ModeParams {
+            root: root.to_str().unwrap().to_owned(),
+            path: Some(path.to_owned()),
+            name: None,
+            mode,
+            append_id: append_id.map(str::to_owned),
+            data_b64: None,
+            size: None,
+            content_hash: None,
+            offset: None,
+            length: None,
+        };
+        let source_path = source.to_str().unwrap();
+        let never = || false;
+        let begin = |target: Target, path: &str| {
+            let begun = code(registry.begin(target, &params(path, Mode::Begin, None), &never)).unwrap();
+            begun["append_id"].as_str().unwrap().to_owned()
+        };
+        // The temporary file an entry names, read from the table by its id.
+        let temporary = |registry: &AppendRegistry, id: &str| {
+            registry.entries.lock().unwrap().get(id).unwrap().temp.clone()
+        };
+        let abandoned = begin(Target::Write, "abandoned.bin");
+        let abandoned_temp = temporary(&registry, &abandoned);
+        let fresh = begin(Target::Write, "fresh.bin");
+        let fresh_temp = temporary(&registry, &fresh);
+        let snapshot = begin(Target::Pack, source_path);
+        let snapshot_temp = temporary(&registry, &snapshot);
+        assert_eq!(registry.live_temporaries().len(), 3);
+
+        // Only one entry is past the span.
+        registry.entries.lock().unwrap().get_mut(&abandoned).unwrap().idle_since =
+            Instant::now() - APPEND_IDLE_AFTER - Duration::from_secs(60);
+        let fourth = begin(Target::Write, "fourth.bin");
+        assert_eq!(registry.live_temporaries().len(), 3, "one released, one begun");
+        {
+            let table = registry.entries.lock().unwrap();
+            assert!(table.get(&abandoned).is_none(), "the idle entry is gone from the table");
+            assert!(table.contains_key(&fresh), "an entry named inside the span is kept");
+            assert!(table.contains_key(&snapshot), "a snapshot inside the span is kept");
+            assert!(table.contains_key(&fourth));
+        }
+        // The released entry's file went with it; the others' are still there.
+        assert!(!abandoned_temp.exists(), "a released entry's temporary file was left behind");
+        assert!(fresh_temp.exists());
+        assert!(snapshot_temp.exists());
+        // Its id is refused, as an unknown id is, by every mode of its primitive.
+        let mut chunk = params("abandoned.bin", Mode::Append, Some(&abandoned));
+        chunk.data_b64 = Some(STANDARD.encode(b"x"));
+        assert_eq!(
+            code(registry.append(Target::Write, &chunk)),
+            Err("INVALID_ARGUMENT".to_owned())
+        );
+        // An abort of it is the idempotent cleanup, and changes nothing else.
+        assert_eq!(
+            code(registry.abort(Target::Write, &params("abandoned.bin", Mode::Abort, Some(&abandoned)))).unwrap(),
+            json!({"aborted": true})
+        );
+        assert!(fresh_temp.exists() && snapshot_temp.exists());
+        // Every entry past the span is released at once, the snapshot included.
+        {
+            let mut table = registry.entries.lock().unwrap();
+            let long_ago = Instant::now() - APPEND_IDLE_AFTER - Duration::from_secs(60);
+            for (_, entry) in table.iter_mut() {
+                entry.idle_since = long_ago;
+            }
+        }
+        let fifth = begin(Target::Write, "fifth.bin");
+        assert_eq!(registry.live_temporaries(), vec![temporary(&registry, &fifth)], "only the new entry is left");
+        assert!(!fresh_temp.exists() && !snapshot_temp.exists(), "every idle entry is released");
+        assert!(fs::read_dir(&source).unwrap().count() == 1, "the source was not written into");
     }
 }

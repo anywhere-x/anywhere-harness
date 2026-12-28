@@ -2,7 +2,10 @@
 //
 // The chunked-landing tests at the end of this file prove DV-52 for the
 // Engine side of a Skill sync: both ends of the transfer are chunked appends,
-// the Engine holds one chunk at a time, and a failure never publishes.
+// the Engine holds one chunk at a time, a failure never publishes, and
+// nothing is left in either Device's entry table once the sync is over --
+// the target's entry by commit or abort, the source snapshot by the source's
+// own `asset.pack abort` on every path that ends the transfer.
 use std::{
     fs, io,
     num::NonZeroU64,
@@ -424,9 +427,8 @@ async fn http_binding(fixture: &HttpFixture, scope: &Scope<'_>) -> FileBinding {
 #[tokio::test]
 async fn skill_rejects_a_device_speaking_another_protocol_before_dispatching_any_asset_operation() {
     // "Older" is relative to the protocol this Engine speaks: below it is TOO_OLD, above it is
-    // INCOMPATIBLE. The protocol is at version 1 and no well-formed version is below it, so the
-    // refusal that can be reached is INCOMPATIBLE; the rule itself stays relative, and the
-    // arithmetic is written against the constant so it holds when the version rises.
+    // INCOMPATIBLE. Both are reachable and both are checked: the arithmetic is written against
+    // the constant, never a number in this comment, so it holds whenever the version rises.
     let this = crate::device_contract::PROTOCOL_VERSION as u64;
     for (version, code) in [
         (this + 1, "DEVICE_PROTOCOL_INCOMPATIBLE"),
@@ -1600,6 +1602,10 @@ enum UnpackFault {
     None,
     /// The receipt of the third `append` reports a wrong accumulated size.
     WrongAppendSize,
+    /// The target refuses its `begin` outright, before anything is executed.
+    RejectBegin,
+    /// The target does its `begin`, then the reply is lost.
+    LoseBeginReply,
 }
 
 /// One recorded Device request: the operation, its `mode`, and for an append
@@ -1625,6 +1631,14 @@ struct ChunkPeer {
     /// The published copy, once `commit` accepted it.
     published: Mutex<Option<(Vec<u8>, String)>>,
     reads: std::sync::atomic::AtomicUsize,
+    /// Whether the source snapshot is live, as a Device's entry table would
+    /// have it: opened by `asset.pack begin`, closed by `asset.pack abort`.
+    snapshot_live: std::sync::atomic::AtomicBool,
+    /// How many times the target's append was aborted.
+    target_aborts: std::sync::atomic::AtomicUsize,
+    /// Set by the peer when it wants the connection dropped instead of a
+    /// reply: a reply lost on the way back.
+    drop_reply: std::sync::atomic::AtomicBool,
 }
 
 impl ChunkPeer {
@@ -1638,7 +1652,20 @@ impl ChunkPeer {
             staging: Mutex::new(Vec::new()),
             published: Mutex::new(None),
             reads: std::sync::atomic::AtomicUsize::new(0),
+            snapshot_live: std::sync::atomic::AtomicBool::new(false),
+            target_aborts: std::sync::atomic::AtomicUsize::new(0),
+            drop_reply: std::sync::atomic::AtomicBool::new(false),
         })
+    }
+
+    /// Whether the source snapshot is still live on the scripted Device.
+    fn snapshot_live(&self) -> bool {
+        self.snapshot_live.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// How many times the Engine aborted the target's append.
+    fn target_aborts(&self) -> usize {
+        self.target_aborts.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn digest(bytes: &[u8]) -> String {
@@ -1675,7 +1702,11 @@ impl ChunkPeer {
         self.published.lock().unwrap().clone()
     }
 
-    fn response(&self, wire: &Value) -> Value {
+    fn response(&self, wire: &Value) -> io::Result<Value> {
+        Ok(self.answer(wire))
+    }
+
+    fn answer(&self, wire: &Value) -> Value {
         let operation = wire["operation"].as_str().unwrap();
         let params = &wire["params"];
         let mode = params["mode"].as_str().unwrap_or("").to_owned();
@@ -1725,10 +1756,21 @@ impl ChunkPeer {
             ("asset.pack", "begin") => {
                 assert_eq!(params["root"], ROOT);
                 assert_eq!(params["path"], SKILL);
+                self.snapshot_live.store(true, std::sync::atomic::Ordering::SeqCst);
                 reply["result"] = json!({
                     "append_id":"source-snapshot","byte_length":self.source.len(),
                     "content_hash":Self::digest(&self.source),
                 });
+            }
+            // The snapshot's release is the primitive's own mode (DV-52): it
+            // names the snapshot's id and the path its begin took.
+            ("asset.pack", "abort") => {
+                assert_eq!(params["root"], ROOT);
+                assert_eq!(params["path"], SKILL);
+                assert_eq!(params["append_id"], "source-snapshot");
+                assert!(params.get("name").is_none(), "asset.pack has no name parameter");
+                self.snapshot_live.store(false, std::sync::atomic::Ordering::SeqCst);
+                reply["result"] = json!({"aborted":true});
             }
             ("asset.pack", "read") => {
                 assert_eq!(params["append_id"], "source-snapshot");
@@ -1749,8 +1791,16 @@ impl ChunkPeer {
                 assert_eq!(params["root"], ROOT);
                 assert_eq!(params["name"], VERSION_PATH);
                 assert!(params.get("data_b64").is_none(), "begin carries no bytes");
+                if self.unpack == UnpackFault::RejectBegin {
+                    reject(&mut reply, "RESOURCE_EXHAUSTED");
+                    return reply;
+                }
                 *self.staging.lock().unwrap() = Vec::new();
                 reply["result"] = json!({"append_id":"target-append"});
+                if self.unpack == UnpackFault::LoseBeginReply {
+                    // The Device opened the append; the reply never arrives.
+                    self.drop_reply.store(true, std::sync::atomic::Ordering::SeqCst);
+                }
             }
             ("asset.unpack", "append") => {
                 assert_eq!(params["root"], ROOT);
@@ -1781,8 +1831,15 @@ impl ChunkPeer {
                 *self.published.lock().unwrap() = Some((staging.clone(), Self::digest(&staging)));
                 reply["result"] = json!({"path":COPY,"content_hash":Self::digest(&staging)});
             }
+            // The target's append is ended by its own primitive. A snapshot is
+            // another primitive's entry: an unpack abort naming it is refused
+            // by a faithful Device, so the fixture refuses it too.
             ("asset.unpack", "abort") => {
+                assert_eq!(params["root"], ROOT);
+                assert_eq!(params["name"], VERSION_PATH);
+                assert_eq!(params["append_id"], "target-append", "an unpack abort names only the target's append");
                 *self.staging.lock().unwrap() = Vec::new();
+                self.target_aborts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 reply["result"] = json!({"aborted":true});
             }
             _ => panic!("unexpected fixture operation {operation} {mode}"),
@@ -1826,7 +1883,14 @@ async fn serve(peer: Arc<ChunkPeer>) -> HttpFixture {
                             let body = request.into_body().collect().await.map_err(io::Error::other)?.to_bytes();
                             let wire: Value = serde_json::from_slice(&body)?;
                             assert_eq!(wire["device_id"], DEVICE);
-                            peer.response(&wire)
+                            let reply = peer.response(&wire)?;
+                            if peer.drop_reply.load(std::sync::atomic::Ordering::SeqCst) {
+                                // The reply is lost: the connection closes
+                                // without answering, as a disconnected peer
+                                // looks from the Engine's side.
+                                return Err(io::Error::from(io::ErrorKind::ConnectionAborted));
+                            }
+                            reply
                         };
                         Ok::<_, io::Error>(Response::builder().header("content-type", "application/json")
                             .body(Full::new(Bytes::from(serde_json::to_vec(&result).unwrap()))).unwrap())
@@ -1977,7 +2041,7 @@ fn members(bytes: &[u8]) -> Vec<(u8, u16, String, Vec<u8>)> {
     directory_entries_with_kinds(bytes).expect("a well-formed directory-v1 archive")
 }
 
-// @scenario asset-chunked-landing@455816e98a91e23f
+// @scenario asset-chunked-landing@ae075cd7a2be20f3
 // @proves DV-14 DV-52 SW-05 SW-08
 #[tokio::test]
 async fn skill_lands_a_package_larger_than_three_chunks_byte_for_byte_by_chunked_append() {
@@ -2023,7 +2087,22 @@ async fn skill_lands_a_package_larger_than_three_chunks_byte_for_byte_by_chunked
     assert!(unpack[1..unpack.len() - 1].iter().all(|s| *s == "asset.unpack append"), "{sequence:?}");
     let pack: Vec<&str> = sequence.iter().map(String::as_str).filter(|s| s.starts_with("asset.pack")).collect();
     assert_eq!(pack.first(), Some(&"asset.pack begin"), "{sequence:?}");
-    assert!(pack[1..].iter().all(|s| *s == "asset.pack read"), "{sequence:?}");
+    assert!(pack[1..pack.len() - 1].iter().all(|s| *s == "asset.pack read"), "{sequence:?}");
+    // Nothing of either end is left behind (DV-52). The target's entry is
+    // gone because its commit published it: no abort was ever needed. The
+    // source snapshot is released by the source's own primitive once the
+    // commit has been answered, so a sync that succeeds costs the source
+    // neither a private file nor a table entry.
+    assert_eq!(pack.last(), Some(&"asset.pack abort"), "the source snapshot is released after the commit: {sequence:?}");
+    assert_eq!(pack.iter().filter(|s| **s == "asset.pack abort").count(), 1, "released exactly once: {sequence:?}");
+    assert!(!sequence.iter().any(|s| s == "asset.unpack abort"), "a landing that published is not aborted: {sequence:?}");
+    assert!(!peer.snapshot_live(), "the source snapshot is still live after a successful sync");
+    assert_eq!(peer.target_aborts(), 0);
+    // The release follows the commit, never precedes it: the snapshot is
+    // needed until the last byte has been forwarded and the commit answered.
+    let commit_at = sequence.iter().position(|s| s == "asset.unpack commit").unwrap();
+    let release_at = sequence.iter().position(|s| s == "asset.pack abort").unwrap();
+    assert!(release_at > commit_at, "{sequence:?}");
     assert!(!sequence.iter().any(|s| s.ends_with(" ") || s == "asset.unpack" || s == "asset.pack"),
         "no whole-package request was made: {sequence:?}");
     // Every append is at most one chunk, and there were several of them.
@@ -2037,7 +2116,7 @@ async fn skill_lands_a_package_larger_than_three_chunks_byte_for_byte_by_chunked
     assert!(first_read < first_append, "a chunk is read before it is appended: {ops:?}");
 }
 
-// @scenario asset-chunked-landing@455816e98a91e23f
+// @scenario asset-chunked-landing@ae075cd7a2be20f3
 // @proves DV-52
 #[tokio::test]
 async fn skill_never_puts_a_whole_package_into_one_append() {
@@ -2063,7 +2142,7 @@ async fn skill_never_puts_a_whole_package_into_one_append() {
     assert_eq!(published.len(), source.len() + sizes.last().unwrap());
 }
 
-// @scenario asset-chunked-landing@455816e98a91e23f
+// @scenario asset-chunked-landing@ae075cd7a2be20f3
 // @proves DV-52 SV-13
 #[tokio::test]
 async fn skill_reports_a_monotonic_share_that_ends_at_one_hundred() {
@@ -2082,7 +2161,7 @@ async fn skill_reports_a_monotonic_share_that_ends_at_one_hundred() {
     assert!(percents.iter().all(|p| *p <= 100), "never over 100: {percents:?}");
 }
 
-// @scenario asset-chunked-landing@455816e98a91e23f
+// @scenario asset-chunked-landing@ae075cd7a2be20f3
 // @proves DV-14 DV-52 SW-05
 #[tokio::test]
 async fn skill_refuses_a_corrupt_source_package_aborts_both_ends_and_publishes_nothing() {
@@ -2118,17 +2197,19 @@ async fn skill_refuses_a_corrupt_source_package_aborts_both_ends_and_publishes_n
         assert_eq!(error.code, "INVALID_ARGUMENT", "{label}");
         assert_eq!(error.result_certainty, Certainty::NotExecuted, "{label}");
         let sequence = peer.sequence();
-        // The target's append was aborted, and so was the source snapshot.
-        assert!(sequence.contains(&"asset.unpack abort".to_owned()), "{label}: {sequence:?}");
-        let aborts = sequence.iter().filter(|s| *s == "asset.unpack abort").count();
-        assert_eq!(aborts, 2, "{label}: the target append and the source snapshot are both released: {sequence:?}");
+        // The target's append was aborted by its own primitive, and the
+        // source snapshot was released by ITS own: one abort each, through the
+        // primitive that owns the entry.
+        assert_eq!(sequence.iter().filter(|s| *s == "asset.unpack abort").count(), 1, "{label}: the target append is aborted once: {sequence:?}");
+        assert_eq!(sequence.iter().filter(|s| *s == "asset.pack abort").count(), 1, "{label}: the source snapshot is released once: {sequence:?}");
+        assert!(!peer.snapshot_live(), "{label}: the source snapshot is still live");
         // Nothing was published: no commit, no copy.
         assert!(!sequence.contains(&"asset.unpack commit".to_owned()), "{label}: {sequence:?}");
         assert!(peer.published().is_none(), "{label}: the version path must not be created");
     }
 }
 
-// @scenario asset-chunked-landing@455816e98a91e23f
+// @scenario asset-chunked-landing@ae075cd7a2be20f3
 // @proves SW-08 DV-52
 #[tokio::test]
 async fn skill_refuses_a_source_that_already_carries_a_manifest_before_that_chunk_lands() {
@@ -2148,10 +2229,12 @@ async fn skill_refuses_a_source_that_already_carries_a_manifest_before_that_chun
     assert!(peer.published().is_none(), "the version path must not be created");
     let sequence = peer.sequence();
     assert!(sequence.contains(&"asset.unpack abort".to_owned()), "{sequence:?}");
+    assert!(sequence.contains(&"asset.pack abort".to_owned()), "the source snapshot is released: {sequence:?}");
+    assert!(!peer.snapshot_live(), "{sequence:?}");
     assert!(!sequence.contains(&"asset.unpack commit".to_owned()), "{sequence:?}");
 }
 
-// @scenario asset-chunked-landing@455816e98a91e23f
+// @scenario asset-chunked-landing@ae075cd7a2be20f3
 // @proves DV-52 DV-30 EX-04
 #[tokio::test]
 async fn skill_treats_a_wrong_accumulated_size_as_an_unknown_outcome_and_neither_retries_nor_aborts() {
@@ -2163,13 +2246,15 @@ async fn skill_treats_a_wrong_accumulated_size_as_an_unknown_outcome_and_neither
     // of that append is unknown, so nothing is sent again and neither end is
     // aborted — the Device cleans its own residue (DV-30, EX-04).
     assert!(!sequence.contains(&"asset.unpack abort".to_owned()), "{sequence:?}");
+    assert!(!sequence.contains(&"asset.pack abort".to_owned()), "{sequence:?}");
+    assert!(peer.snapshot_live(), "an unknown step releases nothing on either end");
     assert!(!sequence.contains(&"asset.unpack commit".to_owned()), "{sequence:?}");
     let appends = sequence.iter().filter(|s| *s == "asset.unpack append").count();
     assert_eq!(appends, 3, "the transfer stops at the disagreeing append: {sequence:?}");
     assert!(peer.published().is_none());
 }
 
-// @scenario asset-chunked-landing@455816e98a91e23f
+// @scenario asset-chunked-landing@ae075cd7a2be20f3
 // @proves DV-52 EX-04
 #[tokio::test]
 async fn skill_aborts_both_ends_when_a_source_read_is_refused_and_keeps_the_code() {
@@ -2181,8 +2266,9 @@ async fn skill_aborts_both_ends_when_a_source_read_is_refused_and_keeps_the_code
     assert_eq!(error.result_certainty, Certainty::NotExecuted);
     assert!(error.receipt_verified, "the refusal came back as a verified receipt");
     let sequence = peer.sequence();
-    let aborts = sequence.iter().filter(|s| *s == "asset.unpack abort").count();
-    assert_eq!(aborts, 2, "the target append and the source snapshot are both released: {sequence:?}");
+    assert_eq!(sequence.iter().filter(|s| *s == "asset.unpack abort").count(), 1, "the target append is released: {sequence:?}");
+    assert_eq!(sequence.iter().filter(|s| *s == "asset.pack abort").count(), 1, "the source snapshot is released: {sequence:?}");
+    assert!(!peer.snapshot_live(), "{sequence:?}");
     assert!(!sequence.contains(&"asset.unpack commit".to_owned()), "{sequence:?}");
     assert!(peer.published().is_none(), "the version path must not be created");
     // The refusal was on the second read; the first chunk had been appended.
@@ -2190,7 +2276,7 @@ async fn skill_aborts_both_ends_when_a_source_read_is_refused_and_keeps_the_code
     assert_eq!(appends, 1, "{sequence:?}");
 }
 
-// @scenario asset-chunked-landing@455816e98a91e23f
+// @scenario asset-chunked-landing@ae075cd7a2be20f3
 // @proves DV-52
 #[tokio::test]
 async fn skill_lands_a_url_source_by_chunked_append_with_progress() {
@@ -2324,7 +2410,7 @@ fn skill_transfer_share_is_a_capped_whole_percent() {
     assert_eq!(transfer_share(0, 0), 100);
 }
 
-// @scenario asset-chunked-landing@455816e98a91e23f
+// @scenario asset-chunked-landing@ae075cd7a2be20f3
 // @proves DV-52
 #[tokio::test]
 async fn skill_refuses_before_any_begin_when_the_target_cannot_take_a_chunked_append() {
@@ -2354,7 +2440,7 @@ async fn skill_refuses_before_any_begin_when_the_target_cannot_take_a_chunked_ap
     assert!(target_peer.published().is_none());
 }
 
-// @scenario asset-chunked-landing@455816e98a91e23f
+// @scenario asset-chunked-landing@ae075cd7a2be20f3
 // @proves DV-52
 #[tokio::test]
 async fn skill_refuses_before_any_begin_when_the_source_cannot_read_its_snapshot_in_ranges() {
@@ -2481,5 +2567,54 @@ async fn skill_whole_held_landing_goes_only_to_the_binding_the_target_was_prepar
         sequence.iter().all(|s| s == "capabilities" || s == "file.stat"),
         "no asset operation was sent: {sequence:?}"
     );
+    assert!(peer.published().is_none());
+}
+
+// @scenario asset-chunked-landing@ae075cd7a2be20f3
+// @proves DV-52
+#[tokio::test]
+async fn skill_releases_the_source_snapshot_when_the_target_refuses_to_open_its_append() {
+    // The source snapshot is open when the target refuses its `begin`. The
+    // refusal is explicit, so nothing is in flight on the target and nothing
+    // more will be read from the source: the snapshot is released through the
+    // source's own primitive, and a target that cannot take the transfer never
+    // costs the source a private file or a table entry.
+    let source = large_fixture_archive();
+    let (landed, peer, _) = run_sync(source, PackFault::None, UnpackFault::RejectBegin, false).await;
+    let error = landed.err().expect("a refused begin fails the sync");
+    let TransferFailure::Explicit(error) = error else { panic!("expected an explicit refusal") };
+    assert_eq!(error.code, "RESOURCE_EXHAUSTED", "the Device's own refusal keeps its code");
+    assert_eq!(error.result_certainty, Certainty::NotExecuted);
+    let sequence = peer.sequence();
+    let pack_at = sequence.iter().position(|s| s == "asset.pack begin").expect("the snapshot is opened first");
+    let begin_at = sequence.iter().position(|s| s == "asset.unpack begin").expect("the target is asked to begin");
+    assert!(pack_at < begin_at, "the snapshot is opened before the target is asked to begin: {sequence:?}");
+    assert!(!sequence.iter().any(|s| s == "asset.pack read"), "no chunk is read after the refusal: {sequence:?}");
+    assert!(!sequence.iter().any(|s| s == "asset.unpack append"), "{sequence:?}");
+    // Released exactly once, by the source's own primitive, and nothing on the
+    // target needed an abort: its begin was refused.
+    assert_eq!(sequence.iter().filter(|s| *s == "asset.pack abort").count(), 1, "{sequence:?}");
+    assert!(!sequence.iter().any(|s| s == "asset.unpack abort"), "{sequence:?}");
+    assert!(!peer.snapshot_live(), "the source snapshot is still live after a refused begin");
+    assert!(peer.published().is_none());
+}
+
+// @scenario asset-chunked-landing@ae075cd7a2be20f3
+// @proves DV-52 DV-30 EX-04
+#[tokio::test]
+async fn skill_releases_nothing_when_the_targets_begin_reply_is_lost() {
+    // The target's `begin` was sent and its reply never arrived. Whether the
+    // target opened an append is unknown, so nothing is retried or aborted on
+    // either end (EX-04, DV-30, DE-06): the source snapshot is left for the
+    // Device's own idle expiry, exactly as the target's possible append is.
+    let source = large_fixture_archive();
+    let (landed, peer, _) = run_sync(source, PackFault::None, UnpackFault::LoseBeginReply, false).await;
+    assert_eq!(landed, Err(TransferFailure::Unknown));
+    let sequence = peer.sequence();
+    assert!(sequence.contains(&"asset.unpack begin".to_owned()), "{sequence:?}");
+    assert!(!sequence.iter().any(|s| s == "asset.pack abort"), "an unknown step releases nothing: {sequence:?}");
+    assert!(!sequence.iter().any(|s| s == "asset.unpack abort"), "{sequence:?}");
+    assert!(!sequence.iter().any(|s| s == "asset.pack read"), "{sequence:?}");
+    assert!(peer.snapshot_live(), "the snapshot is the Device's to expire, not the Engine's to release on an unknown outcome");
     assert!(peer.published().is_none());
 }

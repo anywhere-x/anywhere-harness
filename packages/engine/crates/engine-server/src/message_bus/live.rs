@@ -553,10 +553,39 @@ pub(crate) fn apply_operation(
             }))
         }
         LiveOperation::Patch { key, set } => {
-            let item = items
-                .get_mut(&key)
-                .filter(|item| scope(item))
-                .ok_or(LiveError::Invalid)?;
+            let Some(item) = items.get_mut(&key) else {
+                // A missing entry has no `kind` to read: this transition routes
+                // a patch by its field set and never parses the key. So the
+                // forgiveness for an absent `tool_progress` entry is spelled by
+                // fields, not by kind. `percent` and `label` are the progress
+                // entry's scalars, and a progress patch is the one patch a
+                // producer may send after its entry is already gone: a tool
+                // moves into `Progress` with its first report, so every later
+                // share is a patch, while the first `put` may be retired with
+                // its step or closed with its call first. Such a patch has
+                // nothing to change and is not a failed publication — an
+                // invalid one silences the Run's writer for the rest of the run
+                // (SV-13). The spread of this branch is exact: it can only
+                // swallow a patch to a key that is NOT there, and `{label}`
+                // alone reaches no other kind (only the progress branch
+                // consumes it), so no present-but-misaddressed write is ever
+                // hidden — see the fence test in `live/tests.rs`. Any other
+                // field (`ended_at`, `remaining_s`) belongs to a producer that
+                // owns its entry, so its absence stays a protocol fault.
+                // Today `RunLive::progress()` gives a progress `put` and its
+                // patches the same guard, so a dropped `put` drops the patches
+                // too and this branch is defensive; it is what keeps a future
+                // guard change from muting a whole run.
+                return match (set.ended_at, set.remaining_s) {
+                    (None, None) => Ok(None),
+                    _ => Err(LiveError::Invalid),
+                };
+            };
+            // An entry outside this mutation's step is not this producer's to
+            // change; that is a fault, not a missing entry.
+            if !scope(item) {
+                return Err(LiveError::Invalid);
+            }
             let changed = match (&mut item.details, set.ended_at, set.remaining_s) {
                 (LiveKind::Thinking { ended_at, .. }, Some(end), None) if end.is_finite() => {
                     ended_at.replace(end) != Some(end)

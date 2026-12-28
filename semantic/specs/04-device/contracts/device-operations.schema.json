@@ -977,9 +977,10 @@
       "oneOf": [
         {"$ref": "#/$defs/asset_pack_whole_params"},
         {"$ref": "#/$defs/asset_pack_begin_params"},
-        {"$ref": "#/$defs/asset_pack_read_params"}
+        {"$ref": "#/$defs/asset_pack_read_params"},
+        {"$ref": "#/$defs/asset_pack_abort_params"}
       ],
-      "$comment": "Generic directory archive (directory-v1): preserves empty directories, file bytes and Unix execute bits; rejects symlinks and special entries. The device has no asset-type branches; manifests are ordinary members supplied by the caller. Without a mode the whole encoded archive comes back in one reply. With a mode the archive is read in range requests off a snapshot the device keeps in a private temporary file (DV-52): begin packs and returns its length and digest, read returns one range. Reading has no side effect, so there is no commit or abort."
+      "$comment": "Generic directory archive (directory-v1): preserves empty directories, file bytes and Unix execute bits; rejects symlinks and special entries. The device has no asset-type branches; manifests are ordinary members supplied by the caller. Without a mode the whole encoded archive comes back in one reply. With a mode the archive is read in range requests off a snapshot the device keeps in a private temporary file (DV-52): begin packs and returns its length and digest, read returns one range, abort releases the snapshot. Reading has no side effect, so there is no commit; the snapshot occupies a table entry until it is aborted."
     },
     "asset_pack_whole_params": {
       "type": "object",
@@ -1014,6 +1015,18 @@
         "length": {"$ref": "#/$defs/offset"}
       },
       "$comment": "One range of the snapshot, answered in the file.read result shape (delivery, size, byte_length, offset, next_offset, eof, data_b64): size is the snapshot's whole length, offset/next_offset the range actually returned, eof whether it reached the end. length omitted reads to the end of the snapshot, capped at the Device read cap."
+    },
+    "asset_pack_abort_params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["root", "path", "mode", "append_id"],
+      "properties": {
+        "root": {"$ref": "#/$defs/absolute_path"},
+        "path": {"$ref": "#/$defs/path"},
+        "mode": {"const": "abort"},
+        "append_id": {"$ref": "#/$defs/id"}
+      },
+      "$comment": "Release the snapshot append_id names and delete its private temporary file; nothing published changes. root and path are the ones its begin took. An unknown or already finished id answers aborted as well: the cleanup is idempotent."
     },
     "asset_params": {
       "oneOf": [
@@ -2138,7 +2151,7 @@
         "byte_length": {"$ref": "#/$defs/offset"},
         "content_hash": {"$ref": "#/$defs/digest"}
       },
-      "$comment": "Receipt of asset.pack mode=begin (DV-52): the snapshot's id on this Runtime, its encoded length and SHA-256. The snapshot lives only while the Runtime does and is released by an asset.unpack abort with the same id or by the 24-hour residue cleanup."
+      "$comment": "Receipt of asset.pack mode=begin (DV-52): the snapshot's id on this Runtime, its encoded length and SHA-256. The snapshot lives only while the Runtime does and is released by an asset.pack abort with the same id; an idle snapshot is also released by the Device's idle expiry, and its temporary file is never touched by the residue cleanup while the entry is live."
     },
     "append_abort_result": {
       "type": "object",
@@ -2147,7 +2160,7 @@
       "properties": {
         "aborted": {"const": true}
       },
-      "$comment": "Receipt of mode=abort (DV-52): the temporary file is gone and no formal entry changed."
+      "$comment": "Receipt of mode=abort (DV-52) of file.write, asset.unpack and asset.pack: the temporary file is gone and no formal entry changed."
     },
     "delete_result": {
       "type": "object",
@@ -3209,7 +3222,8 @@
                 "oneOf": [
                   {"$ref": "#/$defs/asset_pack_result"},
                   {"$ref": "#/$defs/append_pack_begin_result"},
-                  {"$ref": "#/$defs/file_read_result"}
+                  {"$ref": "#/$defs/file_read_result"},
+                  {"$ref": "#/$defs/append_abort_result"}
                 ]
               }
             }
@@ -3876,7 +3890,7 @@
         "file_append": {
           "type": "boolean",
           "default": false,
-          "description": "The Runtime supports the chunked-append mode of file.write, asset.unpack and asset.pack (DV-52)."
+          "description": "The binding serves the chunked-append mode (DV-52) of every primitive a transfer needs: file.write append, asset.pack begin/read/abort and asset.unpack begin/append/commit/abort. It is true only when the binding grants all of file.write, asset.pack and asset.unpack; a binding that grants only some of them states false, because a caller that trusted a partial yes would reach PERMISSION_DENIED mid-transfer."
         }
       },
       "allOf": [

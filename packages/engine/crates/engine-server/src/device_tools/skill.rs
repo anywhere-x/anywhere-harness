@@ -471,7 +471,7 @@ impl<'a> AssetEnd<'a> {
                 let step = match about {
                     About::Pack { path } => super::local::AssetStep::Pack { path },
                     About::Unpack { parent } => super::local::AssetStep::Unpack { parent },
-                    About::Release => super::local::AssetStep::Release,
+                    About::Release { path } => super::local::AssetStep::Release { path },
                 };
                 let slot = local.reserve().await?;
                 local
@@ -488,8 +488,8 @@ pub(super) enum About<'a> {
     Pack { path: &'a str },
     /// Landing below the version directory's parent (write-tree axis).
     Unpack { parent: &'a str },
-    /// Releasing the source snapshot: a cross-primitive abort at the source.
-    Release,
+    /// Releasing the source snapshot: the source's own `asset.pack` `abort`.
+    Release { path: &'a str },
 }
 
 /// The source's `asset.pack` `begin` receipt (DV-52): the snapshot's id on
@@ -522,6 +522,13 @@ struct UnpackAppend {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct UnpackAbort {
+    aborted: bool,
+}
+
+/// The receipt of the snapshot's release: `asset.pack`'s own `abort`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PackAbort {
     aborted: bool,
 }
 
@@ -618,9 +625,13 @@ fn report_transfer(
 /// chunk (SW-08), so the commit declares the length and SHA-256 of the source
 /// package plus that one entry.
 ///
-/// The transfer is all-or-nothing. An explicit Device refusal aborts both the
-/// target append and the source snapshot, and keeps the refusing code; a step
-/// without a trusted result is neither retried nor aborted.
+/// The transfer is all-or-nothing. An explicit Device refusal aborts the
+/// target append and releases the source snapshot, and keeps the refusing
+/// code; a step without a trusted result is neither retried nor aborted. The
+/// source snapshot is released through the source's own `asset.pack` `abort`
+/// on every path that leaves nothing to feed: a refusal, and the landing
+/// itself once its commit has been answered. A snapshot left behind would cost
+/// the source a private file and one entry of a bounded table per sync.
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn sync_chunked<F: Future<Output = Result<(), DeviceError>> + Send>(
     source: &AssetEnd<'_>,
@@ -667,7 +678,7 @@ pub(super) async fn sync_chunked<F: Future<Output = Result<(), DeviceError>> + S
     }
     let PackBegin { byte_length: total, content_hash: source_hash, .. } = begun;
     // 2. Open the target's chunked append before the first chunk is read.
-    let begun: UnpackBegin = target
+    let begun: std::result::Result<UnpackBegin, DeviceError> = target
         .step(
             ids.unpack,
             "asset.unpack",
@@ -679,10 +690,23 @@ pub(super) async fn sync_chunked<F: Future<Output = Result<(), DeviceError>> + S
             deadline,
             authorize,
         )
-        .await
-        .map_err(|error| TransferFailure::of(&error))?;
-    let append = begun.append_id;
+        .await;
+    let append = match begun {
+        Ok(begun) => begun.append_id,
+        // The target refused to open its append, and said so: the source
+        // snapshot has nothing left to feed and is released, so a target that
+        // cannot take the transfer never costs the source an entry. An
+        // unknown outcome releases nothing (EX-04, DV-30, DE-06).
+        Err(error) => {
+            let failure = TransferFailure::of(&error);
+            if let TransferFailure::Explicit(_) = failure {
+                release_snapshot(source, source_path, source_root, &snapshot, ids, deadline, authorize).await;
+            }
+            return Err(failure);
+        }
+    };
     if append.is_empty() || append.len() > 256 {
+        // A malformed receipt leaves the step unknown: nothing is released.
         return Err(TransferFailure::Unknown);
     }
     // From here an explicit failure releases the target append and the source
@@ -709,48 +733,52 @@ pub(super) async fn sync_chunked<F: Future<Output = Result<(), DeviceError>> + S
     let transferred = match forwarded {
         Ok(transferred) => transferred,
         Err(failure @ TransferFailure::Explicit(_)) => {
-            let _ = release(source, source_root, target, target_scope, &snapshot, &append, ids, deadline, authorize).await;
+            let _ = abort_target(target, target_scope, &append, ids, deadline, authorize).await;
+            let _ = release_snapshot(source, source_path, source_root, &snapshot, ids, deadline, authorize).await;
             return Err(failure);
         }
         Err(failure) => return Err(failure),
     };
-    commit(target, target_scope, &append, &transferred, ids, deadline, authorize).await
+    // The commit is the last request that needs the snapshot, so the snapshot
+    // is released once the commit has been answered, whatever the answer was:
+    // a published landing, a refusal or an unknown outcome. The release is the
+    // source's own cleanup and never changes the result the caller sees.
+    let landed = commit(target, target_scope, &append, &transferred, ids, deadline, authorize).await;
+    let _ = release_snapshot(source, source_path, source_root, &snapshot, ids, deadline, authorize).await;
+    landed
 }
 
-/// Abort an explicit failure on both ends: the target's append and the source
-/// snapshot. The snapshot is released by an `asset.unpack` `abort` with the
-/// snapshot's own `append_id`: the Device keeps one id space for every chunked
-/// append, so the cross-primitive abort names it. `root` is the source's own
-/// data root and `name` the same safe relative name the Engine declared for
-/// the landing — both are required by the contract's parameter shape, and it
-/// is the id that names the snapshot. A failure here is never reported in
-/// place of the refusal that caused it.
-#[allow(clippy::too_many_arguments)]
-async fn release<F: Future<Output = Result<(), DeviceError>> + Send>(
+/// Release the source snapshot by the source's own `asset.pack` `abort`,
+/// naming the snapshot's `append_id` and the same `path` its `begin` took.
+/// The release needs no grant of any other primitive, so a source device that
+/// serves `asset.pack` alone can still have its snapshots released (DV-52).
+/// A failure here is never reported in place of the result that caused it.
+async fn release_snapshot<F: Future<Output = Result<(), DeviceError>> + Send>(
     source: &AssetEnd<'_>,
+    source_path: &str,
     source_root: &str,
-    target: &AssetEnd<'_>,
-    target_scope: &AssetTarget<'_>,
     snapshot: &str,
-    append: &str,
     ids: &TransferIds<'_>,
     deadline: Instant,
     authorize: &(impl Fn() -> F + Send + Sync),
 ) {
-    let _ = abort_target(target, target_scope, append, ids, deadline, authorize).await;
-    let _: std::result::Result<UnpackAbort, DeviceError> = source
+    let released: std::result::Result<PackAbort, DeviceError> = source
         .step(
             &format!("{}-release", ids.pack),
-            "asset.unpack",
+            "asset.pack",
             source_root,
-            About::Release,
-            json!({
-                "name": target_scope.namespace(), "mode": "abort", "append_id": snapshot,
-            }),
+            About::Release { path: source_path },
+            json!({"path": source_path, "mode": "abort", "append_id": snapshot}),
             deadline,
             authorize,
         )
         .await;
+    // The receipt is read so the release is checked like any other step: a
+    // reply that does not say `aborted` is not a confirmed release. Either
+    // way the outcome is dropped here, and never reported in place of the
+    // result that caused the release; an unconfirmed release leaves the
+    // snapshot to the Device's own idle expiry (DV-52).
+    let _ = released.map(|receipt| receipt.aborted);
 }
 
 /// Forward the source snapshot to the target, one chunk at a time, then append

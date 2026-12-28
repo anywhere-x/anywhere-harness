@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/asset-chunked-landing.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/asset-chunked-landing.md
+/:
+  en: 870e6c84bc0fad08
+  zh: 3e652eb1fe1d21b8
+/given:
+  en: 1709247340cee68b
+  zh: 7e130c82ce01b57a
+/when:
+  en: 73f01194bddd6936
+  zh: 52592d296ee5686d
+/then:
+  en: 4716ca1b5ed14f26
+  zh: 3c165afeed514ceb
+/glossary:
+  en: daa0d0a0dc958f97
+  zh: dae8111072c1c377

@@ -257,6 +257,28 @@ async fn next(subscription: &mut ObservationSubscription, after: &mut Cursor) ->
     .expect("fixture observation deadline")
 }
 
+/// The next `text` entry the publisher `put`s: the one proof that the writer is
+/// still publishing. Every other record (docs, markers, removals, other kinds)
+/// is stepped over, so callers need not know how many preceded it.
+async fn next_text(subscription: &mut ObservationSubscription, after: &mut Cursor) -> LiveItem {
+    timeout(Duration::from_secs(5), async {
+        loop {
+            match next(subscription, after).await {
+                ObservationRecord::Live(event) => {
+                    if let LiveOperation::Put { item } = event.operation
+                        && matches!(item.details, LiveKind::Text { .. })
+                    {
+                        return item;
+                    }
+                }
+                _ => (),
+            }
+        }
+    })
+    .await
+    .expect("fixture observation deadline")
+}
+
 #[tokio::test]
 async fn publishes_partial_output_before_commit_and_retires_after_the_docs_receipt() {
     let fixture = Fixture::new().await;
@@ -419,6 +441,205 @@ async fn tool_output_can_follow_model_retirement_and_closes_only_its_call() {
     let snapshot = fixture.bus.observation_snapshot(target).await.unwrap();
     assert_eq!(snapshot.items.len(), 1);
     assert!(snapshot.items.contains_key("live:tool_output:bash-two"));
+    live.join().await;
+}
+
+// @scenario tool-progress-retires@785a2b5369ee3f55
+// @proves SV-13 R-09
+// The whole `RunLive::tool_progress` life through the public API and a real bus:
+// the first report puts the entry, each later report patches the same entry
+// forward (one revision each, no new entry), and committing the call retires
+// exactly that entry. Nothing here reaches the Store before the call commits.
+#[tokio::test]
+async fn tool_progress_is_put_once_patched_forward_and_retired_with_its_call() {
+    let fixture = Fixture::new().await;
+    let target = target(&fixture.run);
+    let mut reader = fixture.bus.subscribe(target).await.unwrap();
+    let mut position = reader.start.clone();
+    let live = fixture.attach();
+    assert!(matches!(next(&mut reader, &mut position).await, ObservationRecord::Docs { .. }));
+    let key = "live:tool_progress:copy-one";
+    live.tool_dispatched(&fixture.run, "copy-one");
+
+    // First report: a Put carrying the starting share and the label.
+    live.tool_progress(&fixture.run.run_id, 1, "copy-one", 0, Some("copying a.txt"));
+    let ObservationRecord::Live(first) = next(&mut reader, &mut position).await else {
+        panic!("expected the progress entry")
+    };
+    assert!(matches!(first.operation, LiveOperation::Put { ref item }
+        if item.key == key && item.step == 1
+            && matches!(&item.details, LiveKind::ToolProgress { call_id, percent: 0, label }
+                if call_id == "copy-one" && label.as_deref() == Some("copying a.txt"))),
+        "the first report must put one progress entry at rev {}", first.rev);
+    assert_eq!(first.into_public().unwrap().rev, 1, "a progress entry is public");
+
+    // Later reports: Patches of the same key, never a second Put, one revision each.
+    for (percent, rev) in [(37, 2), (100, 3)] {
+        live.tool_progress(&fixture.run.run_id, 1, "copy-one", percent, None);
+        assert!(matches!(next(&mut reader, &mut position).await, ObservationRecord::Live(event)
+            if event.rev == rev && matches!(&event.operation, LiveOperation::Patch { key: patched, set }
+                if patched == key && set.percent == Some(percent) && set.label.is_none())),
+            "share {percent} must be one patch at revision {rev}");
+    }
+    let snapshot = fixture.bus.observation_snapshot(target).await.unwrap();
+    assert_eq!(snapshot.items.len(), 1, "one call owns one progress entry");
+    assert!(matches!(&snapshot.items[key].details, LiveKind::ToolProgress { percent: 100, label, .. }
+        if label.as_deref() == Some("copying a.txt")), "a patch without a label keeps the old one");
+
+    // The call commits: the entry is removed, and only that entry.
+    let closed = RunVersion { revision: fixture.version.revision + 1, ..fixture.version };
+    assert!(live.tools_committed(&fixture.run, ["copy-one"].into_iter(), closed, None));
+    loop {
+        match next(&mut reader, &mut position).await {
+            ObservationRecord::Docs { .. } => {}
+            ObservationRecord::Live(event) => {
+                assert!(matches!(event.operation, LiveOperation::Remove { ref keys } if keys.as_slice() == [key]),
+                    "the call's commit must retire exactly its progress entry, at rev {}", event.rev);
+                break;
+            }
+            _ => panic!("expected the progress entry to be retired, got another record kind"),
+        }
+    }
+    assert!(fixture.bus.observation_snapshot(target).await.unwrap().items.is_empty());
+    // A report after the call closed publishes nothing.
+    live.tool_progress(&fixture.run.run_id, 1, "copy-one", 40, None);
+    live.progress(fixture.event(RunProgressKind::AttemptStarted));
+    live.progress(fixture.event(RunProgressKind::TextDelta("after")));
+    assert!(matches!(next_text(&mut reader, &mut position).await.details,
+        LiveKind::Text { ref text, .. } if text == "after"),
+        "a closed call's late report must not precede the next model text");
+    live.join().await;
+}
+
+// @scenario tool-progress-retires@785a2b5369ee3f55
+// @proves SV-13 R-09
+// A progress report that arrives after its call is gone must not cost the Run
+// its live writer. Two guards drop such a report, and they are consistent with
+// each other: the producer refuses a report for a call it already closed, and
+// the consumer refuses one for a call in `closed_tools` or a step already
+// retired. Because the same consumer guard covers a progress `put` and its
+// patches, a dropped `put` always drops the patches that follow — which is why
+// the missing-entry case could not be reached through this API at all (the
+// document-level fence is
+// `a_progress_patch_to_a_missing_entry_is_skipped_and_the_writer_keeps_publishing`).
+// What this test locks is the property the guards exist for: the drop is
+// silent at the document and leaves the writer publishing — the model text and
+// thinking that follow still arrive in full.
+#[tokio::test]
+async fn progress_reports_after_the_call_is_gone_are_dropped_without_muting_the_writer() {
+    let fixture = Fixture::new().await;
+    let target = target(&fixture.run);
+    let mut reader = fixture.bus.subscribe(target).await.unwrap();
+    let mut position = reader.start.clone();
+    let live = fixture.attach();
+    assert!(matches!(next(&mut reader, &mut position).await, ObservationRecord::Docs { .. }));
+    let key = "live:tool_progress:copy-closed";
+
+    // A real progress entry first, so the call is a progress-bearing one.
+    live.tool_dispatched(&fixture.run, "copy-closed");
+    live.tool_progress(&fixture.run.run_id, 1, "copy-closed", 10, Some("copying"));
+    assert!(matches!(next(&mut reader, &mut position).await, ObservationRecord::Live(event)
+        if matches!(event.operation, LiveOperation::Put { ref item } if item.key == key)));
+
+    // The call commits: its entry is retired and the call is closed on both sides.
+    let closed = RunVersion { revision: fixture.version.revision + 1, ..fixture.version };
+    assert!(live.tools_committed(&fixture.run, ["copy-closed"].into_iter(), closed, None));
+    let mut retired = false;
+    while !retired {
+        match next(&mut reader, &mut position).await {
+            ObservationRecord::Live(event) => {
+                assert!(matches!(event.operation, LiveOperation::Remove { ref keys } if keys.as_slice() == [key]));
+                retired = true;
+            }
+            _ => (),
+        }
+    }
+
+    // Reports after the call is gone publish nothing and are not a failure.
+    live.tool_progress(&fixture.run.run_id, 1, "copy-closed", 10, Some("dropped"));
+    live.tool_progress(&fixture.run.run_id, 1, "copy-closed", 90, None);
+    assert!(!live.muted.load(Ordering::Relaxed), "a dropped report is not a failed publication");
+    let snapshot = fixture.bus.observation_snapshot(target).await.unwrap();
+    assert!(!snapshot.items.contains_key(key));
+
+    // The writer is still live: the next model preview is published in full.
+    live.progress(fixture.event(RunProgressKind::AttemptStarted));
+    live.progress(fixture.event(RunProgressKind::ReasoningDelta("still publishing")));
+    live.progress(fixture.event(RunProgressKind::TextDelta("still publishing")));
+    let mut seen = (false, false);
+    while !(seen.0 && seen.1) {
+        if let ObservationRecord::Live(event) = next(&mut reader, &mut position).await
+            && let LiveOperation::Put { item } = event.operation
+        {
+            match item.details {
+                LiveKind::Thinking { text, .. } if text == "still publishing" => seen.0 = true,
+                LiveKind::Text { text, .. } if text == "still publishing" => seen.1 = true,
+                _ => (),
+            }
+        }
+    }
+    assert!(!live.muted.load(Ordering::Relaxed));
+    live.join().await;
+}
+
+// @scenario tool-progress-retires@785a2b5369ee3f55
+// @proves SV-13 R-09 MB-06
+// The defect this guards against is one line wide: a patch sent to a progress
+// entry that is not in the document. `RunLive::apply_authorized` mutes the whole
+// writer on any publication that is not `Published` or `Skipped`, and the local
+// bus maps `LiveError::Invalid` to `Dropped`. Before the document transition
+// treated a missing progress patch as "no change", that one patch ended every
+// later model text and thinking preview of the run. This goes through the same
+// bus call the writer uses (`publish_progress`), with the writer's own binding.
+#[tokio::test]
+async fn a_progress_patch_to_a_missing_entry_is_skipped_and_the_writer_keeps_publishing() {
+    let fixture = Fixture::new().await;
+    let target = target(&fixture.run);
+    let mut reader = fixture.bus.subscribe(target).await.unwrap();
+    let mut position = reader.start.clone();
+    let live = fixture.attach();
+    assert!(matches!(next(&mut reader, &mut position).await, ObservationRecord::Docs { .. }));
+    // Make the writer publish once so its binding is established and observable.
+    live.progress(fixture.event(RunProgressKind::AttemptStarted));
+    assert!(matches!(next(&mut reader, &mut position).await, ObservationRecord::Live(_)));
+    let binding = fixture.bus.live_binding(target).await.unwrap().unwrap();
+
+    // The document has no progress entry for this call. A later report of a
+    // tool that already moved into `Progress` is exactly this patch.
+    let missing = LiveOperation::Patch {
+        key: "live:tool_progress:never-put".into(),
+        set: LivePatch { percent: Some(40), label: Some("late".into()), ..Default::default() },
+    };
+    let before = fixture.bus.observation_snapshot(target).await.unwrap();
+    let outcome = fixture.bus.publish_progress(target, LiveMutation {
+        binding: binding.clone(),
+        run_id: fixture.run.run_id.clone(),
+        step: Some(1),
+        operation: LiveChange::Apply(missing),
+    }, &mut None).await;
+    assert_eq!(outcome.unwrap(), PublishOutcome::Skipped, "a patch to a missing progress entry is no change, not a dropped publication");
+    let after = fixture.bus.observation_snapshot(target).await.unwrap();
+    assert_eq!(after.rev, before.rev, "no revision for a no-change patch");
+    assert!(!after.items.contains_key("live:tool_progress:never-put"), "a patch never creates its entry");
+    assert!(fixture.bus.live_binding(target).await.unwrap() == Some(binding.clone()), "the writer keeps its binding");
+
+    // A patch carrying another kind's field to a missing key is still refused.
+    let refused = fixture.bus.publish_progress(target, LiveMutation {
+        binding: binding.clone(),
+        run_id: fixture.run.run_id.clone(),
+        step: Some(1),
+        operation: LiveChange::Apply(LiveOperation::Patch {
+            key: "live:tool_progress:never-put".into(),
+            set: LivePatch { remaining_s: Some(3), ..Default::default() },
+        }),
+    }, &mut None).await;
+    assert_eq!(refused.unwrap(), PublishOutcome::Dropped, "a non-progress field to a missing key stays a protocol fault");
+
+    // The same writer publishes the next model preview in full.
+    live.progress(fixture.event(RunProgressKind::TextDelta("after the dropped patch")));
+    assert!(matches!(next_text(&mut reader, &mut position).await.details,
+        LiveKind::Text { ref text, .. } if text == "after the dropped patch"));
+    assert!(!live.muted.load(Ordering::Relaxed));
     live.join().await;
 }
 

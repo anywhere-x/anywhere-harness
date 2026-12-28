@@ -181,6 +181,11 @@ pub const PROTOCOL_VERSION: u32 = crate::contract::PROTOCOL_VERSION;
 pub const MAX_FRAME_BYTES: usize = 32 * 1024 * 1024;
 pub const MAX_FILE_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_FILE_WRITE_BYTES: usize = 20 * 1024 * 1024;
+/// The chunked appends and snapshots one Runtime keeps in progress at once
+/// (DV-52), and how long one may go unnamed before the Runtime releases it.
+/// Public because they are the Device's own statement of its bounds: a caller
+/// that drives a transfer reads them instead of assuming a number.
+pub use append::{APPEND_IDLE_AFTER, MAX_APPEND_ENTRIES};
 const MAX_ID_LENGTH: usize = 256;
 pub(crate) const FILE_OPERATIONS: &[&str] = &[
     "file.stat",

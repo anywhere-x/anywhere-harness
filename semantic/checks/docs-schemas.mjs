@@ -7,6 +7,8 @@
  *   1. 目录里的每个文件要么在 PAIRS 里有规范来源，要么登记在 DOCS_ONLY（手册独有的契约）；
  *      两者都不是 → 出现了未登记来源的副本，无法判断对错；
  *   2. 有规范来源的副本，规范化 `$ref`（去掉文件路径，只留文件名和片段）后必须与规范来源深度相等；
+ *      此外两份文件的文本（同样只规范化 `$ref` 的路径前缀）必须逐字相同——结构相等会放过多出的逗号、
+ *      键序调换和重新排版，副本是手工同步的，这些痕迹一旦留下就无人察觉；
  *   3. 登记在 DOCS_ONLY 的文件如果规范侧出现了同名契约，登记必须改成 PAIRS——否则它会一直逃过比对；
  *   4. PAIRS / DOCS_ONLY 指向的文件必须存在；
  *   5. 规范 `05-sdk/contracts/` 顶层的每份 `*.schema.json` 要么有手册副本（在 PAIRS 里），要么登记在
@@ -77,6 +79,28 @@ function normalize(node) {
   return node;
 }
 
+/* 与 normalize() 同一条规则，但作用在文本上：只把 `$ref` 值里的文件路径换成文件名，其余一个字节不动。
+ * 不能对解析后的对象做——JSON.parse 会丢掉空白、键序和多出的逗号，而这些正是这条断言要抓的。 */
+function normalizeRefPrefixInText(text) {
+  /* 只会命中真正的键：JSON 字符串值里的每个引号都写成 `\"`，所以值内部不可能出现 `"$ref"`（`$ref` 后紧跟未转义的引号）；
+   * 而 `$ref` 的值本身不含未转义的引号，`[^"]*` 正好取到它的结尾。pattern 或 description 里出现的 `\"$ref\"` 不受影响。 */
+  return text.replace(/("\$ref"\s*:\s*")([^"]*)(")/g, (whole, open, value, close) => {
+    const [file, ...rest] = value.split("#");
+    return open + (file ? basename(file) : "") + (rest.length ? "#" + rest.join("#") : "") + close;
+  });
+}
+
+/* 文本不一致时，报第一处不同的行（两边各自的行号），方便对着改。 */
+function firstTextLine(expected, actual) {
+  const left = expected.split("\n");
+  const right = actual.split("\n");
+  const count = Math.max(left.length, right.length);
+  for (let i = 0; i < count; i += 1) {
+    if (left[i] !== right[i]) return { line: i + 1, expected: left[i], actual: right[i], expectedLines: left.length, actualLines: right.length };
+  }
+  return null;
+}
+
 function firstDifference(expected, actual, path = "$") {
   if (expected === actual) return null;
   if (Array.isArray(expected) && Array.isArray(actual)) {
@@ -126,16 +150,23 @@ export default function checkDocsSchemas({ root, sem, read, fail }) {
       fail(where, `${docsPath} 的规范来源不存在：${source}`);
       continue;
     }
-    let docs; let spec;
+    let docs; let spec; let docsText; let specText;
     try {
-      docs = JSON.parse(read(join(root, docsPath)));
+      docsText = read(join(root, docsPath));
+      docs = JSON.parse(docsText);
     } catch (error) {
       fail(where, `${docsPath} 不是合法 JSON：${error.message}`);
       continue;
     }
-    spec = JSON.parse(read(specPath));
+    specText = read(specPath);
+    spec = JSON.parse(specText);
     const hit = firstDifference(normalize(spec), normalize(docs));
     if (hit) fail(where, `${docsPath} 与规范 ${source} 不一致（已忽略 $ref 路径前缀）：${hit}`);
+    /* 结构相等不等于文本相同：多出的逗号、调换的键序、重新排版都能通过 JSON.parse。副本必须连文本都和规范一样。 */
+    const textHit = firstTextLine(normalizeRefPrefixInText(specText), normalizeRefPrefixInText(docsText));
+    if (textHit) {
+      fail(where, `${docsPath} 与规范 ${source} 文本不同（已忽略 $ref 路径前缀）：规范第 ${textHit.line} 行 ${JSON.stringify(textHit.expected)}，副本第 ${textHit.line} 行 ${JSON.stringify(textHit.actual)}（规范共 ${textHit.expectedLines} 行，副本共 ${textHit.actualLines} 行）`);
+    }
   }
 
   for (const [name, source] of PAIRS) {
@@ -174,5 +205,5 @@ export default function checkDocsSchemas({ root, sem, read, fail }) {
       fail(where, `SPEC_ONLY 登记了 semantic/specs/${SPEC_CONTRACTS_DIR}/${name}，但规范侧没有这份契约：请删掉登记`);
     }
   }
-  return `接入手册 Schema：${PAIRS.size} 份副本与规范一致（仅 $ref 路径前缀不同），${DOCS_ONLY.size} 份手册独有，${SPEC_ONLY.size} 份规范独有`;
+  return `接入手册 Schema：${PAIRS.size} 份副本与规范一致（结构与文本都相同，仅 $ref 路径前缀不同），${DOCS_ONLY.size} 份手册独有，${SPEC_ONLY.size} 份规范独有`;
 }

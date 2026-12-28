@@ -79,7 +79,7 @@ pub use blocking::{
     ApprovedAction, BashExecution, BashSandboxPaths, BlockCheckpoint, BlockEnd,
     BlockInvalidArgument, BlockPatrolChange, BlockPatrolCursor, BlockPatrolKind, BlockPatrolPage,
     BlockResolution, BlockRun, BlockStart, BlockTarget, BlockingStore, ExternalWaitBlock,
-    InboxWaitStatus, SessionBlockAnswer, SessionBlockResolution, SessionBlockTarget, SuspendOutcome, WaitAnswer, WaitEnd, WaitResult, WaitStart,
+    InboxWaitStatus, SessionBlockAnswer, SessionBlockResolution, SessionBlockTarget, SuspendOutcome, TIMEOUT_RESULT_MAX_CHARS, WaitAnswer, WaitEnd, WaitResult, WaitStart,
 };
 pub use commit::{
     ActiveToolCard, BOUNDARY_SOURCES, ENVIRONMENT_SOURCE, ModelCallOutcome, ReplayReceipt, RunCommit,

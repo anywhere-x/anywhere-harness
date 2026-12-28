@@ -61,6 +61,9 @@ struct Peer {
     staging: StdMutex<Vec<u8>>,
     /// `Some` once `commit` accepted the package.
     published: StdMutex<Option<(Vec<u8>, String)>>,
+    /// Whether the source snapshot is live, as a Device's entry table would
+    /// have it: opened by `asset.pack begin`, closed by `asset.pack abort`.
+    snapshot_live: StdMutex<bool>,
     /// Off: the Device declares no chunked-append mode.
     file_append: bool,
 }
@@ -87,7 +90,18 @@ impl Peer {
                 assert_eq!(params["root"], ROOT, "the pack is bound to the data root");
                 assert_eq!(params["path"], SKILL);
                 assert!(params.get("data_b64").is_none());
+                *self.snapshot_live.lock().unwrap() = true;
                 json!({"append_id":"snapshot","byte_length":self.source.len(),"content_hash":digest(&self.source)})
+            }
+            ("asset.pack", "abort") => {
+                // The snapshot is released by its own primitive (DV-52): the
+                // same root and path its begin took, and the snapshot's id.
+                assert_eq!(params["root"], ROOT, "the pack is bound to the data root");
+                assert_eq!(params["path"], SKILL);
+                assert_eq!(params["append_id"], "snapshot");
+                assert!(params.get("name").is_none(), "asset.pack has no name parameter");
+                *self.snapshot_live.lock().unwrap() = false;
+                json!({"aborted":true})
             }
             ("asset.pack", "read") => {
                 assert_eq!(params["append_id"], "snapshot");
@@ -106,7 +120,12 @@ impl Peer {
             ("asset.unpack", "append") => {
                 self.check_unpack(params);
                 assert_eq!(params["append_id"], "append");
-                let bytes = STANDARD.decode(params["data_b64"].as_str().unwrap()).unwrap();
+                let bytes = match STANDARD.decode(params["data_b64"].as_str().unwrap()) {
+                    Ok(bytes) => bytes,
+                    // Not standard base64: a device refuses it as an argument
+                    // fault, and the temporary file is not touched.
+                    Err(_) => return Err(("INVALID_ARGUMENT", "not_executed")),
+                };
                 self.appends.lock().unwrap().push(bytes.len());
                 let mut staging = self.staging.lock().unwrap();
                 staging.extend_from_slice(&bytes);
@@ -125,15 +144,13 @@ impl Peer {
                 *self.published.lock().unwrap() = Some((staging.clone(), hash.clone()));
                 json!({"path":COPY,"content_hash":hash})
             }
-            // The target's abort, and the source snapshot's release: the same
-            // primitive, told apart by the append id they name.
+            // The target's abort ends the target's append. A snapshot is
+            // another primitive's entry and is not reachable through this one,
+            // as a faithful Device refuses it.
             ("asset.unpack", "abort") => {
-                assert_eq!(params["root"], ROOT);
-                let id = params["append_id"].as_str().unwrap();
-                assert!(id == "append" || id == "snapshot", "an abort names one of the two ids");
-                if id == "append" {
-                    *self.staging.lock().unwrap() = Vec::new();
-                }
+                self.check_unpack(params);
+                assert_eq!(params["append_id"], "append", "an unpack abort names only the target's append");
+                *self.staging.lock().unwrap() = Vec::new();
                 json!({"aborted":true})
             }
             _ => panic!("unexpected Device operation {operation} {mode}"),
@@ -251,6 +268,7 @@ async fn land(chunks: usize, file_append: bool) -> (Result<String, TransferFailu
         appends: StdMutex::new(Vec::new()),
         staging: StdMutex::new(Vec::new()),
         published: StdMutex::new(None),
+        snapshot_live: StdMutex::new(false),
         file_append,
     });
     let (runtime, worker, serving) = paired(Arc::clone(&peer)).await;
@@ -301,7 +319,7 @@ fn sequence(peer: &Peer) -> Vec<String> {
     }).collect()
 }
 
-// @scenario asset-chunked-landing@455816e98a91e23f
+// @scenario asset-chunked-landing@ae075cd7a2be20f3
 // @proves DV-14 DV-52 SW-08
 #[tokio::test]
 async fn skill_lands_by_chunked_append_over_the_local_binding() {
@@ -341,6 +359,13 @@ async fn skill_lands_by_chunked_append_over_the_local_binding() {
         assert_eq!(sequence.iter().filter(|s| s.as_str() == "asset.unpack append").count(), 5, "{sequence:?}");
         assert_eq!(sequence.iter().filter(|s| s.as_str() == "asset.unpack commit").count(), 1, "{sequence:?}");
         assert!(!sequence.iter().any(|s| matches!(s.as_str(), "asset.unpack" | "asset.pack")), "no whole-package request: {sequence:?}");
+        // Nothing of either end is left behind (DV-52): the target's entry is
+        // gone with its commit, and the source snapshot is released by the
+        // source's own primitive once the commit has been answered.
+        assert_eq!(sequence.iter().filter(|s| s.as_str() == "asset.pack abort").count(), 1, "{sequence:?}");
+        assert_eq!(sequence.last().map(String::as_str), Some("asset.pack abort"), "{sequence:?}");
+        assert!(!sequence.iter().any(|s| s.as_str() == "asset.unpack abort"), "{sequence:?}");
+        assert!(!*peer.snapshot_live.lock().unwrap(), "the source snapshot is still live after a successful sync");
         let appends = peer.appends.lock().unwrap().clone();
         assert!(appends.iter().all(|size| *size <= WRITE_CAP), "{appends:?}");
         assert!(appends.iter().all(|size| *size <= ASSET_CHUNK_BYTES as usize), "{appends:?}");
@@ -350,7 +375,7 @@ async fn skill_lands_by_chunked_append_over_the_local_binding() {
     }).await.unwrap();
 }
 
-// @scenario asset-chunked-landing@455816e98a91e23f
+// @scenario asset-chunked-landing@ae075cd7a2be20f3
 // @proves DV-52
 #[tokio::test]
 async fn skill_local_sync_is_unsupported_before_any_begin_when_the_device_has_no_chunked_append() {
@@ -383,6 +408,7 @@ async fn skill_local_chunked_step_refuses_a_chunk_over_the_device_write_cap() {
         appends: std::sync::Mutex::new(Vec::new()),
         staging: std::sync::Mutex::new(Vec::new()),
         published: std::sync::Mutex::new(None),
+        snapshot_live: StdMutex::new(false),
         file_append: true,
     });
     let (runtime, worker, serving) = paired(Arc::clone(&peer)).await;
@@ -426,6 +452,47 @@ async fn skill_local_chunked_step_refuses_a_chunk_over_the_device_write_cap() {
         .await;
     assert_eq!(reply.unwrap()["size"], WRITE_CAP, "a chunk of exactly the cap is appended");
     assert_eq!(*peer.appends.lock().unwrap(), [WRITE_CAP]);
+    // The bound is one function, the one a `file.write` chunk meets. Its
+    // verdict comes from the decoded byte count, so a payload that is not
+    // standard base64 has no decoded count and is not judged by its encoded
+    // length: it is sent, and the Device refuses it as an argument fault. The
+    // old inline arithmetic here judged by length alone and would have
+    // called this same payload "over the cap" -- a resource fault for what is
+    // a malformed argument.
+    let over_encoded = "!!!!".repeat(WRITE_CAP / 3 + 1);
+    let slot = target.reserve().await.unwrap();
+    let before = peer.requests.lock().unwrap().len();
+    let reply: Result<Value, DeviceError> = target
+        .asset_step(
+            slot,
+            "not-base64",
+            "asset.unpack",
+            AssetStep::Unpack { parent: ROOT },
+            json!({"mode":"append","append_id":"append","name":ASSET_PATH,"data_b64":over_encoded}),
+            deadline,
+            authorize,
+        )
+        .await;
+    let error = reply.err().expect("a payload that is not base64 is refused");
+    assert_eq!(error.code, "INVALID_ARGUMENT", "refused by the Device, not by the Engine's byte cap");
+    assert_eq!(error.dispatch_stage, DispatchStage::Sent, "it was sent: the Engine did not judge it by length");
+    assert_eq!(peer.requests.lock().unwrap().len(), before + 1, "the frame reached the Device");
+    // A length that is not a multiple of four is the same: no decoded count,
+    // so the Device's own verdict.
+    let slot = target.reserve().await.unwrap();
+    let reply: Result<Value, DeviceError> = target
+        .asset_step(
+            slot,
+            "ragged",
+            "asset.unpack",
+            AssetStep::Unpack { parent: ROOT },
+            json!({"mode":"append","append_id":"append","name":ASSET_PATH,"data_b64":"AAAAA"}),
+            deadline,
+            authorize,
+        )
+        .await;
+    assert_eq!(reply.err().unwrap().code, "INVALID_ARGUMENT");
+    assert_eq!(*peer.appends.lock().unwrap(), [WRITE_CAP], "neither payload was appended");
     drop(target);
     runtime.close().await.unwrap();
     worker.await.unwrap();

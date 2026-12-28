@@ -21,7 +21,8 @@ The device holding the skill and the executing device are different, and both su
 
 - The skill directory is packed into one package and sent to the executing device in chunks by chunked append; the version manifest is counted into the package length and SHA-256, the device checks it, unpacks and publishes to the version path with one rename. The script keeps its execute bit, the empty directory exists and the resources are byte-for-byte equal (DV-14, SW-05, SW-08, DV-52).
 - While the sync runs the live document has a `tool_progress` entry for this `Skill` call whose `percent` advances with each chunk by the transferred share, and the tool card shows that percentage; once the sync ends the engine removes the entry and the tool card is replaced by the committed result, showing no percentage (SV-13).
-- A disconnect midway fails the call explicitly and aborts the append; the version path is not created and no half-finished directory exists; syncing again afterwards under the same version succeeds and publishes a complete copy (DV-14, DV-52).
+- A disconnect midway fails the call explicitly and releases both ends: the target's append is aborted and the source's snapshot is released through the source's own `asset.pack` abort, so neither device keeps an entry for the failed sync. The version path is not created and no half-finished directory exists; syncing again afterwards under the same version succeeds and publishes a complete copy (DV-14, DV-52).
+- A sync that succeeds leaves nothing behind either: the target's entry is gone with its commit, and the source's snapshot is released once the commit has been answered, so every cross-device skill sync costs the source neither a private file nor a table entry (DV-52).
 - The published copy is read directly from its version path by later sessions, without being transferred again (SW-04, DV-14).
 
 ## Glossary

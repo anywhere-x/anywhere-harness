@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/tool-progress-retires.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/tool-progress-retires.md
+/:
+  en: b9ada33cfdf251d4
+  zh: b30f1bf1e3c93427
+/given:
+  en: f086a26320557a8b
+  zh: 0838932a7c895c46
+/when:
+  en: d0049b22d0d80578
+  zh: 57aaabde9e966a25
+/then:
+  en: 2380d24edef53891
+  zh: 096067c4ed7dd04c
+/glossary:
+  en: 81d7ee0aaa8a710d
+  zh: c0afb22dd479a7fa

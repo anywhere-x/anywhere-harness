@@ -290,7 +290,22 @@ pub(super) async fn copy_between(
                     &copied.digest,
                 )
                 .await;
+            // A commit the device refused outright has ended the append as
+            // far as this copy is concerned, and the device said so. The
+            // refusal is already in hand — its code is the whole of the
+            // conflict fact — so the append is aborted afterwards, and the
+            // device keeps no entry for a transfer that will not continue.
+            // The abort's own outcome is dropped: the caller sees the
+            // refusal, exactly as before. A commit whose outcome is unknown
+            // is not aborted (EX-04, DV-30, DE-06).
             let notice = format!("copied {} bytes", size);
+            if let Err(error) = &reply
+                && !error.uncertain()
+            {
+                let _ = target
+                    .abort(&format!("{}-abort", ids.write), path, &append_id)
+                    .await;
+            }
             published(
                 call,
                 path,

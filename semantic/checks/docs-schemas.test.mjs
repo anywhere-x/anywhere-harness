@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { test } from "node:test";
 import check, { DOCS_ONLY, PAIRS, SPEC_ONLY } from "./docs-schemas.mjs";
+/* The gate reads every file through the harness `read`, which folds CRLF to LF. The test reads the same files the
+ * same way, so a case built on a "\n" literal finds its text on a CRLF checkout exactly as it does here. */
+import { read as readNormalized } from "../../.agents/skills/develop-harness/scripts/lib.mjs";
 
 const root = resolve(import.meta.dirname, "../..");
 const sem = join(root, "semantic");
@@ -18,7 +21,7 @@ function failures(path, change) {
     root,
     sem,
     read(file) {
-      const source = readFileSync(file, "utf8");
+      const source = readNormalized(file);
       return file === join(root, path ?? ".") ? change(source) : source;
     },
     fail(id, message) { errors.push({ id, message }); },
@@ -38,9 +41,13 @@ test("a copy missing a property the specification declares is blocked", () => {
     delete schema.$defs.committedSubagent.properties.agent_name;
     return schema;
   }));
-  assert.equal(actual.length, 1);
-  assert.equal(actual[0].id, "接入手册 Schema");
-  assert.match(actual[0].message, /agent-stream\.schema\.json 与规范 .*不一致.*\$\/\$defs\/committedSubagent\/properties\/agent_name: 副本缺少规范里的这个键/);
+  // Exactly two findings: the structural one asked for, and the text one — `edit` re-serialises the whole copy.
+  assert.equal(actual.length, 2);
+  assert.ok(actual.every((e) => e.id === "接入手册 Schema"));
+  const structural = actual.filter((e) => /不一致（已忽略 \$ref 路径前缀）/.test(e.message));
+  assert.equal(structural.length, 1);
+  assert.match(structural[0].message, /agent-stream\.schema\.json 与规范 .*\$\/\$defs\/committedSubagent\/properties\/agent_name: 副本缺少规范里的这个键/);
+  assert.equal(actual.filter((e) => /文本不同（已忽略 \$ref 路径前缀）/.test(e.message)).length, 1);
 });
 
 test("a copy whose prose differs from the specification is blocked", () => {
@@ -48,20 +55,71 @@ test("a copy whose prose differs from the specification is blocked", () => {
     schema.$defs.backgroundMessages.description = "an older sentence";
     return schema;
   }));
-  assert.equal(actual.length, 1);
-  assert.match(actual[0].message, /\$\/\$defs\/backgroundMessages\/description: 规范 .*，副本 "an older sentence"/);
+  assert.equal(actual.length, 2);
+  const structural = actual.filter((e) => /不一致（已忽略 \$ref 路径前缀）/.test(e.message));
+  assert.equal(structural.length, 1);
+  assert.match(structural[0].message, /\$\/\$defs\/backgroundMessages\/description: 规范 .*，副本 "an older sentence"/);
 });
 
 test("a $ref that only differs by directory prefix is accepted, one naming another file is not", () => {
-  const docs = JSON.parse(readFileSync(join(root, DOCS, "mcp.schema.json"), "utf8"));
+  const docs = JSON.parse(readNormalized(join(root, DOCS, "mcp.schema.json")));
   assert.equal(docs.properties.tools.items.$ref, "tool-input.schema.json#/$defs/toolDefinition");
   assert.deepEqual(failures(), []);
   const actual = failures(DOCS + "mcp.schema.json", edit((schema) => {
     schema.properties.tools.items.$ref = "state.schema.json#/$defs/projection";
     return schema;
   }));
-  assert.equal(actual.length, 1);
-  assert.match(actual[0].message, /\$\/properties\/tools\/items\/\$ref: 规范 "tool-input\.schema\.json#\/\$defs\/toolDefinition"，副本 "state\.schema\.json#\/\$defs\/projection"/);
+  assert.equal(actual.length, 2);
+  const structural = actual.filter((e) => /不一致（已忽略 \$ref 路径前缀）/.test(e.message));
+  assert.equal(structural.length, 1);
+  assert.match(structural[0].message, /\$\/properties\/tools\/items\/\$ref: 规范 "tool-input\.schema\.json#\/\$defs\/toolDefinition"，副本 "state\.schema\.json#\/\$defs\/projection"/);
+});
+
+/* Text, not just structure. The copy is synchronised by hand, and JSON.parse forgives a stray comma, a reordered
+ * key and a re-indent; none of those changes what the file means, so the structural comparison above lets each
+ * through. These cases pin the text assertion: it normalises only the $ref path prefix and then wants the two
+ * files to be the same bytes. */
+test("a copy that parses the same but is not the same text is blocked, naming the first differing line", () => {
+  // The comma after "remaining_s" moved onto a line of its own — the shape a hand sync once left in the copy.
+  // JSON.parse accepts it: it is the same object, one line longer.
+  const moved = failures(DOCS + "observation.schema.json", (source) => source.replace('                },\n                "percent": {\n', '                }\n ,\n                "percent": {\n'));
+  assert.equal(moved.length, 1);
+  assert.equal(moved[0].id, "接入手册 Schema");
+  assert.match(moved[0].message, /observation\.schema\.json 与规范 .*文本不同（已忽略 \$ref 路径前缀）：规范第 1204 行 "                },"，副本第 1204 行 "                }"（规范共 \d+ 行，副本共 \d+ 行）/);
+  // The structural comparison is silent: the copy still parses to exactly the specification's object.
+  assert.doesNotMatch(moved[0].message, /不一致（已忽略 \$ref 路径前缀）/);
+  assert.doesNotMatch(moved[0].message, /不是合法 JSON/);
+});
+
+test("re-indenting a copy, or reordering its keys, is blocked although both parse to the specification", () => {
+  // Re-indent: same object, different bytes (this is the shape the submit copy was once left in).
+  const reindented = failures(DOCS + "submit.schema.json", (source) => JSON.stringify(JSON.parse(source), null, 4) + "\n");
+  assert.equal(reindented.length, 1);
+  assert.match(reindented[0].message, /submit\.schema\.json 与规范 .*文本不同/);
+  // Reorder two sibling keys: same object, different bytes.
+  const reordered = failures(DOCS + "create.schema.json", (source) => {
+    const schema = JSON.parse(source);
+    const { $schema, ...rest } = schema;
+    return JSON.stringify({ ...rest, $schema }, null, 2) + "\n";
+  });
+  assert.equal(reordered.length, 1);
+  assert.match(reordered[0].message, /create\.schema\.json 与规范 .*文本不同/);
+});
+
+test("the text assertion ignores only the $ref path prefix, nothing else in the file", () => {
+  // The real copies differ from the specification by a path prefix inside $ref and by nothing else.
+  for (const [name, source] of PAIRS) {
+    const docs = readNormalized(join(root, DOCS, name));
+    const spec = readNormalized(join(root, source));
+    const prefix = /("\$ref"\s*:\s*")([^"]*)(")/g;
+    const norm = (text) => text.replace(prefix, (whole, open, value, close) => {
+      const [file, ...rest] = value.split("#");
+      return open + (file ? basename(file) : "") + (rest.length ? "#" + rest.join("#") : "") + close;
+    });
+    assert.equal(norm(docs), norm(spec), `${name}: differs from ${source} by more than the $ref path prefix`);
+  }
+  // And a $ref that really names another file is still the structural check's finding, not a text one.
+  assert.deepEqual(failures(), []);
 });
 
 /* A throwaway tree per case: the gate reads only root/ + sem/, so the registry branches can be exercised
@@ -79,7 +137,7 @@ function fixture(setup) {
     setup({ write, docs, specs, dir });
     summary = check({
       root: dir, sem: join(dir, "semantic"),
-      read: (file) => readFileSync(file, "utf8"),
+      read: readNormalized,
       fail(id, message) { errors.push({ id, message }); },
     });
     return { errors, summary };
@@ -143,7 +201,7 @@ function healthyTree(write) {
   topLevelContracts(write);
 }
 
-const HEALTHY_SUMMARY = `接入手册 Schema：${PAIRS.size} 份副本与规范一致（仅 $ref 路径前缀不同），${DOCS_ONLY.size} 份手册独有，${SPEC_ONLY.size} 份规范独有`;
+const HEALTHY_SUMMARY = `接入手册 Schema：${PAIRS.size} 份副本与规范一致（结构与文本都相同，仅 $ref 路径前缀不同），${DOCS_ONLY.size} 份手册独有，${SPEC_ONLY.size} 份规范独有`;
 
 test("a healthy tree reports a count instead of an error", () => {
   const ok = fixture(({ write }) => {
@@ -226,7 +284,7 @@ test("a contract registered both as a pair and as spec-only is blocked; publishi
       copyFileSync(join(dir, source), join(dir, "docs/integration/references/schemas", name));
     });
     assert.deepEqual(ok.errors, []);
-    assert.equal(ok.summary, `接入手册 Schema：${PAIRS.size} 份副本与规范一致（仅 $ref 路径前缀不同），${DOCS_ONLY.size} 份手册独有，${SPEC_ONLY.size} 份规范独有`);
+    assert.equal(ok.summary, `接入手册 Schema：${PAIRS.size} 份副本与规范一致（结构与文本都相同，仅 $ref 路径前缀不同），${DOCS_ONLY.size} 份手册独有，${SPEC_ONLY.size} 份规范独有`);
   } finally {
     PAIRS.delete(name);
     SPEC_ONLY.set(name, reason);
