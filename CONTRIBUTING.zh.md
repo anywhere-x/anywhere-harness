@@ -29,7 +29,7 @@
 
 需要：
 
-- **Node 24**（其他版本会被 `npm run setup` 拒绝）
+- **Node 24.2 或更新的 24.x**（其他版本会被 `npm run setup` 拒绝，包括 24.0 和 24.1：仓库脚本依赖 `import.meta.main`，它是 24.2.0 才加入的）
 - **Rust 1.95.0**，带 `rustfmt` 和 `clippy`——仓库里的 `packages/engine/rust-toolchain.toml` 已钉死版本，用 rustup 会自动安装。仓库自己的命令会找到这份工具链，不管它在不在 `PATH` 上；找不到时 `npm run doctor` 会说出来
 - **Git**
 - **PostgreSQL 14 及以上，且以 `--with-lz4` 构建**——数据库契约测试会拒绝没有服务端 LZ4 的服务器（[服务端要求](deploy/configuration.zh.md#server-requirements)，约束 AR-17）。发行版的包不一定带：用 `pg_config --configure` 核对。

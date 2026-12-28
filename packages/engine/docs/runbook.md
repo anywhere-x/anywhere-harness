@@ -46,7 +46,7 @@ The two-process load-balancer and capacity acceptance is a separate deployment v
 
 ## Reverse Device contract test
 
-From the repository root, use Node 24 and build the Rust Device, Device protocol and SDK artifacts. Set `ANYWHERE_REVERSE_FIXTURE_SDK_DIST` to the built SDK directory when using an isolated build. The Rust Device, Engine and SDK must use the same generated Device protocol digest. For the public API test, pass the matching binaries through `ANYWHERE_TEST_WS_ENGINE_BIN` and `ANYWHERE_TEST_WS_RUST_DEVICE_BIN` and use `--device-endpoint-public`.
+From the repository root, use Node 24.2 or a later 24.x and build the Rust Device, Device protocol and SDK artifacts. Set `ANYWHERE_REVERSE_FIXTURE_SDK_DIST` to the built SDK directory when using an isolated build. The Rust Device, Engine and SDK must use the same generated Device protocol digest. For the public API test, pass the matching binaries through `ANYWHERE_TEST_WS_ENGINE_BIN` and `ANYWHERE_TEST_WS_RUST_DEVICE_BIN` and use `--device-endpoint-public`.
 
 ```sh
 CARGO_BUILD_JOBS=1 node packages/engine/crates/engine-server/tests/cluster_support/run.mjs --device-endpoint --test-threads=1

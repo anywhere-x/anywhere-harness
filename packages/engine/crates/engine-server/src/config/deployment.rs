@@ -596,3 +596,60 @@ fn strings(raw: Option<&Value>, field: &str) -> ConfigResult<Option<Vec<String>>
     })
     .transpose()
 }
+
+/// Admission of `auth.admin.trusted_proxy_cidrs` (AM-02). The request path
+/// trusts whatever gets through here, so the boundary it accepts is part of
+/// the contract: a `/0` prefix is a legitimate "every address" network, and
+/// an over-long prefix or a non-zero host part is refused rather than masked.
+#[cfg(test)]
+mod trusted_proxy_admission_tests {
+    use super::*;
+
+    fn admitted(cidrs: &[&str]) -> bool {
+        validate_admin(AdminSettings {
+            origin: "https://example.invalid".into(),
+            initial_password: String::new(),
+            allow_insecure_loopback: false,
+            allow_insecure_http: false,
+            trusted_proxy_cidrs: cidrs.iter().map(|cidr| (*cidr).to_owned()).collect(),
+        })
+        .is_ok()
+    }
+
+    #[test]
+    fn a_zero_prefix_network_is_admitted() {
+        assert!(admitted(&["0.0.0.0/0"]));
+        assert!(admitted(&["::/0"]));
+        assert!(admitted(&["0.0.0.0/0", "::/0", "127.0.0.1/32", "2001:db8::/64"]));
+    }
+
+    #[test]
+    fn an_overlong_prefix_is_refused() {
+        assert!(!network_cidr("192.0.2.0/33"));
+        assert!(!network_cidr("2001:db8::/129"));
+        assert!(!network_cidr("192.0.2.0/4294967296"));
+        assert!(!admitted(&["192.0.2.0/33"]));
+        assert!(!admitted(&["2001:db8::/129"]));
+    }
+
+    #[test]
+    fn a_non_zero_host_part_is_refused_not_masked() {
+        // `192.0.2.1/24` names a network with a host part set; the admission
+        // wants the canonical network address and refuses to guess.
+        assert!(!network_cidr("192.0.2.1/24"));
+        assert!(!network_cidr("2001:db8::1/64"));
+        // The `/0` family is no exception: only the all-zero network is canonical.
+        assert!(!network_cidr("192.0.2.0/0"));
+        assert!(!network_cidr("::1/0"));
+        assert!(!admitted(&["192.0.2.1/24"]));
+    }
+
+    #[test]
+    fn a_bare_address_takes_its_host_prefix() {
+        assert!(network_cidr("192.0.2.7"));
+        assert!(network_cidr("2001:db8::7"));
+        assert!(!network_cidr("not-an-address"));
+        assert!(!network_cidr("192.0.2.7/abc"));
+        assert!(!network_cidr(""));
+    }
+}

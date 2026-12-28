@@ -1621,37 +1621,249 @@ async fn a_dropped_model_fragment_does_not_hide_a_retry_or_later_tools_in_the_sa
         if matches!(&event.operation, LiveOperation::Put { item }
             if matches!(item.details, LiveKind::ModelAttempt { attempt: 1 }))));
 
-    let oversized = "x".repeat(MAX_FRAGMENT_BYTES + 1);
-    live.progress(fixture.event(RunProgressKind::TextDelta(&oversized)));
+    // A burst that outgrows the progress slots drops this attempt's model
+    // stream from the first refused fragment on. (An oversized delta no longer
+    // does: it is split and queued, see the split-delta tests below.)
+    // Alternating kinds: adjacent same-kind deltas coalesce into one fragment.
+    for index in 0..=PROGRESS_SLOTS {
+        let kind = if index % 2 == 0 {
+            RunProgressKind::ReasoningDelta("burst")
+        } else {
+            RunProgressKind::TextDelta("burst")
+        };
+        live.progress(fixture.event(kind));
+    }
     live.progress(fixture.event(RunProgressKind::TextDelta("after the gap")));
+    assert_eq!(
+        live.progress_queue.lock().unwrap().dropped_model_through,
+        Some((1, 1)),
+        "the burst must have put this attempt's model stream into the dropped state"
+    );
+    // The refused model stream must not stall the worker: the fragments that
+    // were admitted before the slots filled are still published, and each one
+    // releases its slot as it is handled. Wait for that drain (deterministic:
+    // the condition, not a fixed delay) before the tool output below, which
+    // needs a free slot like any other progress.
+    timeout(Duration::from_secs(5), async {
+        while live.slots.available_permits() != PROGRESS_SLOTS {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the worker drains the admitted burst and frees every slot");
     for kind in [RunProgressKind::AttemptStarted, RunProgressKind::TextDelta("retry text")] {
         live.progress(RunProgressEvent { attempt: 2, ..fixture.event(kind) });
     }
     live.tool_dispatched(&fixture.run, "first-tool");
     live.tool_dispatched(&fixture.run, "second-tool");
+    // Tool output keeps its own size rule: one oversized output is dropped
+    // whole, and only for its own call.
+    let oversized = "x".repeat(MAX_FRAGMENT_BYTES + 1);
     live.tool_output(&fixture.run.run_id, 1, "first-tool", &oversized);
     live.tool_output(&fixture.run.run_id, 1, "first-tool", "after the gap");
     live.tool_output(&fixture.run.run_id, 1, "second-tool", "tool text");
 
     let mut retry_visible = false;
+    let mut first_attempt_text = String::new();
     loop {
         if let ObservationRecord::Live(event) = next(&mut reader, &mut position).await
-            && let LiveOperation::Put { item } = event.operation
         {
-            match item.details {
-                LiveKind::Text { attempt, text, .. } => {
-                    assert_eq!((attempt, text.as_str()), (2, "retry text"));
-                    retry_visible = true;
+            // Collect every body of attempt 1 that reaches the document.
+            if !retry_visible {
+                match &event.operation {
+                    LiveOperation::Put { item } => match &item.details {
+                        LiveKind::Text { attempt: 1, text, .. } | LiveKind::Thinking { attempt: 1, text, .. } => {
+                            first_attempt_text.push_str(text);
+                        }
+                        _ => (),
+                    },
+                    LiveOperation::Append { field: AppendField::Text, text, .. } => {
+                        first_attempt_text.push_str(text);
+                    }
+                    _ => (),
                 }
-                LiveKind::ToolOutput { call_id, text, .. } => {
-                    assert_eq!((call_id.as_str(), text.as_str()), ("second-tool", "tool text"));
-                    break;
+            }
+            if let LiveOperation::Put { item } = event.operation {
+                match item.details {
+                    LiveKind::Text { attempt, text, .. } if attempt == 2 => {
+                        assert_eq!(text, "retry text");
+                        retry_visible = true;
+                    }
+                    LiveKind::Text { attempt, .. } => assert_eq!(attempt, 1, "only attempts 1 and 2 exist"),
+                    LiveKind::ToolOutput { call_id, text, .. } => {
+                        assert_eq!(
+                            (call_id.as_str(), text.as_str()),
+                            ("second-tool", "tool text"),
+                            "first-tool's oversized and post-drop outputs stay dropped; second-tool is untouched"
+                        );
+                        break;
+                    }
+                    _ => (),
                 }
-                _ => (),
             }
         }
     }
     assert!(retry_visible);
+    assert!(
+        !first_attempt_text.contains("after the gap"),
+        "a fragment refused at the drop point never reaches the document; got {first_attempt_text:?}"
+    );
+    assert!(first_attempt_text.contains("burst"), "fragments queued before the drop point stay visible");
+    live.join().await;
+}
+
+// @proves R-09 SV-13 MB-06
+// A single model delta larger than one fragment is split on UTF-8 character
+// boundaries and queued piece by piece, exactly like a tool-call argument
+// delta, instead of being discarded. Before this, one oversized delta also
+// marked every later delta of this `(step, attempt)` as dropped. The 4-byte
+// character below straddles the split point, so the first piece has to back up
+// to the previous character boundary rather than cut the character in half.
+// Both text and thinking deltas take the same path.
+fn delta_kind<'a>(thinking: bool, delta: &'a str) -> RunProgressKind<'a> {
+    if thinking {
+        RunProgressKind::ReasoningDelta(delta)
+    } else {
+        RunProgressKind::TextDelta(delta)
+    }
+}
+
+async fn assert_oversized_delta_is_split(thinking: bool) {
+    let fixture = Fixture::new().await;
+    let target = target(&fixture.run);
+    let mut reader = fixture.bus.subscribe(target).await.unwrap();
+    let mut position = reader.start.clone();
+    let live = fixture.attach();
+    let body = |details: &LiveKind| match details {
+        LiveKind::Text { text, .. } if !thinking => Some(text.clone()),
+        LiveKind::Thinking { text, .. } if thinking => Some(text.clone()),
+        _ => None,
+    };
+    live.progress(fixture.event(RunProgressKind::AttemptStarted));
+    assert!(matches!(next(&mut reader, &mut position).await, ObservationRecord::Docs { .. }));
+    assert!(matches!(next(&mut reader, &mut position).await, ObservationRecord::Live(event)
+        if matches!(&event.operation, LiveOperation::Put { item }
+            if matches!(item.details, LiveKind::ModelAttempt { attempt: 1 }))));
+
+    let oversized = format!("{}😀{}", "a".repeat(MAX_FRAGMENT_BYTES - 2), "b".repeat(98));
+    assert_eq!(oversized.len(), MAX_FRAGMENT_BYTES + 100);
+    assert!(!oversized.is_char_boundary(MAX_FRAGMENT_BYTES), "the 4-byte emoji straddles the split point");
+
+    live.progress(fixture.event(delta_kind(thinking, &oversized)));
+    live.progress(fixture.event(delta_kind(thinking, "-after")));
+    assert_eq!(
+        live.progress_queue.lock().unwrap().dropped_model_through,
+        None,
+        "a split delta must not mark this attempt's later deltas as dropped"
+    );
+
+    // The first `put` carries the first piece; the rest arrive as appends.
+    let mut observed = String::new();
+    let mut pieces = 0u32;
+    loop {
+        if let ObservationRecord::Live(event) = next(&mut reader, &mut position).await {
+            match event.operation {
+                LiveOperation::Put { item } => {
+                    if let Some(text) = body(&item.details) {
+                        assert_eq!(text.len(), MAX_FRAGMENT_BYTES - 2, "the first piece ends at the character boundary before MAX");
+                        observed = text;
+                        pieces += 1;
+                    }
+                }
+                LiveOperation::Append { field: AppendField::Text, offset, text, .. } => {
+                    assert_eq!(offset, observed.chars().count() as u64);
+                    observed.push_str(&text);
+                    pieces += 1;
+                }
+                _ => (),
+            }
+        }
+        if observed.ends_with("-after") {
+            break;
+        }
+    }
+    assert_eq!(observed, format!("{oversized}-after"), "every byte of the split delta reaches the live document, in order");
+    // The delta is two queued pieces: the first goes out as the entry's `put`,
+    // the second (102 bytes) coalesces with the following delta into one `append`.
+    // A dropped delta would have left only the `-after` put.
+    assert_eq!(pieces, 2, "the delta is split into two pieces, neither dropped");
+    assert!(!live.muted.load(Ordering::Relaxed), "splitting must not mute the writer");
+    live.join().await;
+}
+
+#[tokio::test]
+async fn an_oversized_text_delta_is_split_on_character_boundaries_and_keeps_later_deltas() {
+    assert_oversized_delta_is_split(false).await;
+}
+
+#[tokio::test]
+async fn an_oversized_reasoning_delta_is_split_on_character_boundaries_and_keeps_later_deltas() {
+    assert_oversized_delta_is_split(true).await;
+}
+
+// @proves R-09 SV-13
+// A tool call's identity arrives before any argument does: the model stream
+// emits one `ToolCallDelta` carrying `call_id` and `name` with an EMPTY
+// `arguments`, and the argument fragments after it carry no identity at all
+// (engine-runtime `model_http/stream.rs`: `first_identity || !delta.is_empty()`).
+// SV-13 publishes the `tool_call` entry "immediately once a non-empty call id
+// and tool name are received". That first delta must therefore be queued even
+// though there is nothing to split — a splitter that skips empty input loses
+// the identity, and no later fragment can supply it, so the entry never
+// appears. Found by `bash_device_process::model_output_redaction::
+// mid_run_config_change_updates_live_mask_on_next_step`.
+#[tokio::test]
+async fn a_tool_call_identity_with_empty_arguments_still_publishes_its_preview() {
+    let fixture = Fixture::new().await;
+    let target = target(&fixture.run);
+    let mut reader = fixture.bus.subscribe(target).await.unwrap();
+    let mut position = reader.start.clone();
+    let live = fixture.attach();
+    live.progress(fixture.event(RunProgressKind::AttemptStarted));
+    assert!(matches!(next(&mut reader, &mut position).await, ObservationRecord::Docs { .. }));
+
+    // Exactly the three deltas the Responses adapter emits for
+    // `output_item.added(arguments: "")` followed by two argument deltas.
+    let arguments = "{\"command\":\"printf ok > 乙.txt\"}";
+    let split = arguments.find('乙').unwrap();
+    let (head, tail) = arguments.split_at(split);
+    live.progress(fixture.event(RunProgressKind::ToolCallDelta {
+        index: 0,
+        call_id: Some("identity-call"),
+        name: Some("Bash"),
+        arguments: "",
+        title: None,
+    }));
+    live.progress(fixture.event(RunProgressKind::ToolCallDelta {
+        index: 0, call_id: None, name: None, arguments: head, title: None,
+    }));
+    live.progress(fixture.event(RunProgressKind::ToolCallDelta {
+        index: 0, call_id: None, name: None, arguments: tail, title: None,
+    }));
+
+    let key = "live:tool_call:identity-call";
+    // Loop until the entry's `put` arrives; a missing one times out in `next`.
+    loop {
+        if let ObservationRecord::Live(event) = next(&mut reader, &mut position).await
+            && let LiveOperation::Put { item } = event.operation
+            && item.key == key
+        {
+            assert!(matches!(&item.details, LiveKind::ToolCall { call_id, name, index: 0, .. }
+                if call_id == "identity-call" && name == "Bash"),
+                "the identity-only first delta must publish the tool_call entry for {key}");
+            break;
+        }
+    }
+    // The argument fragments then land on that same entry.
+    let snapshot = fixture.bus.observation_snapshot(target).await.unwrap();
+    let Some(item) = snapshot.items.get(key) else {
+        panic!("the tool_call entry must still be in the document")
+    };
+    let LiveKind::ToolCall { arguments: shown, .. } = &item.details else {
+        panic!("expected a tool_call entry")
+    };
+    assert_eq!(shown, arguments, "later argument fragments append to the identified preview");
+    assert!(!live.muted.load(Ordering::Relaxed));
     live.join().await;
 }
 

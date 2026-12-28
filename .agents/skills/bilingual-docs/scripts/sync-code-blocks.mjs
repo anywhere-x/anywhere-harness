@@ -12,10 +12,13 @@
  * reports, and this tool refuses to guess which block corresponds to which. */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { anchorOf, metaOf, readAt, scopePredicate, zhOf } from "./pairing.mjs";
 import { blocks } from "./structure.mjs";
 
-const root = new URL("../../../..", import.meta.url).pathname;
+// The repository root as a path, which is what `join(root, anchor)` and `readAt` take. Read as a
+// `.pathname` instead, a root with a space in it keeps the `%20` and every pair looks missing.
+const root = fileURLToPath(new URL("../../../..", import.meta.url));
 const args = process.argv.slice(2);
 const checkOnly = args.includes("--check");
 const anchors = args.filter((a) => !a.startsWith("--")).map(anchorOf);

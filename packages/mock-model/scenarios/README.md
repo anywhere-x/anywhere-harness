@@ -1,6 +1,6 @@
 # Scenario library (mock-model/scenarios)
 
-Scenario scripts for model tests. The local HTTP mock serves `one-run-basic` and `tool-loop` through OpenAI Responses. With Node 24, run this command from the repository root to set a fixed response delay in milliseconds.
+Scenario scripts for model tests. The local HTTP mock serves `one-run-basic` and `tool-loop` through OpenAI Responses. With Node 24.2 or a later 24.x, run this command from the repository root to set a fixed response delay in milliseconds.
 
 ```sh
 node packages/mock-model/src/server.mjs --delay-ms 20

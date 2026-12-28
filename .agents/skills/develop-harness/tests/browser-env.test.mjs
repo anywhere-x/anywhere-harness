@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { browserEnvironment, inspectBrowser, prepareBrowser } from '../scripts/browser-env.mjs';
 
 function fixture(t, installed = '1.56.1') {
@@ -31,7 +32,9 @@ function fixture(t, installed = '1.56.1') {
     writeFileSync(path, '#!/bin/sh\nexit 0\n', { mode: 0o700 });
     chmodSync(path, 0o700);
   };
-  const invoke = mode => spawnSync(process.execPath, [new URL('../scripts/browser-env.mjs', import.meta.url).pathname, mode, '--root', root], {
+  // The script as a path for node to run: `fileURLToPath`, not `.pathname`, which keeps a space as `%20`
+  // and, on Windows, carries a leading `/C:`.
+  const invoke = mode => spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/browser-env.mjs', import.meta.url)), mode, '--root', root], {
     cwd: root, encoding: 'utf8', timeout: 10000,
   });
   return { root, module, executable, writeExecutable, markPrepared, invoke };

@@ -1128,17 +1128,32 @@ fn parse_cidr(cidr: &str) -> Result<(IpAddr, u8), String> {
     Ok((address, bits))
 }
 
+/// Whether `address` falls inside `network/bits` (AM-02 trusted proxies).
+/// A `/0` prefix is the standard "every address of this family" network and
+/// is answered before any shift: `32 - 0` and `128 - 0` are not valid shift
+/// amounts, which used to panic in a debug build and match nothing in a
+/// release one. A network of one family never matches a peer of the other.
 fn cidr_contains(network: IpAddr, bits: u8, address: IpAddr) -> bool {
     match (network, address) {
         (IpAddr::V4(network), IpAddr::V4(address)) => {
-            bits <= 32
-                && u32::from(network).trailing_zeros() >= 32 - u32::from(bits)
-                && u32::from(network) >> (32 - bits) == u32::from(address) >> (32 - bits)
+            match bits {
+                0 => true,
+                1..=32 => {
+                    u32::from(network).trailing_zeros() >= 32 - u32::from(bits)
+                        && u32::from(network) >> (32 - bits) == u32::from(address) >> (32 - bits)
+                }
+                _ => false,
+            }
         }
         (IpAddr::V6(network), IpAddr::V6(address)) => {
-            bits <= 128
-                && u128::from(network).trailing_zeros() >= 128 - u32::from(bits)
-                && u128::from(network) >> (128 - bits) == u128::from(address) >> (128 - bits)
+            match bits {
+                0 => true,
+                1..=128 => {
+                    u128::from(network).trailing_zeros() >= 128 - u32::from(bits)
+                        && u128::from(network) >> (128 - bits) == u128::from(address) >> (128 - bits)
+                }
+                _ => false,
+            }
         }
         _ => false,
     }
@@ -1273,5 +1288,104 @@ impl AdminRouter {
             Self::Postgres(service) => service.handle(peer, request).await,
             Self::Mysql(service) => service.handle(peer, request).await,
         }
+    }
+}
+
+// @proves AM-02
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn v4(s: &str) -> IpAddr {
+        s.parse().unwrap()
+    }
+
+    fn v6(s: &str) -> IpAddr {
+        s.parse().unwrap()
+    }
+
+    fn parse(cidr: &str) -> (IpAddr, u8) {
+        parse_cidr(cidr).unwrap_or_else(|error| panic!("{cidr}: {error}"))
+    }
+
+    // AM-02: a `/0` network is the standard "every address" CIDR. The
+    // request path used to shift by 32 / 128 here, which panics in a debug
+    // build and silently matches nothing in a release build.
+    #[test]
+    fn zero_prefix_matches_every_address_of_its_family() {
+        let all = parse("0.0.0.0/0");
+        for address in ["0.0.0.0", "192.0.2.1", "127.0.0.1", "203.0.113.9", "255.255.255.255"] {
+            assert!(cidr_contains(all.0, all.1, v4(address)), "{address}");
+        }
+        let all = parse("::/0");
+        for address in ["::", "::1", "2001:db8::1", "fd00::9", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"] {
+            assert!(cidr_contains(all.0, all.1, v6(address)), "{address}");
+        }
+    }
+
+    #[test]
+    fn full_prefix_matches_only_the_exact_address() {
+        let host = parse("192.0.2.7/32");
+        assert!(cidr_contains(host.0, host.1, v4("192.0.2.7")));
+        for address in ["192.0.2.6", "192.0.2.8", "0.0.0.0"] {
+            assert!(!cidr_contains(host.0, host.1, v4(address)), "{address}");
+        }
+        let host = parse("2001:db8::7/128");
+        assert!(cidr_contains(host.0, host.1, v6("2001:db8::7")));
+        for address in ["2001:db8::6", "2001:db8::8", "::"] {
+            assert!(!cidr_contains(host.0, host.1, v6(address)), "{address}");
+        }
+    }
+
+    #[test]
+    fn partial_prefix_matches_its_network_only() {
+        let net = parse("192.0.2.0/24");
+        for address in ["192.0.2.0", "192.0.2.1", "192.0.2.254", "192.0.2.255"] {
+            assert!(cidr_contains(net.0, net.1, v4(address)), "{address}");
+        }
+        for address in ["192.0.3.0", "198.51.100.1", "198.51.101.0", "127.0.0.1"] {
+            assert!(!cidr_contains(net.0, net.1, v4(address)), "{address}");
+        }
+        let net = parse("2001:db8::/64");
+        for address in ["2001:db8::", "2001:db8::ffff", "2001:db8:0:0:1:2:3:4"] {
+            assert!(cidr_contains(net.0, net.1, v6(address)), "{address}");
+        }
+        for address in ["2001:db8:0:1::", "2001:db9::", "::"] {
+            assert!(!cidr_contains(net.0, net.1, v6(address)), "{address}");
+        }
+    }
+
+    #[test]
+    fn prefix_boundaries_do_not_panic_and_families_never_mix() {
+        for bits in 0..=32u8 {
+            let network = v4("192.0.2.0");
+            let _ = cidr_contains(network, bits, v4("192.0.2.1"));
+            let _ = cidr_contains(network, bits, v4("198.51.100.1"));
+        }
+        for bits in 0..=128u8 {
+            let network = v6("2001:db8::");
+            let _ = cidr_contains(network, bits, v6("2001:db8::1"));
+            let _ = cidr_contains(network, bits, v6("2001:db9::1"));
+        }
+        // An out-of-range prefix length is never a match rather than a shift.
+        assert!(!cidr_contains(v4("192.0.2.0"), 33, v4("192.0.2.1")));
+        assert!(!cidr_contains(v6("2001:db8::"), 129, v6("2001:db8::1")));
+        // A network of one family never matches a peer of the other.
+        assert!(!cidr_contains(v4("0.0.0.0"), 0, v6("::1")));
+        assert!(!cidr_contains(v6("::"), 0, v4("127.0.0.1")));
+        assert!(!cidr_contains(v4("127.0.0.1"), 32, v6("::1")));
+    }
+
+    #[test]
+    fn parse_cidr_accepts_zero_prefix_and_rejects_overlong_prefix() {
+        assert_eq!(parse("0.0.0.0/0"), (v4("0.0.0.0"), 0));
+        assert_eq!(parse("::/0"), (v6("::"), 0));
+        // Without a prefix the host prefix is implied.
+        assert_eq!(parse("192.0.2.7"), (v4("192.0.2.7"), 32));
+        assert_eq!(parse("2001:db8::7"), (v6("2001:db8::7"), 128));
+        assert!(parse_cidr("192.0.2.0/33").is_err());
+        assert!(parse_cidr("2001:db8::/129").is_err());
+        assert!(parse_cidr("192.0.2.0/abc").is_err());
+        assert!(parse_cidr("not-an-address/24").is_err());
     }
 }

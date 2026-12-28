@@ -409,6 +409,8 @@ pub trait BlockingStore: Send + Sync {
     }
 
     /// Read the Store clock when forming an engine-owned absolute deadline (N-04).
+    /// This is the bare database clock and deliberately carries no test
+    /// offset: the offset belongs to the comparison side only (N-04).
     fn block_clock(&self) -> impl Future<Output = Result<f64, StoreError>> + Send;
 
     /// W-04. Decide whether to release the claim in the same transaction that

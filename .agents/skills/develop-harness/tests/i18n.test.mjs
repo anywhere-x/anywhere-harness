@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { displayNames } from "../scripts/model.mjs";
 import { messages, resolveLang, summaryText, withoutLangFlag } from "../scripts/i18n.mjs";
 
@@ -39,7 +40,9 @@ function project(t, { extraConfig = {}, english = true } = {}) {
   return { root, config };
 }
 
-const run = (script, args, root, env = {}) => spawnSync(process.execPath, [new URL(script, scripts).pathname, ...args], {
+// The script as a path for node to run: `fileURLToPath`, not `.pathname`, which keeps a space as `%20`
+// and, on Windows, carries a leading `/C:`.
+const run = (script, args, root, env = {}) => spawnSync(process.execPath, [fileURLToPath(new URL(script, scripts)), ...args], {
   cwd: root, encoding: "utf8", timeout: 20000,
   env: { ...process.env, DEVELOP_HARNESS_LANG: "", ANYWHERE_LANG: "", LANG: "", ...env },
 });

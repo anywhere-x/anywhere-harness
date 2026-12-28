@@ -278,3 +278,4 @@ npm test
   内存标志位 5ms、进程内 SQLite 查询 10ms、HTTP 往返 50ms——间隔远小于查询成本
   只会堆无效请求。轮询条件用持久事实（流水行、视图状态），不用瞬时状态
   （running 之类与模型延迟赛跑的窗口）。
+- 改动被许多集成测试目标间接读取的模块——live 文档走 `run_live.rs` 与 `message_bus/live.rs`，存储契约走 `engine-store` 的每个 provider——验收前先用 `git grep -l` 列出依赖它的目标并跑它们，不能只跑该模块自己的单元测试。单元套件只覆盖作者想到的形态；「工具调用的身份随一个空参数的增量到达」这条契约只有 `bash_device_process` 覆盖，一次对空输入什么都不入队的重构通过了 46 个单元用例，却让它四次全败。改 `run_live.rs` 的最小必跑集是 `--bin anywhere-engine run_live`、`--test bash_device_process`、`--test delivery_scenarios`，以及读取 live 帧的目标：`realtime`、`realtime_rewind`、`observe`、`cross_product_mutation`、`dispatch_subagent`、`product_mcp_http`、`pre_compact_http`。重构替换一个循环时，先在每一个边界输入上对比新旧——空、恰好等于上限、超上限一个、多字节字符落在切分点、槽位已满——再相信新测试。

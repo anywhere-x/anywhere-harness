@@ -44,7 +44,9 @@ pub const HTTP_POLL: Duration = Duration::from_millis(50);
 /// period: the AGENTS.md exception "the behaviour under test is time passing".
 /// The Engine reads both from the `ANYWHERE_TEST_DELIVERY_*_INTERVAL_MS`
 /// variables (its `PumpPeriods::from_env`), which no deployment key reads and
-/// nothing but this fixture sets; unset, the Engine keeps the defaults.
+/// nothing but this fixture sets; unset, the Engine keeps the defaults. Only
+/// a debug build reads them: a release build always keeps the defaults, so
+/// the test binary this fixture launches is the dev-profile one.
 /// Both are shortened together on purpose: shortening only the fault interval
 /// would leave the report waiting for the next 5 s tick, so the period under
 /// test would still be 5 s.

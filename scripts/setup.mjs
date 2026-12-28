@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, r
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
   adminReady, databasePath, databaseProblem, databaseTools, databaseVersion, machinePath, nodeInstall,
-  npmReady, readMachine, root, rustInstallation,
+  npmReady, readMachine, root, rustInstallation, satisfiesNode,
 } from "./machine.mjs";
 import { driverTargetDir, prepareSharedTarget } from "./rust-target-cache.mjs";
 
@@ -71,7 +71,7 @@ function missingTool(name, path) {
 }
 
 function setup() {
-  if (process.versions.node.split(".")[0] !== "24") throw new Error(nodeInstall);
+  if (!satisfiesNode(process.versions.node)) throw new Error(nodeInstall);
   const current = readMachine();
   const rust = rustInstallation();
   if (!rust.matches || !rust.rustfmt || !rust.clippy) throw new Error(rust.install);

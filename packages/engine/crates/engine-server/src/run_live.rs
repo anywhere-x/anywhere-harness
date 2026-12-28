@@ -556,13 +556,13 @@ impl<S: LeaseStore + CommittedDocsStore + Clone + 'static> RunLive<S> {
                 self.enqueue_progress(run, step, Some(attempt), true, || Progress::Started(redactor));
             }
             RunProgressKind::TextDelta(text) if !text.is_empty() => {
-                self.enqueue_progress(run, step, Some(attempt), text.len() <= MAX_FRAGMENT_BYTES, || {
-                    Progress::Delta(Fragment::Text, text.to_owned())
+                self.enqueue_split(run, step, attempt, text, |piece| {
+                    Progress::Delta(Fragment::Text, piece.to_owned())
                 });
             }
             RunProgressKind::ReasoningDelta(text) if !text.is_empty() => {
-                self.enqueue_progress(run, step, Some(attempt), text.len() <= MAX_FRAGMENT_BYTES, || {
-                    Progress::Delta(Fragment::Thinking, text.to_owned())
+                self.enqueue_split(run, step, attempt, text, |piece| {
+                    Progress::Delta(Fragment::Thinking, piece.to_owned())
                 });
             }
             RunProgressKind::ToolCallDelta { index, call_id, name, arguments, title } => {
@@ -576,24 +576,14 @@ impl<S: LeaseStore + CommittedDocsStore + Clone + 'static> RunLive<S> {
                 });
                 // Keep each queued fragment bounded without cutting off input
                 // that may shrink when redacted. The worker caps the safe output.
-                let mut remaining = arguments;
-                let mut call_id = call_id;
-                let mut name = name;
-                let mut title = title;
-                loop {
-                    let end = remaining.floor_char_boundary(MAX_FRAGMENT_BYTES);
-                    let (piece, rest) = remaining.split_at(end);
-                    if !self.enqueue_progress(run, step, Some(attempt), true, || Progress::ToolCall {
+                let (mut call_id, mut name, mut title) = (call_id, name, title);
+                self.enqueue_split(run, step, attempt, arguments, |piece| Progress::ToolCall {
                         index,
                         call_id: call_id.take().map(str::to_owned),
                         name: name.take().map(str::to_owned),
                         arguments: piece.to_owned(),
                         title: title.take(),
-                    }) || rest.is_empty() {
-                        break;
-                    }
-                    remaining = rest;
-                }
+                    });
             }
             RunProgressKind::AttemptEnded { .. } => {
                 self.enqueue_progress(run, step, Some(attempt), true, || Progress::Ended);
@@ -726,6 +716,49 @@ impl<S: LeaseStore + CommittedDocsStore + Clone + 'static> RunLive<S> {
             queue.dropped_model_through = model;
         }
         accepted
+    }
+
+    /// Queue one model delta of any size as consecutive fragments of at most
+    /// `MAX_FRAGMENT_BYTES` each, split only on UTF-8 character boundaries, so
+    /// a large delta is neither dropped whole nor does it hide the deltas after
+    /// it. The closure receives each piece in order; the identity fields of a
+    /// tool-call delta ride on the first piece only.
+    ///
+    /// The first piece is queued even when `text` is empty: a tool call's
+    /// identity (`call_id`, `name`, `title`) arrives on exactly such a delta,
+    /// before any argument does, and the argument fragments after it carry no
+    /// identity. Skipping it would lose the one message that names the call,
+    /// so the `tool_call` entry could never be published (SV-13). Only the
+    /// tool-call caller can reach this function with empty text; the text and
+    /// reasoning callers return earlier on an empty delta. Do not add an
+    /// empty-text shortcut here: it brought that regression back once.
+    ///
+    /// A piece that finds no free progress slot ends the loop, and
+    /// `enqueue_progress` then drops the rest of this `(step, attempt)`: a
+    /// stream cut in the middle leaves every later `append` offset wrong, so
+    /// the attempt must restart rather than continue from a gap. The same
+    /// bound already governs tool-argument deltas, and a piece never reaches
+    /// the live document larger than `MAX_FRAGMENT_BYTES`.
+    fn enqueue_split(
+        &self,
+        run: &RunIdentity,
+        step: u64,
+        attempt: u64,
+        text: &str,
+        fragment: impl FnMut(&str) -> Progress,
+    ) {
+        let mut remaining = text;
+        let mut fragment = fragment;
+        loop {
+            let end = remaining.floor_char_boundary(MAX_FRAGMENT_BYTES);
+            let (piece, rest) = remaining.split_at(end);
+            if !self.enqueue_progress(run, step, Some(attempt), true, || fragment(piece))
+                || rest.is_empty()
+            {
+                break;
+            }
+            remaining = rest;
+        }
     }
 
     fn try_queue_progress(&self, queue: &mut ProgressQueue, step: u64, attempt: u64, event: Progress) -> bool {

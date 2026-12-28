@@ -95,7 +95,7 @@ Without it, the same mistakes come back every time: a test that ran zero cases i
 ### Notes
 
 - `doctor` reports all green as soon as the database tools are in place; it does not need the services to be running. The cluster tiers start isolated instances themselves. Do not start a database by hand for them and do not look for a `*_URL` to set.
-- A cluster tier takes several minutes. A full cluster run is about 13 minutes and reports its wall-clock time in every hand-over.
+- A cluster tier takes several minutes. A full `--with-cluster` run is about 10 minutes (last measured: 10m18s) and reports its own wall-clock time in every hand-over; that figure, not this one, is the evidence.
 - Windows-only scenarios cannot run on another host. Report them as "target platform not verified" with their constraint numbers.
 
 ## Appendix B — Product repository (anywhere-code)

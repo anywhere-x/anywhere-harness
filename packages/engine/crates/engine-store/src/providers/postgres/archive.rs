@@ -354,7 +354,10 @@ async fn archive(
         agents = settled_agents;
         stopped
     } else {
-        let now = comparison_time(connection).await?;
+        // An authorisation point comparison (is any lease live right now?) takes
+        // the live clock, sampled after both lock sets are held. The expiry
+        // sweep below pairs with its own scan instead and uses one statement clock.
+        let now = sample_time(connection, concat!("SELECT ", super::database::comparison_now!())).await?;
         let has_active_lease = leases.iter().any(|(_, expires)| *expires > now);
         if let Some(blocked) = current_archive_blockers(connection, &request.target, &agents, has_active_lease).await? {
             return Ok(Err(blocked));
@@ -1255,7 +1258,12 @@ async fn expiry_page(
 
 async fn purge_session(connection: &mut PgConnection, session: &str, product: &str) -> Result<usize, StoreError> {
     let blocks = lock_blocks(connection, session, product).await?;
-    let now = comparison_time(connection).await?;
+    // The same sampling source as `expiry_page`: the candidates of this page
+    // were selected by one statement clock, so the re-check reads that clock
+    // too, and a page never mixes two. PostgreSQL is the only provider with
+    // two clocks to choose between; MySQL and SQLite already compare with
+    // their single statement clock on both sides.
+    let now = sample_time(connection, concat!("SELECT ", super::database::comparison_now!("statement_timestamp"))).await?;
     if blocks
         .iter()
         .any(|block| !block.packed || block.deadline.is_none_or(|until| until > now))
@@ -1266,8 +1274,10 @@ async fn purge_session(connection: &mut PgConnection, session: &str, product: &s
 }
 
 
-async fn comparison_time(connection: &mut PgConnection) -> Result<f64, StoreError> {
-    query_scalar(concat!("SELECT ", super::database::comparison_now!()))
+/// One clock sample, read in a statement of its own. The caller builds the
+/// `SELECT` around the `comparison_now!` expansion its comparison's role needs.
+async fn sample_time(connection: &mut PgConnection, select_now: &'static str) -> Result<f64, StoreError> {
+    query_scalar(select_now)
         .fetch_one(connection)
         .await
         .map_err(query_error)

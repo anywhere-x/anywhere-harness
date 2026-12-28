@@ -6,7 +6,7 @@ import { CACHE_MARKER, CACHE_MARKER_NAME, driverTargetDir } from "./rust-target-
 import { resolveCargo, hostTriple } from "./with-cargo.mjs";
 import {
   adminReady, databasePath, databaseTools, databaseVersion, nodeInstall,
-  machinePath, npmReady, readMachine, root, rustInstallation, version,
+  machinePath, nodeMinimum, npmReady, readMachine, root, rustInstallation, satisfiesNode, version,
 } from "./machine.mjs";
 
 const cache = driverTargetDir();
@@ -20,7 +20,7 @@ function available(checkAccess) {
   try { return checkAccess(); } catch { return false; }
 }
 
-check("Node 24", process.versions.node.split(".")[0] === "24", nodeInstall);
+check(`Node ${nodeMinimum}+ (24.x)`, satisfiesNode(process.versions.node), nodeInstall);
 const rust = rustInstallation();
 const cargo = resolveCargo(root);
 const selectedRelease = cargo && version(cargo.cargo, ["--version"], { env: cargo.env });

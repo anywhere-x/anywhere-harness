@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSync, linkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { allFiles, constraintIdRegex, digest, globToRegex, loadMarks, loadResults, loadScenarios, loadSpecs, matchAny, scenarioBindingDigest, targetDigest, targetDigestForFile } from "../scripts/lib.mjs";
 import { resolveCargo } from "../../../../scripts/with-cargo.mjs";
 
@@ -362,7 +363,9 @@ test("Rust evidence follows Cargo dependencies and declared test modules", (t) =
   const root = temporaryDirectory(t, "harness-rust-closure-");
   const checkout = new URL("../../../../", import.meta.url);
   const cargoHelper = new URL("scripts/with-cargo.mjs", checkout);
-  const { cargo, env } = resolveCargo(new URL(checkout).pathname);
+  // The checkout as a path: `fileURLToPath`, not `.pathname`, which keeps a space as `%20`
+  // and, on Windows, carries a leading `/C:`.
+  const { cargo, env } = resolveCargo(fileURLToPath(checkout));
   const engine = "packages/engine";
   const file = engine + "/subject/tests/probe.rs";
   const module = engine + "/subject/tests/shared/mapped.rs";

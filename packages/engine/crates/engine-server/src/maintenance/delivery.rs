@@ -41,8 +41,9 @@ const PATROL_INTERVAL: Duration = Duration::from_secs(5);
 /// this says: a fault interval below the patrol interval would be rounded up
 /// by the next tick. Production uses the defaults. A test that waits for the
 /// report period itself shortens both through `PumpPeriods::from_env` (the
-/// `ANYWHERE_TEST_DELIVERY_*_INTERVAL_MS` variables); unset, the defaults
-/// apply and no clock behaves differently from before.
+/// `ANYWHERE_TEST_DELIVERY_*_INTERVAL_MS` variables, read in a debug build
+/// only); unset, the defaults apply and no clock behaves differently from
+/// before.
 const FAULT_INTERVAL: Duration = Duration::from_secs(30);
 const FAULT_LIMIT: usize = 16;
 
@@ -60,21 +61,56 @@ impl PumpPeriods {
     pub(crate) const DEFAULT: Self = Self { patrol: PATROL_INTERVAL, fault: FAULT_INTERVAL };
 
     /// Test-only process-level entry. Each period is read from its own
-    /// variable, in whole milliseconds; an unset or malformed value leaves
-    /// that period at its default. Nothing but a test fixture sets these,
-    /// and no deployment configuration key reads them.
+    /// variable, in whole milliseconds; an unset, malformed or zero value
+    /// leaves that period at its default (a zero period is not a period:
+    /// `interval_at` panics on it and the pump task would die silently).
+    /// Nothing but a test fixture sets these, and no deployment
+    /// configuration key reads them.
+    ///
+    /// The read is gated the same way as `admin::password`'s test work
+    /// factor: under `#[cfg(debug_assertions)]` the two variables are read,
+    /// and in a release build the whole environment branch is compiled out
+    /// and [`PumpPeriods::DEFAULT`] is returned without touching the
+    /// environment, so a release engine runs the 5 s / 30 s periods whatever
+    /// its environment says. Integration tests spawn the engine from the dev
+    /// profile (`CARGO_BIN_EXE_anywhere-engine`), so their fixture still
+    /// takes effect.
     pub(crate) fn from_env() -> Self {
-        let period = |name: &str, default: Duration| {
-            std::env::var_os(name)
-                .and_then(|value| value.into_string().ok())
-                .and_then(|value| value.parse::<u64>().ok())
-                .map_or(default, Duration::from_millis)
-        };
-        Self {
-            patrol: period("ANYWHERE_TEST_DELIVERY_PATROL_INTERVAL_MS", PATROL_INTERVAL),
-            fault: period("ANYWHERE_TEST_DELIVERY_FAULT_INTERVAL_MS", FAULT_INTERVAL),
+        #[cfg(debug_assertions)]
+        {
+            let read = |name: &str, default: Duration| {
+                period(std::env::var_os(name), default)
+            };
+            Self {
+                patrol: read(TEST_PATROL_VARIABLE, PATROL_INTERVAL),
+                fault: read(TEST_FAULT_VARIABLE, FAULT_INTERVAL),
+            }
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            Self::DEFAULT
         }
     }
+}
+
+/// The two test-fixture variables, named only where they are read.
+#[cfg(debug_assertions)]
+const TEST_PATROL_VARIABLE: &str = "ANYWHERE_TEST_DELIVERY_PATROL_INTERVAL_MS";
+#[cfg(debug_assertions)]
+const TEST_FAULT_VARIABLE: &str = "ANYWHERE_TEST_DELIVERY_FAULT_INTERVAL_MS";
+
+/// One period from one observed variable value. Pure, so the guard is
+/// unit-tested without touching the process environment (which in-process
+/// tests share). A whole, strictly positive number of milliseconds is taken
+/// as is; anything else (unset, not Unicode, not a number, zero) keeps the
+/// default. The zero case is what keeps `interval_at` from panicking.
+#[cfg(debug_assertions)]
+fn period(value: Option<std::ffi::OsString>, default: Duration) -> Duration {
+    value
+        .and_then(|value| value.into_string().ok())
+        .and_then(|value| value.parse::<u64>().ok())
+        .filter(|milliseconds| *milliseconds > 0)
+        .map_or(default, Duration::from_millis)
 }
 
 /// One pending signal is enough: the scan reads all accepted work through its DB watermark.
@@ -572,6 +608,63 @@ async fn report_faults(store: &impl CrossAgentDeliveryStore) {
             reason,
             fault.waiting_seconds,
         );
+    }
+}
+
+/// The zero-period guard of `period`, and the panic it prevents. Compiled
+/// only in a debug build, where the variable read itself exists.
+#[cfg(all(test, debug_assertions))]
+mod period_tests {
+    use super::*;
+
+    fn ms(value: u64) -> Duration {
+        Duration::from_millis(value)
+    }
+
+    #[test]
+    fn a_zero_period_keeps_the_default_instead_of_reaching_interval_at() {
+        // Before the guard this returned `Duration::ZERO` for "0", and
+        // `interval_at(now, period)` panicked on it in every profile.
+        assert_eq!(period(Some("0".into()), PATROL_INTERVAL), PATROL_INTERVAL);
+        assert_eq!(period(Some("0".into()), FAULT_INTERVAL), FAULT_INTERVAL);
+    }
+
+    #[test]
+    fn unset_or_malformed_values_keep_the_default() {
+        assert_eq!(period(None, FAULT_INTERVAL), FAULT_INTERVAL);
+        for raw in ["", " ", "abc", "-1", "1.5", "1ms", "18446744073709551616"] {
+            assert_eq!(period(Some(raw.into()), FAULT_INTERVAL), FAULT_INTERVAL, "{raw:?}");
+        }
+    }
+
+    #[test]
+    fn a_whole_positive_number_of_milliseconds_is_taken_as_is() {
+        assert_eq!(period(Some("1".into()), PATROL_INTERVAL), ms(1));
+        assert_eq!(period(Some("250".into()), PATROL_INTERVAL), ms(250));
+        assert_eq!(period(Some("1000".into()), FAULT_INTERVAL), ms(1_000));
+        assert_eq!(
+            period(Some("18446744073709551615".into()), FAULT_INTERVAL),
+            Duration::from_millis(u64::MAX)
+        );
+    }
+
+    #[test]
+    fn from_env_yields_both_periods_in_a_debug_build() {
+        // The release branch of `from_env` is `Self::DEFAULT`; this build
+        // is the debug one, where the variables are read. Whatever the
+        // surrounding test process has set, the result is a positive period.
+        let periods = PumpPeriods::from_env();
+        assert!(periods.patrol > Duration::ZERO);
+        assert!(periods.fault > Duration::ZERO);
+    }
+
+    #[tokio::test]
+    async fn the_pump_periods_start_a_ticking_interval() {
+        // The exact call the pump makes with its period, on the smallest
+        // value the guard lets through: it must not panic and must tick.
+        let mut interval = interval_at(Instant::now(), period(Some("1".into()), PATROL_INTERVAL));
+        interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        assert!(tokio::time::timeout(Duration::from_secs(5), interval.tick()).await.is_ok());
     }
 }
 

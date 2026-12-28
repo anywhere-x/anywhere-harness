@@ -171,6 +171,16 @@ impl BlockingStore for MysqlProvider {
         observe_inbox::resolve(self, product_id, Target { session_id, agent_id }).await
     }
 
+    /// N-04: the bare database clock (`db_now!`, no test offset). The caller
+    /// forms an engine-owned absolute *deadline* from it (a written fact),
+    /// which N-04 places on the same timeline as every other written fact;
+    /// the offset belongs only to the comparison side (`comparison_clock`,
+    /// used by the expiry patrol). The two are the same clock in a production
+    /// build; the `database-contract-tests` fixture shifts only this one
+    /// view, which is what lets a test advance time for the patrol while the
+    /// end fact stays on the database clock. Switching this read to the
+    /// comparison clock would move deadlines onto the shifted axis and break
+    /// that contract.
     async fn block_clock(&self) -> Result<f64, StoreError> {
         self.bounded(async {
             let mut conn = self.checkout().await?;

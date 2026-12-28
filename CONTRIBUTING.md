@@ -25,7 +25,7 @@ Enter the specification through the [specification overview](semantic/specs/READ
 
 You need:
 
-- **Node 24** — `npm run setup` rejects other versions
+- **Node 24.2 or a later 24.x** — `npm run setup` rejects other versions, 24.0 and 24.1 included: the scripts need `import.meta.main`, which arrived in 24.2.0
 - **Rust 1.95.0** with `rustfmt` and `clippy` — `packages/engine/rust-toolchain.toml` pins the version, and rustup installs it for you. The repository's own commands find that toolchain whether or not it is on `PATH`; `npm run doctor` says if it cannot
 - **Git**
 - **PostgreSQL 14 or later, built with `--with-lz4`** — the database contract tests refuse a server without server-side LZ4 ([server requirements](deploy/configuration.md#server-requirements), constraint AR-17). A distribution's package may not have it: check with `pg_config --configure`.

@@ -7,7 +7,25 @@ import { hostTriple, toolchainChannel } from "./with-cargo.mjs";
 export const root = resolve(import.meta.dirname, "..");
 export const machinePath = join(homedir(), ".config", "anywhere-harness", "machine.json");
 const adminAssets = ["index.html", "admin.js", "admin.css"];
-export const nodeInstall = "fnm install 24 && fnm use 24";
+/* The lowest Node this repository runs on. The major stays pinned to 24, and within it the floor is
+ * 24.2.0: `import.meta.main` was added there (nodejs.org/docs/latest-v24.x/api/esm.html), and the
+ * scripts that decide "am I the program" with it do nothing at all, successfully, on 24.0 and 24.1.
+ * A check that only reads the major let exactly those two through. */
+export const nodeMinimum = "24.2.0";
+export const nodeInstall = `fnm install ${nodeMinimum} && fnm use ${nodeMinimum}`;
+
+/** Whether a Node version string (`process.versions.node`) is one this repository supports: the
+ * pinned major, at or above the minimum. Both `npm run setup` and `npm run doctor` ask this one
+ * function, so they cannot disagree about what "a good enough Node" is. */
+export function satisfiesNode(reported, { major = "24", minimum = nodeMinimum } = {}) {
+  const parts = /^(\d+)\.(\d+)\.(\d+)/.exec(reported ?? "");
+  if (!parts) return false;
+  const [foundMajor, foundMinor, foundPatch] = parts.slice(1).map(Number);
+  const [minMajor, minMinor, minPatch] = minimum.split(".").map(Number);
+  if (foundMajor !== Number(major)) return false;
+  if (foundMajor !== minMajor) throw new RangeError(`nodeMinimum ${minimum} is not in major ${major}`);
+  return foundMinor > minMinor || (foundMinor === minMinor && foundPatch >= minPatch);
+}
 
 export function readMachine() {
   if (!existsSync(machinePath)) return {};
