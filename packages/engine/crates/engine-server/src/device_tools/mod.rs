@@ -347,7 +347,7 @@ pub(crate) struct BoundDeviceTools<'a> {
     /// they did before.
     decision_hooks: Option<DecisionHooks<'a>>,
     ai_reviewer: Option<&'a AiReviewSubmitter>,
-    /// R-4: the node's record of engine diagnostics the Runtime hands over, when the
+    /// R-04: the node's record of engine diagnostics the Runtime hands over, when the
     /// deployment assembled the synchronous-hook client that owns it.
     run_diagnostics: Option<&'a crate::pre_compact::RunDiagnostics>,
     tool_output: Option<ToolOutput<'a>>,
@@ -746,9 +746,9 @@ impl BoundDeviceTools<'_> {
     ) -> BTreeMap<String, WorkspaceDeviceInfo> {
         let scope = self.scope(principal);
         let source = config.source_seq.get();
-    /// Bind the Local Runtime now: the binding names the instance that
-            // actually answers, and a replaced or offline instance is a
-            // different answer from the one recorded before.
+        // Bind the Local Runtime now: the binding names the instance that
+        // actually answers, and a replaced or offline instance is a
+        // different answer from the one recorded before.
             let local_binding = local.first().and_then(|(_, root)| {
                 self.tools.bind_local(root, &LocalIdentity::for_run(&scope)).ok()
             });
@@ -1893,7 +1893,6 @@ impl RunTools for BoundDeviceTools<'_> {
         config: &'a EffectiveConfig,
     ) -> PortFuture<'a, BTreeMap<String, WorkspaceDeviceInfo>> {
         Box::pin(async move {
-            let source = config.source_seq.get();
             let declared: BTreeSet<&str> = config.value.get("workspaces")
                 .and_then(|workspaces| workspaces["list"].as_array())
                 .into_iter().flatten()
@@ -2462,7 +2461,7 @@ impl RunTools for BoundDeviceTools<'_> {
         }
     }
 
-    /// R-4: the Runtime hands over a contained fault instead of dropping it or writing to
+    /// R-04: the Runtime hands over a contained fault instead of dropping it or writing to
     /// stderr — a failed stop check (K-13) or a veto whose notice could not be written under
     /// `on_failure: pass` (HK-14). The production assembly records it on the node's
     /// in-process diagnostic counters, the same channel the synchronous-hook failures use

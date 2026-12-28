@@ -84,7 +84,7 @@ and the cloud form does not write it (equivalent to `deny`; a device with `type:
 
 After deployment identity verification succeeds, the Engine calls the unique installed `device_runtime_profile` provider only through `device.local_runtime.create_local_runtime`, producing a real dispatcher, a non-serialisable LocalCapability and a persistent ledger; Native primitives serve only as the backend, and the product admission wrapper does not impersonate the device gatekeeper. When the configuration exists but the provider is unavailable, startup fails clearly; production Local operations without a trusted binding are explicitly `DEVICE_UNSUPPORTED`, with no checkout, system interpreter or Native fallback. The explicit in-memory flag of low-level legacy fixtures does not enter the startup configuration, HTTP or persistent facts, and cannot bypass public authentication.
 
-The Engine closes only the owners it built itself from the startup configuration; bindings lent by the Host are not destroyed by the Engine, and a profile build declaration is not passed at the same time. Closing an observing adapter does not end the shared Runtime or existing background jobs; the explicit exit of a complete Runtime follows its own lifecycle. The adapter cache distinguishes Runtime instances and real capabilities, and cannot reuse old permissions by a same-named device or `host_binding_id` text. Local on this machine always means EngineHost; a remote Engine accessing desktop devices uses the unified HTTP/WS Runtime, and Local is not treated as a desktop alias; a pure-Python Host declares no Node PTY extension.
+The Engine closes only the owners it built itself from the startup configuration; bindings lent by the Host are not destroyed by the Engine, and a profile build declaration is not passed at the same time. Closing an observing adapter does not end the shared Runtime or existing background jobs; the explicit exit of a complete Runtime follows its own lifecycle. The adapter cache distinguishes Runtime instances and real capabilities, and cannot reuse old permissions by a same-named device or `host_binding_id` text. Local on this machine always means EngineHost; a remote Engine accessing desktop devices uses the unified HTTP/WS Runtime, and Local is not treated as a desktop alias. The Engine is a native binary and declares no interpreter or Node extension of its own: a terminal on the local machine is a capability of the device executor (a POSIX PTY or a Windows pseudoconsole), reached through the Device like every other local operation.
 
 The startup entry uses the loader to read the deployment configuration, expanding the `${VAR}` in the file and validating the shape. The assembly layer selects implementations by the load result. At execution time the model configuration the product declared and that has taken effect is used (CF-01, CF-13). The deployment configuration can inject keys through environment variables (CF-14).
 
@@ -260,8 +260,9 @@ The `budget` section itself not being an object (and not being `null`) is what m
 There is no run-level token budget or cost budget (removed by the 2025 ruling, including the original "not yet effective"
 `max_cost_usd`): the per-call output cap uses the model section's `model.max_tokens` (sent to the adapter with the request);
 the run-level usage facts are still recorded as usual (the sum of the `usage` of each `model.call`, M-05), just with no cap check.
-When cost control is wanted in the future, propose it again under a new key (a unit-price table would need to
-enter the deployment configuration; see the analysis in issue registration Q-0015).
+There is no cost-control mechanism in this specification. Reintroducing one is an open question that has not
+been ruled on: it would need a new key and a unit-price table in the deployment configuration. The ruling that
+removed it and the analysis to revisit are recorded in issue registration Q-0015.
 
 ## 异常和边界场景
 

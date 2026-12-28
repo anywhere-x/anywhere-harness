@@ -323,9 +323,7 @@ impl Encoding {
     }
 }
 
-pub(crate) struct HistoricalConfig<'a> {
-    pub(crate) source_seq: u64,
-    pub(crate) source_principal: Option<&'a str>,
+pub(crate) struct HistoricalConfig {
     pub(crate) value: Config,
 }
 
@@ -334,7 +332,7 @@ pub(crate) struct HistoricalConfig<'a> {
 pub(crate) fn configuration_before(
     facts: &[ConfigFact],
     format: i64,
-) -> Result<Option<HistoricalConfig<'_>>, StoreError> {
+) -> Result<Option<HistoricalConfig>, StoreError> {
     let mut candidates = Vec::with_capacity(facts.len());
     let mut dead = Vec::new();
     let mut previous_seq = 0;
@@ -433,13 +431,7 @@ pub(crate) fn configuration_before(
             _ => return Err(StoreError::InconsistentState),
         }
     }
-    Ok(config
-        .zip(source)
-        .map(|(value, (source_seq, source_principal))| HistoricalConfig {
-            source_seq,
-            source_principal,
-            value,
-        }))
+    Ok(config.zip(source).map(|(value, _)| HistoricalConfig { value }))
 }
 
 fn sync_active(config: &mut Config, active: &str, declared_by_tool: bool) {

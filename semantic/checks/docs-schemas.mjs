@@ -1,0 +1,146 @@
+/* 接入手册里的 Schema ↔ 规范机器契约 的一致性检查（develop-harness 扩展）。
+ *
+ * `docs/integration/references/schemas/` 是规范契约面向接入方的发布副本：文件拍平到一个目录，
+ * 因此 `$ref` 只差相对路径前缀，结构必须与规范侧逐字相同。没有任何脚本同步这批副本，
+ * 所以这里把"副本 = 规范"钉成门禁：规范改了而副本没跟上（或反过来）就阻塞。
+ *
+ *   1. 目录里的每个文件要么在 PAIRS 里有规范来源，要么登记在 DOCS_ONLY（手册独有的契约）；
+ *      两者都不是 → 出现了未登记来源的副本，无法判断对错；
+ *   2. 有规范来源的副本，规范化 `$ref`（去掉文件路径，只留文件名和片段）后必须与规范来源深度相等；
+ *   3. 登记在 DOCS_ONLY 的文件如果规范侧出现了同名契约，登记必须改成 PAIRS——否则它会一直逃过比对；
+ *   4. PAIRS / DOCS_ONLY 指向的文件必须存在。
+ */
+import { existsSync, readdirSync } from "node:fs";
+import { basename, join } from "node:path";
+
+export const proves = [];
+
+const DOCS_DIR = "docs/integration/references/schemas";
+const NDS = "semantic/specs/05-sdk/contracts/next-design-schemas";
+
+/* 副本文件名 → 规范来源（相对仓库根目录）。 */
+export const PAIRS = new Map([
+  ["agent-stream.schema.json", "semantic/specs/05-sdk/contracts/agent-stream.schema.json"],
+  ["archive-lifecycle.schema.json", `${NDS}/sessions/archive-lifecycle.schema.json`],
+  ["background-messages.schema.json", "semantic/specs/01-foundation/contracts/background-messages.schema.json"],
+  ["create.schema.json", `${NDS}/sessions/create.schema.json`],
+  ["deployment-identity.schema.json", "semantic/specs/05-sdk/contracts/deployment-identity.schema.json"],
+  ["devices.schema.json", `${NDS}/sessions/devices.schema.json`],
+  ["fork.schema.json", `${NDS}/sessions/fork.schema.json`],
+  ["hooks.schema.json", `${NDS}/sessions/hooks.schema.json`],
+  ["input-receipt.schema.json", `${NDS}/sessions/input-receipt.schema.json`],
+  ["mcp-timeouts.schema.json", `${NDS}/sessions/mcp-timeouts.schema.json`],
+  ["mcp.schema.json", `${NDS}/sessions/mcp.schema.json`],
+  ["observation.schema.json", `${NDS}/sessions/observation.schema.json`],
+  ["respond.schema.json", `${NDS}/sessions/respond.schema.json`],
+  ["rewind.schema.json", `${NDS}/sessions/rewind.schema.json`],
+  ["skill.schema.json", `${NDS}/sessions/skill.schema.json`],
+  ["state.schema.json", `${NDS}/state.schema.json`],
+  ["stop.schema.json", `${NDS}/sessions/stop.schema.json`],
+  ["submit.schema.json", `${NDS}/sessions/submit.schema.json`],
+  ["tool-input.schema.json", `${NDS}/mcp/tool-input.schema.json`],
+  ["withdraw.schema.json", `${NDS}/sessions/withdraw.schema.json`],
+  ["workspaces.schema.json", `${NDS}/sessions/workspaces.schema.json`],
+]);
+
+/* 手册独有的契约：规范侧没有同名文件，不参与比对。规范侧一旦出现同名契约，检查 3 会要求改成 PAIRS。 */
+export const DOCS_ONLY = new Map([
+  ["hook-callback.schema.json", "Hook 回调请求与同步答复（HK-02 引用）"],
+  ["tool-result.schema.json", "MCP tools/call 结果扩展（TL-27）"],
+]);
+
+/* 副本目录是拍平的：`../mcp/tool-input.schema.json#/$defs/x` 与 `tool-input.schema.json#/$defs/x` 指同一份文件。
+ * 只归一化 `$ref` 的文件部分，其余键值（含 $id、title、description）原样比对。 */
+function normalize(node) {
+  if (Array.isArray(node)) return node.map(normalize);
+  if (node && typeof node === "object") {
+    return Object.fromEntries(Object.keys(node).sort().map((key) => {
+      if (key !== "$ref" || typeof node[key] !== "string") return [key, normalize(node[key])];
+      const [file, ...rest] = node[key].split("#");
+      return [key, (file ? basename(file) : "") + (rest.length ? "#" + rest.join("#") : "")];
+    }));
+  }
+  return node;
+}
+
+function firstDifference(expected, actual, path = "$") {
+  if (expected === actual) return null;
+  if (Array.isArray(expected) && Array.isArray(actual)) {
+    if (expected.length !== actual.length) return `${path}: 规范 ${expected.length} 项，副本 ${actual.length} 项`;
+    for (let i = 0; i < expected.length; i += 1) {
+      const hit = firstDifference(expected[i], actual[i], `${path}[${i}]`);
+      if (hit) return hit;
+    }
+    return null;
+  }
+  if (expected && actual && typeof expected === "object" && typeof actual === "object") {
+    for (const key of Object.keys(expected)) {
+      if (!(key in actual)) return `${path}/${key}: 副本缺少规范里的这个键`;
+    }
+    for (const key of Object.keys(actual)) {
+      if (!(key in expected)) return `${path}/${key}: 副本多出规范里没有的键`;
+    }
+    for (const key of Object.keys(expected)) {
+      const hit = firstDifference(expected[key], actual[key], `${path}/${key}`);
+      if (hit) return hit;
+    }
+    return null;
+  }
+  return `${path}: 规范 ${JSON.stringify(expected)}，副本 ${JSON.stringify(actual)}`;
+}
+
+export default function checkDocsSchemas({ root, sem, read, fail }) {
+  const dir = join(root, DOCS_DIR);
+  const present = new Set(existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith(".json")) : []);
+  const where = "接入手册 Schema";
+  if (!present.size) return fail(where, `${DOCS_DIR} 不存在或没有 JSON 文件`);
+
+  for (const name of [...present].sort()) {
+    const docsPath = `${DOCS_DIR}/${name}`;
+    const source = PAIRS.get(name);
+    if (!source && !DOCS_ONLY.has(name)) {
+      fail(where, `${docsPath} 既没有登记规范来源，也不在 DOCS_ONLY：无法判断它是否与规范一致`);
+      continue;
+    }
+    if (!source) continue;
+    if (DOCS_ONLY.has(name)) {
+      fail(where, `${docsPath} 同时登记在 PAIRS 与 DOCS_ONLY`);
+      continue;
+    }
+    const specPath = join(root, source);
+    if (!existsSync(specPath)) {
+      fail(where, `${docsPath} 的规范来源不存在：${source}`);
+      continue;
+    }
+    let docs; let spec;
+    try {
+      docs = JSON.parse(read(join(root, docsPath)));
+    } catch (error) {
+      fail(where, `${docsPath} 不是合法 JSON：${error.message}`);
+      continue;
+    }
+    spec = JSON.parse(read(specPath));
+    const hit = firstDifference(normalize(spec), normalize(docs));
+    if (hit) fail(where, `${docsPath} 与规范 ${source} 不一致（已忽略 $ref 路径前缀）：${hit}`);
+  }
+
+  for (const [name, source] of PAIRS) {
+    if (!present.has(name)) fail(where, `登记了规范来源 ${source}，但副本 ${DOCS_DIR}/${name} 不存在`);
+  }
+  /* 规范侧出现同名契约后，DOCS_ONLY 必须改成 PAIRS，否则这份副本会一直逃过比对。 */
+  const specContracts = [];
+  const walk = (d) => {
+    for (const entry of readdirSync(d, { withFileTypes: true })) {
+      if (entry.name === "invariants.json") continue;
+      const full = join(d, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith(".json")) specContracts.push(full);
+    }
+  };
+  walk(join(sem, "specs"));
+  for (const name of DOCS_ONLY.keys()) {
+    const sameName = specContracts.filter((file) => basename(file) === name);
+    if (sameName.length) fail(where, `${DOCS_DIR}/${name} 登记为手册独有，但规范侧已有同名契约 ${sameName.map((f) => f.slice(root.length + 1)).join("、")}：请改为 PAIRS 并核对结构`);
+  }
+  return `接入手册 Schema：${PAIRS.size} 份副本与规范一致（仅 $ref 路径前缀不同），${DOCS_ONLY.size} 份手册独有`;
+}

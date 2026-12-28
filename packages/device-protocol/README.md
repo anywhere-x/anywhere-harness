@@ -70,3 +70,11 @@ The JSON Schemas the validators are compiled from ship in `contracts/` and are i
 
 - [Integration handbook](https://github.com/anywhere-x/anywhere-harness/blob/main/docs/integration/README.md)
 - [Device protocol contracts](https://github.com/anywhere-x/anywhere-harness/blob/main/semantic/specs/04-device/contracts)
+
+## Terms
+
+- **Device**: where a tool really runs. Local, HTTP, HTTPS and WS are only connection methods to it (DV-03). A Device self-reports its protocol version, and one below the engine's stated minimum is refused connection (DV-04).
+- **Device protocol**: the operations between engine and Device: capability query, execution and control requests with their results and observations. The protocol version is stated once, in the generated manifest (DV-05, DV-26).
+- **Request fingerprint**: the lowercase-hex SHA-256 over the canonical JSON of a request, used to identify a request across retries (DV-29).
+- **Canonical JSON**: the one serialised form two sides compute a fingerprint over, so that key order and number formatting cannot change the digest.
+- **Contract**: a machine-readable schema that defines interface fields. The validators in this package are compiled from the contracts and reject a request that does not match them.

@@ -10,7 +10,7 @@ proves: [CF-13, DV-20, DV-26, DV-28, DV-30, DV-32]
 
 ## 前提
 
-隔离Engine已初始化部署身份并验证产品JWT。生产模式没有legacy开关。受信启动只声明一个私有profile绝对目录及完整scope，设备请求只声明数据根；发布的profile provider来自正式wheel。
+隔离Engine已初始化部署身份并验证产品JWT。生产模式没有legacy开关。受信启动只声明一个私有profile绝对目录及完整scope，设备请求只声明数据根；发布的profile provider来自npm平台包`@anywhere-x/device-<os>-<cpu>`。
 
 <a id="when"></a>
 
@@ -29,7 +29,8 @@ proves: [CF-13, DV-20, DV-26, DV-28, DV-30, DV-32]
 - 缺受信binding时Local明确unsupported；provider不可用且有启动配置时清晰ConfigError，无Native或checkout fallback。
 - 真实Local经过DeviceDispatcher、设备scope与不可序列化capability；设备不创建profile目录、身份文件、锁文件或数据库，不保存请求历史。重复送达可能再次执行，越界和撤销后的操作均拒绝。
 - 稳定设备身份保留，重启实例身份改变；缓存区分Runtime实例与真实capability，不能靠相同设备定义或host_binding_id借用旧adapter。
-- Engine只关闭自己构建的owner，借入binding不销毁。关闭借用观察adapter或Engine不终止共享Runtime的job，显式终止才结束；纯Python Runtime明确没有PTY扩展，不冒充Node组合验收。
+- Engine只关闭自己构建的owner，借入binding不销毁。关闭借用观察adapter或Engine不终止共享Runtime的job，显式终止才结束。
+- Engine是原生二进制，自身不声明任何解释器或Node扩展：本机终端是设备执行端的能力（POSIX PTY或Windows伪控制台），与其他本机操作一样经Device使用，不经由Engine声明的任何扩展。
 - Local只表示Engine所在主机，不作为远端部署访问桌面设备的别名；不含真实用户数据、进程或凭证。
 - Local开关关闭时即使存在受信Runtime也拒绝；开启后命令和MCP只经本机统一门卫，不发起IP网络连接，不依赖产品监听器。
 

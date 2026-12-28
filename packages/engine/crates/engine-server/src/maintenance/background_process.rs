@@ -300,7 +300,6 @@ pub(crate) struct BackgroundProcessCancellation(Arc<Mutex<Vec<Observer>>>);
 
 impl BackgroundProcessCancellation {
     /// Call with the exact registrations returned by a committed abandonment.
-    #[allow(dead_code, reason = "reserved for the product abandonment endpoint")]
     pub(crate) fn cancel(&self, identities: &[BackgroundProcessIdentity]) {
         for observer in &*self.0.lock().unwrap() {
             if identities.contains(&observer.identity) {

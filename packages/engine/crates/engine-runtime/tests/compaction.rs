@@ -1412,7 +1412,7 @@ fn tool_call_reply(stream: tokio::net::TcpStream, text: &str) {
 }
 
 // @scenario manual-compaction@f5fd1e878b4c78e6
-// @proves R-2 CP-13
+// @proves CP-13
 // An intent filed while a step runs is unknown to the Runtime: `intent_through`
 // is still None at `record(Ended)`, and a step end is a single `step.ended`
 // row that the Store's CP-13 guard does not cover (it guards only a
@@ -1554,7 +1554,7 @@ async fn an_intent_filed_mid_step_reaches_the_next_model_call_through_before_mod
 }
 
 // @scenario manual-compaction@f5fd1e878b4c78e6
-// @proves R-2 CP-13
+// @proves CP-13 K-14
 // A budget terminal is a `completed` terminal, which is the one close the
 // Store's CP-13 guard refuses. An intent filed while the last step runs is
 // unknown to the Runtime, so the step limit ends the Run with the intent still
@@ -1657,7 +1657,7 @@ async fn a_budget_terminal_consumes_a_pending_intent_and_still_lands() {
 }
 
 // @scenario manual-compaction@f5fd1e878b4c78e6
-// @proves R-2 CP-13
+// @proves CP-13 R-05
 // A *failed* terminal is not behind the CP-13 guard. The Store gates only a
 // `completed` terminal (`completes_run`) and the fast text close, because a
 // Run that already failed must always be able to record its reason: refusing

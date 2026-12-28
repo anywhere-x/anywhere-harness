@@ -12,3 +12,9 @@ This repository contains code adapted from the projects below. Each is distribut
 Anywhere adapts module imports, path handling, errors, file I/O and test fixtures of the upstream code. The upstream license texts are reproduced unchanged.
 
 Dependencies installed by npm and Cargo are not listed here; each carries its own license in its package.
+
+## Terms
+
+- **Device**: where a tool really runs. The Windows write-restricted sandbox listed above is the part of the Device executor that confines a command process.
+- **Core tool**: one of the tools the engine itself provides, with no tool source name. `apply_patch`, whose patch application is listed above, is one of them (TL-02).
+- **Upstream**: the project a listed component was adapted from. Its license and notice files stay beside the adapted code and are reproduced unchanged.

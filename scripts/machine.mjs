@@ -60,23 +60,44 @@ export function rustInstallation() {
   };
 }
 
+/* `npm run setup` does not download, build or start any of these. It looks for an installation
+ * that is already on the machine, in this order: the environment variable, the path recorded in
+ * machine.json from an earlier run, then the default location under `~/tools`. What each `install`
+ * says is the whole of what a new machine has to do before `npm run setup` can succeed. */
 export const databaseTools = {
   postgres: {
     env: "ANYWHERE_TEST_POSTGRES_BIN",
     fallback: join(homedir(), "tools", "pg", "bin"),
     executables: ["postgres", "initdb", "pg_config", "psql"],
+    what: "PostgreSQL 14 or later, built with --with-lz4 (constraint AR-17, deploy/configuration.md: server requirements)",
+    install: [
+      "Build PostgreSQL 14+ from its source with ./configure --with-lz4 (needs liblz4 headers and a C toolchain).",
+           "A distribution's package may not carry LZ4: check with `pg_config --configure` before relying on it.",
+      "Keep the build outside /tmp. Its binaries record the paths they were built against; macOS clears /tmp on restart.",
+      "Put it under ~/tools/pg (bin/, lib/, share/), or point ANYWHERE_TEST_POSTGRES_BIN at its bin/ directory.",
+    ],
     repair: 'ANYWHERE_TEST_POSTGRES_BIN="/absolute/path/to/pg/bin" npm run setup',
   },
   mysql: {
     env: "ANYWHERE_TEST_MYSQL_BASE",
     fallback: join(homedir(), "tools", "mysql"),
     executables: ["bin/mysqld", "bin/mysql"],
+    what: "MySQL: the mysqld server and the mysql client",
+    install: [
+      "Any MySQL distribution that provides bin/mysqld and bin/mysql; a package manager's server package does.",
+      "Put it under ~/tools/mysql (bin/mysqld, bin/mysql), or point ANYWHERE_TEST_MYSQL_BASE at its base directory.",
+    ],
     repair: 'ANYWHERE_TEST_MYSQL_BASE="/absolute/path/to/mysql" npm run setup',
   },
   redis: {
     env: "ANYWHERE_TEST_REDIS_SERVER",
     fallback: join(homedir(), "tools", "redis", "bin", "redis-server"),
     executables: [],
+    what: "Redis: the redis-server executable",
+    install: [
+      "Any Redis distribution that provides redis-server; a package manager's server package does.",
+      "Put it under ~/tools/redis (bin/redis-server), or point ANYWHERE_TEST_REDIS_SERVER at the executable.",
+    ],
     repair: 'ANYWHERE_TEST_REDIS_SERVER="/absolute/path/to/redis-server" npm run setup',
   },
 };
@@ -100,4 +121,24 @@ export function databaseVersion(name, path) {
   const major = Number(reported?.match(/PostgreSQL\) (\d+)/)?.[1]);
   const configure = version(join(path, "pg_config"), ["--configure"]);
   return major >= 14 && /(?:^|[\s'"])--with-lz4(?:$|[\s'"])/.test(configure ?? "") ? reported : null;
+}
+
+/** Why `databaseVersion` returned nothing for an installation, in the words a person can act on.
+ * "not found" and "found but unsuitable" take different repairs: the first is an install, the
+ * second is a rebuild, and telling someone to point at a path they already pointed at wastes an
+ * afternoon. Only call it for an installation `databaseVersion` already refused: for a suitable
+ * one it says so, and that is not a problem to report. */
+export function databaseProblem(name, path) {
+  const tool = databaseTools[name];
+  const found = tool.executables.length
+    ? tool.executables.every(file => { try { accessSync(join(path, file), constants.X_OK); return true; } catch { return false; } })
+    : (() => { try { accessSync(path, constants.X_OK); return true; } catch { return false; } })();
+  if (!found) return { kind: "not_found", detail: `nothing runnable at ${path}` };
+  if (databaseVersion(name, path)) return { kind: "suitable", detail: `${version(tool.executables.length ? join(path, tool.executables[0]) : path)} works` };
+  if (name !== "postgres") return { kind: "unsuitable", detail: `${version(tool.executables.length ? join(path, tool.executables[0]) : path)} is installed but does not answer its version check` };
+  const reported = version(join(path, tool.executables[0]));
+  const major = Number(reported?.match(/PostgreSQL\) (\d+)/)?.[1]);
+  if (!(major >= 14)) return { kind: "unsuitable", detail: `${reported ?? "the PostgreSQL there"} is older than 14` };
+  const configure = version(join(path, "pg_config"), ["--configure"]);
+  return { kind: "unsuitable", detail: `${reported} was not built with --with-lz4` };
 }

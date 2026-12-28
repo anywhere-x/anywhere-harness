@@ -8,14 +8,14 @@
 
 ## 三个已定义协议
 
-模型端口（`provider/base.py`）只认识一种调用形状：一次流式调用交出逐字块与终止块，
+模型端口（内核的 `ModelPort` trait，`packages/engine/crates/engine-core/src/api.rs`）只认识一种调用形状：一次流式调用交出逐字块与终止块，
 失败按 DC-03 三分类。协议的差异（路由、鉴权头、事件流的形状、字段名）全部关在
 适配器里——供应商的角色名与流式字段不得出现在内核消息（M-02），内核与流水看到的
 永远是同一种 AssistantMessage（M-05）。
 
 - **PV-01** 供应商协议是实现细节：内核消息、流水与常规对话视图不解释协议专有语义；统一传输记录与续接载荷可承载不透明扩展数据，头名和原生载荷是其中的值，不是内核分支；模型上下文的调试请求按 SV-01 原样展示当前协议输入，来源编号与展示元数据不得发送给模型；
   一次执行里换了协议，普通消息语义除 `model` 名与用量数值外保持一致，明确登记的不透明载荷可以不同——协议差异
-  只能体现在适配器的请求构造与响应解析里。`model.provider` 的取值是封闭集合（协议名到实现只登记在一处，`provider/registry.py`）：
+  只能体现在适配器的请求构造与响应解析里。`model.provider` 的取值是封闭集合（协议名到实现只登记在一处：`packages/engine/crates/engine-runtime/src/model_http/mod.rs` 的 `ModelProtocol` 及其 `from_name`）：
   `openai-chat`（OpenAI 兼容 Chat Completions）、`anthropic-messages`（Anthropic
   Messages）、`openai-responses`（OpenAI Responses）；未知的类型在装载配置时拒绝
   （CF-13），不静默当 `openai-chat` 用。

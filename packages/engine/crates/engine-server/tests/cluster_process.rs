@@ -10,7 +10,7 @@
 // @scenario runtime-deployment-isomorphism@a67d8c9f83ff2cce
 // @scenario p1-agent-observation@8418366e218f1bbe
 // @scenario store-port-swap@4166a3762ab7b554
-// @scenario store-port-swap-mysql@518de95ef0ff7762
+// @scenario store-port-swap-mysql@52466af6cb740ab2
 
 //! Opt in on macOS with disposable loopback services. From the repository root,
 //! `node packages/engine/crates/engine-server/tests/cluster_support/run.mjs --help`

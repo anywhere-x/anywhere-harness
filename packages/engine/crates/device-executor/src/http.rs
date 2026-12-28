@@ -40,18 +40,9 @@ mod wire;
 #[path = "http/observe.rs"]
 mod observe;
 
-#[cfg(test)]
-use self::transport::MAX_PENDING_CONNECTIONS;
 use self::transport::{
     EXEC_RECEIPT_MARGIN, MCP_TOOL_CALL_REPLY_BYTES, SESSION_CONNECTION_LIMIT, serve,
 };
-#[cfg(test)]
-use self::transport::CONNECTION_LIMIT;
-// The in-crate test module reads the route table's two paths and the header
-// bound through `super::*`; the listener itself reaches them inside
-// `transport`.
-#[cfg(test)]
-use self::transport::{HEADER_LIMIT, IDENTITY_PATH, OPERATION_PATH};
 
 use std::{
     collections::HashSet,

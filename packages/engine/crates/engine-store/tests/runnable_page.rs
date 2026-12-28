@@ -1,5 +1,5 @@
 // @proves P-02 W-02
-// @scenario startup-history-bounded@d2cdd0e8e56181ad
+// @scenario startup-history-bounded@7858309bde68d74f
 #[cfg(feature = "database-contract-tests")]
 #[path = "support/pg_statement_counts.rs"]
 mod pg_statement_counts;

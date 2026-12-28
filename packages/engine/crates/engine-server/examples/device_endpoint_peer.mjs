@@ -1,5 +1,5 @@
-// Real Rust DeviceExecutor producer for the isolated Rust broker example, connected over the
-// Node-hosted reverse WS bridge. Control uses private pipes.
+// Real Rust DeviceExecutor producer for the reverse-WS device-endpoint tests, connected over
+// the Node-hosted reverse WS bridge. Control uses private pipes.
 import assert from 'node:assert/strict';
 import { createPublicKey } from 'node:crypto';
 import { createRequire } from 'node:module';

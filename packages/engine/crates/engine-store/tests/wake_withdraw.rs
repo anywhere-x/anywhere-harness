@@ -1,5 +1,5 @@
 // @proves W-02 W-06 IB-07 IB-08 SK-04
-// @scenario startup-history-bounded@d2cdd0e8e56181ad
+// @scenario startup-history-bounded@7858309bde68d74f
 use std::{num::NonZeroU16, path::PathBuf};
 
 use anywhere_engine_store::{

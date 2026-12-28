@@ -49,26 +49,6 @@ impl CreationBackground {
     pub(crate) fn messages(&self) -> &[Box<RawValue>] {
         &self.0
     }
-
-    pub(crate) fn matches_stored(&self, raw: Option<&RawValue>) -> Result<bool> {
-        let original: Option<Vec<&RawValue>> = raw
-            .map(|raw| serde_json::from_str(raw.get()).map_err(|_| StoreError::InconsistentState))
-            .transpose()?
-            .flatten();
-        let original = original.as_deref().unwrap_or_default();
-        if original
-            .iter()
-            .any(|message| !message.get().starts_with('{'))
-        {
-            return Err(StoreError::InconsistentState);
-        }
-        Ok(self.0.len() == original.len()
-            && self
-                .0
-                .iter()
-                .zip(original)
-                .all(|(left, right)| left.get() == right.get()))
-    }
 }
 
 fn normalize_message(message: &mut Value, reminder_only: bool) -> Result<()> {

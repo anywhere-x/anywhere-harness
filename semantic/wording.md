@@ -36,7 +36,7 @@
 | 可等来源 | 生效后会给本代理收件箱添内容的可能来源：投给本代理的内容消息、本代理投出去还没生效的“创建子代理”投递、执行中的子代理、后台进程表里的行；用户消息与“停止自己”的投递不算 | 等待条件、可等消息（判据见 A-07） |
 | 后台进程 | 工具启动后留在设备上继续运行的进程；结局由引擎等待者判出后写通知（BP-09），引擎只登记还没有结局的 | 托管进程（只在指设备侧的进程物理记录时用） |
 | 编排工具 | 规范层面的集合称呼：引擎自己提供的七个工具——派遣（`DispatchSubagent`）、续发（`SendSubagentMessage`）、停止子代理（`StopSubagent`）、查看子代理列表（`ListSubagents`）、查看子代理进展（`SubagentStatus`）、收件箱等待（`WaitMailbox`）、发消息给主代理（`SendParentMessage`）；代码里按族组织（见下面几行） | 内建工具、系统工具 |
-| 核心工具 | 引擎内置的八个常规工具：`Read`、`Write`、`Edit`、`List`、`Glob`、`Grep`、`Bash`、`CopyFile`（TL-02） | 设备工具 |
+| 核心工具 | 引擎内置的九个常规工具：`Read`、`Write`、`Edit`、`apply_patch`、`List`、`Glob`、`Grep`、`Bash`、`CopyFile`（TL-02） | 设备工具 |
 | 实验性内置工具 | `ChangeDirectory`、`SwitchWorkspace`，任何代理的清单都不会装载，也没有配置启用路径（TL-05） | 可选工具 |
 | 意图 | `Bash` 参数 `intent`：显示在命令卡片上、说明这条命令是干什么的短句；选填，不参与权限判定，也不作为名为 intent 的参数传给设备。命令转到后台时，说明可以取这段文字 | 命令说明、purpose；压缩请求仍称「压缩意图」，停止仍称「用户意图」 |
 | 文件变更 | 工具成功把内容写入文件时，在这次 `tool.ended` 里声明的差异：路径、新建或修改、增删行数、补丁 | 按参数自己算的 diff、文件 diff |
@@ -65,7 +65,7 @@
 | 处置 | 判定之后的一段：按在不在与态度决定拿不准和点名要问怎么办 | 裁决结果 |
 | 可信 | 判定结论：直接能做 | 允许、放行、安全 |
 | 拒绝（判定结论） | 判定结论：这次操作不能做 | 禁止、拦截、否决 |
-| 点名要问 | 判定结论：规则 `ask` 或红线明确要人确认 | 需要审批、待确认 |
+| 点名要问 | 判定结论：规则 `ask` 明确要人确认（PM-22 里这是唯一的来源；引擎没有内置的敏感路径清单，PM-13 已废除） | 需要审批、待确认；红线点名 |
 | 拿不准 | 判定结论：没人替这次操作担保 | 未知、灰区 |
 | 在不在（`presence`：`attended` / `unattended`） | 主代理开关：`attended` 在场 / `unattended` 不在场，处置时能不能问人 | 权限模式、在线状态 |
 | 态度（`attitude`：`cautious` / `proceed` / `ai_review`） | 主代理开关：`cautious` 谨慎 / `proceed` 放手 / `ai_review` AI 审（智能的无人值守），决定拿不准与点名要问怎么处置 | 权限模式、安全模式、审批开关 |
@@ -84,10 +84,10 @@
 | 权限说明 | `permission.description`：给模型看的一句话 | 权限描述、系统提示 |
 | 内容匹配式 | 规则 `match` 里的“匹配式名 → 字符串”，由声明它的工具判定 | 参数规则、工具参数过滤 |
 | 文件编辑类 | 工具声明 `edits_files`：它改动文件内容 | 写工具（写工具包含的内容更宽） |
-| 红线 | 敏感路径的写入，判定为点名要问且只有人能放行（态度、AI 审查员、审批钩子都压不住；`ai_review` 下直接拒绝） | 红线级审批、强制审批、硬审批、安全审批 |
-| 敏感路径 | 凭据文件、凭据目录与系统目录（`.env`、`.ssh/*`、`.gitconfig`、`/etc`…）；写它是红线，读它不是。这份清单只供工具判定红线用，不进沙箱：命令的路径权限由显式沙箱策略和系统账户权限决定 | 危险文件、黑名单路径；把敏感路径清单当作沙箱默认禁区；凭据禁区 |
+| 红线（已废除） | 已废除的概念（PM-13）：引擎不再有敏感路径清单，写某个路径是不是要问人只由权限规则决定（规则 `ask` 即点名要问，规则 `deny` 即拒绝，没有规则就是普通写入）。新文档不得再把它当现行机制；历史场景编号里的 `redline` 指“引擎没有红线”这件事 | 红线审批、红线级审批、强制审批、硬审批、安全审批 |
+| 敏感路径 | 人认为值得保护的路径（如凭据文件）。**不是引擎概念**（PM-13 已废除）：引擎不预置清单，受不受保护由配置里的权限规则说了算；命令能碰什么由沙箱策略与系统账户权限决定，文件名或命令措辞本身从不决定任何事 | 危险文件、黑名单路径、引擎内置的敏感清单；把路径清单当作沙箱默认禁区；凭据禁区 |
 | 沙箱 | 设备为命令进程施加的操作系统限制（设备能力报告里的 `sandbox` 字段），只在请求带沙箱策略时才参与：设备有沙箱就按原策略执行，没有就明确拒绝；当前工作目录不是沙箱边界 | 隔离区、容器化；"有沙箱"不等于完整隔离（Windows 写限制沙箱只是部分写限制） |
-| 脱箱 | 命令类工具的显式申请（参数 `sandbox_escape_reason` 非空即申请脱箱）：有边界时判定为拿不准并进审批，设备有没有沙箱不参与审批前提；获批后这次调用不带任何路径沙箱，原会话的读写拒绝清单不再是这次的沙箱输入。宿主授权、显式规则 `deny`、命令红线审批照常生效 | 逃逸、越权执行；"脱箱但仍受沙箱约束"；"脱箱后凭据禁区保留" |
+| 脱箱 | 命令类工具的显式申请（参数 `sandbox_escape_reason` 非空即申请脱箱）：有边界时判定为拿不准并进审批，设备有没有沙箱不参与审批前提；获批后这次调用不带任何路径沙箱，原会话的读写拒绝清单不再是这次的沙箱输入。宿主授权与显式规则 `deny` 照常生效 | 逃逸、越权执行；"脱箱但仍受沙箱约束"；"脱箱后凭据禁区保留" |
 | 写形态 | 一次调用真的把内容写进某个路径的方式（写文件、重定向、`tee`、`sed -i`、`cp` / `mv` 的目标…） | 写操作（写操作还包括改权限、删文件） |
 | 钩子 | 配置 `hooks` 里按时机分组的产品端点 | 裁决 hook、权限 hook |
 | 步边界钩子（`step_boundary`） | 每个读入点之前同步调用：声明这一步要注入的内容；请求带待读消息清单与最近事件 | 注入 hook、上下文 hook |
@@ -106,10 +106,10 @@
 | 答复 | 产品按调用编号结束一个未决阻塞的动作（走 `resolve`） | 回调、回复、resolve 操作 |
 | 主动压缩 | 用户请求压缩：一条带压缩意图的用户消息发出的压缩 | 压缩命令、/compact 命令 |
 | 压缩意图 | 用户消息上的字段：这条消息请求一次压缩 | 压缩标记、压缩标志位 |
-| 接口层 | 引擎的三层之一：对外 HTTP——建会话、发消息、读视图、收通知、停止、归档；代码在 `api/`（HTTP 入口）与 `main.py` | 接入层、SDK 层 |
+| 接口层 | 引擎的三层之一：对外 HTTP——建会话、发消息、读视图、收通知、停止、归档；代码在 `packages/engine/crates/engine-server/src/http/`（HTTP 入口与路由）与 `sessions.rs`、`observe/` | 接入层、SDK 层 |
 | 编排层 | 引擎的三层之一：推进代理——工具与权限、运行设施、执行设备环境、分叉与回退、子代理 | run 协调层、调度层 |
 | 事实层 | 引擎的三层之一：存事实与保证一致——流水与提交口、视图、投递、收件箱、唤醒判断、停止与接手的收尾行 | 底基层、持久层 |
-| 端口 | 可替换的外部实现接口：存储、总线、模型供应商、设备（`store/port.py`、`infra/port.py`、`provider/base.py`、`device/adapter.py`）；不是层，被各层调用 | 驱动、网关 |
+| 端口 | 可替换的外部实现接口：存储、总线、模型供应商、设备（Rust trait：`engine-store/src/store/**` 的各 `*Store` trait、`engine-server/src/message_bus/mod.rs` 的 `MessageBus`、`engine-core/src/api.rs` 的 `ModelPort` / `ToolPort` / `Hooks`）；不是层，被各层调用 | 驱动、网关 |
 | 生态层 | 引擎之外、只依赖服务接口契约的 SDK 与前端能力（如 `engine-sdk`）；不是引擎的一层 | 第 5 层、SDK 层 |
 
 ## 英文用词
@@ -134,9 +134,9 @@
 | 上下文占用 | `context_usage`（`agent` 快照的字段：`used` / `window` / `compact_at`） | `token_usage`、`context_ratio` |
 | 调用速度 | 结束后的准确值 `last_call`（`agent` 快照与代理状态视图的字段），生成中的估算值 `stats`（`live` 片段的字段）；流水上的测量是 `model.call.timing` | `metrics`、`perf`、`speed` |
 | 待答复快照 | `pending`（只能由产品经答复入口结束的审批与工具等待） | `needs_human`、`awaiting_user` |
-| 收件箱读入 | `intake`（模块 `facts/intake.py`，类 `InboxReader`） | `reader`、`consumer`、`ingest` |
+| 收件箱读入 | `intake`（Store 端口 `RunIntakeStore` 的 `open_run` / `intake_step`，在 `engine-store/src/store/run.rs`；Runtime 侧在 `engine-runtime/src/run_state/intake.rs`） | `reader`、`consumer`、`ingest` |
 | 输入行 | `input.received`（流水类型；字段 `source`、`messages`） | 读入行（旧称，指同一行）、注入背景（旧称，现并入 `session.created.messages`） |
-| 步边界生产方 | 实现 `at_boundary(只读视图) → 提醒或没有` 的组件（`BoundaryProducer`，`runtime/boundary.py`） | 钩子（那是 HK 系列的 HTTP 钩子）、观察者 |
+| 步边界生产方 | 在步边界注入点产出提醒的组件（R-11）；代码在 `engine-runtime/src/execution/step_boundary.rs`（`StepBoundaryRequest` / `BoundaryConsult`），环境提醒（CF-19）在 `execution/environment.rs` | 钩子（那是 HK 系列的 HTTP 钩子）、观察者 |
 | 注入点 | 引擎注入的两个槽位之一：`before_model` 末尾、写 `step.started` 之前调用步边界生产方并提交它们产出的行（R-10）；另一个槽位是读入之前的同步钩子（HK-10） | 拦截器、中间件；用"注入点"单指步边界生产方那一处 |
 | 收件箱等待 | `inbox_wait`（`open_inbox_wait`、`resolve_inbox_waits`、`inbox_waits`） | `mailbox_wait`、`wait_box` |
 | 后台进程 | `background_process`（表名；收件箱消息类别的枚举值同此） | `process_notice`、`daemon`、`job` |
@@ -144,7 +144,7 @@
 | 工作记录 | 子代理某次执行在公开时间线留下的任务、说明、调用及结局；详情按 `item_id` 展开 | 将私有思考或原始流水称为工作记录 |
 | 派遣调用编号 | `parent_call_id`：派遣这个子代理的那次工具调用编号（子代理快照与子代理 `session.created` 上都有）；产品按它对回派遣卡 | `call_id`（那是工具调用编号本身）、`parent_id` |
 | 执行 | `run`（`run_id`、`run.started`） | `task`、`execution`（`exec` 留给设备原语） |
-| 执行进程 | `Agent Run Worker`；部署数量字段 `server.execution_workers` | 用设备 `background_process` 指代引擎执行进程 |
+| 执行进程（已退役） | 旧称 `Agent Run Worker` 与它的部署数量字段 `server.execution_workers` 都已退役（EW-01）：每个节点只有一个 Rust 引擎进程，由 Tokio 在进程内调度；配置里再写 `server.execution_workers` 启动即被拒绝。现行描述用“引擎进程” | 用设备 `background_process` 指代引擎执行进程；把 `Agent Run Worker` 或 `server.execution_workers` 当现行配置 |
 | 步 | `step`（`step.started`） | `turn`、`round` |
 | 流水 | `journal` | `log`、`stream`、`history` |
 | 裁决 | `adjudicate`；结论 `Decision` | `authorize`、`permission_check` |

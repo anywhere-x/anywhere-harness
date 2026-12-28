@@ -111,10 +111,6 @@ impl RunState<LeaseToken> {
         !self.model_hold.lock().expect("model hold").rows.is_empty()
     }
 
-    pub(crate) fn lease_witness(&self) -> String {
-        self.lease.observation_owner()
-    }
-
     /// Tool preparation resolves workspaces before the next dispatch commits
     /// the buffered results. Apply those declarations to a working copy (R-06).
     pub(crate) fn tool_config(&self) -> Result<EffectiveConfig, IntakeError> {
@@ -220,7 +216,7 @@ impl RunState<LeaseToken> {
     }
 
     /// Returns the original batch deadline and the committed dispatch time, when requested.
-    /// R-1: commit a terminal-only failure. The Store may add one leading
+    /// R-05: commit a terminal-only failure. The Store may add one leading
     /// `step.ended(failed)` when it closes a still open step inside the same
     /// transaction, so this receipt is allowed to cover one more row than was
     /// submitted — and only for this shape, and only ending in the terminal.
@@ -461,7 +457,7 @@ impl RunState<LeaseToken> {
                 // `previous` and `first_seq` belong to other writers and are
                 // allowed. The same check serves the notifier.
                 //
-                // R-1: a terminal-only failure is the one exception. The Store
+                // R-05: a terminal-only failure is the one exception. The Store
                 // may close a still open step with a leading `step.ended`
                 // inside this transaction, so that receipt may cover one row
                 // more than was submitted. The extra row is accepted only when
@@ -1284,7 +1280,7 @@ mod receipt_range_tests {
         .unwrap()
     }
 
-    // @proves R-1
+    // @proves T-13
     // The step was still open, so the Store closed it with its own leading
     // `step.ended(failed)` and the receipt covers one row more than the Runtime
     // submitted. The ordinary range check refuses that; the terminal entry,
@@ -1327,7 +1323,8 @@ mod receipt_range_tests {
         assert_eq!(delta.step, Some(LogicalStep::Ended { number: 1 }));
     }
 
-    // @proves R-1
+    // The receipt's range against the submitted batch, when the Store adds
+    // nothing: between steps the terminal is the batch's only row.
     // Between steps the Store adds nothing: the receipt covers exactly the one
     // row the Runtime submitted, and the view lands on the ended Run.
     #[tokio::test]
@@ -1354,7 +1351,7 @@ mod receipt_range_tests {
         assert_eq!(delta.step, Some(LogicalStep::Ended { number: 0 }));
     }
 
-    // @proves R-1
+    // @proves T-13
     // The extra row is a privilege of the terminal entry only, and only when it
     // really is the Store's `step.ended`: a receipt that names two rows without
     // ending the Run is refused even for the terminal entry.
@@ -1374,7 +1371,8 @@ mod receipt_range_tests {
         )));
     }
 
-    // @proves R-1
+    // The receipt's range against the caller's own view of the step. A test of
+    // the receipt check itself; it maps to no single spec constraint.
     // The extra row is granted only when the caller's own view says the step
     // was still open. A closed step (`open = false`) is told the same
     // two-row story — a leading row and an ended step — and must refuse it:

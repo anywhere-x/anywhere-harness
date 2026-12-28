@@ -995,8 +995,15 @@ pub trait RunClaimStore: LeaseStore + RunIntakeStore {
                 Ok(result) => result.into_claim(grant),
                 Err(error @ (StoreError::LeaseDenied | StoreError::CommitUnknown(_))) => Err(error),
                 Err(error) => {
-                    self.release_lease(session_id, agent_id, &grant.token)
-                        .await?;
+                    // The opening is what failed, and its category is what the
+                    // caller decides on (`RequestConflict` is a Busy or Idle
+                    // answer, not a lost lease). Releasing the claim is the
+                    // clean-up behind that failure: a release that fails too
+                    // must not replace the opening's error with its own, so the
+                    // release's outcome is folded away here. An unreleased
+                    // credential is bounded by its own expiry and the next
+                    // patrol's takeover (L-01, P-02).
+                    let _ = self.release_lease(session_id, agent_id, &grant.token).await;
                     Err(error)
                 }
             }

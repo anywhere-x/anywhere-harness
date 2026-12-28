@@ -78,3 +78,14 @@ declare exactly one of:
 | `retry-then-success` | Rate limited twice, then succeeds: verifies the model socket's backoff retry (R-02, retry is not in the provider) |
 | `auth-fatal` | Authentication failure: not retryable, fail fast |
 | `rate-limit-forever` | Always rate limited: verifies the model socket hands back `model.call(failed)` once retries are exhausted |
+
+## Terms
+
+- **Scenario story**: the "Given, When, Then" account a person reviews, at `semantic/scenarios/<id>.md`. It declares which constraints it proves.
+- **Scenario script**: the machine-executed turns of a story, as one JSON file in this directory. A script and its story are two sides of one thing and are checked against each other in both directions.
+- **Fixture**: a script that corresponds to no scenario story and exists only to feed a test; it declares a `purpose` instead of a `scenario`.
+- **Model socket**: the engine's one call shape to a model. It owns retry, so a script that fails twice then succeeds exercises the socket's backoff and not the provider (R-02).
+- **Turn**: one step of a script. The mock selects the step a request asks for by its `x-mock-turn` marker.
+- **Device**: where a tool really runs. It is a pure I/O primitive and does no command interception; what a command may touch is decided by the permission rules (PM-23) and enforced by the sandbox policy.
+- **Adjudication**: the decision and disposition made before a tool call is dispatched. Testing that a dangerous command is blocked tests the permission rule matching here, never the Device.
+- **Dispatch**: handing an admitted tool call to the Device or an external tool source. A call refused before dispatch is never executed.

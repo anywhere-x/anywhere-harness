@@ -72,15 +72,16 @@
     "package.json",
     "package-lock.json",
     "semantic/config.json",
-    "pyproject.toml",
-    "uv.lock",
     ".agents/skills/develop-harness/scripts/**",
     ".agents/skills/develop-harness/schemas/**",
     "semantic/checks/**",
     "semantic/specs/*/contracts/**",
     ".gitattributes",
-    "packages/engine/tests/requirements-test-drivers-*.lock",
-    "packages/engine/tests/harness_windows.py"
+    "scripts/*.mjs",
+    "scripts/*.sh",
+    "scripts/*.py",
+    "packages/engine/config/*.yaml",
+    "packages/engine/tests/**"
   ],
   "owners": {
     "对话数据层": [
@@ -97,168 +98,202 @@
       "packages/conversation-skeleton/classic.css"
     ],
     "Runtime": [
+      "packages/engine/crates/engine-runtime/src/lib.rs",
       "packages/engine/crates/engine-runtime/src/run_state.rs",
       "packages/engine/crates/engine-runtime/src/run_state/**",
       "packages/engine/crates/engine-runtime/src/execution/**",
       "packages/engine/crates/engine-runtime/src/model_port/**",
-      "packages/engine/src/runtime/runtime.py",
-      "packages/engine/src/runtime/**",
-      "packages/engine/src/engine.py",
-      "packages/engine/src/__init__.py",
-      "packages/engine/src/infra/runner.py",
-      "packages/engine/src/infra/observation.py"
+      "packages/engine/crates/engine-runtime/src/context_projection.rs",
+      "packages/engine/crates/engine-runtime/src/context_projection/**"
     ],
     "会话与代理": [
-      "packages/engine/src/agent/subagent.py",
-      "packages/engine/src/api/entry.py",
-      "packages/engine/src/api/session_entry.py",
-      "packages/engine/src/api/__init__.py",
-      "packages/engine/src/agent/__init__.py"
+      "packages/engine/crates/engine-store/src/store/admission.rs",
+      "packages/engine/crates/engine-store/src/store/start_queue.rs",
+      "packages/engine/crates/engine-server/src/sessions/creation_background.rs",
+      "packages/engine/crates/engine-store/src/providers/sqlite/session_sequence.rs",
+      "packages/engine/crates/engine-store/src/store/observe/session.rs"
     ],
     "停止与接手": [
       "packages/engine/crates/engine-server/src/stop_observation.rs",
-      "packages/engine/src/facilities/cross_agent.py",
-      "packages/engine/src/facilities/wake.py",
-      "packages/engine/src/api/stop_fork_entry.py",
-      "packages/engine/src/facts/closure.py"
+      "packages/engine/crates/engine-store/src/store/stop.rs",
+      "packages/engine/crates/engine-store/src/store/stop/**",
+      "packages/engine/crates/engine-store/src/store/intake.rs",
+      "packages/engine/crates/engine-server/src/scheduler.rs"
     ],
     "停止子代理": [
-      "packages/engine/src/tools/subagent/stop.py"
+      "packages/engine/crates/engine-server/src/subagent_tools/stop.rs"
     ],
     "全局原则": [
-      "packages/engine/src/config/loader.py",
-      "packages/engine/src/infra/port.py",
-      "packages/engine/src/kernel/messages.py",
-      "packages/engine/src/provider/base.py",
-      "packages/engine/src/tools/base.py"
+      "packages/engine/crates/engine-core/src/messages.rs",
+      "packages/engine/crates/engine-runtime/src/message_codec.rs",
+      "packages/engine/crates/engine-runtime/src/model_port/config.rs",
+      "packages/engine/crates/engine-server/src/device_tools/mod.rs",
+      "packages/engine/crates/engine-server/src/config.rs"
     ],
     "内核主循环": [
-      "packages/engine/src/kernel/loop.py"
+      "packages/engine/crates/engine-core/src/steps.rs",
+      "packages/engine/crates/engine-core/src/parallel.rs",
+      "packages/engine/crates/engine-core/src/lib.rs"
     ],
     "内核接口": [
       "packages/engine/crates/engine-core/Cargo.toml",
       "packages/engine/crates/engine-core/src/**",
-      "packages/engine/src/kernel/api.py"
+      "packages/engine/crates/engine-core/src/api.rs"
     ],
     "内核消息": [
-      "packages/engine/src/kernel/messages.py",
-      "packages/engine/src/provider/media.py",
-      "packages/engine/src/provider/projection.py",
-      "packages/engine/src/provider/openai_chat.py",
-      "packages/engine/src/provider/openai_responses.py",
-      "packages/engine/src/provider/anthropic_messages.py",
-      "packages/engine/src/infra/images.py",
-      "packages/engine/src/kernel/__init__.py"
+      "packages/engine/crates/engine-core/src/messages.rs",
+      "packages/engine/crates/engine-core/src/image.rs",
+      "packages/engine/crates/engine-runtime/src/message_codec.rs",
+      "packages/engine/crates/engine-runtime/src/model_http/media.rs",
+      "packages/engine/crates/engine-runtime/src/context_projection.rs",
+      "packages/engine/crates/engine-runtime/src/model_http/**"
     ],
     "分叉与注入背景": [
-      "packages/engine/src/agent/fork.py",
-      "packages/engine/src/agent/background.py"
+      "packages/engine/crates/engine-store/src/store/rewind_fork.rs",
+      "packages/engine/crates/engine-server/src/sessions/creation_background.rs",
+      "packages/engine/crates/engine-store/src/store/admission/background.rs",
+      "packages/engine/crates/engine-server/src/subagent_tools/background.rs"
     ],
     "压缩": [
-      "packages/engine/src/runtime/compaction.py",
-      "packages/engine/src/facts/fold.py",
-      "packages/engine/src/facts/agent_state.py"
+      "packages/engine/crates/engine-runtime/src/compaction_diag.rs",
+      "packages/engine/crates/engine-runtime/src/execution/compaction.rs",
+      "packages/engine/crates/engine-runtime/src/execution/compaction/**",
+      "packages/engine/crates/engine-store/src/store/compaction.rs",
+      "packages/engine/crates/engine-store/src/store/compaction_*.rs",
+      "packages/engine/crates/engine-store/src/providers/*/compaction*.rs",
+      "packages/engine/crates/engine-runtime/src/context_projection.rs"
     ],
     "发消息给主代理": [
-      "packages/engine/src/tools/subagent/send_parent.py"
+      "packages/engine/crates/engine-server/src/subagent_tools/send_parent.rs"
     ],
     "后台进程": [
       "packages/engine/crates/engine-server/src/maintenance/background_process.rs",
-      "packages/engine/crates/engine-server/src/maintenance/background_process/**",
       "packages/engine/crates/engine-server/src/device_tools/processes.rs",
       "packages/engine/crates/engine-store/src/store/background_process.rs",
       "packages/engine/crates/engine-store/src/providers/*/background_process.rs",
-      "packages/engine/src/facts/processes.py",
-      "packages/engine/src/tools/processes/*"
+      "packages/engine/crates/engine-store/src/providers/*/background_process/**",
+      "packages/engine/crates/engine-server/src/device_tools/local/process_observation.rs"
     ],
     "回退": [
-      "packages/engine/src/agent/rewind.py",
-      "packages/engine/src/facts/deadzone.py"
+      "packages/engine/crates/engine-store/src/store/rewind_fork.rs",
+      "packages/engine/crates/engine-server/src/sessions/history.rs"
     ],
     "回退边界": [
-      "packages/engine/src/agent/rewind.py"
+      "packages/engine/crates/engine-store/src/store/rewind_fork.rs",
+      "packages/engine/crates/engine-server/src/sessions/history.rs"
     ],
     "子代理": [
-      "packages/engine/src/agent/subagent.py"
+      "packages/engine/crates/engine-store/src/store/delivery.rs",
+      "packages/engine/crates/engine-store/src/store/observe/subagents.rs",
+      "packages/engine/crates/engine-store/src/store/subagent_directory.rs",
+      "packages/engine/crates/engine-server/src/subagent_tools.rs"
     ],
     "子代理编号": [
-      "packages/engine/src/agent/subagent_identity.py"
+      "packages/engine/crates/engine-store/src/store/delivery.rs"
     ],
     "对外异步通知": [
       "packages/engine/crates/engine-server/src/notify.rs",
       "packages/engine/crates/engine-server/src/notify/**",
-      "packages/engine/src/facilities/notify.py"
+      "packages/engine/crates/engine-store/src/store/notify.rs",
+      "packages/engine/crates/engine-server/src/bus_publication.rs"
     ],
     "巡检": [
       "packages/engine/crates/engine-server/src/scheduler.rs",
       "packages/engine/crates/engine-store/src/store/wake.rs",
       "packages/engine/crates/engine-store/src/providers/*/wake.rs",
-      "packages/engine/src/facilities/patrol.py"
+      "packages/engine/crates/engine-server/src/maintenance.rs",
+      "packages/engine/crates/engine-server/src/maintenance/blocking.rs",
+      "packages/engine/crates/engine-server/src/maintenance/delivery.rs",
+      "packages/engine/crates/engine-store/src/providers/*/blocking/patrol.rs",
+      "packages/engine/crates/engine-store/src/providers/*/wake_patrol.sql"
     ],
     "工具与清单": [
-      "packages/engine/crates/engine-server/src/tool_catalog.rs",
-      "packages/engine/crates/engine-server/src/device_tools/todo.rs",
-      "packages/engine/src/tools/base.py",
-      "packages/engine/src/tools/registry.py",
-      "packages/engine/src/tools/core/read.py"
+      "packages/engine/crates/engine-server/src/device_tools/mod.rs",
+      "packages/engine/crates/engine-server/src/device_tools/config.rs",
+      "packages/engine/crates/engine-server/src/device_tools/operation.rs",
+      "packages/engine/crates/engine-server/src/subagent_tools.rs",
+      "packages/engine/crates/engine-server/src/subagent_tools/**",
+      "packages/engine/crates/engine-store/src/store/tool_sources.rs"
     ],
     "工具源": [
-      "packages/engine/src/tools/*",
-      "packages/engine/src/tools/*/*"
+      "packages/engine/crates/engine-server/src/device_tools/http_mcp/**",
+      "packages/engine/crates/engine-server/src/device_tools/product.rs",
+      "packages/engine/crates/engine-store/src/store/tool_sources.rs",
+      "packages/engine/crates/engine-runtime/src/execution/tools.rs"
     ],
     "工具状态": [
-      "packages/engine/crates/engine-server/src/device_tools/todo.rs",
       "packages/engine/crates/engine-store/src/store/tool_state.rs",
       "packages/engine/crates/engine-store/src/providers/*/tool_state.rs",
-      "packages/engine/src/journal/commit.py",
-      "packages/engine/src/store/sqlite.py",
-      "packages/engine/src/tools/todo_tools.py"
+      "packages/engine/crates/engine-store/src/store/commit.rs"
     ],
     "归档": [
       "packages/engine/crates/engine-server/src/archive.rs",
       "packages/engine/crates/engine-server/src/maintenance.rs",
-      "packages/engine/src/agent/archive.py"
+      "packages/engine/crates/engine-store/src/store/archive.rs",
+      "packages/engine/crates/engine-store/src/store/archive/**",
+      "packages/engine/crates/engine-store/src/providers/*/archive.rs",
+      "packages/engine/crates/engine-store/src/providers/*/archive/**"
     ],
     "投递": [
-      "packages/engine/src/facilities/cross_agent.py",
-      "packages/engine/src/store/*_facilities.py"
+      "packages/engine/crates/engine-store/src/store/delivery.rs",
+      "packages/engine/crates/engine-store/src/store/internal_inbox.rs",
+      "packages/engine/crates/engine-store/src/store/internal_inbox/**",
+      "packages/engine/crates/engine-store/src/providers/*/delivery_inbox.rs",
+      "packages/engine/crates/engine-store/src/providers/*/delivery_intake.rs",
+      "packages/engine/crates/engine-server/src/maintenance/delivery.rs"
     ],
     "投递运维": [
-      "packages/engine/src/facilities/cross_agent.py"
+      "packages/engine/crates/engine-store/src/store/delivery.rs",
+      "packages/engine/crates/engine-server/src/maintenance/delivery.rs",
+      "packages/engine/crates/engine-server/src/maintenance/delivery/**",
+      "packages/engine/crates/engine-store/src/providers/*/delivery.rs"
     ],
     "推进与唤醒": [
-      "packages/engine/src/facilities/wake.py"
+      "packages/engine/crates/engine-server/src/scheduler.rs",
+      "packages/engine/crates/engine-store/src/store/wake.rs",
+      "packages/engine/crates/engine-store/src/providers/*/wake.rs",
+      "packages/engine/crates/engine-store/src/store/blocking.rs"
     ],
     "提交口": [
       "packages/engine/crates/engine-server/src/commit_budget_tests.rs",
-      "packages/engine/src/journal/commit.py",
-      "packages/engine/src/journal/__init__.py",
-      "packages/engine/src/store/*_journal.py",
-      "packages/engine/src/store/integrity.py",
-      "packages/engine/src/store/journal_notes.py",
-      "packages/engine/src/store/content.py"
+      "packages/engine/crates/engine-store/src/store/commit.rs",
+      "packages/engine/crates/engine-store/src/store/commit/**",
+      "packages/engine/crates/engine-store/src/providers/*/commit.rs",
+      "packages/engine/crates/engine-store/src/providers/*/commit/**",
+      "packages/engine/crates/engine-store/src/providers/*/commit_projection.rs",
+      "packages/engine/crates/engine-store/src/store/journal.rs",
+      "packages/engine/crates/engine-store/src/store/journal_registry.rs"
     ],
     "收件箱": [
-      "packages/engine/src/facts/intake.py",
-      "packages/engine/src/store/*_inbox.py"
+      "packages/engine/crates/engine-store/src/store/internal_inbox.rs",
+      "packages/engine/crates/engine-store/src/store/internal_inbox/**",
+      "packages/engine/crates/engine-store/src/providers/*/internal_inbox.rs",
+      "packages/engine/crates/engine-store/src/providers/*/delivery_inbox.rs"
     ],
     "收件箱等待": [
-      "packages/engine/src/tools/core/wait_mailbox.py",
-      "packages/engine/src/agent/blocking_module.py"
+      "packages/engine/crates/engine-server/src/device_tools/wait_mailbox.rs",
+      "packages/engine/crates/engine-runtime/src/execution/blocking.rs",
+      "packages/engine/crates/engine-runtime/src/execution/tools.rs",
+      "packages/engine/crates/engine-store/src/providers/*/blocking/inbox.rs",
+      "packages/engine/crates/engine-store/src/providers/*/blocking/observe_inbox.rs"
     ],
     "权限规则": [
-      "packages/engine/src/tools/permissions.py",
-      "packages/engine/src/tools/safety.py",
-      "packages/engine/src/facts/path_rules.py"
+      "packages/engine/crates/engine-server/src/device_tools/mod.rs",
+      "packages/engine/crates/engine-server/src/device_tools/bash.rs",
+      "packages/engine/crates/engine-server/src/device_tools/approval.rs",
+      "packages/engine/crates/engine-server/src/device_tools/decision_hooks.rs",
+      "packages/engine/crates/engine-server/src/subagent_tools/permission.rs",
+      "packages/engine/crates/engine-runtime/src/execution/pre_tool.rs",
+      "packages/engine/crates/engine-server/src/ai_review.rs"
     ],
     "条目坐标": [
-      "packages/engine/src/facts/fold.py",
-      "packages/engine/src/journal/commit.py",
-      "packages/engine/src/facts/agent_state.py"
+      "packages/engine/crates/engine-store/src/store/observe/projection.rs",
+      "packages/engine/crates/engine-store/src/store/observe/projection/**",
+      "packages/engine/crates/engine-store/src/store/observe/timeline.rs",
+      "packages/engine/crates/engine-runtime/src/run_state.rs"
     ],
     "查看子代理": [
       "packages/engine/crates/engine-server/src/subagent_tools/list.rs",
-      "packages/engine/crates/engine-server/src/subagent_tools/list/**",
       "packages/engine/crates/engine-server/src/subagent_tools/status.rs",
       "packages/engine/crates/engine-server/src/subagent_tools/status/**",
       "packages/engine/crates/engine-store/src/store/subagent_directory.rs",
@@ -266,66 +301,67 @@
       "packages/engine/crates/engine-store/src/store/subagent_status/**",
       "packages/engine/crates/engine-store/src/providers/*/observe/subagent_directory.rs",
       "packages/engine/crates/engine-store/src/providers/*/observe/subagent_status.rs",
-      "packages/engine/src/agent/progress.py",
-      "packages/engine/src/agent/subagent_observation.py",
-      "semantic/specs/03-tools/contracts/subagent-progress.json",
-      "packages/engine/src/tools/subagent/list.py",
-      "packages/engine/src/tools/subagent/status.py"
+      "semantic/specs/03-tools/contracts/subagent-progress.json"
     ],
     "派遣子代理": [
-      "packages/engine/src/tools/subagent/dispatch.py"
+      "packages/engine/crates/engine-server/src/subagent_tools.rs",
+      "packages/engine/crates/engine-server/src/subagent_tools/resume.rs"
     ],
     "流水": [
-      "packages/engine/src/journal/commit.py"
+      "packages/engine/crates/engine-store/src/store/journal.rs",
+      "packages/engine/crates/engine-store/src/store/journal_registry.rs",
+      "packages/engine/crates/engine-store/src/store/commit.rs"
     ],
     "流水嵌套": [
-      "packages/engine/src/journal/commit.py",
-      "semantic/checks/journal-types.mjs"
+      "semantic/checks/journal-types.mjs",
+      "packages/engine/crates/engine-store/src/store/journal_registry.rs",
+      "packages/engine/crates/engine-store/src/store/commit/projection.rs",
+      "packages/engine/crates/engine-runtime/src/execution/hooks.rs"
     ],
     "流水成对": [
-      "packages/engine/src/kernel/loop.py"
+      "packages/engine/crates/engine-runtime/src/execution/hooks.rs",
+      "packages/engine/crates/engine-runtime/src/execution/tools.rs",
+      "packages/engine/crates/engine-store/src/store/commit.rs",
+      "packages/engine/crates/engine-store/src/store/blocking/approval_config.rs"
     ],
     "租约": [
-      "packages/engine/src/facilities/lease.py",
-      "packages/engine/src/store/*_lease.py"
+      "packages/engine/crates/engine-runtime/src/execution/lease.rs",
+      "packages/engine/crates/engine-store/src/store/lease.rs",
+      "packages/engine/crates/engine-store/src/providers/*/lease.rs"
     ],
     "续发": [
-      "packages/engine/src/tools/subagent/send_message.py"
+      "packages/engine/crates/engine-server/src/subagent_tools/resume.rs"
     ],
     "节点与时钟": [
       "packages/engine/crates/engine-server/src/recovery.rs",
       "packages/engine/crates/engine-store/src/providers/sqlite/recovery.rs",
-      "packages/engine/src/facilities/lease.py",
-      "packages/engine/src/infra/port.py",
-      "packages/engine/src/facilities/nodes.py",
-      "packages/engine/src/facilities/__init__.py"
+      "packages/engine/crates/engine-server/src/storage.rs",
+      "packages/engine/crates/engine-server/src/main.rs"
     ],
-    "裁决 hook": [
-      "packages/engine/src/tools/permissions.py"
-    ],
+    "裁决 hook": [],
     "视图": [
-      "packages/engine/src/journal/commit.py",
-      "packages/engine/src/facts/fold.py",
-      "packages/engine/src/store/sqlite.py",
-      "packages/engine/src/facts/projection.py",
-      "packages/engine/src/facts/context_usage.py",
-      "packages/engine/src/facts/tool_results.py",
-      "packages/engine/src/facts/__init__.py",
-      "packages/engine/src/store/*_views.py",
-      "packages/engine/src/facts/agent_state.py"
+      "packages/engine/crates/engine-store/src/store/observe.rs",
+      "packages/engine/crates/engine-store/src/store/observe/**",
+      "packages/engine/crates/engine-store/src/store/commit/projection.rs",
+      "packages/engine/crates/engine-store/src/store/commit/checkpoint.rs",
+      "packages/engine/crates/engine-store/src/providers/*/observe.rs",
+      "packages/engine/crates/engine-store/src/providers/*/observe/**",
+      "packages/engine/crates/engine-store/src/providers/*/commit_projection.rs"
     ],
     "请求去重": [
-      "packages/engine/src/journal/commit.py",
-      "packages/engine/src/store/sqlite.py",
-      "packages/engine/src/api/entry.py"
+      "packages/engine/crates/engine-store/src/store/admission.rs",
+      "packages/engine/crates/engine-store/src/store/admission/**",
+      "packages/engine/crates/engine-store/src/store/commit.rs",
+      "packages/engine/crates/engine-server/src/sessions/submit.rs",
+      "packages/engine-sdk/src/request-id.ts"
     ],
     "跨代理投递": [
       "packages/engine/crates/engine-server/src/subagent_tools.rs",
       "packages/engine/crates/engine-server/src/subagent_tools/**",
       "packages/engine/crates/engine-server/src/maintenance/delivery.rs",
       "packages/engine/crates/engine-server/src/maintenance/delivery/**",
-      "packages/engine/src/facilities/cross_agent.py",
-      "semantic/specs/02-facilities/contracts/stop-subagent.schema.json"
+      "semantic/specs/02-facilities/contracts/stop-subagent.schema.json",
+      "packages/engine/crates/engine-store/src/store/delivery.rs"
     ],
     "设备操作入口": [
       "packages/engine/crates/engine-server/src/device_endpoint/**",
@@ -334,31 +370,21 @@
       "packages/engine/crates/engine-server/src/product_device/**",
       "packages/engine/crates/engine-server/src/session_processes.rs",
       "packages/engine/crates/engine-server/src/session_processes/**",
-      "packages/engine/src/api/device_entry.py",
-      "packages/engine/src/api/device_endpoints.py",
       "semantic/specs/05-sdk/contracts/device-endpoints.schema.json",
-      "packages/engine/src/api/process_logs.py",
-      "packages/engine/src/api/process_records.py",
-      "packages/engine/src/api/http_dependencies.py",
-      "packages/engine/src/api/http_handler.py",
-      "packages/engine/src/api/http_routes.py",
-      "packages/engine/src/api/http_transport.py",
-      "packages/engine/src/api/http_server.py",
-      "packages/engine/src/main.py",
-      "packages/engine-sdk/src/**"
+      "packages/engine-sdk/src/**",
+      "packages/engine/crates/engine-server/src/http/**",
+      "packages/engine/crates/engine-server/src/device_tools/product.rs"
     ],
     "会话与消息入口": [
       "packages/engine/crates/engine-server/src/http/**",
       "packages/engine/crates/engine-server/src/sessions.rs",
       "packages/engine/crates/engine-server/src/sessions/**",
-      "packages/engine/src/api/entry.py",
-      "packages/engine/src/api/user_images.py",
-      "packages/engine/src/sdk/**",
       "packages/sdk-java/pom.xml",
       "packages/sdk-java/src/**",
       "packages/engine-sdk/src/**",
       "packages/engine-sdk/tests/**",
-      "packages/engine-sdk/scripts/**"
+      "packages/engine-sdk/scripts/**",
+      "packages/engine/crates/engine-server/src/identity/**"
     ],
     "读视图与收通知": [
       "packages/engine/crates/engine-server/src/bus_publication.rs",
@@ -373,19 +399,10 @@
       "packages/engine/crates/engine-server/src/observed_store.rs",
       "packages/engine/crates/engine-store/src/store/observe.rs",
       "packages/engine/crates/engine-store/src/providers/*/observe.rs",
-      "packages/engine/src/api/agent_stream.py",
       "semantic/specs/05-sdk/contracts/agent-stream.schema.json",
-      "packages/engine/src/main.py",
-      "packages/engine/src/api/http_handler.py",
-      "packages/engine/src/api/http_routes.py",
-      "packages/engine/src/api/http_transport.py",
-      "packages/engine/src/facilities/notify.py",
-      "packages/engine/src/api/observe.py",
-      "packages/engine/src/api/context_usage.py",
       "packages/sdk-java/src/**",
       "packages/engine-sdk/src/browser/**",
       "packages/engine-sdk/src/client.ts",
-      "packages/engine-sdk/src/cursor.ts",
       "packages/engine-sdk/src/errors.ts",
       "packages/engine-sdk/src/generated/agent-stream-contract.ts",
       "packages/engine-sdk/src/http.ts",
@@ -394,8 +411,7 @@
       "packages/engine-sdk/src/product-auth.ts",
       "packages/engine-sdk/src/stream.ts",
       "packages/engine-sdk/src/types.ts",
-      "packages/engine/src/api/reads.py",
-      "packages/engine/src/api/debug.py"
+      "packages/engine/crates/engine-server/src/http/**"
     ],
     "设备与能力": [
       "packages/device/src/**",
@@ -405,27 +421,29 @@
       "packages/engine/crates/engine-server/src/device_contract.rs",
       "packages/engine/crates/device-job-windows/Cargo.toml",
       "packages/engine/crates/device-job-windows/src/**",
-      "packages/engine/src/device/*",
       "packages/device-protocol/src/**",
       "packages/device-protocol/scripts/**",
       "packages/device-protocol/tests/**",
       "packages/device-protocol/package.json",
       "packages/device-protocol/tsconfig*.json",
       "semantic/specs/04-device/contracts/device-operations.schema.json",
-      "semantic/specs/04-device/contracts/device-authorization.schema.json"
+      "semantic/specs/04-device/contracts/device-authorization.schema.json",
+      "packages/device-protocol/tsconfig.json"
     ],
     "沙箱": [
-      "packages/engine/src/device/sandbox.py",
-      "packages/engine/src/device/windows-sandbox/**",
-      "packages/engine/src/device/local_adapter.py",
-      "packages/engine/src/tools/sensitive_paths.py",
-      "packages/engine/tests/test_sandbox.py"
+      "packages/engine/crates/device-executor/src/local_ipc/sandbox.rs",
+      "packages/engine/crates/device-executor/src/local_ipc/sandbox_linux.rs",
+      "packages/engine/crates/device-executor/src/local_ipc/sandbox_windows.rs",
+      "packages/engine/crates/device-executor/src/http/command_session_windows.rs",
+      "packages/engine/crates/device-executor/src/http/command_session_shared.rs",
+      "packages/engine/crates/device-executor/src/local_ipc/launch.rs",
+      "packages/engine/crates/device-executor/src/local_ipc/shell.rs",
+      "packages/engine/crates/device-job-windows/src/**",
+      "packages/engine/crates/engine-server/src/device_tools/bash.rs"
     ],
     "工具执行": [
       "packages/engine/crates/engine-server/src/device_tools/**",
-      "packages/engine/src/tools/*",
-      "packages/engine/src/tools/*/*",
-      "packages/engine/src/device/*"
+      "packages/engine/crates/device-executor/src/**"
     ],
     "存储端口": [
       "packages/engine/crates/engine-server/src/database.rs",
@@ -434,80 +452,54 @@
       "packages/engine/crates/engine-server/src/engine_store.rs",
       "packages/engine/crates/engine-store/Cargo.toml",
       "packages/engine/crates/engine-store/src/**",
-      "packages/engine/src/store/port.py",
-      "packages/engine/tests/contracts/store_contract.py",
-      "packages/engine/tests/test_store_contract.py",
-      "packages/engine/src/store/sqlite.py",
-      "packages/engine/src/store/postgres.py",
-      "packages/engine/tests/test_multi_process.py",
-      "packages/engine/tests/test_cluster_two_nodes.py",
-      "packages/engine/src/store/**"
+      "packages/engine/crates/engine-store/src/providers/**"
     ],
     "基础设施端口": [
-      "packages/engine/crates/engine-runtime/Cargo.toml",
-      "packages/engine/crates/engine-runtime/src/**",
-      "packages/engine/src/infra/port.py",
-      "packages/engine/src/infra/timing.py",
-      "packages/engine/src/infra/http.py",
-      "packages/engine/src/infra/device_endpoint_contract.py",
-      "packages/engine/src/infra/process_logging.py",
-      "packages/engine/src/infra/startup.py",
-      "packages/engine/src/infra/resource_limits.py",
-      "packages/engine/src/infra/resolver.py",
-      "packages/engine/src/infra/redis_resources.py",
-      "packages/engine/src/infra/redis_bus.py",
-      "packages/engine/tests/test_cluster_end_to_end.py",
-      "packages/engine/src/infra/redis_pipe.py",
-      "packages/engine/src/infra/live.py",
-      "packages/engine/src/infra/redis_live.py"
+      "packages/engine/crates/engine-server/src/assembly.rs",
+      "packages/engine/crates/engine-server/src/message_bus/**",
+      "packages/engine/crates/engine-server/src/redis_observation/**",
+      "packages/engine/crates/engine-server/src/realtime/**",
+      "packages/engine/crates/engine-server/src/bus_publication.rs",
+      "packages/engine/crates/engine-store/src/providers/**",
+      "packages/engine/crates/engine-runtime/Cargo.toml"
     ],
     "配置": [
       "packages/engine/crates/engine-server/src/secrets/**",
       "packages/engine/crates/engine-server/src/sessions.rs",
       "packages/engine/crates/engine-runtime/src/prompts/**",
-      "packages/engine/src/config/**",
       "semantic/specs/01-foundation/contracts/config-secrets.json",
       "packages/engine/crates/engine-server/src/bench_trace.rs",
       "packages/engine/crates/engine-server/src/bench_trace/**",
       "packages/engine/crates/engine-server/src/process_log.rs",
-      "packages/engine/config/*.yaml"
+      "packages/engine/config/*.yaml",
+      "packages/engine/crates/engine-server/src/config.rs",
+      "packages/engine/crates/engine-store/src/store/config_patch.rs",
+      "packages/engine/crates/engine-store/src/store/config_patch/**",
+      "packages/engine/crates/engine-store/src/store/step_mask.rs"
     ],
     "部署身份与产品认证": [
       "packages/engine/crates/engine-server/src/identity/**",
       "packages/engine/crates/engine-store/src/store/product.rs",
       "packages/engine/crates/engine-store/src/providers/*/product.rs",
-      "packages/engine/src/api/http_auth.py",
-      "packages/engine/src/store/deployment_identity.py",
-      "packages/engine/src/api/deployment_identity.py",
-      "packages/engine/tests/test_deployment_identity.py",
-      "packages/engine/tests/test_deployment_identity_postgres.py",
-      "semantic/specs/05-sdk/contracts/deployment-identity.schema.json"
+      "semantic/specs/05-sdk/contracts/deployment-identity.schema.json",
+      "packages/engine/crates/engine-server/src/http/**"
     ],
     "引擎管理后台": [
       "packages/engine/crates/engine-server/src/admin/**",
-      "packages/engine/src/store/admin.py",
-      "packages/engine/src/api/admin_entry.py",
-      "packages/engine/src/api/admin_cli.py",
       "packages/admin-console/index.html",
       "packages/admin-console/package.json",
       "packages/admin-console/src/**",
       "packages/admin-console/vite.config.mjs",
       "packages/engine-sdk/src/generated/engine-admin-contract.ts",
       "semantic/specs/05-sdk/contracts/admin.schema.json",
-      "packages/engine/tests/test_admin_management.py",
-      "packages/engine/tests/test_admin_management_postgres.py",
-      "packages/engine/tests/test_admin_browser.py",
-      "packages/engine/tests/admin_browser_checks.cjs",
-      "packages/engine/tests/admin_browser_fixture.py"
+      "packages/engine/crates/engine-store/src/store/admin.rs",
+      "packages/engine/crates/engine-store/src/providers/*/admin.rs"
     ],
     "执行进程": [
-      "packages/engine/src/infra/spawn_context.py",
-      "packages/engine/src/infra/windows_spawn.py",
-      "packages/engine/src/execution.py",
-      "packages/engine/src/device/process_runtime.py",
-      "packages/engine/src/infra/process_transport.py",
-      "packages/engine/tests/benchmark_execution_workers.py",
-      "packages/engine/tests/execution_workers_fixture.py"
+      "packages/engine/crates/engine-server/src/main.rs",
+      "packages/engine/crates/engine-server/src/scheduler.rs",
+      "packages/engine/crates/engine-server/src/recovery.rs",
+      "packages/engine/crates/engine-server/src/config.rs"
     ],
     "部署配置": [
       "packages/engine/crates/engine-server/Cargo.toml",
@@ -518,30 +510,13 @@
       "packages/engine/crates/engine-server/src/config/**",
       "packages/engine/crates/engine-server/src/shutdown.rs",
       "packages/engine/crates/engine-server/src/storage.rs",
-      "packages/engine/src/config/startup.py",
-      "packages/engine/src/assembly.py",
       "packages/engine/config/*.yaml",
-      "packages/engine/tests/test_startup_config.py",
-      "pyproject.toml",
-      "uv.lock",
       "packages/*/package.json"
     ],
     "门禁脚本": [
       "packages/engine/Cargo.toml",
       "packages/engine/Cargo.lock",
       "packages/engine/rust-toolchain.toml",
-      "packages/engine/tests/run.py",
-      "packages/engine/tests/test_harness_runner.py",
-      "packages/engine/tests/parallel_cases.py",
-      "packages/engine/tests/python_runtime.py",
-      "packages/engine/tests/test_python_test_environment.py",
-      "packages/engine/tests/preflight_test_environment.py",
-      "packages/engine/tests/requirements-server-darwin-arm64-py312.lock",
-      "packages/engine/tests/requirements-test-drivers-darwin-arm64-py312.lock",
-      "packages/engine/tests/requirements-server-linux-x64-py312.lock",
-      "packages/engine/tests/requirements-test-drivers-linux-x64-py312.lock",
-      "packages/engine/tests/harness_processes.py",
-      "packages/engine/tests/harness_hooks/**",
       "scripts/sync-contracts.mjs",
       "scripts/test-engine.mjs",
       "scripts/test-engine-select.mjs",
@@ -571,36 +546,33 @@
       ".agents/skills/develop-harness/tests/**",
       "semantic/specs/*/contracts/**",
       ".gitattributes",
-      "packages/engine/tests/requirements-test-drivers-win32-x64-py312.lock",
-      "packages/engine/tests/harness_windows.py"
+      "packages/engine/tests/**",
+      "scripts/*.mjs",
+      "scripts/*.sh",
+      "scripts/*.py"
     ],
     "阻塞模块": [
       "packages/engine/crates/engine-server/src/maintenance/blocking.rs",
       "packages/engine/crates/engine-server/src/maintenance/blocking/**",
       "packages/engine/crates/engine-server/src/observed_store/blocking.rs",
       "packages/engine/crates/engine-server/src/sessions/blocking.rs",
-      "packages/engine/src/agent/blocking_module.py"
+      "packages/engine/crates/engine-runtime/src/execution/blocking.rs"
     ],
     "会话位置": [
-      "packages/engine/src/facts/device_state.py",
-      "packages/engine/src/runtime/runtime.py",
-      "packages/engine/src/tools/core/device_admin.py",
-      "packages/engine/src/store/port.py",
-      "packages/engine/src/store/sqlite.py",
-      "packages/engine/src/store/postgres.py",
-      "packages/engine/tests/test_session_location.py",
-      "packages/engine/tests/test_agent_device_state.py"
+      "packages/engine/crates/engine-server/src/device_tools/workspace.rs",
+      "packages/engine/crates/engine-server/src/device_tools/workspace_device.rs",
+      "packages/engine/crates/engine-store/src/store/workspace.rs",
+      "packages/engine/crates/engine-server/src/device_tools/bash.rs"
     ],
     "模型供应商协议": [
-      "packages/engine/src/provider/*",
       "packages/mock-model/src/**",
-      "packages/mock-model/scenarios/**"
+      "packages/mock-model/scenarios/**",
+      "packages/engine/crates/engine-runtime/src/model_http/**",
+      "packages/engine/crates/engine-runtime/src/model_port/**"
     ],
     "技能": [
       "packages/engine/crates/engine-server/src/device_tools/skill.rs",
-      "packages/engine/crates/engine-server/src/device_tools/skill/**",
-      "packages/engine/src/tools/core/skill.py",
-      "packages/engine/src/tools/skills.py"
+      "packages/engine/crates/engine-server/src/device_tools/skill/**"
     ],
     "运行时分发": [
       "packages/engine/crates/engine-server/src/config.rs",
@@ -615,22 +587,20 @@
     "钩子": [
       "packages/engine/crates/engine-server/src/pre_compact.rs",
       "packages/engine/crates/engine-server/src/pre_compact/**",
-      "packages/engine/src/runtime/hooks.py",
-      "packages/engine/src/runtime/runtime.py",
-      "packages/engine/src/config/loader.py",
-      "packages/engine/src/facilities/notify.py",
-      "packages/engine/src/runtime/tool_port.py"
+      "packages/engine/crates/engine-runtime/src/execution/hooks.rs",
+      "packages/engine/crates/engine-runtime/src/execution/hooks/**",
+      "packages/engine/crates/engine-runtime/src/execution/step_boundary.rs",
+      "packages/engine/crates/engine-runtime/src/execution/pre_tool.rs",
+      "packages/engine/crates/engine-runtime/src/execution/stop_gate.rs",
+      "packages/engine/crates/engine-server/src/device_tools/decision_hooks.rs"
     ],
     "AI 审查员": [
       "packages/engine/crates/engine-server/src/ai_review.rs",
       "packages/engine/crates/engine-server/src/ai_review/**",
       "packages/engine/crates/engine-store/src/store/ai_review.rs",
       "packages/engine/crates/engine-store/src/providers/*/blocking/ai_review.rs",
-      "packages/engine/src/agent/reviewer.py",
-      "packages/engine/src/tools/ai_review.py",
-      "packages/engine/src/runtime/tool_port.py",
-      "packages/engine/src/agent/blocking_module.py",
-      "packages/engine/src/config/loader.py"
+      "packages/engine/crates/engine-runtime/src/execution/blocking.rs",
+      "packages/engine/crates/engine-server/src/device_tools/decision_hooks.rs"
     ],
     "工具结果卸载": [
       "packages/engine/crates/engine-runtime/src/execution/tools.rs",
@@ -730,7 +700,8 @@
     "scripts/pack-engine-platform.test.mjs",
     "scripts/benchmark-engine.test.mjs",
     "packages/engine/tests",
-    ".agents/skills/develop-harness/tests"
+    ".agents/skills/develop-harness/tests",
+    "semantic/checks"
   ],
   "results": ".harness/evidence",
   "evidence": {
@@ -936,12 +907,6 @@
       "rust-windows-sandbox-http"
     ],
     "tests": [
-      "packages/engine/crates/device-executor/src/http/command_session_windows.rs",
-      "packages/engine/crates/device-executor/src/local_ipc/command_host_windows.rs",
-      "packages/engine/crates/device-executor/src/local_ipc/windows_exec/on_host.rs",
-      "packages/engine/crates/device-executor/src/local_ipc/windows_exec/tests.rs",
-      "packages/engine/crates/device-executor/src/local_ipc/windows_process.rs",
-      "packages/engine/crates/device-executor/src/local_ipc/windows_terminal.rs",
       "packages/engine/crates/device-executor/tests/powershell/probe.rs",
       "packages/engine/crates/device-executor/tests/windows_http_run.rs",
       "packages/engine/crates/device-executor/tests/windows_reverse_run.rs",
@@ -969,6 +934,9 @@
       "module": "mock-scenarios.mjs"
     },
     {
+      "module": "docs-schemas.mjs"
+    },
+    {
       "module": "coverage.mjs"
     },
     {
@@ -989,6 +957,9 @@
         "sdkDir": "packages/engine-sdk/src",
         "spec": "服务接口"
       }
+    },
+    {
+      "module": "scenario-evidence.mjs"
     }
   ]
 }

@@ -8,6 +8,9 @@
 /anywhere-harness/deployment-shapes:
   en: 53076162dde0c270
   zh: 7a177750785aa8a1
+/anywhere-harness/quick-start:
+  en: a93e4381f45f6219
+  zh: a2aa239796e4140a
 /anywhere-harness/what-it-does:
   en: c33bcb1b7b0beb16
   zh: 59562ba844773815
@@ -33,10 +36,10 @@
   en: bbe812ebcdbef073
   zh: 071458f0d61d08ce
 /anywhere-harness/going-deeper:
-  en: 19e12da574c19468
-  zh: 5c7cc5da8a3ef6ac
+  en: cb5595271b4604e5
+  zh: 6b6863d6c6bf9ca8
 /anywhere-harness/taking-part:
-  en: 0830a7059e3a7665
+  en: 840c00ed1a53d302
   zh: f9c901ef9b3d617b
 /anywhere-harness/packages:
   en: 1f4d917b449e6e9d

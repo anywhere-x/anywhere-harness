@@ -6,7 +6,7 @@
     "nonBlank": {"type": "string", "pattern": "\\S"},
     "backgroundMessages": {
       "$ref": "background-messages.schema.json",
-      "description": "与上下文读面共用背景消息形状。工具调用编号唯一，调用和结果必须配对。"
+      "description": "与上下文读面共用背景消息形状。跨条目规则见 background-messages.md。"
     },
     "request": {
       "type": "object",

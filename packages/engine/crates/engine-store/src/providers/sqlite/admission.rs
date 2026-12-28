@@ -386,17 +386,6 @@ fn fresh_pending_source_key() -> Result<String, StoreError> {
     Ok(key)
 }
 
-struct CreationState {
-    current_product: bool,
-    archived: bool,
-    main_agent: Option<String>,
-    owner: Option<String>,
-    content: Option<String>,
-    digest: Option<String>,
-    format_version: Option<i64>,
-    orphan_journal: bool,
-}
-
 fn commit_creation(
     transaction: &Transaction<'_>,
     request: &CreateSession,

@@ -164,7 +164,7 @@ pub(crate) trait PreCompactHook: Sync {
 pub(crate) struct PreCompactHttp {
     client: Client,
     diagnostics: HookDiagnostics,
-    /// R-4: engine diagnostics the Runtime hands over through `RunTools::report_diagnostic`.
+    /// R-04: engine diagnostics the Runtime hands over through `RunTools::report_diagnostic`.
     run_diagnostics: RunDiagnostics,
 }
 
@@ -321,9 +321,11 @@ impl PreCompactHttp {
                     }
                     consult.notes.push(CompactionHookNote { id: handler.id, text });
                 }
-                Err(reason) if handler.on_failure == OnFailure::Pass => {
-                    eprintln!("pre_compact handler {:?} ignored a failed callback: {}", handler.id, reason.as_str());
-                }
+                // HK-06 `pass`: this handler adds nothing to the summary and the
+                // compaction goes ahead. The failure itself is already in this
+                // handler's diagnostic counter (`consult_handler_with` records
+                // it); R-04 keeps it off stderr.
+                Err(_) if handler.on_failure == OnFailure::Pass => {}
                 Err(reason) => {
                     failure.get_or_insert(PreCompactFailure { handler_id: handler.id, reason });
                 }
@@ -437,9 +439,10 @@ impl PreCompactHttp {
                 Err(reason) => {
                     if handler.on_failure == OnFailure::Fail {
                         failure.get_or_insert(StopGateFailure { handler_id: handler.id.clone(), reason: reason.as_str() });
-                    } else {
-                        eprintln!("stop handler {:?} ignored a failed callback: {}", handler.id, reason.as_str());
                     }
+                    // HK-06 `pass` releases the ending. The failure is already in
+                    // this handler's diagnostic counter (`consult_handler_with`
+                    // records it); R-04 keeps it off stderr.
                 }
             }
         }
@@ -523,7 +526,9 @@ impl PreCompactHttp {
                     consult.injections.push(BoundaryInjection { source_key, title, body });
                 }
                 Err(reason) => {
-                    eprintln!("step_boundary handler {:?} callback failed: {}", handler.id, reason.as_str());
+                    // The failure is already in this handler's diagnostic
+                    // counter (`consult_handler_with` records it), whichever
+                    // `on_failure` resolves it; R-04 keeps it off stderr.
                     if handler.on_failure == OnFailure::Fail {
                         failure.get_or_insert(StepBoundaryFailure { handler_id: handler.id, reason: reason.as_str() });
                     }

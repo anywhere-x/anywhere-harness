@@ -394,6 +394,10 @@ impl CommitPlan<'_> {
     }
 }
 
+/// Plan a batch with no process registry. Production commits always go
+/// through [`plan_commit_with_process_registry`]; this entry is how tests plan
+/// a batch directly, so it is built only for them.
+#[cfg(test)]
 pub(crate) fn plan_commit<'a>(
     previous: RunVersion,
     step: u64,

@@ -1874,7 +1874,7 @@ mod tests {
     }
 
     // @scenario sandbox-bare-and-workspace@37569feead09ca6b
-    // @scenario sandbox-capability-none@1540a643515bf0e2
+    // @scenario sandbox-capability-none@f42ceb3a1177b18c
     // @proves DV-09 PM-23
     #[test]
     fn shell_policy_runs_bare_commands_unsandboxed_and_hands_a_bounded_policy_to_a_device_without_a_sandbox() {

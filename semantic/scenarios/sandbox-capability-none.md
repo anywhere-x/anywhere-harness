@@ -29,7 +29,7 @@ Reproduce with a real engine process and a scripted model service. This device r
 - A command has only three outcomes: no sandbox policy executes as usual, without looking at whether the device has a sandbox; a sandbox policy with a device that has no sandbox is explicitly refused by the device, a trusted device result, turned into neither approval nor a fallback re-dispatch; a sandbox policy with a device that has a sandbox runs strictly under the original policy in the sandbox.
 - A rule `allow` cannot rescue the cell "a sandbox policy with a device that has no sandbox".
 - The approval of a sandbox escape request does not look at whether the device has a sandbox. After approval both devices receive the same kind of policy: no sandbox, and no sandbox paths.
-- Host authorisation, a rule `deny` and red-line approval are independent boundaries, and an approved escape does not bypass them.
+- Host authorisation and a rule `deny` are independent boundaries, and an approved escape does not bypass them.
 
 ## Glossary
 

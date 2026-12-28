@@ -12,7 +12,7 @@ The engine uses an isolated SQLite or PostgreSQL test store. An agent has a larg
 
 ## When
 
-1. Run the complete patrol separately with zero and with ten thousand ended blocking-history records, and start the HTTP service with the real `main.py` and read `/healthz`.
+1. Run the complete patrol separately with zero and with ten thousand ended blocking-history records, and start the HTTP service with the real `packages/engine/crates/engine-server/src/main.rs` and read `/healthz`.
 2. Add a currently due block after the large ended history and run the first patrol round; on the other side answer an already-read candidate first, then answer again with the old candidate.
 3. Stop the recovery thread at the event gate for reading a lease page while the main thread keeps returning, and add a new lease held by the current node; release the gate and let recovery complete. Request a stop separately with a very short shutdown deadline while blocking on the first lease page and on the page after 100 items have been claimed; after the shutdown returns, replace one claimed lease with a new HTTP credential, then release the page gate. Another time, shut down recovery after a claim.
 4. Rebuild more than 100 process registrations and clean up more than 100 archive candidates round by round; read history blocks that contain a default, an empty deadline and a fallback to the call id.

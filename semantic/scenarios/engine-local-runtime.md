@@ -10,7 +10,7 @@ English | [中文](engine-local-runtime.zh.md)
 
 The isolated Engine has initialised the deployment identity and verified the product JWT. Production mode has no
 legacy switch. A trusted launch declares only one private profile absolute directory and the complete scope, and
-a device request declares only the data root; the published profile provider comes from the official wheel.
+a device request declares only the data root; the published profile provider comes from the npm platform package `@anywhere-x/device-<os>-<cpu>`.
 
 ## When
 
@@ -37,9 +37,10 @@ a device request declares only the data root; the published profile provider com
   Runtime instances and real capabilities, and MUST NOT borrow an old adapter by the same device definition or
   host_binding_id.
 - The Engine closes only the owner it built itself, and a borrowed binding is not destroyed. Closing a borrowed
-  observation adapter or the Engine does not end the shared Runtime's job; only an explicit termination ends it;
-  the pure-Python Runtime explicitly has no PTY extension and does not pass itself off as the Node composition
-  acceptance.
+  observation adapter or the Engine does not end the shared Runtime's job; only an explicit termination ends it.
+- The Engine is a native binary and declares no interpreter or Node extension of its own: a terminal on the
+  local machine is a capability of the device executor (a POSIX PTY or a Windows pseudoconsole), reached
+  through the Device like every other local operation, not through any extension the Engine declares.
 - Local means only the host the Engine is on and is not an alias for a remote deployment to access a desktop
   device; it contains no real user data, processes or credentials.
 - When the Local switch is off it refuses even if a trusted Runtime exists; when it is on, commands and MCP go

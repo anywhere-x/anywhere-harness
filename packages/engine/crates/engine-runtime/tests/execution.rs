@@ -315,7 +315,7 @@ async fn mock_tool_loop_commits_a_terminal_and_recovers_messages_from_sqlite() {
     // dispatch makes a separate lease-status read.
     assert_eq!(store.step_intakes.load(Ordering::SeqCst), 3);
     assert_eq!(store.status_queries.load(Ordering::SeqCst), 0);
-    // R-2: no compaction intent was ever declared, so the dedicated
+    // CP-13: no compaction intent was ever declared, so the dedicated
     // manual-compaction read is never made — not once per step.
     assert_eq!(store.compaction_reads.load(Ordering::SeqCst), 0);
     assert_eq!(store.archive_reads.load(Ordering::SeqCst), 0, "empty session directory needs no separate checkout");
@@ -1149,7 +1149,7 @@ struct ProbeStore<'a> {
     /// Purpose declared by the caller for each `lease_status` read (step 0.4).
     lease_read_purposes: Mutex<Vec<Option<LeaseReadPurpose>>>,
     step_intakes: AtomicUsize,
-    /// Dedicated manual-compaction reads (CP-13). R-2 removes these from the
+    /// Dedicated manual-compaction reads (CP-13). CP-13 removes these from the
     /// common path: a Run with no compaction intent must make none of them.
     compaction_reads: AtomicUsize,
     archive_reads: AtomicUsize,
@@ -4668,7 +4668,7 @@ impl RunTools for StartupHookFailure {
 }
 
 // @scenario hook-step-injection@aca9fc6d48f6c6f1
-// @proves R-1
+// @proves T-10 HK-06
 // A step-boundary hook that declares `fail` at an ordinary step boundary runs
 // after the previous step already closed, so the Store writes `run.ended`
 // itself. The Runtime must adopt that terminal without writing a second one,
@@ -4939,6 +4939,110 @@ async fn stop_hook_veto_continues_the_run_and_the_hard_limit_ends_without_consul
     ).unwrap().query_map([], |row| row.get(0)).unwrap().collect::<Result<Vec<_>, _>>().unwrap();
     assert_eq!(notices.len(), 2, "each veto wrote exactly one notice row");
     assert_eq!(fixture.column("SELECT count(*) FROM inbox"), 0, "every notice was read before the terminal");
+}
+
+/// HK-14: "each veto goes one more step, and the ending after the limit is
+/// reached is non-vetoable". A stop handler that vetoes every ending cannot
+/// keep the Run alive until the step budget runs out: once this Run has used
+/// its vetoes, the next ending passes without another consultation.
+struct AlwaysVetoTools {
+    consultations: AtomicUsize,
+}
+
+impl RunTools for AlwaysVetoTools {
+    fn prepare<'a>(
+        &'a self,
+        _: &'a EffectiveConfig,
+        _: &'a ToolCall,
+    ) -> PortFuture<'a, Result<ToolAuthorization, PortError>> {
+        panic!("a final-answer run must not prepare tools")
+    }
+
+    fn execute<'a>(
+        &'a self,
+        _: &'a EffectiveConfig,
+        _: &'a ToolCall,
+    ) -> PortFuture<'a, ToolCompletion> {
+        panic!("a final-answer run must not execute tools")
+    }
+
+    fn stop_gate<'a>(
+        &'a self, request: anywhere_engine_runtime::execution::StopGateRequest<'a>,
+    ) -> anywhere_engine_runtime::execution::StopGatePort<'a> {
+        self.consultations.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async move {
+            let key = format!("hook:gate:{}:{}", request.run.run_id, request.step);
+            if request.pending.contains(&key) {
+                return Ok(Ok(anywhere_engine_runtime::execution::StopGateReply::Held));
+            }
+            Ok(Ok(anywhere_engine_runtime::execution::StopGateReply::Veto(
+                anywhere_engine_runtime::execution::StopVeto {
+                    source_key: key,
+                    text: "keep going".into(),
+                    on_failure: anywhere_engine_runtime::execution::StopFailurePolicy::Pass,
+                },
+            )))
+        })
+    }
+}
+
+struct PlainAnswerModel(AtomicUsize);
+
+impl RunModel for PlainAnswerModel {
+    type Forwarding = ();
+
+    fn call<'a>(
+        &'a self,
+        _: &'a RunIdentity,
+        _: &'a EffectiveConfig,
+        _: &'a [Message],
+        _: Option<()>,
+    ) -> PortFuture<'a, ModelExchange<()>> {
+        Box::pin(async move {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            ModelExchange {
+                outcome: Ok(AssistantMessage {
+                    content: "final answer".into(),
+                    finished_reason: "stop".into(),
+                    ..AssistantMessage::default()
+                }),
+                retries: Vec::new(),
+                forwarding: None,
+                timing: None,
+                transport: None,
+            }
+        })
+    }
+}
+
+// @proves HK-14 K-14
+#[tokio::test]
+async fn consecutive_stop_vetoes_end_at_the_limit_without_consulting_again() {
+    use anywhere_engine_runtime::execution::STOP_VETO_LIMIT;
+    // A budget far above the veto limit, so the step cap cannot be what ends this Run.
+    let fixture = Fixture::start(&json!({
+        "model": {"name": "fixture"},
+        "budget": {"max_steps": 500},
+        "hooks": {"stop": [{"hooks": [{"id": "gate"}]}]},
+    })).await;
+    let model = PlainAnswerModel(AtomicUsize::new(0));
+    let tools = AlwaysVetoTools { consultations: AtomicUsize::new(0) };
+    let outcome = advance(&fixture.store, fixture.target(), &model, &tools, pending()).await.unwrap();
+    let AdvanceOutcome::Finished { terminal, .. } = outcome else {
+        panic!("the veto limit must end the Run")
+    };
+    assert_eq!(terminal, Terminal::ModelCompleted, "the limit itself releases the ending");
+    // The model is asked once more than the vetoes: the ending after the last
+    // veto is the one that passes.
+    assert_eq!(model.0.load(Ordering::SeqCst), STOP_VETO_LIMIT + 1, "each veto went one more step");
+    assert_eq!(tools.consultations.load(Ordering::SeqCst), STOP_VETO_LIMIT,
+        "the ending after the limit is non-vetoable and is not consulted");
+    let facts = fixture.facts();
+    let (_, _, ended) = facts.last().unwrap();
+    assert_eq!(ended["outcome"], "completed");
+    // A plain completion, not the budget: the limit released the ending itself.
+    assert_eq!(ended["stop_reason"]["kind"], "model_completed");
+    assert!(ended.get("message").is_none(), "an ordinary completion carries no reminder");
 }
 
 // @scenario hook-terminal-ownership@80c8a15f9b6460cf
@@ -5555,7 +5659,7 @@ async fn a_target_under_the_wrong_product_claims_nothing_and_opens_no_run() {
 }
 
 
-/// R-5: a model double that counts how often the Runtime projects the context
+/// CP-02: a model double that counts how often the Runtime projects the context
 /// to decide on predictive compaction.
 #[derive(Default)]
 struct CountingModel {
@@ -5617,11 +5721,12 @@ impl RunModel for CountingModel {
     }
 }
 
-// @proves R-5
+// @proves CP-02
 // Two steps. Only the first step has no usage baseline, so the context is
 // projected exactly once. After the first model call the Store declares the
 // context's usage, and every later boundary reads that baseline instead of
-// projecting the request again (R-5: no estimate per step).
+// projecting the request again (CP-02: the estimate reads the usage baseline
+// and projects the request only while that baseline is invalid).
 #[tokio::test]
 async fn predictive_projects_the_context_only_until_the_store_declares_usage() {
     let fixture = Fixture::start(&json!({"model": {"name": "fixture"}})).await;

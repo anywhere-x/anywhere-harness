@@ -794,7 +794,7 @@ async fn delete_requires_policy_and_the_owner_and_preserves_the_marker() {
 
 // @scenario archive-purge-current-identity@f5a07613fcdb6d34
 // @scenario purged-session-rejects-reuse@a56e125d6bc3b518
-// @scenario startup-history-bounded@d2cdd0e8e56181ad
+// @scenario startup-history-bounded@7858309bde68d74f
 #[tokio::test]
 async fn expiry_checks_every_block_and_rolls_back_a_refused_clear() {
     let fixture = Fixture::new().await;

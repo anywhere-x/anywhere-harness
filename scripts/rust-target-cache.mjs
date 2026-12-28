@@ -299,7 +299,7 @@ function artifactParts(directory, path) {
   };
 }
 
-function unitKey(directory, path) {
+export function unitKey(directory, path) {
   const { root, profile, parts, targeted } = artifactParts(directory, path);
   if (!profile) return `file:${path}`;
   const [kind, name] = parts;

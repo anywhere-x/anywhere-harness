@@ -144,7 +144,7 @@ impl HookDiagnostics {
     }
 }
 
-/// R-4: the assembly's record of an engine diagnostic the Runtime hands over — a fault that
+/// R-04: the assembly's record of an engine diagnostic the Runtime hands over — a fault that
 /// did not change the Run's outcome and so is not a durable fact. The kernel treats a failed
 /// stop check as permission to end (K-13 "留出错信号") and lets the end through when a veto
 /// could not write its notice under `on_failure: pass` (HK-14 "原因进诊断"). Both used to be
@@ -255,7 +255,7 @@ pub(crate) struct RunDiagnostics {
 }
 
 impl RunDiagnostics {
-    /// The R-4 callback body. One lock and two integer writes, no I/O and no allocation that
+    /// The R-04 callback body. One lock and two integer writes, no I/O and no allocation that
     /// depends on the Run, so it is safe on the Run's own path and while the Runtime is
     /// finishing a Run.
     pub(crate) fn report(&self, kind: RunDiagnosticKind, detail: &str) {
@@ -284,7 +284,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    // R-4: every engine error text the two diagnostic kinds can carry classifies into a
+    // R-04: every engine error text the two diagnostic kinds can carry classifies into a
     // fixed reason, so the record never keeps the engine's own words.
     #[test]
     fn run_diagnostics_count_by_kind_and_keep_only_a_fixed_reason() {

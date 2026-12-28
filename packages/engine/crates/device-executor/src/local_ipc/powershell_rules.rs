@@ -190,6 +190,8 @@ pub fn launch_arguments(command: Option<&str>) -> Result<Vec<String>, Invalid> {
 
 /// An explicit terminal command may read from the pseudoconsole. It exits when
 /// the command finishes; only a terminal without a command keeps its login shell.
+/// Only the Windows exec host launches one, so elsewhere it is not built.
+#[cfg(windows)]
 pub(super) fn terminal_arguments(command: Option<&str>) -> Result<Vec<String>, Invalid> {
     arguments(command, true)
 }

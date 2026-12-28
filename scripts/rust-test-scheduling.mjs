@@ -68,7 +68,11 @@ export function rustTestScheduling(env, cpuCount = availableParallelism(), platf
 export const isolatedHeavyGroups = new Map([
   ['--test bash_device_process', 4],
   ['--lib', 2],
-  ['--test delivery_scenarios', 2],
+  // 17 cases, each with its own Engine process, temporary root and port 0.
+  // Three wait on the engine's FAULT_INTERVAL; four lanes keep the other
+  // fourteen from queueing behind them (they used to leave 184 slot-seconds
+  // idle in the last 30 s of the target).
+  ['--test delivery_scenarios', 4],
   ['--test dispatch_subagent', 3],
   ['--test local_ipc', 3],
   ['--bin anywhere-engine', 3],
@@ -92,8 +96,16 @@ export function curatedTargetWeights(env, budget = rustTestBudget(), platform = 
   if (platform === 'win32' || budget < 2) return '';
   if (env.ANYWHERE_RUST_TARGET_WEIGHTS !== undefined || env.ANYWHERE_RUST_TARGET_JOBS !== undefined ||
     env.RUST_TEST_THREADS !== undefined) return '';
-  return [...isolatedHeavyGroups].filter(([, weight]) => weight <= budget)
-    .map(([selector, weight]) => `${selector}=${weight}`).join(';');
+  // A weight above the budget is clamped to it, never dropped: the parser
+  // rejects a weight above the budget, so dropping was what kept the plan
+  // parseable, and it took the slowest targets' entry away on the machines with
+  // the fewest slots. Be plain about what clamping buys there: the entry
+  // survives and the plan parses, but at a budget of 2 or 3 every weight clamps
+  // to the budget itself, so the weights no longer tell the targets apart and
+  // one heavy target runs at a time. That is the most a budget that small can
+  // express; the isolation note each weight documents still holds.
+  return [...isolatedHeavyGroups]
+    .map(([selector, weight]) => `${selector}=${Math.min(weight, budget)}`).join(';');
 }
 
 /** Resolve a Node stage's declared process partition into the shards it runs, from what this

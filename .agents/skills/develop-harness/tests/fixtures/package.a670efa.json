@@ -1,0 +1,39 @@
+{
+  "name": "anywhere-harness",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "check": "node .agents/skills/develop-harness/scripts/check.mjs",
+    "check:i18n": "node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs",
+    "test:i18n": "node --test .agents/skills/bilingual-docs/tests/*.test.mjs",
+    "build": "npm run sync:contracts && npm run build -w @anywhere-x/engine-runtime && npm run build:conversation && npm run build:admin",
+    "build:conversation": "npm run build -w @anywhere-x/conversation-data && npm run build -w @anywhere-x/conversation-skeleton",
+    "build:admin": "npm run build --workspace @anywhere-x/admin-console",
+    "test": "node scripts/test-engine.mjs suite",
+    "cargo": "node scripts/test-engine.mjs cargo",
+    "test:dev": "node scripts/test-engine.mjs dev",
+    "test:release": "node scripts/test-release.mjs",
+    "test:evidence": "node scripts/test-engine.mjs evidence",
+    "test:sdk-engine": "node scripts/test-engine.mjs sdk",
+    "test:env": "node scripts/test-engine.mjs env",
+    "browser:prepare": "node .agents/skills/develop-harness/scripts/browser-env.mjs --prepare",
+    "browser:check": "node .agents/skills/develop-harness/scripts/browser-env.mjs --check",
+    "sync:contracts": "node scripts/sync-contracts.mjs",
+    "test:rust-fast": "node scripts/test-engine.mjs rust-fast",
+    "scripts": null,
+    "setup": "node scripts/setup.mjs",
+    "doctor": "node scripts/doctor.mjs",
+    "pack:engine": "node scripts/stage-native-artifacts.mjs --engine-only --engine-dir \"$BINARY_DIR\" --staging-dir \"$STAGING_DIR\" --target \"$TARGET\" --engine-root . && node scripts/pack-engine-platform.mjs --staging-dir \"$STAGING_DIR\" --out-dir \"$OUT_DIR\"",
+    "pack:device": "node scripts/stage-native-artifacts.mjs --device-only --device-dir \"$BINARY_DIR\" --staging-dir \"$STAGING_DIR\" --target \"$TARGET\" --engine-root . && node scripts/pack-device-platform.mjs --staging-dir \"$STAGING_DIR\" --out-dir \"$OUT_DIR\"",
+    "publish:packages": "node scripts/publish-packages.mjs",
+    "bench": "node scripts/benchmark.mjs",
+    "worktree": "node scripts/worktree.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.56.1"
+  }
+}

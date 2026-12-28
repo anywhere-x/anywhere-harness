@@ -83,7 +83,7 @@ await verifyDeviceExecutable(device);
 
 结果只读自唯一一个包，包名由 `process.platform` 和 `process.arch` 得出。不在 `PATH` 或文件系统的其他任何位置查找。平台包的清单必须声明该平台、指明这个平台使用的可执行文件，并写明本包所说的设备协议，因为协议不同的设备无法与引擎配对。`deviceExecutable()` 不打开可执行文件；`verifyDeviceExecutable()` 读取它，并与清单里的 SHA-256 比对，`startDevice` 从平台包启动设备之前会做这项校验。平台包未安装时，`deviceExecutable()` 抛出 `ERR_DEVICE_PLATFORM_PACKAGE_MISSING`；清单不可读、描述的是另一个平台、没有设备条目或写明的是另一个设备协议时，抛出 `ERR_DEVICE_PLATFORM_PACKAGE_INVALID`。内容与摘要不一致，或路径不是平台包指名的那个时，`verifyDeviceExecutable()` 抛出后者。操作系统读不到的文件，由操作系统自己的错误报告，不做包装。
 
-本包在一个名字下装着两样东西：反向 WS 设备的 Node 代码（`startDevice`、`createHostedDevice`），以及"设备可执行文件在哪"的解析。两者在包内彼此分开，日后会拆成两个包；在此之前，都从 `@anywhere-x/device` 导入。
+本包在一个名字下装着两样东西：反向 WS 设备的 Node 代码（`startDevice`、`createHostedDevice`），以及"设备可执行文件在哪"的解析。两者在包内彼此分开，都从 `@anywhere-x/device` 导入。解析要不要单独成一个包是一个尚未裁决的问题，已登记为问题登记 Q-0078，其中记录了两种定法及各自的代价。
 
 <a id="terms"></a>
 

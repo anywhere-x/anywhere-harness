@@ -32,6 +32,55 @@ Both deployments run the same Rust engine and share an HTTP + JSON + SSE API and
 
 **Engine nodes are stateless. Sessions are not.** The shared database stores journals and leases. Redis carries real-time notifications. New nodes can claim pending work without copying local files from existing nodes. See [how the cluster scales out](docs/engine-design.md#scaling-out-with-stateless-engine-nodes) and [the costs of failures and upgrades in a shared service](docs/engine-design.md#why-share-an-engine-and-at-what-cost).
 
+<a id="quick-start"></a>
+
+## Quick start
+
+Start an engine on your own machine and send it one message, with nothing but two npm packages:
+
+```sh
+npm install @anywhere-x/engine-runtime @anywhere-x/engine-sdk
+```
+
+```ts
+import { startEngine } from "@anywhere-x/engine-runtime";
+import { AnywhereClient, jwtAuth, noAuth, probeProductIdentity } from "@anywhere-x/engine-sdk";
+const engine = await startEngine({ config: { server: { deployment_mode: "single", local_devices: "deny" }, auth: { allow_product_registration: true },
+  components: { store: { type: "sqlite", config: { path: "engine.db" } }, message_bus: { type: "in_process" } } } });
+const base = engine.baseUrl, anonymous = new AnywhereClient({ baseUrl: base, auth: noAuth() });
+const product = await anonymous.registerProduct({ name: "My product" });
+const { identity } = await probeProductIdentity({ baseUrl: base, privateKeyPem: product.private_key_pem, productId: product.product_id });
+const client = new AnywhereClient({ baseUrl: base, auth: jwtAuth(product.private_key_pem, product.product_id,
+  { productAuthVersion: identity.product_auth_version, productKeyVersion: identity.product_key_version }) });
+const session = await client.createSessionNext({ request_id: crypto.randomUUID() });
+await client.submitSessionInput({ session_id: session.session_id, request_id: crypto.randomUUID(), input: { kind: "message", text: "Say hello" },
+  config: { agent: { model_policy: { model_id: "demo" } }, permission: { preset: "readonly_deny" },
+    models: [{ id: "demo", name: "demo-model", provider: "openai-responses", base_url: "http://127.0.0.1:PORT/v1" }] } });
+let page; const deadline = Date.now() + 30_000;
+do { page = await client.readSessionTimeline(session.session_id); } while (!page.items.some(i => i.kind === "run" && i.outcome) && Date.now() < deadline);
+console.log(page.items.find(item => item.kind === "assistant_message")?.text);
+await engine.stop();
+```
+
+Every request is signed by a product (CF-16), which is why the example registers one first. `startEngine` reads the listen address from the engine's ready line, so `baseUrl` is never guessed. Give `components` (`store` and `message_bus`) explicitly: without them the engine exits at startup. The last lines poll the timeline until the run ends, giving up after 30 seconds. The model needs `id`, `name` and `base_url`, and the permission needs its `preset`.
+
+The example names a local endpoint that answers the OpenAI Responses protocol, so it runs with no account and no key. For a real provider, see [request configuration](docs/integration/references/request-config.md) (Chinese) and the [engine-runtime README](packages/engine-runtime/README.md) and [SDK README](packages/engine-sdk/README.md). Two things to know before you point `base_url` at one: the SDK refuses a plaintext `api_key` locally, and a model that carries an `api_key` at all — sealed with `sealValue` or not — is currently refused by the engine with `INVALID_CONFIG`.
+
+```mermaid
+flowchart LR
+  product[Your product<br/>Node, Java or HTTP] -->|HTTP + JSON + SSE| interface
+  subgraph engine[Anywhere Harness]
+    interface[Interface<br/>HTTP routes, public read surface] --> orchestration
+    orchestration[Orchestration<br/>runs, tools, permissions, subagents] --> kernel[Kernel<br/>one step: call the model, call tools]
+    kernel --> facts[Facts<br/>journal, views, leases]
+  end
+  orchestration -->|device protocol| device[Device<br/>files, commands, working directory]
+  facts --> store[(SQLite or PostgreSQL / MySQL)]
+  orchestration -. notifications .-> redis[(Redis, cluster only)]
+```
+
+The engine has three layers — interface, orchestration, facts — plus the kernel and ports, and a dependency may point downward only. The product talks to the interface over HTTP and never sees inside: [specification layers](#specification-layers).
+
 ## What it does
 
 Once a model is connected, the engine handles every part of "letting an agent do work" that is not your business logic:
@@ -105,59 +154,61 @@ The "What we are not" section above is itself the fourth trade-off: **no resourc
 
 ## Going deeper
 
+The specification under `semantic/specs/` is maintained in English and Chinese as paired documents. The product integration handbook under `docs/integration/` is written in Chinese only. Where a link opens a Chinese document it says so.
+
 | To know | Read |
 |---|---|
-| How to connect a product, how to use the SDK | [Product integration handbook](docs/integration/README.md) |
-| The full argument for every boundary — users, sessions, models | [Design decisions: what is left to the product and why](docs/integration/references/design-decisions.md) |
+| How to connect a product, how to use the SDK | [Product integration handbook](docs/integration/README.md) (Chinese) |
+| The full argument for every boundary — users, sessions, models | [Design decisions: what is left to the product and why](docs/integration/references/design-decisions.md) (Chinese) |
 | The constraints behind the three principles | [Global principles](semantic/specs/01-foundation/principles.md) |
 | The interface contract | [Service interface specification](semantic/specs/05-sdk/README.md) and its [machine contract](semantic/specs/05-sdk/contracts/openapi.json) |
 | How to configure permissions | [Permission specification](semantic/specs/03-tools/permissions.md) |
 | Devices and tool execution | [Execution device environment](semantic/specs/04-device/README.md) |
 | Deploying in the cloud | [Deployment](deploy/README.md), [release configuration reference](deploy/configuration.md) |
 
-Enter the whole body of specification, constraints and scenarios through the [specification overview](semantic/specs/README.md); every constraint has a unique number and hangs on evidence that runs automatically.
+Enter the whole body of specification, constraints and scenarios through the [specification overview](semantic/specs/README.md) (Chinese); every constraint has a unique number and hangs on evidence that runs automatically.
 
 ## Taking part
 
 Development in this repository follows one fixed line: **specification → scenario → test → implementation → verification**. Every constraint has a unique number, every change first works out which constraints it touches, every test declares which constraint it proves, and the gate blocks anything inconsistent.
 
-- **For agents:** start with [AGENTS.md](AGENTS.md). It sets the development rules, the test order and the delivery gates, and points to the `develop-harness` skill — aligning a request, changing the specification, writing scenarios and running verification all live there.
+- **For agents:** start with [AGENTS.md](AGENTS.md) (Chinese). It sets the development rules, the test order and the delivery gates, and points to the `develop-harness` skill — aligning a request, changing the specification, writing scenarios and running verification all live there.
 - **For people:** read the [contributing guide](CONTRIBUTING.md) first, then set up as it describes.
 - **To see the whole picture:** `node .agents/skills/develop-harness/scripts/serve.mjs` opens the semantic map — each constraint's status and every open issue.
 
 ```sh
 npm ci
-npm run setup      # 安装工具链和依赖
-npm run doctor     # 确认本机就绪
-npm run check      # 规范与场景的一致性检查
+npm run setup      # installs the toolchain and dependencies
+npm run doctor     # confirms the machine is ready
+npm run check      # specification–scenario consistency
 ```
 
 ## Layout
 
 ```
-AGENTS.md                         开发规则：给人和 agent 看的施工约束
-semantic/                         语义材料：规范、约束、场景、问题登记
-  specs/                          规范：每篇一个目录，一章一个文件，每条约束带唯一编号
-    01-foundation/                内核、Runtime、流水、视图、原则
-    02-facilities/                租约、巡检、跨代理投递、节点、通知
-    03-tools/                     工具清单、权限、钩子、MCP、编排
-    04-device/                    设备、工具执行、后台进程、沙箱
-    05-sdk/                       HTTP 接口、读视图、机器契约
-    06-conversation/              对话展示：从逐字生成到正式条目的数据与可选展示
-  scenarios/                      场景故事：前提、经过、应该看到
-  issues/                         问题登记
-  wording.md                      用词对齐表
-  checks/                         项目专属的一致性检查
+AGENTS.md                         development rules: the constraints for people and agents
+semantic/                         semantic material: specification, constraints, scenarios, issue register
+  specs/                          the specification: one directory per spec, one file per chapter, a unique number per constraint
+    01-foundation/                kernel, runtime, journal, views, principles
+    02-facilities/                leases, patrol, cross-agent delivery, nodes, notification
+    03-tools/                     tool manifest, permissions, hooks, MCP, orchestration
+    04-device/                    device, tool execution, background processes, sandbox
+    05-sdk/                       HTTP interface, read views, machine contract
+    06-conversation/              conversation display: data and optional views from token streaming to final entries
+  scenarios/                      scenario stories: given, when, then
+  issues/                         issue register
+  wording.md                      wording alignment table
+  checks/                         consistency checks specific to this project
 .agents/skills/
-  develop-harness/                开发流程工具：对齐、改规范、写场景、验证、语义地图
-  bilingual-docs/                 双语文档的配对规则与检查
+  develop-harness/                development workflow tools: align, change the specification, write scenarios, verify, semantic map
+  bilingual-docs/                 pairing rules and checks for bilingual documentation
 packages/
-  engine/                         Rust 引擎与设备执行端（Cargo 工作区）；另含 npm 入口包 @anywhere-x/engine
-  device-protocol/                Device 协议的类型、校验与客户端
-  engine-sdk/                 @anywhere-x/engine-sdk：API 客户端与浏览器数据层
-  engine-runtime/                    为给定引擎可执行文件使用的 Node 启动器
-  mock-model/                     供模型测试使用的 JSON 场景
-deploy/                           云端镜像构建、Compose 与配置参考
+  engine/                         the Rust engine and device executor (Cargo workspace); also holds the npm entry package @anywhere-x/engine
+  device-protocol/                Device protocol types, validation and client
+  engine-sdk/                     @anywhere-x/engine-sdk: API client and browser data layer
+  engine-runtime/                 Node launcher for a designated engine executable
+  mock-model/                     JSON scenarios for model tests
+deploy/                           cloud image build, Compose and the configuration reference
 ```
 
 ## Packages

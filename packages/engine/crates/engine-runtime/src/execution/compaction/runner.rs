@@ -49,7 +49,7 @@ impl<S: CompactionStore + LeaseStore + RunIntakeStore + RunCommitStore, M: RunMo
         Ok(())
     }
 
-    /// R-5: decide whether this step should compact. The lock is held only to
+    /// CP-02: decide whether this step should compact. The lock is held only to
     /// read the configuration and the context's identity; the estimate itself
     /// runs outside it, and a step that changed neither the configuration nor
     /// the context reuses the previous estimate without reading the context.

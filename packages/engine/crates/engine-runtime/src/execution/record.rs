@@ -214,8 +214,17 @@ impl<S: LeaseStore + RunCommitStore + RunIntakeStore, M: RunModel> ModelPort
                         }
                     }
                     Err(IntakeError::Storage(StoreError::PendingManualCompaction)) => {
-                        // The commit path already landed the ride-along buffer
-                        // (C-05, compaction start). Hand the durable answer back.
+                        // CP-13 refused the close: a manual compaction intent is
+                        // unread. Nothing of this batch landed. The model rows
+                        // are still in the ride-along buffer, because the commit
+                        // path drains it only when the batch holds no buffered
+                        // rows (`submit_commit`: the drain is for `!held`), and
+                        // this close holds the reply it is trying to land.
+                        // R-06: the kernel may use the answered reply before it
+                        // lands, so it is handed back as the model's answer. The
+                        // kernel then ends the step, `record` consumes the
+                        // intent, and `finish` retries the close with the buffer
+                        // still carrying it.
                         if self.window.check().is_ok() {
                             let pending = continuations.pending.take();
                             continuations.prune(resident.state.model_slots());

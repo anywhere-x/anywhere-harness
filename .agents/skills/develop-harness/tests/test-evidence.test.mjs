@@ -9,7 +9,10 @@ import { parseFrontMatter, scenarioBindingDigest, sha, verificationInputDigest }
 import { resolveCargo } from '../../../../scripts/with-cargo.mjs';
 import {
   collectRustEvidence, recordNodeEvidence, recordRustEvidence, recordSuiteEvidence, runNodeTests, runRustTests,
+  scenarioEvidenceGaps,
 } from '../scripts/test-evidence.mjs';
+import { CASES as REDACTION_CASES } from './fixtures/redaction-cases.mjs';
+import { ANCHORS as GATE_ANCHORS } from './fixtures/gate-anchors.mjs';
 
 const story = `---
 id: test-evidence-fixture
@@ -30,6 +33,11 @@ const scenario = 'scenario:test-evidence-fixture';
 const pass = 'test("executed", () => assert.equal(2 + 2, 4));';
 const skip = 'test.skip("unavailable", () => assert.fail("must not run"));';
 const exeSuffix = process.platform === 'win32' ? '.exe' : '';
+/* Every script the suite driver imports. A fixture that copies the driver must copy all of them:
+ * a copy that misses one fails to load, and the failure looks like a driver bug rather than a
+ * fixture gap. `test-engine.mjs` is the first entry. */
+const driverScripts = ['scripts/test-engine.mjs', 'scripts/with-cargo.mjs', 'scripts/test-engine-select.mjs',
+  'scripts/machine.mjs', 'scripts/rust-test-scheduling.mjs', 'scripts/rust-target-cache.mjs', 'scripts/lockfile-platforms.mjs'];
 
 function rustOutput(summary, { artifact = true } = {}) {
   const source = '/fixture/packages/engine/crates/example/tests/contract.rs';
@@ -145,6 +153,188 @@ test('compilation alone does not prove a Rust helper or a cfg-disabled test modu
     readSource: () => '#[test] fn not_executed_on_this_platform() {}',
   });
   assert.deepEqual(result.files, {});
+});
+
+/* A file that mixes always-present tests with tests the producer gated behind a
+ * configuration. A build without that configuration honestly lacks the gated
+ * cases, so the file is attributed on its always-present tests alone; an ungated
+ * case that did not run still withholds the file. */
+function mixedSource(gate, { ran, wrapper = '' }) {
+  const result = collectRustEvidence({ root: '/fixture', cwd: '/fixture/packages/engine',
+    output: rustOutput(`test result: ok. ${ran.length} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;`)
+      .replace('running 2 tests', `running ${ran.length} tests`)
+      .replace(/test root_case \.\.\. ok\ntest support::module_case \.\.\. ok/, ran.map(name => `test ${name} ... ok`).join('\n')),
+    exitCode: 0, watched: new Set(['packages/engine/crates/example/tests/contract.rs']),
+    readDependency: () => 'crates/example/tests/contract.rs:\n',
+    readSource: () => [
+      wrapper,
+      '#[test] fn always_present() {}',
+      `${gate}#[tokio::test]`,
+      'async fn behind_the_feature() {}',
+      '#[test] fn second_always_present() {}',
+    ].join('\n'),
+  });
+  return result.files['packages/engine/crates/example/tests/contract.rs'];
+}
+
+test('a single test fn gated behind a cfg feature does not withhold its file from a build without it', () => {
+  // engine-store/start_queue.rs and tests/approval_config.rs gate one fn at a
+  // time. The standard build compiles only the always-present cases; requiring
+  // the gated name left these files with no record at all.
+  const record = mixedSource('#[cfg(feature = "database-contract-tests")]\n',
+    { ran: ['always_present', 'second_always_present'] });
+  assert.equal(record?.status, 'pass');
+  assert.deepEqual(record.tests.map(({ name }) => name), ['always_present', 'second_always_present']);
+  // `cfg(all(test, feature = …))` nests parentheses; the gate is still read, so
+  // the same two always-present cases still prove the file.
+  assert.equal(mixedSource('#[cfg(all(test, feature = "database-contract-tests"))]\n',
+    { ran: ['always_present', 'second_always_present'] })?.status, 'pass');
+});
+
+test('an ungated test that did not run still withholds a file that also has gated cases', () => {
+  // second_always_present is not gated and is absent: the file cannot pass.
+  assert.equal(mixedSource('#[cfg(feature = "database-contract-tests")]\n',
+    { ran: ['always_present'] }), undefined);
+  // `#[cfg(test)]` is the module every test lives in, not a gate on one case.
+  assert.equal(mixedSource('#[cfg(test)]\n', { ran: ['always_present'] }), undefined);
+});
+
+test('a cfg-gated module block keeps withholding only the fns declared inside it', () => {
+  const block = [
+    '#[cfg(feature = "database-contract-tests")]',
+    'mod counters {',
+    '    use super::*;',
+    '    #[test]',
+    '    fn gated_helper_case() {}',
+    '}',
+    '',
+  ].join('\n');
+  const record = mixedSource('#[cfg(feature = "database-contract-tests")]\n',
+    { ran: ['always_present', 'second_always_present'], wrapper: block });
+  assert.equal(record?.status, 'pass');
+  // The inline form `#[cfg(…)] mod x { … }` on one line is gated as well, and a
+  // case outside any gated block that did not run is still required.
+  const inline = '#[cfg(feature = "database-contract-tests")] mod probes {\n    #[test] fn inner() {}\n}\n';
+  assert.equal(mixedSource('#[cfg(feature = "database-contract-tests")]\n',
+    { ran: ['always_present', 'second_always_present'], wrapper: inline })?.status, 'pass');
+  assert.equal(mixedSource('', { ran: ['always_present'], wrapper: inline }), undefined);
+});
+
+test('a platform condition is not a gate: its tests ran here and the file is still attributed', () => {
+  // Only a feature gate says "this case does not exist in the standard build".
+  // A platform condition (`unix`, `not(windows)`, `target_os`) is either true on
+  // this host, so the case compiled and ran, or false, so nothing from this file
+  // is produced here at all. Treating it as a gate emptied `required` and made
+  // the collector skip the whole file: 17 files that had a passing record lost it,
+  // among them device_approval.rs, which binds 15 scenarios.
+  const platformGates = [
+    '#[cfg(not(windows))]\n',
+    '#[cfg(unix)]\n',
+    '#[cfg(all(test, unix))]\n',
+    '#[cfg(all(test, not(target_os = "windows")))]\n',
+    '#[cfg(any(target_os = "macos", target_os = "linux"))]\n',
+    '#[cfg(target_os = "macos")]\n',
+    '#[cfg(all(target_arch = "aarch64", target_pointer_width = "64"))]\n',
+    '#[cfg(not(target_family = "windows"))]\n',
+    '#[cfg(any(unix, target_os = "android"))]\n',
+  ];
+  for (const gate of platformGates) {
+    // The platform case ran, so it is simply one of the declared tests.
+    const ran = ['always_present', 'behind_the_feature', 'second_always_present'];
+    assert.equal(mixedSource(gate, { ran })?.status, 'pass', gate.trim());
+    assert.equal(mixedSource(gate, { ran })?.tests.length, 3, gate.trim());
+    // A platform case that did NOT run still withholds the file: the file
+    // claims a test the harness did not report, and that is not a pass.
+    assert.equal(mixedSource(gate, { ran: ['always_present', 'second_always_present'] }), undefined, gate.trim());
+  }
+  // A feature gate remains a gate, alone and inside a platform combination.
+  for (const gate of ['#[cfg(feature = "database-contract-tests")]\n', '#[cfg(all(unix, feature = "database-contract-tests"))]\n']) {
+    assert.equal(mixedSource(gate, { ran: ['always_present', 'second_always_present'] })?.status, 'pass', gate.trim());
+  }
+  // The whole test module behind a platform condition is not a gate either.
+  const block = '#[cfg(all(test, unix))]\nmod tests {\n    #[test] fn gated_helper_case() {}\n}\n';
+  assert.equal(mixedSource('#[cfg(feature = "database-contract-tests")]\n',
+    { ran: ['always_present', 'gated_helper_case', 'second_always_present'], wrapper: block })?.status, 'pass');
+});
+
+/* The regression this guards against was found on real files, so it is locked on
+ * real files: each anchor is read from this checkout and attributed from a
+ * harness that ran exactly the functions the standard lane ran for it. */
+const CRATES = 'packages/engine/crates/';
+function attributeFromCheckout(file, names) {
+  const source = join(rootOfCheckout, CRATES, file);
+  const executable = '/fixture/target/anchor';
+  const output = [
+    JSON.stringify({ reason: 'compiler-artifact', profile: { test: true }, executable, target: { src_path: source } }),
+    `     Running unittests anchor (${executable})`, `running ${names.length} tests`,
+    ...names.map(name => `test anchor::${name} ... ok`),
+    `test result: ok. ${names.length} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;`,
+  ].join('\n');
+  const result = collectRustEvidence({ root: rootOfCheckout, cwd: join(rootOfCheckout, 'packages/engine'), output, exitCode: 0,
+    watched: new Set([CRATES + file]), readDependency: () => '' });
+  return result.files[CRATES + file];
+}
+const rootOfCheckout = resolve(import.meta.dirname, '../../../..');
+
+test('every anchor file is attributed from the tests the standard lane really ran for it', () => {
+  // Eight files carry a platform condition and lost their record when that was
+  // read as a feature gate; four carry a single feature-gated test and had no
+  // record at all before the gate rule. Both must come out as a pass.
+  for (const [file, names] of GATE_ANCHORS) {
+    const record = attributeFromCheckout(file, names);
+    assert.equal(record?.status, 'pass', `${file}: ${record ? record.status : 'not attributed'}`);
+    assert.deepEqual(record.tests.map(({ name }) => name).sort(),
+      names.map(name => `anchor::${name}`).sort(), `${file}: exactly the cases that ran are attributed`);
+  }
+});
+
+test('a gate is still found across a long doc comment and a stack of attributes', () => {
+  // A case carries its explanation between the gate and the `fn`. The scan
+  // that ties a gate to its test must stop at the first line that is neither
+  // an attribute nor a comment, not at a fixed count of lines: a six-line doc
+  // comment used to hide the gate and leave the case required when absent.
+  const doc = [
+    '/// W9: each member leaves the queue with the shape of the physical',
+    '/// batch it belongs to. The leader is the only executor; a peer carries',
+    '/// the same batch identity and member count and no phase of its own.',
+    '///',
+    '/// A fourth line, and a fifth, and a sixth, so that the attribute sits',
+    '/// further from the gate than any fixed window would have looked.',
+  ].join('\n');
+  const source = [
+    '#[test] fn always_present() {}',
+    '#[cfg(feature = "database-contract-tests")]',
+    doc,
+    '#[allow(clippy::too_many_lines)]',
+    '#[tokio::test(flavor = "multi_thread")]',
+    'async fn behind_the_feature() {}',
+    '#[test] fn second_always_present() {}',
+  ].join('\n');
+  const collect = text => collectRustEvidence({ root: '/fixture', cwd: '/fixture/packages/engine',
+    // The harness ran the two always-present cases and not the gated one.
+    output: rustOutput('test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;')
+      .replace(/test root_case \.\.\. ok\ntest support::module_case \.\.\. ok/, 'test always_present ... ok\ntest second_always_present ... ok'),
+    exitCode: 0, watched: new Set(['packages/engine/crates/example/tests/contract.rs']),
+    readDependency: () => 'crates/example/tests/contract.rs:\n', readSource: () => text });
+  const file = 'packages/engine/crates/example/tests/contract.rs';
+  assert.equal(collect(source).files[file]?.status, 'pass');
+  // The stop is a real boundary: one line of code between the gate and the test
+  // means the gate belongs to something else, so the case stays required.
+  const separated = source.replace(doc, 'const BOUNDARY: u8 = 0;\n' + doc);
+  assert.equal(collect(separated).files[file], undefined);
+  // The same, downward from a gate that stands alone above a module.
+  const module = [
+    '#[cfg(feature = "database-contract-tests")]',
+    '// Why this module is gated:',
+    '// ' + doc.replace(/\n/g, '\n// '),
+    'mod late_module {',
+    '    #[test] fn inner() {}',
+    '}',
+    '#[test] fn always_present() {}',
+    '',
+    '#[test] fn second_always_present() {}',
+  ].join('\n');
+  assert.equal(collect(module).files[file]?.status, 'pass');
 });
 
 test('Rust recording rejects input drift even when the child reports a completed passing harness', t => {
@@ -349,6 +539,297 @@ test('standalone cluster evidence shares the target directory and keeps its scop
   assert.equal(receipt.outcome, 'pass');
   assert.equal(receipt.database, 'postgres');
   assert.equal(receipt.lane, 'cluster');
+});
+
+/* The adversarial corpus, one test per case, so a failure names the exact
+ * shape that regressed instead of stopping at the first. */
+const DELIBERATELY_UNCOVERED = new Set(['E16 no-separator', 'R1 cargo registry token']);
+const recordedFailure = (transcript) => collectRustEvidence({ root: '/fixture', cwd: '/fixture',
+  output: transcript, exitCode: 1, watched: new Set(), readDependency: () => '', readSource: () => '' }).failure ?? '';
+
+for (const [id, transcript, secrets, keep] of REDACTION_CASES) {
+  if (DELIBERATELY_UNCOVERED.has(id)) continue;
+  test(`recorded failure redacts: ${id}`, () => {
+    const failure = recordedFailure(transcript);
+    for (const secret of secrets) assert.equal(failure.includes(secret), false, `leaked ${JSON.stringify(secret)}: ${JSON.stringify(failure)}`);
+    for (const text of [keep ?? []].flat()) assert.ok(failure.includes(text), `lost ${JSON.stringify(text)}: ${JSON.stringify(failure)}`);
+    assert.doesNotMatch(failure, /\x1b/, 'no terminal escape survives');
+  });
+}
+
+test('the two uncovered shapes are left alone on purpose, because covering them damages real reasons', () => {
+  // A key and a value separated only by whitespace look exactly like a sentence
+  // that mentions a credential word. Covering `password hunter2x` would redact
+  // the next word of `password authentication failed for user "cluster"`, which
+  // is the reason a reader needs. A credential in the middle of a sentence with
+  // no key beside it and no issuer prefix has no structure to recognise at all.
+  for (const id of DELIBERATELY_UNCOVERED) {
+    const [, transcript, secrets] = REDACTION_CASES.find(([caseId]) => caseId === id);
+    assert.ok(secrets.some(secret => recordedFailure(transcript).includes(secret)),
+      `${id} is now covered: if that is by a new rule, prove it does not redact ordinary sentences, then move it out of this set`);
+  }
+  // The sentences that made the whitespace separator unusable stay intact.
+  for (const sentence of [
+    'FATAL: password authentication failed for user "cluster"',
+    'mysql: [Warning] Using a password on the command line interface can be insecure.',
+    'missing field `password` at line 3 column 5',
+    'the token was rejected by the registry',
+    'session established in 12ms',
+    'key rotation completed',
+  ]) {
+    assert.equal(recordedFailure(sentence), sentence);
+  }
+});
+
+test('the recorded failure carries no credential and no terminal control sequence', () => {
+  // The result file is committed to the repository's evidence directory and
+  // read back by people and tools, so a fixture that echoes its connection
+  // string or a token on failure must not have that copied into the file.
+  const secrets = ['Sup3rS3cret', 'hunter2', 'sk-live-abcdef0123456789', 'ZXCVBNMQWERTYUIOPASDF', 'eyJhbGciOi.payload.sig'];
+  const output = [
+    'postgres-init 启动失败 (SIGABRT)',
+    `DATABASE_URL=postgres://cluster_ab12:${secrets[0]}@127.0.0.1:5432/postgres?sslmode=disable`,
+    `mysql://root:${secrets[0]}@127.0.0.1:3306/mysql`,
+    `error: failed to connect: PASSWORD=${secrets[1]} token=${secrets[2]}`,
+    `api_key: ${secrets[3]}  Authorization: Bearer ${secrets[4]}`,
+    'secret = "quoted-value-42"  api-key=\x27single-quoted-7\x27',
+    'x-api_key=hunter2  client_secret: tucked-away-9',
+    // Shapes an adversarial probe found open at first: a URL with an empty user
+    // name, a token in a query string, and an environment-style key.
+    'redis://:p%40ssw0rd%21x@127.0.0.1:6379/7',
+    'https://h/x?access_token=QUERYSECRET&x=1',
+    'export GITHUB_TOKEN=ghp_abcdefghijklmnop',
+    // Not credentials: these must survive so the message stays readable.
+    'error: could not open file "tokens/mod.rs"',
+    'passwordless auth is not enabled for user "cluster_ab12"',
+    'tokens issued: 42  password policy: minimum 12 characters',
+    'private_key_path: /etc/tls/key.pem is readable',
+    'postgres://app@127.0.0.1:5432/db (no password)',
+    '\x1b[2K\x1b[?25lclearing line\x1b[0m and \x1b]0;window title\x07 title',
+    '   {"reason":"compiler-message","level":"warning","message":{"rendered":"noise"}}',
+    '\x1b[31merror\x1b[0m\x1b[1m: \x1b[0mlibpq: connection refused',
+  ].join('\n');
+  const result = collectRustEvidence({ root: '/fixture', cwd: '/fixture', output, exitCode: 1,
+    watched: new Set(), readDependency: () => '', readSource: () => '' });
+  assert.equal(typeof result.failure, 'string');
+  const failure = result.failure;
+  for (const secret of secrets) assert.equal(failure.includes(secret), false, `leaked ${secret}`);
+  for (const quoted of ['quoted-value-42', 'single-quoted-7', 'tucked-away-9',
+    'p%40ssw0rd%21x', 'QUERYSECRET', 'ghp_abcdefghijklmnop']) {
+    assert.equal(failure.includes(quoted), false, `leaked ${quoted}`);
+  }
+  // The value goes; the key and the shape of the message stay, so the line is
+  // still readable as "a password was rejected here".
+  assert.match(failure, /PASSWORD=<redacted>/);
+  assert.match(failure, /token=<redacted>/);
+  // The whole user information of a URL goes, not only the password: a token
+  // may be the user name (`https://ghp_…@github.com/…`). Host, port and path stay.
+  assert.match(failure, /postgres:\/\/<redacted>@127\.0\.0\.1:5432\/postgres\?sslmode=disable/);
+  assert.match(failure, /mysql:\/\/<redacted>@127\.0\.0\.1:3306\/mysql/);
+  assert.match(failure, /Authorization: Bearer <redacted>/);
+  assert.match(failure, /api_key: <redacted>/);
+  assert.match(failure, /redis:\/\/<redacted>@127\.0\.0\.1:6379\/7/);
+  assert.match(failure, /access_token=<redacted>&x=1/);
+  assert.match(failure, /export GITHUB_TOKEN=<redacted>/);
+  // Words that merely start like a credential key are not credentials.
+  assert.match(failure, /could not open file "tokens\/mod\.rs"/);
+  assert.match(failure, /passwordless auth is not enabled/);
+  assert.match(failure, /^tokens issued: 42  password policy: minimum 12 characters$/m);
+  // Accepted over-redaction, the price of the rule above: a key with a
+  // credential word anywhere in its name is redacted even when it names a path
+  // (`private_key_path`), and the user information of a URL goes even when it
+  // holds no password (`postgres://app@host`), since a user name may be a token.
+  assert.match(failure, /^private_key_path: <redacted> is readable$/m);
+  assert.match(failure, /^postgres:\/\/<redacted>@127\.0\.0\.1:5432\/db \(no password\)$/m);
+  // No escape sequence of any kind, no JSON compiler event, even when indented.
+  assert.doesNotMatch(failure, /\x1b/);
+  assert.doesNotMatch(failure, /^\s*\{/m);
+  assert.match(failure, /^error: libpq: connection refused$/m);
+  assert.match(failure, /clearing line and {2}title$/m);
+  // The reason the lane failed is still the first thing a reader sees.
+  assert.match(failure, /^postgres-init 启动失败 \(SIGABRT\)$/m);
+});
+
+test('a Rust scope that ran no harness records why it failed in its result file', t => {
+  // A cluster lane whose fixture never starts (initdb aborted because its
+  // dynamic libraries were gone) exits 1 before Cargo prints a single
+  // "Running" line. The result file used to hold `harnesses: []` and nothing
+  // else, so the failure could not be read back from the evidence at all.
+  const project = fixture(t, { pass });
+  const file = 'tests/contract.rs';
+  const targetConfig = { ...project.config, results: '.harness/evidence',
+    evidence: { global_impact: ['input.txt'], cluster_files: { postgres: [file] } } };
+  writeFileSync(join(project.root, 'semantic/config.json'), JSON.stringify(targetConfig));
+  const reason = 'postgres-init 启动失败 (SIGABRT)';
+  const scoped = { ...project.config, results: '.harness/results-cluster-postgres.json' };
+  const result = recordRustEvidence({ root: project.root, config: scoped, targetConfig, scope: 'cluster-postgres',
+    expectedFiles: [file],
+    cargo: process.execPath,
+    cargoArgs: ['-e', `console.error(${JSON.stringify(reason)}); process.exit(1)`],
+    spawnOptions: { cwd: project.root } });
+  assert.equal(result.exitCode, 1);
+  const evidence = JSON.parse(readFileSync(join(project.root, scoped.results), 'utf8'));
+  assert.equal(evidence.scope_outcome, 'fail');
+  assert.equal(evidence.exit_code, 1);
+  assert.deepEqual(evidence.harnesses, []);
+  assert.equal(typeof evidence.failure, 'string', 'the result file names the failure');
+  assert.match(evidence.failure, /SIGABRT/, 'the reason from the transcript is kept');
+  assert.doesNotMatch(evidence.failure, /\x1b\[/, 'terminal colour codes are stripped');
+  // A passing scope has no failure to record.
+  const passing = fixture(t, { pass });
+  const target = { ...passing.config, results: '.harness/evidence',
+    evidence: { global_impact: ['input.txt'], cluster_files: { postgres: [file] } } };
+  writeFileSync(join(passing.root, 'semantic/config.json'), JSON.stringify(target));
+  writeFileSync(join(passing.root, file), '#[test] fn root_case() {}\n');
+  const executable = join(passing.root, 'target', 'contract');
+  const output = [
+    JSON.stringify({ reason: 'compiler-artifact', profile: { test: true }, executable, target: { src_path: join(passing.root, file) } }),
+    `Running tests/contract.rs (${executable})`, 'test root_case ... ok',
+    'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;',
+  ].join('\n');
+  const ok = recordRustEvidence({ root: passing.root, config: { ...passing.config, results: scoped.results },
+    targetConfig: target, scope: 'cluster-postgres', expectedFiles: [file],
+    cargo: process.execPath, cargoArgs: ['-e', `console.log(${JSON.stringify(output)})`], spawnOptions: { cwd: passing.root } });
+  assert.equal(ok.exitCode, 0);
+  assert.equal(Object.hasOwn(ok.evidence, 'failure'), false);
+});
+
+/* A configuration shaped like the repository's: cluster files per database, the
+ * command that produces each database's evidence, and the Windows-native files. */
+const gapConfig = {
+  evidence: {
+    cluster_files: {
+      postgres: ['store/src/providers/postgres/run.rs', 'store/src/providers/postgres/other.rs'],
+      mysql: ['store/src/providers/mysql/run.rs'],
+      shared: ['server/tests/cluster_process.rs'],
+    },
+    cluster_commands: { postgres: 'npm test -- --with-cluster=pg', mysql: 'npm test -- --with-cluster=mysql' },
+  },
+  windows_native_evidence: {
+    scenarios: ['windows-only', 'windows-plus-regular', 'windows-plus-regular-gap'],
+    tests: ['device/tests/windows_http_run.rs', 'device-job/src/sandbox_token.rs'],
+  },
+};
+const passAll = files => Object.fromEntries(files.map(file => [`test:${file}`, 'pass']));
+
+test('a scenario is a gap only when a bound file has no passing record, and the gap names its lane', () => {
+  const regular = 'engine/tests/run.rs';
+  const unrun = 'engine/tests/never_ran.rs';
+  const held = new Map([
+    ['settled', [regular, 'store/src/providers/postgres/run.rs']],
+    ['standard-gap', [regular, unrun]],
+    ['pg-gap', ['store/src/providers/postgres/other.rs']],
+    ['mysql-gap', ['store/src/providers/mysql/run.rs', regular]],
+    ['shared-gap', ['server/tests/cluster_process.rs']],
+    ['two-lanes', ['store/src/providers/mysql/run.rs', 'server/tests/cluster_process.rs']],
+  ]);
+  const results = {
+    ...passAll([regular, 'store/src/providers/postgres/run.rs']),
+    'test:store/src/providers/mysql/run.rs': 'fail',
+  };
+  const { gaps, undeclared } = scenarioEvidenceGaps({ held, results, config: gapConfig, platform: 'darwin' });
+  // This fixture binds no declared Windows scenario, so both declared Windows
+  // files are dead entries here: the gap kinds above are unaffected by them,
+  // and the dead entries are reported separately (covered by the next tests).
+  assert.deepEqual(undeclared, ['device/tests/windows_http_run.rs', 'device-job/src/sandbox_token.rs']);
+  assert.deepEqual(gaps.map(({ scenario, kind, lanes }) => ({ scenario, kind, lanes })), [
+    // `settled` is absent: every bound file passed.
+    { scenario: 'standard-gap', kind: 'lane', lanes: ['npm test'] },
+    { scenario: 'pg-gap', kind: 'lane', lanes: ['npm test -- --with-cluster=pg'] },
+    // The regular file passed, so only the failed MySQL file is in the gap.
+    { scenario: 'mysql-gap', kind: 'lane', lanes: ['npm test -- --with-cluster=mysql'] },
+    { scenario: 'shared-gap', kind: 'lane', lanes: ['npm test -- --with-cluster'] },
+    // Neither file passed, so both of their lanes are named, sorted, once each.
+    { scenario: 'two-lanes', kind: 'lane', lanes: ['npm test -- --with-cluster', 'npm test -- --with-cluster=mysql'] },
+  ]);
+  // Only the files that did not pass are listed, so the message says what to run.
+  assert.deepEqual(gaps.find(({ scenario }) => scenario === 'mysql-gap').files, ['store/src/providers/mysql/run.rs']);
+  // A failed record is a gap like a missing one; it is never read as a pass.
+  assert.equal(gaps.some(({ scenario }) => scenario === 'settled'), false);
+  // Nothing bound is nothing to prove.
+  assert.deepEqual(scenarioEvidenceGaps({ held: new Map([['empty', []]]), results, config: gapConfig }).gaps, []);
+});
+
+test('a scenario whose whole gap is declared Windows-native blocks off Windows unless their evidence is deferred', () => {
+  // Its regular file passes here; only the Windows-native files are missing.
+  const held = new Map([
+    ['windows-only', ['device/tests/windows_http_run.rs', 'device-job/src/sandbox_token.rs']],
+    ['windows-plus-regular', ['engine/src/policy.rs', 'device-job/src/sandbox_token.rs']],
+    // A regular file is missing too, so the Windows declaration covers only part.
+    ['windows-plus-regular-gap', ['engine/src/missing.rs', 'device-job/src/sandbox_token.rs']],
+  ]);
+  const results = { 'test:engine/src/policy.rs': 'pass' };
+  // Off Windows and without --defer-windows these are gaps like any other: the
+  // declarations say where the evidence comes from, not that it may be absent.
+  const { gaps: off } = scenarioEvidenceGaps({ held, results, config: gapConfig, platform: 'darwin' });
+  assert.deepEqual(off.map(({ scenario, kind, deferred }) => ({ scenario, kind, deferred })), [
+    { scenario: 'windows-only', kind: 'windows', deferred: false },
+    { scenario: 'windows-plus-regular', kind: 'windows', deferred: false },
+    { scenario: 'windows-plus-regular-gap', kind: 'lane', deferred: false },
+  ]);
+  // With the deferral chosen, only the whole-Windows gaps are put off; a gap
+  // that also has an ordinary file is not covered by the Windows declaration.
+  const { gaps: putOff } = scenarioEvidenceGaps({ held, results, config: gapConfig, platform: 'darwin', deferWindows: true });
+  assert.deepEqual(putOff.map(({ scenario, kind, deferred, lanes }) => ({ scenario, kind, deferred, lanes })), [
+    { scenario: 'windows-only', kind: 'windows', deferred: true, lanes: ['npm test'] },
+    { scenario: 'windows-plus-regular', kind: 'windows', deferred: true, lanes: ['npm test'] },
+    { scenario: 'windows-plus-regular-gap', kind: 'lane', deferred: false, lanes: ['npm test'] },
+  ]);
+  // The same records on a Windows host: the declared evidence must exist there.
+  const { gaps: on } = scenarioEvidenceGaps({ held, results, config: gapConfig, platform: 'win32', deferWindows: true });
+  assert.deepEqual(on.map(({ scenario, deferred }) => ({ scenario, deferred })), [
+    { scenario: 'windows-only', deferred: false },
+    { scenario: 'windows-plus-regular', deferred: false },
+    { scenario: 'windows-plus-regular-gap', deferred: false },
+  ]);
+});
+
+test('a declared Windows-native file must be bound by a declared Windows scenario', () => {
+  // The exemption is read from `windows_native_evidence.tests`, which is a list
+  // of paths anyone can extend. A file in that list that no declared Windows
+  // scenario binds exempts nothing and only widens the escape hatch, so it is
+  // reported on its own and the check blocks on it.
+  const held = new Map([
+    ['windows-only', ['device/tests/windows_http_run.rs']],
+    ['ordinary', ['engine/src/run.rs']],
+  ]);
+  const config = {
+    ...gapConfig,
+    windows_native_evidence: {
+      scenarios: ['windows-only'],
+      tests: ['device/tests/windows_http_run.rs', 'device-job/src/sandbox_token.rs', 'device/tests/nowhere_bound.rs'],
+    },
+  };
+  const { gaps, undeclared } = scenarioEvidenceGaps({ held, results: {}, config, platform: 'darwin', deferWindows: true });
+  // sandbox_token is bound by a scenario here, but not by a *declared* one.
+  assert.deepEqual(undeclared, ['device-job/src/sandbox_token.rs', 'device/tests/nowhere_bound.rs']);
+  // The gaps themselves are unaffected by the dead declarations.
+  assert.deepEqual(gaps.map(({ scenario, kind }) => ({ scenario, kind })), [
+    { scenario: 'windows-only', kind: 'windows' },
+    { scenario: 'ordinary', kind: 'lane' },
+  ]);
+  // Remove the dead entries and the violation disappears.
+  const clean = { ...config, windows_native_evidence: { scenarios: ['windows-only'], tests: ['device/tests/windows_http_run.rs'] } };
+  assert.deepEqual(scenarioEvidenceGaps({ held, results: {}, config: clean, platform: 'darwin', deferWindows: true }).undeclared, []);
+  // A declared Windows scenario that does not exist as a bound scenario exempts
+  // nothing: its id is simply not in `held`, so its files stay undeclared.
+  const ghost = { ...config, windows_native_evidence: { scenarios: ['no-such-scenario'], tests: ['device/tests/windows_http_run.rs'] } };
+  assert.deepEqual(scenarioEvidenceGaps({ held, results: {}, config: ghost, platform: 'darwin' }).undeclared, ['device/tests/windows_http_run.rs']);
+  // A broken cluster command is an error, never a silent fall back to `npm test`.
+  const pgGap = { held: new Map([['pg', ['store/src/providers/postgres/run.rs']]]), results: {} };
+  const withCommands = cluster_commands => ({ ...gapConfig, evidence: { ...gapConfig.evidence, cluster_commands } });
+  assert.throws(() => scenarioEvidenceGaps({ ...pgGap, config: withCommands({ postgres: null }) }), /cluster_commands\.postgres/);
+  assert.throws(() => scenarioEvidenceGaps({ ...pgGap, config: withCommands({ postgres: '' }) }), /cluster_commands\.postgres/);
+  assert.throws(() => scenarioEvidenceGaps({ ...pgGap, config: withCommands({ postgres: '   ' }) }), /cluster_commands\.postgres/);
+  assert.throws(() => scenarioEvidenceGaps({ ...pgGap, config: withCommands({ postgres: 42 }) }), /cluster_commands\.postgres/);
+  // The whole table may be mis-declared too: a string or an array is not a
+  // table of commands, and reading a property of it must not look like a lookup.
+  for (const broken of ['npm test', ['npm test'], 7, true]) {
+    assert.throws(() => scenarioEvidenceGaps({ ...pgGap, config: withCommands(broken) }), /cluster_commands must be an object/);
+  }
+  // An absent table is a project with no cluster lanes; that is not an error.
+  assert.deepEqual(scenarioEvidenceGaps({ ...pgGap, config: withCommands(undefined) }).gaps.map(({ lanes }) => lanes),
+    [['npm test -- --with-cluster=pg']]);
 });
 
 test('the suite combines observed Rust and Node receipts before resolving a shared scenario', async t => {
@@ -855,7 +1336,7 @@ test('the formal driver builds a fresh SDK once before Rust reverse tests load i
     }
     const driver = 'scripts/test-engine.mjs';
     mkdirSync(join(root, 'scripts'));
-    for (const path of [driver, 'scripts/with-cargo.mjs', 'scripts/test-engine-select.mjs', 'scripts/machine.mjs', 'scripts/rust-test-scheduling.mjs', 'scripts/rust-test-scheduling.test.mjs', 'scripts/rust-target-cache.mjs']) {
+    for (const path of [...driverScripts, 'scripts/rust-test-scheduling.test.mjs']) {
       cpSync(new URL(`../../../../${path}`, import.meta.url), join(root, path));
     }
     cpSync(new URL('../scripts', import.meta.url), join(root, '.agents/skills/develop-harness/scripts'), { recursive: true });
@@ -903,14 +1384,28 @@ test('the formal driver builds a fresh SDK once before Rust reverse tests load i
       ...['lane_a', 'lane_b', 'media_revoked', 'media_ws', 'media_http'].map(
         name => `packages/engine/crates/engine-server/tests/fixed_http_mcp_reverse_${name}.test.mjs`),
       'packages/engine/crates/device-executor/tests/http_mcp_loopback.test.mjs',
-      'packages/diagnostic-platform/tests/host.test.mjs', 'packages/mock-model/tests/mock.test.mjs',
+      'packages/mock-model/tests/mock.test.mjs',
       'packages/engine/tests/resolve.test.mjs',
+      // The diagnostics stage requires a complete receipt from each of these modules.
+      ...['bench_trace/tests.rs', 'maintenance/delivery/tests.rs', 'scheduler.rs'].map(
+        module => `packages/engine/crates/engine-server/src/${module}`),
       'scripts/stage-native-artifacts.test.mjs', 'scripts/pack-device-platform.test.mjs', 'scripts/pack-engine-platform.test.mjs', 'scripts/benchmark-engine.test.mjs',
       'scripts/with-cargo.test.mjs', 'scripts/rust-target-cache.test.mjs',
       'scripts/test-engine-env.test.mjs',
       'scripts/benchmark.test.mjs', 'scripts/cluster-selection.test.mjs', 'scripts/test-engine-select.test.mjs',
       'scripts/worktree.test.mjs',
-    ]) put(testPath, passingTest);
+      // Every pattern a stage of the real driver selects must match a file here, or the driver
+      // refuses the stage with `No files match`. The conversation lane and the publish script
+      // test were added to the driver without being added to this list.
+      'packages/conversation-data/tests/observation.test.mjs', 'packages/conversation-skeleton/tests/classic.test.mjs',
+      'scripts/publish-packages.test.mjs',
+      // The standalone Device package's tests join the product-Device stage.
+      'packages/device/tests/device.test.mjs',
+      // The harness's own tests and the extension checks' tests ride in this lane too.
+      '.agents/skills/develop-harness/tests/fixture.test.mjs', 'semantic/checks/fixture.test.mjs',
+      // The cluster tier selects the cross-platform install case from this one file by name.
+      '.agents/skills/develop-harness/tests/workspace-platforms.test.mjs',
+    ]) put(testPath, testPath.endsWith('.rs') ? '#[test] fn diagnostic_case() {}\n' : passingTest);
     put('packages/engine-sdk/tests/sdk.test.ts', `
       import assert from 'node:assert/strict';
       import { basename } from 'node:path';
@@ -921,7 +1416,7 @@ test('the formal driver builds a fresh SDK once before Rust reverse tests load i
       });`);
     // Run the real suite driver and evidence collector, substituting only build tools.
     put('fake-cargo.mjs', `import childProcess from 'node:child_process';
-      import { appendFileSync, mkdirSync, rmSync, writeFileSync, writeSync } from 'node:fs';
+      import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs';
       import { syncBuiltinESMExports } from 'node:module';
       import { basename, resolve } from 'node:path';
       const original = childProcess.spawnSync;
@@ -933,6 +1428,25 @@ test('the formal driver builds a fresh SDK once before Rust reverse tests load i
         if (args[0] === '--version') return { status: 0 };
         if (args[0] === 'test') {
           const executable = resolve('target/test${exeSuffix}');
+          const separator = args.indexOf('--');
+          if (args.includes('--bin') && separator >= 0 && args.slice(separator + 1).some(arg => arg.endsWith('::tests::'))) {
+            // The diagnostics stage: one libtest harness per diagnostic module, each reporting the
+            // cases that module's source declares.
+            const modules = ['bench_trace/tests.rs', 'maintenance/delivery/tests.rs', 'scheduler.rs'];
+            const lines = modules.flatMap(module => {
+              const source = resolve('packages/engine/crates/engine-server/src', module);
+              const names = [...readFileSync(source, 'utf8').matchAll(/#\\[(?:tokio::)?test\\]\\s*(?:async\\s+)?fn\\s+(\\w+)/g)].map(match => match[1]);
+              // Cargo links one executable per test target, and the collector attributes a harness by
+              // its executable, so each module reports its own.
+              const moduleExecutable = resolve('target', 'diagnostic-' + module.replaceAll('/', '-'));
+              return [JSON.stringify({ reason: 'compiler-artifact', profile: { test: true }, executable: moduleExecutable, target: { src_path: source } }),
+                'Running tests/' + module + ' (' + moduleExecutable + ')', 'running ' + names.length + ' tests',
+                ...names.map(name => 'test ' + name + ' ... ok'),
+                'test result: ok. ' + names.length + ' passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;', ''];
+            });
+            writeSync(options.stdio[1], lines.join('\\n'));
+            return { status: 0 };
+          }
           if (args.includes('--workspace')) {
             for (const binary of ['anywhere-device', 'anywhere-engine']) rmSync(resolve('target', binary + '${exeSuffix}'), { force: true });
           }
@@ -969,6 +1483,7 @@ test('the formal driver builds a fresh SDK once before Rust reverse tests load i
     assert.equal(run.status, 0, run.stdout + run.stderr);
     assert.deepEqual(readFileSync(join(root, 'calls.log'), 'utf8').trim().split('\n'), [
       '@anywhere-x/device-protocol build', '@anywhere-x/engine-sdk build', '@anywhere-x/engine-runtime build',
+      '@anywhere-x/conversation-data build', '@anywhere-x/conversation-skeleton build',
       'anywhere-device',
       'anywhere-engine',
       ...(process.platform === 'darwin' ? ['http-shell-fixture'] : []),
@@ -990,7 +1505,7 @@ test('Rust test entry reuses and reclaims only its own cache', t => {
   const { root } = fixture(t, { pass });
   mkdirSync(join(root, 'scripts'));
   mkdirSync(join(root, 'packages/engine'), { recursive: true });
-  for (const path of ['scripts/test-engine.mjs', 'scripts/with-cargo.mjs', 'scripts/test-engine-select.mjs', 'scripts/machine.mjs', 'scripts/rust-test-scheduling.mjs', 'scripts/rust-target-cache.mjs']) {
+  for (const path of driverScripts) {
     cpSync(new URL(`../../../../${path}`, import.meta.url), join(root, path));
   }
   cpSync(new URL('../scripts', import.meta.url), join(root, '.agents/skills/develop-harness/scripts'), { recursive: true });
@@ -1078,7 +1593,9 @@ test('Rust test entry reuses and reclaims only its own cache', t => {
   for (const exitCode of [0, 7]) {
     result = run({ FIXTURE_GROW_CACHE: '1', FIXTURE_CARGO_EXIT: String(exitCode), ANYWHERE_DRIVER_TARGET_LIMIT: '1' });
     assert.equal(result.status, exitCode, result.stdout + result.stderr);
-    assert.match(result.stdout, /Reclaimed /);
+    // The driver reports a reclaim on stderr: it is a diagnostic about the shared cache, not a
+    // test result, so it must not pollute the Rust harness transcript on stdout.
+    assert.match(result.stderr, /Reclaimed /);
     assert.equal(existsSync(artifact), false);
     assert.equal(existsSync(join(buildDir, 'large-build')), false);
     assert.ok(existsSync(join(cache, '.anywhere-test-cache')));
@@ -1093,7 +1610,7 @@ test('the cluster suite records the complete macOS SQLite target before starting
   const targetDir = join(root, 'shared-target');
   mkdirSync(join(root, 'scripts'));
   mkdirSync(join(root, 'packages/engine'), { recursive: true });
-  for (const path of [driver, 'scripts/with-cargo.mjs', 'scripts/test-engine-select.mjs', 'scripts/machine.mjs', 'scripts/rust-test-scheduling.mjs', 'scripts/rust-target-cache.mjs']) {
+  for (const path of driverScripts) {
     cpSync(new URL(`../../../../${path}`, import.meta.url), join(root, path));
   }
   cpSync(new URL('../scripts', import.meta.url), join(root, '.agents/skills/develop-harness/scripts'), { recursive: true });
@@ -1162,7 +1679,6 @@ test('regenerating identical Device contracts keeps both Cargo feature graphs fr
     'semantic/specs/04-device/contracts/device-local-frame.schema.json',
   ];
   for (const file of [generator, ...contracts]) project.put(file, readFileSync(join(repo, file)));
-  cpSync(join(repo, 'node_modules/json-canonicalize'), join(project.root, 'node_modules/json-canonicalize'), { recursive: true });
   const manifest = 'packages/device-protocol/contracts/manifest.json';
   project.put('alpha/src/lib.rs', 'pub fn test_feature() -> bool { cfg!(feature = "fixture-opt-in") }');
   project.put('gamma/Cargo.toml', `[package]
@@ -1225,13 +1741,30 @@ alpha = { path = "../alpha", features = ["fixture-opt-in"] }
     assert.equal(statSync(file, { bigint: true }).mtimeNs, initial[i].mtime, file);
   }
   const authority = JSON.parse(readFileSync(join(project.root, contracts[0]), 'utf8'));
+  // The manifest carries version facts only, because pairing is decided by the version alone
+  // (DV-26): a wording change reaches the schema, not the manifest, so the binary that embeds the
+  // manifest stays fresh and a wording change cannot pass for a protocol change.
   project.put(contracts[0], JSON.stringify({ ...authority, description: 'changed in regression fixture' }));
   generate();
   assert.notDeepEqual(readFileSync(outputs[0]), initial[0].bytes);
-  assert.notDeepEqual(readFileSync(join(project.root, manifest)), initial[5].bytes);
+  assert.deepEqual(readFileSync(join(project.root, manifest)), initial[5].bytes,
+    'a wording change must not change the manifest');
   for (const workspace of [true, false]) {
     const { binary } = build(workspace);
-    assert.equal(binary.fresh, false, 'Cargo must rebuild when the embedded contract changes');
+    assert.equal(binary.fresh, true, 'a wording change does not reach the embedded manifest');
+  }
+  // The operation list is a version fact: one more operation changes the manifest the binary
+  // embeds, so both feature graphs rebuild.
+  const beforeOperations = JSON.parse(readFileSync(join(project.root, manifest), 'utf8'));
+  project.put(contracts[0], JSON.stringify({ ...authority, description: 'changed in regression fixture',
+    $defs: { ...authority.$defs, operation: { ...authority.$defs.operation,
+      enum: [...authority.$defs.operation.enum, 'fixture.probe'] } } }));
+  generate();
+  assert.deepEqual(JSON.parse(readFileSync(join(project.root, manifest), 'utf8')),
+    { ...beforeOperations, operation_count: beforeOperations.operation_count + 1 });
+  for (const workspace of [true, false]) {
+    const { binary } = build(workspace);
+    assert.equal(binary.fresh, false, 'Cargo must rebuild when the operation list changes');
   }
   rmSync(outputs[1]);
   generate();

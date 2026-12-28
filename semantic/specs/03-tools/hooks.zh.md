@@ -24,7 +24,7 @@
   同步项必填有限正数 `timeout_s` 和 `on_failure`。`pre_tool` 与 `approval` 的失败动作可选 `pass` 或 `deny`，其余同步项可选 `pass` 或 `fail`（HK-06）。异步 `session_idle` 项可声明 `timeout_s` 和 `max_retries`，缺省值由 [Hook 配置契约](../05-sdk/contracts/next-design-schemas/sessions/hooks.schema.json) 定义。公开同步回调可声明自身状态读写范围。产品可在回调里按工具名或代理编号决定是否处理事件。请求及答复字段见 [Hook 配置契约](../05-sdk/contracts/next-design-schemas/sessions/hooks.schema.json)。
 
   钩子随配置下发给**每个**代理，包括子代理（SA-08：子代理的用户是主代理，配置由派遣时的合并规则给出）；`step_boundary` 没有 matcher，产品要只对主代理生效，按回调的 `agent_id` 与创建会话时声明的主代理编号匹配。钩子 URL 必须是所有可能推进或接手这个代理的节点都能访问的地址——接手节点按同一份配置调用它（CF-08），写 `127.0.0.1` 这类只有发起节点可达的地址，接手后钩子必然失败。
-- **HK-02** 同步回调公共字段为 `event`、`event_id`、`session_id`、`agent_id` 和 `payload`，声明了 `state_reads` 且有匹配已提交字段时另带顶层 `state`（HK-15）。`event_id` 标识本次逻辑事件，同一压缩接手续做时沿用。事件的入参由 [Hook 回调契约](../05-sdk/contracts/next-design-schemas/sessions/hook-callback.schema.json) 定义。请求体排除密钥明文和配置正文（CF-07）。响应缺字段或取值非法按 HK-06 处理。
+- **HK-02** 同步回调公共字段为 `event`、`event_id`、`session_id`、`agent_id` 和 `payload`，声明了 `state_reads` 且有匹配已提交字段时另带顶层 `state`（HK-15）。`event_id` 标识本次逻辑事件，同一压缩接手续做时沿用。事件的入参由 [Hook 回调契约](../../../docs/integration/references/schemas/hook-callback.schema.json) 定义。请求体排除密钥明文和配置正文（CF-07）。响应缺字段或取值非法按 HK-06 处理。
 
   - `step_boundary` 的 `payload` 带 `phase`（`initial` 或 `before_step`）、`pending_inputs` 和 `context_compacted`。`pending_inputs` 是冻结批次中来自产品的输入，每项有 `request_id` 和 `kind`，按类型带 `title`、`text` 或 `instruction`。往返期间到达的输入留到下一个读入点。`context_compacted` 取已提交视图中最近压缩和最近读入的位置，压缩更晚时为 `true`（V-26）。
   - `pre_tool` 的 `payload` 带 `call_id`、`tool_name`、`arguments`。`approval` 另带 `requested_reviewer`（`human` 或 `ai`）及 `reason`（PM-11）。

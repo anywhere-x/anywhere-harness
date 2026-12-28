@@ -11,13 +11,13 @@ English | [中文](store-port-swap-mysql.zh.md)
 
 ## Given
 
-Reproduce with a real engine process plus a scripted model service. For the assembly registration see `packages/engine/src/assembly.py` (the store branch) and
-`packages/engine/src/config/startup.py` (`COMPONENT_TYPES`).
+Reproduce with a real engine process plus a scripted model service. For the assembly registration see `packages/engine/crates/engine-server/src/assembly.rs` (the store branch) and
+`packages/engine/crates/engine-server/src/config/deployment.rs` (`StoreSettings`).
 
 ## When
 
 1. The server-side deployment swaps SQLite for MySQL (8.0+, InnoDB, utf8mb4):
-   what is swapped is the port implementation (`store/mysql.py` and its mixins
+   what is swapped is the port implementation (`packages/engine/crates/engine-store/src/providers/mysql/`,
    split by table family), and not one line of engine code changes (N-07).
 2. MySQL's session-level GET_LOCK is used for taking sequence numbers and for
    session serialisation. A business connection that may hold locks executes
@@ -40,10 +40,10 @@ Reproduce with a real engine process plus a scripted model service. For the asse
 
 ## Glossary
 
-- **Port implementation**: a database backend that satisfies the `store/port.py`
-  protocol; the engine depends only on the port.
+- **Port implementation**: a database backend that satisfies the port traits in
+  `packages/engine/crates/engine-store/src/store/`; the engine depends only on the port.
 - **GET_LOCK**: MySQL's session-level named lock; PG's advisory lock is
   transaction-level, and the semantic difference is smoothed over uniformly by
   the pool's return path.
-- **Contract suite**: `tests/contracts/store_contract.py`, the same set of
-  cases run by all three implementations.
+- **Contract suite**: the `database-contract-tests` of `anywhere-engine-store`
+  (`packages/engine/crates/engine-store/tests/`), the same set of cases run by all three implementations.

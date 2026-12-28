@@ -28,4 +28,4 @@ Session `s-92`, main agent `m`. In step 1 the model hands over three tool calls,
 ## Glossary
 
 - **Declared order**: the order of the `tool_calls` array in the assistant message — the order in which the model expresses these calls.
-- **Common layer**: the layer in the model socket outside the provider adapters (`runtime/model_port.py`), the sole reordering point designated by M-04.
+- **Common layer**: the layer in the model socket outside the provider adapters (`reorder_tool_results` in `packages/engine/crates/engine-runtime/src/model_http/request.rs`, ordering by `order_tool_results` in `engine-core/src/lib.rs`), the sole reordering point designated by M-04.

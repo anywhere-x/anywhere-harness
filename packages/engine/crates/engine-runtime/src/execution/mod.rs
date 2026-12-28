@@ -63,6 +63,7 @@ use crate::run_state::{
 
 use self::budget::RunClock;
 use self::hooks::Boundaries;
+pub use self::hooks::STOP_VETO_LIMIT;
 use self::lease::{RunControl, StopReason};
 use self::record::ModelRecorder;
 #[cfg(test)]
@@ -80,6 +81,11 @@ pub struct AdvanceTarget<'a> {
     pub proposed_run_id: &'a str,
     pub holder: &'a str,
 }
+
+/// R-12: the failure reason of a Run the kernel gave up on for neither of its
+/// two declared reasons — not a node shutdown, not a lost execution right.
+/// Fixed engine wording; the product localises it by the declared identity.
+pub const UNEXPECTED_CANCELLATION: &str = "unexpected cancellation";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum AdvanceOutcome {
@@ -442,7 +448,7 @@ pub trait RunTools: Sync {
     /// Report an engine diagnostic the assembly should record: a fault that did
     /// not change the Run's outcome and so is not a durable fact. The Runtime
     /// hands the signal over here instead of writing to stderr or dropping it
-    /// (R-4). The default keeps the engine silent; an assembly that wants the
+    /// (R-04). The default keeps the engine silent; an assembly that wants the
     /// record overrides this. This callback performs no I/O on the Run's path.
     fn report_diagnostic(&self, _diagnostic: Diagnostic) {}
 
@@ -1124,6 +1130,7 @@ where
         recovery_only_context: false,
         estimate: None,
         sync_tool_context: false,
+        vetoes: 0,
     };
     if failed_open {
         boundaries.finish_failed_step().await?;
@@ -1173,7 +1180,7 @@ where
             boundaries.prepare_tool_sources().await?;
         }
         let result = run_steps(&mut context, entry, &model_port, &tool_port, &mut boundaries, control.interrupted()).await;
-        // R-4: a fault in the stop check is treated as permission to end, so it
+        // R-04: a fault in the stop check is treated as permission to end, so it
         // never changes the outcome and is not a durable fact. The kernel still
         // hands it back; record it through the assembly's diagnostic channel
         // instead of dropping it on the floor.
@@ -1204,7 +1211,7 @@ where
                     continue;
                 }
                 drop(current);
-                // R-1: a kernel failure the Store did not already close leaves
+                // R-05: a kernel failure the Store did not already close leaves
                 // this Run ended with its reason instead of a bare error, so the
                 // journal never keeps an open step behind an abandoned Run.
                 // Storage, lease and projection faults are not business failures:
@@ -1215,8 +1222,9 @@ where
                 return Err(error);
             }
             RunOutcome::Interrupted { .. } => {
-                control.check()?;
-                return Err(IntakeError::InvalidProjection.into());
+                // R-12: shutdown and a lost execution right are sorted out
+                // inside; the remaining unexpected cancellation ends as failed.
+                break boundaries.settle_interrupted(control).await?;
             }
             RunOutcome::Suspended { .. } => {
                 // C-05: a park releases the lease, so this step's buffered tool

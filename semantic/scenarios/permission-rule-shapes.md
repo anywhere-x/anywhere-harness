@@ -31,5 +31,5 @@ The person is present, and the attitude is cautious.
 ## Glossary
 
 - **Unsure** means the decision when no source vouches for this operation.
-- **Ask by name** means a rule wrote `ask`, or a red line explicitly requires a person's confirmation.
+- **Ask by name** means a rule wrote `ask`. The engine has no list of sensitive paths of its own, so a path is asked about only because a rule says so.
 - **Strictest** means deny is stricter than ask by name, ask by name is stricter than unsure, and unsure is stricter than trusted.

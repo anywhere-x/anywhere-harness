@@ -52,3 +52,12 @@ the render hooks the host provides.
 - [Integration handbook](https://github.com/anywhere-x/anywhere-harness/blob/main/docs/integration/README.md)
 - [Views and events](https://github.com/anywhere-x/anywhere-harness/blob/main/docs/integration/references/views-and-events.md)
 - [`@anywhere-x/conversation-data`](https://github.com/anywhere-x/anywhere-harness/blob/main/packages/conversation-data/README.md)
+
+## Terms
+
+- **Skeleton core**: the client code that derives rows from structural declarations and manages row reuse, scrolling and release. It reads only the structural fields and does not interpret entry kinds or the engine protocol.
+- **Skeleton style**: the set of rules, layout and motion that decide how entries are shown. `classic` is the current Anywhere conversation experience.
+- **Presentation node**: one row of structural declaration that a style hands to the core. Business content passes through to the renderer.
+- **Conversation entry**: the client-side projection of one timeline item, produced by `@anywhere-x/conversation-data`. The core never interprets its kind; the product supplies the render hooks.
+- **DOM**: the browser's element tree. Reusing a row means keeping the same element and its updatable component instance mounted.
+- **Projection**: a representation computed from existing data for another use, without changing the original record.

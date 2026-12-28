@@ -39,3 +39,9 @@ history pages and run details behind those projections.
 - [Integration handbook](https://github.com/anywhere-x/anywhere-harness/blob/main/docs/integration/README.md)
 - [Views and events](https://github.com/anywhere-x/anywhere-harness/blob/main/docs/integration/references/views-and-events.md)
 - [`@anywhere-x/engine-sdk`](https://github.com/anywhere-x/anywhere-harness/blob/main/packages/engine-sdk/README.md)
+
+## Terms
+
+- **Conversation data layer**: the layer that turns authorised observation results and pages read on demand into conversation entries usable by any presentation. It owns no server-side fact.
+- **Conversation entry**: the client-side projection of one timeline item, keeping its original identity, position and business meaning. Whether it is grouped or hidden is not decided here.
+- **Projection**: a representation computed from existing data for another use, without changing the original record.

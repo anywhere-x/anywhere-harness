@@ -166,7 +166,7 @@ async fn windows_command_policy_uses_verified_facts_and_frozen_approvals() {
     assert!(!fixture.operations().iter().any(|op| matches!(op.as_str(), "exec" | "file.read")));
 }
 
-// @scenario sandbox-capability-none@1540a643515bf0e2
+// @scenario sandbox-capability-none@f42ceb3a1177b18c
 // @scenario sandbox-permission-layers@1603dec01b4b8412
 #[tokio::test]
 async fn an_unbounded_command_is_trusted_whatever_the_device_reports_for_a_sandbox() {
@@ -246,7 +246,7 @@ async fn only_a_bounded_command_asks_the_device_to_verify_its_sandbox_and_the_pl
     assert!(bound.bash_prepared.lock().unwrap().contains_key("inside"));
 }
 
-// @scenario sandbox-capability-none@1540a643515bf0e2
+// @scenario sandbox-capability-none@f42ceb3a1177b18c
 // @scenario sandbox-permission-layers@1603dec01b4b8412
 #[tokio::test]
 async fn nothing_but_a_bounded_command_asks_for_the_sandbox_probe() {
@@ -316,7 +316,7 @@ async fn nothing_but_a_bounded_command_asks_for_the_sandbox_probe() {
     assert_eq!(ids, ["bare-0", "bare-1", "escape"]);
 }
 
-// @scenario sandbox-capability-none@1540a643515bf0e2
+// @scenario sandbox-capability-none@f42ceb3a1177b18c
 #[tokio::test]
 async fn an_authorized_escape_sends_no_policy_and_drops_the_sessions_path_lists_from_the_wire() {
     // The session really declares non-empty path rules (asserted below). An escape the authorization
@@ -350,7 +350,7 @@ async fn an_authorized_escape_sends_no_policy_and_drops_the_sessions_path_lists_
     }
 }
 
-// @scenario sandbox-capability-none@1540a643515bf0e2
+// @scenario sandbox-capability-none@f42ceb3a1177b18c
 #[tokio::test]
 async fn an_escape_that_nobody_authorized_opens_an_approval_whose_frozen_policy_is_the_no_policy_shape() {
     // Nobody released this escape (no rule, cautious + attended): it is "unsure" and goes to a human.
@@ -513,7 +513,7 @@ async fn the_engine_reads_no_danger_out_of_a_command_of_its_own() {
     assert_eq!(basis["source"], "rule");
 }
 
-// @scenario sandbox-capability-none@1540a643515bf0e2
+// @scenario sandbox-capability-none@f42ceb3a1177b18c
 #[tokio::test]
 async fn a_device_without_a_shell_is_refused_on_its_own_facts_even_when_the_escape_is_authorized() {
     // Shell capability is its own fact. `sandbox` says nothing about whether commands can run, and a
@@ -532,7 +532,7 @@ async fn a_device_without_a_shell_is_refused_on_its_own_facts_even_when_the_esca
     assert!(bound.bash_prepared.lock().unwrap().is_empty());
 }
 
-// @scenario sandbox-capability-none@1540a643515bf0e2
+// @scenario sandbox-capability-none@f42ceb3a1177b18c
 #[tokio::test]
 async fn an_authorized_escape_reaches_a_remote_http_device_with_no_policy_on_the_wire() {
     // The same proof as the integration test, over the HTTP transport: the Device's recorded

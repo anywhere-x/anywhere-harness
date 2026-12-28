@@ -167,7 +167,7 @@ const ZH = {
   groupCount: "{title}（{count} 条）",
   constraintsLabel: "约束",
   clusterPending: "待集群验证",
-  clusterPendingNote: "待集群验证（推送不阻塞）：",
+  clusterPendingNote: "待集群验证（由 `npm run check` 的 scenario-evidence 阻塞；`--with-cluster=pg|mysql` 单库档不等价于完整集群档）：",
   windowsDeferred: "Windows native evidence deferred:",   // contract line shared by check.mjs and map.mjs: same spelling in every language
   /* Summaries of the project extension checks. The Chinese column repeats the exact spelling each extension
    * in semantic/checks/ returns, so --lang zh-CN prints what it always printed; check.mjs matches a summary
@@ -315,7 +315,7 @@ const EN = {
   groupCount: "{title} ({count})",
   constraintsLabel: "Constraints",
   clusterPending: "cluster verification pending",
-  clusterPendingNote: "Cluster verification pending (does not block push):",
+  clusterPendingNote: "Cluster verification pending (blocked by scenario-evidence in `npm run check`; a single-database `--with-cluster=pg|mysql` run is not the complete cluster lane):",
   windowsDeferred: "Windows native evidence deferred:",   // contract line shared by check.mjs and map.mjs: same spelling in every language
   sumJournalTypes: "{n} journal types",
   sumMockScenarios: "{total} mock scenarios ({linked} serving a semantic scenario)",

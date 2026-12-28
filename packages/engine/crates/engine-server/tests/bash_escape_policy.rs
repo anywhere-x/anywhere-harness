@@ -58,7 +58,7 @@ const ESCAPE_REASON: &str = "the marker must land outside the writable scope";
 /// is decided by the approval alone (its twin in the run names a `deny` rule and is refused by it).
 const ESCAPED_COMMAND: &str = "printf escaped > ../escape-marker; /bin/cat private-fixture > ../read-marker 2>/dev/null; printf done";
 
-// @scenario sandbox-capability-none@1540a643515bf0e2
+// @scenario sandbox-capability-none@f42ceb3a1177b18c
 // @scenario sandbox-permission-layers@1603dec01b4b8412
 // @scenario sandbox-writable-scope@2100ed423a4144e2
 // @proves DV-12

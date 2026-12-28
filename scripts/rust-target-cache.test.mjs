@@ -8,7 +8,9 @@ import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
-import { CACHE_MARKER, cacheChildEnvironment, prepareSharedTarget, spawnCacheCargo, reclaimLeastRecentlyUsed, roundCapBytes, withCacheUse, workspaceCargoPaths } from "./rust-target-cache.mjs";
+import { createHash } from "node:crypto";
+import { basename } from "node:path";
+import { CACHE_MARKER, cacheChildEnvironment, prepareSharedTarget, unitKey, spawnCacheCargo, reclaimLeastRecentlyUsed, roundCapBytes, withCacheUse, workspaceCargoPaths } from "./rust-target-cache.mjs";
 import { hostTriple, resolveCargo } from "./with-cargo.mjs";
 
 const runFile = promisify(execFile);
@@ -222,10 +224,30 @@ dep-copied-bindings = { path = "../dep-copied-bindings" }
       assert.deepEqual(await closed, [0, null]);
       assert.ok(events.filter(event => event.reason === "compiler-artifact").every(event => event.fresh));
     }, cache);
+    // The receipt is the durable fact this test rests on, so it is read back
+    // before anything depends on it: the guardian wrote one for this unit.
+    const receipts = join(cache, ".last-used");
+    const receiptOf = (key) => join(receipts, createHash("sha256").update(key).digest("hex"));
+    const protectedKey = unitKey(cache, join(profile, ".fingerprint", unit, "invoked.timestamp"));
+    assert.ok(existsSync(receiptOf(protectedKey)), "the guardian records a use receipt for the protected unit");
+
+    // The incident this guards against: the 2006-dated copy was a unit of its
+    // own, with no receipt, and was evicted while its build script's receipt
+    // stayed behind. Simulate that condition: every other unit loses its
+    // receipt, so the protected unit is the only one a receipt vouches for. The
+    // real incident produced that state on its own; here it is arranged, which
+    // makes the outcome of evicting one unit independent of how four equally
+    // fresh units happen to hash.
     const { total: warm } = reclaimLeastRecentlyUsed(cache, Number.MAX_SAFE_INTEGER);
+    for (const name of readdirSync(receipts)) {
+      if (name !== basename(receiptOf(protectedKey))) rmSync(join(receipts, name));
+    }
     const { removed: warmRemoved } = reclaimLeastRecentlyUsed(cache, warm - 1);
+    assert.ok(warmRemoved.length > 0, "one unit is evicted to come under the limit");
     assert.equal(warmRemoved.some(path => path.includes(`${sep}${unit}${sep}`)), false,
       "a unit whose fingerprint has a use receipt keeps its 2006-dated output");
+    assert.ok(existsSync(bindings) && existsSync(join(fingerprint, "run-build-script-build-script-build")),
+      "the protected unit is intact: its 2006-dated output and its fingerprint");
 
     // Once the unit is the oldest thing in the cache, as after other builds have
     // refreshed everything else, a cache barely over its limit evicts it as a whole.

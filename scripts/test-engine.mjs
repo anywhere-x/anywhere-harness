@@ -8,6 +8,7 @@ import {
   spawnCacheCargo, spawnCacheCargoSync, spawnCacheChild, spawnCacheChildSync, withCacheUse, workspaceCargoPaths,
 } from "./rust-target-cache.mjs";
 import { databasePath, databaseTools, databaseVersion, readMachine } from "./machine.mjs";
+import { checkLockfilePlatforms, describeFailures, unpublishedPlatforms } from "./lockfile-platforms.mjs";
 import { matchAny, targetInputFiles, withDigestMemo } from "../.agents/skills/develop-harness/scripts/lib.mjs";
 import { changedPaths, globalDevelopmentChange, rustDevelopmentSelection } from "./test-engine-select.mjs";
 import { withCargo as withWorkspaceCargo } from "./with-cargo.mjs";
@@ -301,6 +302,34 @@ function cargoMain() {
   return status ?? 1;
 }
 
+/* `test:env` is the entry that asks "is this checkout ready to test", so it is where the two
+ * locked dependency graphs are both checked: Cargo's offline, and npm's on every platform the
+ * workspace declares a platform package for.
+ *
+ * The npm check reads the lockfile first and plans `npm ci --offline` second, over a copy of the
+ * tracked tree; it writes nothing here. Reading comes first because a plan fetches nothing: on a
+ * cold cache it accepts a lock whose platform entries carry no version, and it never sees a
+ * `resolved` that names another tarball. Either installs without an engine. An entry of a
+ * published platform that cannot be installed blocks, and so does a plan that fails. */
+async function envMain() {
+  const cargo = cargoMain();
+  const lockfile = await checkLockfilePlatforms(root);
+  console.log(`[test:env] lock entries: ${lockfile.audit.blocking.length} blocking, `
+    + `${lockfile.audit.unpublished.length} on unpublished platforms (reported) (${lockfile.duration_ms} ms incl. plans).`);
+  for (const platform of lockfile.platforms) {
+    console.log(`[test:env] npm ci ${platform.os}-${platform.cpu}: ${platform.status === 0 ? "planned" : "FAIL"} (${platform.duration_ms} ms)`);
+  }
+  if (!lockfile.ok) {
+    for (const line of describeFailures(lockfile)) console.error(`[test:env] ${line}`);
+    console.error("[test:env] package-lock.json cannot give this checkout a working install. Regenerate it: delete package-lock.json, run `npm install --package-lock-only` against the default registry from a clean tree, and review the diff.");
+    return 1;
+  }
+  const absent = unpublishedPlatforms(lockfile);
+  console.log(`[test:env] npm ci planned on ${lockfile.platforms.length} platforms offline.`
+    + (absent.length ? ` No complete entry for: ${absent.join(", ")} (reported, not blocking).` : ""));
+  return cargo === 0 ? 0 : 1;
+}
+
 // Cloud acceptance owns temporary SQL and Redis instances. Collect its Rust
 // results through the same formatter and input digest used by the local suite.
 const clusterModes = new Map([
@@ -393,6 +422,9 @@ function singleDatabaseMain(database) {
     targetConfig, scope, expectedFiles, ...cluster,
   }), { ANYWHERE_CLUSTER_DATABASE: database });
   if (!result.evidence) return result.status ?? 1;
+  // Nothing ran: the reason is on disk as well as above, so a failed lane can
+  // be read back from its result file instead of only from the terminal.
+  if (result.evidence.failure) console.error(`[test:cluster] ${scope} ran no test harness:\n${result.evidence.failure}`);
   console.log(`[test:cluster] ${scope}: ${result.evidence.scope_outcome}, input ${result.evidence.digest}.`);
   return result.exitCode;
 }
@@ -772,6 +804,14 @@ async function suiteMain(devPaths) {
     const cwd = resolve(root, directory);
     return { name, run: (_watched, _assertUnchanged, selected = patterns) => runNodeTests({ root, cwd, patterns: selected, slots }), nodeTests: { cwd, patterns } };
   }
+  /* One lane of `tests`, narrowed to the cases whose names match `pattern`: run, or not run.
+   * `node --test` options go before the files. An excluded case is not collected, so it is not a
+   * skipped test in the receipt; the case is still run, by the tier that selects it. */
+  function cases(stage, option, pattern) {
+    const { cwd, patterns } = stage.nodeTests;
+    const testArguments = (args, paths) => ['--test', ...args, option, pattern.source, ...paths];
+    return { name: stage.name, run: (_watched, _assertUnchanged, selected = patterns) => runNodeTests({ root, cwd, patterns: selected, slots, testArguments }), nodeTests: { cwd, patterns } };
+  }
   const runWorkspace = (watched, assertUnchanged) => withCargo(
       (cargo, spawnOptions) => runRustTests({
         root, watched, cargo, jobs, assertUnchanged, slots,
@@ -868,10 +908,22 @@ async function suiteMain(devPaths) {
     "scripts/pack-device-platform.test.mjs", "scripts/pack-engine-platform.test.mjs", "scripts/publish-packages.test.mjs",
     "scripts/benchmark-engine.test.mjs",
     "scripts/benchmark.test.mjs", "scripts/cluster-selection.test.mjs", "scripts/test-engine-select.test.mjs",
-    "scripts/worktree.test.mjs");
+    "scripts/worktree.test.mjs",
+    // The harness's own tests and the project extension checks' tests. They used to be
+    // reachable only by running their files by hand, so a red one stayed red for weeks
+    // without any gate noticing; they share this lane so `npm test` runs them.
+    ".agents/skills/develop-harness/tests/*.test.mjs", "semantic/checks/*.test.mjs");
+  // A real install of every published platform package downloads three platforms and is the
+  // only evidence that a wrong integrity leaves a package out. The standard tier keeps the
+  // running platform's install and the wrong-integrity case; the other platforms install in the
+  // cluster tier below, which already pays for a long run.
+  const otherPlatformsInstall = /^a real install puts the engine and device of every published platform/u;
+  const standardOnly = cases(mockTest, "--test-skip-pattern", otherPlatformsInstall);
+  const otherPlatforms = cases(tests("lockfile:other-platforms-install", ".",
+    ".agents/skills/develop-harness/tests/workspace-platforms.test.mjs"), "--test-name-pattern", otherPlatformsInstall);
   // Native Node tests share the workspace's test phase once Cargo has
   // finished linking and verified its executable plan.
-  const besideRust = [protocolTest, conversationTest, mockTest, ...(posix ? testsOf(fixed) : [])];
+  const besideRust = [protocolTest, conversationTest, standardOnly, ...(posix ? testsOf(fixed) : [])];
   const afterRust = [
     ...(posix ? [] : testsOf(fixed)),
     ...testsOf(reverse),
@@ -928,7 +980,7 @@ async function suiteMain(devPaths) {
       "tests/spawn-error.test.ts", "tests/trusted-seed.test.ts", "tests/package-cold.test.ts", "tests/sync-engine.test.ts"),
     ...sdkEngine,
     ...(process.platform === "darwin" ? [macosPrivateDeviceStage(threads)] : []),
-    mockTest,
+    mockTest, otherPlatforms,
   ] : [
     build("device-protocol:build", "@anywhere-x/device-protocol"),
     build("engine-sdk:build", "@anywhere-x/engine-sdk"),
@@ -1036,6 +1088,7 @@ try {
     : mode === "cluster" ? clusterMain()
     : mode === "evidence" ? evidenceMain()
     : mode === "rust-fast" ? rustFastMain()
+    : mode === "env" ? envMain()
     : cargoMain();
   process.exitCode = await (mode === "env" ? dispatch() : withTestCache(dispatch));
 } catch (error) {

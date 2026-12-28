@@ -21,8 +21,31 @@ use super::{
 };
 
 /// The reason recorded when a Run resumes with an open step whose model call
-/// already failed and no more specific reason was hydrated with it (R-3).
+/// already failed and no more specific reason was hydrated with it (R-12).
 const OPEN_STEP_FAILURE: &str = "the open step's model call failed before this Run resumed";
+
+/// CP-13: the most times a `completed` ending consumes a manual compaction
+/// intent and retries before it gives up and surfaces the Store's refusal.
+/// One intent is consumed per round, so this bounds a source that keeps filing
+/// intents while the ending is closing. A stop or a lost execution right ends
+/// the loop earlier on its own.
+const MAX_COMPACTION_RETRIES: u32 = 50;
+
+/// HK-14: how many consecutive times this Run's ending may be vetoed before the
+/// next ending is non-vetoable. "Each veto goes one more step, and the ending
+/// after the limit is reached is non-vetoable (K-14)", so a handler that vetoes
+/// every ending cannot keep the Run alive until the step or wall-clock budget
+/// runs out.
+///
+/// The spec states the rule but gives no number. **8 is an implementation
+/// choice**, the same order as the stop-hook limit of common agent frameworks;
+/// the number is pending in the spec (HK-14). It is a fixed value here, not a
+/// configuration key, until the spec supplies one.
+///
+/// The count is per advance: it lives in memory for this Run's current holder
+/// and starts again on takeover. That matches the rule's own word
+/// "consecutive", and the persistent hard limit (K-14) still bounds the Run.
+pub const STOP_VETO_LIMIT: usize = 8;
 
 pub(super) struct Boundaries<'a, 'claim, S, M: RunModel, T> {
     pub store: &'a RunWrites<'claim, S>,
@@ -41,14 +64,16 @@ pub(super) struct Boundaries<'a, 'claim, S, M: RunModel, T> {
     pub compaction_trigger: Option<CompactionTrigger>,
     pub compacted_at_pre_step: bool,
     pub recovery_only_context: bool,
-    /// R-5: the last predictive estimate, keyed by the effective configuration
+    /// CP-02: the last predictive estimate, keyed by the effective configuration
     /// and the exact context it was computed for. A step that changed neither
     /// reuses it without reading the context again.
     pub estimate: Option<Estimate>,
     pub sync_tool_context: bool,
+    /// HK-14: endings vetoed so far in this Run by this holder.
+    pub vetoes: usize,
 }
 
-/// One predictive estimate and what it was computed from (R-5).
+/// One predictive estimate and what it was computed from (CP-02).
 #[derive(Clone, Copy)]
 pub(super) struct Estimate {
     pub source_seq: std::num::NonZeroU64,
@@ -202,7 +227,7 @@ where
         self.window.check()?;
         let state = &mut resident.state;
         let run = state.identity();
-        // R-3: a failed terminal always carries the reason this Run knows: the
+        // R-12: a failed terminal always carries the reason this Run knows: the
         // reactive-overflow reason hydrated with the open step, else the fact
         // that its model call failed. It never records "no reason".
         let reason = state
@@ -239,7 +264,7 @@ where
         Ok(())
     }
 
-    /// R-1: the Runtime's own terminal for a failed Run, written when the Store
+    /// R-05: the Runtime's own terminal for a failed Run, written when the Store
     /// did not already write one. The reason is durable in `run.ended`.
     ///
     /// The batch is terminal-only, the same shape the Store's own intake
@@ -261,8 +286,32 @@ where
         Ok(())
     }
 
-    /// HK-14/K-13: close the open final step and commit the failed terminal in
-    /// one batch, with the stop gate's declared failure as the reason.
+    /// R-12, the last leg: what the Runtime does when the kernel hands back
+    /// "interrupted". The decision is made on the Runtime's two explicitly
+    /// declared states first, and `control.check()` raises exactly those two —
+    /// a node shutdown, which the caller hands over on (L-05), and a lost
+    /// execution right, on which not one row is written (L-09).
+    ///
+    /// What passes that check is an unexpected cancellation: the execution
+    /// right is still valid and no stop was initiated. It is wound down as
+    /// `failed`, and the failure reason states that this was an unexpected
+    /// cancellation. A node shutdown is never read as a business failure merely
+    /// because a cancellation was seen, and a user stop is never fabricated.
+    ///
+    /// The close is the ending gate's failure exit, not a terminal-only batch:
+    /// a call the holder dispatched and never saw a result for is settled as
+    /// RESULT_UNKNOWN in the same transaction, because the Store refuses to end
+    /// a step over an unfinished tool (T-13).
+    pub(super) async fn settle_interrupted(&self, control: &RunControl) -> Result<Terminal, PortError> {
+        control.check()?;
+        self.finish_stop_failure(super::UNEXPECTED_CANCELLATION).await?;
+        Ok(Terminal::Failed)
+    }
+
+    /// HK-14/K-13, R-12: close the open step and commit the failed terminal in
+    /// one batch, with the caller's reason. Two callers end a Run here: the
+    /// stop gate's declared failure, and an unexpected cancellation the kernel
+    /// handed back while the execution right was still held.
     ///
     /// T-13: every pair the Run opened must be closed by its `run.ended`. A
     /// call the holder dispatched and never saw a result for is settled here,
@@ -277,7 +326,7 @@ where
     /// that invariant is maintained by derivation alone — asynchronous tools or
     /// a stop in mid-step would open this path — and this is the correct
     /// terminal shape for it when they do.
-    async fn finish_stop_failure(&self, text: &str) -> Result<(), PortError> {
+    pub(super) async fn finish_stop_failure(&self, text: &str) -> Result<(), PortError> {
         let mut resident = self.resident.lock().await;
         self.window.check()?;
         let (run, step, dispatched, declared, blocked) = {
@@ -424,13 +473,22 @@ where
         // A `completed` terminal is behind the CP-13 guard: an intent that
         // arrived during the final answer is read before the Run closes. This
         // is the one close the guard refuses, so it is the one that retries.
-        match self.commit_rows(rows.clone()).await {
-            Err(error) if is_pending_compaction(&error) => {
-                self.consume_manual_compaction(ContextUpdate::Unchanged).await?;
-                self.commit_rows(rows).await?;
-            }
-            result => result?,
-        }
+        //
+        // CP-13: the retry is a loop, not a single second attempt. Another
+        // intent can arrive while the consumption that answers one refusal is
+        // landing, so the retried ending can be refused again. Giving up there
+        // exits the Run on a storage error with its step still open and its
+        // credential already released.
+        // A stop or a lost execution right ends the loop before the next
+        // consumption: the Run is handed over or abandoned, never closed as
+        // failed. The ending is already built, so the consumption's own
+        // context update is unused.
+        retry_behind_manual_compaction(
+            || self.commit_rows(rows.clone()),
+            || async { self.window.check() },
+            || async { self.consume_manual_compaction(ContextUpdate::Unchanged).await.map(|_| ()) },
+        )
+        .await?;
         let mut resident = self.resident.lock().await;
         resident.dispatched.clear();
         resident.tool_rewrites.clear();
@@ -469,7 +527,7 @@ where
     }
 
     async fn finish_manual_compaction(&self) -> Result<ContextUpdate, PortError> {
-        // R-2: with no known intent there is nothing to consume, so the dedicated
+        // CP-13: with no known intent there is nothing to consume, so the dedicated
         // read is skipped and this costs no round trip. An intent that arrives
         // while the step runs is still honoured, by one of two reachable paths:
         // the next `before_model` reads it and carries its replacement to the
@@ -528,6 +586,45 @@ where
                 update = merge_appended(update, &messages);
             }
             update = self.manual_after(update).await?;
+        }
+    }
+}
+
+/// CP-13: submit an ending, and each time the Store refuses it behind an
+/// unread manual compaction intent, consume the intent and submit again.
+///
+/// The loop is bounded. One intent is consumed per round, so a source that
+/// keeps filing intents while the ending is closing would otherwise keep the
+/// Run here forever; after [`MAX_COMPACTION_RETRIES`] rounds the last refusal
+/// is returned and the caller surfaces it. `check` runs before every
+/// consumption, so a stop or a lost execution right leaves at once through its
+/// own error: the Run is handed over or abandoned, never closed as failed.
+///
+/// It is written over its three effects, rather than over the Store and the
+/// claim, so the bound and the early exit can be driven directly.
+async fn retry_behind_manual_compaction<F, K, C, CE>(
+    mut submit: impl FnMut() -> F,
+    mut check: impl FnMut() -> K,
+    mut consume: impl FnMut() -> C,
+) -> Result<(), PortError>
+where
+    F: Future<Output = Result<(), PortError>>,
+    K: Future<Output = Result<(), PortError>>,
+    C: Future<Output = Result<(), CE>>,
+    CE: Into<PortError>,
+{
+    let mut rounds = 0u32;
+    loop {
+        match submit().await {
+            Err(error) if is_pending_compaction(&error) => {
+                rounds = rounds.saturating_add(1);
+                if rounds > MAX_COMPACTION_RETRIES {
+                    return Err(error);
+                }
+                check().await?;
+                consume().await.map_err(Into::into)?;
+            }
+            result => return result,
         }
     }
 }
@@ -954,6 +1051,13 @@ where
                 if !has_stop_hook(&config.value) {
                     return Ok(StopDecision::End);
                 }
+                // HK-14: this Run has already spent its vetoes, so this ending
+                // is non-vetoable. The product is not asked again: the kernel
+                // only calls this port for a vetoable end, so the limit is
+                // enforced here, on the Runtime side that owns the counter.
+                if self.vetoes >= STOP_VETO_LIMIT {
+                    return Ok(StopDecision::End);
+                }
                 let last_message = context.iter().rev().find_map(|message| match message {
                     Message::Assistant(reply) if !reply.content.trim().is_empty() => {
                         Some(reply.content.clone())
@@ -1001,7 +1105,10 @@ where
                     self.stop_applied = stop_rows(&run.run_id, step, &applied);
                     Ok(StopDecision::End)
                 }
-                Ok(Ok(StopGateReply::Held)) => Ok(StopDecision::Veto),
+                Ok(Ok(StopGateReply::Held)) => {
+                    // The same veto is still unread; it counts once, when written.
+                    Ok(StopDecision::Veto)
+                }
                 Ok(Ok(reply @ (StopGateReply::Veto(_) | StopGateReply::VetoWithState(..)))) => {
                     let (veto, applied) = match reply {
                         StopGateReply::Veto(veto) => (veto, Vec::new()),
@@ -1040,7 +1147,10 @@ where
                         }
                     };
                     match written {
-                        Ok(_) => Ok(StopDecision::Veto),
+                        Ok(_) => {
+                            self.vetoes = self.vetoes.saturating_add(1);
+                            Ok(StopDecision::Veto)
+                        }
                         Err(error) => match veto.on_failure {
                             super::stop_gate::StopFailurePolicy::Fail => {
                                 // The K-13 failure exit: close this run as failed.
@@ -1139,6 +1249,97 @@ where
 mod stop_failure_tests;
 
 #[cfg(test)]
+mod compaction_retry_tests {
+    //! CP-13: the bound and the early exit of the ending's retry loop, driven
+    //! directly over the loop's own effects. The defect the loop fixes — a
+    //! second intent landing between a refusal and the retried ending — is
+    //! not reproduced here: it needs an intent to arrive inside one
+    //! consumption, and no fixture places one there deterministically.
+
+    use super::{MAX_COMPACTION_RETRIES, retry_behind_manual_compaction};
+    use anywhere_engine_core::PortError;
+    use anywhere_engine_store::store::StoreError;
+    use std::cell::Cell;
+    use std::sync::{Arc, Mutex};
+
+    fn refused() -> PortError {
+        IntakeError::Storage(StoreError::PendingManualCompaction).into()
+    }
+
+    /// The Store refusing the ending, as `commit_batch_or_reload` reports it.
+    use crate::run_state::IntakeError;
+
+    // @proves CP-13
+    // A source that keeps filing intents cannot keep the ending here forever:
+    // after the bound the last refusal is returned as the storage error it is,
+    // rather than looping or being turned into a Run outcome.
+    #[tokio::test]
+    async fn the_ending_gives_up_after_the_bound_and_returns_the_refusal() {
+        let submits = Arc::new(Mutex::new(0u32));
+        let consumes = Arc::new(Mutex::new(0u32));
+        let (a, b) = (Arc::clone(&submits), Arc::clone(&consumes));
+        let error = retry_behind_manual_compaction(
+            || {
+                *a.lock().unwrap() += 1;
+                std::future::ready(Err::<(), PortError>(refused()))
+            },
+            || std::future::ready(Ok::<(), PortError>(())),
+            || {
+                *b.lock().unwrap() += 1;
+                std::future::ready(Ok::<(), PortError>(()))
+            },
+        )
+        .await
+        .expect_err("a source that never stops filing intents exhausts the bound");
+
+        assert_eq!(*submits.lock().unwrap(), MAX_COMPACTION_RETRIES + 1, "the last attempt is the one that gives up");
+        assert_eq!(*consumes.lock().unwrap(), MAX_COMPACTION_RETRIES, "one intent is consumed per round");
+        assert!(
+            error.downcast_ref::<IntakeError>().is_some(),
+            "the bound surfaces the Store's refusal, not a Run outcome: {error}"
+        );
+        let text = error.to_string();
+        assert!(!text.contains("failed"), "the Run is not closed as failed: {text}");
+    }
+
+    // @proves CP-13 L-05 L-09
+    // Negative control: the first refusal is answered by a consumption, and
+    // the claim check that precedes it finds a stop. The loop leaves at once
+    // with the stop's error; it neither consumes, retries, nor ends the Run as
+    // failed.
+    #[tokio::test]
+    async fn a_stop_during_consumption_leaves_the_loop_at_once() {
+        let submits = Cell::new(0u32);
+        let consumes = Cell::new(0u32);
+        let stopped = || {
+            std::future::ready(Err::<(), PortError>(
+                std::io::Error::new(std::io::ErrorKind::Interrupted, "Run is handing off on shutdown").into(),
+            ))
+        };
+        let error = retry_behind_manual_compaction(
+            || {
+                submits.set(submits.get() + 1);
+                std::future::ready(Err::<(), PortError>(refused()))
+            },
+            stopped,
+            || {
+                consumes.set(consumes.get() + 1);
+                std::future::ready(Ok::<(), PortError>(()))
+            },
+        )
+        .await
+        .expect_err("a stop ends the retry");
+
+        assert_eq!(submits.get(), 1, "the ending is not submitted again after a stop");
+        assert_eq!(consumes.get(), 0, "nothing is consumed once the claim is gone");
+        let io = error
+            .downcast_ref::<std::io::Error>()
+            .expect("the stop's own error is what leaves the loop");
+        assert_eq!(io.kind(), std::io::ErrorKind::Interrupted);
+    }
+}
+
+#[cfg(test)]
 mod estimate_key_tests {
     use super::Estimate;
     use std::num::NonZeroU64;
@@ -1152,7 +1353,7 @@ mod estimate_key_tests {
         }
     }
 
-    // @proves R-5
+    // @proves CP-02
     // The cache key carries the committed Journal sequence, not only the
     // message count. A context replacement can keep the count while changing
     // every message, so two contexts of equal length must not share an estimate.

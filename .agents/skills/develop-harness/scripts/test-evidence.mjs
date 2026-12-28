@@ -13,25 +13,106 @@ const reporter = import.meta.url;
  * Dependency files include out-of-line test modules, so their marks receive the
  * same conservative verdict as the harness that actually compiled and ran them.
  */
-/* The fn names a source file declares inside `#[cfg(...)] mod` blocks: the producer's
- * own statement that those fns are conditionally compiled, so a build without the
- * configuration honestly lacks them. Requiring them would silently drop every file
- * sharing source with a gated module. Brace counting finds the module's end; fns
+/* The test fns a source file declares behind a condition other than `test`: the
+ * producer's own statement that those fns are conditionally compiled, so a build
+ * without the configuration honestly lacks them. Requiring them would silently
+ * drop every file that mixes always-present cases with gated ones (a gated `mod`
+ * block, or a single `#[cfg(feature = "…")] #[test] fn`). `#[cfg(test)]` is where
+ * every test lives and gates nothing. Brace counting finds a module's end; fns
  * nested deeper inside keep the gate by construction. */
 const gatedFnsOf = (() => {
   const cache = new Map();
-  return (source) => {
-    if (cache.has(source)) return cache.get(source);
+  // One `#[cfg(…)]` attribute at the start of a line. Its condition may nest
+  // parentheses (`all(test, feature = "…")`), so the close is found by balance.
+  const attribute = /^\s*#\[cfg\(/;
+  const conditionOf = (line) => {
+    if (!attribute.test(line)) return null;
+    const open = line.indexOf('(');
+    let depth = 0;
+    for (let end = open; end < line.length; end++) {
+      if (line[end] === '(') depth++;
+      else if (line[end] === ')' && --depth === 0) {
+        const rest = line.slice(end + 1);
+        return rest.startsWith(']') ? { condition: line.slice(open + 1, end), tail: rest.slice(1) } : null;
+      }
+    }
+    return null;
+  };
+  // Only a configuration gate counts: a condition on a Cargo feature says the
+  // case does not exist in a build without that feature, which is the standard
+  // build. A platform condition (`unix`, `not(windows)`, `target_os`, `test`) says
+  // no such thing: on a host where it holds the case compiled and ran, and on
+  // one where it does not, nothing from this file is produced here at all.
+  // Reading a platform condition as a gate emptied `required` and made the
+  // collector skip files whose tests had in fact run.
+  //
+  // The feature condition must be asked for, not denied: under
+  // `not(feature = "…")` the case exists in the standard build, so that is no
+  // gate either. A denied feature inside `all(...)`/`any(...)` is taken at face
+  // value (the expression may still require the feature); only a `not` that
+  // wraps the whole condition is read as a denial.
+  const FEATURE = /\bfeature\s*=/;
+  const gates = (condition) => {
+    const text = condition.replace(/\s+/g, '');
+    const denied = /^not\((.*)\)$/.exec(text);
+    return FEATURE.test(denied ? '' : text);
+  };
+  const isTestFn = (lines, index) => {
+    // Anchored at the line start so a comment or a string that merely mentions
+    // `fn name` is never read as a function; `prefix` holds what stands before it.
+    const fn = /^(\s*(?:(?:#\[[^\]]*\]|\/\/[^\n]*)\s*)*)(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?(?:extern\s+"[^"]*"\s+)?fn\s+(\w+)/.exec(lines[index]);
+    if (!fn) return null;
+    // `#[test] fn case() {}` on one line: the attribute precedes the fn here.
+    if (/#\[(?:tokio::)?test/.test(fn[1])) return fn[2];
+    // Only a #[test] attribute makes it a test this parser requires; a helper
+    // compiled with the gate is never required. The attributes and comments of
+    // one item sit directly above it, however long its doc comment is: the scan
+    // ends at the first line of code, not after a fixed number of lines.
+    for (let k = index - 1; k >= 0; k--) {
+      const line = lines[k].trim();
+      if (/^#\[(?:tokio::)?test/.test(line)) return fn[2];
+      if (line && !line.startsWith('#[') && !line.startsWith('//')) break;
+    }
+    return null;
+  };
+  return (source, read = readFileSync) => {
+    // A caller that supplies its own reader (a test's fixture text) bypasses the
+    // per-path cache: the same path may stand for different text in one process.
+    if (read === readFileSync && cache.has(source)) return cache.get(source);
     const gated = new Set();
     let text;
-    try { text = readFileSync(source, 'utf8'); } catch { cache.set(source, gated); return gated; }
+    try { text = read(source, 'utf8'); } catch { cache.set(source, gated); return gated; }
     const lines = text.split('\n');
     for (let i = 0; i < lines.length; i++) {
-      const inline = /^\s*#\[cfg\((?!test\))[^)]*\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/.test(lines[i]);
-      const attribute = /^\s*#\[cfg\((?!test\))[^)]*\)\]\s*$/.test(lines[i])
-        && (/^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/.test(lines[i + 1] || ''));
-      if (!inline && !attribute) continue;
-      if (attribute) i += 1;
+      const gatedAttribute = conditionOf(lines[i]);
+      if (!gatedAttribute || !gates(gatedAttribute.condition)) continue;
+      // What the attribute applies to: on this line after the attribute, or on
+      // the next line when the attribute stands alone.
+      const inline = /^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/.test(gatedAttribute.tail);
+      // A gate that stands alone may be followed by its module's own attributes and
+      // doc comment; skip those, and stop at the first line of code.
+      let after = i + 1;
+      while (after < lines.length) {
+        const next = lines[after].trim();
+        if (!next || next.startsWith('//') || next.startsWith('#[')) { after += 1; continue; }
+        break;
+      }
+      const alone = gatedAttribute.tail.trim() === ''
+        && /^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/.test(lines[after] || '');
+      if (!inline && !alone) {
+        // Not a module: the attribute gates the item that follows it, possibly
+        // after further attributes (`#[cfg(…)] #[tokio::test] async fn …`).
+        // The item the attribute applies to follows its own attributes and doc
+        // comment; a line of code in between means the gate is not this test's.
+        for (let k = i + 1; k < lines.length; k++) {
+          const name = isTestFn(lines, k);
+          if (name) { gated.add(name); break; }
+          const line = lines[k].trim();
+          if (line && !line.startsWith('#[') && !line.startsWith('//')) break;
+        }
+        continue;
+      }
+      if (alone) i = after;
       // Find the module's opening brace, then its matching close.
       const opensAt = lines[i].lastIndexOf('{');
       let depth = 0, end = i;
@@ -40,15 +121,12 @@ const gatedFnsOf = (() => {
         if (end === i ? depth === 0 && opensAt >= 0 : depth <= 0) { if (end > i || opensAt >= 0) break; }
       }
       for (let k = i; k <= end && k < lines.length; k++) {
-        // Only a #[test] attribute on the fn makes it a test this parser requires;
-        // helpers inside the gated module are compiled with it and never required.
-        const fn = /(?:pub\s+)?(?:async\s+)?fn\s+(\w+)/.exec(lines[k]);
-        const before = lines.slice(Math.max(0, k - 3), k).join('\n');
-        if (fn && /#\[(?:tokio::)?test/.test(before)) gated.add(fn[1]);
+        const name = isTestFn(lines, k);
+        if (name) gated.add(name);
       }
       i = end;
     }
-    cache.set(source, gated);
+    if (read === readFileSync) cache.set(source, gated);
     return gated;
   };
 })();
@@ -151,7 +229,7 @@ export function collectRustEvidence({ root, cwd, output, exitCode, watched,
       // the fn is absent from builds without that configuration; requiring it here
       // would silently drop every file sharing source with a gated module, so the
       // requirement covers the tests this build actually declares as always-present.
-      const required = declared.filter(name => !gatedFnsOf(source).has(name));
+      const required = declared.filter(name => !gatedFnsOf(source, readSource).has(name));
       if (!required.length || !required.every(name => harness.tests.some(test =>
         test.name === name || test.name.endsWith('::' + name)))) continue;
       const record = { status, counts, executable: harness.executable, tests: harness.tests.filter(test =>
@@ -160,6 +238,11 @@ export function collectRustEvidence({ root, cwd, output, exitCode, watched,
       if (!previous || previous.status === 'pass' || status === 'fail') files[file] = record;
     }
   }
+  // The last lines of the transcript, kept when no harness ran: a fixture that
+  // failed to start, or a Cargo error, prints its reason and exits before the
+  // first "Running" line. Bounded and without colour codes, so the result file
+  // carries the cause instead of an empty `harnesses`.
+  const failure = harnesses.length ? undefined : transcriptTail(output);
   return {
     exit_code: exitCode,
     harnesses,
@@ -170,8 +253,129 @@ export function collectRustEvidence({ root, cwd, output, exitCode, watched,
       && harness.counts.failed === 0 && harness.counts.skipped === 0 && (allowFiltered || harness.counts.filtered === 0)
       && harness.tests.filter(test => test.status === 'ok').length === harness.counts.passed),
     files,
+    ...(failure ? { failure } : {}),
   };
 }
+
+/* The last lines a person needs in order to read why nothing ran: plain text,
+ * no Cargo JSON event, no terminal escape sequence, no credential, and at most
+ * `limit` characters.
+ *
+ * The result file is kept with the repository's evidence and read back by people
+ * and tools, so nothing a failing fixture echoes may be copied there as it
+ * stood. A fixture that aborts while connecting prints its connection string or
+ * a rejected token. Each shape is recognised by its structure rather than by one
+ * pattern per spelling, because credentials reach a transcript in more forms
+ * than any list of spellings covers; the key and the shape of the line stay, so
+ * "a password was rejected here" is still readable. */
+const REDACTED = '<redacted>';
+
+/* Every terminal escape sequence, by structure: CSI (`ESC [` … final byte in
+ * 0x40–0x7E, with any parameter and intermediate bytes), OSC, DCS, APC, PM and
+ * SOS string sequences up to their ST or BEL terminator, ESC followed by one
+ * character, and ESC followed by intermediate bytes and a final one. A string
+ * sequence never runs past the end of its line, so an unterminated one cannot
+ * swallow the reason printed after it. */
+const ESCAPE_SEQUENCES = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b[\]P^_X][^\x07\x1b\r\n]*(?:\x1b\\|\x07)?|\x1b[ -/]*[0-~]/g;
+
+/* A PEM block, from its BEGIN line to its END line inclusive, whatever it
+ * encloses and however long its body. */
+const PEM_BLOCK = /-----BEGIN [A-Z0-9 ]+-----[\s\S]*?-----END [A-Z0-9 ]+-----/g;
+
+/* A whole request header whose value is one or more credentials: the cookie
+ * headers carry the session, and `Authorization` carries the token whatever its
+ * scheme or with none. The header name stays. */
+const COOKIE_HEADER = /(\b(?:set-)?cookie\s*:\s*)[^\r\n]+/gi;
+const AUTHORIZATION_HEADER = /(\b(?:proxy-)?authorization\s*:\s*)((?:bearer|basic|digest|token|jwt|negotiate|oauth)\s+)?[^\r\n]+/gi;
+
+/* The user information of a URL: everything between `scheme://` and the `@`
+ * that ends it, with or without a colon. A token used as the user name
+ * (`https://ghp_…@github.com/…`) is as much a credential as a password, and
+ * nothing in that part is needed to read which host failed. The host, port,
+ * path and query stay.
+ *
+ * A password may itself hold `@` or `/`, and a quoted one may hold a space, so
+ * the part before the `@` runs back to the start of the URL or the last
+ * whitespace rather than stopping at those characters: the whole of
+ * `u:h@ss@w@rd@h` goes, and `h` stays. It never reaches into the path, because
+ * the `@` this matches is the last one before the first `/`, `?` or `#`.
+ *
+ * When a space or a slash inside the password makes it impossible to tell where
+ * the user information ends and the host begins, the whole URL up to the next
+ * whitespace goes: the host is then not recoverable, and a credential left in
+ * place is the worse loss. */
+const URL_USERINFO = /(\b[a-z][a-z0-9+.-]*:\/\/)(?:[^\s/?#]|[/?#](?![^\s/?#]*@))*@/gi;
+const URL_WITH_AMBIGUOUS_CREDENTIAL = /\b[a-z][a-z0-9+.-]*:\/\/[^\s]*[^\s/] [^\s]*@|\b[a-z][a-z0-9+.-]*:\/\/[^\s/]*\/[^\s/]*@/gi;
+
+/* A credential given to a command as the value of a flag: `docker login -p x`,
+ * `--password=x`, `--token x`. The flag stays so the command is still readable. */
+const CREDENTIAL_FLAG = /(\s--?(?:p|password|pw|pwd|token|api-key|apikey|secret)(?:=|\s+))(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s]+)/gi;
+
+/* A value named by a key that has a credential word anywhere in it: `password`,
+ * `token`, `secret`, `key`, `auth`, `credential`, `cookie` or `session`, so that
+ * `PGPASSWORD`, `aws_secret_access_key`, `SECRET_KEY_BASE`, `_authToken` and
+ * `apiKey` are all one shape. The key may sit in brackets (`env[PASSWORD]`) and
+ * may also name a key and its value next to each other, as in a JSON array
+ * (`["password","hunter2x"]`).
+ *
+ * The credential word must not run on into a longer ordinary word: in
+ * `passwordless`, `browser` and `keyring_path` it is followed by more letters,
+ * and those are not keys. A key whose whole last syllable happens to be a
+ * credential word (`bypass`) is taken for one; that over-redaction is accepted
+ * in exchange for never missing `SECRET_KEY_BASE`.
+ *
+ * The separator is `=`, `:` (also the full-width colon) or a tab. Whitespace
+ * alone is deliberately not a separator: `password authentication failed` and
+ * `Using a password on the command line` are sentences, not key and value, and
+ * redacting the next word of each would destroy the reason a reader needs. A
+ * quoted value is taken whole; an unquoted one ends at whitespace, a separator
+ * or `&`, so the rest of a query string stays readable. */
+const CREDENTIAL_WORD = '(?:key|token|secret|password|passwd|pwd|pw|pass|auth|credential|cookie|session)';
+// The key must be followed by its separator, and must not be the one word the
+// two header rules above already finished: `Authorization: Bearer <redacted>`
+// would otherwise have its scheme word read as a value by this rule.
+const NAMED_VALUE = new RegExp(
+  `((?<!<redacted>)(?!(?:proxy-)?authorization\\s*[:=])(?:[\\w.\\-/\\[\\]]*${CREDENTIAL_WORD}(?![A-Za-z])` +
+  `[\\w.\\-/\\]]*["']?(?:\\s*(?:=|:|：|\\t)\\s*|["']?\\s*,\\s*["'])))` +
+  `(?:"[^"\\r\\n]*"|'[^'\\r\\n]*'|[^\\s,;&)\\]}]+)`, 'gi');
+
+/* A credential that arrives with no key at all, known by the prefix its issuer
+ * gives it: GitHub, npm, Slack, OpenAI and Anthropic keys, AWS access key ids,
+ * and a signed JWT (three base64url sections). A bare `sk-` is not enough, since
+ * ordinary words begin that way; the vendor's full prefix is. */
+const KNOWN_TOKEN = /\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|npm_[A-Za-z0-9]{16,}|xox[abposr]-[A-Za-z0-9-]{10,}|sk-(?:ant-)?[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{3,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,})/g;
+
+function redactCredentials(line) {
+  return line
+    .replace(COOKIE_HEADER, `$1${REDACTED}`)
+    .replace(AUTHORIZATION_HEADER, (_, head, scheme) => `${head}${scheme ?? ''}${REDACTED}`)
+    .replace(URL_WITH_AMBIGUOUS_CREDENTIAL, REDACTED)
+    .replace(URL_USERINFO, `$1${REDACTED}@`)
+    .replace(CREDENTIAL_FLAG, `$1${REDACTED}`)
+    .replace(NAMED_VALUE, `$1${REDACTED}`)
+    .replace(KNOWN_TOKEN, REDACTED);
+}
+
+/* A line Cargo emits as a machine event: JSON with a `reason`. Anything else that
+ * merely starts with `{` is a message a fixture printed (a Debug struct, a config
+ * dump) and may hold the only statement of why nothing ran, so it is kept and
+ * redacted like any other line. */
+function isCargoEvent(line) {
+  if (!line.startsWith('{')) return false;
+  try { return typeof JSON.parse(line).reason === 'string'; } catch { return false; }
+}
+
+function transcriptTail(output, limit = 2000) {
+  const text = output.split(/\r?\n/)
+    // A PEM block spans lines, so it is removed from the whole transcript before
+    // the lines are redacted one by one.
+    .map(line => redactCredentials(line.replace(ESCAPE_SEQUENCES, '')).trim())
+    .filter(line => line && !isCargoEvent(line))
+    .join('\n');
+  const kept = text.replace(PEM_BLOCK, REDACTED);
+  return kept.length > limit ? `…${kept.slice(-limit)}` : kept;
+}
+
 
 function displayRustOutput(output, diagnostics = new Set()) {
   for (const line of output.split(/\r?\n/)) {
@@ -269,7 +473,10 @@ export function recordRustEvidence({ root, config, scope, cargo, cargoArgs, spaw
       scope_outcome: scopePassed ? 'pass' : 'fail',
       exit_code: collected.exit_code, signal: collected.signal,
       results: unchanged ? { ...results, ...derived.results } : {}, files: collected.files,
-      harnesses: collected.harnesses };
+      harnesses: collected.harnesses,
+      // Why nothing ran, when nothing ran: the fixture or Cargo reason, so the
+      // result file can be read back without the terminal that produced it.
+      ...(collected.failure ? { failure: collected.failure } : {}) };
     if (!unchanged) for (const record of Object.values(evidence.files)) record.status = 'stale';
     publish(path, evidence);
     return { evidence, exitCode: scopePassed ? 0 : (collected.exit_code || 1),
@@ -545,7 +752,7 @@ export async function recordSuiteEvidence({ root, config, stages, report = ".har
     };
   const recordExecution = (index, name, started, execution, ended, endDigest) => {
       const stage = evidence.stages[index];
-      const { exit_code, signal, error, passed, files, harnesses, cargo_targets, runtime } = execution;
+      const { exit_code, signal, error, passed, files, harnesses, cargo_targets, runtime, failure } = execution;
       if (runtime && (!/^[a-z0-9]+$/.test(runtime.platform ?? '') || !/^[a-z0-9]+$/.test(runtime.arch ?? ''))) {
         throw new Error('Invalid test execution runtime');
       }
@@ -555,6 +762,8 @@ export async function recordSuiteEvidence({ root, config, stages, report = ".har
       if (files) stage.files = files;
       if (harnesses) stage.harnesses = harnesses;
       if (cargo_targets) stage.cargo_targets = cargo_targets;
+      // A Rust stage that ran no harness keeps its reason on the stage record.
+      if (failure) stage.failure = failure;
       stage.end_digest = endDigest;
       unchanged &&= stage.end_digest === digest;
       stage.status = !unchanged ? 'stale' : exit_code === 0 && passed !== false ? 'pass' : 'fail';
@@ -670,4 +879,84 @@ export async function recordNodeEvidence({ root, config, files, scope }) {
     closeSync(fd);
     rmSync(lock);
   }
+}
+
+/** Which bound scenarios have no passing evidence, and where each one's evidence
+ * is produced. A suite's `outcome: pass` only says that what ran passed; a
+ * scenario whose tests no lane executed stays without a verdict, and nothing
+ * used to say so.
+ *
+ * `held` is the scenario → bound test files map (`scenarioTests`) and `results`
+ * the fresh `test:<file>` → status records. A scenario is settled when every
+ * bound file passed. Otherwise its gap is the files that did not pass, and the
+ * gap is one of two kinds:
+ *
+ *   - `windows`: every file in the gap is declared Windows-native *and* that
+ *     declaration is anchored: each declared file is bound by a scenario the
+ *     same declaration names. The evidence is produced only on a Windows test
+ *     host. Off Windows it blocks like any other gap unless the caller
+ *     explicitly chose to defer Windows evidence (`deferWindows`); on Windows
+ *     itself it is always a real gap.
+ *   - `lane`: the files run in a named lane of this repository. The lane is read
+ *     from the configuration, never from a second list: `cluster_commands` for a
+ *     declared PostgreSQL or MySQL file, the complete cluster lane for a
+ *     `shared` file, and the standard suite for anything else.
+ *
+ * Also returned: `undeclared`, the declared Windows-native files that no
+ * scenario in the same declaration binds. `tests` is a list of paths, so on
+ * its own it can exempt any file whatever; anchoring it to `scenarios` closes
+ * that. Such an entry exempts nothing and is reported for the caller to block.
+ *
+ * Pure: no files are read, so a test can hand in its own bindings and results.
+ * `deferred` only says this gap is the kind `--defer-windows` may put off.
+ */
+export function scenarioEvidenceGaps({ held, results, config, platform = process.platform, deferWindows = false }) {
+  const declared = config.evidence?.cluster_files ?? {};
+  const databaseOf = file => ['postgres', 'mysql', 'shared'].find(name => (declared[name] ?? []).includes(file)) ?? null;
+  const declaredCommands = config.evidence?.cluster_commands;
+  // The table itself may be mis-declared (a string, an array). Reading a property
+  // of such a value does not fail, so it is checked by its type before any lookup.
+  if (declaredCommands !== undefined && declaredCommands !== null &&
+      (typeof declaredCommands !== 'object' || Array.isArray(declaredCommands))) {
+    throw new Error(`semantic/config.json: evidence.cluster_commands must be an object of database → command, got ${JSON.stringify(declaredCommands)}`);
+  }
+  const commands = declaredCommands ?? {};
+  // A command that is present but not a non-blank string is a broken declaration.
+  // Falling back to the standard lane would send the reader to run a suite that
+  // cannot produce this file's evidence, so it is refused instead.
+  for (const database of ['postgres', 'mysql']) {
+    const command = commands[database];
+    if (command !== undefined && (typeof command !== 'string' || !command.trim())) {
+      throw new Error(`semantic/config.json: evidence.cluster_commands.${database} must be a command string, got ${command === null ? 'null' : JSON.stringify(command)}`);
+    }
+  }
+  const laneOf = file => {
+    const database = databaseOf(file);
+    if (database === 'shared') return 'npm test -- --with-cluster';
+    if (database) return commands[database] ?? `npm test -- --with-cluster=${database === 'postgres' ? 'pg' : database}`;
+    return 'npm test';
+  };
+  // The exemption is anchored: a declared file counts as Windows-native only
+  // when a scenario named by the same declaration binds it.
+  const native = config.windows_native_evidence ?? {};
+  const nativeScenarios = new Set(native.scenarios ?? []);
+  const nativeFiles = new Set(native.tests ?? []);
+  const boundByNativeScenario = new Set(
+    [...nativeScenarios].flatMap(scenario => held.get(scenario) ?? []));
+  const windowsOnly = new Set([...nativeFiles].filter(file => boundByNativeScenario.has(file)));
+  const undeclared = [...nativeFiles].filter(file => !boundByNativeScenario.has(file));
+  const gaps = [];
+  for (const [scenario, files] of held) {
+    if (!files.length) continue;
+    const missing = files.filter(file => results[`test:${file}`] !== 'pass');
+    if (!missing.length) continue;
+    const kind = missing.every(file => windowsOnly.has(file)) ? 'windows' : 'lane';
+    gaps.push({
+      scenario, kind, files: missing,
+      // The deferral is the caller's explicit choice, never the host's alone.
+      deferred: kind === 'windows' && platform !== 'win32' && deferWindows,
+      lanes: [...new Set(missing.map(laneOf))].sort(),
+    });
+  }
+  return { gaps, undeclared };
 }

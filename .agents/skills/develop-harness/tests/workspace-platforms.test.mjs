@@ -1,50 +1,321 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  PLATFORMS, UNPUBLISHED_PLATFORMS, auditPlatformEntries, checkLockfilePlatforms, describeFailures, entryProblem,
+  materialize, tarballUrl, trackedPaths, unpublishedPlatforms,
+} from '../../../../scripts/lockfile-platforms.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const readJson = file => JSON.parse(readFileSync(file, 'utf8'));
+// Provided by the npm lifecycle (`npm test`). A missing npm is a failure, never a skip.
+const npmCli = () => {
+  assert.ok(process.env.npm_execpath, 'run through npm so npm_execpath points at the npm CLI');
+  return process.env.npm_execpath;
+};
+const PLATFORM_PACKAGE = /^@anywhere-x\/(?:engine|device)-([a-z0-9]+)-([a-z0-9]+)$/;
+const hostPlatform = `${process.platform}-${process.arch}`;
 
-test('ordinary install and ci link the SDK workspaces without native platform packages or network', t => {
-  const root = mkdtempSync(join(tmpdir(), 'workspace-platforms-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const manifest = readJson(join(repo, 'package.json'));
-  const workspaces = ['device-protocol', 'engine-sdk', 'engine-runtime'].map(directory => ({
-    directory,
-    manifest: readJson(join(repo, 'packages', directory, 'package.json')),
-  }));
-  const names = new Set(workspaces.map(({ manifest }) => manifest.name));
-  const write = (directory, value) => {
-    mkdirSync(directory, { recursive: true });
-    writeFileSync(join(directory, 'package.json'), JSON.stringify(value));
-  };
-  write(root, { name: 'workspace-platform-fixture', private: true,
-    workspaces: manifest.workspaces, optionalDependencies: manifest.optionalDependencies });
-  for (const { directory, manifest: { name, version, dependencies, optionalDependencies, os, cpu } } of workspaces) {
-    // Keep the local dependency graph and install constraints. Registry dependencies
-    // are outside this offline fixture.
-    const localDependencies = Object.fromEntries(
-      Object.entries(dependencies ?? {}).filter(([dependency]) => names.has(dependency)),
-    );
-    write(join(root, 'packages', directory), {
-      name, version, dependencies: localDependencies, optionalDependencies, os, cpu,
-    });
-  }
-  for (const command of ['install', 'ci']) {
-    const args = [command, '--offline', '--ignore-scripts', '--no-audit', '--no-fund'];
-    const result = process.platform === 'win32'
-      ? spawnSync(join(process.env.SystemRoot, 'System32/cmd.exe'), ['/d', '/s', '/c', 'npm ' + args.join(' ')], { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 15000 })
-      : spawnSync('npm', args, { cwd: root, encoding: 'utf8', timeout: 15000 });
-    assert.equal(result.status, 0, command + ' could not install the SDK workspaces: ' + result.stderr);
-    for (const { directory, manifest: { name } } of workspaces) {
-      assert.equal(realpathSync(join(root, 'node_modules', name)), realpathSync(join(root, 'packages', directory)));
+/* Every platform package the lock holds an installable entry for. */
+function publishedPlatformPackages(lock) {
+  return Object.keys(lock.packages).filter(path => path.startsWith('node_modules/') && PLATFORM_PACKAGE.test(path.slice('node_modules/'.length)))
+    .filter(path => !entryProblem(lock.packages[path], path.slice('node_modules/'.length)))
+    .map(path => path.slice('node_modules/'.length)).sort();
+}
+const platformOf = name => name.replace('@anywhere-x/', '').replace(/^(?:engine|device)-/, '');
+
+/* Run the npm CLI in `cwd`, with the lifecycle's variable settings removed so that a test's own
+ * `--offline` cannot limit what an install may fetch. The registry does time out (measured from
+ * here: 5 of 12 requests), so an install retries a timed-out fetch before it is called a failure. */
+const RETRIES = ['--fetch-retries=5', '--fetch-retry-mintimeout=2000', '--fetch-retry-maxtimeout=60000'];
+function npmIn(cwd, args, { cache, timeout = 240_000 } = {}) {
+  const env = { ...process.env, NODE_OPTIONS: '' };
+  delete env.NODE_TEST_CONTEXT; delete env.npm_config_offline; delete env.npm_config_prefer_offline;
+  if (cache) env.npm_config_cache = cache; else delete env.npm_config_cache;
+  return spawnSync(process.execPath, [npmCli(), ...args, ...RETRIES], { cwd, env, encoding: 'utf8', timeout });
+}
+const planArgs = (os, cpu) => ['ci', '--dry-run', '--ignore-scripts', '--no-audit', '--no-fund', '--offline', '--loglevel=error', `--os=${os}`, `--cpu=${cpu}`];
+const installArgs = (os, cpu) => ['ci', '--ignore-scripts', '--no-audit', '--no-fund', '--loglevel=warn', `--os=${os}`, `--cpu=${cpu}`];
+const installedVersion = (root, name) => { try { return JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')).version; } catch { return undefined; } };
+
+const workspaceDirectories = () => spawnSync('git', ['ls-files', 'packages/*/package.json'], { cwd: repo, encoding: 'utf8' })
+  .stdout.trim().split('\n').map(file => dirname(file)).sort();
+
+test('the committed lockfile installs the engine and device of every published platform, and plans on every declared one', { timeout: 120_000 }, async () => {
+  const lock = readJson(join(repo, 'package-lock.json'));
+  // Every workspace is recorded in the lock, and everything a workspace declares as an optional
+  // dependency is an entry package or one platform package of it.
+  const directories = workspaceDirectories();
+  assert.deepEqual(Object.keys(lock.packages).filter(path => /^packages\/[^/]+$/.test(path)).sort(), directories);
+  for (const directory of directories) {
+    for (const name of Object.keys(readJson(join(repo, directory, 'package.json')).optionalDependencies ?? {})) {
+      assert.match(name, /^@anywhere-x\/(?:engine|device)(?:-[a-z0-9]+-[a-z0-9]+)?$/, `${directory} declares ${name}, which is neither an entry package nor a platform package`);
     }
-    const lock = readJson(join(root, 'package-lock.json'));
-    assert.deepEqual(Object.keys(lock.packages).filter(path => path.startsWith('node_modules/')).sort(),
-      [...names].map(name => 'node_modules/' + name).sort());
+  }
+  // Nothing that is published may be unresolvable. That is what makes the install of a670efa
+  // leave the engine out on every platform that has one.
+  const audit = auditPlatformEntries(lock);
+  assert.deepEqual(audit.blocking, [], `platform packages the registry serves cannot be installed:\n${describeFailures({ audit, platforms: [] }).join('\n')}`);
+  // What is left is exactly the platforms with no package on the registry, named and not hidden.
+  assert.deepEqual([...new Set(unpublishedPlatforms({ audit }))].sort(), [...UNPUBLISHED_PLATFORMS].sort());
+  const result = await checkLockfilePlatforms(repo, { npm: npmCli() });
+  assert.equal(result.ok, true, describeFailures(result).join('\n'));
+  assert.deepEqual(result.platforms.map(({ os, cpu }) => `${os}-${cpu}`), PLATFORMS.map(([os, cpu]) => `${os}-${cpu}`));
+  for (const platform of result.platforms) assert.equal(platform.status, 0, `${platform.os}-${platform.cpu}: ${platform.output}`);
+});
+
+test('reading the lockfile involves no npm, so a fresh clone and a machine that has installed before read it alike', () => {
+  const lock = readJson(join(repo, 'package-lock.json'));
+  assert.deepEqual(auditPlatformEntries(JSON.parse(JSON.stringify(lock))), auditPlatformEntries(lock));
+  // Every registry entry of the lock says where it comes from and what its bytes must hash to.
+  const unverifiable = Object.entries(lock.packages)
+    .filter(([path, entry]) => path.startsWith('node_modules/') && !entry.link && (!entry.resolved || !entry.integrity))
+    .map(([path]) => path);
+  assert.deepEqual(unverifiable, [], 'registry entries without resolved or integrity');
+});
+
+test('the running platform: a real install puts its engine and device on disk at the locked version', { timeout: 120_000 }, () => {
+  // A plan fetches nothing, so it has no bytes to hash; only an install can tell a wrong integrity
+  // from a right one. The running platform is this checkout's own install, so it is checked here.
+  const lock = readJson(join(repo, 'package-lock.json'));
+  const [os, cpu] = hostPlatform.split('-');
+  const tree = materialize(repo, { manifestsOnly: true });
+  try {
+    const install = npmIn(tree, installArgs(os, cpu));
+    assert.equal(install.status, 0, `npm ci exited ${install.status}: ${install.stderr}`);
+    assert.doesNotMatch(install.stdout + install.stderr, /seems to be corrupted/u, 'npm reported a corrupted tarball');
+    const expected = publishedPlatformPackages(lock).filter(name => platformOf(name) === hostPlatform);
+    assert.ok(expected.length >= 2, `no engine and device published for ${hostPlatform}`);
+    for (const name of expected) {
+      assert.equal(installedVersion(tree, name), lock.packages[`node_modules/${name}`].version, `${name} is not on disk at its locked version`);
+      const directory = join(tree, 'node_modules', name);
+      const manifest = readJson(join(directory, 'manifest.json'));
+      const executable = manifest.engine ?? manifest.device;
+      assert.ok(existsSync(join(directory, executable.path)), `${name} carries no ${executable.path}`);
+    }
+    for (const name of publishedPlatformPackages(lock).filter(name => platformOf(name) !== hostPlatform)) {
+      assert.equal(installedVersion(tree, name), undefined, `${name} belongs to another platform`);
+    }
+  } finally {
+    rmSync(tree, { recursive: true, force: true });
+  }
+});
+
+test('a real install puts the engine and device of every published platform on disk at the locked version', { timeout: 300_000 }, () => {
+  // The other published platforms, each installed with its own os and cpu. This is the tier that
+  // pays for the downloads; the running platform is installed by the case above.
+  const lock = readJson(join(repo, 'package-lock.json'));
+  const platforms = [...new Set(publishedPlatformPackages(lock).map(platformOf))].filter(platform => platform !== hostPlatform);
+  for (const platform of platforms) {
+    const [os, cpu] = platform.split('-');
+    const tree = materialize(repo, { manifestsOnly: true });
+    try {
+      const install = npmIn(tree, installArgs(os, cpu));
+      assert.equal(install.status, 0, `${platform}: npm ci exited ${install.status}: ${install.stderr}`);
+      assert.doesNotMatch(install.stdout + install.stderr, /seems to be corrupted/u, `${platform}: npm reported a corrupted tarball`);
+      for (const name of publishedPlatformPackages(lock).filter(item => platformOf(item) === platform)) {
+        assert.equal(installedVersion(tree, name), lock.packages[`node_modules/${name}`].version, `${platform}: ${name} is not on disk at its locked version`);
+        const directory = join(tree, 'node_modules', name);
+        const manifest = readJson(join(directory, 'manifest.json'));
+        const executable = manifest.engine ?? manifest.device;
+        assert.ok(existsSync(join(directory, executable.path)), `${platform}: ${name} carries no ${executable.path}`);
+      }
+      for (const name of publishedPlatformPackages(lock).filter(item => platformOf(item) !== platform)) {
+        assert.equal(installedVersion(tree, name), undefined, `${platform}: ${name} belongs to another platform`);
+      }
+    } finally {
+      rmSync(tree, { recursive: true, force: true });
+    }
+  }
+});
+
+test('a wrong integrity hash cannot pass: the package is absent after a real install that exited 0', { timeout: 120_000 }, () => {
+  const lock = readJson(join(repo, 'package-lock.json'));
+  const host = publishedPlatformPackages(lock).find(name => name.endsWith(`-${hostPlatform}`));
+  assert.ok(host, `no platform package for ${hostPlatform} to corrupt`);
+  const tree = materialize(repo, { manifestsOnly: true });
+  try {
+    const corrupted = JSON.parse(readFileSync(join(tree, 'package-lock.json'), 'utf8'));
+    const entry = corrupted.packages[`node_modules/${host}`];
+    const body = entry.integrity.slice('sha512-'.length).split('');
+    [body[0], body[9]] = [body[9], body[0]];
+    entry.integrity = `sha512-${body.join('')}`;
+    assert.notEqual(entry.integrity, lock.packages[`node_modules/${host}`].integrity);
+    writeFileSync(join(tree, 'package-lock.json'), `${JSON.stringify(corrupted, null, 2)}\n`);
+    // Reading the lockfile cannot see it: the hash is still a 64-byte digest, only a different one.
+    assert.equal(entryProblem(entry, host), null);
+    // A plan cannot either: it fetches nothing to hash.
+    const [os, cpu] = hostPlatform.split('-');
+    assert.equal(npmIn(tree, planArgs(os, cpu), { timeout: 60_000 }).status, 0, 'a dry run accepts a lock whose hash is merely wrong');
+    // The install sees it, and does not fail: it warns and leaves the package out.
+    const install = npmIn(tree, ['ci', '--ignore-scripts', '--no-audit', '--no-fund', '--loglevel=warn']);
+    assert.equal(install.status, 0, 'npm exits 0 for a corrupted tarball: the exit status is not the evidence');
+    assert.match(install.stdout + install.stderr, /seems to be corrupted/u);
+    assert.equal(installedVersion(tree, host), undefined, 'the package with the wrong hash must not be on disk');
+  } finally {
+    rmSync(tree, { recursive: true, force: true });
+  }
+});
+
+/* Each way an entry can name something other than the package it claims. Reading the lockfile
+ * refuses every one of them, and for a published platform that blocks. `npm ci` would install from
+ * several of these without a word: the exit status is 0, nothing is logged, and what lands on disk
+ * is whatever the URL names — or nothing. */
+const MALFORMED = [
+  // [what is wrong with the entry, how to write it, the rule it breaks]
+  ['resolved names another package',
+    lock => ({ resolved: tarballUrl('@anywhere-x/engine-linux-x64', lock.version) }), /^resolved names another package: /u],
+  ['resolved is not on the public registry',
+    lock => ({ resolved: tarballUrl('@anywhere-x/engine-darwin-arm64', lock.version).replace('https://registry.npmjs.org/', 'https://evil.example.invalid/') }), /^resolved is not on the public registry: /u],
+  ['resolved is not https',
+    lock => ({ resolved: tarballUrl('@anywhere-x/engine-darwin-arm64', lock.version).replace('https://', 'http://') }), /^resolved is not https: /u],
+  ['resolved names another version',
+    () => ({ resolved: tarballUrl('@anywhere-x/engine-darwin-arm64', '9.9.9') }), /^resolved names another version: /u],
+  ['integrity is truncated',
+    () => ({ integrity: 'sha512-AAAA' }), /^integrity is not a 64-byte sha512 digest \(/u],
+  ['integrity is a 32-byte digest',
+    () => ({ integrity: `sha512-${Buffer.alloc(32, 1).toString('base64')}` }), /^integrity is not a 64-byte sha512 digest \(/u],
+  ['integrity is not base64',
+    () => ({ integrity: 'sha512-not*base64!!' }), /^integrity is not a 64-byte sha512 digest \(/u],
+  ['integrity is a 65-byte digest',
+    () => ({ integrity: `sha512-${Buffer.alloc(65, 1).toString('base64')}` }), /^integrity is not a 64-byte sha512 digest \(/u],
+  ['integrity is not sha512',
+    lock => ({ integrity: lock.integrity.replace('sha512-', 'sha384-') }), /^integrity is not sha512 \(sha384\)/u],
+];
+
+test('an entry whose resolved or integrity does not describe its own tarball blocks', () => {
+  const lock = readJson(join(repo, 'package-lock.json'));
+  const key = 'node_modules/@anywhere-x/engine-darwin-arm64';
+  const good = lock.packages[key];
+  assert.ok(good?.version, 'the lockfile holds no engine-darwin-arm64 to malformed');
+  for (const [label, corrupt, rule] of MALFORMED) {
+    const entry = { ...good, ...corrupt(good) };
+    const problem = entryProblem(entry, '@anywhere-x/engine-darwin-arm64');
+    assert.ok(problem, `${label}: passed`);
+    assert.match(problem, rule, `${label}: the rule it breaks is not the one named`);
+    // A wrong `resolved` says what the right one is, so the lockfile can be repaired from the message.
+    if (/^resolved /u.test(problem)) assert.ok(problem.endsWith(`(expected ${tarballUrl('@anywhere-x/engine-darwin-arm64', entry.version)})`), `${label}: the expected URL is not named`);
+    // In the lockfile as the repository holds it, with this one entry replaced.
+    const audit = auditPlatformEntries({ packages: { ...lock.packages, [key]: entry } });
+    assert.deepEqual(audit.blocking.map(({ where }) => where), [key], `${label}: not blocked`);
+    assert.equal(audit.blocking[0].host, true, `${label}: the running platform is where this checkout installs`);
+  }
+  // The entry as committed is none of these.
+  assert.equal(entryProblem(good, '@anywhere-x/engine-darwin-arm64'), null);
+  assert.deepEqual(auditPlatformEntries(lock).blocking, []);
+});
+
+test('a platform that is published cannot be recorded as unresolvable, on the running platform or any other', () => {
+  // The committed lockfile of a670efa recorded all twelve platform entries as `{"optional": true}`.
+  // Six are published platforms: each of those is a broken lockfile, not only the running one.
+  const lock = readJson(join(repo, '.agents/skills/develop-harness/tests/fixtures/package-lock.a670efa.broken.json'));
+  const audit = auditPlatformEntries(lock);
+  assert.deepEqual(audit.blocking.map(({ package: name }) => name).sort(), [
+    '@anywhere-x/device-darwin-arm64', '@anywhere-x/device-darwin-x64', '@anywhere-x/device-linux-x64',
+    '@anywhere-x/engine-darwin-arm64', '@anywhere-x/engine-darwin-x64', '@anywhere-x/engine-linux-x64',
+  ]);
+  assert.deepEqual([...new Set(audit.blocking.map(({ package: name }) => platformOf(name)))].sort(), ['darwin-arm64', 'darwin-x64', 'linux-x64']);
+  assert.ok(audit.blocking.every(({ state }) => /no version/u.test(state)));
+  // The other six are platforms with no package on the registry: named, and not a broken lockfile.
+  assert.deepEqual([...new Set(audit.unpublished.map(({ package: name }) => platformOf(name)))].sort(), [...UNPUBLISHED_PLATFORMS].sort());
+  assert.match(describeFailures({ audit, platforms: [] }).slice(0, 6).join('\n'), /is published, so this entry must be installable/u);
+});
+
+test('the lockfile of a670efa is refused on a warm cache and on a cold one alike', { timeout: 120_000 }, async () => {
+  const broken = '.agents/skills/develop-harness/tests/fixtures/package-lock.a670efa.broken.json';
+  const manifest = '.agents/skills/develop-harness/tests/fixtures/package.a670efa.json';
+  const coldCache = mkdtempSync(join(tmpdir(), 'workspace-platforms-cache-'));
+  try {
+    for (const [label, cache] of [['warm', undefined], ['cold', coldCache]]) {
+      // The manifests of the same commit, so that the tree is the one that lockfile belonged to.
+      const tree = materialize(repo, { manifestsOnly: true });
+      try {
+        writeFileSync(join(tree, 'package.json'), readFileSync(join(repo, manifest)));
+        writeFileSync(join(tree, 'package-lock.json'), readFileSync(join(repo, broken)));
+        // npm alone gives two answers for one lockfile, and which one depends on the machine. Warm,
+        // it refuses the plan; cold — a fresh clone — it plans it, and an install then has no engine.
+        const [os, cpu] = hostPlatform.split('-');
+        const plan = npmIn(tree, planArgs(os, cpu), { cache, timeout: 60_000 });
+        assert.equal(plan.status, label === 'warm' ? 1 : 0, `${label} cache: npm ${label === 'warm' ? 'refuses' : 'accepts'} the plan`);
+        // The check gives one answer either way: the lockfile is refused.
+        const env = { ...process.env };
+        if (cache) env.npm_config_cache = cache; else delete env.npm_config_cache;
+        const result = await checkLockfilePlatforms(tree, { npm: npmCli(), env });
+        assert.equal(result.ok, false, `${label} cache: a broken lockfile passed`);
+        assert.equal(result.planned, label === 'cold', `${label} cache: the plan is ${label === 'cold' ? 'accepted' : 'refused'}, which is why the lockfile is read first`);
+        assert.equal(result.audit.blocking.length, 6, label);
+      } finally {
+        rmSync(tree, { recursive: true, force: true });
+      }
+    }
+  } finally {
+    rmSync(coldCache, { recursive: true, force: true });
+  }
+});
+
+test('the checked tree holds only what git tracks, never node_modules or an untracked file', () => {
+  const root = mkdtempSync(join(tmpdir(), 'workspace-platforms-tracked-'));
+  try {
+    const put = file => {
+      mkdirSync(dirname(join(root, file)), { recursive: true });
+      writeFileSync(join(root, file), 'x\n');
+    };
+    for (const file of ['package.json', 'package-lock.json', 'packages/engine/package.json', 'README.md', 'node_modules/ajv/index.js', 'scratch.txt']) put(file);
+    const git = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+    git('init', '-q');
+    writeFileSync(join(root, '.gitignore'), 'node_modules/\n');
+    git('add', 'package.json', 'package-lock.json', 'packages/engine/package.json', 'README.md', '.gitignore');
+    git('-c', 'user.email=fixture@example.invalid', '-c', 'user.name=fixture', 'commit', '-q', '-m', 'fixture');
+    const names = (base, paths) => paths.map(path => path.slice(base.length + 1).replaceAll('\\', '/')).sort();
+    // `scratch.txt` is untracked but not ignored, so git lists it: the check must see exactly what
+    // a fresh `git clone` of this state would hold plus the edits already on disk.
+    assert.deepEqual(names(join(root), trackedPaths(root)),
+      ['.gitignore', 'README.md', 'package-lock.json', 'package.json', 'packages/engine/package.json', 'scratch.txt']);
+    const copy = materialize(root);
+    try {
+      assert.deepEqual(names(copy, trackedPaths(copy)), names(join(root), trackedPaths(root)));
+      assert.equal(existsSync(join(copy, 'node_modules')), false, 'the copy carries dependencies that are not in the repository');
+    } finally {
+      rmSync(copy, { recursive: true, force: true });
+    }
+    // An uncommitted edit to a tracked file is what gets checked, so a gate can refuse a bad
+    // lockfile before it is committed.
+    writeFileSync(join(root, 'package-lock.json'), '{"name":"edited"}\n');
+    const edited = materialize(root);
+    try {
+      assert.equal(readFileSync(join(edited, 'package-lock.json'), 'utf8'), '{"name":"edited"}\n');
+    } finally {
+      rmSync(edited, { recursive: true, force: true });
+    }
+    // An install reads only the manifests, and a manifests-only copy holds exactly them.
+    const minimal = materialize(root, { manifestsOnly: true });
+    try {
+      assert.deepEqual(names(minimal, trackedPaths(minimal)), ['package-lock.json', 'package.json', 'packages/engine/package.json']);
+    } finally {
+      rmSync(minimal, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a tree with no lockfile, or one that cannot be read, is refused rather than reported as installable', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'workspace-platforms-nolock-'));
+  try {
+    writeFileSync(join(root, 'package.json'), '{"name":"fixture","private":true}\n');
+    const missing = await checkLockfilePlatforms(root, { npm: npmCli() });
+    assert.equal(missing.ok, false);
+    assert.equal(missing.platforms.length, 0);
+    assert.deepEqual(describeFailures(missing), ['package-lock.json is missing']);
+    writeFileSync(join(root, 'package-lock.json'), '{"packages": {"a": ');
+    const unreadable = await checkLockfilePlatforms(root, { npm: npmCli() });
+    assert.equal(unreadable.ok, false);
+    assert.match(describeFailures(unreadable)[0], /^package-lock\.json cannot be read: /u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

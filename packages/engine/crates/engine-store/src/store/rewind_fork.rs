@@ -457,7 +457,6 @@ impl InheritedSubagent {
 /// The source's own fork marker can be outside the copied prefix or in a dead
 /// zone. Its identity and immutable provenance stay useful in either case.
 pub(crate) struct ForkOrigin {
-    pub(crate) source_session_id: String,
     pub(crate) copied_to_seq: i64,
     pub(crate) inherited: Vec<InheritedSubagent>,
 }
@@ -483,11 +482,15 @@ impl ForkOrigin {
 
     pub(crate) fn read(fact: &ArchiveFact) -> Result<Self, StoreError> {
         let content = verified_content(fact)?;
-        let source_session_id = content["source_session_id"]
+        // The marker's source is validated, not kept: nothing downstream reads
+        // it back, the copied prefix and the inherited subagents carry what the
+        // fork needs. An invalid identifier still refuses the fact.
+        if !content["source_session_id"]
             .as_str()
-            .filter(|id| valid_identifier(id))
-            .ok_or(StoreError::InconsistentState)?
-            .to_owned();
+            .is_some_and(valid_identifier)
+        {
+            return Err(StoreError::InconsistentState);
+        }
         if fact.kind != "session.forked" {
             return Err(StoreError::InconsistentState);
         }
@@ -502,7 +505,6 @@ impl ForkOrigin {
                 .as_deref(),
         )?;
         Ok(Self {
-            source_session_id,
             copied_to_seq,
             inherited,
         })

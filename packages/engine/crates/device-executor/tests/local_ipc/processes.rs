@@ -483,6 +483,12 @@ fn host_eof_interrupts_inflight_exec_and_preserves_unknown_result() {
 }
 
 // @scenario macos-local-terminal-login-shell@f87c8e6c6f2e7f34
+// @scenario engine-local-runtime@f4384a2c6fe13323
+// @proves CF-13
+// CF-13: the Engine declares no interpreter or Node extension of its own; a
+// terminal on the local machine is the device executor's capability, opened
+// and driven here over the Device's own IPC as a POSIX PTY, with no engine
+// and no extension in the path.
 #[test]
 fn terminal_default_login_shell_uses_the_account_and_stays_in_the_owned_group() {
     let (_fixture, root) = temp_root();

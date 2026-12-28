@@ -6,10 +6,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync, type ChildProcess } from "node:child_process";
 import { on } from "node:events";
-import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { setImmediate } from "node:timers/promises";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { startEngine, stopEngine, upgradeEngineDatabase } from "../dist/index.js";
 import { createEngineFixture, fixtureUrl, readFixtureReport } from "./engine-fixture.ts";
@@ -47,14 +48,41 @@ function assertPrivateConfig(file: string): void {
 }
 
 // @scenario engine-runtime-missing-platform@98bb72ea520410a9
-test("宿主未指定引擎、当前平台也没有平台包时明确报错并指出两个来源，且不创建数据根", async () => {
+test("宿主未指定引擎、当前平台也没有平台包时明确报错并指出两个来源，且不创建数据根", async t => {
+  // The scenario's given: the launcher and the entry package are installed and the platform package
+  // of this platform is not. That is constructed here, in a consumer project of its own, and not
+  // read off this checkout: the repository's own install does carry the platform package of the
+  // machine it runs on (engine-runtime declares it optional), so a test that relied on its absence
+  // passed only until the lockfile was repaired.
+  const repository = fileURLToPath(new URL("../../../", import.meta.url));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), "runtime missing platform "));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const scope = join(root, "node_modules", "@anywhere-x");
+  // Every dependency of the launcher, laid out the way `npm install` lays it out: real directories
+  // under node_modules, never a link into the repository, so nothing resolves back to this tree.
+  const copy = (name: string, source: string, files: string[]) => {
+    mkdirSync(join(scope, name), { recursive: true });
+    for (const file of files) cpSync(join(source, file), join(scope, name, file), { recursive: true });
+  };
+  copy("engine-runtime", join(repository, "packages/engine-runtime"), ["dist", "package.json"]);
+  copy("engine-sdk", join(repository, "packages/engine-sdk"), ["dist", "package.json", "src"]);
+  copy("engine", join(repository, "packages/engine"), ["src", "package.json"]);
+  const launcher = await import(pathToFileURL(join(scope, "engine-runtime", "dist", "index.js")).href) as typeof import("../dist/index.js");
+  assert.equal(existsSync(join(scope, `engine-${process.platform}-${process.arch}`)), false, "the consumer project holds a platform package");
   // The fixture executable is on disk and named in the CHILD's environment: neither is a way to
-  // designate the engine, and no platform package for this platform is installed in this checkout.
+  // designate the engine.
   const dataDir = join(root, "must-not-create");
   // No environment variable names an engine any more (RT-03): the variable that once did is
   // deliberately handed to the child here, as a decoy proving the launcher no longer reads it.
-  await assert.rejects(startEngine({ dataDir, env: { ANYWHERE_ENGINE_BIN: executablePath } }),
-    /未指定引擎可执行文件路径.*StartEngineOptions\.executablePath.*@anywhere-x\/engine-<os>-<cpu>/u);
+  // Should the start not be refused, the engine it started must not outlive the test: a launcher
+  // that resolved an engine here would leave one running with no one to stop it, and hold the
+  // whole test process open after its last case.
+  let started: Awaited<ReturnType<typeof launcher.startEngine>> | undefined;
+  const refusal = await launcher.startEngine({ dataDir, env: { ANYWHERE_ENGINE_BIN: executablePath } })
+    .then(engine => { started = engine; return undefined; }, (error: unknown) => error);
+  t.after(() => started?.stop());
+  assert.ok(refusal instanceof Error, "the start was not refused: an engine was found where the scenario says there is none");
+  assert.match((refusal as Error).message, /未指定引擎可执行文件路径.*StartEngineOptions\.executablePath.*@anywhere-x\/engine-<os>-<cpu>/u);
   assert.equal(existsSync(dataDir), false);
 });
 

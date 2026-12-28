@@ -28,16 +28,26 @@ You need:
 - **Node 24** — `npm run setup` rejects other versions
 - **Rust 1.95.0** with `rustfmt` and `clippy` — `packages/engine/rust-toolchain.toml` pins the version, and rustup installs it for you. The repository's own commands find that toolchain whether or not it is on `PATH`; `npm run doctor` says if it cannot
 - **Git**
+- **PostgreSQL 14 or later, built with `--with-lz4`** — the database contract tests refuse a server without server-side LZ4 ([server requirements](deploy/configuration.md#server-requirements), constraint AR-17). A distribution's package may not have it: check with `pg_config --configure`.
+- **MySQL** — `mysqld` and `mysql`, for the MySQL contract tests
+- **Redis** — `redis-server`. `npm test` needs it before it starts anything else and stops with an error when it is missing.
 
-From the repository root:
+The three databases are yours to install; nothing in this repository downloads or builds them. `npm run setup` only records where they are. Put each one under `~/tools` (`~/tools/pg/bin`, `~/tools/mysql`, `~/tools/redis/bin/redis-server`), or point the environment variable named in the error at wherever it is. When one is missing or unsuitable, `npm run setup` stops and says for each one what it needs, how it is usually installed, and which variable to set.
+
+Keep PostgreSQL out of `/tmp`. Its binaries record the absolute paths they were built against, and macOS clears `/tmp` on restart, after which `initdb` aborts and `npm test -- --with-cluster=pg` fails with `harnesses: []`. Check that first: when the build is kept elsewhere but still expects `/tmp` paths, restoring the symbolic links it names is the repair, before looking anywhere else.
+
+From the repository root: `npm run setup` checks the toolchain, installs Node dependencies and records where the databases are; `npm run doctor` checks the machine item by item and a failure says how to fix it; the last line installs the pre-commit hook, once per clone.
 
 ```sh
 npm ci
-npm run setup      # 安装工具和依赖；首次会安装一份用于测试的 PostgreSQL
-npm run doctor     # 逐项检查本机是否就绪，失败项会给出修法
+npm run setup
+npm run doctor
+sh scripts/install-forbidden-text-hook.sh
 ```
 
-`npm run setup` checks the Node version, checks the Rust toolchain, installs Node dependencies, builds the admin console and prepares the PostgreSQL the database contract tests use. It installs into a fixed location inside the repository and does not touch a system database; if that location is already occupied it tells you which environment variable points it elsewhere.
+`npm run setup` checks the Node version, checks the Rust toolchain, installs Node dependencies, builds the admin console and records the location of the three databases in `~/.config/anywhere-harness/machine.json`. It downloads nothing and builds no database. It writes inside the repository only `node_modules` and the admin console's `dist`; the databases stay where you put them and a system database is never touched.
+
+The pre-commit hook refuses a commit that carries text the project keeps out of its files, and a change to one side of a paired document whose pairing record was not re-recorded. Each clone installs it for itself, because git does not clone hooks; run the script again after a fresh clone.
 
 ## How a change goes
 
@@ -47,9 +57,11 @@ When a request is vague, or conflicts with an existing constraint, **do not gues
 
 Then judge the impact — which constraints and which open issues this change touches:
 
+`--index` lists the specification; `--changed` gives the affected area and its blockers.
+
 ```sh
-node .agents/skills/develop-harness/scripts/map.mjs --index              # 规范索引
-node .agents/skills/develop-harness/scripts/map.mjs --changed <你改的文件…>   # 影响区域与阻塞项
+node .agents/skills/develop-harness/scripts/map.mjs --index
+node .agents/skills/develop-harness/scripts/map.mjs --changed <the files you changed…>
 ```
 
 ### 2. Change the specification
@@ -74,16 +86,18 @@ Implement to the scenario. Follow the implementation principles in [AGENTS.md](A
 
 From the repository root, in this order:
 
+In order: the locked dependencies, the specification–scenario consistency check, then the Rust workspace and each Node package.
+
 ```sh
-npm run test:env     # 核对本机的锁定 Rust 依赖
-npm run check        # 规范与场景的一致性检查
-npm test             # Rust 工作区测试 + Node 包测试
+npm run test:env
+npm run check
+npm test
 ```
 
 All three MUST really exit 0. Then confirm there is no blocker in the area your change touches:
 
 ```sh
-node .agents/skills/develop-harness/scripts/map.mjs --changed <你改的全部文件…>
+node .agents/skills/develop-harness/scripts/map.mjs --changed <every file you changed…>
 ```
 
 It has passed only when the output says `no blockers`.
@@ -95,7 +109,7 @@ A bug fix takes the same path: **write the scenario that reproduces it first**, 
 Public documentation in this repository is maintained in English–Chinese pairs: `foo.md` is English, `foo.zh.md` is Chinese and `foo.i18n.yaml` is the consistency record. A change to either side updates the other, then re-records:
 
 ```sh
-node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write <文件>
+node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write <file>
 npm run check:i18n
 ```
 
@@ -107,7 +121,7 @@ The rules are in [bilingual-docs](.agents/skills/bilingual-docs/SKILL.md). The s
 |---|---|
 | `npm run setup` | Install tools and dependencies |
 | `npm run doctor` | Check that the machine is ready |
-| `npm run test:env` | Check the locked Rust dependencies |
+| `npm run test:env` | Check the locked Rust dependencies, and that `npm ci` can be planned offline on every platform |
 | `npm run check` | Specification–scenario consistency |
 | `npm test` | Full test: the Rust workspace, then each Node package |
 | `npm run test:dev` | The targeted test entry for development |
@@ -124,8 +138,10 @@ The rules are in [bilingual-docs](.agents/skills/bilingual-docs/SKILL.md). The s
 
 A platform package is built from one executable that was built first, and the result is the same bytes for the same executable. `npm run pack:engine` and `npm run pack:device` each take three variables: `BINARY_DIR`, a directory holding `anywhere-engine` or `anywhere-device`; `TARGET`, the Cargo triple such as `aarch64-apple-darwin`; and `STAGING_DIR` and `OUT_DIR`, two empty directories. The version written into the package is read from the Cargo workspace, so the Rust toolchain must be installed; the command finds it where `npm run doctor` does. None of the directories may pass through a symbolic link, because the package is to contain what came from that directory and nothing else: on macOS `/tmp` and `/var` are links to `/private`, so `mktemp -d` is refused, and a directory under the home directory is the place to use.
 
+The last two directories must be empty:
+
 ```sh
-mkdir -p ~/pack/in ~/pack/stage ~/pack/out          # 后两个必须是空的
+mkdir -p ~/pack/in ~/pack/stage ~/pack/out
 BINARY_DIR=~/pack/in TARGET=aarch64-apple-darwin STAGING_DIR=~/pack/stage OUT_DIR=~/pack/out npm run pack:engine
 ```
 

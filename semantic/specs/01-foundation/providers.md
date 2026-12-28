@@ -6,14 +6,14 @@ This chapter belongs to the [foundation spec](./README.md). For how constraints 
 
 ## The three defined protocols
 
-The model port (`provider/base.py`) knows only one call shape: one streaming call hands over verbatim chunks and a terminal chunk,
+The model port (the kernel's `ModelPort` trait, `packages/engine/crates/engine-core/src/api.rs`) knows only one call shape: one streaming call hands over verbatim chunks and a terminal chunk,
 with failures classified into the three kinds of DC-03. Protocol differences (routing, authentication headers, the shape of the event stream, field names) are all confined to
 the adapters — a provider's role names and streaming fields MUST NOT appear in kernel messages (M-02), and what the kernel and the journal see
 is always the same AssistantMessage (M-05).
 
 - **PV-01** A provider protocol is an implementation detail: kernel messages, the journal and the ordinary conversation views interpret no protocol-specific semantics; the unified transport record and the continuation payload may carry opaque extension data, with header names and native payloads as values inside them, not as kernel branches; the model context's debug request shows the current protocol input as-is per SV-01, and source ids and display metadata MUST NOT be sent to the model;
   when the protocol changes within one run, ordinary message semantics stay identical except for the `model` name and the usage numbers, and explicitly registered opaque payloads may differ — protocol differences
-  can appear only in the adapter's request construction and response parsing. The values of `model.provider` are a closed set (protocol name to implementation is registered in one place only, `provider/registry.py`):
+  can appear only in the adapter's request construction and response parsing. The values of `model.provider` are a closed set (protocol name to implementation is registered in one place only: `ModelProtocol` and its `from_name`, in `packages/engine/crates/engine-runtime/src/model_http/mod.rs`):
   `openai-chat` (OpenAI-compatible Chat Completions), `anthropic-messages` (Anthropic
   Messages), `openai-responses` (OpenAI Responses); an unknown kind is rejected when the configuration is loaded
   (CF-13), not silently used as `openai-chat`.

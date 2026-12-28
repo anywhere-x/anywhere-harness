@@ -328,7 +328,7 @@ impl Fixture for SqliteFixture {
     }
 }
 
-// @scenario startup-history-bounded@d2cdd0e8e56181ad
+// @scenario startup-history-bounded@7858309bde68d74f
 #[tokio::test]
 async fn sqlite_claim_refuses_a_wrong_product_without_touching_the_lease() {
     let directory = tempfile::tempdir().unwrap();

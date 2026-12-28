@@ -13,15 +13,15 @@ edge: [运行设施：服务端部署把 SQLite 换成 MySQL（8.0+）]
 
 ## 前提
 
-用一个真实引擎进程加脚本化模型服务复现。装配注册见 `packages/engine/src/assembly.py`（store 分支）与
-`packages/engine/src/config/startup.py`（`COMPONENT_TYPES`）。
+用一个真实引擎进程加脚本化模型服务复现。装配注册见 `packages/engine/crates/engine-server/src/assembly.rs`（store 分支）与
+`packages/engine/crates/engine-server/src/config/deployment.rs`（`StoreSettings`）。
 
 <a id="when"></a>
 
 ## 经过
 
 1. 服务端部署把 SQLite 换成 MySQL（8.0+，InnoDB、utf8mb4）：换的是端口实现
-   （`store/mysql.py` 及其按表族拆分的 mixin），引擎代码一行不改（N-07）。
+   （`packages/engine/crates/engine-store/src/providers/mysql/`，按表族拆分），引擎代码一行不改（N-07）。
 2. MySQL 的会话级 GET_LOCK 用于取号和会话串行。可能持锁的业务连接归还池之前
    执行 `RELEASE_ALL_LOCKS()`，清理期仍受原借用期限约束，其他空闲连接可继续借用。
    从未执行命名锁操作的内部借用直接归还。
@@ -40,7 +40,7 @@ edge: [运行设施：服务端部署把 SQLite 换成 MySQL（8.0+）]
 
 ## 术语表
 
-- **端口实现**：满足 `store/port.py` 协议的一个数据库后端；引擎只依赖端口。
+- **端口实现**：满足 `packages/engine/crates/engine-store/src/store/` 中端口 trait 的一个数据库后端；引擎只依赖端口。
 - **GET_LOCK**：MySQL 的会话级命名锁；PG 的 advisory lock 是事务级的，语义差异
   由池的归还路径统一抹平。
-- **契约套件**：`tests/contracts/store_contract.py`，三种实现跑同一份用例。
+- **契约套件**：`anywhere-engine-store` 的 `database-contract-tests`（`packages/engine/crates/engine-store/tests/`），三种实现跑同一份用例。

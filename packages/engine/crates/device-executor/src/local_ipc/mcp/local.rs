@@ -1,7 +1,7 @@
 //! A dedicated Local pipe can stand for a single authenticated caller namespace.
 
 use super::super::{Certainty, LocalDevice, Outcome, Request, SessionError, files};
-use super::{Invocation, McpPool, OPERATIONS, not_sent};
+use super::{Invocation, McpPool, not_sent};
 
 /// Managed STDIO MCP for a Local Run binding. Every Local Run serves STDIO MCP
 /// (DV-02): the shell, the processes and the MCP entry are the same promise, so
@@ -64,10 +64,6 @@ impl LocalMcp {
             },
             Err(fault) => fault.into(),
         }
-    }
-
-    pub(in crate::local_ipc) fn operations(&self) -> &'static [&'static str] {
-        OPERATIONS
     }
 
     pub(in crate::local_ipc) fn finish(&self) -> bool {

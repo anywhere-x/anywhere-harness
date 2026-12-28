@@ -440,7 +440,7 @@ async fn point_inbox_wait_uses_separate_commits_and_leaves_due_wait_to_deadline_
 
 // @scenario wake-inbox-selection@7bd0070d4904a208
 // @scenario wake-decision@43beb1696f54a838
-// @scenario startup-history-bounded@d2cdd0e8e56181ad
+// @scenario startup-history-bounded@7858309bde68d74f
 // @proves P-02 P-04 W-06 D-05
 #[tokio::test]
 async fn inbox_patrol_keeps_committed_changes_and_advances_past_a_failed_candidate() {

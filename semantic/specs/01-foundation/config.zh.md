@@ -88,7 +88,7 @@ PostgreSQL 的存储域由实际数据库和规范 schema 确定。`components.s
 
 部署身份校验成功后，Engine 只经 `device.local_runtime.create_local_runtime` 调用已安装的唯一 `device_runtime_profile` provider，产生真实 dispatcher、不可序列化 LocalCapability 与持久账本；Native 原语仅作 backend，不用产品准入 wrapper 冒充设备门卫。配置存在而 provider 不可用时清晰启动失败；未提供受信 binding 的生产 Local 操作明确 `DEVICE_UNSUPPORTED`，不做 checkout、系统解释器或 Native fallback。低层 legacy fixture 的显式内存标志不进入启动配置、HTTP 或持久事实，也不能绕过公共认证。
 
-Engine 只关闭自己从启动配置构建的 owner；Host 借入的 binding 不由 Engine 销毁，且不同时传 profile 构建声明。观察 adapter 的关闭不结束共享 Runtime 或已有后台 job，完整 Runtime 的显式退出按其生命周期处理。adapter 缓存区分 Runtime 实例及真实 capability，不能用同名设备或 `host_binding_id` 文本复用旧权限。本机 Local 始终指 EngineHost，远程 Engine 访问桌面设备使用统一 HTTP/WS Runtime，不把 Local 当成桌面别名；纯 Python Host 不声明 Node PTY 扩展。
+Engine 只关闭自己从启动配置构建的 owner；Host 借入的 binding 不由 Engine 销毁，且不同时传 profile 构建声明。观察 adapter 的关闭不结束共享 Runtime 或已有后台 job，完整 Runtime 的显式退出按其生命周期处理。adapter 缓存区分 Runtime 实例及真实 capability，不能用同名设备或 `host_binding_id` 文本复用旧权限。本机 Local 始终指 EngineHost，远程 Engine 访问桌面设备使用统一 HTTP/WS Runtime，不把 Local 当成桌面别名。Engine 是原生二进制，自身不声明任何解释器或 Node 扩展：本机终端是设备执行端的能力（POSIX PTY 或 Windows 伪控制台），与其他本机操作一样经 Device 使用。
 
 启动入口使用装载器读取部署配置，展开文件中的 `${VAR}` 并校验形状。装配层按装载结果选择实现。执行时使用产品声明且已经生效的模型配置（CF-01、CF-13）。部署配置可以通过环境变量注入密钥（CF-14）。
 
@@ -276,8 +276,8 @@ skills:
 没有执行级 token 预算与成本预算（2025 裁决移除，含原"暂不生效"的
 `max_cost_usd`）：单次调用的输出上限用模型段的 `model.max_tokens`（随请求
 下发给适配器）；执行级的用量事实照常记录（各次 `model.call` 的 `usage`
-之和，M-05），只是不设判停。将来要成本控制时按新键重新提案（需要单价表
-进部署配置，见问题登记 Q-0015 的分析）。
+之和，M-05），只是不设判停。本规范没有成本控制机制。要不要重新引入是一个尚未裁决的问题：需要新键，以及部署配置里的单价表。
+移除它的裁决与可重审的分析记在问题登记 Q-0015。
 
 ## 异常和边界场景
 

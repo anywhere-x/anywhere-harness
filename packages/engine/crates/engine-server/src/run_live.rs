@@ -754,7 +754,7 @@ async fn consume<S: LeaseStore + CommittedDocsStore>(
     overflowed_tool_commits: ToolCommits,
     mut stopping: watch::Receiver<bool>,
     trace: Option<Arc<crate::bench_trace::Trace>>,
-    model_redactor: Arc<Mutex<Option<Arc<OutputRedactor>>>>,
+    _model_redactor: Arc<Mutex<Option<Arc<OutputRedactor>>>>,
 ) {
     let (attachment, opening_queued) = tokio::select! {
         biased;

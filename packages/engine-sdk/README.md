@@ -9,7 +9,7 @@ backend; engine internals (journal, lease, delivery table) are invisible to it.
 - **One package, two entries**: `@anywhere-x/engine-sdk` (product backend, holds the product service key)
   and `@anywhere-x/engine-sdk/browser` (frontend data layer; never touches keys, reaches the engine
   through relay endpoints on the product backend).
-- **API shape aligned with `@anywhere-x/engine-sdk`**: errors carry `code` / `retryable` / `category` /
+- **API shape aligned between the two entries**: errors carry `code` / `retryable` / `category` /
   `recovery`; the streaming interface is `SseConnection` (`events` is an `AsyncGenerator`;
   `break` unsubscribes).
 - **Ids go in the request body, not the URL** (SK-12): paths contain only resource and action

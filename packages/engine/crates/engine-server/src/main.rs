@@ -91,7 +91,6 @@ pub(crate) struct AppState<S> {
     pub(crate) publications: Publications,
     pub(crate) retirements: ProgressRetirements,
     pub(crate) delivery_wake: maintenance::DeliveryWake,
-    #[allow(dead_code, reason = "reserved for the product abandonment endpoint")]
     pub(crate) background_process_cancellation: maintenance::background_process::BackgroundProcessCancellation,
     pub(crate) trace: Option<Arc<Trace>>,
     pub(crate) archive: ArchivePolicy,

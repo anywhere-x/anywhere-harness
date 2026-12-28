@@ -85,7 +85,7 @@ pub(super) async fn readiness<S>(state: &AppState<S>) -> Response<Full<Bytes>> {
                 "bus_publish_failures": state.publications.publish_failures(),
                 "notifications_discarded": progress.notifications_discarded,
                 "execution_failures": progress.execution_failures,
-                // R-4: contained engine faults the Runtime handed over (a failed stop check,
+                // R-04: contained engine faults the Runtime handed over (a failed stop check,
                 // a veto notice that could not be written). Counters, never Run content.
                 "run_diagnostics": state.scheduler.run_diagnostics(),
                 "store": store_ok.then(|| json!({ "pool": null, "deliveries_pending": null, "oldest_due_delay_s": null })),

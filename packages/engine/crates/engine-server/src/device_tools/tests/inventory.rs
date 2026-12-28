@@ -163,7 +163,7 @@ async fn model_http_inventory_and_remote_bash_dispatch() {
     model_http_remote_bash_dispatch("seatbelt", "workspace_default", None, None).await;
 }
 
-// @scenario sandbox-capability-none@1540a643515bf0e2
+// @scenario sandbox-capability-none@f42ceb3a1177b18c
 // @scenario bash-frozen-execution@08271edeff0f99ea
 #[tokio::test]
 async fn model_http_full_access_runs_remote_bash_without_a_sandbox() {
@@ -188,7 +188,7 @@ async fn model_http_remote_bash_relays_bounded_policy_refusal() {
     model_http_remote_bash_dispatch("seatbelt", "workspace_default", None, Some("PERMISSION_DENIED")).await;
 }
 
-// @scenario sandbox-capability-none@1540a643515bf0e2
+// @scenario sandbox-capability-none@f42ceb3a1177b18c
 // @scenario bash-sandbox-diagnostics@c2a67ccfa02ef858
 #[tokio::test]
 async fn model_http_remote_bash_device_refuses_bounded_policy_without_sandbox() {
@@ -789,7 +789,7 @@ async fn bash_on_a_device_without_exec_is_refused_before_dispatch() {
     assert!(!fixture.operations().iter().any(|operation| operation == "exec"));
 }
 
-// @scenario sandbox-capability-none@1540a643515bf0e2
+// @scenario sandbox-capability-none@f42ceb3a1177b18c
 // @scenario sandbox-bare-and-workspace@37569feead09ca6b
 #[tokio::test]
 async fn bash_with_exec_but_no_confined_sandbox_stays_visible_and_gets_a_bounded_plan() {

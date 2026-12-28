@@ -32,16 +32,26 @@
 - **Node 24**（其他版本会被 `npm run setup` 拒绝）
 - **Rust 1.95.0**，带 `rustfmt` 和 `clippy`——仓库里的 `packages/engine/rust-toolchain.toml` 已钉死版本，用 rustup 会自动安装。仓库自己的命令会找到这份工具链，不管它在不在 `PATH` 上；找不到时 `npm run doctor` 会说出来
 - **Git**
+- **PostgreSQL 14 及以上，且以 `--with-lz4` 构建**——数据库契约测试会拒绝没有服务端 LZ4 的服务器（[服务端要求](deploy/configuration.zh.md#server-requirements)，约束 AR-17）。发行版的包不一定带：用 `pg_config --configure` 核对。
+- **MySQL**——`mysqld` 和 `mysql`，给 MySQL 契约测试用
+- **Redis**——`redis-server`。`npm test` 在启动任何东西之前就需要它，缺了会报错退出。
 
-从仓库根目录运行：
+这三个数据库要你自己装，仓库里没有任何命令会下载或编译它们。`npm run setup` 只记录它们在哪。把各自放在 `~/tools` 下（`~/tools/pg/bin`、`~/tools/mysql`、`~/tools/redis/bin/redis-server`），或者把报错里点名的环境变量指到它实际所在的位置。有哪一样缺失或不合格时，`npm run setup` 会停下，逐样说明它需要什么、通常怎么装、该设哪个变量。
+
+不要把 PostgreSQL 放在 `/tmp` 下。编出来的二进制文件记着它构建时依赖的绝对路径，而 macOS 重启会清空 `/tmp`，之后 `initdb` 会直接中止，`npm test -- --with-cluster=pg` 失败且 `harnesses: []`。先查这一条：构建本身放在别处、却仍期待 `/tmp` 下的路径时，修法是把它点名的符号链接恢复回去，然后再去别处找原因。
+
+从仓库根目录运行：`npm run setup` 检查工具链、安装 Node 依赖并记录三个数据库在哪；`npm run doctor` 逐项检查本机是否就绪，失败项会给出修法；最后一行安装 pre-commit 钩子，每个 clone 跑一次。
 
 ```sh
 npm ci
-npm run setup      # 安装工具和依赖；首次会安装一份用于测试的 PostgreSQL
-npm run doctor     # 逐项检查本机是否就绪，失败项会给出修法
+npm run setup
+npm run doctor
+sh scripts/install-forbidden-text-hook.sh
 ```
 
-`npm run setup` 会检查 Node 版本、检查 Rust 工具链、安装 Node 依赖、构建管理台，并准备数据库契约测试要用的 PostgreSQL。它装到仓库内的固定位置，不碰系统数据库；如果那个位置已被占用，它会告诉你用哪个环境变量指到别处。
+`npm run setup` 会检查 Node 版本、检查 Rust 工具链、安装 Node 依赖、构建管理台，并把三个数据库的位置记到 `~/.config/anywhere-harness/machine.json`。它不下载任何东西，也不编译数据库。它在仓库内只写 `node_modules` 和管理台的 `dist`；数据库留在你放的地方，系统数据库不会被碰。
+
+pre-commit 钩子会拒绝两类提交：带着项目禁止出现的文字的提交，以及改了配对文档的一侧却没有重新记录配对的提交。git 不会克隆钩子，所以每个 clone 要自己装一次；重新 clone 之后要再跑一遍这个脚本。
 
 <a id="how-a-change-goes"></a>
 
@@ -56,8 +66,8 @@ npm run doctor     # 逐项检查本机是否就绪，失败项会给出修法
 然后做**影响判断**——看这次改动牵动哪些约束、哪些还开着的问题：
 
 ```sh
-node .agents/skills/develop-harness/scripts/map.mjs --index              # 规范索引
-node .agents/skills/develop-harness/scripts/map.mjs --changed <你改的文件…>   # 影响区域与阻塞项
+node .agents/skills/develop-harness/scripts/map.mjs --index
+node .agents/skills/develop-harness/scripts/map.mjs --changed <the files you changed…>
 ```
 
 <a id="2-change-the-specification"></a>
@@ -92,16 +102,18 @@ node .agents/skills/develop-harness/scripts/map.mjs --changed <你改的文件�
 
 从仓库根目录依次运行：
 
+依次是：核对本机的锁定依赖、规范与场景的一致性检查、Rust 工作区测试加 Node 包测试。
+
 ```sh
-npm run test:env     # 核对本机的锁定 Rust 依赖
-npm run check        # 规范与场景的一致性检查
-npm test             # Rust 工作区测试 + Node 包测试
+npm run test:env
+npm run check
+npm test
 ```
 
 三项都必须真实退出 0。然后确认你改动的影响区域内没有阻塞项：
 
 ```sh
-node .agents/skills/develop-harness/scripts/map.mjs --changed <你改的全部文件…>
+node .agents/skills/develop-harness/scripts/map.mjs --changed <every file you changed…>
 ```
 
 输出里出现 `no blockers` 才算过。
@@ -115,7 +127,7 @@ node .agents/skills/develop-harness/scripts/map.mjs --changed <你改的全部�
 这个仓库的公开文档中英成对维护：`foo.md` 是英文，`foo.zh.md` 是中文，`foo.i18n.yaml` 是一致性记录。改一侧就要同步另一侧，然后重新记录：
 
 ```sh
-node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write <文件>
+node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write <file>
 npm run check:i18n
 ```
 
@@ -129,7 +141,7 @@ npm run check:i18n
 |---|---|
 | `npm run setup` | 安装工具和依赖 |
 | `npm run doctor` | 检查本机是否就绪 |
-| `npm run test:env` | 核对锁定的 Rust 依赖 |
+| `npm run test:env` | 核对锁定的 Rust 依赖，以及 `npm ci` 能否在每个平台上离线规划 |
 | `npm run check` | 规范与场景一致性 |
 | `npm test` | 完整测试：Rust 工作区，然后各 Node 包 |
 | `npm run test:dev` | 开发时的定向测试入口 |
@@ -148,8 +160,10 @@ npm run check:i18n
 
 平台包由一个先编好的可执行文件打成，同一个可执行文件打出来的字节相同。`npm run pack:engine` 和 `npm run pack:device` 各要三个变量：`BINARY_DIR`，放着 `anywhere-engine` 或 `anywhere-device` 的目录；`TARGET`，Cargo 三元组，例如 `aarch64-apple-darwin`；`STAGING_DIR` 和 `OUT_DIR`，两个空目录。写进包里的版本号读自 Cargo 工作区，所以要装好 Rust 工具链；命令会在 `npm run doctor` 找它的同一个地方找到它。三个目录都不能经过符号链接，因为包里只能装来自这个目录的东西、别的都不行：macOS 上 `/tmp` 和 `/var` 是指向 `/private` 的链接，所以 `mktemp -d` 会被拒绝，该用主目录下的目录。
 
+后两个目录必须是空的：
+
 ```sh
-mkdir -p ~/pack/in ~/pack/stage ~/pack/out          # 后两个必须是空的
+mkdir -p ~/pack/in ~/pack/stage ~/pack/out
 BINARY_DIR=~/pack/in TARGET=aarch64-apple-darwin STAGING_DIR=~/pack/stage OUT_DIR=~/pack/out npm run pack:engine
 ```
 

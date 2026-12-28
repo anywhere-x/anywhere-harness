@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { basename } from 'node:path';
 import test from 'node:test';
+import { parseWeights } from '../.agents/skills/develop-harness/scripts/parallel-rust-tests.mjs';
 import { curatedTargetWeights, isolatedHeavyGroups, partitionNodeStage, rustTestBudget, rustTestScheduling, testSlots } from './rust-test-scheduling.mjs';
 
 test('the default Rust schedule uses 80% of available CPUs with no overrides', () => {
@@ -63,6 +64,37 @@ test('the curated plan is empty on Windows and on a one-job budget', () => {
   assert.ok(plan.length > 0);
   assert.deepEqual(rustTestScheduling({ ANYWHERE_RUST_TARGET_WEIGHTS: plan }, 15, 'darwin').weighted, true);
   for (const [selector] of isolatedHeavyGroups) assert.ok(plan.includes(selector + '='));
+});
+
+test('delivery_scenarios runs four isolated case threads and the plan still fits the budget', () => {
+  // Its 17 cases each own an Engine process, a temporary root and port 0, so
+  // they are independent. Three of them wait on the engine's FAULT_INTERVAL;
+  // with two threads the other fourteen drained early and left the slots
+  // idle. Four is the most this target may charge on the 12-slot reference
+  // machine, so the curated plan must carry exactly that.
+  assert.equal(isolatedHeavyGroups.get('--test delivery_scenarios'), 4);
+  const plan = curatedTargetWeights({}, 12, 'darwin');
+  assert.ok(plan.split(';').includes('--test delivery_scenarios=4'));
+  // A weight above the budget cannot be charged in full, but the target must not
+  // lose its scheduling note on a small machine: it is clamped to the budget,
+  // not dropped. Dropping it sent the slowest targets back to one case at a
+  // time exactly where there are the fewest slots to spare.
+  const clamp = (budget) => Object.fromEntries(curatedTargetWeights({}, budget, 'linux').split(';')
+    .filter(Boolean).map(entry => entry.split('=')));
+  assert.equal(clamp(3)['--test delivery_scenarios'], '3');
+  assert.equal(clamp(3)['--test bash_device_process'], '3');
+  assert.equal(clamp(2)['--test delivery_scenarios'], '2');
+  // Weights within the budget are unchanged, and every entry is still parseable
+  // against that budget (the parser rejects anything above it).
+  assert.equal(clamp(3)['--test dispatch_subagent'], '3');
+  assert.equal(clamp(3)['--lib'], '2');
+  assert.equal(clamp(3)['--test execution'], '2');
+  const heavy = isolatedHeavyGroups.size;
+  for (const budget of [2, 3, 4, 5, 9, 12]) {
+    const entries = curatedTargetWeights({}, budget, 'linux');
+    assert.equal(entries.split(';').filter(Boolean).length, heavy, `budget ${budget}: every heavy target keeps its entry`);
+    assert.doesNotThrow(() => parseWeights(entries, budget), `budget ${budget}: the plan parses`);
+  }
 });
 
 test('Node and Rust reclaim slots from the same 80 percent limit', async () => {

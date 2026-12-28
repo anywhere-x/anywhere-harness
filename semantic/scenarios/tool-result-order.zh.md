@@ -40,5 +40,5 @@ edge: []
 ## 术语表
 
 - **声明顺序**：助手消息里 `tool_calls` 数组的顺序——模型表达这些调用的先后。
-- **公共层**：模型插口里供应商适配器之外的那一层（`runtime/model_port.py`），
+- **公共层**：模型插口里供应商适配器之外的那一层（`packages/engine/crates/engine-runtime/src/model_http/request.rs` 的 `reorder_tool_results`，按 `engine-core/src/lib.rs` 的 `order_tool_results` 排序），
   M-04 指定的唯一重排点。

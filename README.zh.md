@@ -34,6 +34,55 @@
 
 **无状态的是引擎节点，不是会话。** 执行流水和租约保存在共享数据库中，Redis 传递实时通知。新增节点可以直接参与认领待执行的工作，不必复制旧节点的本地文件。见[集群如何横向扩展](docs/engine-design.zh.md#scaling-out-with-stateless-engine-nodes)，以及[共享引擎的故障与升级成本](docs/engine-design.zh.md#why-share-an-engine-and-at-what-cost)。
 
+<a id="quick-start"></a>
+
+## 快速开始
+
+只装两个 npm 包，在本机启动一个引擎，给它发一条消息：
+
+```sh
+npm install @anywhere-x/engine-runtime @anywhere-x/engine-sdk
+```
+
+```ts
+import { startEngine } from "@anywhere-x/engine-runtime";
+import { AnywhereClient, jwtAuth, noAuth, probeProductIdentity } from "@anywhere-x/engine-sdk";
+const engine = await startEngine({ config: { server: { deployment_mode: "single", local_devices: "deny" }, auth: { allow_product_registration: true },
+  components: { store: { type: "sqlite", config: { path: "engine.db" } }, message_bus: { type: "in_process" } } } });
+const base = engine.baseUrl, anonymous = new AnywhereClient({ baseUrl: base, auth: noAuth() });
+const product = await anonymous.registerProduct({ name: "My product" });
+const { identity } = await probeProductIdentity({ baseUrl: base, privateKeyPem: product.private_key_pem, productId: product.product_id });
+const client = new AnywhereClient({ baseUrl: base, auth: jwtAuth(product.private_key_pem, product.product_id,
+  { productAuthVersion: identity.product_auth_version, productKeyVersion: identity.product_key_version }) });
+const session = await client.createSessionNext({ request_id: crypto.randomUUID() });
+await client.submitSessionInput({ session_id: session.session_id, request_id: crypto.randomUUID(), input: { kind: "message", text: "Say hello" },
+  config: { agent: { model_policy: { model_id: "demo" } }, permission: { preset: "readonly_deny" },
+    models: [{ id: "demo", name: "demo-model", provider: "openai-responses", base_url: "http://127.0.0.1:PORT/v1" }] } });
+let page; const deadline = Date.now() + 30_000;
+do { page = await client.readSessionTimeline(session.session_id); } while (!page.items.some(i => i.kind === "run" && i.outcome) && Date.now() < deadline);
+console.log(page.items.find(item => item.kind === "assistant_message")?.text);
+await engine.stop();
+```
+
+每个请求都由产品签名（CF-16），所以示例先注册一个产品。`startEngine` 从引擎的 ready 行读出监听地址，所以 `baseUrl` 不是猜的。`components`（`store` 和 `message_bus`）要显式给：不给的话引擎启动即退。模型要有 `id`、`name` 和 `base_url`，权限要给 `preset`。最后几行轮询时间线直到这次执行结束，30 秒后放弃。
+
+示例指向一个本机端点，它讲 OpenAI Responses 协议，所以不需要账号和密钥就能跑。接真实供应商时见[执行配置](docs/integration/references/request-config.md)、[engine-runtime README](packages/engine-runtime/README.md) 和 [SDK README](packages/engine-sdk/README.md)。把 `base_url` 指向真实端点之前有两点要知道：SDK 在本地就拒绝明文的 `api_key`；而带 `api_key` 的模型——不管有没有用 `sealValue` 封存——目前会被引擎以 `INVALID_CONFIG` 拒绝。
+
+```mermaid
+flowchart LR
+  product[Your product<br/>Node, Java or HTTP] -->|HTTP + JSON + SSE| interface
+  subgraph engine[Anywhere Harness]
+    interface[Interface<br/>HTTP routes, public read surface] --> orchestration
+    orchestration[Orchestration<br/>runs, tools, permissions, subagents] --> kernel[Kernel<br/>one step: call the model, call tools]
+    kernel --> facts[Facts<br/>journal, views, leases]
+  end
+  orchestration -->|device protocol| device[Device<br/>files, commands, working directory]
+  facts --> store[(SQLite or PostgreSQL / MySQL)]
+  orchestration -. notifications .-> redis[(Redis, cluster only)]
+```
+
+引擎只有三层——接口层、编排层、事实层——外加内核和端口，依赖只能向下。产品通过 HTTP 对接口层说话，看不到引擎内部：见[规范分层](#specification-layers)。
+
 <a id="what-it-does"></a>
 
 ## 它能做什么
@@ -125,6 +174,8 @@
 
 ## 深入了解
 
+`semantic/specs/` 下的规范以中英成对文档维护。`docs/integration/` 下的产品接入手册只有中文。链接指向的文档是哪种语言，都写在表里。
+
 | 想知道 | 读 |
 |---|---|
 | 怎么把产品接进来、SDK 怎么用 | [产品接入手册](docs/integration/README.md) |
@@ -149,9 +200,9 @@
 
 ```sh
 npm ci
-npm run setup      # 安装工具链和依赖
-npm run doctor     # 确认本机就绪
-npm run check      # 规范与场景的一致性检查
+npm run setup      # installs the toolchain and dependencies
+npm run doctor     # confirms the machine is ready
+npm run check      # specification–scenario consistency
 ```
 
 <a id="layout"></a>
@@ -159,29 +210,29 @@ npm run check      # 规范与场景的一致性检查
 ## 目录布局
 
 ```
-AGENTS.md                         开发规则：给人和 agent 看的施工约束
-semantic/                         语义材料：规范、约束、场景、问题登记
-  specs/                          规范：每篇一个目录，一章一个文件，每条约束带唯一编号
-    01-foundation/                内核、Runtime、流水、视图、原则
-    02-facilities/                租约、巡检、跨代理投递、节点、通知
-    03-tools/                     工具清单、权限、钩子、MCP、编排
-    04-device/                    设备、工具执行、后台进程、沙箱
-    05-sdk/                       HTTP 接口、读视图、机器契约
-    06-conversation/              对话展示：从逐字生成到正式条目的数据与可选展示
-  scenarios/                      场景故事：前提、经过、应该看到
-  issues/                         问题登记
-  wording.md                      用词对齐表
-  checks/                         项目专属的一致性检查
+AGENTS.md                         development rules: the constraints for people and agents
+semantic/                         semantic material: specification, constraints, scenarios, issue register
+  specs/                          the specification: one directory per spec, one file per chapter, a unique number per constraint
+    01-foundation/                kernel, runtime, journal, views, principles
+    02-facilities/                leases, patrol, cross-agent delivery, nodes, notification
+    03-tools/                     tool manifest, permissions, hooks, MCP, orchestration
+    04-device/                    device, tool execution, background processes, sandbox
+    05-sdk/                       HTTP interface, read views, machine contract
+    06-conversation/              conversation display: data and optional views from token streaming to final entries
+  scenarios/                      scenario stories: given, when, then
+  issues/                         issue register
+  wording.md                      wording alignment table
+  checks/                         consistency checks specific to this project
 .agents/skills/
-  develop-harness/                开发流程工具：对齐、改规范、写场景、验证、语义地图
-  bilingual-docs/                 双语文档的配对规则与检查
+  develop-harness/                development workflow tools: align, change the specification, write scenarios, verify, semantic map
+  bilingual-docs/                 pairing rules and checks for bilingual documentation
 packages/
-  engine/                         Rust 引擎与设备执行端（Cargo 工作区）；另含 npm 入口包 @anywhere-x/engine
-  device-protocol/                Device 协议的类型、校验与客户端
-  engine-sdk/                 @anywhere-x/engine-sdk：API 客户端与浏览器数据层
-  engine-runtime/                    为给定引擎可执行文件使用的 Node 启动器
-  mock-model/                     供模型测试使用的 JSON 场景
-deploy/                           云端镜像构建、Compose 与配置参考
+  engine/                         the Rust engine and device executor (Cargo workspace); also holds the npm entry package @anywhere-x/engine
+  device-protocol/                Device protocol types, validation and client
+  engine-sdk/                     @anywhere-x/engine-sdk: API client and browser data layer
+  engine-runtime/                 Node launcher for a designated engine executable
+  mock-model/                     JSON scenarios for model tests
+deploy/                           cloud image build, Compose and the configuration reference
 ```
 
 <a id="packages"></a>

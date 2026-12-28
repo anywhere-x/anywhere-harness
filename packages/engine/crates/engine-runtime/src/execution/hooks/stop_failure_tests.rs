@@ -246,6 +246,7 @@ fn boundaries<'a, 'claim>(
         recovery_only_context: false,
         estimate: None,
         sync_tool_context: false,
+        vetoes: 0,
     }
 }
 
@@ -385,6 +386,89 @@ async fn the_stop_failure_writes_nothing_once_the_run_already_ended() {
     boundaries.finish_stop_failure("second").await.unwrap();
     assert_eq!(open.facts(), before, "an ended Run is never ended twice");
     assert_eq!(open.count("SELECT count(*) FROM journal WHERE run_id = 'run' AND type = 'step.ended'"), 1);
+}
+
+// @proves R-12 T-13
+// The kernel handed back "interrupted" and neither declared state holds: the
+// execution right is still valid and no stop was initiated. The Run is wound
+// down as `failed`, never left half open behind a projection error, and the
+// reason states that this was an unexpected cancellation.
+//
+// This state is not reachable through the kernel today. Every model and tool
+// I/O goes through `RunControl::external`, which asserts that an interruption
+// always carries a stop reason, and `reason()` never clears one it recorded.
+// The disposition is driven directly so the R-12 leg is still locked: a future
+// port that can be cancelled without a reason would otherwise meet a Runtime
+// that reports a projection fault and writes no terminal.
+#[tokio::test]
+async fn an_unexpected_cancellation_ends_the_run_as_failed() {
+    use crate::execution::UNEXPECTED_CANCELLATION;
+
+    let open = open_dispatch().await;
+    let holder = holder(&open).await;
+    let writes = RunWrites::new(&open.store, &holder.control, &target(&open), &open.lease);
+    let terminal = boundaries(&holder, &writes).settle_interrupted(&holder.control).await.unwrap();
+    assert_eq!(terminal, Terminal::Failed);
+
+    let facts = open.facts();
+    assert_eq!(
+        facts.iter().map(|(kind, _, _)| kind.as_str()).collect::<Vec<_>>(),
+        ["run.started", "input.received", "step.started", "model.call", "tool.dispatched", "tool.ended", "step.ended", "run.ended"],
+        "the in-flight tool, the step and the Run close together"
+    );
+    // T-13: the dispatched call with no result is closed as RESULT_UNKNOWN, in
+    // the same transaction as the terminal.
+    assert_eq!(facts[5].2["outcome"], "interrupted");
+    assert_eq!(facts[5].2["error"]["code"], "RESULT_UNKNOWN");
+    assert_eq!(open.commits("'tool.ended', 'step.ended', 'run.ended'"), 1);
+    assert_eq!(facts[6].2["outcome"], "failed");
+
+    let ended = &facts[7].2;
+    assert_eq!(ended["outcome"], "failed");
+    assert_eq!(ended["stop_reason"]["kind"], "failed");
+    assert_eq!(
+        ended["stop_reason"]["text"],
+        format!("Failure reason: {UNEXPECTED_CANCELLATION}"),
+        "the reason says this was an unexpected cancellation"
+    );
+    // R-12: the failed ending carries its reminder on the same row.
+    assert_eq!(ended["message"]["kind"], "run_failed");
+    assert_eq!(ended["message"]["title"], "Previous Run Failed");
+    assert_eq!(open.count("SELECT count(*) FROM lease"), 0);
+    assert_eq!(open.count("SELECT count(*) FROM journal WHERE run_id = 'run' AND type = 'run.ended'"), 1);
+    // The holder's view agrees nothing is in flight.
+    let resident = holder.resident.lock().await;
+    assert!(resident.dispatched.is_empty());
+    assert!(matches!(resident.state.committed().step, LogicalStep::Ended { number: 1 }));
+}
+
+// @proves R-12 S-05 L-05 L-09
+// Negative controls: the two declared states keep their own handling and are
+// never read as a business failure. A node shutdown hands over and a lost
+// execution right writes not one row; neither leaves a failed terminal, so no
+// user stop is fabricated and no shutdown is turned into a business failure.
+#[tokio::test]
+async fn shutdown_and_lease_loss_are_not_wound_down_as_failures() {
+    use crate::execution::lease::StopReason;
+
+    for (reason, contains) in [
+        (StopReason::Shutdown, "handing off on shutdown"),
+        (StopReason::LeaseLost, "lease"),
+    ] {
+        let open = open_dispatch().await;
+        let holder = holder(&open).await;
+        let writes = RunWrites::new(&open.store, &holder.control, &target(&open), &open.lease);
+        holder.control.request_stop(reason);
+        let before = open.facts();
+        let error = boundaries(&holder, &writes)
+            .settle_interrupted(&holder.control)
+            .await
+            .expect_err("a declared state surfaces its own error");
+        let text = error.to_string();
+        assert!(text.contains(contains), "{reason:?} surfaces its own error, got {text:?}");
+        assert_eq!(open.facts(), before, "{reason:?} writes not one row");
+        assert_eq!(open.count("SELECT count(*) FROM journal WHERE run_id = 'run' AND type = 'run.ended'"), 0);
+    }
 }
 
 use pending_fixture_config::pending_config;

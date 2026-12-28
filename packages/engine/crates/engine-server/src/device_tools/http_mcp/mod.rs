@@ -804,7 +804,7 @@ fn extend_declarations<S: AsRef<str>>(
     configured: &[S],
     sources: &ToolSources,
     declarations: &mut Vec<ResponsesTool>,
-    config: &EffectiveConfig,
+    _config: &EffectiveConfig,
     transport: impl Fn(&S) -> Option<SourceTransport>,
 ) {
     let occupied = declarations.iter().map(|tool| wire_tool_name(&tool.name)).collect();

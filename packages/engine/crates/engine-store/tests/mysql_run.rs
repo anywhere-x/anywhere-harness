@@ -1018,7 +1018,7 @@ async fn read_run_snapshot_checks_the_exact_claim_without_consuming_input() {
     .await;
 }
 
-// @scenario store-port-swap-mysql@518de95ef0ff7762
+// @scenario store-port-swap-mysql@52466af6cb740ab2
 #[tokio::test]
 async fn snapshot_reload_and_takeover_keep_the_historical_rewind_coordinate() {
     use anywhere_engine_store::store::{ClaimedRun, RewindForkStore, RunClaimStore, SessionRewind};

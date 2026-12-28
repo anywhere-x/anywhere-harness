@@ -196,7 +196,7 @@ impl Scheduler {
         self.pre_compact.diagnostics()
     }
 
-    /// R-4: the node's counters of engine diagnostics handed over by the Runtime.
+    /// R-04: the node's counters of engine diagnostics handed over by the Runtime.
     pub(crate) fn run_diagnostics(&self) -> Vec<RunDiagnostic> {
         self.pre_compact.run_diagnostics().snapshot()
     }

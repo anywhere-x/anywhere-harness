@@ -186,7 +186,7 @@ fn renewal_restarts_the_database_deadline_for_a_current_credential() {
 // @scenario execution-outcome-edges@e2b51916ca5de7d8
 // @scenario takeover-resume@3ac75c8e808a12c5
 // @scenario lease-recovery-clock@f0488277854984c9
-// @scenario startup-history-bounded@d2cdd0e8e56181ad
+// @scenario startup-history-bounded@7858309bde68d74f
 #[test]
 fn expiration_and_takeover_fence_writes_and_preserve_the_new_lease() {
     let directory = tempfile::tempdir().unwrap();

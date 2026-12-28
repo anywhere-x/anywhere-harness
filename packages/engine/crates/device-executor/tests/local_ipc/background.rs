@@ -133,7 +133,7 @@ fn foreground_execs_and_file_operations_share_the_private_pipe() {
 }
 
 #[test]
-// @scenario engine-local-runtime@5ae6734b98cc57ce
+// @scenario engine-local-runtime@f4384a2c6fe13323
 fn budget_handoff_preserves_the_pid_prefix_sandbox_and_output_positions() {
     let (_fixture, root) = root();
     let work = root.join("work");

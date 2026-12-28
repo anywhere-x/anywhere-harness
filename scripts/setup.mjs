@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
-  adminReady, databasePath, databaseTools, databaseVersion, machinePath, nodeInstall,
+  adminReady, databasePath, databaseProblem, databaseTools, databaseVersion, machinePath, nodeInstall,
   npmReady, readMachine, root, rustInstallation,
 } from "./machine.mjs";
 import { driverTargetDir, prepareSharedTarget } from "./rust-target-cache.mjs";
@@ -15,9 +15,13 @@ function npm(...args) {
 function installPostgres(config) {
   const { env, fallback } = databaseTools.postgres;
   const override = process.env[env];
+  // The variable, then the path recorded by an earlier run, then ~/tools/pg/bin. No path under
+  // /tmp is tried: macOS clears it on restart, and the documentation tells people to keep a build
+  // out of it. A build that is still there is named by the variable, which is also how it is
+  // moved below.
   const candidates = override
     ? [resolve(override)]
-    : [databasePath("postgres", config), fallback, "/tmp/pg16lz4/bin"];
+    : [databasePath("postgres", config), fallback];
   const source = [...new Set(candidates)].find(path => databaseVersion("postgres", path));
   if (!source) return candidates[0];
   const temporary = ["/tmp", "/private/tmp"];
@@ -51,6 +55,21 @@ function installPostgres(config) {
   return databaseTools.postgres.fallback;
 }
 
+/* What a person needs in order to get past a missing test database: the thing itself, how it is
+ * installed, and how this repository is told where it ended up. The three databases are named
+ * one per block because they take different installs, and "point the variable at a path" alone
+ * sent people hunting for a path they had already pointed at. */
+function missingTool(name, path) {
+  const tool = databaseTools[name];
+  const problem = databaseProblem(name, path);
+  return [
+    `${name}: ${problem.kind === "not_found" ? "not found" : "found but unsuitable"} (${problem.detail})`,
+    `  needed:  ${tool.what}`,
+    ...tool.install.map(line => `  install: ${line}`),
+    `  then:    ${tool.repair}`,
+  ].join("\n");
+}
+
 function setup() {
   if (process.versions.node.split(".")[0] !== "24") throw new Error(nodeInstall);
   const current = readMachine();
@@ -70,9 +89,14 @@ function setup() {
     if (installed) {
       config[name] = path;
       config[`${name}Version`] = installed;
-    } else missing.push(tool.repair);
+    } else missing.push(missingTool(name, path));
   }
-  if (missing.length) throw new Error(missing.join("\n"));
+  if (missing.length) throw new Error([
+    `npm run setup does not install the test databases; it records where they already are.`,
+    `For each one it looks at the environment variable named below, then the path saved in ${machinePath}, then ~/tools.`,
+    "",
+    ...missing,
+  ].join("\n"));
   prepareSharedTarget(driverTargetDir());
   const parent = dirname(machinePath);
   mkdirSync(parent, { recursive: true });
