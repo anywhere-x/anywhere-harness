@@ -1,14 +1,22 @@
 {
   "name": "@anywhere-x/conversation-data",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT",
   "description": "Turns the engine's timeline items into ordered, layout-independent conversation entries.",
-  "repository": { "type": "git", "url": "https://github.com/anywhere-x/anywhere-harness.git", "directory": "packages/conversation-data" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/anywhere-x/anywhere-harness.git",
+    "directory": "packages/conversation-data"
+  },
   "homepage": "https://github.com/anywhere-x/anywhere-harness#readme",
-  "bugs": { "url": "https://github.com/anywhere-x/anywhere-harness/issues" },
+  "bugs": {
+    "url": "https://github.com/anywhere-x/anywhere-harness/issues"
+  },
   "type": "module",
   "private": false,
-  "publishConfig": { "access": "public" },
+  "publishConfig": {
+    "access": "public"
+  },
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
@@ -28,7 +36,7 @@
     "test": "npm run build && node --test \"tests/*.test.mjs\""
   },
   "dependencies": {
-    "@anywhere-x/engine-sdk": "0.1.0"
+    "@anywhere-x/engine-sdk": "0.1.1"
   },
   "devDependencies": {
     "typescript": "^5.9.0"

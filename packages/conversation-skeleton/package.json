@@ -1,14 +1,22 @@
 {
   "name": "@anywhere-x/conversation-skeleton",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT",
   "description": "Headless building blocks for a conversation view: store, row derivation, fold groups, scrolling and motion.",
-  "repository": { "type": "git", "url": "https://github.com/anywhere-x/anywhere-harness.git", "directory": "packages/conversation-skeleton" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/anywhere-x/anywhere-harness.git",
+    "directory": "packages/conversation-skeleton"
+  },
   "homepage": "https://github.com/anywhere-x/anywhere-harness#readme",
-  "bugs": { "url": "https://github.com/anywhere-x/anywhere-harness/issues" },
+  "bugs": {
+    "url": "https://github.com/anywhere-x/anywhere-harness/issues"
+  },
   "type": "module",
   "private": false,
-  "publishConfig": { "access": "public" },
+  "publishConfig": {
+    "access": "public"
+  },
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
@@ -30,7 +38,7 @@
     "test": "npm run build && node --test \"tests/*.test.mjs\""
   },
   "dependencies": {
-    "@anywhere-x/conversation-data": "0.1.0"
+    "@anywhere-x/conversation-data": "0.1.1"
   },
   "devDependencies": {
     "typescript": "^5.9.0"

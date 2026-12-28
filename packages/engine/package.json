@@ -1,26 +1,46 @@
 {
   "name": "@anywhere-x/engine",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/anywhere-x/anywhere-harness.git", "directory": "packages/engine" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/anywhere-x/anywhere-harness.git",
+    "directory": "packages/engine"
+  },
   "homepage": "https://github.com/anywhere-x/anywhere-harness#readme",
-  "bugs": { "url": "https://github.com/anywhere-x/anywhere-harness/issues" },
+  "bugs": {
+    "url": "https://github.com/anywhere-x/anywhere-harness/issues"
+  },
   "description": "Resolves the anywhere engine executable of the current platform from its npm platform package",
   "private": false,
-  "publishConfig": { "access": "public" },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
-  "engines": { "node": ">=22.16" },
+  "engines": {
+    "node": ">=22.16"
+  },
   "main": "./src/index.js",
   "types": "./src/index.d.ts",
-  "exports": { ".": { "types": "./src/index.d.ts", "default": "./src/index.js" } },
-  "files": ["src", "README.md"],
-  "scripts": { "test": "node --test tests/*.test.mjs" },
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    }
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
   "optionalDependencies": {
-    "@anywhere-x/engine-darwin-arm64": "0.1.0",
-    "@anywhere-x/engine-darwin-x64": "0.1.0",
-    "@anywhere-x/engine-linux-arm64": "0.1.0",
-    "@anywhere-x/engine-linux-x64": "0.1.0",
-    "@anywhere-x/engine-win32-arm64": "0.1.0",
-    "@anywhere-x/engine-win32-x64": "0.1.0"
+    "@anywhere-x/engine-darwin-arm64": "0.1.1",
+    "@anywhere-x/engine-darwin-x64": "0.1.1",
+    "@anywhere-x/engine-linux-arm64": "0.1.1",
+    "@anywhere-x/engine-linux-x64": "0.1.1",
+    "@anywhere-x/engine-win32-arm64": "0.1.1",
+    "@anywhere-x/engine-win32-x64": "0.1.1"
   }
 }

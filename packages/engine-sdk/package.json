@@ -1,10 +1,16 @@
 {
   "name": "@anywhere-x/engine-sdk",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/anywhere-x/anywhere-harness.git", "directory": "packages/engine-sdk" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/anywhere-x/anywhere-harness.git",
+    "directory": "packages/engine-sdk"
+  },
   "homepage": "https://github.com/anywhere-x/anywhere-harness#readme",
-  "bugs": { "url": "https://github.com/anywhere-x/anywhere-harness/issues" },
+  "bugs": {
+    "url": "https://github.com/anywhere-x/anywhere-harness/issues"
+  },
   "private": false,
   "type": "module",
   "description": "TypeScript SDK for the anywhere engine: depends only on the service interface contract (HTTP + JSON); the engine's internals are invisible to it (ecosystem layer). Pure protocol wrapper for talking to a remote engine; to run the engine locally install @anywhere-x/engine-runtime.",
@@ -34,9 +40,11 @@
     "test:unit": "npm run build && node --test tests/request-config.test.ts tests/background-messages.test.ts tests/process-stop.test.ts tests/message-metadata.test.ts tests/sse.test.ts tests/sse-recovery.test.ts tests/sse-auth-renewal.test.ts tests/observation.test.ts tests/session-observer.test.ts tests/live.test.ts tests/stream-lifecycle.test.ts tests/device-request-client.test.ts tests/device-http.test.ts tests/device-result-certainty.test.ts tests/auth.test.ts tests/client-errors.test.ts tests/journal-payload.test.ts",
     "test": "npm run build && node --test \"tests/*.test.ts\" \"tests/*.test.mjs\""
   },
-  "publishConfig": { "access": "public" },
+  "publishConfig": {
+    "access": "public"
+  },
   "dependencies": {
-    "@anywhere-x/device-protocol": "0.1.0",
+    "@anywhere-x/device-protocol": "0.1.1",
     "ajv": "^8.17.1",
     "ajv-formats": "^3.0.1"
   },
