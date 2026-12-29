@@ -135,11 +135,12 @@ fn skill_index(skills: &[Value]) -> Option<String> {
 fn agent_definitions(definitions: &[Value]) -> Option<String> {
     let mut definitions = named(definitions).peekable();
     definitions.peek()?;
-    // SA-12 / BL-30: `template` picks a definition by its `name`; `name` on the
-    // dispatch only names the child. Say so once, above the list.
+    // SA-12 / BL-30: the element is named after the argument it fills, so a
+    // `<template name="worker">` element reads as `template: "worker"`. The
+    // dispatch's `name` only names the child; say so once, above the list.
     let mut text = String::from(concat!(
-        "<available-subagents>\n",
-        "Dispatch with template set to a subagent's name. Use name to give that child a short name of its own; omit it to use the label.\n",
+        "<available-subagent-templates>\n",
+        "Dispatch with template set to a template's name. Use name to give that child a short name of its own; omit it to use the label.\n",
     ));
     for (name, definition) in definitions {
         let label = definition
@@ -169,14 +170,14 @@ fn agent_definitions(definitions: &[Value]) -> Option<String> {
         }
         writeln!(
             text,
-            "  <subagent name={} label={}{model_attributes}>{}</subagent>",
+            "  <template name={} label={}{model_attributes}>{}</template>",
             attribute(name),
             attribute(label),
             escape(description)
         )
         .unwrap();
     }
-    text.push_str("</available-subagents>");
+    text.push_str("</available-subagent-templates>");
     Some(text)
 }
 

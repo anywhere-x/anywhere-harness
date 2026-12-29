@@ -130,7 +130,7 @@ async fn public_directory(engine: &Engine, session: &str) -> std::collections::B
 }
 
 // @scenario subagent-agent-name@a589833aba8352e3
-// @scenario subagent-contract@1f15817c06f546aa
+// @scenario subagent-contract@31db12d98c944cf7
 // @proves BL-30 BL-01 SA-02 SA-06
 #[tokio::test]
 async fn a_dispatched_child_keeps_the_agent_name_fixed_with_its_creation_fact() {
@@ -217,13 +217,13 @@ async fn a_fixed_agent_name_does_not_follow_a_later_label_change() {
         turn.request["input"].as_array().unwrap().iter()
             .filter(|item| item["role"] == "system")
             .filter_map(|item| item["content"].as_str())
-            .find(|text| text.starts_with("<available-subagents>"))
+            .find(|text| text.starts_with("<available-subagent-templates>"))
             .expect("the parent sees the definition list")
             .to_owned()
     };
     let mut parent = model.next().await;
     let mut steps = 0;
-    while !definitions(&parent).contains(r#"<subagent name="explore" label="探路者""#) {
+    while !definitions(&parent).contains(r#"<template name="explore" label="探路者""#) {
         steps += 1;
         assert!(steps <= 5, "the renamed configuration is read within a few steps: {}", definitions(&parent));
         parent.finish("Continue");

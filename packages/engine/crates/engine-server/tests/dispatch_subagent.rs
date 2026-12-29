@@ -450,7 +450,7 @@ async fn catalogue_dispatch_sends_the_selected_model_and_thinking_level() {
         request["input"].as_array().unwrap().iter()
             .filter(|entry| entry["role"] == "system")
             .filter_map(|entry| entry["content"].as_str())
-            .find(|text| text.starts_with("<available-subagents>"))
+            .find(|text| text.starts_with("<available-subagent-templates>"))
             .expect("available subagent definitions in the system prompt")
             .to_owned()
     };
@@ -1002,7 +1002,7 @@ async fn dispatches_once_and_reads_the_return_at_an_ordinary_boundary() {
     engine.stop().await;
 }
 
-// @scenario subagent-contract@1f15817c06f546aa
+// @scenario subagent-contract@31db12d98c944cf7
 // @scenario list-subagents-committed-directory@b95852b368679400
 // @scenario orchestration-tools@fccd9826318ac5ed
 // @scenario orchestration-role-isolation@2b38f330a08ab988
@@ -1112,7 +1112,7 @@ async fn lists_dispatched_and_completed_children_from_committed_state() {
     engine.stop().await;
 }
 
-// @scenario subagent-contract@1f15817c06f546aa
+// @scenario subagent-contract@31db12d98c944cf7
 // @scenario subagent-progress-facts@d35933cec90b2b26
 // @proves BL-23 BL-27
 // @scenario subagent-observation-boundaries@5ec92d735777397e
@@ -1241,7 +1241,7 @@ async fn list_subagents_paginates_by_identity_and_binds_the_cursor_to_its_sessio
 }
 
 // @scenario delivery-pump-stop-recovery@556779d0f9006ede
-// @scenario subagent-contract@1f15817c06f546aa
+// @scenario subagent-contract@31db12d98c944cf7
 // @scenario stop-idempotent@696060d540b814ce
 // @scenario subagent-lifecycle@a8ea2d7d6817634d
 // @scenario inbox-delivery-origin@0cb9bf2cfe6234c6

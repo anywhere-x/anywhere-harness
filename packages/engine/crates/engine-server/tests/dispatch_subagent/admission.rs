@@ -1,6 +1,6 @@
 use super::{Engine, MAIN, Responses, StatusCode, Value, eventually, json};
 
-// @scenario subagent-contract@1f15817c06f546aa
+// @scenario subagent-contract@31db12d98c944cf7
 // @scenario subagent-description-validation@61878357c84f11dd
 // @scenario subagent-definition-identity@274e85ff9d15cc36
 // @proves CF-11 SA-12
@@ -89,9 +89,9 @@ async fn invalid_definitions_never_enter_the_inbox_and_omitted_labels_fall_back_
         .iter()
         .filter(|item| item["role"] == "system")
         .filter_map(|item| item["content"].as_str())
-        .find(|text| text.starts_with("<available-subagents>\n"))
+        .find(|text| text.starts_with("<available-subagent-templates>\n"))
         .expect("model receives the admitted definitions");
-    assert!(definitions.contains(r#"<subagent name="explore" label="explore">Inspect the fixture</subagent>"#));
+    assert!(definitions.contains(r#"<template name="explore" label="explore">Inspect the fixture</template>"#));
     turn.finish("Catalogue verified");
     eventually("admitted model request completed", || {
         engine.journal(session, MAIN).iter().any(|row| row.kind == "run.ended").then_some(())

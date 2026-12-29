@@ -25,8 +25,8 @@ carrier: markdown
 - **SW-02** 系统提示只放技能索引：每个技能一项"名字 + 描述"，正文不进系统
   提示（太长，且模型用到再读才是最新版）。索引用 XML 组装
   （`<available-skills>` 包住，每个技能一个 `<skill name="…">` 元素、描述
-  转义后放元素内——与子代理定义列表的 `<available-subagents>`
-  （`<subagent name="…" label="…">`）同一组装风格：短标识作属性、正文
+  转义后放元素内——与子代理定义列表的 `<available-subagent-templates>`
+  （`<template name="…" label="…">`）同一组装风格：短标识作属性、正文
   作元素，名字与描述里的尖括号、引号才不会破坏结构），引导语放在标签
   外面。描述来自配置的技能清单（SW-01：
   产品装配时预读 front matter），系统提示直译配置——没有"用过后回填"的

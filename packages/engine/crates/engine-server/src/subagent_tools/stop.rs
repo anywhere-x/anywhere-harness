@@ -72,8 +72,11 @@ impl<'a> Arguments<'a> {
         if child.is_empty() || child.bytes().any(|byte| byte.is_ascii_control()) {
             return Err(invalid("invalid_params", "agent_id must be a valid child identity."));
         }
-        if call.arguments.keys().any(|key| key != "agent_id") {
-            return Err(invalid("invalid_params", "The arguments do not match the StopSubagent schema."));
+        // TL-31: name the property, so the model knows what to remove.
+        if let Some(unexpected) = call.arguments.keys().find(|key| key.as_str() != "agent_id") {
+            return Err(invalid("invalid_params", &format!(
+                "$[\"{unexpected}\"]: additionalProperties: not a declared property of StopSubagent; only agent_id is accepted.\nThe tool was not dispatched."
+            )));
         }
         Ok(Self { child })
     }

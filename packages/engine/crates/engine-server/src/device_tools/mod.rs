@@ -80,9 +80,19 @@ use crate::{
     subagent_tools::{send_parent, status},
 };
 
+/// The schema validator's own reason for a rejected argument set, so every
+/// caller reports which property failed and why. `Ok` when the arguments
+/// satisfy the schema.
+pub(crate) fn tool_arguments_violation(schema: &Value, call: &ToolCall) -> Result<(), String> {
+    let arguments = encode_fields(&call.arguments)
+        .map_err(|_| "arguments: expected an object".to_owned())?;
+    http_mcp::schema::validate(schema, &Value::Object(arguments))
+}
+
+/// Whether the arguments satisfy the schema. Callers that report the refusal
+/// to the model read [`tool_arguments_violation`] instead, to name the property.
 pub(crate) fn validate_tool_arguments(schema: &Value, call: &ToolCall) -> bool {
-    encode_fields(&call.arguments)
-        .is_ok_and(|arguments| http_mcp::schema::validate(schema, &Value::Object(arguments)).is_ok())
+    tool_arguments_violation(schema, call).is_ok()
 }
 
 /// The two decision-chain timings bound to one Run (HK-03 / HK-05).

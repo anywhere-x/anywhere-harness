@@ -284,6 +284,77 @@ async fn explicit_selection_checks_dispatch_and_survives_definition_changes() {
     engine.stop().await;
 }
 
+// @scenario argument-schema-refusal@8bb49aa4529b5216
+// @proves TL-31 BL-03 BL-07
+#[tokio::test]
+async fn a_schema_refusal_names_the_argument_that_failed() {
+    const SEND: &str = "SendSubagentMessage";
+    let engine = Engine::start().await;
+    let mut parent_peer = Responses::start().await;
+    let mut child_peer = Responses::start().await;
+    let parent = with_levels(parent_peer.model("parent", "parent"), 64000);
+    let chosen = with_levels(child_peer.model("chosen", "chosen"), 48000);
+    let session = engine.submit_first_message("schema-refusal", json!({
+        "agent":{"model_policy":{"model_id":"parent"},"tools":[TOOL,SEND]},
+        "models":[parent,chosen],
+        "subagents":[{"name":"worker","description":"Fixture worker","model_policy":"automatic"}],
+        "permission":{"preset":"readonly"},
+    })).await;
+    // A dispatch the model actually produced in development: model, name, title
+    // and task were all filled in, and only the template name was left out.
+    let no_template = json!({
+        "model":"chosen:medium","name":"time-checker-1",
+        "task":"Report the fixture result","task_title":"Report the time",
+    });
+    let mut turn = parent_peer.next().await;
+    turn.dispatch("no-template", &no_template);
+    turn = parent_peer.next().await;
+    let refused = model_tool_result(&turn.request, "no-template");
+    assert!(refused.contains("invalid_params"), "{refused}");
+    assert!(refused.contains("The arguments do not match the DispatchSubagent schema: $: required: the required properties [\\\"template\\\"]"), "{refused}");
+    assert!(refused.contains("The tool was not dispatched."), "{refused}");
+    // TL-31: the body names the violation and echoes neither the arguments nor the schema.
+    assert!(!refused.contains("time-checker-1") && !refused.contains("Report the time"), "{refused}");
+    assert!(!refused.contains("automatic") && !refused.contains("description"), "{refused}");
+    assert!(engine.journal(&session, &child_agent_id_for(&session, "no-template").unwrap()).is_empty());
+    // The same arguments with the template name added dispatch.
+    let mut fixed = no_template.clone();
+    fixed["template"] = json!("worker");
+    turn.dispatch("with-template", &fixed);
+    turn = parent_peer.next().await;
+    assert_result(&turn, "with-template", "dispatched");
+    let child = child_agent_id_for(&session, "with-template").unwrap();
+    turn.finish("Dispatched");
+    child_peer.next().await.finish(CHILD_RESULT);
+    eventually("child finished its task", || {
+        engine.journal(&session, &child).into_iter().find(|fact| fact.kind == "run.ended")
+    }).await;
+    // A follow-up whose task title is blank is refused the same way, naming the title.
+    resume::submit(&engine, &session, "followup", "Send a follow-up task", &json!({
+        "agent":{"model_policy":{"model_id":"parent"},"tools":[TOOL,SEND]},
+        "models":[with_levels(parent_peer.model("parent", "parent"), 64000), chosen],
+        "subagents":[{"name":"worker","description":"Fixture worker","model_policy":"automatic"}],
+        "permission":{"preset":"readonly"},
+    })).await;
+    let turn = parent_peer.next().await;
+    turn.tool("blank-title", SEND, &json!({
+        "agent_id":child,"task_title":" ","task":"Report the time again",
+    }));
+    let turn = parent_peer.next().await;
+    let refused = model_tool_result(&turn.request, "blank-title");
+    assert!(refused.contains("invalid_params"), "{refused}");
+    assert!(refused.contains("The arguments do not match the SendSubagentMessage schema: $[\\\"task_title\\\"]: pattern: a string matching the declared pattern"), "{refused}");
+    assert!(refused.contains("The tool was not dispatched."), "{refused}");
+    assert!(!refused.contains("Report the time again"), "{refused}");
+    let sent: i64 = engine.db.query_row(
+        "SELECT count(*) FROM delivery_outbox WHERE session_id=?1 AND target_agent=?2 AND kind='resume'",
+        params![session, child], |row| row.get(0),
+    ).unwrap();
+    assert_eq!(sent, 0, "a refused follow-up writes no delivery");
+    turn.finish("Refusals observed");
+    engine.stop().await;
+}
+
 // @scenario subagent-directory-model@fb7e58e320d4dc70
 // @proves BL-23 CF-23
 #[tokio::test]

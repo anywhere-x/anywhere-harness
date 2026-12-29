@@ -17,7 +17,7 @@ const PERSONA: &str = "Fixture persona for this model request.";
 const PARENT_RULES: &str = "# Main agent";
 const CHILD_RULES: &str = "# Subagent";
 const SKILLS: &str = "<available-skills tool=\"Skill\">";
-const DEFINITIONS: &str = "<available-subagents>";
+const DEFINITIONS: &str = "<available-subagent-templates>";
 const IDENTITY: &str = "# Current identity";
 
 fn config(mock: &Mock, protocol: &str, persona: Option<&str>) -> EffectiveConfig {
@@ -251,10 +251,10 @@ async fn main_prompt(protocol: &str) {
             r#"<skill name="browser-guide">Use &lt;browser&gt; &amp; say "hello".</skill>"#,
             "</available-skills>",
             DEFINITIONS,
-            r#"<subagent name="explore" label="&lt;path&gt; &quot;quoted&quot; 'single'" model-selection="automatic">Inspect &lt;files&gt; &amp; keep "notes".</subagent>"#,
-            r#"<subagent name="writer" label="writer" model-selection="fixed" model-id="draft&amp;review" thinking-level="high">Draft</subagent>"#,
-            r#"<subagent name="reviewer" label="reviewer" model-selection="inheritFixed">Review</subagent>"#,
-            "</available-subagents>",
+            r#"<template name="explore" label="&lt;path&gt; &quot;quoted&quot; 'single'" model-selection="automatic">Inspect &lt;files&gt; &amp; keep "notes".</template>"#,
+            r#"<template name="writer" label="writer" model-selection="fixed" model-id="draft&amp;review" thinking-level="high">Draft</template>"#,
+            r#"<template name="reviewer" label="reviewer" model-selection="inheritFixed">Review</template>"#,
+            "</available-subagent-templates>",
             IDENTITY,
         ],
         protocol,

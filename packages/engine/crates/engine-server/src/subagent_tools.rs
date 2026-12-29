@@ -177,7 +177,7 @@ pub(crate) fn prepare(
     }
     let args = match Arguments::parse(call, uses_catalogue(&config.value)) {
         Ok(args) => args,
-        Err(detail) => return Ok(invalid("invalid_params", detail)),
+        Err(detail) => return Ok(invalid("invalid_params", &detail)),
     };
     if let Some(denied) = permission::explicit_main_denial(config, NAME) {
         return Ok(denied);
@@ -303,12 +303,16 @@ struct Arguments<'a> {
 }
 
 impl<'a> Arguments<'a> {
-    fn parse(call: &'a ToolCall, catalogue: bool) -> Result<Self, &'static str> {
+    fn parse(call: &'a ToolCall, catalogue: bool) -> Result<Self, String> {
         if !call.argument_error.is_empty() || call.id.is_empty() || call.id.contains('\0') {
-            return Err("The call or its arguments are invalid.");
+            return Err("The call or its arguments are invalid.".to_owned());
         }
-        if catalogue && !crate::device_tools::validate_tool_arguments(&CATALOGUE_DISPATCH_SCHEMA, call) {
-            return Err("The arguments do not match the DispatchSubagent schema.");
+        // The validator names the property that failed, so the model corrects
+        // the argument instead of guessing which one was wrong.
+        if catalogue && let Err(violation) = crate::device_tools::tool_arguments_violation(&CATALOGUE_DISPATCH_SCHEMA, call) {
+            return Err(format!(
+                "The arguments do not match the DispatchSubagent schema: {violation}\nThe tool was not dispatched."
+            ));
         }
         if !catalogue && call.arguments.keys().any(|key| {
             !matches!(
@@ -316,28 +320,28 @@ impl<'a> Arguments<'a> {
                 "name" | "template" | "task_title" | "task" | "inherit_context"
             )
         }) {
-            return Err("Only name, template, task_title, task and inherit_context are accepted.");
+            return Err("Only name, template, task_title, task and inherit_context are accepted.".to_owned());
         }
         let Some(Arg::String(template)) = call.arguments.get("template") else {
-            return Err("template must be a string naming a subagent definition.");
+            return Err("template must be a string naming a subagent definition.".to_owned());
         };
         let Some(Arg::String(task)) = call.arguments.get("task") else {
-            return Err("task must be a string.");
+            return Err("task must be a string.".to_owned());
         };
         let name = match call.arguments.get("name") {
             Some(Arg::String(name)) => Some(name.as_str()),
             None => None,
-            _ => return Err("name must be a string."),
+            _ => return Err("name must be a string.".to_owned()),
         };
         let title = match call.arguments.get("task_title") {
             Some(Arg::String(title)) => Some(title.as_str()),
             None => None,
-            _ => return Err("task_title must be a string."),
+            _ => return Err("task_title must be a string.".to_owned()),
         };
         let inherit_context = match call.arguments.get("inherit_context") {
             Some(Arg::Bool(inherit)) => *inherit,
             None => false,
-            _ => return Err("inherit_context must be a boolean."),
+            _ => return Err("inherit_context must be a boolean.".to_owned()),
         };
         let model = match call.arguments.get("model") {
             Some(Arg::String(value)) => Some(value.as_str()),

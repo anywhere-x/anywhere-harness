@@ -21,6 +21,7 @@ fn structured(turn: &Turn, id: &str) -> Value {
 // @scenario subagent-stop-initiator@3edf1db614717728
 // @scenario stop-one-subagent@34eb4a5ba1d6c208
 // @scenario subagent-lifecycle@a8ea2d7d6817634d
+// @scenario argument-schema-refusal@8bb49aa4529b5216
 // @proves BL-08 BL-09 BL-10 BL-11
 #[tokio::test]
 async fn stop_tool_records_a_parent_initiated_stop_that_winds_down_the_child() {
@@ -72,6 +73,16 @@ async fn stop_tool_records_a_parent_initiated_stop_that_winds_down_the_child() {
     parent.tool("stop-missing", STOP, &json!({"agent_id":"c-missing"}));
     let parent = model.next().await;
     assert!(model_tool_result(&parent.request, "stop-missing").contains("agent_not_found"));
+
+    // TL-31: an undeclared argument is refused by name, before anything is dispatched.
+    parent.tool("stop-extra", STOP, &json!({"agent_id":child_id,"reason":"finished"}));
+    let parent = model.next().await;
+    let refused = model_tool_result(&parent.request, "stop-extra");
+    assert!(refused.contains("invalid_params"), "{refused}");
+    assert!(refused.contains(r#"additionalProperties: not a declared property of StopSubagent"#), "{refused}");
+    assert!(refused.contains("$[\\\"reason\\\"]"), "the refusal names the argument to remove: {refused}");
+    assert!(refused.contains("The tool was not dispatched."), "{refused}");
+    assert!(!refused.contains("finished"), "the refusal echoes no argument value: {refused}");
 
     // The real stop returns immediately and records the parent initiator.
     parent.tool("stop-child", STOP, &json!({"agent_id":child_id}));

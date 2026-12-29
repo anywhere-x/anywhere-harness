@@ -72,10 +72,13 @@ impl<'a> Arguments<'a> {
         if !enabled(config, NAME) {
             return Err(permission::deny("tool_registry", None, "This tool is unavailable in the configured tool catalogue."));
         }
-        if !call.argument_error.is_empty()
-            || !crate::device_tools::validate_tool_arguments(&ARGUMENTS_SCHEMA, call)
-        {
-            return Err(invalid("invalid_params", "The arguments do not match the SendSubagentMessage schema."));
+        if !call.argument_error.is_empty() {
+            return Err(invalid("invalid_params", "The call or its arguments are invalid."));
+        }
+        if let Err(violation) = crate::device_tools::tool_arguments_violation(&ARGUMENTS_SCHEMA, call) {
+            return Err(invalid("invalid_params", &format!(
+                "The arguments do not match the SendSubagentMessage schema: {violation}\nThe tool was not dispatched."
+            )));
         }
         let Some(Arg::String(child)) = call.arguments.get("agent_id") else {
             return Err(invalid("invalid_params", "agent_id must be a string."));

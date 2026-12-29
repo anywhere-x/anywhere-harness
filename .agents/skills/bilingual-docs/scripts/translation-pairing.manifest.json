@@ -16,6 +16,7 @@
     "semantic/scenarios/archive-pending.md",
     "semantic/scenarios/archive-restore-failure-and-legacy.md",
     "semantic/scenarios/archive-session.md",
+    "semantic/scenarios/argument-schema-refusal.md",
     "semantic/scenarios/asset-chunked-landing.md",
     "semantic/scenarios/bash-frozen-execution.md",
     "semantic/scenarios/blocking-closure.md",

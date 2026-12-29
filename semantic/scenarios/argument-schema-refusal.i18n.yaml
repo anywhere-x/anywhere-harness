@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/argument-schema-refusal.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/argument-schema-refusal.md
+/:
+  en: 57c0fb2a55a02227
+  zh: 3c66c0fa76852179
+/given:
+  en: c656368bfa51a05f
+  zh: c65cca2dde07e366
+/when:
+  en: be421aaa2efc66bf
+  zh: abc4906d897c6823
+/then:
+  en: 594bddea24fcd51d
+  zh: 5c97f3e374625e4b
+/glossary:
+  en: 795715f7a84d2796
+  zh: fed4890832ec4350
