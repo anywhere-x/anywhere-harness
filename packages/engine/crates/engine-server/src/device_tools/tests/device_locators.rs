@@ -470,7 +470,7 @@ async fn attachment_denials_use_the_named_devices_workspace_roots() {
     assert!(devices.active.operations().is_empty());
 }
 
-// @scenario copy-file-transfer-bounds@1cf1f78520416767
+// @scenario copy-file-transfer-bounds@7d9f8cacebefedaa
 // @proves DV-36 DV-52
 #[tokio::test]
 async fn copy_file_over_direct_http_copies_files_of_any_size_in_chunks() {

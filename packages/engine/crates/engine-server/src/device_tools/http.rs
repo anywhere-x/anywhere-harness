@@ -27,6 +27,50 @@ use crate::device_endpoint::{Certainty, DispatchStage, ProductGeneration};
 pub(super) type DeviceGate<'a> =
     &'a (dyn Fn() -> PortFuture<'a, Result<(), DeviceError>> + Send + Sync);
 
+/// The admission sample a transfer is currently on (DV-36, DV-31). Each chunk
+/// is an independent device request under a recently verified sample; a
+/// transfer may outlive the sample its binding was opened with, so a fresh
+/// one is taken from the same verified Device once that one is spent. The
+/// state lives exactly as long as one transfer and is shared by every remote
+/// end of it.
+#[derive(Default)]
+pub(in crate::device_tools) struct TransferClock {
+    /// The sample the transfer took itself, once it has taken one; before
+    /// that the binding's own sample is used.
+    refreshed: Option<Clock>,
+    /// The Device refused a request as expired under the sample the transfer
+    /// was on, so that sample is spent on the Device whatever the engine's
+    /// own estimate of its age says.
+    spent: bool,
+}
+
+impl TransferClock {
+    /// How many fresh samples a single request may go through. The first
+    /// replaces a sample the Device refused; if the Device refuses that one
+    /// the same way the clocks disagree by more than a refresh mends, and the
+    /// refusal stands.
+    const REFUSALS_ALLOWED: u8 = 1;
+
+    fn with(clock: Clock) -> Self {
+        Self { refreshed: Some(clock), spent: false }
+    }
+
+    /// The sample the transfer is on, if it is still admissible: the one it
+    /// took itself, or else the binding's own. `None` when a fresh one is
+    /// needed, whichever of the two it was on -- including when the Device
+    /// has refused the current one as expired.
+    fn admissible<'a>(&'a self, binding: &'a Clock) -> Option<&'a Clock> {
+        if self.spent {
+            return None;
+        }
+        match &self.refreshed {
+            Some(refreshed) if refreshed.admissible_for_transfer() => Some(refreshed),
+            Some(_) => None,
+            None => binding.admissible_for_transfer().then_some(binding),
+        }
+    }
+}
+
 enum SendGate<'a> {
     Transport(Option<DeviceGate<'a>>),
     // A direct read has no preceding probe or queue. Its single check must
@@ -1204,7 +1248,14 @@ impl Connected {
         &self, scope: &Scope<'_>, id: &str, path: &str,
         deadline: Option<DispatchInstant>, authorize: impl Fn() -> F + Send + Sync,
     ) -> Result<Stat, DeviceError> {
-        let mut result: Stat = self.call_fenced(scope, id, "file.stat", path, json!({}), deadline, authorize).await?;
+        let result: Stat = self.call_fenced(scope, id, "file.stat", path, json!({}), deadline, authorize).await?;
+        self.checked_stat(result)
+    }
+
+    /// A `file.stat` receipt as the copy and the read paths rely on it: an
+    /// existing entry declares its kind, a safe length and a valid timestamp,
+    /// and its real path is absolute on this Device's operating system.
+    fn checked_stat(&self, mut result: Stat) -> Result<Stat, DeviceError> {
         if result.exists
             && (result.kind.is_none()
                 || result.size.is_none_or(|n| n > MAX_SAFE_INTEGER)
@@ -1283,6 +1334,119 @@ impl Connected {
         self.wire
             .exchange_gated(&self.identity, request, context, None, SendGate::Transport(gate))
             .await
+    }
+
+    /// A file request of a transfer that may outlive the binding's admission
+    /// sample (DV-36, DV-31). Each chunk is an independent device request
+    /// under a recently verified sample, so the caller holds the sample the
+    /// transfer is currently on: while it is still admissible the request goes
+    /// out under it, and once it has left its horizon a fresh one is taken
+    /// from the same verified Device, exactly as a long execution's log read
+    /// does. The refreshed sample is bound to this request's probe and to the
+    /// runtime instance the binding verified, so a reply from another Device
+    /// is refused rather than used.
+    ///
+    /// A sample the Device has already refused as expired is not used again,
+    /// whatever the engine's own estimate of its age: the Device's clock
+    /// decides when a sample has expired, and it may run ahead of that
+    /// estimate by more than the margin the estimate keeps. The transfer
+    /// then takes a fresh sample and sends the refused request again.
+    pub(super) async fn file_call_current<T: DeserializeOwned>(
+        &self,
+        scope: &Scope<'_>,
+        clock: &tokio::sync::Mutex<TransferClock>,
+        id: &str,
+        operation: &'static str,
+        path: &str,
+        params: Value,
+        gate: Option<DeviceGate<'_>>,
+    ) -> Result<T, DeviceError> {
+        let context = DispatchContext::Agent(scope);
+        // The refresh and the request are one critical section: two chunks
+        // of the same transfer never race for a sample.
+        let mut current = clock.lock().await;
+        let mut refusals = 0u8;
+        loop {
+            if current.admissible(&self.clock).is_none() {
+                // The probe for a fresh sample passes the transfer's own
+                // authority gate at its send head, like every other frame of
+                // the transfer. The probe is its own request; whatever it
+                // learned about the Device, the frame this call was for has
+                // not left the engine, so its failure is a confirmed "not
+                // sent" for that frame, under the code the probe was refused
+                // with, and never an unknown outcome of a step that did not
+                // take place (EX-04).
+                let authorize = || async {
+                    if let Some(check) = gate {
+                        check().await?;
+                    }
+                    Ok::<(), DeviceError>(())
+                };
+                let fresh = self
+                    .command_clock(context, id, None, &authorize)
+                    .await
+                    .map_err(|error| DeviceError::before_send(error.code))?;
+                *current = TransferClock::with(fresh);
+            }
+            let sample = current
+                .admissible(&self.clock)
+                .expect("the transfer holds an admissible sample");
+            let mut request = self.file_request(context, id, operation, path, params.clone());
+            request["admission_clock_id"] = json!(&sample.clock_id);
+            request["admission_sample_id"] = json!(&sample.sample_id);
+            request["admission_deadline_at"] = json!(&sample.deadline);
+            // At the send head the authority and the sample are both checked
+            // again, immediately before the frame's first byte. The guard is
+            // held across the exchange, so the sample checked is the sample
+            // the frame carries.
+            let send = move || {
+                Box::pin(async move {
+                    if let Some(check) = gate {
+                        check().await?;
+                    }
+                    if !sample.admissible() {
+                        return Err(DeviceError::before_send("ADMISSION_TIME_UNCERTAIN"));
+                    }
+                    Ok::<(), DeviceError>(())
+                }) as PortFuture<'_, Result<(), DeviceError>>
+            };
+            let sent = self
+                .wire
+                .exchange_gated(&self.identity, request, context, None, SendGate::Transport(Some(&send)))
+                .await;
+            // A refusal the Device itself issued before executing anything
+            // is a fact about the sample it names: that sample is spent on
+            // the Device, so the transfer drops it. One more round takes a
+            // fresh one; a fresh sample that is refused the same way is not
+            // retried again.
+            if let Err(error) = &sent
+                && error.code == "REQUEST_EXPIRED"
+                && !error.uncertain()
+                && error.dispatch_stage == DispatchStage::Sent
+                && refusals < TransferClock::REFUSALS_ALLOWED
+            {
+                refusals += 1;
+                current.spent = true;
+                continue;
+            }
+            return sent;
+        }
+    }
+
+    /// A `file.stat` of a transfer that may outlive the binding's admission
+    /// sample: the same request and the same receipt checks as `stat`, under
+    /// the sample the transfer is currently on.
+    pub(super) async fn stat_current(
+        &self,
+        scope: &Scope<'_>,
+        clock: &tokio::sync::Mutex<TransferClock>,
+        id: &str,
+        path: &str,
+    ) -> Result<Stat, DeviceError> {
+        let result: Stat = self
+            .file_call_current(scope, clock, id, "file.stat", path, json!({}), None)
+            .await?;
+        self.checked_stat(result)
     }
 
     fn file_request(
@@ -2471,3 +2635,6 @@ mod tests {
 
 #[cfg(test)]
 mod yield_tests;
+
+#[cfg(test)]
+mod copy_clock_tests;

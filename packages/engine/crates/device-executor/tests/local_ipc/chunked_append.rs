@@ -239,7 +239,7 @@ impl Writer<'_> {
 // whole in exactly the shape a whole-file `write` returns, and the published
 // file is byte-for-byte what one ordinary write of the same content produces.
 //
-// @scenario copy-file-transfer-bounds@1cf1f78520416767
+// @scenario copy-file-transfer-bounds@7d9f8cacebefedaa
 #[test]
 fn three_chunks_publish_their_concatenation_like_one_whole_write() {
     let directory = tempfile::tempdir().unwrap();
@@ -315,7 +315,7 @@ fn three_chunks_publish_their_concatenation_like_one_whole_write() {
 // Step 2 of DV-52 (DV-36): an empty file is `begin` and a zero-chunk `commit`
 // that checks the zero length and the empty-content digest.
 //
-// @scenario copy-file-transfer-bounds@1cf1f78520416767
+// @scenario copy-file-transfer-bounds@7d9f8cacebefedaa
 #[test]
 fn an_empty_file_commits_with_zero_size_and_the_empty_digest() {
     let directory = tempfile::tempdir().unwrap();
@@ -347,7 +347,7 @@ fn an_empty_file_commits_with_zero_size_and_the_empty_digest() {
 // Step 3 of DV-52: an unknown `append_id`, and one whose append already
 // finished, are refused with `INVALID_ARGUMENT` and change nothing.
 //
-// @scenario copy-file-transfer-bounds@1cf1f78520416767
+// @scenario copy-file-transfer-bounds@7d9f8cacebefedaa
 #[test]
 fn unknown_and_finished_append_ids_are_refused_as_invalid_arguments() {
     let directory = tempfile::tempdir().unwrap();
@@ -401,7 +401,7 @@ fn unknown_and_finished_append_ids_are_refused_as_invalid_arguments() {
 // content. The append stays in progress, so the caller can still abort it or
 // commit it again with the right declaration.
 //
-// @scenario copy-file-transfer-bounds@1cf1f78520416767
+// @scenario copy-file-transfer-bounds@7d9f8cacebefedaa
 #[test]
 fn a_disagreeing_commit_is_a_file_conflict_and_publishes_nothing() {
     let directory = tempfile::tempdir().unwrap();
@@ -457,7 +457,7 @@ fn a_disagreeing_commit_is_a_file_conflict_and_publishes_nothing() {
 // Step 5 of DV-52: one chunk over `MAX_FILE_WRITE_BYTES` is `RESOURCE_EXHAUSTED`,
 // a rejection that leaves the accumulated length where it was.
 //
-// @scenario copy-file-transfer-bounds@1cf1f78520416767
+// @scenario copy-file-transfer-bounds@7d9f8cacebefedaa
 #[test]
 fn a_chunk_over_the_cap_is_resource_exhausted_and_changes_nothing() {
     use anywhere_device_executor::local_ipc::MAX_FILE_WRITE_BYTES;
@@ -502,7 +502,7 @@ fn a_chunk_over_the_cap_is_resource_exhausted_and_changes_nothing() {
 // aborting an already-aborted id still answers `aborted: true`, because abort
 // is the idempotent cleanup.
 //
-// @scenario copy-file-transfer-bounds@1cf1f78520416767
+// @scenario copy-file-transfer-bounds@7d9f8cacebefedaa
 #[test]
 fn abort_removes_the_temporary_file_and_is_idempotent() {
     let directory = tempfile::tempdir().unwrap();
@@ -544,7 +544,7 @@ fn abort_removes_the_temporary_file_and_is_idempotent() {
 // The behaviour under test is time passing, so the test sets each file's mtime
 // to the evidence it wants rather than waiting for it to pass.
 //
-// @scenario copy-file-transfer-bounds@1cf1f78520416767
+// @scenario copy-file-transfer-bounds@7d9f8cacebefedaa
 #[test]
 fn begin_cleans_only_its_own_residue_older_than_a_day() {
     let directory = tempfile::tempdir().unwrap();
@@ -629,7 +629,7 @@ fn begin_cleans_only_its_own_residue_older_than_a_day() {
 //
 // The age is set on the file's mtime directly, as Step 7 does.
 //
-// @scenario copy-file-transfer-bounds@1cf1f78520416767
+// @scenario copy-file-transfer-bounds@7d9f8cacebefedaa
 // @proves DV-52
 #[test]
 fn an_append_in_progress_is_not_residue_however_old_its_file_is() {
@@ -737,7 +737,7 @@ fn the_append_table_is_bounded_and_a_full_table_refuses_without_residue() {
 // and `path` as the `begin` did. Another one is `INVALID_ARGUMENT`, and the
 // append it tried to reach is untouched.
 //
-// @scenario copy-file-transfer-bounds@1cf1f78520416767
+// @scenario copy-file-transfer-bounds@7d9f8cacebefedaa
 #[test]
 fn a_mode_naming_another_root_or_path_than_its_begin_is_refused() {
     let directory = tempfile::tempdir().unwrap();

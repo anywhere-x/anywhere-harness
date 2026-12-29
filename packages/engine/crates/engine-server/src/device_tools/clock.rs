@@ -1,6 +1,6 @@
 //! DV-31: the Device's RFC3339 labels belong to its monotonic clock domain.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub(super) fn valid_timestamp(input: &str) -> bool {
     Timestamp::parse(input).is_some()
@@ -73,6 +73,17 @@ impl Sample {
     }
 }
 
+/// How much of a sample's life a transfer leaves unused before moving to a
+/// fresh one. A transfer sends request after request on one sample, and the
+/// Device's clock -- not the engine's -- decides when that sample expires; it
+/// may run ahead of the engine's estimate. A chunk sent in the last moment of
+/// a sample reaches the Device just past its deadline. So a transfer stops
+/// using a sample while it still has time for one more round trip and the
+/// Device's drift, instead of at the last millisecond the engine can vouch
+/// for. A single request keeps the full horizon: it is sent once, and its
+/// refusal costs one retry, where a transfer's would cost the whole copy.
+pub(super) const TRANSFER_SAMPLE_MARGIN: Duration = Duration::from_millis(750);
+
 impl Clock {
     pub(super) fn admissible(&self) -> bool {
         // RTT plus elapsed since the probe response is elapsed since probe start.
@@ -84,6 +95,19 @@ impl Clock {
         elapsed_ms * (1001.0 / 999.0) + 1.0 < self.horizon_ms
     }
 
+    /// Whether a transfer may start one more request on this sample: the
+    /// same estimate as `admissible`, with `TRANSFER_SAMPLE_MARGIN` of the
+    /// horizon held back for the round trip the request still has to make.
+    pub(super) fn admissible_for_transfer(&self) -> bool {
+        // RTT plus elapsed since the probe response is elapsed since probe start.
+        let elapsed_ms = self.observed_since.elapsed().as_secs_f64() * 1_000.0;
+        #[cfg(test)]
+        let elapsed_ms =
+            elapsed_ms + self.aged_ms.load(std::sync::atomic::Ordering::Acquire) as f64;
+        elapsed_ms * (1001.0 / 999.0) + 1.0
+            < self.horizon_ms - TRANSFER_SAMPLE_MARGIN.as_secs_f64() * 1_000.0
+    }
+
     /// Test-only: attribute enough extra elapsed time to this sample that its
     /// own verdict flips to inadmissible. `clock_id`, `sample_id` and
     /// `deadline` keep the facts the Device verified, so the expired clock is
@@ -91,6 +115,15 @@ impl Clock {
     /// visibly different sample. Production code cannot reach this: the counter
     /// does not exist outside `#[cfg(test)]`, and `Sample::verify` only returns
     /// clocks it just found admissible.
+    /// Test-only: attribute `ms` extra elapsed time to this sample, so a
+    /// binding can be observed at a chosen age without waiting. Production
+    /// code cannot reach this: the counter does not exist outside
+    /// `#[cfg(test)]`.
+    #[cfg(test)]
+    pub(super) fn age_for_test(&self, ms: u64) {
+        self.aged_ms.store(ms, std::sync::atomic::Ordering::Release);
+    }
+
     #[cfg(test)]
     pub(super) fn expire_for_test(&self) {
         // Enough to cross the horizon from any elapsed time, and idempotent.

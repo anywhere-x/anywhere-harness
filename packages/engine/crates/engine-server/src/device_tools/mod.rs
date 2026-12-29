@@ -104,9 +104,10 @@ struct DecisionHooks<'a> {
 
 use config::{Decision, DeviceConfig, FileConfig};
 use copy::{
-    CopyEnd, CopyIds, copy_between, finish_write_changed, plan_edit, prior_text_http,
-    prior_text_local, read_whole_http, valid_publication,
+    CopyClock, CopyEnd, CopyIds, copy_between, finish_write_changed, plan_edit,
+    prior_text_http, prior_text_local, read_whole_http, valid_publication,
 };
+use http::TransferClock;
 use file_change::Prior;
 use http::{DeviceError, DeviceGate, EntryType, HttpClient, ReadResult, Scope};
 use local::LocalDevice;
@@ -1711,11 +1712,16 @@ impl BoundDeviceTools<'_> {
                 let Some(copy) = copy.as_deref() else {
                     return failed(call, "DEVICE_UNSUPPORTED");
                 };
+                // Both remote ends of the copy share one rolling admission
+                // sample: a copy may outlive the one the binding was opened
+                // with (DV-36, DV-31).
+                let copy_clock = CopyClock::default();
                 let source = match &copy.source {
                     FileBinding::Http(source) => CopyEnd::Http {
                         device: source,
                         scope: &scope,
                         gate: None,
+                        clock: &copy_clock,
                     },
                     FileBinding::Local(source, _) => CopyEnd::Local { device: source },
                 };
@@ -1723,6 +1729,7 @@ impl BoundDeviceTools<'_> {
                     device: &device,
                     scope: &scope,
                     gate: run_gate,
+                    clock: &copy_clock,
                 };
                 copy_between(
                     call,
@@ -1891,11 +1898,13 @@ impl BoundDeviceTools<'_> {
                 let Some(copy) = copy.as_deref() else {
                     return failed(call, "DEVICE_UNSUPPORTED");
                 };
+                let copy_clock = CopyClock::default();
                 let source = match &copy.source {
                     FileBinding::Http(source) => CopyEnd::Http {
                         device: source,
                         scope: &scope,
                         gate: None,
+                        clock: &copy_clock,
                     },
                     FileBinding::Local(source, _) => CopyEnd::Local { device: source },
                 };

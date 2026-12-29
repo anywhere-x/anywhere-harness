@@ -6,7 +6,7 @@
 //! the Device peer at the other end of the channel is scripted, so its
 //! receipts can be made to disagree with its own earlier answers.
 //!
-//! @scenario copy-file-transfer-bounds@1cf1f78520416767
+//! @scenario copy-file-transfer-bounds@7d9f8cacebefedaa
 //! @proves DV-36 DV-52
 
 use std::{num::NonZeroU64, path::PathBuf, sync::Arc};

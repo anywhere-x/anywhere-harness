@@ -8,11 +8,18 @@ use sha2::{Digest, Sha256};
 use super::{
     MAX_FILE_READ_BYTES, clock, failed,
     file_change::{self, Prior},
-    http::{self, Connected, DeviceError, DeviceGate, EntryType, ReadResult, Scope, WriteResult},
+    http::{
+        self, Connected, DeviceError, DeviceGate, EntryType, ReadResult, Scope, TransferClock,
+        WriteResult,
+    },
     local::LocalDevice,
     local_scope::PathAccess,
     result,
 };
+
+/// The admission sample one copy is currently on (DV-36, DV-31), shared by
+/// every remote end of it and living exactly as long as the copy.
+pub(super) type CopyClock = tokio::sync::Mutex<TransferClock>;
 
 /// One CopyFile end during execution: the read side or the write side of a
 /// fixed Device binding.
@@ -21,6 +28,7 @@ pub(super) enum CopyEnd<'a> {
         device: &'a Connected,
         scope: &'a Scope<'a>,
         gate: Option<DeviceGate<'a>>,
+        clock: &'a CopyClock,
     },
     Local {
         device: &'a LocalDevice,
@@ -69,7 +77,7 @@ impl CopyEnd<'_> {
     /// more up front (DV-36).
     async fn stat(&self, id: &str, path: &str) -> Result<http::Stat, DeviceError> {
         match self {
-            Self::Http { device, scope, .. } => device.stat(scope, id, path).await,
+            Self::Http { device, scope, clock, .. } => device.stat_current(scope, clock, id, path).await,
             Self::Local { device } => device.stat(id, path, PathAccess::Read).await,
         }
     }
@@ -83,14 +91,16 @@ impl CopyEnd<'_> {
         length: u64,
     ) -> Result<Option<http::InlineRead>, DeviceError> {
         let page = match self {
-            Self::Http { device, scope, .. } => {
+            Self::Http { device, scope, clock, .. } => {
                 device
-                    .call::<ReadResult>(
+                    .file_call_current(
                         scope,
+                        clock,
                         id,
                         "file.read",
                         path,
                         json!({"offset":offset, "length":length}),
+                        None,
                     )
                     .await?
             }
@@ -117,7 +127,8 @@ impl CopyEnd<'_> {
                 device,
                 scope,
                 gate,
-            } => device.append_gated(scope, id, path, params, *gate).await,
+                clock,
+            } => device.file_call_current(scope, clock, id, "file.write", path, params, *gate).await,
             Self::Local { device } => {
                 let slot = device.reserve().await?;
                 device.append_step(slot, id, path, params).await
@@ -480,8 +491,8 @@ async fn recheck_source(
 /// The target's previous content, for the file-change declaration (TL-16).
 async fn prior_target(target: &CopyEnd<'_>, path: &str, ids: &CopyIds<'_>) -> Prior {
     match target {
-        CopyEnd::Http { device, scope, .. } => {
-            prior_text_http(device, scope, ids.prior_stat, ids.prior_read, path).await
+        CopyEnd::Http { device, scope, clock, .. } => {
+            prior_text_current(device, scope, clock, ids.prior_stat, ids.prior_read, path).await
         }
         CopyEnd::Local { device } => {
             prior_text_local(device, ids.prior_stat, ids.prior_read, path).await
@@ -540,6 +551,54 @@ pub(super) async fn prior_text_http(
             "file.read",
             path,
             json!({"offset":0, "length":file_change::DIFF_MAX_BYTES as u64}),
+        )
+        .await
+    {
+        Ok(reply) => match reply.into_inline(0, file_change::DIFF_MAX_BYTES as u64) {
+            Some(page) if page.eof => match file_change::text(&page.bytes) {
+                Some(text) => Prior::Text(text.to_owned()),
+                None => Prior::Binary,
+            },
+            Some(_) => Prior::Oversized,
+            None => Prior::Unreadable,
+        },
+        Err(error) if error.code == "PATH_NOT_FOUND" => Prior::Missing,
+        Err(_) => Prior::Unreadable,
+    }
+}
+
+/// The previous content of a copy's target, read under the sample the copy is
+/// on (DV-31). It is the first step of the copy, and a binding whose sample
+/// is already at the end of its horizon must not be used for it: the copy
+/// then opens on a fresh one instead of on a sample about to be refused.
+async fn prior_text_current(
+    device: &Connected,
+    scope: &Scope<'_>,
+    clock: &tokio::sync::Mutex<TransferClock>,
+    stat_id: &str,
+    read_id: &str,
+    path: &str,
+) -> Prior {
+    match device.stat_current(scope, clock, stat_id, path).await {
+        Ok(stat) if !stat.exists => return Prior::Missing,
+        Ok(stat)
+            if stat
+                .size
+                .is_some_and(|size| size > file_change::DIFF_MAX_BYTES as u64) =>
+        {
+            return Prior::Oversized;
+        }
+        _ => {}
+    }
+    match device
+        .file_call_current::<ReadResult>(
+            scope,
+            clock,
+            read_id,
+            "file.read",
+            path,
+            json!({"offset":0, "length":file_change::DIFF_MAX_BYTES as u64}),
+            None,
         )
         .await
     {
