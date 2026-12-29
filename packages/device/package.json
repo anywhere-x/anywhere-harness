@@ -1,6 +1,6 @@
 {
   "name": "@anywhere-x/device",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -35,16 +35,16 @@
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
-    "@anywhere-x/engine-sdk": "0.2.0",
-    "@anywhere-x/device-protocol": "0.2.0"
+    "@anywhere-x/engine-sdk": "0.2.1",
+    "@anywhere-x/device-protocol": "0.2.1"
   },
   "optionalDependencies": {
-    "@anywhere-x/device-darwin-arm64": "0.2.0",
-    "@anywhere-x/device-darwin-x64": "0.2.0",
-    "@anywhere-x/device-linux-arm64": "0.2.0",
-    "@anywhere-x/device-linux-x64": "0.2.0",
-    "@anywhere-x/device-win32-arm64": "0.2.0",
-    "@anywhere-x/device-win32-x64": "0.2.0"
+    "@anywhere-x/device-darwin-arm64": "0.2.1",
+    "@anywhere-x/device-darwin-x64": "0.2.1",
+    "@anywhere-x/device-linux-arm64": "0.2.1",
+    "@anywhere-x/device-linux-x64": "0.2.1",
+    "@anywhere-x/device-win32-arm64": "0.2.1",
+    "@anywhere-x/device-win32-x64": "0.2.1"
   },
   "private": false,
   "publishConfig": {

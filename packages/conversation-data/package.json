@@ -1,6 +1,6 @@
 {
   "name": "@anywhere-x/conversation-data",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "license": "MIT",
   "description": "Turns the engine's timeline items into ordered, layout-independent conversation entries.",
   "repository": {
@@ -36,7 +36,7 @@
     "test": "npm run build && node --test \"tests/*.test.mjs\""
   },
   "dependencies": {
-    "@anywhere-x/engine-sdk": "0.2.0"
+    "@anywhere-x/engine-sdk": "0.2.1"
   },
   "devDependencies": {
     "typescript": "^5.9.0"
