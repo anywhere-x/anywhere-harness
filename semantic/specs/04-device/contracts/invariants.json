@@ -633,6 +633,14 @@
         "test"
       ],
       "status": "有效"
+    },
+    {
+      "id": "DV-53",
+      "owner": "设备与能力",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
     }
   ]
 }
