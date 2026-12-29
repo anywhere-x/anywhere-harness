@@ -438,7 +438,8 @@ test('Rust PTY uses one pinned Runtime for bounded output, input, resize and clo
   const { terminal_id } = await local.terminalOpen(terminalCommand, options);
   const original = { stableDeviceId: facts.device_id, runtimeInstanceId: facts.runtime_instance_id };
   assert.equal((await local.terminalRuntimeStatus(terminal_id, original)).state, 'running');
-  await assert.rejects(local.terminalRuntimeStatus(terminal_id, { ...original, runtimeInstanceId: 'stale' }),
+  // Another stable device is refused before anything is sent (DV-28).
+  await assert.rejects(local.terminalRuntimeStatus(terminal_id, { ...original, stableDeviceId: 'another-device' }),
     { code: 'RUNTIME_INSTANCE_MISMATCH' });
   assert.deepEqual(await local.terminalResize(terminal_id, 82, 25, { resizeSeq: '4' }),
     { terminal_id, applied: true, resize_seq: '4', cols: 82, rows: 25 });
@@ -494,6 +495,41 @@ test('Rust PTY uses one pinned Runtime for bounded output, input, resize and clo
   const pid = await commandPid(root, 'terminal.pid');
   await local.close();
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+});
+
+// @scenario terminal-runtime-ended@fa8a3bca2b6609c1
+test('a terminal of a Runtime instance that ended is answered with the runtime_ended fact, never a mismatch', { timeout: 25_000 }, async t => {
+  requireSynchronizedDevice();
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'sdk-local-pty-ended-')));
+  t.after(() => rm(root, { force: true, recursive: true }));
+  const first = await connectLocalDevice({ executablePath: binary, root, deviceId, authContext: context });
+  const facts = await first.localCapabilities();
+  assert.equal(facts.terminal_follow, true, 'this host serves terminals');
+  const { terminal_id } = await first.terminalOpen(sleepCommand, { cols: 80, rows: 24, apply_sandbox: false });
+  const original = { stableDeviceId: facts.device_id, runtimeInstanceId: facts.runtime_instance_id };
+  assert.equal((await first.terminalRuntimeStatus(terminal_id, original)).state, 'running');
+  // The device process ends: its Runtime instance, and the terminal with it, are gone.
+  await first.close();
+  // A new device process serves the same stable device under another Runtime instance.
+  const second = await connectLocalDevice({ executablePath: binary, root, deviceId, authContext: context });
+  t.after(() => second.close());
+  const replacement = await second.localCapabilities();
+  assert.equal(replacement.device_id, original.stableDeviceId);
+  assert.notEqual(replacement.runtime_instance_id, original.runtimeInstanceId);
+  // The fact names the original identities exactly as the request gave them (DV-53).
+  assert.deepEqual(await second.terminalRuntimeStatus(terminal_id, original), {
+    terminal_id, device_id: original.stableDeviceId, runtime_instance_id: original.runtimeInstanceId,
+    state: 'lost', reason: 'runtime_ended',
+  });
+  // The old handle stays unusable on this instance: nothing is looked up, nothing is controlled.
+  await assert.rejects(second.terminalStatus(terminal_id), { code: 'TERMINAL_NOT_FOUND' });
+  await assert.rejects(second.terminalInput(terminal_id, 'late-input', new Uint8Array()), { code: 'TERMINAL_NOT_FOUND' });
+  await assert.rejects(second.terminalClose(terminal_id), { code: 'TERMINAL_NOT_FOUND' });
+  // The original instance being the serving one is an ordinary status.
+  const live = await second.terminalOpen(sleepCommand, { cols: 80, rows: 24, apply_sandbox: false });
+  assert.equal((await second.terminalRuntimeStatus(live.terminal_id, {
+    stableDeviceId: replacement.device_id, runtimeInstanceId: replacement.runtime_instance_id })).state, 'running');
+  await second.terminalClose(live.terminal_id);
 });
 
 test('Local Device rejects obsolete launch options before starting a process', async () => {
