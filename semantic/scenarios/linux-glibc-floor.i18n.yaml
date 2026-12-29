@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/linux-glibc-floor.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/linux-glibc-floor.md
+/:
+  en: 48e1e17aae60c11b
+  zh: 893471de8bc825f2
+/given:
+  en: aab61ab242a38142
+  zh: 8e5a4b23e32f9a33
+/when:
+  en: 9e1e30c4a5cf1098
+  zh: 26980999cdd348fa
+/then:
+  en: a9b0a0be706a0d75
+  zh: c4a274e2e8409499

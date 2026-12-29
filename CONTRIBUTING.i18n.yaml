@@ -9,8 +9,8 @@
   en: 73cfb5a5a834b32a
   zh: 8832298b882f4ea3
 /contributing/setting-up:
-  en: df797c57fe5eea0a
-  zh: 29fc0afe47037a27
+  en: fd79cd619aa986b7
+  zh: af98da30d550f293
 /contributing/how-a-change-goes/1-align-work-out-what-to-change:
   en: 53234f6c604de321
   zh: d39c08c307fb52f8
@@ -33,11 +33,11 @@
   en: ff49f5d4e8871f5f
   zh: 5958c779e60d2e5a
 /contributing/command-reference:
-  en: 9e10b3a5096f2a3c
-  zh: 30a54c21ecf8fe58
-/contributing/command-reference/building-the-platform-packages:
-  en: 884cb796cb93603f
-  zh: 59ae33e2945e5a35
+  en: ba266cbdadf5b66c
+  zh: 28f95f2205610738
+/contributing/command-reference/building-the-executables:
+  en: 2b752978974cd926
+  zh: ff53e5096702a79c
 /contributing/command-reference/publishing:
   en: 34c7c7b1ca3ff6bb
   zh: f26f30bfaaa08724
@@ -45,5 +45,5 @@
   en: 5f6399bdf9225887
   zh: 7e5259a74da0ce8a
 /contributing/glossary:
-  en: 22cb0290a4ffba9e
-  zh: dfc5f50564b798c6
+  en: 3c97c265729ec517
+  zh: 3650de70a6ee633c

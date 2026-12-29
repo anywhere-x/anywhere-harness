@@ -28,7 +28,7 @@ You need:
 - **Node 24.2 or a later 24.x** — `npm run setup` rejects other versions, 24.0 and 24.1 included: the scripts need `import.meta.main`, which arrived in 24.2.0
 - **Rust 1.95.0** with `rustfmt` and `clippy` — `packages/engine/rust-toolchain.toml` pins the version, and rustup installs it for you. The repository's own commands find that toolchain whether or not it is on `PATH`; `npm run doctor` says if it cannot
 - **Git**
-- **PostgreSQL 14 or later, built with `--with-lz4`** — the database contract tests refuse a server without server-side LZ4 ([server requirements](deploy/configuration.md#server-requirements), constraint AR-17). A distribution's package may not have it: check with `pg_config --configure`.
+- **PostgreSQL 14 or later, built with `--with-lz4` and `--with-ssl=openssl`** — the database contract tests refuse a server without server-side LZ4 ([server requirements](deploy/configuration.md#server-requirements), constraint AR-17), and the cluster tier's store contracts start the server with `ssl=on` and connect with verify-full, so a build without SSL passes `npm run setup`'s LZ4 check and fails the moment the cluster tier runs. `npm run setup` requires both and names the one that is missing. A distribution's package may not have them: check with `pg_config --configure`.
 - **MySQL** — `mysqld` and `mysql`, for the MySQL contract tests
 - **Redis** — `redis-server`. `npm test` needs it before it starts anything else and stops with an error when it is missing.
 
@@ -129,6 +129,8 @@ The rules are in [bilingual-docs](.agents/skills/bilingual-docs/SKILL.md). The s
 | `npm run test:dev` | The targeted test entry for development |
 | `npm run build` | Sync contracts and build the SDK and admin console |
 | `npm run check:i18n` | Bilingual documentation pairing check |
+| `npm run build:native` | Build the engine and the device for every target of this host (Linux through zig against glibc 2.28) |
+| `npm run release:platforms` | Stage the built executables through the glibc guard and pack one tarball per role per target |
 | `npm run pack:engine` | Stage a built engine and pack it as `@anywhere-x/engine-<os>-<cpu>` |
 | `npm run pack:device` | Stage a built Device and pack it as `@anywhere-x/device-<os>-<cpu>` |
 | `npm run publish:packages` | Publish package tarballs to a registry; `--plan` first shows what would change |
@@ -136,7 +138,18 @@ The rules are in [bilingual-docs](.agents/skills/bilingual-docs/SKILL.md). The s
 
 `npm test` cleans and rebuilds the shared SDK `dist`; **do not run it in parallel with another build that depends on the SDK**.
 
-### Building the platform packages
+<a id="building-the-executables"></a>
+
+### Building the executables
+
+`npm run build:native -- --out-dir <empty-dir>` builds `anywhere-engine` and `anywhere-device` into `<empty-dir>/<target>/`, one directory per target. With no `--target` it builds the targets of the host it runs on: both Linux targets on any host, the darwin pair only on macOS and the win32 pair only on Windows, because a darwin or win32 binary is linked by that system's own toolchain. `npm run build:admin` must run first: the engine embeds three admin-console assets that are not tracked.
+
+The Linux pair is cross-built through zig 0.17.1 against **glibc 2.28**, the floor the product's install script promises. The entry downloads the official zig archive for the host, checks its sha256 against the digest recorded in `scripts/build-native.mjs` and only then unpacks it; the zig on `PATH` is never used, and `--zig` names one only when you have a reason to. Rust's final link and the C compiler are both routed through the same zig wrapper — the cc crate reads `CC_<triple>`, rustc reads `CARGO_TARGET_<triple>_LINKER`, and a build that sets only the first is linked by the host's own linker against the host's own glibc, which is the 0.2.0 incident.
+
+Every executable is then staged through `scripts/stage-native-artifacts.mjs`, whose glibc guard (RT-11) reads the highest `GLIBC_` symbol version from the binary itself and refuses a Linux executable that needs more than 2.28, naming the file and the version. The guard is what makes the floor a property of the bytes and not of whichever machine ran the build; `npm run release:platforms` runs the build output through it and packs one tarball per role per target.
+
+`/.github/workflows/platform-packages.yml` runs this on every push: three build jobs (one per OS) and a publish job that runs only on a tag or by hand, waits for all three, and refuses to publish fewer than all twelve packages. Each job installs only the admin console's own dependencies, never the root workspace, so a build never needs the previous release to be on the registry. Publishing uses npm trusted publishing and stores no credential.
+
 
 A platform package is built from one executable that was built first, and the result is the same bytes for the same executable. `npm run pack:engine` and `npm run pack:device` each take three variables: `BINARY_DIR`, a directory holding `anywhere-engine` or `anywhere-device`; `TARGET`, the Cargo triple such as `aarch64-apple-darwin`; and `STAGING_DIR` and `OUT_DIR`, two empty directories. The version written into the package is read from the Cargo workspace, so the Rust toolchain must be installed; the command finds it where `npm run doctor` does. None of the directories may pass through a symbolic link, because the package is to contain what came from that directory and nothing else: on macOS `/tmp` and `/var` are links to `/private`, so `mktemp -d` is refused, and a directory under the home directory is the place to use.
 
@@ -173,4 +186,5 @@ The full rules are in [AGENTS.md](AGENTS.md).
 | blocker | An unmet condition inside the affected area; all must be cleared before merge. |
 | semantic map | Each constraint's status, computed from the semantic material, test markers and code paths. |
 | platform package | An npm package carrying one Rust executable for one operating system and architecture, and nothing else. |
+| glibc floor | The oldest glibc the product's install script promises a Linux host has: 2.28. The staging script refuses a Linux executable that needs more. |
 | entry package | An npm package with no executable of its own that names the executable of the platform package matching the running machine. |

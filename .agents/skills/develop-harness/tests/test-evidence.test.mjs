@@ -1407,7 +1407,7 @@ const stageInputFiles = [
       // The diagnostics stage requires a complete receipt from each of these modules.
       ...['bench_trace/tests.rs', 'maintenance/delivery/tests.rs', 'scheduler.rs'].map(
         module => `packages/engine/crates/engine-server/src/${module}`),
-      'scripts/stage-native-artifacts.test.mjs', 'scripts/pack-device-platform.test.mjs', 'scripts/pack-engine-platform.test.mjs', 'scripts/benchmark-engine.test.mjs',
+      'scripts/stage-native-artifacts.test.mjs', 'scripts/build-native.test.mjs', 'scripts/pack-device-platform.test.mjs', 'scripts/pack-engine-platform.test.mjs', 'scripts/benchmark-engine.test.mjs',
       'scripts/with-cargo.test.mjs', 'scripts/rust-target-cache.test.mjs',
       'scripts/test-engine-env.test.mjs',
       'scripts/benchmark.test.mjs', 'scripts/cluster-selection.test.mjs', 'scripts/test-engine-select.test.mjs',

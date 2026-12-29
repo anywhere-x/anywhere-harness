@@ -87,9 +87,10 @@ export const databaseTools = {
     env: "ANYWHERE_TEST_POSTGRES_BIN",
     fallback: join(homedir(), "tools", "pg", "bin"),
     executables: ["postgres", "initdb", "pg_config", "psql"],
-    what: "PostgreSQL 14 or later, built with --with-lz4 (constraint AR-17, deploy/configuration.md: server requirements)",
+    what: "PostgreSQL 14 or later, built with --with-lz4 (constraint AR-17, deploy/configuration.md: server requirements) and --with-ssl=openssl (the cluster tier's store contracts connect over TLS)",
     install: [
-      "Build PostgreSQL 14+ from its source with ./configure --with-lz4 (needs liblz4 headers and a C toolchain).",
+      "Build PostgreSQL 14+ from its source with ./configure --with-lz4 --with-ssl=openssl (needs liblz4 headers, an OpenSSL or LibreSSL dev package, and a C toolchain).",
+      "Both flags are required. Without LZ4 the database contract tests refuse the server (AR-17); without SSL the server passes this check and then fails the moment the cluster tier starts it with ssl=on.",
            "A distribution's package may not carry LZ4: check with `pg_config --configure` before relying on it.",
       "Keep the build outside /tmp. Its binaries record the paths they were built against; macOS clears /tmp on restart.",
       "Put it under ~/tools/pg (bin/, lib/, share/), or point ANYWHERE_TEST_POSTGRES_BIN at its bin/ directory.",
@@ -137,8 +138,15 @@ export function databaseVersion(name, path) {
   const reported = version(paths[0]);
   if (name !== "postgres") return reported;
   const major = Number(reported?.match(/PostgreSQL\) (\d+)/)?.[1]);
-  const configure = version(join(path, "pg_config"), ["--configure"]);
-  return major >= 14 && /(?:^|[\s'"])--with-lz4(?:$|[\s'"])/.test(configure ?? "") ? reported : null;
+  const configure = version(join(path, "pg_config"), ["--configure"]) ?? "";
+  return major >= 14 && hasFlag(configure, "--with-lz4") && hasFlag(configure, "--with-ssl=openssl", "--with-openssl") ? reported : null;
+}
+
+/* Whether `pg_config --configure` names a configure flag, as its own argument: `--with-lz4` at
+ * either end or between quotes, never as the tail of another flag. Several spellings are one
+ * option (--with-openssl is what --with-ssl=openssl was called before PostgreSQL 16). */
+function hasFlag(configure, ...spellings) {
+  return spellings.some((flag) => new RegExp(`(?:^|[\s'"])${flag.replace(/[.]/g, "\\.")}(?:$|[\s'"])`).test(configure));
 }
 
 /** Why `databaseVersion` returned nothing for an installation, in the words a person can act on.
@@ -157,6 +165,9 @@ export function databaseProblem(name, path) {
   const reported = version(join(path, tool.executables[0]));
   const major = Number(reported?.match(/PostgreSQL\) (\d+)/)?.[1]);
   if (!(major >= 14)) return { kind: "unsuitable", detail: `${reported ?? "the PostgreSQL there"} is older than 14` };
-  const configure = version(join(path, "pg_config"), ["--configure"]);
-  return { kind: "unsuitable", detail: `${reported} was not built with --with-lz4` };
+  const configure = version(join(path, "pg_config"), ["--configure"]) ?? "";
+  // Say which one is missing. A build that has LZ4 and lacks SSL used to be reported as lacking
+  // LZ4, which sent the person to rebuild the thing they already had.
+  if (!hasFlag(configure, "--with-lz4")) return { kind: "unsuitable", detail: `${reported} was not built with --with-lz4` };
+  return { kind: "unsuitable", detail: `${reported} was not built with --with-ssl=openssl, which the cluster tier's store contracts require: their fixture starts the server with ssl=on and connects with verify-full` };
 }

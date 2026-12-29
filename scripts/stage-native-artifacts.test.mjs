@@ -647,3 +647,116 @@ for (const field of versionFields) {
     assert.deepEqual(readdirSync(second.stage), []);
   });
 }
+
+// ---- the glibc floor is read from the executable (RT-11) ------------------------------
+// @scenario linux-glibc-floor@395a2cf38cea17f3
+//
+// The product's install script promises a Linux host has glibc 2.28 or newer. A Linux executable
+// names the glibc it needs as `GLIBC_<version>` symbol versions in its `.gnu.version_r` section, and
+// the staging script — the one every packaging path goes through — refuses one whose highest is
+// above the floor, before writing anything. The floor is a refusal and not a package fact, so a
+// staged manifest says nothing about glibc.
+
+/** An ELF with a real section header table whose `.gnu.version_r` names the given versions on
+ * `libc.so.6`. Built from the linux fixture: after its one program header come `.dynstr`, the
+ * Verneed record with one Verdaux per version, `.shstrtab`, and the section header table itself. */
+function linuxWithGlibc(arch, versions) {
+  const base = fixture("linux", arch, { fileType: 3 });
+  const dynstr = ["libc.so.6", ...versions].map((name) => `${name}\0`).join("");
+  // Verneed: vn_version, vn_cnt, vn_file -> "libc.so.6", vn_aux, vn_next; then one Verdaux each.
+  const verneed = Buffer.alloc(16 + versions.length * 16);
+  verneed.writeUInt16LE(1, 0);
+  verneed.writeUInt16LE(versions.length, 2);
+  verneed.writeUInt32LE(0, 4);
+  verneed.writeUInt32LE(16, 8);
+  verneed.writeUInt32LE(0, 12);
+  let nameOffset = "libc.so.6\0".length;
+  versions.forEach((version, i) => {
+    const at = 16 + i * 16;
+    verneed.writeUInt16LE(2 + i, at + 6); // vna_other
+    verneed.writeUInt32LE(nameOffset, at + 8); // vna_name
+    verneed.writeUInt32LE(i === versions.length - 1 ? 0 : 16, at + 12); // vna_next
+    nameOffset += version.length + 1;
+  });
+  const names = "\0.dynstr\0.gnu.version_r\0.shstrtab\0";
+  const at = (name) => names.indexOf(name);
+  const offDynstr = base.length, offVerneed = offDynstr + dynstr.length, offNames = offVerneed + verneed.length;
+  const sectionOffset = offNames + names.length;
+  const count = 4;
+  const bytes = Buffer.alloc(sectionOffset + count * 64);
+  base.copy(bytes, 0);
+  bytes.write(dynstr, offDynstr, "latin1");
+  verneed.copy(bytes, offVerneed);
+  bytes.write(names, offNames, "latin1");
+  bytes.writeBigUInt64LE(BigInt(sectionOffset), 40); // e_shoff
+  bytes.writeUInt16LE(64, 58); // e_shentsize: the fixture leaves it 0, which is "no section table"
+  bytes.writeUInt16LE(count, 60); // e_shnum
+  bytes.writeUInt16LE(3, 62); // e_shstrndx
+  const section = (index, name, type, offset, size, link, info) => {
+    const b = sectionOffset + index * 64;
+    bytes.writeUInt32LE(name, b);
+    bytes.writeUInt32LE(type, b + 4);
+    bytes.writeBigUInt64LE(BigInt(offset), b + 24);
+    bytes.writeBigUInt64LE(BigInt(size), b + 32);
+    bytes.writeUInt32LE(link, b + 40);
+    bytes.writeUInt32LE(info, b + 44);
+  };
+  section(1, at(".dynstr"), 3 /* SHT_STRTAB */, offDynstr, dynstr.length, 0, 0);
+  section(2, at(".gnu.version_r"), 0x6ffffffe /* SHT_GNU_verneed */, offVerneed, verneed.length, 1, 1);
+  section(3, at(".shstrtab"), 3 /* SHT_STRTAB */, offNames, names.length, 0, 0);
+  return bytes;
+}
+
+test("the glibc floor: a Linux executable needing more than 2.28 is refused before anything is written, naming it and the version", (t) => {
+  mockCargo(t);
+  // 1. At or below the floor: staged, and the manifest records digests and nothing about glibc.
+  const ok = paths(t);
+  const engineOk = linuxWithGlibc("x64", ["GLIBC_2.2.5", "GLIBC_2.28"]);
+  const deviceOk = linuxWithGlibc("x64", ["GLIBC_2.17"]);
+  putArtifacts(ok, "linux", engineOk, deviceOk);
+  stageNativeArtifacts(args(ok, "--target", "x86_64-unknown-linux-gnu"));
+  const manifest = readFileSync(join(ok.stage, "manifest.json"), "utf8");
+  const staged = JSON.parse(manifest);
+  assert.match(staged.engine.sha256, /^[0-9a-f]{64}$/u);
+  assert.equal(staged.engine.sha256, digest(engineOk));
+  assert.doesNotMatch(manifest, /glibc|GLIBC/i);
+  // 2. The device needs 2.34: nothing written, refusal names the device and the version.
+  const high = paths(t);
+  putArtifacts(high, "linux", engineOk, linuxWithGlibc("x64", ["GLIBC_2.2.5", "GLIBC_2.34"]));
+  assert.throws(() => stageNativeArtifacts(args(high, "--target", "x86_64-unknown-linux-gnu")),
+    /anywhere-device.*GLIBC_2\.34/);
+  assert.deepEqual(readdirSync(high.stage), []);
+  // 3. --engine-only, the engine needs 2.30.
+  const engineOnly = paths(t);
+  putEngine(engineOnly, "linux", "x64", linuxWithGlibc("x64", ["GLIBC_2.30"]));
+  assert.throws(() => stageNativeArtifacts(["--engine-only", "--engine-dir", engineOnly.engine, "--staging-dir", engineOnly.stage,
+    "--target", "x86_64-unknown-linux-gnu"]), /anywhere-engine.*GLIBC_2\.30/);
+  assert.deepEqual(readdirSync(engineOnly.stage), []);
+  // 4. --device-only, no GLIBC_ version at all: not a glibc consumer, staged.
+  const bare = paths(t);
+  putDevice(bare, "linux", "x64", fixture("linux", "x64", { fileType: 3 }));
+  stageNativeArtifacts(["--device-only", "--device-dir", bare.device, "--staging-dir", bare.stage, "--target", "x86_64-unknown-linux-gnu"]);
+  assert.deepEqual(readdirSync(bare.stage).sort(), ["bin", "manifest.json"]);
+  // 5. A darwin pair with `GLIBC_2.34` bytes in it is staged: the floor is read only for Linux.
+  const darwin = paths(t);
+  const machO = fixture("darwin", "arm64");
+  machO.write("GLIBC_2.34", 96);
+  putArtifacts(darwin, "darwin", machO);
+  stageNativeArtifacts(args(darwin));
+  assert.equal(JSON.parse(readFileSync(join(darwin.stage, "manifest.json"), "utf8")).platform, "darwin");
+});
+
+test("the glibc floor: arm64 is held to the same 2.28, and a non-GLIBC versioned need does not count", (t) => {
+  mockCargo(t);
+  // arm64 needing 2.30: refused, same floor.
+  const high = paths(t);
+  putArtifacts(high, "linux", linuxWithGlibc("arm64", ["GLIBC_2.17"]), linuxWithGlibc("arm64", ["GLIBC_2.30"]));
+  assert.throws(() => stageNativeArtifacts(args(high, "--target", "aarch64-unknown-linux-gnu")), /anywhere-device.*GLIBC_2\.30/);
+  assert.deepEqual(readdirSync(high.stage), []);
+  // A version name that is not GLIBC_ (e.g. GLIBCXX or GCC_) is not a glibc requirement, however high.
+  const other = paths(t);
+  const engine = linuxWithGlibc("x64", ["GCC_7.0.0", "GLIBC_2.2.5"]);
+  putArtifacts(other, "linux", engine, linuxWithGlibc("x64", ["GLIBCXX_3.4.29", "GLIBC_2.28"]));
+  stageNativeArtifacts(args(other, "--target", "x86_64-unknown-linux-gnu"));
+  assert.deepEqual(readdirSync(other.stage).sort(), ["bin", "manifest.json"]);
+});

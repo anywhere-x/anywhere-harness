@@ -32,7 +32,7 @@
 - **Node 24.2 或更新的 24.x**（其他版本会被 `npm run setup` 拒绝，包括 24.0 和 24.1：仓库脚本依赖 `import.meta.main`，它是 24.2.0 才加入的）
 - **Rust 1.95.0**，带 `rustfmt` 和 `clippy`——仓库里的 `packages/engine/rust-toolchain.toml` 已钉死版本，用 rustup 会自动安装。仓库自己的命令会找到这份工具链，不管它在不在 `PATH` 上；找不到时 `npm run doctor` 会说出来
 - **Git**
-- **PostgreSQL 14 及以上，且以 `--with-lz4` 构建**——数据库契约测试会拒绝没有服务端 LZ4 的服务器（[服务端要求](deploy/configuration.zh.md#server-requirements)，约束 AR-17）。发行版的包不一定带：用 `pg_config --configure` 核对。
+- **PostgreSQL 14 及以上，且以 `--with-lz4` 和 `--with-ssl=openssl` 构建**——数据库契约测试会拒绝没有服务端 LZ4 的服务器（[服务端要求](deploy/configuration.zh.md#server-requirements)，约束 AR-17）；cluster 层的存储契约会以 `ssl=on` 启动服务器并用 verify-full 连接，所以没带 SSL 的构建能过 `npm run setup` 的 LZ4 检查，却在 cluster 层一跑起来就失败。`npm run setup` 两个都要求，并指名缺的是哪一个。发行版的包不一定带：用 `pg_config --configure` 核对。
 - **MySQL**——`mysqld` 和 `mysql`，给 MySQL 契约测试用
 - **Redis**——`redis-server`。`npm test` 在启动任何东西之前就需要它，缺了会报错退出。
 
@@ -149,6 +149,8 @@ npm run check:i18n
 | `npm run test:dev` | 开发时的定向测试入口 |
 | `npm run build` | 同步契约并构建 SDK 和管理台 |
 | `npm run check:i18n` | 双语文档配对检查 |
+| `npm run build:native` | 为当前宿主的每个目标编引擎和设备（Linux 经 zig 锁 glibc 2.28） |
+| `npm run release:platforms` | 把编好的可执行文件送过 glibc 守卫，按角色和目标各打一个 tarball |
 | `npm run pack:engine` | 把已构建的引擎暂存并打成 `@anywhere-x/engine-<os>-<cpu>` |
 | `npm run pack:device` | 把已构建的设备暂存并打成 `@anywhere-x/device-<os>-<cpu>` |
 | `npm run publish:packages` | 把包发布到仓库；先加 `--plan` 看会改什么 |
@@ -156,9 +158,18 @@ npm run check:i18n
 
 `npm test` 会清理并重建共享的 SDK `dist`，**不要和依赖 SDK 的其他构建并行跑**。
 
-<a id="building-the-platform-packages"></a>
+<a id="building-the-executables"></a>
 
-### 打平台包
+### 编可执行文件
+
+`npm run build:native -- --out-dir <空目录>` 把 `anywhere-engine` 和 `anywhere-device` 编到 `<空目录>/<目标>/` 下，每个目标一个目录。不带 `--target` 时编当前宿主的目标：Linux 两个目标在任何宿主上都编，darwin 一对只在 macOS 上编，win32 一对只在 Windows 上编，因为 darwin 或 win32 的二进制由那个系统自己的工具链链接。必须先跑 `npm run build:admin`：引擎编入了三个未入库的 admin console 资源。
+
+Linux 一对经 zig 0.17.1 交叉编译，**glibc 锁 2.28**，即产品安装脚本承诺的下限。入口为当前宿主下载官方 zig 包，把它的 sha256 和 `scripts/build-native.mjs` 里记录的摘要核对，通过后才解包；`PATH` 上的 zig 从不使用，`--zig` 只在你有理由指定时才用。Rust 的最终链接和 C 编译器走同一个 zig 包装器——cc crate 读 `CC_<三元组>`，rustc 读 `CARGO_TARGET_<三元组>_LINKER`，只设前者的构建会由宿主自己的链接器链接到宿主自己的 glibc，这就是 0.2.0 事故。
+
+每个可执行文件随后经 `scripts/stage-native-artifacts.mjs` 暂存，它的 glibc 守卫（RT-11）从二进制自身读取最高的 `GLIBC_` 符号版本，拒绝需要高于 2.28 的 Linux 可执行文件，并指名文件和版本。守卫让下限成为字节本身的性质，而不是跑构建的那台机器的性质；`npm run release:platforms` 把构建产物送过守卫，按角色和目标各打一个 tarball。
+
+`/.github/workflows/platform-packages.yml` 在每次 push 时跑这套：三个构建作业（每个系统一个）和一个只在打 tag 或手动触发时跑的发布作业，发布作业等三个构建全部完成，少于全部十二个包就拒绝发布。每个作业只装 admin console 自己的依赖，从不装根 workspace，所以一次构建从不需要上一个版本已在 registry 上。发布用 npm trusted publishing，不存任何凭证。
+
 
 平台包由一个先编好的可执行文件打成，同一个可执行文件打出来的字节相同。`npm run pack:engine` 和 `npm run pack:device` 各要三个变量：`BINARY_DIR`，放着 `anywhere-engine` 或 `anywhere-device` 的目录；`TARGET`，Cargo 三元组，例如 `aarch64-apple-darwin`；`STAGING_DIR` 和 `OUT_DIR`，两个空目录。写进包里的版本号读自 Cargo 工作区，所以要装好 Rust 工具链；命令会在 `npm run doctor` 找它的同一个地方找到它。三个目录都不能经过符号链接，因为包里只能装来自这个目录的东西、别的都不行：macOS 上 `/tmp` 和 `/var` 是指向 `/private` 的链接，所以 `mktemp -d` 会被拒绝，该用主目录下的目录。
 
@@ -201,4 +212,5 @@ BINARY_DIR=~/pack/in TARGET=aarch64-apple-darwin STAGING_DIR=~/pack/stage OUT_DI
 | 阻塞项 | 影响区域内尚未满足的条件；全部清零才能合入。 |
 | 语义地图 | 按语义材料、测试标记和代码路径现算出的每条约束的落实状态。 |
 | 平台包 | 只装某一个操作系统和架构的那一个 Rust 可执行文件、别的什么都不装的 npm 包。 |
+| glibc 下限 | 产品安装脚本承诺 Linux 宿主具有的最旧 glibc：2.28。暂存脚本拒绝需要更高版本的 Linux 可执行文件。 |
 | 入口包 | 自己没有可执行文件、只指名与当前机器匹配的平台包里那个可执行文件的 npm 包。 |

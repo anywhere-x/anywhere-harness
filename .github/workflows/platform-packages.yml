@@ -1,0 +1,290 @@
+name: Platform packages
+
+# Build, check and publish the twelve platform packages: the engine and the device for six
+# platforms. Every package is built here and nowhere else.
+#
+# Why it is shaped this way. Three jobs build, one publishes. Each build job runs on the OS it
+# packages for, because a darwin or win32 binary is linked by that OS's own toolchain; the Linux
+# job cross-builds both architectures through zig against a glibc floor. Every binary goes through
+# scripts/stage-native-artifacts.mjs before it is packed, and that script's glibc guard (RT-11)
+# refuses a Linux executable that needs more than the floor — the 0.2.0 incident, where a binary
+# linked on a newer host needed GLIBC_2.34 against a promised 2.28, cannot be packaged again.
+#
+# The publish job waits for all three build jobs and publishes only when all twelve tarballs are
+# present, so a half-built release is never pushed. It runs on a tag or by hand from main; a
+# push to main builds and checks and publishes nothing.
+#
+# No dependency on the previous release: each job installs only the admin console's own
+# dependencies, never the root workspace, so building a platform's packages never requires that
+# platform's earlier packages to exist on the registry. That is what lets win32 publish for the
+# first time, and what removes the chicken-and-egg from every later release.
+#
+# Credentials: none are stored. Publishing uses npm trusted publishing (OIDC): the workflow
+# requests an id-token, and npm exchanges it for a short-lived token for a package whose trusted
+# publisher names this repository and this workflow file. Until that is configured on npm for
+# each package, the publish step fails with a clear refusal and nothing is published.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+# One run per ref: a new push cancels that branch's run still in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # The repository's own floor for Node (scripts/machine.mjs, nodeMinimum).
+  NODE_VERSION: 24
+  # Cargo finds the toolchain packages/engine/rust-toolchain.toml pins through rustup.
+  RUSTUP_AUTO_INSTALL: "0"
+
+jobs:
+  # The Linux pair, cross-built on one x86_64 runner through zig against the glibc floor.
+  linux:
+    name: Build linux x64 + arm64
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu]
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          check-latest: true
+          cache: npm
+
+      - name: Node meets the repository's floor
+        run: |
+          node --input-type=module -e "
+            import { satisfiesNode, nodeMinimum } from './scripts/machine.mjs';
+            if (!satisfiesNode(process.versions.node)) {
+              console.error('Node ' + process.versions.node + ' is below the ' + nodeMinimum + ' floor (CONTRIBUTING.md, Setting up)');
+              process.exit(1);
+            }
+            console.log('Node ' + process.versions.node + ' >= ' + nodeMinimum);
+          "
+
+      - name: Install the Rust toolchain and the Linux targets
+        run: |
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' packages/engine/rust-toolchain.toml)" \
+            --profile minimal --component rustfmt --component clippy
+          rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
+
+      # Only the admin console's own dependencies (Vue, Vite): they are what builds the three
+      # assets the engine embeds. NOT the root `npm ci`, which would also resolve the entry packages'
+      # optionalDependencies — the platform packages on the registry, i.e. OLD engine binaries this
+      # very job is about to replace. A build that must first download the previous release cannot
+      # publish the first one for a platform, and the Rust build never reads node_modules anyway.
+      - name: Install the dependencies that build the embedded assets
+        run: npm ci --workspace @anywhere-x/admin-console --no-audit --no-fund --ignore-scripts
+
+      # The engine embeds three admin-console assets that are not tracked; a clean checkout has
+      # to grow them before any Rust is built.
+      - name: Build the assets the engine embeds
+        run: npm run build:admin
+
+      # No zig on PATH is used: the entry downloads the official archive for this host, checks
+      # its sha256 against the digest recorded in scripts/build-native.mjs, and only then unpacks.
+      - name: Cross-build the engine and the device against the glibc floor
+        run: node scripts/build-native.mjs --out-dir "$RUNNER_TEMP/native" --target ${{ matrix.target }} --zig-cache "$RUNNER_TEMP/zig"
+
+      - name: Stage, check and pack the two packages
+        run: node scripts/release-platform-packages.mjs --target ${{ matrix.target }} --native-dir "$RUNNER_TEMP/native" --out-dir "$RUNNER_TEMP/packages"
+
+      - name: Upload the packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.target }}
+          path: ${{ runner.temp }}/packages/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  # The darwin pair: arm64 is the runner's native target, x64 through --target.
+  darwin:
+    name: Build darwin arm64 + x64
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          check-latest: true
+          cache: npm
+
+      - name: Node meets the repository's floor
+        run: |
+          node --input-type=module -e "
+            import { satisfiesNode, nodeMinimum } from './scripts/machine.mjs';
+            if (!satisfiesNode(process.versions.node)) {
+              console.error('Node ' + process.versions.node + ' is below the ' + nodeMinimum + ' floor (CONTRIBUTING.md, Setting up)');
+              process.exit(1);
+            }
+            console.log('Node ' + process.versions.node + ' >= ' + nodeMinimum);
+          "
+
+      - name: Install the Rust toolchain and the darwin targets
+        run: |
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' packages/engine/rust-toolchain.toml)" \
+            --profile minimal --component rustfmt --component clippy
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      # Only the admin console's own dependencies (Vue, Vite): they are what builds the three
+      # assets the engine embeds. NOT the root `npm ci`, which would also resolve the entry packages'
+      # optionalDependencies — the platform packages on the registry, i.e. OLD engine binaries this
+      # very job is about to replace. A build that must first download the previous release cannot
+      # publish the first one for a platform, and the Rust build never reads node_modules anyway.
+      - name: Install the dependencies that build the embedded assets
+        run: npm ci --workspace @anywhere-x/admin-console --no-audit --no-fund --ignore-scripts
+
+      - name: Build the assets the engine embeds
+        run: npm run build:admin
+
+      - name: Build the engine and the device
+        run: node scripts/build-native.mjs --out-dir "$RUNNER_TEMP/native" --target aarch64-apple-darwin --target x86_64-apple-darwin
+
+      - name: Stage, check and pack the four packages
+        run: node scripts/release-platform-packages.mjs --target aarch64-apple-darwin --target x86_64-apple-darwin --native-dir "$RUNNER_TEMP/native" --out-dir "$RUNNER_TEMP/packages"
+
+      - name: Upload the packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-darwin
+          path: ${{ runner.temp }}/packages/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  # The win32 pair: x64 is the runner's native target, arm64 through --target. windows-latest is
+  # a Windows host, so it forms real Windows evidence; win32-arm64 has no hardware and is marked
+  # "target platform not verified" for execution even though it is built and header-checked here.
+  win32:
+    name: Build win32 x64 + arm64
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          check-latest: true
+          cache: npm
+
+      - name: Node meets the repository's floor
+        run: |
+          node --input-type=module -e "
+            import { satisfiesNode, nodeMinimum } from './scripts/machine.mjs';
+            if (!satisfiesNode(process.versions.node)) {
+              console.error('Node ' + process.versions.node + ' is below the ' + nodeMinimum + ' floor (CONTRIBUTING.md, Setting up)');
+              process.exit(1);
+            }
+            console.log('Node ' + process.versions.node + ' >= ' + nodeMinimum);
+          "
+
+      - name: Install the Rust toolchain and the Windows targets
+        run: |
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' packages/engine/rust-toolchain.toml)" --profile minimal --component rustfmt --component clippy
+          rustup target add x86_64-pc-windows-msvc aarch64-pc-windows-msvc
+        shell: bash
+
+      # Only the admin console's own dependencies (Vue, Vite): they are what builds the three
+      # assets the engine embeds. NOT the root `npm ci`, which would also resolve the entry packages'
+      # optionalDependencies — the platform packages on the registry, i.e. OLD engine binaries this
+      # very job is about to replace. A build that must first download the previous release cannot
+      # publish the first one for a platform, and the Rust build never reads node_modules anyway.
+      - name: Install the dependencies that build the embedded assets
+        run: npm ci --workspace @anywhere-x/admin-console --no-audit --no-fund --ignore-scripts
+
+      - name: Build the assets the engine embeds
+        run: npm run build:admin
+
+      - name: Build the engine and the device
+        run: node scripts/build-native.mjs --out-dir "$RUNNER_TEMP/native" --target x86_64-pc-windows-msvc --target aarch64-pc-windows-msvc
+
+      - name: Stage, check and pack the four packages
+        run: node scripts/release-platform-packages.mjs --target x86_64-pc-windows-msvc --target aarch64-pc-windows-msvc --native-dir "$RUNNER_TEMP/native" --out-dir "$RUNNER_TEMP/packages"
+
+      - name: Upload the packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-win32
+          path: ${{ runner.temp }}/packages/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  # Everything is built and checked. Publish, but only from a tag or by hand, and only when all
+  # twelve packages are present: the one place the registry is written to.
+  publish:
+    name: Publish the twelve platform packages
+    needs: [linux, darwin, win32]
+    # A push to main or a pull request builds and checks and publishes nothing.
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # id-token is what npm's trusted publishing exchanges for a short-lived publish token.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          check-latest: true
+
+      # Only the admin console's own dependencies (Vue, Vite): they are what builds the three
+      # assets the engine embeds. NOT the root `npm ci`, which would also resolve the entry packages'
+      # optionalDependencies — the platform packages on the registry, i.e. OLD engine binaries this
+      # very job is about to replace. A build that must first download the previous release cannot
+      # publish the first one for a platform, and the Rust build never reads node_modules anyway.
+      - name: Install the dependencies that build the embedded assets
+        run: npm ci --workspace @anywhere-x/admin-console --no-audit --no-fund --ignore-scripts
+
+      - name: Collect the twelve packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          path: packages
+          merge-multiple: true
+
+      # Exactly twelve, and exactly the twelve: no platform is silently missing, and no stray
+      # tarball is published. A missing one means a build job did not produce it.
+      - name: Require all twelve packages
+        run: |
+          count=$(ls packages/*.tgz | wc -l)
+          if [ "$count" -ne 12 ]; then
+            echo "::error::expected 12 platform packages and found $count"
+            ls packages/*.tgz
+            exit 1
+          fi
+          for role in engine device; do
+            for platform in darwin-arm64 darwin-x64 linux-x64 linux-arm64 win32-x64 win32-arm64; do
+              ls "packages/anywhere-x-${role}-${platform}-"*.tgz >/dev/null || { echo "::error::no package for ${role}-${platform}"; exit 1; }
+            done
+          done
+          ls packages/*.tgz | xargs -n1 basename
+
+      # Provenance links each package on the registry to the workflow run and commit that built it.
+      - name: Publish
+        run: node scripts/publish-packages.mjs --registry https://registry.npmjs.org/ --npm "$(npm exec -c 'echo $npm_execpath')" packages/*.tgz
