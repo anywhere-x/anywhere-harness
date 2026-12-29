@@ -214,6 +214,13 @@ pub(super) fn status_reply(id: &str, state: &str, cols: u16, rows: u16, exit_cod
     json!({"terminal_id": id, "state": state, "cols": cols, "rows": rows, "exit_code": exit_code})
 }
 
+/// The `terminal_runtime_ended` fact of DV-53 as the registry states it:
+/// without the stable device id, which each transport adds exactly as it
+/// does for `terminal.open`.
+pub(super) fn runtime_ended(terminal: &str, original: &str) -> Value {
+    json!({"terminal_id": terminal, "runtime_instance_id": original, "state": "lost", "reason": "runtime_ended"})
+}
+
 /// The dimension rule: 1 through 1000 in each direction.
 pub(super) fn dimensions(cols: u16, rows: u16) -> Result<(), Fault> {
     if !(1..=1000).contains(&cols) || !(1..=1000).contains(&rows) {
@@ -516,7 +523,20 @@ impl<C: Client> Registry<C> {
             "terminal.status" => {
                 let p: StatusParams = files::parse(raw)?;
                 recheck()?;
-                super::check_original_runtime(p.original_runtime_instance_id.as_deref(), runtime)?;
+                // An original Runtime instance that is not this one took its
+                // handle with it when it ended, so there is no record to look
+                // up: the fact is stated from the identities the request
+                // itself carries (DV-53). It says nothing about this
+                // instance's own terminals, whichever caller asks. The stable
+                // device id is each transport's to add, as for `terminal.open`.
+                if let Some(original) = p.original_runtime_instance_id.as_deref() {
+                    if !valid_id(original) {
+                        return Err(files::invalid("Invalid original Runtime identity"));
+                    }
+                    if original != runtime {
+                        return Ok(runtime_ended(&p.terminal_id, original));
+                    }
+                }
                 self.get(&p.terminal_id, subject)?.status(&p.terminal_id)
             }
             "terminal.input" => {

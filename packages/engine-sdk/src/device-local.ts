@@ -410,13 +410,21 @@ export class LocalDevice implements Device {
       delete wire.original_device_id;
     }
     return this.channel.request(operation, wire, value => {
-      if (operation === 'terminal.open') {
-        if (!value || typeof value !== 'object' || Array.isArray(value) || Object.hasOwn(value, 'device_id')) {
-          protocolViolation('Invalid Local terminal receipt');
+      // The private channel serves exactly one device, so the Device states
+      // `terminal.open` and the `runtime_ended` fact without the stable
+      // device id; this binding, which holds that id, completes them.
+      const record = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+      let result: DeviceResultsByOperation[K];
+      if (operation === 'terminal.status' && record && Object.hasOwn(record, 'reason')) {
+        if (Object.hasOwn(record, 'device_id')) protocolViolation('Invalid Local terminal status fact');
+        result = checkResult<K>('terminal_runtime_ended', { ...record, device_id: this.deviceId });
+      } else {
+        if (operation === 'terminal.open') {
+          if (!record || Object.hasOwn(record, 'device_id')) protocolViolation('Invalid Local terminal receipt');
+          value = { ...record, device_id: this.deviceId };
         }
-        value = { ...value, device_id: this.deviceId };
+        result = checkResult<K>(resultDefinition, value);
       }
-      const result = checkResult<K>(resultDefinition, value);
       if ('terminal_id' in params && result.terminal_id !== params.terminal_id) {
         protocolViolation('Local terminal receipt does not match its terminal');
       }

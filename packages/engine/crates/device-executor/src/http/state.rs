@@ -523,19 +523,17 @@ impl State {
                     disconnected,
                     cancelled: &cancelled,
                 }) {
-                    if operation == "terminal.open"
-                        && let Outcome::Completed { result, .. } = &mut outcome
-                    {
-                        result["device_id"] = json!(&self.device_id);
-                    }
-                    return outcome;
+                    return self.with_device_identity(operation, outcome);
                 }
-                return Dispatcher::for_http(self.appends.clone()).dispatch(
-                    &self.device,
+                return self.with_device_identity(
                     operation,
-                    &raw,
-                    None,
-                    &cancelled,
+                    Dispatcher::for_http(self.appends.clone()).dispatch(
+                        &self.device,
+                        operation,
+                        &raw,
+                        None,
+                        &cancelled,
+                    ),
                 );
             }
         };
@@ -544,6 +542,23 @@ impl State {
             result_certainty: Certainty::Known,
             page: None,
         }
+    }
+
+    /// The two terminal answers whose contract carries the stable device id
+    /// the registry does not know: the `terminal.open` receipt, and the
+    /// `runtime_ended` fact of DV-53, whose request already proved the
+    /// original terminal belongs to this very device (DV-28).
+    fn with_device_identity(&self, operation: &str, mut outcome: Outcome) -> Outcome {
+        let carries = operation == "terminal.open"
+            || (operation == "terminal.status"
+                && matches!(
+                    &outcome,
+                    Outcome::Completed { result, .. } if result["reason"] == "runtime_ended"
+                ));
+        if carries && let Outcome::Completed { result, .. } = &mut outcome {
+            result["device_id"] = json!(&self.device_id);
+        }
+        outcome
     }
 
     pub(super) fn operation_receipt<'a>(

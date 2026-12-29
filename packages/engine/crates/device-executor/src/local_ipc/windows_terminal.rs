@@ -830,9 +830,11 @@ mod tests {
     }
 
     /// The status frame's paired identities are judged exactly as the POSIX
-    /// registry judges them: both or neither, a matching pair passes through
-    /// to the lookup, another well-formed pair is a mismatch, and an
-    /// unpaired member is malformed.
+    /// registry judges them (DV-53): neither member is an ordinary lookup, a
+    /// matching pair passes through to the lookup, another well-formed
+    /// Runtime instance is answered with the `runtime_ended` fact instead of
+    /// a refusal, and an unpaired member is malformed. The stable device id
+    /// is judged before this registry, by the transport.
     #[test]
     fn status_judges_the_original_runtime_like_posix() {
         let mut registry = Terminals::default();
@@ -852,17 +854,16 @@ mod tests {
             .0,
             "TERMINAL_NOT_FOUND"
         );
-        // Another instance: the terminal is declared not to belong here.
+        // Another instance: the original handle is unrecoverable, and that
+        // is stated as a fact naming the original identities.
         assert_eq!(
-            answer(operate(
+            operate(
                 &mut registry,
                 "terminal.status",
                 &format!(r#"{base},"original_runtime_instance_id":"run-2"}}"#)
-            )),
-            (
-                "RUNTIME_INSTANCE_MISMATCH",
-                "Original terminal does not belong to this Local instance"
             )
+            .unwrap(),
+            json!({"terminal_id":"term-unknown","runtime_instance_id":"run-2","state":"lost","reason":"runtime_ended"})
         );
         // One member without the other is malformed.
         assert_eq!(
