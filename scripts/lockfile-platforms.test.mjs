@@ -49,7 +49,7 @@ test("a platform that was never published is reported and does not block", () =>
   assert.deepEqual(audit.unpublished.map(item => item.package), [name]);
 });
 
-// @scenario release-one-version
+// @scenario release-one-version@a399a2896cc2b707
 // @proves RT-12
 test("an entry the workspace declares at its own version and that records nothing is pending, not broken", () => {
   assert.deepEqual(unresolved, { optional: true }, "the fixture is what npm writes for an unresolved entry");

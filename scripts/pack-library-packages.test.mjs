@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { LIBRARY_PACKAGES, packLibraryPackages } from "./pack-library-packages.mjs";
 
-// @scenario release-one-version@b71b215e11ae6419
+// @scenario release-one-version@a399a2896cc2b707
 // @proves RT-12
 //
 // A release is one version of nineteen packages, and these are the seven library ones: built without the

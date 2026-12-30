@@ -7,11 +7,12 @@
 // seven.
 //
 // Why this does not run the root `npm ci`. The root workspace's entry packages depend on the platform
-// packages, pinned to the version being released, and until this release is on the registry those
-// resolve to nothing. A root install therefore fails on a tree that is exactly right, and a build
-// that must first download the previous release cannot publish the first one for a version. Each
-// library package is instead given its own install, which resolves its `@anywhere-x` dependencies to
-// the workspace siblings, and is built in dependency order:
+// packages, and a root install resolves those against the registry: it downloads the previous
+// release's binaries, or, on a platform that was never published, nothing. A build that must first
+// download the previous release cannot publish the next one, and a release that depends on what the
+// registry happens to hold is not reproducible from its tag. Each library package is instead given
+// its own install, which resolves its `@anywhere-x` dependencies to the workspace siblings, and is
+// built in dependency order:
 //
 //   device-protocol -> engine-sdk -> { engine-runtime, conversation-data -> conversation-skeleton }
 //

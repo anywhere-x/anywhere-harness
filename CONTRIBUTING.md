@@ -64,7 +64,7 @@ Three kinds of branch, and each one is allowed to be in exactly one state.
 | `release/<version>` | One release | The version it publishes, from its first commit | All of them; `test:env` reports a version not yet on the registry instead of failing on it |
 | any other | One change on its way to `develop` | Whatever `develop` carries | All of them before it is merged |
 
-**Why `main` is only ever published state.** The entry packages name the platform packages by exact version, and `npm run test:env` refuses a lockfile whose platform entry cannot be installed. The moment a version is bumped before its platform packages exist, that checkout can no longer install an engine. A `main` that is between "bumped" and "published" is therefore red by its own rule, and nobody can tell a broken lockfile from a release in progress. So the bump never happens on `main`: it happens on a release branch, which is allowed to be in that state and says so.
+**Why `main` is only ever published state.** The entry packages name the platform packages by exact version, and `npm run test:env` refuses a lockfile whose platform entry cannot be installed. The moment a version is bumped before its platform packages exist, that checkout can no longer install an engine. `test:env` tells the two apart by the branch it is run on: on `release/<version>` such an entry is reported as *pending this release* and does not block, and on any other branch the same entry blocks, because there a version nobody is publishing was bumped by mistake. So the bump never happens on `main`: it happens on a release branch, the one place that state is allowed, and the report names it.
 
 <a id="a-change"></a>
 

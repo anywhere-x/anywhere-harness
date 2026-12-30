@@ -10,8 +10,8 @@ English | [中文](release-one-version.zh.md)
 ## Given
 
 The repository's workspace declares seven public library packages next to the platform packages, and every one of them carries the release version. The entry
-packages `engine` and `device` name the platform packages by that exact version. The version is not on the registry yet: the release that puts it there has
-not run.
+packages `engine` and `device` name the platform packages by that exact version. The previous release's platform packages are on the registry; this version's are not, until
+the release that publishes them has run.
 
 ## When
 
@@ -27,7 +27,7 @@ not run.
 
 1. Seven tarballs are packed, one per library package, each named with the release version, each packed by npm itself straight into the output directory; the
    five that have a build are built, `engine` and `device` are packed from source; each package's own install runs inside that package and never at the
-   repository root, and a package starts only after the one it depends on is packed.
+   repository root, so no previous release's platform package is downloaded, and a package starts only after the one it depends on is packed.
 2. Nothing downstream of `engine-sdk` is started, and the refusal names the package and carries npm's own error.
 3. `conversation-data` is not packed, and the refusal carries the compiler's message.
 4. Nothing is run: a previous run's tarball can never be read as this run's.
@@ -38,4 +38,4 @@ not run.
 ## Glossary
 
 - **Library package**: one of the seven workspace packages the product imports, as opposed to a platform package, which carries a binary.
-- **Root install**: `npm ci` at the repository root, which resolves the whole workspace including the entry packages' platform dependencies.
+- **Root install**: `npm ci` at the repository root. It resolves the whole workspace, the entry packages' platform dependencies among them, and so fetches whatever platform packages the registry holds.

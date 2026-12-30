@@ -22,10 +22,11 @@ name: Platform packages
 # platform's earlier packages to exist on the registry. That is what lets win32 publish for the
 # first time, and what removes the chicken-and-egg from every later release.
 #
-# The library packages are built without the root `npm ci`: on a release tree the entry packages'
-# platform dependencies resolve to the version being released, which is not on the registry until
-# this very workflow publishes it. scripts/pack-library-packages.mjs installs each package's own
-# dependencies instead and builds them in dependency order.
+# The library packages are built without the root `npm ci`: a root install resolves the entry packages'
+# platform dependencies against the registry and so downloads the previous release's binaries, and a
+# build that must first download the previous release cannot publish the next one.
+# scripts/pack-library-packages.mjs installs each package's own dependencies instead and builds them in
+# dependency order.
 #
 # Credentials: none are stored. Publishing uses npm trusted publishing (OIDC): the workflow
 # requests an id-token, and npm exchanges it for a short-lived token for a package whose trusted
@@ -306,8 +307,8 @@ jobs:
           check-latest: true
 
       # The seven library packages, built and packed on this runner. NOT the root `npm ci`, which
-      # would also resolve the entry packages' platform dependencies to the version this very job is
-      # about to publish; the pack script installs each package's own dependencies instead.
+      # would also fetch the previous release's platform packages from the registry; the pack script
+      # installs each package's own dependencies instead.
       - name: Build and pack the seven library packages
         run: |
           npm run pack:libraries -- --out-dir "$RUNNER_TEMP/libraries"
