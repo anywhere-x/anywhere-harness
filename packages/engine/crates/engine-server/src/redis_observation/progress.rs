@@ -925,7 +925,7 @@ fn live_unavailable(_: impl Sized) -> BusError {
     BusError::LiveUnavailable
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use std::sync::{Arc, atomic::AtomicBool};
 

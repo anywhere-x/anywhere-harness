@@ -255,7 +255,6 @@ async fn a_refused_history_page_is_counted_as_change_limit() {
 // pair. It travels alone only because it does not fit the reader's page with
 // the next record, which is the page's decision, not the frame bound's: the
 // pairing attempt finds nothing eligible and says so.
-#[cfg(unix)]
 #[tokio::test]
 async fn the_largest_live_record_still_tries_to_pair_and_finds_nothing_eligible() {
     use crate::message_bus::live::MAX_LIVE_DOCUMENT_BYTES;
@@ -284,7 +283,6 @@ async fn the_largest_live_record_still_tries_to_pair_and_finds_nothing_eligible(
 
 // A pair that works: a small Put followed by a small Remove are read in one
 // page, share the one authorization read and leave as one transport write.
-#[cfg(unix)]
 #[tokio::test]
 async fn a_ready_put_and_remove_share_one_frame_read_and_are_counted_as_paired() {
     let mut same = SameWrite::new().await;
@@ -300,7 +298,6 @@ async fn a_ready_put_and_remove_share_one_frame_read_and_are_counted_as_paired()
 
 // An Append is never a pair's second event. After the Put that opens the
 // write, the buffered Append is seen and declined: nothing eligible.
-#[cfg(unix)]
 #[tokio::test]
 async fn a_buffered_append_is_declined_as_nothing_eligible() {
     let mut same = SameWrite::new().await;
@@ -350,7 +347,6 @@ fn every_source_and_pairing_outcome_has_one_wire_name() {
 // authorized, not only as a nameless catch-up tail, or a reader cannot tell
 // "docs frames delivered" from "backfills performed".
 // @proves SV-03
-#[cfg(unix)]
 #[tokio::test]
 async fn a_docs_frame_backfilled_from_the_store_is_counted_as_frame_docs() {
     let mut same = SameWrite::new().await;
@@ -436,7 +432,6 @@ fn parts_sum_to_the_total(pairs: &serde_json::Value, refusals: &serde_json::Valu
 // A pair that works: the visit takes the buffered Remove, so nothing was
 // refused and the total is zero.
 // @proves SV-03 SV-13
-#[cfg(unix)]
 #[tokio::test]
 async fn a_paired_write_refuses_nothing_and_the_parts_sum_to_zero() {
     let mut same = SameWrite::new().await;
@@ -454,7 +449,6 @@ async fn a_paired_write_refuses_nothing_and_the_parts_sum_to_zero() {
 // because only a Put or a Remove may be a pair's second event. That is the one
 // part of this `NoEligibleRecord`.
 // @proves SV-03 SV-13
-#[cfg(unix)]
 #[tokio::test]
 async fn an_append_declined_by_the_callback_is_the_whole_of_no_eligible_record() {
     let mut same = SameWrite::new().await;
@@ -479,7 +473,6 @@ async fn an_append_declined_by_the_callback_is_the_whole_of_no_eligible_record()
 // reader, but it is not a public event: the callback declines it. One poll,
 // one `NoEligibleRecord`, one named part.
 // @proves SV-03 SV-13
-#[cfg(unix)]
 #[tokio::test]
 async fn internal_evidence_declined_by_the_callback_is_the_whole_of_no_eligible_record() {
     let mut same = SameWrite::new().await;
@@ -500,7 +493,6 @@ async fn internal_evidence_declined_by_the_callback_is_the_whole_of_no_eligible_
 // in the page the reader holds, so the reader itself offers nothing. The part
 // is one of the reader's refusals, not the callback's, and it still sums.
 // @proves SV-03 SV-13
-#[cfg(unix)]
 #[tokio::test]
 async fn a_record_whose_successor_is_not_in_the_page_is_refused_by_the_reader() {
     use crate::message_bus::live::MAX_LIVE_DOCUMENT_BYTES;

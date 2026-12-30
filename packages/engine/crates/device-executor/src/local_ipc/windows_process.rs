@@ -1942,7 +1942,7 @@ mod on_host {
             environment: Vec::new(),
         };
         let started = ok(launch(host.selected(), &request, Scope::Bare, LOCAL_RECHECK, &|| false));
-        let registry = Processes::default();
+        let mut registry = Processes::default();
         let id = ok(registry.enroll(
             Started {
                 tree: started.tree,
@@ -1955,7 +1955,7 @@ mod on_host {
             &closed,
             None,
         ));
-        let ended = wait_end(&registry, &id);
+        let ended = wait_end(&mut registry, &id);
         assert_eq!(ended["state"], "exited", "the tree ended on its own before the shutdown");
         assert_eq!(ended["exit_code"], 0);
         assert!(registry.finish(), "finish must confirm the cleanup of a tree that already exited");

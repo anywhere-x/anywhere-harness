@@ -1,9 +1,11 @@
 use std::{
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     time::Duration,
 };
+
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 
 use rusqlite::{Connection as Sql, params};
 use tempfile::TempDir;
@@ -46,42 +48,70 @@ impl IsolatedRedis {
             binary.is_absolute(),
             "Redis test binary must be an absolute path"
         );
-        // macOS has a short Unix socket path limit. The random directory is mode 0700.
-        let data = tempfile::Builder::new()
-            .prefix("engine-observe-")
-            .permissions(std::fs::Permissions::from_mode(0o700))
-            .tempdir_in("/tmp")
-            .unwrap();
-        assert_eq!(
-            data.path().metadata().unwrap().permissions().mode() & 0o077,
-            0
-        );
-        let socket = data.path().join("redis.sock");
-        let process = Command::new(&binary)
+        let mut server = Command::new(&binary);
+        server
             .env_clear()
-            .current_dir(data.path())
-            .args(["--port", "0", "--unixsocket"])
-            .arg(&socket)
-            .args([
-                "--unixsocketperm",
-                "700",
-                "--save",
-                "",
-                "--appendonly",
-                "no",
-            ])
+            .args(["--save", "", "--appendonly", "no"])
             .args(["--protected-mode", "yes", "--daemonize", "no"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .spawn()
-            .unwrap_or_else(|error| {
-                panic!(
-                    "could not start isolated Redis at {}: {error}",
-                    binary.display()
-                )
-            });
+            .stderr(Stdio::null());
+        // macOS has a short Unix socket path limit. The random directory is mode 0700.
+        #[cfg(unix)]
+        let (data, address) = {
+            let data = tempfile::Builder::new()
+                .prefix("engine-observe-")
+                .permissions(std::fs::Permissions::from_mode(0o700))
+                .tempdir_in("/tmp")
+                .unwrap();
+            assert_eq!(
+                data.path().metadata().unwrap().permissions().mode() & 0o077,
+                0
+            );
+            let socket = data.path().join("redis.sock");
+            server
+                .current_dir(data.path())
+                .args(["--port", "0", "--unixsocket"])
+                .arg(&socket)
+                .args(["--unixsocketperm", "700"]);
+            (data, redis::ConnectionAddr::Unix(socket))
+        };
+        // Windows has no Unix socket: the server listens on a loopback port instead, reserved
+        // here by binding it and letting go. Its working directory holds nothing (no snapshot,
+        // no append-only file); Winsock reads the system directory out of SystemRoot. What it
+        // prints is kept, so a server that exits at once says why; warnings and worse only,
+        // because nobody reads the pipe while it runs.
+        #[cfg(not(unix))]
+        let (data, address) = {
+            let data = tempfile::Builder::new()
+                .prefix("engine-observe-")
+                .tempdir()
+                .unwrap();
+            let port = {
+                let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+                listener.local_addr().unwrap().port()
+            };
+            server
+                .current_dir(data.path())
+                .env("SystemRoot", std::env::var_os("SystemRoot").unwrap_or_default())
+                .args(["--port", &port.to_string()])
+                .args(["--bind", "127.0.0.1"])
+                .args(["--loglevel", "warning"])
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+            (
+                data,
+                redis::ConnectionAddr::Tcp("127.0.0.1".to_owned(), port),
+            )
+        };
+        let process = server.spawn().unwrap_or_else(|error| {
+            panic!(
+                "could not start isolated Redis at {}: {error}",
+                binary.display()
+            )
+        });
         let info = redis::ConnectionInfo {
-            addr: redis::ConnectionAddr::Unix(socket),
+            addr: address,
             redis: redis::RedisConnectionInfo::default(),
         };
         let mut fixture = Self {
@@ -92,11 +122,21 @@ impl IsolatedRedis {
         let deadline = Instant::now() + DEADLINE;
         let ping = fixture.bus();
         loop {
-            assert_eq!(
-                fixture.process.try_wait().unwrap(),
-                None,
-                "isolated Redis exited before PING"
-            );
+            if let Some(status) = fixture.process.try_wait().unwrap() {
+                use std::io::Read;
+                let mut said = String::new();
+                if let Some(printed) = fixture.process.stdout.as_mut() {
+                    let _ = printed.read_to_string(&mut said);
+                }
+                if let Some(printed) = fixture.process.stderr.as_mut() {
+                    let _ = printed.read_to_string(&mut said);
+                }
+                panic!(
+                    "isolated Redis at {} exited {status} before PING{}{said}",
+                    binary.display(),
+                    if said.is_empty() { "" } else { ":\n" }
+                );
+            }
             if ping.ready().await.unwrap() {
                 return (fixture, ping);
             }
@@ -112,7 +152,7 @@ impl IsolatedRedis {
         self.bus_at(0, "test-deployment")
     }
 
-    fn bus_at(&self, db: i64, namespace: &str) -> RedisObservation {
+    pub(crate) fn bus_at(&self, db: i64, namespace: &str) -> RedisObservation {
         let mut info = self.client.get_connection_info().clone();
         info.redis.db = db;
         RedisObservation::new(redis::Client::open(info).unwrap(), namespace).unwrap()

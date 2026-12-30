@@ -2006,7 +2006,6 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn redis_hint_subscription_recovers_and_rechecks_active_leases() {
         use crate::redis_observation::tests::{IsolatedRedis, inspect};

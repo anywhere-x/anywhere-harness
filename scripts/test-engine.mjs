@@ -1163,7 +1163,7 @@ try {
     console.log("[test:dev] 无改动，未运行任何目标");
     process.exit(0);
   }
-  if (process.platform !== "win32" && ["suite", "dev", "test", "rust-fast"].includes(mode)) {
+  if (["suite", "dev", "test", "rust-fast"].includes(mode)) {
     const redis = options.env.ENGINE_TEST_REDIS_SERVER || databasePath("redis", readMachine());
     if (!isAbsolute(redis) || !databaseVersion("redis", redis)) {
       throw new Error(`Redis test fixture missing. ${databaseTools.redis.repair}`);

@@ -643,7 +643,6 @@ async fn a_progress_patch_to_a_missing_entry_is_skipped_and_the_writer_keeps_pub
     live.join().await;
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn redis_step_commit_reuses_one_capture_for_interest_and_exact_removal() {
     use crate::redis_observation::tests::{IsolatedRedis, command_calls, inspect};
@@ -703,7 +702,6 @@ async fn redis_step_commit_reuses_one_capture_for_interest_and_exact_removal() {
     }
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn redis_model_attempt_transitions_use_one_round_trip_each() {
     use crate::redis_observation::tests::{IsolatedRedis, inspect};
@@ -766,7 +764,6 @@ async fn redis_model_attempt_transitions_use_one_round_trip_each() {
 }
 
 // @proves SV-13 MB-06 MB-08
-#[cfg(unix)]
 #[tokio::test]
 async fn redis_first_identified_tool_delta_is_one_transition_with_an_appendable_base() {
     use crate::redis_observation::tests::{IsolatedRedis, command_calls, inspect};
@@ -876,7 +873,6 @@ async fn redis_first_identified_tool_delta_is_one_transition_with_an_appendable_
 }
 
 // @proves SV-03 SV-13 MB-06 MB-08
-#[cfg(unix)]
 #[tokio::test]
 async fn ready_step_documents_and_confirmed_preview_retire_in_order_without_a_preflight() {
     use crate::redis_observation::tests::{IsolatedRedis, command_calls};
@@ -973,7 +969,6 @@ async fn first_reasoning_fragment_arrives_before_the_drafting_entry_is_removed()
     live.join().await;
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn redis_model_transition_preserves_the_current_marker_on_loss_or_failure() {
     use crate::redis_observation::tests::{IsolatedRedis, inspect};
@@ -1395,74 +1390,14 @@ async fn ordered_handoff(old_bus: SharedMessageBus, new_bus: SharedMessageBus) {
     reader.reader.close().await.unwrap();
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn independent_redis_nodes_observe_ordered_run_handoff() {
-    use std::{
-        os::unix::fs::PermissionsExt,
-        path::PathBuf,
-        process::{Child, Command, Stdio},
-    };
+    use crate::redis_observation::tests::IsolatedRedis;
 
-    struct Redis(Child);
-    impl Drop for Redis {
-        fn drop(&mut self) {
-            let _ = self.0.kill();
-            let _ = self.0.wait();
-        }
-    }
-
-    let binary = PathBuf::from(
-        std::env::var_os("ENGINE_TEST_REDIS_SERVER")
-            .expect("set ENGINE_TEST_REDIS_SERVER or run these tests through npm test"),
-    );
-    assert!(binary.is_absolute());
-    let directory = tempfile::Builder::new()
-        .prefix("engine-live-")
-        .permissions(std::fs::Permissions::from_mode(0o700))
-        .tempdir_in("/tmp")
-        .unwrap();
-    let socket = directory.path().join("r.sock");
-    let mut redis = Redis(
-        Command::new(binary)
-            .env_clear()
-            .current_dir(directory.path())
-            .args(["--port", "0", "--unixsocket"])
-            .arg(&socket)
-            .args([
-                "--unixsocketperm",
-                "700",
-                "--save",
-                "",
-                "--appendonly",
-                "no",
-                "--protected-mode",
-                "yes",
-            ])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("isolated Redis"),
-    );
-    let node = |namespace| {
-        let client = redis::Client::open(redis::ConnectionInfo {
-            addr: redis::ConnectionAddr::Unix(socket.clone()),
-            redis: redis::RedisConnectionInfo::default(),
-        })
-        .unwrap();
-        Arc::new(crate::redis_observation::RedisObservation::new(client, namespace).unwrap())
-    };
+    let redis = IsolatedRedis::start().await;
+    let node = |namespace| Arc::new(redis.bus_at(0, namespace));
     let first = node("run-live-handoff-fixture");
     let second = node("run-live-handoff-fixture");
-    timeout(Duration::from_secs(5), async {
-        while !first.ready().await.unwrap() {
-            assert!(redis.0.try_wait().unwrap().is_none());
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .expect("isolated Redis startup deadline");
     ordered_handoff(first, second).await;
     activation::check_opening_hints(&Fixture::new().await, node("run-live-opening-fixture")).await;
     activation::check_late_activation(

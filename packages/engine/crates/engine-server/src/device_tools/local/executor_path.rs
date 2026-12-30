@@ -19,7 +19,10 @@
 //! These checks happen when the Device is about to start, never while the
 //! configuration is loaded (RS-02): loading reads the string only.
 
-use std::{fs, os::unix::fs::symlink, path::Path};
+use std::{fs, path::Path};
+
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
 
 use super::{DeviceExecutableRefusal, host_device_executable};
 

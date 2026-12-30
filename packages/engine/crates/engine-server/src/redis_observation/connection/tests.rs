@@ -56,6 +56,9 @@ async fn read_setinfo(stream: &mut TcpStream) {
 }
 
 // @scenario redis-resource-capacity-budget@7788a7fa588d832a
+// The resolver child is a POSIX process tree (`/bin/sh` into `sleep`, reaped and checked with
+// `/bin/kill`), and the resolver itself is macOS/Linux only; see `dns::lookup`.
+#[cfg(unix)]
 #[tokio::test]
 async fn close_cancels_dns_before_any_redis_socket_is_opened() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
