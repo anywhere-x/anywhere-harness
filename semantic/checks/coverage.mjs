@@ -23,7 +23,7 @@ import { allFiles, loadMarks, loadScenarios, matchAny, scenarioTests } from "../
 /* This check guards "is the evidence there", not the behaviour of particular constraints; it declares no proves. */
 export const proves = [];
 
-export default function checkCoverage({ root, sem, read, specs, fail, deferWindows = false, defer }) {
+export default function checkCoverage({ root, sem, read, specs, fail, deferWindows = false, deferPosix = false, defer }) {
   const config = JSON.parse(read(join(sem, "config.json")));
   const marks = loadMarks(root, config);
   const evidence = new Map();          // constraint id → files proving it (tests or scenarios)
@@ -42,6 +42,10 @@ export default function checkCoverage({ root, sem, read, specs, fail, deferWindo
   const windows = config.windows_native_evidence;
   const windowsScenarios = new Set(windows?.scenarios);
   const windowsConstraints = new Set(windows?.constraints);
+  // The mirror declaration, for the host that cannot produce POSIX-only evidence; validated the same way.
+  const posix = config.posix_native_evidence;
+  const posixScenarios = new Set(posix?.scenarios);
+  const posixConstraints = new Set(posix?.constraints);
   const scenariosByEdge = new Map();
   const scenariosByConstraint = new Map();
   for (const { meta } of stories) {
@@ -62,6 +66,20 @@ export default function checkCoverage({ root, sem, read, specs, fail, deferWindo
   for (const file of windows?.tests || []) {
     if (!marks.proves.some(mark => mark.file === file) && !marks.scenarios.some(mark => mark.file === file)) {
       fail("coverage", `unknown Windows evidence file ${file}`);
+    }
+  }
+  for (const id of posixScenarios) {
+    if (!stories.some(({ meta }) => meta.id === id)) fail("coverage", `unknown POSIX scenario ${id}`);
+  }
+  for (const file of posix?.tests || []) {
+    if (!marks.proves.some(mark => mark.file === file) && !marks.scenarios.some(mark => mark.file === file)) {
+      fail("coverage", `unknown POSIX evidence file ${file}`);
+    }
+  }
+  for (const id of posixConstraints) {
+    const scenarios = scenariosByConstraint.get(id);
+    if (!scenarios?.length || scenarios.some(scenario => !posixScenarios.has(scenario))) {
+      fail("coverage", `POSIX-only constraint ${id} must be supported solely by declared POSIX-native scenarios`);
     }
   }
   for (const id of windowsConstraints) {
@@ -106,7 +124,8 @@ export default function checkCoverage({ root, sem, read, specs, fail, deferWindo
   const edges = specs.flatMap((spec) => spec.edges.map((edge) => `${spec.name}：${edge.name}`));
   for (const edge of edges.filter(edge => !coveredEdges.has(edge))) {
     const scenarios = scenariosByEdge.get(edge);
-    const report = deferWindows && scenarios?.length && scenarios.every(id => windowsScenarios.has(id)) ? defer : fail;
+    const native = (chosen, declared) => chosen && scenarios?.length && scenarios.every(id => declared.has(id));
+    const report = native(deferWindows, windowsScenarios) || native(deferPosix, posixScenarios) ? defer : fail;
     report("edge scenario", `edge scenario has no scenario with a valid test binding to prove it: ${edge}`);
   }
 
@@ -120,7 +139,9 @@ export default function checkCoverage({ root, sem, read, specs, fail, deferWindo
       continue;
     }
     if (item.checks.includes("test") && !files.length) {
-      if (deferWindows && windowsConstraints.has(item.id)) defer("coverage", `missing evidence for ${item.id}`);
+      if ((deferWindows && windowsConstraints.has(item.id)) || (deferPosix && posixConstraints.has(item.id))) {
+        defer("coverage", `missing evidence for ${item.id}`);
+      }
       else untested.push(item);
     }
     // The reverse direction looks at tests only: a scenario's proves says "this story covers it", not "it is tested"

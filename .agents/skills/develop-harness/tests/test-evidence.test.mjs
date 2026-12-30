@@ -836,6 +836,79 @@ test('a scenario whose whole gap is declared Windows-native blocks off Windows u
   ]);
 });
 
+test('a scenario whose whole gap is declared POSIX-native blocks on Windows unless their evidence is deferred', () => {
+  // The mirror of the Windows declaration: bash, sandbox-exec and macOS tests, plus a file of the
+  // complete cluster lane, which only a macOS host runs.
+  const posixConfig = {
+    ...gapConfig,
+    posix_native_evidence: {
+      scenarios: ['posix-only', 'posix-plus-regular', 'posix-plus-regular-gap'],
+      tests: ['engine/tests/bash_device_process.rs', 'server/tests/cluster_process.rs'],
+    },
+  };
+  const held = new Map([
+    ['posix-only', ['engine/tests/bash_device_process.rs', 'server/tests/cluster_process.rs']],
+    ['posix-plus-regular', ['engine/src/policy.rs', 'engine/tests/bash_device_process.rs']],
+    // A regular file is missing too, so the POSIX declaration covers only part.
+    ['posix-plus-regular-gap', ['engine/src/missing.rs', 'engine/tests/bash_device_process.rs']],
+  ]);
+  const results = { 'test:engine/src/policy.rs': 'pass' };
+  // On Windows and without --defer-posix these are gaps like any other: the
+  // declarations say where the evidence comes from, not that it may be absent.
+  const { gaps: on, undeclaredPosix } = scenarioEvidenceGaps({ held, results, config: posixConfig, platform: 'win32' });
+  assert.deepEqual(undeclaredPosix, []);
+  assert.deepEqual(on.map(({ scenario, kind, deferred }) => ({ scenario, kind, deferred })), [
+    { scenario: 'posix-only', kind: 'posix', deferred: false },
+    { scenario: 'posix-plus-regular', kind: 'posix', deferred: false },
+    { scenario: 'posix-plus-regular-gap', kind: 'lane', deferred: false },
+  ]);
+  // With the deferral chosen, only the whole-POSIX gaps are put off, and each
+  // names the lanes its files run in, the complete cluster lane among them.
+  const { gaps: putOff } = scenarioEvidenceGaps({ held, results, config: posixConfig, platform: 'win32', deferPosix: true });
+  assert.deepEqual(putOff.map(({ scenario, kind, deferred, lanes }) => ({ scenario, kind, deferred, lanes })), [
+    { scenario: 'posix-only', kind: 'posix', deferred: true, lanes: ['npm test', 'npm test -- --with-cluster'] },
+    { scenario: 'posix-plus-regular', kind: 'posix', deferred: true, lanes: ['npm test'] },
+    { scenario: 'posix-plus-regular-gap', kind: 'lane', deferred: false, lanes: ['npm test'] },
+  ]);
+  // The same records off Windows: the declared evidence must exist there, so
+  // --defer-posix defers nothing, asked or not.
+  const { gaps: off } = scenarioEvidenceGaps({ held, results, config: posixConfig, platform: 'darwin', deferPosix: true });
+  assert.deepEqual(off.map(({ scenario, kind, deferred }) => ({ scenario, kind, deferred })), [
+    { scenario: 'posix-only', kind: 'posix', deferred: false },
+    { scenario: 'posix-plus-regular', kind: 'posix', deferred: false },
+    { scenario: 'posix-plus-regular-gap', kind: 'lane', deferred: false },
+  ]);
+  // A gap that is whole-Windows stays Windows to the gaps even if a Windows
+  // declaration and a POSIX one both name its file; the check refuses that
+  // declaration, and nothing here reads it as deferrable on Windows.
+  const both = {
+    ...posixConfig,
+    windows_native_evidence: { scenarios: ['posix-only'], tests: ['engine/tests/bash_device_process.rs', 'server/tests/cluster_process.rs'] },
+  };
+  const { gaps: mixed } = scenarioEvidenceGaps({ held, results, config: both, platform: 'win32', deferPosix: true });
+  assert.deepEqual(mixed.map(({ scenario, kind, deferred }) => ({ scenario, kind, deferred })), [
+    { scenario: 'posix-only', kind: 'windows', deferred: false },
+    // The bash file is declared both ways, so the gap it leaves whole is Windows's, not deferrable here.
+    { scenario: 'posix-plus-regular', kind: 'windows', deferred: false },
+    { scenario: 'posix-plus-regular-gap', kind: 'lane', deferred: false },
+  ]);
+  // A declared POSIX-native file that no declared POSIX scenario binds exempts
+  // nothing and is reported on its own, the way a dead Windows entry is.
+  const dead = { ...posixConfig, posix_native_evidence: { scenarios: ['posix-plus-regular'], tests: ['engine/tests/bash_device_process.rs', 'engine/tests/nowhere_bound.rs'] } };
+  assert.deepEqual(scenarioEvidenceGaps({ held, results: {}, config: dead, platform: 'win32', deferPosix: true }).undeclaredPosix,
+    ['engine/tests/nowhere_bound.rs']);
+  // And the POSIX-only scenario is then a lane gap again: its cluster file is no longer declared.
+  const { gaps: narrowed } = scenarioEvidenceGaps({ held, results, config: dead, platform: 'win32', deferPosix: true });
+  assert.deepEqual(narrowed.map(({ scenario, kind, deferred }) => ({ scenario, kind, deferred })), [
+    { scenario: 'posix-only', kind: 'lane', deferred: false },
+    { scenario: 'posix-plus-regular', kind: 'posix', deferred: true },
+    { scenario: 'posix-plus-regular-gap', kind: 'lane', deferred: false },
+  ]);
+  // A declared POSIX scenario that does not exist as a bound scenario exempts nothing.
+  const ghost = { ...posixConfig, posix_native_evidence: { scenarios: ['no-such-scenario'], tests: ['engine/tests/bash_device_process.rs'] } };
+  assert.deepEqual(scenarioEvidenceGaps({ held, results: {}, config: ghost, platform: 'win32' }).undeclaredPosix, ['engine/tests/bash_device_process.rs']);
+});
+
 test('a declared Windows-native file must be bound by a declared Windows scenario', () => {
   // The exemption is read from `windows_native_evidence.tests`, which is a list
   // of paths anyone can extend. A file in that list that no declared Windows
@@ -1416,7 +1489,7 @@ const stageInputFiles = [
       // refuses the stage with `No files match`. The conversation lane and the publish script
       // test were added to the driver without being added to this list.
       'packages/conversation-data/tests/observation.test.mjs', 'packages/conversation-skeleton/tests/classic.test.mjs',
-      'scripts/publish-packages.test.mjs',
+      'scripts/publish-packages.test.mjs', 'scripts/release-bundle.test.mjs', 'scripts/publish-registry.test.mjs',
       // The library pack script and the lockfile audit ride in the same stage.
       'scripts/pack-library-packages.test.mjs', 'scripts/lockfile-platforms.test.mjs',
       // The standalone Device package's tests join the product-Device stage.

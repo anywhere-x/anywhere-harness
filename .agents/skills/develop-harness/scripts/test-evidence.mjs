@@ -962,20 +962,29 @@ export async function recordNodeEvidence({ root, config, files, scope }) {
  *     host. Off Windows it blocks like any other gap unless the caller
  *     explicitly chose to defer Windows evidence (`deferWindows`); on Windows
  *     itself it is always a real gap.
+ *   - `posix`: the mirror image. Every file in the gap is declared POSIX-native
+ *     under `posix_native_evidence`, anchored the same way: a test that exists
+ *     only for bash, sandbox-exec or macOS hosts. The evidence is produced only
+ *     off Windows. On Windows it blocks like any other gap unless the caller
+ *     explicitly chose to defer POSIX evidence (`deferPosix`); off Windows it is
+ *     always a real gap. A file declared both Windows- and POSIX-native counts
+ *     as Windows-native here; the check refuses such a declaration.
  *   - `lane`: the files run in a named lane of this repository. The lane is read
  *     from the configuration, never from a second list: `cluster_commands` for a
  *     declared PostgreSQL or MySQL file, the complete cluster lane for a
  *     `shared` file, and the standard suite for anything else.
  *
  * Also returned: `undeclared`, the declared Windows-native files that no
- * scenario in the same declaration binds. `tests` is a list of paths, so on
- * its own it can exempt any file whatever; anchoring it to `scenarios` closes
- * that. Such an entry exempts nothing and is reported for the caller to block.
+ * scenario in the same declaration binds, and `undeclaredPosix`, the same for
+ * `posix_native_evidence.tests`. `tests` is a list of paths, so on its own it
+ * can exempt any file whatever; anchoring it to `scenarios` closes that. Such
+ * an entry exempts nothing and is reported for the caller to block.
  *
  * Pure: no files are read, so a test can hand in its own bindings and results.
- * `deferred` only says this gap is the kind `--defer-windows` may put off.
+ * `deferred` only says this gap is the kind `--defer-windows` or `--defer-posix`
+ * may put off, on the one host each is allowed on.
  */
-export function scenarioEvidenceGaps({ held, results, config, platform = process.platform, deferWindows = false }) {
+export function scenarioEvidenceGaps({ held, results, config, platform = process.platform, deferWindows = false, deferPosix = false }) {
   const declared = config.evidence?.cluster_files ?? {};
   const databaseOf = file => ['postgres', 'mysql', 'shared'].find(name => (declared[name] ?? []).includes(file)) ?? null;
   const declaredCommands = config.evidence?.cluster_commands;
@@ -1001,27 +1010,32 @@ export function scenarioEvidenceGaps({ held, results, config, platform = process
     if (database) return commands[database] ?? `npm test -- --with-cluster=${database === 'postgres' ? 'pg' : database}`;
     return 'npm test';
   };
-  // The exemption is anchored: a declared file counts as Windows-native only
-  // when a scenario named by the same declaration binds it.
-  const native = config.windows_native_evidence ?? {};
-  const nativeScenarios = new Set(native.scenarios ?? []);
-  const nativeFiles = new Set(native.tests ?? []);
-  const boundByNativeScenario = new Set(
-    [...nativeScenarios].flatMap(scenario => held.get(scenario) ?? []));
-  const windowsOnly = new Set([...nativeFiles].filter(file => boundByNativeScenario.has(file)));
-  const undeclared = [...nativeFiles].filter(file => !boundByNativeScenario.has(file));
+  // The exemption is anchored: a declared file counts as native only when a
+  // scenario named by the same declaration binds it. Windows-native and
+  // POSIX-native are declared apart, each with its own anchored set.
+  const anchored = key => {
+    const native = config[key] ?? {};
+    const bound = new Set([...(native.scenarios ?? [])].flatMap(scenario => held.get(scenario) ?? []));
+    const tests = [...(native.tests ?? [])];
+    return { only: new Set(tests.filter(file => bound.has(file))), undeclared: tests.filter(file => !bound.has(file)) };
+  };
+  const windows = anchored('windows_native_evidence');
+  const posix = anchored('posix_native_evidence');
   const gaps = [];
   for (const [scenario, files] of held) {
     if (!files.length) continue;
     const missing = files.filter(file => results[`test:${file}`] !== 'pass');
     if (!missing.length) continue;
-    const kind = missing.every(file => windowsOnly.has(file)) ? 'windows' : 'lane';
+    const every = set => missing.every(file => set.has(file));
+    const kind = every(windows.only) ? 'windows' : every(posix.only) ? 'posix' : 'lane';
     gaps.push({
       scenario, kind, files: missing,
-      // The deferral is the caller's explicit choice, never the host's alone.
-      deferred: kind === 'windows' && platform !== 'win32' && deferWindows,
+      // Each deferral is the caller's explicit choice, never the host's alone, and
+      // only on the host that cannot produce the evidence.
+      deferred: (kind === 'windows' && platform !== 'win32' && deferWindows)
+        || (kind === 'posix' && platform === 'win32' && deferPosix),
       lanes: [...new Set(missing.map(laneOf))].sort(),
     });
   }
-  return { gaps, undeclared };
+  return { gaps, undeclared: windows.undeclared, undeclaredPosix: posix.undeclared };
 }

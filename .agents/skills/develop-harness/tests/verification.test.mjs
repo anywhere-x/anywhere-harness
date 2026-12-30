@@ -380,7 +380,10 @@ Both tests confirm the stored row.
   assert.match(empty.stdout, /npm test/);
 });
 
-test('Windows deferral preserves current failures, missing shared evidence, and strict defaults', t => {
+/* A project whose evidence is native to one host, run twice: the Windows declaration (evidence a Windows
+ * host produces, deferrable off Windows) and its mirror, the POSIX declaration (deferrable on Windows).
+ * Whichever host runs the test sees one half whole and the other flag refused. */
+function nativeDeferral(t, { native, label, title, key, flag, header }) {
   const f = fixture(t);
   const { root, config } = f;
   const write = (file, contents) => {
@@ -390,33 +393,33 @@ test('Windows deferral preserves current failures, missing shared evidence, and 
   write('semantic/specs/01-probe/README.md', [
     '# Probe', '## Rules', '- **AB-01** Shared behavior.', '- **AB-02** Native behavior.',
     '## 异常和边界场景', '| 场景 | 行为 | 约束 |', '| --- | --- | --- |',
-    '| Windows run | Run native | AB-02 |', '## 术语表', '- Native: real platform execution.',
+    '| ' + title + ' run | Run native | AB-02 |', '## 术语表', '- Native: real platform execution.',
   ].join('\n'));
   write('semantic/specs/01-probe/contracts/invariants.json', JSON.stringify({
     title: 'fixture', format_version: 1,
     items: ['AB-01', 'AB-02'].map(id => ({ id, owner: 'probe', checks: ['test'], status: '有效' })),
   }));
-  const windowsStory = [
-    '---', 'id: native-windows', 'title: Native Windows', 'proves: [AB-02]', 'edge: [probe：Windows run]',
+  const nativeStory = [
+    '---', 'id: native-' + label, 'title: Native ' + title, 'proves: [AB-02]', 'edge: [probe：' + title + ' run]',
     '---', '## 前提', 'A real native fixture.', '## 经过', 'Run the test.', '## 应该看到', 'It passes.',
   ].join('\n');
-  write('semantic/scenarios/native-windows.md', windowsStory);
-  const mixedStory = windowsStory.split('\n')
+  write('semantic/scenarios/native-' + label + '.md', nativeStory);
+  const mixedStory = nativeStory.split('\n')
     .filter(line => !line.startsWith('edge:'))
-    .map(line => line === 'id: native-windows' ? 'id: mixed-windows'
+    .map(line => line === 'id: native-' + label ? 'id: mixed-' + label
       : line === 'proves: [AB-02]' ? 'proves: [AB-01]' : line);
-  write('semantic/scenarios/mixed-windows.md', mixedStory.join('\n'));
-  const mixedBinding = lib.scenarioBindingDigest(lib.loadScenarios(root).find(story => story.meta.id === 'mixed-windows'));
+  write('semantic/scenarios/mixed-' + label + '.md', mixedStory.join('\n'));
+  const mixedBinding = lib.scenarioBindingDigest(lib.loadScenarios(root).find(story => story.meta.id === 'mixed-' + label));
   write('semantic/issues/Q-0001.md', [
     '---', 'id: Q-0001', 'kind: 实现偏差', 'refs: [AB-02]', 'found_by: 开发', 'status: 未解决',
-    'scenario: native-windows', '---', '# Native acceptance',
+    'scenario: native-' + label, '---', '# Native acceptance',
   ].join('\n'));
   write('src/implementation.mjs', '');
   const shared = 'tests/shared.test.mjs';
-  const native = 'tests/native-windows.test.mjs';
-  const binding = `// @${'scenario'} mixed-windows@${mixedBinding}\n`;
+  const nativeFile = 'tests/native-' + label + '.test.mjs';
+  const binding = '// @' + 'scenario mixed-' + label + '@' + mixedBinding + '\n';
   write(shared, binding);
-  write(native, '// @' + 'proves AB-01\n' + binding);
+  write(nativeFile, '// @' + 'proves AB-01\n' + binding);
   const coverage = new URL('../../../../semantic/checks/coverage.mjs', import.meta.url).href;
   write('semantic/checks/coverage.mjs', 'export { default } from ' + JSON.stringify(coverage));
   Object.assign(config, {
@@ -424,12 +427,12 @@ test('Windows deferral preserves current failures, missing shared evidence, and 
     evidence: {},
     results: 'evidence',
     extensions: [{ module: 'coverage.mjs' }],
-    windows_native_evidence: {
-      scenarios: ['native-windows', 'mixed-windows'], tests: [native], constraints: ['AB-02'], issues: ['Q-0001'],
+    [key]: {
+      scenarios: ['native-' + label, 'mixed-' + label], tests: [nativeFile], constraints: ['AB-02'], issues: ['Q-0001'],
     },
   });
   write('semantic/config.json', JSON.stringify(config));
-  const save = (file, outcome) => write(`evidence/${lib.sha('test:' + file)}.json`, JSON.stringify({
+  const save = (file, outcome) => write('evidence/' + lib.sha('test:' + file) + '.json', JSON.stringify({
     file, target: 'test:' + file, digest: lib.targetDigestForFile(root, config, file), outcome,
   }));
   const run = (script, ...args) => spawnSync(process.execPath, [
@@ -437,16 +440,18 @@ test('Windows deferral preserves current failures, missing shared evidence, and 
   ], { cwd: root, encoding: 'utf8', timeout: 15000 });
   const strict = run('check.mjs');
   assert.equal(strict.status, 1);
-  assert.match(strict.stderr, /Windows run/);
+  assert.match(strict.stderr, new RegExp(title + ' run'));
   assert.match(strict.stderr, /AB-02/);
-  const scoped = run('check.mjs', '--defer-windows');
-  if (process.platform === 'win32') {
+  // The deferral is accepted only on the host that cannot produce the evidence.
+  const deferrableHere = native === 'win32' ? process.platform !== 'win32' : process.platform === 'win32';
+  const scoped = run('check.mjs', flag);
+  if (!deferrableHere) {
     assert.equal(scoped.status, 2);
     return;
   }
   assert.equal(scoped.status, 0, scoped.stderr);
-  assert.match(scoped.stdout, /Windows native evidence deferred/);
-  const affected = () => run('map.mjs', '--changed', '--defer-windows', 'src/implementation.mjs');
+  assert.match(scoped.stdout, new RegExp(header));
+  const affected = () => run('map.mjs', '--changed', flag, 'src/implementation.mjs');
   const missing = affected();
   assert.equal(missing.status, 1, missing.stdout + missing.stderr);
   assert.match(missing.stdout, /AB-01.*有证据未通过/);
@@ -456,7 +461,7 @@ test('Windows deferral preserves current failures, missing shared evidence, and 
   assert.match(ready.stdout, /open issue Q-0001/);
   const json = run('map.mjs', '--json');
   assert.equal(JSON.parse(json.stdout).constraints.find(item => item.id === 'AB-02').state, '缺证据');
-  save(native, 'fail');
+  save(nativeFile, 'fail');
   const failed = affected();
   assert.equal(failed.status, 1, failed.stdout + failed.stderr);
   assert.match(failed.stdout, /AB-01.*有证据未通过/);
@@ -464,11 +469,19 @@ test('Windows deferral preserves current failures, missing shared evidence, and 
     '---', 'id: Q-0002', 'kind: 规范缺口', 'refs: [AB-01]', 'found_by: 开发', 'status: 未解决',
     '---', '# Shared issue',
   ].join('\n'));
-  save(native, 'pass');
+  save(nativeFile, 'pass');
   const outstanding = affected();
   assert.equal(outstanding.status, 1, outstanding.stdout + outstanding.stderr);
   assert.match(outstanding.stdout, /1 blockers:\n- open issue Q-0002/);
-});
+}
+
+test('Windows deferral preserves current failures, missing shared evidence, and strict defaults', t => nativeDeferral(t, {
+  native: 'win32', label: 'windows', title: 'Windows', key: 'windows_native_evidence', flag: '--defer-windows', header: 'Windows native evidence deferred',
+}));
+
+test('POSIX deferral preserves current failures, missing shared evidence, and strict defaults', t => nativeDeferral(t, {
+  native: 'posix', label: 'posix', title: 'POSIX', key: 'posix_native_evidence', flag: '--defer-posix', header: 'POSIX native evidence deferred',
+}))
 
 function sdkCheck(source) {
   const root = resolve(import.meta.dirname, '../../../..');

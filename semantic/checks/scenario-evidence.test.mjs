@@ -32,13 +32,13 @@ function checkout(t, evidence) {
   return root;
 }
 
-function run(root, { deferWindows = false } = {}) {
+function run(root, { deferWindows = false, deferPosix = false } = {}) {
   const errors = [];
   const deferred = [];
   const summary = check({
     root, sem: join(root, "semantic"), read,
     fail(where, message) { assert.equal(where, "scenario evidence"); errors.push(message); },
-    deferWindows, defer(where, message) { assert.equal(where, "scenario evidence"); deferred.push(message); },
+    deferWindows, deferPosix, defer(where, message) { assert.equal(where, "scenario evidence"); deferred.push(message); },
   });
   return { summary, errors, deferred };
 }
@@ -135,5 +135,30 @@ test("Windows-native gaps block like any other unless their evidence is explicit
     assert.ok(windows.has(scenario), `${scenario} is a declared Windows-native scenario`);
     assert.match(message, /: only Windows-native tests are bound and none has a record here \(/);
   }
+});
+
+// The mirror image: on a Windows host a POSIX-native gap blocks unless --defer-posix was chosen, which
+// check.mjs accepts only there; off Windows it is always a real gap. The blocking half holds everywhere.
+test("POSIX-native gaps block like any other unless their evidence is explicitly deferred", t => {
+  const blocking = run(checkout(t, { stale: staleRecord }));
+  assert.equal(blocking.deferred.length, 0, "nothing is deferred without the caller's choice");
+  const posix = new Set(JSON.parse(read(join(source, "semantic", "config.json"))).posix_native_evidence.scenarios);
+  assert.ok(posix.size > 0, "the repository declares POSIX-native scenarios");
+  const stillBlocking = blocking.errors.join(" ").split(" ").filter(word => posix.has(word));
+  assert.ok(stillBlocking.length > 0, "without the deferral every POSIX-native scenario blocks on its lanes");
+  if (process.platform !== "win32") return;
+  const deferred = run(checkout(t, { stale: staleRecord }), { deferPosix: true });
+  assert.ok(deferred.deferred.length > 0, "the declaration covers whole-POSIX gaps once chosen");
+  // The scenarios moved to the deferral list are exactly the declared POSIX-native ones; a declared
+  // scenario that also binds a file outside the declaration stays among the errors.
+  for (const message of deferred.deferred) {
+    const scenario = message.split(":")[0];
+    assert.ok(posix.has(scenario), `${scenario} is a declared POSIX-native scenario`);
+    assert.match(message, /: only POSIX-native tests are bound and none has a record here \(/);
+  }
+  const movedOn = new Set(deferred.deferred.map(message => message.split(":")[0]));
+  const leftBehind = deferred.errors.join(" ").split(" ").filter(word => posix.has(word) && movedOn.has(word));
+  assert.deepEqual(leftBehind, [], "a deferred scenario is reported as a gap nowhere else");
+  assert.match(deferred.summary, /, \d+ native deferred \(evidence /);
 });
 

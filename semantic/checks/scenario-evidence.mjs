@@ -26,19 +26,22 @@ import { scenarioEvidenceGaps } from "../../.agents/skills/develop-harness/scrip
 /* This check guards "is the evidence there", not the behaviour of particular constraints; it declares no proves. */
 export const proves = [];
 
-export default function checkScenarioEvidence({ root, sem, read, fail, deferWindows = false, defer }) {
+export default function checkScenarioEvidence({ root, sem, read, fail, deferWindows = false, deferPosix = false, defer }) {
   const config = JSON.parse(read(join(sem, "config.json")));
   if (!config.evidence) return;
   const inventory = allFiles(root);
   const held = scenarioTests(loadMarks(root, config, inventory), loadScenarios(root, inventory));
   const { state, results } = loadResults(root, config);
-  // The Windows exemption is anchored to the scenarios its own declaration
-  // names. This is a property of the configuration, not of the evidence, so it
+  // The two exemptions are anchored to the scenarios their own declarations
+  // name. This is a property of the configuration, not of the evidence, so it
   // is checked before the empty-store return below: a dead entry would widen the
   // exemption on a fresh clone just the same.
-  const { gaps, undeclared } = scenarioEvidenceGaps({ held, results: results ?? {}, config, deferWindows });
+  const { gaps, undeclared, undeclaredPosix } = scenarioEvidenceGaps({ held, results: results ?? {}, config, deferWindows, deferPosix });
   if (undeclared.length) {
     fail("scenario evidence", `${undeclared.length} file(s) are declared Windows-native in windows_native_evidence.tests but bound by none of the declared Windows scenarios; remove them or bind them: ${undeclared.join(" ")}`);
+  }
+  if (undeclaredPosix.length) {
+    fail("scenario evidence", `${undeclaredPosix.length} file(s) are declared POSIX-native in posix_native_evidence.tests but bound by none of the declared POSIX scenarios; remove them or bind them: ${undeclaredPosix.join(" ")}`);
   }
   // A checkout that has never run a suite holds no evidence at all. That is the
   // known starting point, not a finding (the map treats it the same way), so
@@ -59,10 +62,11 @@ export default function checkScenarioEvidence({ root, sem, read, fail, deferWind
   for (const [lane, scenarios] of byLane) {
     fail("scenario evidence", `${scenarios.length} scenario(s) bound to tests have no passing record; run \`${lane}\`: ${scenarios.join(" ")}`);
   }
+  const native = { windows: "Windows-native", posix: "POSIX-native" };
   for (const gap of gaps.filter((item) => item.deferred)) {
-    defer("scenario evidence", `${gap.scenario}: only Windows-native tests are bound and none has a record here (${gap.files.join(", ")})`);
+    defer("scenario evidence", `${gap.scenario}: only ${native[gap.kind]} tests are bound and none has a record here (${gap.files.join(", ")})`);
   }
   const deferred = gaps.filter((item) => item.deferred).length;
   return `scenario evidence: ${settled}/${bound} bound scenarios have a passing record`
-    + `${gaps.length ? `, ${gaps.length - deferred} without` : ""}${deferred ? `, ${deferred} Windows-native deferred` : ""} (evidence ${state})`;
+    + `${gaps.length ? `, ${gaps.length - deferred} without` : ""}${deferred ? `, ${deferred} native deferred` : ""} (evidence ${state})`;
 }
