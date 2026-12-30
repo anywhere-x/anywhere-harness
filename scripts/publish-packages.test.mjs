@@ -15,9 +15,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
 import { main } from "./publish-packages.mjs";
@@ -506,3 +506,33 @@ test("run as a program from a path with a space in it, the entry point still run
     rmSync(spaced, { recursive: true, force: true });
   }
 });
+
+test("a tarball named by a relative path whose first segment looks like a GitHub shorthand is planned", async () => {
+  // The workflow lays the nineteen tarballs out in `packages/` and names them `packages/<tarball>`. npm
+  // reads such a path as the shorthand `owner/repo` and asks git about `ssh://git@github.com/packages/
+  // <tarball>.git`: the first release of v0.3.0 stopped there, on a runner with no SSH key. The script
+  // hands npm an absolute path instead, whatever it was given, so npm sees a file and nothing else.
+  // `root` is under the system's temporary directory, which on macOS is reached through a symbolic
+  // link (`/var` -> `/private/var`); the tarball is named from its real directory, so the path the
+  // script resolves is the very path the stand-in knows the tarball by.
+  const key = "identical/same";
+  const packed = tarballs.get(key);
+  const fact = { ...packed, file: realpathSync(packed.file) };
+  const relative = join(basename(dirname(fact.file)), basename(fact.file));
+  const registry = memoryRegistry({ identity: undefined });
+  registry.documents.set(fact.name, { name: fact.name, _rev: "2-x", versions: { [version]: { dist: { shasum: fact.shasum } } } });
+  tarballs.set(key, fact);
+  const cwd = process.cwd();
+  process.chdir(dirname(dirname(fact.file)));
+  try {
+    const { status, stdout } = await publish(registry, [], "--plan", relative);
+    assert.equal(status, 0, `--plan refused the relative path:\n${stdout}`);
+    assert.deepEqual(callsStarting(registry, "dry-run"), [`dry-run ${fact.name}`],
+      "the stand-in recognises a tarball only by the absolute path it was packed at, so a relative path handed on to npm unchanged is refused");
+    assert.match(stdout, /already there, identical/u);
+  } finally {
+    process.chdir(cwd);
+    tarballs.set(key, packed);
+  }
+});
+
