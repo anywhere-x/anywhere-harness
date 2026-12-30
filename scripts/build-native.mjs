@@ -27,7 +27,7 @@
 // on whether a Linux result is acceptable; this entry builds and reports.
 //
 // Usage: node scripts/build-native.mjs --out-dir <empty-dir> [--target <triple>]...
-//                                   [--zig <zig-executable>] [--zig-cache <dir>]
+//                                   [--zig <zig-executable>] [--zig-cache <dir>] [--target-dir <dir>]
 //        npm run build:native -- --out-dir <dir>
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -40,7 +40,7 @@ import { resolveCargo } from "./with-cargo.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const workspace = join(root, "packages", "engine");
-const usage = "Usage: node scripts/build-native.mjs --out-dir <empty-dir> [--target <triple>]... [--zig <zig-executable>] [--zig-cache <dir>]";
+const usage = "Usage: node scripts/build-native.mjs --out-dir <empty-dir> [--target <triple>]... [--zig <zig-executable>] [--zig-cache <dir>] [--target-dir <dir>]";
 
 // The glibc floor the product's install script promises. One number, stated once: the staging
 // guard reads the result and refuses above it, so a change here is checked by that guard and not
@@ -318,11 +318,14 @@ if (import.meta.main) {
     try {
       const { values } = parseArgs({ args, options: {
         zig: { type: "string" }, "out-dir": { type: "string" }, target: { type: "string", multiple: true },
-        "zig-cache": { type: "string" },
+        "zig-cache": { type: "string" }, "target-dir": { type: "string" },
       } });
       const out = resolve(values["out-dir"] ?? "");
       const built = await buildNative({ out, targets: values.target, zig: values.zig,
-        zigCache: values["zig-cache"] ? resolve(values["zig-cache"]) : undefined });
+        zigCache: values["zig-cache"] ? resolve(values["zig-cache"]) : undefined,
+        // Where Cargo keeps its build artefacts: a directory a workflow restores and saves is what makes a
+        // second build of the same lock file start from the crates that did not change.
+        targetDir: values["target-dir"] ? resolve(values["target-dir"]) : undefined });
       for (const item of built) console.log(`${item.role}  ${item.platform}-${item.arch}  ${item.target}  ${item.path}`);
     } catch (error) {
       console.error(`[build-native] ${error.message}\n${usage}`);

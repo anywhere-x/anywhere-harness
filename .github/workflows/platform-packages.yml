@@ -12,7 +12,8 @@ name: Platform packages
 # refuses a Linux executable that needs more than the floor — the 0.2.0 incident, where a binary
 # linked on a newer host needed GLIBC_2.34 against a promised 2.28, cannot be packaged again.
 #
-# The bundle job runs on every event, a pull request included. It packs the seven library packages,
+# The bundle job runs on every event that changes more than documentation, a pull request included. It
+# packs the seven library packages,
 # lays the nineteen tarballs out together, and assembles them into one immutable directory
 # release-<version>/ (manifest, checksums, verification report) with scripts/release-bundle.mjs:
 # exactly the nineteen, at one version, each read from its own package.json, and — because it asks
@@ -44,9 +45,15 @@ name: Platform packages
 
 on:
   push:
-    branches: [main]
+    # A release branch is built as it is pushed: the bundle job rehearses the exact commit that will be
+    # tagged before its pull request into main exists, not only after the merge.
+    branches: [main, "release/**"]
     tags: ["v*"]
+    # Documentation and the semantic map change no byte of a package. (GitHub does not evaluate path
+    # filters for tag pushes, so a tag always builds and publishes.)
+    paths-ignore: ["**/*.md", "**/*.i18n.yaml", "docs/**", "semantic/**"]
   pull_request:
+    paths-ignore: ["**/*.md", "**/*.i18n.yaml", "docs/**", "semantic/**"]
   workflow_dispatch:
     inputs:
       # Trusted publishing cannot create a package the registry has never held: npm refuses the first such
@@ -119,16 +126,32 @@ jobs:
           rustup target add --toolchain "$(sed -n 's/^channel = "\(.*\)"/\1/p' packages/engine/rust-toolchain.toml)" \
             x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
 
+      # What a build of the same lock file can start from: the crates `cargo fetch --locked` downloads and
+      # Cargo's own artefacts for them, restored per runner OS and target. The lock file, the toolchain pin
+      # and the build entry are the key, so a dependency change starts a fresh entry and nothing stale is
+      # linked; a source change keeps every crate that did not change. The Linux job's zig download, checked
+      # against the digest in scripts/build-native.mjs, rides in the same entry.
+      - name: Cache the Cargo home and the target directory
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/cargo-target
+            ${{ runner.temp }}/zig
+          key: ${{ runner.os }}-${{ matrix.target }}-cargo-${{ hashFiles('packages/engine/Cargo.lock', 'packages/engine/rust-toolchain.toml', 'scripts/build-native.mjs') }}
+          restore-keys: ${{ runner.os }}-${{ matrix.target }}-cargo-
+
+
       # build-native builds with `--locked --offline` so that what is built is exactly what
       # Cargo.lock states. That flag forbids any download during the build, so the crates have to
       # be in the cache BEFORE it: on a fresh runner the cache is empty, and the build fails with
       # "no matching package named `getrandom` found ... location searched: crates.io index".
       # `cargo fetch --locked` downloads exactly the versions the lock file pins, for every target
-      # this job builds, and changes nothing in the lock file.
+      # this job builds, and changes nothing in the lock file; the cache restored above already holds them on a warm run.
       - name: Fetch the crates Cargo.lock pins
         run: cargo fetch --locked
         working-directory: packages/engine
-
 
       # Only the admin console's own dependencies (Vue, Vite): they are what builds the three
       # assets the engine embeds. NOT the root `npm ci`, which would also resolve the entry packages'
@@ -146,7 +169,7 @@ jobs:
       # No zig on PATH is used: the entry downloads the official archive for this host, checks
       # its sha256 against the digest recorded in scripts/build-native.mjs, and only then unpacks.
       - name: Cross-build the engine and the device against the glibc floor
-        run: node scripts/build-native.mjs --out-dir "$RUNNER_TEMP/native" --target ${{ matrix.target }} --zig-cache "$RUNNER_TEMP/zig"
+        run: node scripts/build-native.mjs --out-dir "$RUNNER_TEMP/native" --target ${{ matrix.target }} --zig-cache "$RUNNER_TEMP/zig" --target-dir "$RUNNER_TEMP/cargo-target"
 
       - name: Stage, check and pack the two packages
         run: npm run release:platforms -- --target ${{ matrix.target }} --native-dir "$RUNNER_TEMP/native" --out-dir "$RUNNER_TEMP/packages"
@@ -193,16 +216,33 @@ jobs:
           rustup target add --toolchain "$(sed -n 's/^channel = "\(.*\)"/\1/p' packages/engine/rust-toolchain.toml)" \
             aarch64-apple-darwin x86_64-apple-darwin
 
+      # What a build of the same lock file can start from: the crates `cargo fetch --locked` downloads and
+      # Cargo's own artefacts for them, restored per runner OS. The lock file, the toolchain pin and the build
+      # entry are the key, so a dependency change starts a fresh entry and nothing stale is linked; a source
+      # change keeps every crate that did not change.
+      - name: Cache the Cargo home and the target directory
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/cargo-target
+          key: ${{ runner.os }}-darwin-cargo-${{ hashFiles('packages/engine/Cargo.lock', 'packages/engine/rust-toolchain.toml', 'scripts/build-native.mjs') }}
+          restore-keys: ${{ runner.os }}-darwin-cargo-
+
+
       # build-native builds with `--locked --offline` so that what is built is exactly what
       # Cargo.lock states. That flag forbids any download during the build, so the crates have to
       # be in the cache BEFORE it: on a fresh runner the cache is empty, and the build fails with
       # "no matching package named `getrandom` found ... location searched: crates.io index".
       # `cargo fetch --locked` downloads exactly the versions the lock file pins, for every target
-      # this job builds, and changes nothing in the lock file.
+      # this job builds, and changes nothing in the lock file; the cache restored above already holds them on a warm run.
       - name: Fetch the crates Cargo.lock pins
         run: cargo fetch --locked
         working-directory: packages/engine
-
+      - name: Fetch the crates Cargo.lock pins
+        run: cargo fetch --locked
+        working-directory: packages/engine
 
       # Only the admin console's own dependencies (Vue, Vite): they are what builds the three
       # assets the engine embeds. NOT the root `npm ci`, which would also resolve the entry packages'
@@ -216,7 +256,7 @@ jobs:
         run: npm run build:admin
 
       - name: Build the engine and the device
-        run: node scripts/build-native.mjs --out-dir "$RUNNER_TEMP/native" --target aarch64-apple-darwin --target x86_64-apple-darwin
+        run: node scripts/build-native.mjs --out-dir "$RUNNER_TEMP/native" --target aarch64-apple-darwin --target x86_64-apple-darwin --target-dir "$RUNNER_TEMP/cargo-target"
 
       - name: Stage, check and pack the four packages
         run: npm run release:platforms -- --target aarch64-apple-darwin --target x86_64-apple-darwin --native-dir "$RUNNER_TEMP/native" --out-dir "$RUNNER_TEMP/packages"
@@ -272,15 +312,32 @@ jobs:
             x86_64-pc-windows-msvc aarch64-pc-windows-msvc
         shell: bash
 
+      # What a build of the same lock file can start from: the crates `cargo fetch --locked` downloads and
+      # Cargo's own artefacts for them, restored per runner OS. The lock file, the toolchain pin and the build
+      # entry are the key, so a dependency change starts a fresh entry and nothing stale is linked; a source
+      # change keeps every crate that did not change.
+      - name: Cache the Cargo home and the target directory
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/cargo-target
+          key: ${{ runner.os }}-win32-cargo-${{ hashFiles('packages/engine/Cargo.lock', 'packages/engine/rust-toolchain.toml', 'scripts/build-native.mjs') }}
+          restore-keys: ${{ runner.os }}-win32-cargo-
       # build-native builds with `--locked --offline` so that what is built is exactly what
       # Cargo.lock states. That flag forbids any download during the build, so the crates have to
       # be in the cache BEFORE it: on a fresh runner the cache is empty, and the build fails with
       # "no matching package named `getrandom` found ... location searched: crates.io index".
       # `cargo fetch --locked` downloads exactly the versions the lock file pins, for every target
-      # this job builds, and changes nothing in the lock file.
+      # this job builds, and changes nothing in the lock file; the cache restored above already holds them on a warm run.
       - name: Fetch the crates Cargo.lock pins
         run: cargo fetch --locked
         working-directory: packages/engine
+      - name: Fetch the crates Cargo.lock pins
+        run: cargo fetch --locked
+        working-directory: packages/engine
+
         shell: bash
 
 
@@ -296,7 +353,7 @@ jobs:
         run: npm run build:admin
 
       - name: Build the engine and the device
-        run: node scripts/build-native.mjs --out-dir "$RUNNER_TEMP/native" --target x86_64-pc-windows-msvc --target aarch64-pc-windows-msvc
+        run: node scripts/build-native.mjs --out-dir "$RUNNER_TEMP/native" --target x86_64-pc-windows-msvc --target aarch64-pc-windows-msvc --target-dir "$RUNNER_TEMP/cargo-target"
 
       - name: Stage, check and pack the four packages
         run: npm run release:platforms -- --target x86_64-pc-windows-msvc --target aarch64-pc-windows-msvc --native-dir "$RUNNER_TEMP/native" --out-dir "$RUNNER_TEMP/packages"
