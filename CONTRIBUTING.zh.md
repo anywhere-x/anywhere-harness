@@ -55,6 +55,48 @@ sh scripts/install-forbidden-text-hook.sh
 
 pre-commit 钩子会拒绝两类提交：带着项目禁止出现的文字的提交，以及改了配对文档的一侧却没有重新记录配对的提交。git 不会克隆钩子，所以每个 clone 要自己装一次；重新 clone 之后要再跑一遍这个脚本。
 
+<a id="branches-and-releases"></a>
+
+## 分支与发布
+
+三类分支，每一类只允许处于一种状态。
+
+| 分支 | 它装的是什么 | 携带的版本 | 它上面的门禁 |
+|---|---|---|---|
+| `main` | 已发布的内容 | 永远是一个已在 registry 上的版本 | 全部门禁，永远是绿的 |
+| `develop` | 正在开发、正在集成的内容 | 上一个已发布的版本，直到一次发布开始 | 全部门禁，永远是绿的 |
+| `release/<版本>` | 一次发布 | 它要发布的那个版本，从第一个提交起 | 全部门禁；对尚未上 registry 的版本，`test:env` 报告它而不因它失败 |
+| 其它任何分支 | 一个正在去 `develop` 途中的改动 | `develop` 携带的版本 | 合入前的全部门禁 |
+
+**为什么 `main` 只能是已发布状态。** 入口包以精确版本指名平台包，而 `npm run test:env` 会拒绝装不上平台包条目的锁文件。版本一旦在平台包存在之前被提升，那个 checkout 就装不出引擎了。所以一个处在“已提升”和“已发布”之间的 `main`，按它自己的规则就是红的，而且没人分得清那是锁文件坏了还是发布正在进行。因此提升版本从不在 `main` 上发生：它发生在发布分支上，发布分支被允许处于这个状态，并且把这一点说出来。
+
+<a id="a-change"></a>
+
+### 一个改动
+
+1. 从 `develop` 切分支：`<种类>/<它做什么>`，种类是 `fix`、`feat`、`docs`、`spec`、`ci` 或 `release`。
+2. 走[每次改动怎么走](#how-a-change-goes)那条路。在你的分支上跑门禁。
+3. 开 pull request **合入 `develop`**，从不直接合入 `main`。门禁绿了就合并。
+4. `develop` 只能通过发布分支进入 `main`，从不自己合并进去。
+
+<a id="a-release"></a>
+
+### 一次发布
+
+1. 从 `develop` 切出 `release/<版本>`。它的**第一个提交**是版本提升：所有包一起动，钉住它们的 `@anywhere-x` 依赖声明、Rust 工作区版本，以及两份锁文件（`cargo update --workspace` 和 `npm install --package-lock-only`，因此没有依赖被移动）。从这里起，这条分支上的 `test:env` 把平台包报告为*尚未发布*，并通过。
+2. 跑门禁。然后开 pull request **合入 `main`** 并合并：`main` 现在携带该版本，它的构建与检查工作流在那里运行。
+3. 给那个提交打 `v<版本>` tag 并推送 tag。工作流构建十二个平台包，构建并打包七个库包，要求恰好十九个 tarball 且同一版本，然后经 npm trusted publishing 发布。任何地方都不存凭据；每个包的 trusted publisher 指名本仓库和该工作流文件。
+4. 某个平台首次发布之后（win32 的四个是第一批），在 npm 上为它配置 trusted publisher；在那之前工作流的发布步骤会因它被拒，什么都不会发布。
+5. 删除发布分支。对已发布版本的修复是一次新的发布：从 tag 切分支，修复，提升补丁版本号，走同样的步骤。
+
+推送到 `main` 或 pull request 只构建和检查，不发布。发布只在 `v*` tag 上或手动运行。
+
+<a id="what-a-release-is"></a>
+
+### 一次发布是什么
+
+恰好十九个包的同一个版本：十二个平台包和七个库包（`engine`、`device`、`engine-runtime`、`engine-sdk`、`device-protocol`、`conversation-data`、`conversation-skeleton`）。它们一起发布，因为入口包以精确版本依赖平台包，携带两个版本的发布会装上不属于本次发布的二进制。这是[运行时章节](semantic/specs/05-sdk/runtime.zh.md)的约束 RT-12。
+
 <a id="how-a-change-goes"></a>
 
 ## 每次改动怎么走
@@ -204,6 +246,9 @@ BINARY_DIR=~/pack/in TARGET=aarch64-apple-darwin STAGING_DIR=~/pack/stage OUT_DI
 
 | 术语 | 含义 |
 |---|---|
+| **发布分支** | `release/<版本>`：唯一被允许携带尚未上 registry 的版本的分支；它从版本提升开始，到 tag 结束 |
+| **已发布状态** | 锁文件能在每个已发布平台上装出引擎的 checkout：它携带的版本在 registry 上 |
+| **库包** | 产品引入的七个工作区包之一，与携带二进制的平台包相对 |
 | 规范 | 引擎行为的唯一权威；每条约束带唯一编号。 |
 | 约束编号 | 形如 `R-06` 的唯一标识，永不复用。 |
 | 场景 | “前提、经过、应该看到”的故事，声明它证明哪些约束。 |
