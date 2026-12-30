@@ -6,7 +6,7 @@ use super::redaction::{APPROVAL_BASIS_KEYS, raw_fields};
 use super::session::TimelineKind;
 use super::tool_source_manifest;
 use super::{
-    COMPACTION_PREVIEW_BYTES, MAX_DEBUG_JOURNAL_ROW_BYTES, PREVIEW_BYTES, PREVIEW_MEMBERS,
+    MAX_DEBUG_JOURNAL_ROW_BYTES,
 };
 type Fields = Map<String, Value>;
 
@@ -18,6 +18,10 @@ pub(crate) fn public_payload(payload: PublicFields) -> Fields {
     payload.0
 }
 
+/// Which surface a projection is read on. V-13 made the two surfaces equal in length — neither
+/// clips text, caps members or limits depth — so the only remaining difference is where the
+/// credential boundary is applied (`extension`), and that is the same on both. The name stays
+/// because every projection site names the surface it serves.
 #[derive(Clone, Copy)]
 pub(crate) enum TextMode {
     Preview,
@@ -75,26 +79,11 @@ pub(crate) fn inbox_title_preview(_kind: &str, title: &str) -> String {
     preview(title)
 }
 
+/// V-13: the public projection publishes a text as long as it was committed. The former byte
+/// clip (4096, and 40960 for a compaction card) is gone — how long a field can be is decided
+/// only by facts already in the journal, never by the projection.
 pub(crate) fn preview(text: &str) -> String {
-    preview_with_limit(text, PREVIEW_BYTES)
-}
-
-/// The same bounded preview with a caller-declared byte limit. Only the compaction card uses a
-/// larger allowance (`COMPACTION_PREVIEW_BYTES`) so a multi-section handoff summary survives the
-/// projection; every other card keeps `PREVIEW_BYTES`. The limit still clips at a UTF-8 character
-/// boundary and appends the ellipsis, so the field is never unbounded.
-pub(crate) fn preview_with_limit(text: &str, limit: usize) -> String {
-    if text.len() <= limit {
-        return text.to_owned();
-    }
-    let mut end = limit - '…'.len_utf8();
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    let mut clipped = String::with_capacity(limit);
-    clipped.push_str(&text[..end]);
-    clipped.push('…');
-    clipped
+    text.to_owned()
 }
 
 pub(crate) fn secret_field(key: &str) -> bool {
@@ -136,32 +125,29 @@ pub(crate) fn secret_field(key: &str) -> bool {
 
 /// Explicit extension slots contain product/tool data. Keep their JSON structure and withhold
 /// credential-shaped fields inside those slots too. Engine-defined records use named fields below.
-fn extension(value: &Value, mode: TextMode, depth: usize) -> Value {
-    let bounded = matches!(mode, TextMode::Preview);
+/// V-13: nothing is shortened here — no string clip, no member cap, no depth cap; only the
+/// credential boundary is applied, at every depth. `mode` is kept in the signature because the
+/// callers pass it for the named-field projections alongside.
+fn extension(value: &Value, _mode: TextMode) -> Value {
     if let Value::Object(fields) = value
         && (fields.contains_key("$secret") || fields.contains_key("$encrypted"))
     {
         return json!({});
     }
     match value {
-        Value::Object(_) if bounded && depth >= 8 => json!({}),
-        Value::Array(_) if bounded && depth >= 8 => json!([]),
         Value::Object(fields) => Value::Object(
             fields
                 .iter()
-                .filter(|(key, _)| !secret_field(key) && (!bounded || key.len() <= 256))
-                .take(if bounded { PREVIEW_MEMBERS } else { usize::MAX })
-                .map(|(key, value)| (key.clone(), extension(value, mode, depth + 1)))
+                .filter(|(key, _)| !secret_field(key))
+                .map(|(key, value)| (key.clone(), extension(value, TextMode::Detail)))
                 .collect(),
         ),
         Value::Array(items) => Value::Array(
             items
                 .iter()
-                .take(if bounded { PREVIEW_MEMBERS } else { usize::MAX })
-                .map(|value| extension(value, mode, depth + 1))
+                .map(|value| extension(value, TextMode::Detail))
                 .collect(),
         ),
-        Value::String(text) if bounded => json!(preview(text)),
         _ => value.clone(),
     }
 }
@@ -177,7 +163,7 @@ fn scalars(
     let mut output = Fields::new();
     for &key in strings {
         if let Some(value) = source.get(key).filter(|v| v.is_string() || v.is_null()) {
-            output.insert(key.into(), extension(value, mode, 0));
+            output.insert(key.into(), extension(value, mode));
         }
     }
     for &key in numbers {
@@ -213,17 +199,13 @@ fn array(
     project: impl Fn(&Value) -> Option<Fields>,
 ) {
     if let Some(items) = source.get(key).and_then(Value::as_array) {
-        let limit = if matches!(mode, TextMode::Preview) {
-            PREVIEW_MEMBERS
-        } else {
-            usize::MAX
-        };
+        // V-13: every member is projected; the former 64-member preview cap is gone.
+        let _ = mode;
         out.insert(
             key.into(),
             Value::Array(
                 items
                     .iter()
-                    .take(limit)
                     .filter_map(|item| project(item).map(Value::Object))
                     .collect(),
             ),
@@ -236,7 +218,7 @@ fn slot(out: &mut Fields, source: &Fields, key: &str, mode: TextMode) {
         .get(key)
         .filter(|value| value.is_object() || value.is_null())
     {
-        out.insert(key.into(), extension(value, mode, 0));
+        out.insert(key.into(), extension(value, mode));
     }
 }
 
@@ -625,9 +607,8 @@ pub(crate) fn timeline_fields(kind: TimelineKind, source: &Fields) -> PublicFiel
         ToolProposal | ToolDispatch | ToolEnd | ApprovalStart | ApprovalEnd | WaitStart
         | WaitEnd => tool_fields(source),
         Compaction => {
-            // The handoff summary and the failure/skip reason are model-written prose that can
-            // exceed a tool preview; they use the larger compaction allowance (still clipped with
-            // an ellipsis, never unbounded). `outcome`/`trigger` are short enums and keep `mode`.
+            // The handoff summary and the failure/skip reason are model-written prose; they
+            // reach the card whole (V-13). `outcome`/`trigger` are short enums.
             let mut fields = scalars(source, &["outcome", "trigger"], &[], &[], mode);
             if let Some(uri) = source
                 .get("archive_uri")
@@ -640,23 +621,13 @@ pub(crate) fn timeline_fields(kind: TimelineKind, source: &Fields) -> PublicFiel
                 .get("summary")
                 .filter(|v| v.is_string() || v.is_null())
             {
-                fields.insert(
-                    "summary".into(),
-                    match summary {
-                        Value::String(text) => {
-                            json!(preview_with_limit(text, COMPACTION_PREVIEW_BYTES))
-                        }
-                        _ => summary.clone(),
-                    },
-                );
+                // V-13: the handoff summary reaches the card as written, with no bound.
+                fields.insert("summary".into(), summary.clone());
             }
             if source.get("outcome").and_then(Value::as_str) == Some("skipped")
                 && let Some(reason) = source.get("reason").and_then(Value::as_str)
             {
-                fields.insert(
-                    "reason".into(),
-                    json!(preview_with_limit(reason, COMPACTION_PREVIEW_BYTES)),
-                );
+                fields.insert("reason".into(), json!(reason));
             }
             if let Some(request_id) = source.get("request_id").filter(|value| value.is_string()) {
                 fields.insert("request_id".into(), request_id.clone());

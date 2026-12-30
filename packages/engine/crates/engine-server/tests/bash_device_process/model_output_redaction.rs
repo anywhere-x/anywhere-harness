@@ -133,7 +133,7 @@ async fn run_observed(engine: &Engine, model: &Model, root: &Path, cwd: &Path, r
     (session, sse)
 }
 
-// @scenario model-output-redaction@0d0b5c85e096d4f5
+// @scenario model-output-redaction@beefd1e07543e210
 #[tokio::test]
 async fn model_text_split_across_deltas_is_masked_live_and_in_history() {
     let tmp = tempfile::tempdir().unwrap();
@@ -178,7 +178,7 @@ async fn model_text_split_across_deltas_is_masked_live_and_in_history() {
     engine.stop().await;
 }
 
-// @scenario model-output-redaction@0d0b5c85e096d4f5
+// @scenario model-output-redaction@beefd1e07543e210
 #[tokio::test]
 async fn visible_thinking_split_across_deltas_is_masked_live() {
     let tmp = tempfile::tempdir().unwrap();
@@ -211,7 +211,7 @@ async fn visible_thinking_split_across_deltas_is_masked_live() {
     engine.stop().await;
 }
 
-// @scenario model-output-redaction@0d0b5c85e096d4f5
+// @scenario model-output-redaction@beefd1e07543e210
 #[tokio::test]
 async fn an_unmatched_prefix_at_settle_is_flushed_as_itself() {
     let tmp = tempfile::tempdir().unwrap();
@@ -232,7 +232,7 @@ async fn an_unmatched_prefix_at_settle_is_flushed_as_itself() {
     engine.stop().await;
 }
 
-// @scenario model-output-redaction@0d0b5c85e096d4f5
+// @scenario model-output-redaction@beefd1e07543e210
 #[tokio::test]
 async fn tool_argument_display_is_masked_but_execution_stays_faithful() {
     let tmp = tempfile::tempdir().unwrap();
@@ -289,7 +289,7 @@ async fn tool_argument_display_is_masked_but_execution_stays_faithful() {
     engine.stop().await;
 }
 
-// @scenario model-output-redaction@0d0b5c85e096d4f5
+// @scenario model-output-redaction@beefd1e07543e210
 #[tokio::test]
 async fn omitted_terms_still_mask_sealed_values_in_model_output() {
     let tmp = tempfile::tempdir().unwrap();
@@ -314,7 +314,7 @@ async fn omitted_terms_still_mask_sealed_values_in_model_output() {
     engine.stop().await;
 }
 
-// @scenario model-output-redaction@0d0b5c85e096d4f5
+// @scenario model-output-redaction@beefd1e07543e210
 #[tokio::test]
 async fn sealed_values_mask_model_output_but_a_plain_term_stays_in_tool_results() {
     let tmp = tempfile::tempdir().unwrap();
@@ -1151,15 +1151,16 @@ async fn resumed_run_after_restart_updates_live_mask_for_next_step() {
     engine.stop().await;
 }
 
-// @proves CF-30
+// @proves CF-30 V-13
+// @scenario timeline-card-keeps-long-text@9e026d36225a1bf5
 #[tokio::test]
-async fn a_term_straddling_the_public_preview_bound_never_leaves_a_fragment() {
+async fn a_long_argument_reaches_the_public_card_whole_with_the_term_replaced() {
     const TERM: &str = "合成截断词";
-    // PREVIEW_BYTES keeps 4093 bytes and appends "…". The term starts at byte 4089
-    // and crosses that line, so clipping first would leave "合成截" visible.
-    const PREFIX: usize = 4089 - "printf ".len();
+    // The term sits far past the former 4096-byte preview clip, which used to cut the
+    // command off before it: the card now carries the whole command, mask included.
+    const PREFIX: usize = 6000 - "printf ".len();
     let command = format!("printf {}{TERM}tail >/dev/null", "y".repeat(PREFIX));
-    assert_eq!(command.find(TERM), Some(4089));
+    assert_eq!(command.find(TERM), Some(6000));
 
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().canonicalize().unwrap();
@@ -1181,7 +1182,7 @@ async fn a_term_straddling_the_public_preview_bound_never_leaves_a_fragment() {
     let calls = surfaces.journal_reply["tool_calls"].as_array().unwrap();
     assert_eq!(calls[0]["arguments"]["command"], command);
     assert!(calls[0]["arguments"]["command"].as_str().unwrap().contains(TERM));
-    // The public proposal card is clipped after masking: no fragment of the term.
+    // The public proposal card is published whole after masking: no fragment of the term, no clip.
     let run_id = surfaces.timeline["items"].as_array().unwrap().iter()
         .find(|i| i["kind"] == "run").unwrap()["item_id"].as_str().unwrap().to_owned();
     let detail = engine.post("/sessions/timeline/read",
@@ -1192,6 +1193,8 @@ async fn a_term_straddling_the_public_preview_bound_never_leaves_a_fragment() {
     let card = proposal.to_string();
     assert!(!card.contains(TERM), "card carried the term");
     assert!(!card.contains("合成截"), "card carried a fragment of the term");
-    assert!(card.len() < 8192, "public card must stay bounded, was {}", card.len());
+    let shown = proposal["arguments"]["command"].as_str().unwrap_or_else(|| panic!("card has no command: {card}"));
+    assert_eq!(shown, command.replacen(TERM, "[redacted]", 1), "the whole command reaches the card, mask included");
+    assert!(!shown.ends_with('…'), "the card is not clipped");
     engine.stop().await;
 }

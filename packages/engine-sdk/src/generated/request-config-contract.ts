@@ -431,9 +431,6 @@ const schema = {
             "tool_result_batch_limit": {
               "$ref": "#/$defs/ContextTextLimit"
             },
-            "user_message_limit": {
-              "$ref": "#/$defs/ContextTextLimit"
-            },
             "compaction_archive_limit": {
               "anyOf": [
                 {

@@ -40,7 +40,7 @@ export type ModelExtraHeaders = (((EncryptedConfigValue)) | ((({ [key: string]: 
 
 export type ModelHeaderForwarding = (((EncryptedConfigValue)) | ((({ [key: string]: ((((EncryptedConfigValue)) | (((string))))); }))));
 
-export type ContextConfig = (((EncryptedConfigValue)) | ((({ "window"?: (((EncryptedConfigValue)) | (((number)))); "trigger_ratio"?: (ContextRatio); "reserve_ratio"?: (ContextRatio); "tool_result_limit"?: (ContextTextLimit); "tool_result_batch_limit"?: (ContextTextLimit); "user_message_limit"?: (ContextTextLimit); "compaction_archive_limit"?: (((EncryptedConfigValue)) | (((number)))); }))));
+export type ContextConfig = (((EncryptedConfigValue)) | ((({ "window"?: (((EncryptedConfigValue)) | (((number)))); "trigger_ratio"?: (ContextRatio); "reserve_ratio"?: (ContextRatio); "tool_result_limit"?: (ContextTextLimit); "tool_result_batch_limit"?: (ContextTextLimit); "compaction_archive_limit"?: (((EncryptedConfigValue)) | (((number)))); }))));
 
 export type ContextRatio = (((EncryptedConfigValue)) | (((number))));
 

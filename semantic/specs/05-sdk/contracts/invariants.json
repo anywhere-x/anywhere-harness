@@ -218,8 +218,8 @@
       ],
       "status": "有效",
       "reviewed": {
-        "by": "Anywhere main agent (session s-d22a0db8e322eb74512fe7fd1e34d212), 2026-12-25: English translation reviewed against the Chinese original it derives from — modal strength one-to-one (不得/MUST NOT, 必须/MUST, 只能/only), machine tokens and constraint ids preserved; 13 strength errors found across the corpus and fixed before signing (5 negative-raising prohibitions, 1 prohibition weakened to a statement, 4 weakened obligations, 3 folded modals). Test evidence from the full npm test on the same input. Implementation itself not re-read.",
-        "digest": "7192ad45e08a03dd"
+        "by": "Anywhere main agent (session s-c300278ac25ef07cf32d35622224ca8b), 2026-12-29: constraint text changed by the remove-projection-clips work — the context detail carries complete text (card preview, entry preview/blocks and the native request JSON), differing from a real call only in omitted image data and withheld credentials; implementation re-read against the new text (engine-runtime context_projection.rs: clip() returns the text as sent, entry_preview() returns the whole source text, extension_preview() keeps only the credential boundary). Evidence: full npm test on this input, 897/897 results pass — context_projection unit tests 7/7, engine-runtime media tests, engine-server observe wire assertions, scenario context-detail-matches-request pass.",
+        "digest": "4bf8b2fe32ebc096"
       }
     },
     {
@@ -244,8 +244,8 @@
       ],
       "status": "有效",
       "reviewed": {
-        "by": "Anywhere main agent (session s-d22a0db8e322eb74512fe7fd1e34d212), 2026-12-25: English translation reviewed against the Chinese original it derives from — modal strength one-to-one (不得/MUST NOT, 必须/MUST, 只能/only), machine tokens and constraint ids preserved; 13 strength errors found across the corpus and fixed before signing (5 negative-raising prohibitions, 1 prohibition weakened to a statement, 4 weakened obligations, 3 folded modals). Test evidence from the full npm test on the same input. Implementation itself not re-read.",
-        "digest": "49330c1c06f9f5ca"
+        "by": "Anywhere main agent (session s-c300278ac25ef07cf32d35622224ca8b), 2026-12-29: constraint text changed twice by the remove-projection-clips work — (1) the 'live' append entry no longer mentions a dropped count for tail-trimmed tool output (the tail trim was removed; dropped is always 0, per SV-13); (2) the 'reset' entry records the accepted known limitation Q-0080: when a single card exceeds the frame cap by itself the reconnected subscription is answered with history_gap again, the engine neither splits frames nor shortens cards, and the complete cards remain available through the paged timeline read. Implementation re-read against the new text: engine side — realtime/wire.rs FrameBuffer rejects bytes past MAX_FRAME_BYTES and maps FrameTooLarge to reset/history_gap; engine-store observe/projection_fields.rs preview() returns the text as committed and extension() keeps only the credential boundary, so no card is shortened for a frame; the paged /sessions/timeline/read goes through http/routes.rs and the frame encoder is not on that path. Client side is deliberately not constrained here: the SDK's existing reconnect bound (session-observer.ts MAX_RECONNECTS) ends the subscription with a reconnectable TransportError, which is the behaviour the text states. Decision on Q-0080 by the requirement owner (option 1, accepted limitation, no engine or SDK change). Evidence: full npm test on this input, 897/897 results pass.",
+        "digest": "3b9877cd3f126e6e"
       }
     },
     {

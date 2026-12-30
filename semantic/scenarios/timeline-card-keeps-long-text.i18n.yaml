@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/timeline-card-keeps-long-text.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/timeline-card-keeps-long-text.md
+/:
+  en: 7fa4afbf78e5d2cc
+  zh: c28c74f20c047479
+/given:
+  en: d98b59377a0084a4
+  zh: 0e580c7136d8a3a7
+/when:
+  en: 958f4fba0077f91e
+  zh: cbc10bf52b59eb1d
+/then:
+  en: 962567871e553bbf
+  zh: c0525222410c45ab
+/glossary:
+  en: 7acadc23cfe4e339
+  zh: baacbbeabff3a94a

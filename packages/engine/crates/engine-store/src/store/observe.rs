@@ -33,12 +33,10 @@ pub const MAX_SUBAGENT_PAGE: usize = 100;
 pub const DEFAULT_JOURNAL_ROWS: u64 = 100;
 pub const MAX_JOURNAL_ROWS: u64 = 500;
 pub const MAX_TIMELINE_CHANGES: usize = 512;
-const PREVIEW_BYTES: usize = 4096;
-/// The compaction card's handoff summary (and its failure/skip reason) gets a larger bounded
-/// preview than a tool result: a five-section Markdown summary routinely exceeds 4 KiB, so it is
-/// allowed up to 40 KiB before the same character-boundary clip and ellipsis apply. Still bounded.
-pub(crate) const COMPACTION_PREVIEW_BYTES: usize = 40960;
-const PREVIEW_MEMBERS: usize = 64;
+// V-13: the public card projection clips no text. How long a field can be is decided only by
+// facts already in the journal (a tool result is the preview TL-19 kept when it offloaded the
+// full text; a user message is unlimited), so there is no preview byte bound and no member
+// bound here; the storage cost of a long card is borne by session archiving.
 
 type Fields = Map<String, Value>;
 pub(crate) type RawFields<'a> = BTreeMap<String, &'a RawValue>;
@@ -61,11 +59,11 @@ pub(crate) use context::{ContextEntry, ContextSourceCard, ContextWireInput};
 pub use output_mask::{OutputMask, runtime_shape};
 pub(crate) use projection_fields::inbox_title_preview;
 pub(crate) use projection_fields::{
-    PublicFields, TextMode, expanded_journal_fields, inbox_content_preview, journal_fields,
-    oversized_journal_fields, preview, preview_with_limit, public_message, timeline_fields,
+    PublicFields, expanded_journal_fields, inbox_content_preview, journal_fields,
+    oversized_journal_fields, preview, timeline_fields,
 };
 pub(crate) use redaction::{
-    ToolEndFact, catalog_observation_config, decode_message_field, decode_public_metadata,
+    ToolEndFact, catalog_observation_config, decode_public_metadata,
     decode_timeline_card, journal_source, raw_fields, require_tool_result, selected_fields,
     stored_card_source, timeline_fact_source, tool_card_digest, validate_tool_card,
     verified_tool_end,

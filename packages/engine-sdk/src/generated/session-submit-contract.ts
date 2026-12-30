@@ -386,9 +386,6 @@ export const submitSchemas = {
               "tool_result_batch_limit": {
                 "$ref": "#/$defs/contextLimit"
               },
-              "user_message_limit": {
-                "$ref": "#/$defs/contextLimit"
-              },
               "compaction_prompt": {
                 "$ref": "#/$defs/nonBlank"
               }

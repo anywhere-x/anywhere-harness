@@ -251,9 +251,9 @@ impl Fixture {
     }
 }
 
-// @scenario timeline-long-model-text@a69ad4823fdae8ce
+// @scenario timeline-long-model-text@d618e77b55f81a8e
 #[tokio::test]
-async fn timeline_preserves_long_model_text_and_only_previews_tool_text() {
+async fn timeline_preserves_long_model_text_and_tool_text_alike() {
     let f = Fixture::new().await;
     let (lease, before) = f.begin("long-text", "long-text").await;
     let content = "汉🙂\n".repeat(900);
@@ -266,9 +266,10 @@ async fn timeline_preserves_long_model_text_and_only_previews_tool_text() {
         .find(|card| card["kind"] == kind).unwrap();
     assert_eq!(card("model.call.content")["payload"]["content"].as_str().unwrap().as_bytes(), content.as_bytes());
     assert_eq!(card("model.call.reasoning")["payload"]["reasoning"].as_str().unwrap().as_bytes(), reasoning.as_bytes());
+    // V-13: the projection clips nothing; the tool body reaches the card exactly as committed.
     let tool = card("tool.ended")["payload"]["message"]["content"].as_str().unwrap();
-    let prefix = tool.strip_suffix('…').unwrap();
-    assert!(tool.len() <= 4096 && result.starts_with(prefix));
+    assert_eq!(tool.as_bytes(), result.as_bytes());
+    assert!(!tool.ends_with('…'));
 
     // The docs wire decoder reapplies the field projection as a validation
     // check. A second projection must preserve the complete model text.
@@ -283,10 +284,10 @@ async fn timeline_preserves_long_model_text_and_only_previews_tool_text() {
     }
 }
 
-// @scenario timeline-long-compaction-text@b5dad55bd8f9f975
+// @scenario timeline-long-compaction-text@20c45b590e2a39cd
 // @proves V-13 SV-02 SV-03
 #[tokio::test]
-async fn compaction_card_keeps_a_long_summary_bounded_at_its_own_limit() {
+async fn compaction_card_keeps_a_long_summary_in_full_with_no_bound() {
     let f = Fixture::new().await;
     // Two background messages so the cut can fold the first and retain the second (CP-03).
     let background = CreationBackground::new(vec![
@@ -317,9 +318,10 @@ async fn compaction_card_keeps_a_long_summary_bounded_at_its_own_limit() {
         intent_through: None, hook_notes: Vec::new(), hook_applied: Vec::new(),
     };
     f.store.begin_compaction(scope, &operation, RunWriteGuard::unrestricted()).await.unwrap();
-    // A handoff summary well past the 4 KiB tool preview but inside the 40 KiB compaction allowance.
-    // "汉" is three UTF-8 bytes: 4000 repeats = 12000 bytes, far above 4096 and below 40960.
-    let summary = "汉".repeat(4000);
+    // A handoff summary past the former 4 KiB tool preview and past the former 40 KiB
+    // compaction allowance alike: the card projection clips nothing.
+    // "汉" is three UTF-8 bytes: 20000 repeats = 60000 bytes.
+    let summary = "汉".repeat(20_000);
     let result = CompactionResult::Completed {
         name: "Fixture compaction".into(),
         description: None,
@@ -337,14 +339,14 @@ async fn compaction_card_keeps_a_long_summary_bounded_at_its_own_limit() {
 
     let card = |page: &Value| page["items"].as_array().unwrap().iter()
         .find(|item| item["kind"] == "context.compaction").unwrap().clone();
-    // History detail (SV-02): the summary survives byte-for-byte, no ellipsis, still under the cap.
+    // History detail (SV-02): the summary survives byte-for-byte, no ellipsis, no bound.
     let detail = f.store.timeline(OWNER, target, TimelineSelection::Run { run_id: "compact-run" })
         .await.unwrap().into_json();
     let detail_card = card(&detail);
     let kept = detail_card["payload"]["summary"].as_str().unwrap();
-    assert_eq!(kept.as_bytes(), summary.as_bytes(), "the long summary is preserved, not clipped at 4096");
+    assert_eq!(kept.as_bytes(), summary.as_bytes(), "the long summary is published whole, not clipped at 4096 or 40960");
     assert!(!kept.ends_with('…'));
-    assert!(kept.len() <= 40960);
+    assert_eq!(kept.len(), summary.len());
     // The committed docs wire (SV-03) reapplies the projection and must agree byte-for-byte.
     let docs = committed_docs::assert_public_projection(
         &f.store, auth, target, OWNER.product_id, before, after, "fixture-confidential",
@@ -891,12 +893,14 @@ async fn packs_run_pages_and_reuses_committed_tool_cards_for_changes() {
         older["runs"][0]["items"][0]["payload"]["request_id"],
         "quoted-\"-request"
     );
-    assert!(
+    // V-13: the 12000-byte user message (4000 × "汉") reaches the card whole; the fixture body
+    // was chosen to exceed the former 4096-byte clip on purpose.
+    assert_eq!(
         older["runs"][0]["items"][0]["payload"]["messages"][0]["content"]
             .as_str()
             .unwrap()
-            .len()
-            <= 4096
+            .len(),
+        4000 * "汉".len()
     );
     assert_eq!(older["agent"]["last_completed"]["run_id"], "second");
     assert_eq!(older["rev"], newest["rev"]);

@@ -30,7 +30,7 @@ function completeConfig() {
       extra_body: { reasoning_effort: 'high', vendor_option: { enabled: true, nested: [null, 1, 'x'] } },
       extra_headers: { 'X-Test': enc }, response_header_forwarding: { 'X-Session': 'X-Prior-Session' },
     },
-    context: { window: 128000, trigger_ratio: 0.8, reserve_ratio: 0.1, tool_result_limit: '10%', tool_result_batch_limit: 1000, user_message_limit: '5%' },
+    context: { window: 128000, trigger_ratio: 0.8, reserve_ratio: 0.1, tool_result_limit: '10%', tool_result_batch_limit: 1000 },
     tools: ['Read', 'Bash'],
     mcps: [
       { name: 'http', transport: 'http', url: 'https://mcp.invalid', timeout_s: 150, headers: { Authorization: enc }, meta: { context: enc, nested: [1, null] } },

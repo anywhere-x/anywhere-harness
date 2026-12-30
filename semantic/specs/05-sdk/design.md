@@ -249,8 +249,10 @@ and consumers; the existing authoritative ownership of message text, journal and
 
 ## Acceptance criteria
 
-The detail's transformation result is consistent with the request of a real call under the same input, and the only permitted display difference is the explicitly
-declared omission of image data. Every entry in a card can be traced to its source and its position in the complete request.
+The detail's transformation result is consistent with the request of a real call under the same input, and the only permitted display differences are the explicitly
+declared omission of image data and the withheld credentials. No text of the detail is shortened by the engine: a card's `preview`, an entry's `preview` and `blocks`
+and the native request JSON all carry the complete source, however long; fitting a row on one line is the product's display decision. Attachments that the model supports
+stay `omitted` on this read surface, and the product previews them by their device file reference. Every entry in a card can be traced to its source and its position in the complete request.
 
 All three protocols cover single-source multi-entry, multi-source merging and zero entries. Focus on tool text and
 images split into different-role messages, concurrent tool order, nested images, real read failure and CF-20 override.

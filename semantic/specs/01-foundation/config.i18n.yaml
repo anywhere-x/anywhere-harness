@@ -12,8 +12,8 @@
   en: 7eba992e65c162af
   zh: 9631c5d5b2c3a7df
 /configuration/complete-shape-of-the-request-configuration:
-  en: 20c34a9c0b083305
-  zh: 8c176904bb58cd8e
+  en: 27795b0d8394f462
+  zh: c6c863c766d1523b
 /configuration/sealing-secrets-in-the-request-configuration:
   en: be0e6c44c2399f1a
   zh: 165380faea4a5878
@@ -21,8 +21,8 @@
   en: 49e4db540bdc9378
   zh: 4fa5d93292d8e34b
 /configuration/device-list-and-workspace-list-in-the-request-configuration:
-  en: 396c3d2c49030d08
-  zh: 643268cf4b269970
+  en: 50c7ceb0d80c742f
+  zh: 19c8ad967f53ceaa
 /configuration/skill-list-in-the-request-configuration:
   en: 97b7b1a16648a5d4
   zh: 52b9b2adad518d24
@@ -30,11 +30,11 @@
   en: 77e140bda36a8da4
   zh: 4a9b2fd02b48ce79
 /configuration/异常和边界场景:
-  en: 66f5ebd6d13a8f9d
-  zh: 75ae803dea0a604f
+  en: 8a73d90c638504e2
+  zh: 5dfc7d23fb21ab80
 /configuration/key-trade-offs:
-  en: 3952b5e042097eee
-  zh: 670a73eae2815cff
+  en: 440bd68b708205b2
+  zh: 0ad5c73947b236da
 /configuration/glossary:
   en: d39d2891e6af4d9b
   zh: 8e9a015056ec174a
