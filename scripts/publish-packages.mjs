@@ -6,8 +6,9 @@
 // lose the old tarball before it can take the new one, and between those two
 // steps the package does not exist. So nothing is removed until every check
 // that can be made without touching the registry has passed: every tarball is
-// packed by npm itself in a dry run, and the publishing identity is confirmed
-// with the registry first. Only then, one package at a time: remove, publish,
+// packed by npm itself in a dry run, and a run that would remove something
+// confirms a login npm has saved first. Only then, one package at a time:
+// remove, publish,
 // read the digest back and compare it with the tarball on disk. The first
 // package whose digest does not read back is where this stops, and the last
 // line says which package that is and whether the registry now holds nothing or
@@ -17,9 +18,11 @@
 // exists is refused and nothing is changed, which is what a public registry
 // wants: there the first publish of a version is the only one.
 //
-// Credentials come from npm's own configuration (NPM_CONFIG_USERCONFIG, or the
-// default files); this script never reads or prints them. It asks npm who it is
-// and stops if npm has no answer.
+// Credentials come from npm itself; this script never reads or prints them. A
+// package that is not on the registry yet is published by `npm publish`, which
+// brings its own identity under trusted publishing and, having none, changes
+// nothing. Removing a version is this script's own call, so a run that would
+// remove one asks npm who it is first and stops if npm has no answer.
 //
 // The three calls this makes to the registry (read a package document, remove
 // one, read the document again) go through one small client, so that a test can
@@ -155,12 +158,25 @@ export async function main({ registry: client, run: npmRun, pause = (ms) => new 
     return 0;
   }
 
-  // 3. The identity, asked of the registry before anything is removed. npm refuses to publish without one
-  //    even where the registry itself would accept an anonymous publish, and the refusal must be heard here.
-  const who = await npm(cli, ["whoami", "--registry", address]);
-  const identity = (who.stdout ?? "").split("\n").map((line) => line.trim()).find((line) => line && !line.startsWith("npm warn"));
-  requireCondition(who.status === 0 && identity, () => `npm has no publishing identity for ${address}\n${(who.stderr ?? "").trim()}`);
-  console.log(`Publishing as ${identity}.`);
+  // 3. The identity, before anything is removed. This is asked only when a removal is about to happen,
+  //    because it cannot be asked otherwise: under trusted publishing npm exchanges a short-lived token
+  //    inside each `npm publish` process, and no other command sees it. `npm whoami`, which reads a saved
+  //    login, has no answer there, so asking it before a plain publish refused every release that used
+  //    no token at all (v0.3.1, ENEEDAUTH with nineteen valid tarballs). A package that is not on the
+  //    registry yet needs no check here: `npm publish` without an identity fails before it changes
+  //    anything, and step 4 reports that as the package it stopped at.
+  //    A replacement is different: it removes the old version first, with this script's own call, which
+  //    carries no identity and cannot carry npm's short-lived one. A removal needs a login npm has saved,
+  //    so that is what is asked for, and only then.
+  const replacing = toPublish.filter((entry) => entry.present);
+  if (replacing.length) {
+    const who = await npm(cli, ["whoami", "--registry", address]);
+    const identity = (who.stdout ?? "").split("\n").map((line) => line.trim()).find((line) => line && !line.startsWith("npm warn"));
+    requireCondition(who.status === 0 && identity, () => `replacing a version needs a login npm has saved, and npm has none for ${address}\n`
+      + "Under trusted publishing the identity exists only inside `npm publish`, and removing a version is not a publish.\n"
+      + "Publish a new version instead, or run --replace where npm is logged in.\n" + `${(who.stderr ?? "").trim()}`);
+    console.log(`Removing and replacing as ${identity}.`);
+  }
 
   // 4. One package at a time: remove, publish, read back.
   for (const [index, entry] of toPublish.entries()) {

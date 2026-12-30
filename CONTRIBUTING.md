@@ -84,6 +84,7 @@ Three kinds of branch, and each one is allowed to be in exactly one state.
 3. Tag that commit `v<version>` and push the tag. The workflow builds the twelve platform packages, builds and packs the seven library packages, requires exactly nineteen tarballs at one version, and publishes them through npm trusted publishing. No credential is stored anywhere; each package's trusted publisher names this repository and the workflow file.
 4. After the first publish of a platform that had never been published (the win32 four were the first), configure its trusted publisher on npm; until then the workflow's publish step is refused for it and nothing is published.
 5. Delete the release branch. A fix to a released version is a new release: branch it from the tag, fix, bump the patch version, and go through the same steps.
+   A version is released only once npm serves it. If the tag's run published nothing at all, the version was never out: fix on the release branch, merge, and move the tag to the new commit. Check what the registry holds before deciding which case it is; a failed publish job alone says nothing about how far it got.
 
 A push to `main` or a pull request builds and checks and publishes nothing. Publishing runs from a `v*` tag or by hand.
 

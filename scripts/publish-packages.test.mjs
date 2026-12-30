@@ -215,17 +215,26 @@ test("publishes what is not there yet, and reads each digest back from the regis
   const registry = memoryRegistry();
   const result = await publish(registry, ["first-a/one", "first-b/two"]);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /Publishing as tester\./u);
   // A progress line names the position, the package and what was read back; it does not repeat the version.
   assert.match(result.stdout, new RegExp(`1/2 ${scope}/first-a\\s+published\\s+shasum read back ${digest("first-a/one").slice(0, 12)}`, "u"));
   assert.match(result.stdout, new RegExp(`2/2 ${scope}/first-b\\s+published\\s+shasum read back ${digest("first-b/two").slice(0, 12)}`, "u"));
   assert.equal(installed(registry, "first-a/one"), digest("first-a/one"));
   assert.equal(installed(registry, "first-b/two"), digest("first-b/two"));
-  // The order: every dry run and every read first, then the identity, then per package a publish and a read.
+  // The order: every dry run and every read first, then per package a publish and a read. Nothing is asked
+  // about an identity: under trusted publishing the identity exists only inside `npm publish`, and asking
+  // `npm whoami` before a plain publish is what refused v0.3.1 with nineteen valid tarballs.
   assert.deepEqual(registry.calls, [
-    `dry-run ${scope}/first-a`, `dry-run ${scope}/first-b`, `read ${scope}/first-a`, `read ${scope}/first-b`, "whoami",
+    `dry-run ${scope}/first-a`, `dry-run ${scope}/first-b`, `read ${scope}/first-a`, `read ${scope}/first-b`,
     `publish ${scope}/first-a`, `read ${scope}/first-a`, `publish ${scope}/first-b`, `read ${scope}/first-b`,
   ]);
+});
+test("a plain publish that has no identity still publishes: the identity is npm's to bring to each publish", async () => {
+  // This is the release of v0.3.1 on a runner with no saved login and no token, where every package is new.
+  const registry = memoryRegistry({ identity: undefined });
+  const result = await publish(registry, ["first-a/one"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(installed(registry, "first-a/one"), digest("first-a/one"));
+  never(registry, "whoami");
 });
 
 test("a version already there is refused without --replace; nothing is removed, published, or asked of an identity", async () => {
@@ -257,7 +266,8 @@ test("stops before removing anything when npm has no publishing identity, and sa
   registry.identity = undefined;
   registry.calls.length = 0;
   const message = await stopped(registry, ["no-identity/new"], "--replace");
-  assert.match(message, new RegExp(`npm has no publishing identity for ${address.replace(/\/$/u, "")}`, "u"));
+    assert.match(message, new RegExp(`replacing a version needs a login npm has saved, and npm has none for ${address.replace(/\/$/u, "")}`, "u"));
+    assert.match(message, /removing a version is not a publish/u, "the stop says why a publish's identity does not help here");
   assert.match(message, /ENEEDAUTH/u, "npm's own words travel with the stop");
   assert.equal(installed(registry, "no-identity/old"), digest("no-identity/old"), "the old version is still there");
   never(registry, "remove"); never(registry, "publish");
