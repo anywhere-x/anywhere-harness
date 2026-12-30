@@ -83,6 +83,17 @@ jobs:
             --profile minimal --component rustfmt --component clippy
           rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
 
+      # build-native builds with `--locked --offline` so that what is built is exactly what
+      # Cargo.lock states. That flag forbids any download during the build, so the crates have to
+      # be in the cache BEFORE it: on a fresh runner the cache is empty, and the build fails with
+      # "no matching package named `getrandom` found ... location searched: crates.io index".
+      # `cargo fetch --locked` downloads exactly the versions the lock file pins, for every target
+      # this job builds, and changes nothing in the lock file.
+      - name: Fetch the crates Cargo.lock pins
+        run: cargo fetch --locked
+        working-directory: packages/engine
+
+
       # Only the admin console's own dependencies (Vue, Vite): they are what builds the three
       # assets the engine embeds. NOT the root `npm ci`, which would also resolve the entry packages'
       # optionalDependencies — the platform packages on the registry, i.e. OLD engine binaries this
@@ -145,6 +156,17 @@ jobs:
             --profile minimal --component rustfmt --component clippy
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
+      # build-native builds with `--locked --offline` so that what is built is exactly what
+      # Cargo.lock states. That flag forbids any download during the build, so the crates have to
+      # be in the cache BEFORE it: on a fresh runner the cache is empty, and the build fails with
+      # "no matching package named `getrandom` found ... location searched: crates.io index".
+      # `cargo fetch --locked` downloads exactly the versions the lock file pins, for every target
+      # this job builds, and changes nothing in the lock file.
+      - name: Fetch the crates Cargo.lock pins
+        run: cargo fetch --locked
+        working-directory: packages/engine
+
+
       # Only the admin console's own dependencies (Vue, Vite): they are what builds the three
       # assets the engine embeds. NOT the root `npm ci`, which would also resolve the entry packages'
       # optionalDependencies — the platform packages on the registry, i.e. OLD engine binaries this
@@ -204,6 +226,18 @@ jobs:
           rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' packages/engine/rust-toolchain.toml)" --profile minimal --component rustfmt --component clippy
           rustup target add x86_64-pc-windows-msvc aarch64-pc-windows-msvc
         shell: bash
+
+      # build-native builds with `--locked --offline` so that what is built is exactly what
+      # Cargo.lock states. That flag forbids any download during the build, so the crates have to
+      # be in the cache BEFORE it: on a fresh runner the cache is empty, and the build fails with
+      # "no matching package named `getrandom` found ... location searched: crates.io index".
+      # `cargo fetch --locked` downloads exactly the versions the lock file pins, for every target
+      # this job builds, and changes nothing in the lock file.
+      - name: Fetch the crates Cargo.lock pins
+        run: cargo fetch --locked
+        working-directory: packages/engine
+        shell: bash
+
 
       # Only the admin console's own dependencies (Vue, Vite): they are what builds the three
       # assets the engine embeds. NOT the root `npm ci`, which would also resolve the entry packages'
