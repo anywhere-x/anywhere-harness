@@ -971,11 +971,18 @@ fn unknown_server_fields_are_rejected_in_json_and_yaml() {
     #[test]
     fn local_runtime_requires_an_absolute_device_executable_without_looking_at_disk() {
         const KEY: &str = "server.local_runtime.device_executable";
+        // An absolute path has the host platform's shape: a leading slash is not one on Windows, where
+        // the same refusal would then be about the drive and not about what this case varies.
+        let (named_by_host, with_a_nul) = if cfg!(windows) {
+            ("C:\\named-by-host\\anywhere-device", "C:\\named-by-host\\anywhere\0-device")
+        } else {
+            ("/named-by-host/anywhere-device", "/named-by-host/anywhere\0-device")
+        };
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("profile");
         let mut fixture = json!({
             "server": {"deployment_mode":"single", "local_devices":"allow",
-                "local_runtime": {"profile_dir":root, "device_executable":"/named-by-host/anywhere-device", "scope":{
+                "local_runtime": {"profile_dir":root, "device_executable":named_by_host, "scope":{
                     "operations":["file.read"], "read_roots":[root], "write_roots":[], "deny_roots":[],
                     "allow_unsandboxed":false,
                 }},
@@ -985,7 +992,7 @@ fn unknown_server_fields_are_rejected_in_json_and_yaml() {
         fn named(fixture: &Value) -> ConfigResult<PathBuf> {
             Ok(Config::from_text(&fixture.to_string())?.local_runtime.unwrap().device_executable)
         }
-        assert_eq!(named(&fixture).unwrap(), PathBuf::from("/named-by-host/anywhere-device"));
+        assert_eq!(named(&fixture).unwrap(), PathBuf::from(named_by_host));
 
         // Missing: the report names the key and asks for a value. It is a
         // different sentence from the one a present-but-relative value gets.
@@ -1019,7 +1026,7 @@ fn unknown_server_fields_are_rejected_in_json_and_yaml() {
                 "{relative} must be refused as a relative path"
             );
         }
-        fixture["server"]["local_runtime"]["device_executable"] = json!("/named-by-host/anywhere\0-device");
+        fixture["server"]["local_runtime"]["device_executable"] = json!(with_a_nul);
         assert!(matches!(Config::from_text(&fixture.to_string()), Err(error)
             if error.starts_with(KEY) && error.contains("expected an absolute path")));
 
@@ -1043,8 +1050,8 @@ fn unknown_server_fields_are_rejected_in_json_and_yaml() {
         // needs `unsafe`, which this workspace forbids even in tests. The key
         // is read through the same `required_text` → `absolute_path` pair as
         // `profile_dir`, so it takes the same expansion path as that setting.
-        fixture["server"]["local_runtime"]["device_executable"] = json!("/named-by-host/anywhere-device");
-        assert_eq!(named(&fixture).unwrap(), PathBuf::from("/named-by-host/anywhere-device"));
+        fixture["server"]["local_runtime"]["device_executable"] = json!(named_by_host);
+        assert_eq!(named(&fixture).unwrap(), PathBuf::from(named_by_host));
         assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 0);
     }
 }

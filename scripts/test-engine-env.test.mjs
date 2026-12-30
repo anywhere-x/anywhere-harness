@@ -3,10 +3,10 @@ import childProcess from "node:child_process";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { CACHE_MARKER } from "./rust-target-cache.mjs";
-import { databaseProblem, databaseVersion, nodeInstall, nodeMinimum, satisfiesNode } from "./machine.mjs";
+import { databaseProblem, databaseVersion, nodeInstall, nodeMinimum, posixShellPath, satisfiesNode } from "./machine.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 
@@ -270,3 +270,47 @@ test("a MySQL 9 is suitable", (t) => {
   assert.match(databaseVersion("mysql", current) ?? "", /9\.6\.0/);
   assert.equal(databaseProblem("mysql", current).kind, "suitable");
 });
+
+/** A Git for Windows installation's shape under a temporary root: `mingw64/libexec/git-core` is what
+ * `git --exec-path` answers, and the shell stands in the directory named, beside it; or nowhere. */
+function fakeGit(t, shellDirectory) {
+  const installation = mkdtempSync(join(realpathSync(tmpdir()), "machine-git-"));
+  t.after(() => rmSync(installation, { recursive: true, force: true }));
+  const core = join(installation, "mingw64", "libexec", "git-core");
+  mkdirSync(core, { recursive: true });
+  if (shellDirectory) {
+    mkdirSync(join(installation, shellDirectory), { recursive: true });
+    writeFileSync(join(installation, shellDirectory, "bash.exe"), "");
+  }
+  return { installation, core };
+}
+
+test("the POSIX shell on Windows is the variable's when set, else Git for Windows' bash where git is installed", (t) => {
+  const { installation, core } = fakeGit(t, join("usr", "bin"));
+  const ask = (env, execPath = core) => posixShellPath({ platform: "win32", env, execPath });
+  assert.equal(ask({}), join(installation, "usr", "bin", "bash.exe"), "found two levels above git's exec path");
+  assert.equal(ask({ ANYWHERE_TEST_POSIX_SHELL: "D:/shells/bash.exe" }), "D:/shells/bash.exe", "the variable wins, and is not looked at");
+  assert.equal(ask({}, fakeGit(t, null).core), null, "no shell beside this git");
+  assert.equal(posixShellPath({ platform: "linux", env: {}, execPath: core }), undefined, "a POSIX host has /bin/sh and asks for nothing");
+});
+
+test("asked without a path, the shell is looked up through `git --exec-path`, as the driver asks for it", (t) => {
+  const { installation, core } = fakeGit(t, "bin");
+  const spawn = childProcess.spawnSync;
+  t.mock.method(childProcess, "spawnSync", (...args) => (args[0] === "git" && String(args[1]) === "--exec-path"
+    ? { status: 0, signal: null, stdout: `${core}\n`, stderr: "" } : spawn(...args)));
+  assert.equal(posixShellPath({ platform: "win32", env: {} }), join(installation, "bin", "bash.exe"));
+});
+
+test("on Windows the driver refuses to run the Rust tests with no POSIX shell, before it builds anything",
+  { skip: process.platform !== "win32" }, () => {
+    // No git on the PATH and no variable: nothing to hand the tests, said before the cache is opened.
+    const result = spawnSync(process.execPath, [resolve(root, "scripts/test-engine.mjs"), "cargo", "test", "-p", "anywhere-device-job-windows"], {
+      cwd: root, encoding: "utf8",
+      env: { ...process.env, ANYWHERE_TEST_POSIX_SHELL: "",
+        PATH: [dirname(process.execPath), join(process.env.SystemRoot, "System32")].join(delimiter) },
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /POSIX shell missing for the Rust tests\. .*ANYWHERE_TEST_POSIX_SHELL/u);
+    assert.doesNotMatch(result.stdout, /Compiling|Finished/u, "nothing was built");
+  });

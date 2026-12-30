@@ -131,6 +131,26 @@ export function databasePath(name, config) {
   return resolve(process.env[tool.env] || configured || tool.fallback);
 }
 
+export const posixShellInstall = "Install Git for Windows (its bash is the POSIX shell the Rust tests stand a "
+  + "remote Device's /bin/sh in with), or point ANYWHERE_TEST_POSIX_SHELL at a bash.exe";
+
+/** The POSIX shell the Rust tests stand a remote Device's `/bin/sh` in with, on Windows, where there is
+ * no `/bin/sh`: `ANYWHERE_TEST_POSIX_SHELL` when set, else Git for Windows' bash, which every Windows
+ * checkout already runs under. `git --exec-path` names an installation's `mingw64/libexec/git-core`;
+ * the shell is `bin/bash.exe` or `usr/bin/bash.exe` under the installation's root, three levels up.
+ * `undefined` on a POSIX host, where the tests use `/bin/sh`; `null` on Windows when nothing was
+ * found, which the driver refuses and doctor reports. `execPath` is what `git --exec-path` answered,
+ * for a test. */
+export function posixShellPath({ platform = process.platform, env = process.env, execPath } = {}) {
+  if (platform !== "win32") return undefined;
+  if (env.ANYWHERE_TEST_POSIX_SHELL) return env.ANYWHERE_TEST_POSIX_SHELL;
+  const core = execPath ?? version("git", ["--exec-path"]);
+  if (!core) return null;
+  return ["bin", join("usr", "bin")]
+    .map(directory => join(core, "..", "..", "..", directory, "bash.exe"))
+    .find(fileExists) ?? null;
+}
+
 /** A file that can be run here, or `null`. On Windows a binary carries `.exe`: `postgres` names
  * `postgres.exe`, and a Redis named without its suffix is found with it. Nothing else is tried,
  * so a directory holding only a `postgres` shell script is still not found there. */

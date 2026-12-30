@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { CACHE_MARKER, CACHE_MARKER_NAME, driverTargetDir } from "./rust-target-cache.mjs";
 import { resolveCargo, hostTriple } from "./with-cargo.mjs";
 import {
-  adminReady, databasePath, databaseTools, databaseVersion, nodeInstall,
+  adminReady, databasePath, databaseTools, databaseVersion, nodeInstall, posixShellInstall, posixShellPath,
   machinePath, nodeMinimum, npmReady, readMachine, root, rustInstallation, satisfiesNode, version,
 } from "./machine.mjs";
 
@@ -44,6 +44,14 @@ for (const [name, tool] of Object.entries(databaseTools)) {
     ? `${tool.env}=${quote(tool.fallback)} npm run setup`
     : tool.repair;
   check(name, installed, repair);
+}
+// Windows has no /bin/sh, and an engine test stands a remote Device's shell in with one. What the
+// driver will hand the Rust tests is asked for here, and a variable naming a file that is not there
+// is reported as that, not as a missing Git.
+if (process.platform === "win32") {
+  const shell = posixShellPath();
+  check("POSIX shell for the Rust tests", Boolean(shell && existsSync(shell)),
+    shell ? `ANYWHERE_TEST_POSIX_SHELL names ${shell}, which is not there; ${posixShellInstall}` : posixShellInstall);
 }
 
 check("Shared Rust cache", available(() => {

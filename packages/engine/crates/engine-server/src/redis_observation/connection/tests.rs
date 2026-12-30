@@ -1,7 +1,6 @@
 use std::{
     future::Future,
-    process::Command,
-    task::{Context, Poll, Waker},
+    task::{Context, Waker},
 };
 
 use tokio::{
@@ -13,8 +12,12 @@ use tokio::{
 use super::*;
 use crate::message_bus::MessageBus;
 use crate::redis_observation::RedisObservation;
-use crate::redis_observation::dns::lookup_command;
 use crate::redis_observation::tests::IsolatedRedis;
+// The resolver child below is a POSIX process tree, and the resolver itself is macOS/Linux only.
+#[cfg(unix)]
+use std::{process::Command, task::Poll};
+#[cfg(unix)]
+use crate::redis_observation::dns::lookup_command;
 
 const TEST_TIMEOUT: Duration = Duration::from_secs(5);
 

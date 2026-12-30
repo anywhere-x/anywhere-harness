@@ -7,7 +7,7 @@ import {
   cacheChildEnvironment, driverTargetDir, prepareSharedTarget, reclaimLeastRecentlyUsed,
   spawnCacheCargo, spawnCacheCargoSync, spawnCacheChild, spawnCacheChildSync, withCacheUse, workspaceCargoPaths,
 } from "./rust-target-cache.mjs";
-import { databasePath, databaseTools, databaseVersion, readMachine } from "./machine.mjs";
+import { databasePath, databaseTools, databaseVersion, posixShellInstall, posixShellPath, readMachine } from "./machine.mjs";
 import { checkLockfilePlatforms, describeFailures, unpublishedPlatforms } from "./lockfile-platforms.mjs";
 import { matchAny, targetInputFiles, withDigestMemo } from "../.agents/skills/develop-harness/scripts/lib.mjs";
 import { changedPaths, globalDevelopmentChange, rustDevelopmentSelection } from "./test-engine-select.mjs";
@@ -1169,6 +1169,14 @@ try {
       throw new Error(`Redis test fixture missing. ${databaseTools.redis.repair}`);
     }
     options.env.ENGINE_TEST_REDIS_SERVER = redis;
+  }
+  // On Windows an engine test stands a remote Device's `/bin/sh` in with a POSIX shell the test
+  // reads the name of (machine.mjs says where it comes from). Every mode that runs the Rust tests
+  // hands it down; a Windows host with none is refused here, before anything is built.
+  if (process.platform === "win32" && ["suite", "dev", "test", "rust-fast", "cargo"].includes(mode)) {
+    const shell = posixShellPath();
+    if (!shell) throw new Error(`POSIX shell missing for the Rust tests. ${posixShellInstall}`);
+    options.env.ANYWHERE_TEST_POSIX_SHELL = shell;
   }
   // `env` resolves the locked graph offline and compiles nothing, so it adds no
   // artifact to the shared target: it must not open that cache, whose entry and
