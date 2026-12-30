@@ -22,21 +22,33 @@ const hostPlatform = `${process.platform}-${process.arch}`;
 
 /* The tree the real-install tests install from. On main and develop it is this checkout. On a release
  * branch every platform entry resolves to nothing, because that release has not been published yet, and
- * then there is no package to install, to corrupt or to malformed: the sample is main's tree instead,
- * exported from git as one consistent whole (its manifests and its lockfile together, which `npm ci`
- * insists on), main being what the branch model keeps at published state (CONTRIBUTING.md, "Branches and
- * releases"). What those tests prove about npm and the registry does not depend on which release's
- * packages prove it, so nothing is skipped on a release branch; only the bytes come from elsewhere. */
+ * then there is no package to install, to corrupt or to malformed: the sample is the last published tree
+ * instead, read from git as one consistent whole (its manifests and its lockfile together, which `npm ci`
+ * insists on). Which commit that is cannot be assumed: main is published state once a release is out, and
+ * is not while a release has been merged but has not reached the registry, as happened to v0.3.0. So the
+ * history of main is walked back from this checkout's own base to the first commit whose lockfile holds an
+ * installable entry for a platform package. What those tests prove about npm and the registry does not
+ * depend on which release's packages prove it, so nothing is skipped on a release branch; only the bytes
+ * come from elsewhere. */
 let sample;
 function sampleTree() {
   if (sample) return sample;
   const own = readJson(join(repo, 'package-lock.json'));
   if (publishedPlatformPackages(own).length) return (sample = repo);
+  const walk = spawnSync('git', ['rev-list', '--first-parent', 'HEAD'], { cwd: repo, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  assert.equal(walk.status, 0, `the history could not be read (git exited ${walk.status}): ${walk.stderr}`);
+  let published;
+  for (const commit of walk.stdout.trim().split('\n').slice(0, 200)) {
+    const shown = spawnSync('git', ['show', `${commit}:package-lock.json`], { cwd: repo, maxBuffer: 64 * 1024 * 1024 });
+    if (shown.status !== 0) continue;
+    if (publishedPlatformPackages(JSON.parse(shown.stdout)).length) { published = commit; break; }
+  }
+  assert.ok(published, 'no commit in the last 200 first-parent commits holds an installable platform package, so there is no published tree to sample');
   sample = mkdtempSync(join(tmpdir(), 'anywhere-lockfile-sample-'));
-  const exported = spawnSync('git', ['archive', 'origin/main'], { cwd: repo, maxBuffer: 256 * 1024 * 1024 });
-  assert.equal(exported.status, 0, `origin/main could not be exported (git exited ${exported.status}): ${exported.stderr?.toString()}`);
+  const exported = spawnSync('git', ['archive', published], { cwd: repo, maxBuffer: 256 * 1024 * 1024 });
+  assert.equal(exported.status, 0, `${published} could not be exported (git exited ${exported.status}): ${exported.stderr?.toString()}`);
   const unpacked = spawnSync('tar', ['-x', '-C', sample], { input: exported.stdout, maxBuffer: 64 * 1024 * 1024 });
-  assert.equal(unpacked.status, 0, `origin/main could not be unpacked (tar exited ${unpacked.status}): ${unpacked.stderr?.toString()}`);
+  assert.equal(unpacked.status, 0, `${published} could not be unpacked (tar exited ${unpacked.status}): ${unpacked.stderr?.toString()}`);
   return sample;
 }
 
@@ -106,7 +118,7 @@ test('the committed lockfile installs the engine and device of every published p
 });
 
 test('reading the lockfile involves no npm, so a fresh clone and a machine that has installed before read it alike', () => {
-    const lock = readJson(join(sampleTree(), 'package-lock.json'));
+  const lock = readJson(join(sampleTree(), 'package-lock.json'));
   assert.deepEqual(auditPlatformEntries(JSON.parse(JSON.stringify(lock))), auditPlatformEntries(lock));
   // Every registry entry of the lock says where it comes from and what its bytes must hash to.
   const unverifiable = Object.entries(lock.packages)
@@ -118,7 +130,7 @@ test('reading the lockfile involves no npm, so a fresh clone and a machine that 
 test('the running platform: a real install puts its engine and device on disk at the locked version', { timeout: 120_000 }, () => {
   // A plan fetches nothing, so it has no bytes to hash; only an install can tell a wrong integrity
   // from a right one. The running platform is this checkout's own install, so it is checked here.
-    const lock = readJson(join(sampleTree(), 'package-lock.json'));
+  const lock = readJson(join(sampleTree(), 'package-lock.json'));
   const [os, cpu] = hostPlatform.split('-');
   const tree = materialize(sampleTree(), { manifestsOnly: true });
   try {

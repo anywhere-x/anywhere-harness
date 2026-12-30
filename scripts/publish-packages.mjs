@@ -32,7 +32,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { basename } from "node:path";
+import { basename, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 const usage = [
@@ -117,7 +117,11 @@ export async function main({ registry: client, run: npmRun, pause = (ms) => new 
   //    to read from the registry, where the same bytes mean nothing to do and other bytes mean --replace.
   //    Any other refusal is a tarball npm will not publish, and stops the run here.
   const packages = [];
-  for (const file of positionals) {
+  // Each argument is made absolute before npm sees it. `npm publish <path>` reads a path whose first
+  // segment is not absolute as a GitHub shorthand, `owner/repo`: given `packages/<tarball>` it asks git
+  // about `ssh://git@github.com/packages/<tarball>.git`, and on a runner with no SSH key that is the
+  // error the first release of this workflow died on. An absolute path is a file to npm and nothing else.
+  for (const file of positionals.map(argument => resolve(argument))) {
     const bytes = readFileSync(file);
     const shasum = createHash("sha1").update(bytes).digest("hex");
     const dry = await npm(cli, ["publish", "--dry-run", "--fetch-retries=0", "--registry", address, file]);

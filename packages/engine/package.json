@@ -1,6 +1,6 @@
 {
   "name": "@anywhere-x/engine",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -36,11 +36,11 @@
     "test": "node --test tests/*.test.mjs"
   },
   "optionalDependencies": {
-    "@anywhere-x/engine-darwin-arm64": "0.3.0",
-    "@anywhere-x/engine-darwin-x64": "0.3.0",
-    "@anywhere-x/engine-linux-arm64": "0.3.0",
-    "@anywhere-x/engine-linux-x64": "0.3.0",
-    "@anywhere-x/engine-win32-arm64": "0.3.0",
-    "@anywhere-x/engine-win32-x64": "0.3.0"
+    "@anywhere-x/engine-darwin-arm64": "0.3.1",
+    "@anywhere-x/engine-darwin-x64": "0.3.1",
+    "@anywhere-x/engine-linux-arm64": "0.3.1",
+    "@anywhere-x/engine-linux-x64": "0.3.1",
+    "@anywhere-x/engine-win32-arm64": "0.3.1",
+    "@anywhere-x/engine-win32-x64": "0.3.1"
   }
 }
