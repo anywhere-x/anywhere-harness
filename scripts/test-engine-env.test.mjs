@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { CACHE_MARKER } from "./rust-target-cache.mjs";
-import { nodeInstall, nodeMinimum, satisfiesNode } from "./machine.mjs";
+import { databaseProblem, databaseVersion, nodeInstall, nodeMinimum, satisfiesNode } from "./machine.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 
@@ -173,4 +173,45 @@ test("setup gets past the Node check on 24.2.0 and stops at the next one", () =>
     assert.equal(stopped.stdout, "", "it must have stopped before installing or building anything");
     assert.equal(existsSync(join(node.home, ".config", "anywhere-harness", "machine.json")), false);
   } finally { node.cleanup(); }
+});
+
+// ---- PostgreSQL suitability is read from pg_config, and the cluster tier needs SSL too ----------
+// The standard tier needs a server with LZ4 (AR-17). The cluster tier's store-contract fixture
+// starts that server with `ssl=on` and connects with verify-full, so a build without SSL passes
+// `npm run setup` and then dies the moment the cluster tier runs — with one line, "postgres 启动
+// 失败", because the fixture removes its logs on failure. A PostgreSQL built with --with-lz4 but
+// without --with-ssl=openssl did exactly this on 2026-12-29 and cost an afternoon. setup must
+// refuse it up front, and say which of the two it is missing.
+
+/** A bin directory of stand-ins answering `--version` the way the real tools do. */
+function fakePostgresBin(t, configure) {
+  const bin = mkdtempSync(join(realpathSync(tmpdir()), "machine-pg-"));
+  t.after(() => rmSync(bin, { recursive: true, force: true }));
+  const script = (name, body) => writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  for (const name of ["postgres", "initdb", "psql"]) script(name, 'echo "postgres (PostgreSQL) 16.9"');
+  script("pg_config", `echo "${configure}"`);
+  return bin;
+}
+
+const LZ4_ONLY = "'--prefix=/x' '--with-lz4' '--without-icu'";
+const LZ4_AND_SSL = "'--prefix=/x' '--with-lz4' '--with-ssl=openssl' '--without-icu'";
+
+test("a PostgreSQL with LZ4 but without SSL is refused, and the refusal names SSL rather than LZ4", (t) => {
+  const lz4Only = fakePostgresBin(t, LZ4_ONLY);
+  assert.equal(databaseVersion("postgres", lz4Only), null, "no SSL: not suitable for this repository's tiers");
+  const problem = databaseProblem("postgres", lz4Only);
+  assert.equal(problem.kind, "unsuitable");
+  assert.match(problem.detail, /--with-ssl=openssl/);
+  assert.doesNotMatch(problem.detail, /with-lz4/, "it HAS lz4; saying otherwise sends the person to rebuild the wrong thing");
+});
+
+test("a PostgreSQL with both LZ4 and SSL is suitable, and the old --with-openssl spelling counts too", (t) => {
+  assert.match(databaseVersion("postgres", fakePostgresBin(t, LZ4_AND_SSL)) ?? "", /16\.9/);
+  assert.match(databaseVersion("postgres", fakePostgresBin(t, "'--with-lz4' '--with-openssl'")) ?? "", /16\.9/, "the pre-16 spelling is the same option");
+});
+
+test("a PostgreSQL with SSL but without LZ4 is still refused for LZ4, and that is what it says", (t) => {
+  const sslOnly = fakePostgresBin(t, "'--with-ssl=openssl' '--without-icu'");
+  assert.equal(databaseVersion("postgres", sslOnly), null);
+  assert.match(databaseProblem("postgres", sslOnly).detail, /--with-lz4/);
 });

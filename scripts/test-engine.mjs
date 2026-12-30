@@ -922,7 +922,7 @@ async function suiteMain(devPaths) {
   const protocolTest = tests("device-protocol:test", "packages/device-protocol", "tests/*.test.mjs");
   const mockTest = tests("mock-model-and-native-staging:test", ".", "packages/mock-model/tests/*.test.mjs",
     "packages/engine/tests/*.test.mjs",
-    "scripts/stage-native-artifacts.test.mjs", "scripts/rust-test-scheduling.test.mjs",
+    "scripts/stage-native-artifacts.test.mjs", "scripts/build-native.test.mjs", "scripts/rust-test-scheduling.test.mjs",
     "scripts/with-cargo.test.mjs", "scripts/rust-target-cache.test.mjs",
     "scripts/test-engine-env.test.mjs",
     "scripts/pack-device-platform.test.mjs", "scripts/pack-engine-platform.test.mjs", "scripts/publish-packages.test.mjs",

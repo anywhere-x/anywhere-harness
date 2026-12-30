@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { allFiles, constraintIdRegex, digest, globToRegex, loadMarks, loadResults, loadScenarios, loadSpecs, matchAny, scenarioBindingDigest, targetDigest, targetDigestForFile } from "../scripts/lib.mjs";
+import { allFiles, constraintIdRegex, digest, filesUnder, globToRegex, loadMarks, loadResults, loadScenarios, loadSpecs, matchAny, scenarioBindingDigest, targetDigest, targetDigestForFile } from "../scripts/lib.mjs";
 import { resolveCargo } from "../../../../scripts/with-cargo.mjs";
 
 const git = (args, cwd) => execFileSync("git", args, { cwd, encoding: "utf8" });
@@ -420,4 +420,28 @@ test("a constraint id is what the registries declare, not any token shaped like 
   const spec = loadSpecs(root, sem, config)[0];
   assert.deepEqual(spec.edges[0].refs, ["SV-01"]);
   assert.deepEqual([...spec.constraints[0].text.matchAll(constraintIdRegex(root, sem, config))].map((m) => m[0]).filter((r) => r !== "SV-01"), ["TL-16"]);
+});
+
+// A `tests` entry that names one file must match that file. Before this it was turned into
+// `<file>/**/*` and matched nothing, so every exactly-named test file ran, passed as part of its
+// stage, and never reached `results` — never counted as evidence for the constraint it proves.
+test("filesUnder matches an entry that names one file, beside directory and glob entries", () => {
+  const inventory = [
+    "scripts/stage-native-artifacts.test.mjs", "scripts/with-cargo.test.mjs", "scripts/notes.md",
+    "packages/mock-model/tests/mock.test.mjs", "packages/mock-model/src/index.mjs",
+    ".agents/skills/develop-harness/tests/lib.test.mjs",
+  ];
+  const pick = (entries) => filesUnder("/repo", entries, undefined, inventory);
+  assert.deepEqual(pick(["scripts/stage-native-artifacts.test.mjs"]), ["scripts/stage-native-artifacts.test.mjs"], "an exact file matches itself and nothing else");
+  assert.deepEqual(pick(["scripts/with-cargo.test.mjs", ".agents/skills/develop-harness/tests"]).sort(),
+    [".agents/skills/develop-harness/tests/lib.test.mjs", "scripts/with-cargo.test.mjs"].sort(), "exact and directory entries mix");
+  // An entry with a wildcard is a directory pattern: `packages/*/tests` names directories and
+  // matches what is under them, never a file pattern. That is the meaning every fixture and the
+  // repository's own config rely on.
+  assert.deepEqual(pick(["packages/*/tests"]), ["packages/mock-model/tests/mock.test.mjs"], "a wildcard names directories, and what is under them matches");
+  assert.deepEqual(pick(["packages/mock-model/tests"]), ["packages/mock-model/tests/mock.test.mjs"], "a directory still matches everything under it");
+  assert.deepEqual(pick(["scripts/missing.test.mjs"]), [], "an exact entry that names no file in the inventory matches nothing");
+  assert.deepEqual(pick(["scripts/*.md"]), [], "a wildcard names directories, so it is not a file glob however it ends");
+  assert.deepEqual(pick(["scripts"]).sort(), ["scripts/notes.md", "scripts/stage-native-artifacts.test.mjs", "scripts/with-cargo.test.mjs"].sort(), "a plain directory matches everything under it");
+  assert.deepEqual(filesUnder("/repo", ["scripts/stage-native-artifacts.test.mjs"], ".md", inventory), [], "an exact entry that fails the ext filter is left out");
 });

@@ -11,6 +11,11 @@ import { resolveCargo } from "./with-cargo.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const roles = ["engine", "device"];
+// The oldest glibc the product's install script promises a Linux host has (RT-11). A Linux executable
+// names what it needs as `GLIBC_<version>` symbol versions in `.gnu.version_r`; one whose highest is
+// above this floor is refused at staging, whatever machine built it. 0.2.0 shipped x64 binaries that
+// needed 2.34 because they were linked on a newer host and nothing checked.
+export const GLIBC_FLOOR = [2, 28];
 const usage = "Usage: node scripts/stage-native-artifacts.mjs --engine-dir <dir> --device-dir <dir> --staging-dir <empty-dir> [--target <Cargo triple>]\n"
   + "       node scripts/stage-native-artifacts.mjs --device-only --device-dir <dir> --staging-dir <empty-dir> --target <Cargo triple> [--engine-root <repo-root>]\n"
   + "       node scripts/stage-native-artifacts.mjs --engine-only --engine-dir <dir> --staging-dir <empty-dir> --target <Cargo triple> [--engine-root <repo-root>]";
@@ -105,6 +110,76 @@ function machO(artifact) {
   return { platform: "darwin", arch };
 }
 
+/** `major.minor` of a `GLIBC_x.y` symbol version name, or null for any other name. */
+function glibcVersion(name) {
+  const match = /^GLIBC_(\d+)\.(\d+)$/u.exec(name);
+  return match ? [Number(match[1]), Number(match[2])] : null;
+}
+
+function aboveFloor(version, floor) {
+  return version[0] > floor[0] || (version[0] === floor[0] && version[1] > floor[1]);
+}
+
+/**
+ * The highest `GLIBC_` symbol version an ELF names in its `.gnu.version_r` section, as a
+ * `major.minor` pair, or null when it names none. Read from the section headers by name, so a
+ * stripped executable still answers: the section table is what names it, not the program headers.
+ */
+function highestGlibc(artifact) {
+  const header = readHeader(artifact, 64);
+  // A stripped executable keeps its section table; one with none names no version requirement.
+  // e_shoff beyond the file or a zero-sized table is "no section table", not a corrupt executable.
+  const sectionOffset = header.readBigUInt64LE(40); // e_shoff
+  const entrySize = header.readUInt16LE(58); // e_shentsize
+  const count = header.readUInt16LE(60); // e_shnum
+  const namesIndex = header.readUInt16LE(62); // e_shstrndx
+  if (count === 0 || entrySize < 64 || sectionOffset === 0n
+    || sectionOffset + BigInt(count * entrySize) > BigInt(artifact.stat.size)) return null;
+  const section = (index) => readHeader(artifact, entrySize, Number(sectionOffset) + index * entrySize);
+  const nameAt = (tableOffset, nameOffset) => {
+    const start = Number(tableOffset) + nameOffset;
+    requireCondition(start < artifact.stat.size, `${artifact.name}: invalid ELF section name`);
+    const rest = readHeader(artifact, Math.min(256, artifact.stat.size - start), start);
+    const end = rest.indexOf(0);
+    return rest.subarray(0, end < 0 ? rest.length : end).toString("latin1");
+  };
+  const names = section(namesIndex);
+  const namesTable = names.readBigUInt64LE(24); // sh_offset
+  let highest = null;
+  for (let i = 0; i < count; i++) {
+    const entry = section(i);
+    if (nameAt(namesTable, entry.readUInt32LE(0)) !== ".gnu.version_r") continue;
+    const type = entry.readUInt32LE(4);
+    const offset = entry.readBigUInt64LE(24);
+    const size = entry.readBigUInt64LE(32);
+    const link = entry.readUInt32LE(40); // sh_link -> .dynstr
+    const entries = entry.readUInt32LE(44); // sh_info: number of Verneed records
+    requireCondition(type === 0x6ffffffe /* SHT_GNU_verneed */ && link < count
+      && offset + size <= BigInt(artifact.stat.size), `${artifact.name}: invalid .gnu.version_r`);
+    const strings = section(link).readBigUInt64LE(24);
+    const string = (at) => nameAt(strings, at);
+    let cursor = Number(offset);
+    for (let n = 0; n < entries; n++) {
+      const record = readHeader(artifact, 16, cursor);
+      const auxCount = record.readUInt16LE(2); // vn_cnt
+      const aux = cursor + record.readUInt32LE(8); // vn_aux
+      let auxCursor = aux;
+      for (let a = 0; a < auxCount; a++) {
+        const daux = readHeader(artifact, 16, auxCursor);
+        const version = glibcVersion(string(daux.readUInt32LE(8))); // vna_name
+        if (version && (!highest || aboveFloor(version, highest))) highest = version;
+        const next = daux.readUInt32LE(12); // vna_next
+        if (next === 0) break;
+        auxCursor += next;
+      }
+      const next = record.readUInt32LE(12); // vn_next
+      if (next === 0) break;
+      cursor += next;
+    }
+  }
+  return highest;
+}
+
 function elf(artifact) {
   const header = readHeader(artifact, 64);
   const type = header.readUInt16LE(16);
@@ -121,6 +196,7 @@ function elf(artifact) {
   requireCondition(header.readUInt16LE(54) === 56 && count > 0 && segments >= 64n
     && segments + BigInt(count * 56) <= BigInt(artifact.stat.size),
   `${artifact.name}: invalid ELF program header table`);
+  let target;
   for (let i = 0; i < count; i++) {
     const program = readHeader(artifact, 56, Number(segments) + i * 56);
     if (program.readUInt32LE(0) !== 1 || !(program.readUInt32LE(4) & 1)) continue; // PT_LOAD with PF_X
@@ -128,10 +204,19 @@ function elf(artifact) {
     const address = program.readBigUInt64LE(16);
     const fileSize = program.readBigUInt64LE(32);
     if (entry >= address && entry - address < fileSize && fileOffset + fileSize <= BigInt(artifact.stat.size)) {
-      return { platform: "linux", arch };
+      target = { platform: "linux", arch };
+      break;
     }
   }
-  throw new Error(`${artifact.name}: ELF entry point is outside executable file data`);
+  if (!target) throw new Error(`${artifact.name}: ELF entry point is outside executable file data`);
+  // The glibc floor (RT-11): read from the executable itself, so the check follows the bytes and
+  // not the glibc of whatever machine built it. Every packaging path stages through here.
+  const highest = highestGlibc(artifact);
+  if (highest && aboveFloor(highest, GLIBC_FLOOR)) {
+    throw new Error(`${artifact.name}: needs glibc ${highest.join(".")} and the floor is ${GLIBC_FLOOR.join(".")} (GLIBC_${highest.join(".")}); `
+      + "rebuild against the floor (scripts/build-native.mjs) or raise the product's promised glibc floor");
+  }
+  return target;
 }
 
 function pe(artifact) {

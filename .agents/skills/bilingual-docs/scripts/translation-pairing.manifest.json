@@ -54,6 +54,7 @@
     "semantic/scenarios/journal-lease-expired.md",
     "semantic/scenarios/journal-row-integrity.md",
     "semantic/scenarios/kernel-edge-steps.md",
+    "semantic/scenarios/linux-glibc-floor.md",
     "semantic/scenarios/long-session-reads-committed-views.md",
     "semantic/scenarios/manual-compaction-small-context.md",
     "semantic/scenarios/manual-compaction.md",

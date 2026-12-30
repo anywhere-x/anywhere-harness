@@ -120,8 +120,22 @@ export function globToRegex(glob) {
 export const matchAny = (file, globs) => globs.some((g) => globToRegex(g).test(file));
 /* Every file under a directory pattern (the directory pattern itself may contain *). */
 const directoryGlob = (dir) => dir + "/**/*";
-export const filesUnder = (root, dirGlobs, ext, inventory = allFiles(root)) =>
-  inventory.filter((f) => (!ext || f.endsWith(ext)) && dirGlobs.some((d) => globToRegex(directoryGlob(d)).test(f)));
+/* An entry that names one file — no glob characters and a file that is in the inventory — matches
+ * that file. Every other entry is a directory, possibly with wildcards in its name, and matches
+ * everything under it, as before. Before this an exact file was also turned into a directory
+ * pattern under itself, matched nothing, and the tests it named ran and passed inside their
+ * stage but never reached `results`: the constraints they proved stayed "no evidence" however
+ * many times the suite passed. An entry with a wildcard keeps the directory meaning: a pattern
+ * like "packages, any segment, tests" names directories and matches what is under them, not the
+ * files inside them — because that is what the repository's config and every fixture built on it
+ * mean by it. */
+const hasGlob = (entry) => /[*?[{]/.test(entry);
+export const filesUnder = (root, dirGlobs, ext, inventory = allFiles(root)) => {
+  const present = new Set(inventory);
+  const exact = new Set(dirGlobs.filter((d) => !hasGlob(d) && present.has(d)));
+  const patterns = dirGlobs.filter((d) => !exact.has(d)).map((d) => globToRegex(directoryGlob(d)));
+  return inventory.filter((f) => (!ext || f.endsWith(ext)) && (exact.has(f) || patterns.some((re) => re.test(f))));
+};
 
 /* ---------- specs ---------- */
 /* One directory per spec: README.md is the overview and each remaining .md is a chapter. Constraints, headings and
