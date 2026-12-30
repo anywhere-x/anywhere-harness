@@ -16,7 +16,10 @@
  *   - Windows-native files. Their evidence is produced only on a Windows test host, so off Windows it blocks
  *     like any other gap unless the caller passes `--defer-windows`; the deferral is then listed, not hidden.
  *
- * A missing or stale record is a gap; a failed record is a gap. Neither is ever read as a pass. */
+ * A missing or stale record is a gap; a failed record is a gap. Neither is ever read as a pass. A deferral
+ * (`--defer-windows`, `--defer-posix`) is for records this host cannot write, so it covers the first two only:
+ * a record that says the test ran here and failed is reported like any other gap, and by name, with the
+ * file and its lane, because running that lane again is what shows the failure. */
 
 import { join } from "node:path";
 
@@ -55,12 +58,21 @@ export default function checkScenarioEvidence({ root, sem, read, fail, deferWind
   const settled = bound - gaps.length;
 
   const byLane = new Map(); // lane → scenarios waiting on it
+  const failedByLane = new Map(); // lane → scenario (file) entries whose record failed there
   for (const gap of gaps) {
     if (gap.deferred) continue;
     for (const lane of gap.lanes) byLane.set(lane, [...(byLane.get(lane) || []), gap.scenario]);
+    // A failed record is a verdict this host wrote itself, so the file is named:
+    // the lane is asked to show the failure again, not to produce a first record.
+    for (const lane of gap.failedLanes) {
+      failedByLane.set(lane, [...(failedByLane.get(lane) || []), `${gap.scenario} (${gap.failed.join(", ")})`]);
+    }
   }
   for (const [lane, scenarios] of byLane) {
     fail("scenario evidence", `${scenarios.length} scenario(s) bound to tests have no passing record; run \`${lane}\`: ${scenarios.join(" ")}`);
+  }
+  for (const [lane, entries] of failedByLane) {
+    fail("scenario evidence", `${entries.length} scenario(s) bound to tests have a failing record; run \`${lane}\`: ${entries.join(" ")}`);
   }
   const native = { windows: "Windows-native", posix: "POSIX-native" };
   for (const gap of gaps.filter((item) => item.deferred)) {

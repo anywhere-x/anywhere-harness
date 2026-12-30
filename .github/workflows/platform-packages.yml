@@ -25,7 +25,9 @@ name: Platform packages
 # did, on the first of four names npm refused to create — is resumed from the bundle, either by
 # re-running the failed job of this run or from the independent workflow publish-release.yml, which
 # takes the bundle of a given run. Packages already on the registry with the same bytes are left
-# alone by the publisher, so a resumed run continues where the last one stopped.
+# alone by the publisher, so a resumed run continues where the last one stopped — except that a
+# plain publish moves `latest` to a version it has not reached yet, so a promote that stopped midway
+# is finished by the next publish of the same bundle.
 #
 # No dependency on the previous release: each job installs only the admin console's own
 # dependencies, never the root workspace, so building a platform's packages never requires that
@@ -65,7 +67,9 @@ on:
         default: false
       # A candidate release: the nineteen go on the registry under this dist-tag instead of latest, so a
       # host installs the exact version and checks it while `npm install <name>` still gets the previous
-      # release. publish-release.yml then moves latest to it. A tag push publishes as latest, as before.
+      # release. publish-release.yml then moves latest to it. A tag push publishes as latest, as before; after
+      # a promoted candidate it finds every package already latest and publishes nothing (the publisher leaves
+      # a version that `latest` names alone), and succeeds.
       dist_tag:
         description: Publish under this dist-tag instead of latest (candidate, then promote)
         type: string
@@ -240,9 +244,6 @@ jobs:
       - name: Fetch the crates Cargo.lock pins
         run: cargo fetch --locked
         working-directory: packages/engine
-      - name: Fetch the crates Cargo.lock pins
-        run: cargo fetch --locked
-        working-directory: packages/engine
 
       # Only the admin console's own dependencies (Vue, Vite): they are what builds the three
       # assets the engine embeds. NOT the root `npm ci`, which would also resolve the entry packages'
@@ -325,6 +326,7 @@ jobs:
             ${{ runner.temp }}/cargo-target
           key: ${{ runner.os }}-win32-cargo-${{ hashFiles('packages/engine/Cargo.lock', 'packages/engine/rust-toolchain.toml', 'scripts/build-native.mjs') }}
           restore-keys: ${{ runner.os }}-win32-cargo-
+
       # build-native builds with `--locked --offline` so that what is built is exactly what
       # Cargo.lock states. That flag forbids any download during the build, so the crates have to
       # be in the cache BEFORE it: on a fresh runner the cache is empty, and the build fails with
@@ -334,12 +336,7 @@ jobs:
       - name: Fetch the crates Cargo.lock pins
         run: cargo fetch --locked
         working-directory: packages/engine
-      - name: Fetch the crates Cargo.lock pins
-        run: cargo fetch --locked
-        working-directory: packages/engine
-
         shell: bash
-
 
       # Only the admin console's own dependencies (Vue, Vite): they are what builds the three
       # assets the engine embeds. NOT the root `npm ci`, which would also resolve the entry packages'
@@ -453,7 +450,9 @@ jobs:
     # A push to main or a pull request builds, assembles and checks, and publishes nothing.
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The publisher's own read-back budget is 10 minutes per package, nineteen packages: 30 minutes could cut
+    # short a run that is still waiting for the registry to serve what it published.
+    timeout-minutes: 90
     # id-token is what npm's trusted publishing exchanges for a short-lived publish token.
     permissions:
       contents: read

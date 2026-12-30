@@ -124,6 +124,7 @@ carrier: markdown
 - 集群档要几分钟。完整 `--with-cluster` 一轮约 10 分钟（最近一次实测 10m18s），每次交接都写明它自己的墙钟时间；以那个数为准，不以这里为准。
 - Windows 专属场景无法在别的主机上运行。按"目标平台未验收"报告，并带上约束编号。
 - 镜像的一条在 Windows 主机上成立：`semantic/config.json` 里 `posix_native_evidence` 下声明的 POSIX 专属场景（bash、sandbox-exec、macOS 的测试以及完整集群档）在 Windows 上无法运行。`--defer-posix` 把它们列为推迟而不是阻塞，且只在 Windows 上有效；按同样的方式报告。
+- 推迟只覆盖在本主机上没有留下记录的测试。声明的原生测试若在本主机上跑过且失败了，它就是一次普通的失败：不会被推迟，一致性检查会点名场景和文件，并带上它的 lane。
 
 <a id="appendix-b--product-repository-anywhere-code"></a>
 

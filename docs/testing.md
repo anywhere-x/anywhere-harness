@@ -98,6 +98,7 @@ Without it, the same mistakes come back every time: a test that ran zero cases i
 - A cluster tier takes several minutes. A full `--with-cluster` run is about 10 minutes (last measured: 10m18s) and reports its own wall-clock time in every hand-over; that figure, not this one, is the evidence.
 - Windows-only scenarios cannot run on another host. Report them as "target platform not verified" with their constraint numbers.
 - The mirror holds on a Windows host: the POSIX-only scenarios declared under `posix_native_evidence` in `semantic/config.json` (bash, sandbox-exec and macOS tests, and the complete cluster lane) cannot run there. `--defer-posix` lists them as deferred instead of blocking, and only on Windows; report them the same way.
+- A deferral covers a test that left no record on this host. A declared-native test that did run there and failed is a failure like any other: it is not deferred, and the consistency check names the scenario and the file with its lane.
 
 ## Appendix B — Product repository (anywhere-code)
 

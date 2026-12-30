@@ -6,7 +6,11 @@ description: >-
   independent publish workflow both go through here, so there is one way to publish. The calling
   job must grant `id-token: write` for npm trusted publishing. With `promote_to` set nothing is
   published: the dist-tag is moved to the bundle's versions instead, the second half of a release
-  that was first published as a candidate.
+  that was first published as a candidate. Every publish runs on an npm CLI the action installs,
+  11.21.0 or later, because `npm dist-tag` under trusted publishing needs it: a promote is all
+  dist-tag moves, and a plain publish moves `latest` itself for a package that is on the registry
+  with these bytes and not yet latest. On npm, "Allow npm dist-tag" is off by default in a
+  package's trusted publisher settings: turn it on for each package, or the move is refused.
 
 inputs:
   bundle:
@@ -36,20 +40,37 @@ runs:
     # the manifest's order, and nothing else. A bundle that does not verify stops here.
     - name: Verify the bundle before anything is published
       shell: bash
+      env:
+        BUNDLE_DIR: ${{ inputs.bundle }}
       run: |
         set -euo pipefail
-        node scripts/release-bundle.mjs verify --bundle "${{ inputs.bundle }}" > "$RUNNER_TEMP/verified-tarballs.txt"
+        node scripts/release-bundle.mjs verify --bundle "$BUNDLE_DIR" > "$RUNNER_TEMP/verified-tarballs.txt"
         echo "verified $(wc -l < "$RUNNER_TEMP/verified-tarballs.txt") tarballs:"
         sed 's/^/  /' "$RUNNER_TEMP/verified-tarballs.txt"
 
+    # The inputs reach the script as environment variables, never as text spliced into it: this job holds
+    # `id-token: write`, and a value with a quote or a `$(...)` in it would run as bash here otherwise.
     - name: Publish exactly what was verified
       shell: bash
+      env:
+        NPM_REGISTRY_URL: ${{ inputs.registry }}
+        DIST_TAG: ${{ inputs.dist_tag }}
+        PROMOTE_TO: ${{ inputs.promote_to }}
+        EXCLUDE_NEW: ${{ inputs.exclude_new }}
       run: |
         set -euo pipefail
         mapfile -t tarballs < "$RUNNER_TEMP/verified-tarballs.txt"
-        # A tag push leaves this empty; the publisher's default is latest.
-        tag="${{ inputs.dist_tag }}"; [ -n "$tag" ] || tag=latest
-        promote="${{ inputs.promote_to }}"
+        # Every publish runs on an npm CLI installed here, 11.21.0 or later: `npm dist-tag` under trusted
+        # publishing exists from that version, and Node 24's bundled npm is older (11.13). A promote is all
+        # dist-tag moves, and a plain publish moves `latest` itself for a package it finds on the registry with
+        # these bytes and not yet latest (a promote that stopped midway before the tag); one npm for both, so
+        # there is one path. The tarballs were packed by the bundle job, in this run or another, with the npm
+        # it had; what runs here is only the publish, its dry runs included.
+        npm install --prefix "$RUNNER_TEMP/npm-for-dist-tag" --no-audit --no-fund --no-package-lock "npm@^11.21.0"
+        npm_cli="$RUNNER_TEMP/npm-for-dist-tag/node_modules/npm/bin/npm-cli.js"
+        # A tag push leaves the tag empty; the publisher's default is latest.
+        tag="$DIST_TAG"; [ -n "$tag" ] || tag=latest
         mode=()
-        if [ -n "$promote" ]; then mode=(--promote "$promote"); elif [ "$tag" != latest ]; then mode=(--tag "$tag"); fi
-        node scripts/publish-packages.mjs --registry "${{ inputs.registry }}" --npm "$(npm exec -c 'echo $npm_execpath')"${{ inputs.exclude_new == 'true' && ' --exclude-new' || '' }} "${mode[@]}" "${tarballs[@]}"
+        if [ -n "$PROMOTE_TO" ]; then mode=(--promote "$PROMOTE_TO"); elif [ "$tag" != latest ]; then mode=(--tag "$tag"); fi
+        if [ "$EXCLUDE_NEW" = true ]; then mode+=(--exclude-new); fi
+        node scripts/publish-packages.mjs --registry "$NPM_REGISTRY_URL" --npm "$npm_cli" "${mode[@]}" "${tarballs[@]}"

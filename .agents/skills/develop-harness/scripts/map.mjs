@@ -189,8 +189,8 @@ if (flag("--changed")) {
   const reminders = [];
   const release = flag("--release");
   // The declaration of the deferral that was chosen, whichever it is: its tests are the ones no record
-  // is expected on this host.
-  const windows = deferWindows ? config.windows_native_evidence : deferPosix ? config.posix_native_evidence : {};
+  // is expected on this host. Windows-native off Windows, POSIX-native on Windows.
+  const declaration = deferWindows ? config.windows_native_evidence : deferPosix ? config.posix_native_evidence : {};
   const pendingLine = deferPosix ? GATE.posixPending : GATE.windowsPending;
   const deferredHeader = deferPosix ? t.posixDeferred : t.windowsDeferred;
   const scenarioById = new Map(map.scenarios.map(scenario => [scenario.id, scenario]));
@@ -198,9 +198,9 @@ if (flag("--changed")) {
   const evidenceOnHost = (evidence) => {
     const { source, ref, result } = evidence;
     if (result !== "未运行" && result !== "缺测试") return evidence;
-    const nativeTests = new Set(windows.tests ?? []);
+    const nativeTests = new Set(declaration.tests ?? []);
     if (source === "test") return nativeTests.has(ref) ? null : evidence;
-    if (source !== "scenario" || !(windows.scenarios ?? []).includes(ref)) return evidence;
+    if (source !== "scenario" || !(declaration.scenarios ?? []).includes(ref)) return evidence;
     const tests = scenarioById.get(ref)?.tests || [];
     const missingNative = tests.filter(file => nativeTests.has(file)
       && loaded.results?.[`test:${file}`] === undefined);
@@ -208,14 +208,14 @@ if (flag("--changed")) {
     const remaining = tests.filter(file => !missingNative.includes(file));
     if (!remaining.length) return null;
     // A mixed scenario still needs current, successful results for every
-    // shared test. Only the missing Windows-native portion is deferred.
+    // shared test. Only the missing declared-native portion is deferred.
     return remaining.every(file => loaded.results?.[`test:${file}`] === "pass")
       ? { ...evidence, result: "pass" } : evidence;
   };
   if (gates !== "pass") blocking.push(GATE.consistencyCheckFailed);
   for (const issue of openIssues.filter(i => i.refs.some(id => areaIds.has(id)))) {
     const message = `${GATE.openIssue} ${issue.id} (${issue.kind}): ${issue.file}`;
-    if ((windows.issues ?? []).includes(issue.id)) deferred.push(message);
+    if ((declaration.issues ?? []).includes(issue.id)) deferred.push(message);
     else blocking.push(message);
   }
   area.filter((c) => started(c.owner) && c.state !== "闭环").forEach((c) => {
@@ -223,7 +223,7 @@ if (flag("--changed")) {
     const retained = scoped.filter(Boolean);
     const deferredForConstraint = scoped.some((evidence, index) => evidence !== c.evidence[index]);
     const state = deferredForConstraint ? stateOf(c.checks, retained) : c.state;
-    const missingNativeOnly = (windows.constraints ?? []).includes(c.id) && c.checks.length === 1
+    const missingNativeOnly = (declaration.constraints ?? []).includes(c.id) && c.checks.length === 1
       && c.checks[0] === "test" && retained.length === 0;
     if (deferredForConstraint) deferred.push(`${c.id} (${c.owner}) ${pendingLine}`);
     if (state === "闭环" || (deferredForConstraint && missingNativeOnly)) return;

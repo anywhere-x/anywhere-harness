@@ -201,7 +201,8 @@ test("npm publishes the tarballs to a registry, the script reads each digest bac
   assert.equal(reg.held(first), first.shasum);
   assert.equal(reg.held(second), second.shasum);
   assert.deepEqual(puts(reg), [`PUT ${scope}/simulated-first`, `PUT ${scope}/simulated-second`]);
-  // The same tarballs again: each is already there byte for byte, and the run says so and writes nothing.
+  // The same tarballs again: each is already there byte for byte, and latest names it, and the run says so and
+  // writes nothing.
   reg.calls.length = 0;
   const again = await publish(reg.address, [first, second]);
   assert.equal(again.status, 0, again.stdout + again.stderr);
@@ -250,7 +251,7 @@ test("--plan reads the registry and names what a run would do, and publishes not
   assert.deepEqual(puts(reg), []);
 });
 
-test("a candidate release: --tag puts the version under that dist-tag, the exact version installs while a plain install still gets the previous release, then --promote makes it latest", async (t) => {
+test("a candidate release: --tag puts the version under that dist-tag, the exact version installs while a plain install still gets the previous release, then --promote makes it latest, and a plain publish after it changes nothing", async (t) => {
   const reg = await startRegistry();
   t.after(() => reg.close());
   const name = "simulated-candidate";
@@ -264,6 +265,14 @@ test("a candidate release: --tag puts the version under that dist-tag, the exact
   assert.equal(published.status, 0, published.stdout + published.stderr);
   assert.match(published.stdout, new RegExp(`1/1 ${scope}/${name}\\s+published\\s+shasum read back ${first.shasum.slice(0, 12)}`, "u"));
   assert.deepEqual(reg.tags(first.name), { latest: previous.version, candidate: version }, "the new version is a candidate; latest is still the previous release");
+  // The same tarball under the same tag again: the same bytes, with latest elsewhere. Under --tag nothing moves,
+  // so it is "identical" and no more; said in that word, and nothing is sent.
+  reg.calls.length = 0;
+  const same = await publish(reg.address, [first], "--tag", "candidate");
+  assert.equal(same.status, 0, same.stdout + same.stderr);
+  assert.match(same.stdout, new RegExp(`${first.name}@${version}\\s+\\d+ files\\s+shasum ${first.shasum.slice(0, 12)}\\s+already there, identical`, "u"));
+  assert.match(same.stdout, /Every package is already there with these bytes\. Nothing was changed\./u);
+  assert.deepEqual(puts(reg), []);
   // Installed by its exact version, the candidate is the package npm packed.
   const exact = await install(`${first.name}@${version}`, reg.address, name);
   assert.equal(exact.status, 0, exact.stderr);
@@ -288,4 +297,53 @@ test("a candidate release: --tag puts the version under that dist-tag, the exact
   assert.equal(again.status, 0, again.stdout + again.stderr);
   assert.match(again.stdout, /Every package already carries latest\. Nothing was changed\./u);
   assert.deepEqual(puts(reg), []);
+  // The tag run after the promote, in one package: a third tarball of the same version with other content, and
+  // latest already naming that version. It is released, so a plain publish leaves it alone and succeeds: the
+  // line says the registry holds other bytes than this tarball's, the registry still holds the promoted tarball,
+  // and no publish was sent.
+  const third = pack(name, "three");
+  assert.notEqual(third.shasum, first.shasum, "the third tarball is other bytes, or this proves nothing");
+  reg.calls.length = 0;
+  const over = await publish(reg.address, [third]);
+  assert.equal(over.status, 0, over.stdout + over.stderr);
+  assert.match(over.stdout, new RegExp(`${scope}/${name}@${version}\\s+\\d+ files\\s+shasum ${third.shasum.slice(0, 12)}\\s+already latest, left alone; the registry holds other bytes \\(shasum ${first.shasum.slice(0, 12)}\\)`, "u"));
+  assert.match(over.stdout, /Every package is already latest\. Nothing was changed\./u);
+  assert.doesNotMatch(over.stdout, /already there with these bytes|identical/u, "the registry does not hold these bytes, and the run does not say it does");
+  assert.equal(reg.held(first), first.shasum, "the promoted tarball is still what the registry holds");
+  assert.equal(reg.published().length, 2, "nothing was replaced: no tarball arrived");
+  assert.deepEqual(puts(reg), [], "nothing was sent, with or without attachments");
+});
+
+test("a plain publish after a candidate moves latest itself: the same tarball, one dist-tag change and no publish, so the promote after it has nothing to do", async (t) => {
+  // A promote that stopped midway leaves the version on the registry with these bytes and `latest` still on
+  // the old one. A run that only said "identical" and exited 0 was green while `npm install <name>` still got
+  // the old version; the run that follows moves `latest` itself, publishes nothing over what is there, and is
+  // read back from the registry's own document.
+  const reg = await startRegistry();
+  t.after(() => reg.close());
+  const name = "simulated-half-promoted";
+  const previous = pack(name, "previous", "0.0.9");
+  const first = pack(name, "one");
+  assert.equal((await publish(reg.address, [previous])).status, 0);
+  assert.equal((await publish(reg.address, [first], "--tag", "candidate")).status, 0);
+  assert.deepEqual(reg.tags(first.name), { latest: previous.version, candidate: version }, "the promote's starting point");
+  reg.calls.length = 0;
+  const moved = await publish(reg.address, [first]);
+  assert.equal(moved.status, 0, moved.stdout + moved.stderr);
+  assert.match(moved.stdout, new RegExp(`${first.name}@${version}\\s+\\d+ files\\s+shasum ${first.shasum.slice(0, 12)}\\s+already there, identical; latest moved here`, "u"));
+  assert.match(moved.stdout, new RegExp(`1/1 ${first.name}\\s+latest moved, read back`, "u"));
+  assert.deepEqual(reg.tags(first.name), { latest: version, candidate: version }, "latest names the version now; the candidate tag stays");
+  assert.equal(reg.held(first), first.shasum, "the same tarball is still what the registry holds");
+  assert.equal(reg.published().length, 2, "no tarball arrived");
+  assert.deepEqual(puts(reg), [`PUT dist-tags ${first.name} latest`], "one dist-tag change and no publish: nothing with attachments was sent");
+  // The promote that was to do it finds nothing left to move, and a plain install gets the release.
+  reg.calls.length = 0;
+  const promoted = await publish(reg.address, [first], "--promote", "latest");
+  assert.equal(promoted.status, 0, promoted.stdout + promoted.stderr);
+  assert.match(promoted.stdout, /Every package already carries latest\. Nothing was changed\./u);
+  assert.deepEqual(puts(reg), []);
+  const plain = await install(first.name, reg.address, name);
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.equal(readFileSync(join(plain.installed, "index.js"), "utf8"), `module.exports = ${JSON.stringify(first.mark)};\n`,
+    "a plain install now gets the release, which is what the move was for");
 });

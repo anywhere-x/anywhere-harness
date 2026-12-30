@@ -9,6 +9,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, re
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { tar } from "./package-install-fixture.ts";
 
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -110,8 +111,6 @@ test("an installed package without a host-delivered engine refuses to start and 
     const installed = join(root, "node_modules", "@anywhere-x", "engine-runtime");
     mkdirSync(installed, { recursive: true });
     // The system tar by its full path on Windows (GNU tar from Git Bash reads `C:` as a remote host).
-    const tar = process.platform === "win32"
-      ? join(process.env.SystemRoot ?? process.env.SYSTEMROOT ?? "C:\\Windows", "System32", "tar.exe") : "tar";
     const extracted = spawnSync(tar, ["-xzf", join(root, "packed", info.filename), "--strip-components=1", "-C", installed],
       { encoding: "utf8", timeout: 15000 });
     assert.equal(extracted.status, 0, "local npm archive extraction failed");

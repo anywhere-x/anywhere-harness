@@ -796,6 +796,19 @@ test('a scenario is a gap only when a bound file has no passing record, and the 
   ]);
   // Only the files that did not pass are listed, so the message says what to run.
   assert.deepEqual(gaps.find(({ scenario }) => scenario === 'mysql-gap').files, ['store/src/providers/mysql/run.rs']);
+  // The files whose record failed are told apart from the ones with no record,
+  // with the lanes that produced them, so a deferral can be refused for them.
+  const mysqlGap = gaps.find(({ scenario }) => scenario === 'mysql-gap');
+  assert.deepEqual([mysqlGap.failed, mysqlGap.failedLanes], [['store/src/providers/mysql/run.rs'], ['npm test -- --with-cluster=mysql']]);
+  // Only the failed file's lane is named for it: the regular file of the
+  // two-lane gap has no record, which is not a failure.
+  const twoLanes = gaps.find(({ scenario }) => scenario === 'two-lanes');
+  assert.deepEqual([twoLanes.failed, twoLanes.failedLanes, twoLanes.lanes], [
+    ['store/src/providers/mysql/run.rs'], ['npm test -- --with-cluster=mysql'],
+    ['npm test -- --with-cluster', 'npm test -- --with-cluster=mysql'],
+  ]);
+  // A gap with no failed record says so with an empty list, rather than leaving the field out.
+  assert.deepEqual(gaps.find(({ scenario }) => scenario === 'standard-gap').failed, []);
   // A failed record is a gap like a missing one; it is never read as a pass.
   assert.equal(gaps.some(({ scenario }) => scenario === 'settled'), false);
   // Nothing bound is nothing to prove.
@@ -907,6 +920,64 @@ test('a scenario whose whole gap is declared POSIX-native blocks on Windows unle
   // A declared POSIX scenario that does not exist as a bound scenario exempts nothing.
   const ghost = { ...posixConfig, posix_native_evidence: { scenarios: ['no-such-scenario'], tests: ['engine/tests/bash_device_process.rs'] } };
   assert.deepEqual(scenarioEvidenceGaps({ held, results: {}, config: ghost, platform: 'win32' }).undeclaredPosix, ['engine/tests/bash_device_process.rs']);
+});
+
+test('a declared-native file whose record failed is never deferred, whichever host runs and whichever deferral was chosen', () => {
+  // A deferral is for a record this host cannot write. A `fail` record is one it
+  // did write: the test ran here and failed. The declaration says nothing about
+  // that, so --defer-windows and --defer-posix must not hide it.
+  const shape = ({ scenario, kind, files, failed, failedLanes, deferred, lanes }) => ({ scenario, kind, files, failed, failedLanes, deferred, lanes });
+  // The Windows kind, off Windows with --defer-windows chosen: one declared file
+  // failed, the other has no record; the regular file passed.
+  const windowsHeld = new Map([
+    ['windows-only', ['device/tests/windows_http_run.rs', 'device-job/src/sandbox_token.rs']],
+    ['windows-regular', ['engine/src/policy.rs', 'device/tests/windows_http_run.rs']],
+  ]);
+  const windowsFailed = scenarioEvidenceGaps({ held: windowsHeld, results: {
+    'test:engine/src/policy.rs': 'pass', 'test:device/tests/windows_http_run.rs': 'fail',
+  }, config: gapConfig, platform: 'darwin', deferWindows: true });
+  assert.deepEqual(windowsFailed.gaps.map(shape), [
+    // The kind stays, to say where the declaration expected the record; the
+    // deferral does not. Only the failed file's lane is named for it.
+    { scenario: 'windows-only', kind: 'windows', files: ['device/tests/windows_http_run.rs', 'device-job/src/sandbox_token.rs'],
+      failed: ['device/tests/windows_http_run.rs'], failedLanes: ['npm test'], deferred: false, lanes: ['npm test'] },
+    { scenario: 'windows-regular', kind: 'windows', files: ['device/tests/windows_http_run.rs'],
+      failed: ['device/tests/windows_http_run.rs'], failedLanes: ['npm test'], deferred: false, lanes: ['npm test'] },
+  ]);
+  // The control: with the same record merely missing, these gaps are the ones the deferral covers.
+  const windowsMissing = scenarioEvidenceGaps({ held: windowsHeld, results: { 'test:engine/src/policy.rs': 'pass' },
+    config: gapConfig, platform: 'darwin', deferWindows: true });
+  assert.deepEqual(windowsMissing.gaps.map(({ scenario, failed, failedLanes, deferred }) => ({ scenario, failed, failedLanes, deferred })), [
+    { scenario: 'windows-only', failed: [], failedLanes: [], deferred: true },
+    { scenario: 'windows-regular', failed: [], failedLanes: [], deferred: true },
+  ]);
+  // The POSIX kind, on Windows with --defer-posix chosen: the cluster file of a
+  // two-lane gap failed, the bash file has no record.
+  const posixConfig = { ...gapConfig, posix_native_evidence: {
+    scenarios: ['posix-only', 'posix-regular'], tests: ['engine/tests/bash_device_process.rs', 'server/tests/cluster_process.rs'],
+  } };
+  const posixHeld = new Map([
+    ['posix-only', ['engine/tests/bash_device_process.rs', 'server/tests/cluster_process.rs']],
+    ['posix-regular', ['engine/src/policy.rs', 'engine/tests/bash_device_process.rs']],
+  ]);
+  const posixFailed = scenarioEvidenceGaps({ held: posixHeld, results: {
+    'test:engine/src/policy.rs': 'pass', 'test:server/tests/cluster_process.rs': 'fail',
+  }, config: posixConfig, platform: 'win32', deferPosix: true });
+  assert.deepEqual(posixFailed.gaps.map(shape), [
+    { scenario: 'posix-only', kind: 'posix', files: ['engine/tests/bash_device_process.rs', 'server/tests/cluster_process.rs'],
+      failed: ['server/tests/cluster_process.rs'], failedLanes: ['npm test -- --with-cluster'], deferred: false,
+      lanes: ['npm test', 'npm test -- --with-cluster'] },
+    // The same deferral still covers the gap that has no failed record.
+    { scenario: 'posix-regular', kind: 'posix', files: ['engine/tests/bash_device_process.rs'],
+      failed: [], failedLanes: [], deferred: true, lanes: ['npm test'] },
+  ]);
+  // On the host native to the declaration nothing is deferred anyway, failed or not.
+  const onNative = scenarioEvidenceGaps({ held: windowsHeld, results: { 'test:device/tests/windows_http_run.rs': 'fail' },
+    config: gapConfig, platform: 'win32', deferWindows: true });
+  assert.deepEqual(onNative.gaps.map(({ scenario, failed, deferred }) => ({ scenario, failed, deferred })), [
+    { scenario: 'windows-only', failed: ['device/tests/windows_http_run.rs'], deferred: false },
+    { scenario: 'windows-regular', failed: ['device/tests/windows_http_run.rs'], deferred: false },
+  ]);
 });
 
 test('a declared Windows-native file must be bound by a declared Windows scenario', () => {

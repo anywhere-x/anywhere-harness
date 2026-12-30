@@ -265,6 +265,17 @@ test("a MySQL older than 9 is refused, and the refusal says what its performance
   assert.match(problem.detail, /statement\/com\/Execute/);
 });
 
+test("a MariaDB is refused as MariaDB, not as a MySQL older than 9: it reports a 10 through the same Ver", (t) => {
+  // `mysqld --version` on MariaDB signs its number `-MariaDB`. Read by the number alone it is 10, past the 9
+  // floor, and setup would accept a server the Store contracts' statement accounts were never measured on.
+  const mariadb = fakeMysqlBase(t, "C:\\Program Files\\MariaDB 10.11\\bin\\mysqld.exe  Ver 10.11.6-MariaDB for Win64 on AMD64 (MariaDB Community Server - GPL)");
+  assert.equal(databaseVersion("mysql", mariadb), null);
+  const problem = databaseProblem("mysql", mariadb);
+  assert.equal(problem.kind, "unsuitable");
+  assert.match(problem.detail, /Ver 10\.11\.6-MariaDB .* is MariaDB, which is not supported here/u);
+  assert.doesNotMatch(problem.detail, /older than 9/u, "it is not older: that sends the person to install a newer version of the wrong server");
+});
+
 test("a MySQL 9 is suitable", (t) => {
   const current = fakeMysqlBase(t, "/x/bin/mysqld  Ver 9.6.0 for macos.15 on arm64 (MySQL Community Server - GPL)");
   assert.match(databaseVersion("mysql", current) ?? "", /9\.6\.0/);

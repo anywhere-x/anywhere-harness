@@ -10,6 +10,7 @@ import { test } from "node:test";
 import { RELEASE_PACKAGES, assembleBundle, describeTarball, verifyBundle } from "./release-bundle.mjs";
 
 // @scenario release-built-once@ec385d03bef4efa5
+// @scenario release-one-version@c623a1f880506e74
 // @proves RT-12
 //
 // A release is built once and then read from one directory: the nineteen tarballs, checked to be
@@ -236,4 +237,22 @@ test("run as a program: assemble writes the bundle, verify prints its tarballs o
   const again = spawnSync(process.execPath, [script, "assemble", "--packages", packages, "--out-dir", out], { encoding: "utf8" });
   assert.equal(again.status, 1);
   assert.match(again.stderr, /\[release-bundle\] --out-dir must be empty/u);
+});
+
+test("run as the program the way the bundle job runs it, with --registry and --npm: a registry that does not answer stops the assembly with the connection's own reason, and nothing is written", (t) => {
+  // Provided by the npm lifecycle (`npm test`). A missing npm is a failure, never a skip.
+  assert.ok(process.env.npm_execpath, "run through npm so npm_execpath points at the npm CLI");
+  // The invocation of the bundle job's step, through the real publish-packages.mjs and the real npm. Port 1 is
+  // nobody's: Node's fetch refuses it before connecting (a bad port under the Fetch spec), and a connection that
+  // was refused would say ECONNREFUSED; either way the reason is the connection's own, not a fixture's. npm's
+  // dry run swallows a registry it cannot reach and passes, so the publisher's own read is what refuses.
+  const packages = packagesDir(t);
+  const out = bundleOut(t);
+  const refused = spawnSync(process.execPath, [script, "assemble", "--packages", packages, "--out-dir", out,
+    "--registry", "http://127.0.0.1:1/", "--npm", process.env.npm_execpath], { encoding: "utf8" });
+  assert.equal(refused.status, 1, refused.stdout);
+  assert.match(refused.stderr, /the publish plan against http:\/\/127\.0\.0\.1:1\/ was refused/u);
+  assert.match(refused.stderr, /the registry at http:\/\/127\.0\.0\.1:1 did not answer \((?:ECONNREFUSED|bad port)\)/u,
+    "the connection's own reason travels with the refusal, in the line of the package asked for");
+  assert.deepEqual(names(out), [], "no tarball and no manifest was written");
 });

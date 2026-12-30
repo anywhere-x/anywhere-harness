@@ -142,7 +142,17 @@ async function run() {
   let interrupted;
   const onSignal = (signal) => {
     interrupted = signal;
-    abort.abort();
+    if (windows) {
+      // The abort below ends each spawned process on its own, and the tree kill that reaches
+      // what a process started can only walk from a parent still there to be found: a taskkill
+      // on an exited PID finds nothing and its children live on. So the trees of the processes
+      // still running go first, and the abort follows them.
+      const living = processes.filter((owned) => owned.child.pid !== undefined
+        && owned.child.exitCode === null && owned.child.signalCode === null);
+      Promise.all(living.map((owned) => killTree(owned.child.pid))).then(() => abort.abort(), () => abort.abort());
+    } else {
+      abort.abort();
+    }
   };
   process.once('SIGINT', onSignal);
   process.once('SIGTERM', onSignal);
@@ -412,6 +422,9 @@ function assertSuccess(label, { code, signal, spawnError }) {
 async function stop({ label, child, closed, processGroup }, interrupted) {
   if (child.pid === undefined) return;
   const running = () => child.exitCode === null && child.signalCode === null;
+  // Nothing more to send once it has exited. On Windows that is also too late for the tree kill
+  // below: it walks from a parent still there to be found, which is why `onSignal` ends the
+  // trees of the running processes before the abort that ends their roots.
   if (!running() && !(interrupted && processGroup)) return;
   // Windows has neither process groups nor signals to send: a tree kill ends the process and
   // everything it started, which matters because mysqld runs its server as a child of the process

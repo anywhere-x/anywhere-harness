@@ -983,6 +983,12 @@ export async function recordNodeEvidence({ root, config, files, scope }) {
  * Pure: no files are read, so a test can hand in its own bindings and results.
  * `deferred` only says this gap is the kind `--defer-windows` or `--defer-posix`
  * may put off, on the one host each is allowed on.
+ *
+ * A deferral is for a record this host cannot write. A `fail` record is one it
+ * did write: the test ran here and failed, so no declaration may put that off.
+ * Such files are listed in `failed`, with their lanes in `failedLanes` (a subset
+ * of `lanes`), and a gap with any of them is never `deferred`; `kind` then only
+ * says where the declaration expected the records to come from.
  */
 export function scenarioEvidenceGaps({ held, results, config, platform = process.platform, deferWindows = false, deferPosix = false }) {
   const declared = config.evidence?.cluster_files ?? {};
@@ -1027,14 +1033,17 @@ export function scenarioEvidenceGaps({ held, results, config, platform = process
     const missing = files.filter(file => results[`test:${file}`] !== 'pass');
     if (!missing.length) continue;
     const every = set => missing.every(file => set.has(file));
+    const failed = missing.filter(file => results[`test:${file}`] === 'fail');
     const kind = every(windows.only) ? 'windows' : every(posix.only) ? 'posix' : 'lane';
     gaps.push({
-      scenario, kind, files: missing,
+      scenario, kind, files: missing, failed,
       // Each deferral is the caller's explicit choice, never the host's alone, and
-      // only on the host that cannot produce the evidence.
-      deferred: (kind === 'windows' && platform !== 'win32' && deferWindows)
-        || (kind === 'posix' && platform === 'win32' && deferPosix),
+      // only on the host that cannot produce the evidence. A record that says the
+      // test ran here and failed is that host's own verdict: it is not put off.
+      deferred: !failed.length && ((kind === 'windows' && platform !== 'win32' && deferWindows)
+        || (kind === 'posix' && platform === 'win32' && deferPosix)),
       lanes: [...new Set(missing.map(laneOf))].sort(),
+      failedLanes: [...new Set(failed.map(laneOf))].sort(),
     });
   }
   return { gaps, undeclared: windows.undeclared, undeclaredPosix: posix.undeclared };

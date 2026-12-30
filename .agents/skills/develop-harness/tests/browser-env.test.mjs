@@ -89,7 +89,10 @@ test('cache links and external executables are rejected without touching the des
   const outside = join(f.root, 'outside-profile');
   mkdirSync(outside);
   writeFileSync(join(outside, 'preserve'), 'untouched');
-  symlinkSync(outside, join(f.root, '.harness'));
+  // A directory link without a privilege: a Windows host without Developer Mode
+  // refuses a symlink with EPERM, which would fail this case for a reason of
+  // its own; a junction needs none and is rejected the same way.
+  symlinkSync(outside, join(f.root, '.harness'), process.platform === 'win32' ? 'junction' : 'dir');
   assert.throws(() => prepareBrowser(f.root), error => error.code === 'BROWSER_CACHE_LINK_REJECTED');
   assert.deepEqual(readdirSync(outside), ['preserve']);
   const other = fixture(t);

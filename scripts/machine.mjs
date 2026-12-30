@@ -186,8 +186,16 @@ export function databaseVersion(name, path) {
   return capabilities.lz4 && capabilities.ssl ? reported : null;
 }
 
-/** The major version mysqld reports (`.../mysqld  Ver 9.6.0 for ...`), or 0 when it names none. */
+/* A MariaDB server answers `--version` through the same `Ver` as MySQL (`.../mysqld  Ver 10.11.6-MariaDB for
+ * ...`), so by the number alone it reads as MySQL 10 and passes the floor. It is refused as what it is, in
+ * both places that ask: `databaseVersion` through `mysqlMajor`, `databaseProblem` with a message of its own. */
+const isMariaDBReport = (reported) => /-MariaDB/u.test(reported ?? "");
+
+/** The major version mysqld reports (`.../mysqld  Ver 9.6.0 for ...`), or 0 when it names none. MariaDB's
+ * report is 0 too, whatever number it carries: it is not MySQL, and letting its 10.x past the floor would
+ * hand the Store contracts' statement accounts a performance_schema nobody has read on it. */
 function mysqlMajor(reported) {
+  if (isMariaDBReport(reported)) return 0;
   return Number(reported?.match(/\bVer (\d+)\./)?.[1] ?? 0);
 }
 
@@ -260,6 +268,9 @@ export function databaseProblem(name, path) {
   const reported = version(executables[0]);
   if (databaseVersion(name, path)) return { kind: "suitable", detail: `${reported} works` };
   if (name === "mysql") {
+    // Said before the floor is consulted: MariaDB's 10.x is not "older than 9", and that message would send the
+    // person to install a newer version of the wrong server.
+    if (isMariaDBReport(reported)) return { kind: "unsuitable", detail: `${reported} is MariaDB, which is not supported here: the Store contracts' statement accounts read the SQL text of prepared executes from MySQL's performance_schema, which was measured on MySQL 9 alone` };
     // The Store contracts' statement accounts read the SQL text of prepared executes out of
     // performance_schema. MySQL 8 records none for the binary protocol's events; MySQL 9 does
     // (measured on 2026-12-31: 8.4.11 NULL against 9.6.0 populated, statement/com/Execute).

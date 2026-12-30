@@ -3,11 +3,25 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { allFiles, loadMarks, loadScenarios, scenarioTests } from "../../.agents/skills/develop-harness/scripts/lib.mjs";
+import { allFiles, loadMarks, loadScenarios, scenarioTests, targetDigestForFile } from "../../.agents/skills/develop-harness/scripts/lib.mjs";
 import check from "./scenario-evidence.mjs";
 
 const source = resolve(import.meta.dirname, "../..");
 const read = file => readFileSync(file, "utf8");
+
+// The lane one file is produced by, read from the configuration the same way
+// the check reads it: the complete cluster lane for a shared file, the
+// database's declared command, otherwise the standard suite.
+function laneOf(config, file) {
+  const filesOf = database => new Set(config.evidence.cluster_files[database] ?? []);
+  return filesOf("shared").has(file) ? "npm test -- --with-cluster"
+    : filesOf("postgres").has(file) ? config.evidence.cluster_commands.postgres
+    : filesOf("mysql").has(file) ? config.evidence.cluster_commands.mysql
+    : "npm test";
+}
+
+// The scenarios the real tree binds to tests, with the files each one holds.
+const boundIn = config => scenarioTests(loadMarks(source, config, allFiles(source)), loadScenarios(source, allFiles(source)));
 
 /* A copy of this checkout whose evidence store the test controls. Everything the
  * check reads (config, scenarios, specs, marks in the sources and tests) is the
@@ -16,13 +30,18 @@ const read = file => readFileSync(file, "utf8");
 function checkout(t, evidence) {
   const root = mkdtempSync(join(tmpdir(), "scenario-evidence-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
+  // A directory link without a privilege: a Windows host without Developer Mode
+  // refuses a symlink with EPERM, which would fail every case for a reason of
+  // its own. A junction needs none, reads the same, and the recursive cleanup
+  // above removes the link itself, never the real tree it points at.
+  const link = (from, to) => symlinkSync(from, to, process.platform === "win32" ? "junction" : "dir");
   mkdirSync(join(root, "semantic"));
   for (const name of ["config.json", "scenarios", "specs"]) {
     const from = join(source, "semantic", name);
     if (name === "config.json") writeFileSync(join(root, "semantic", name), readFileSync(from));
-    else symlinkSync(from, join(root, "semantic", name));
+    else link(from, join(root, "semantic", name));
   }
-  for (const name of [".agents", "scripts", "packages"]) symlinkSync(join(source, name), join(root, name));
+  for (const name of [".agents", "scripts", "packages"]) link(join(source, name), join(root, name));
   if (evidence) {
     const directory = join(root, ".harness", "evidence");
     mkdirSync(directory, { recursive: true });
@@ -87,19 +106,11 @@ test("once any record exists, a scenario without a passing record blocks and nam
     }
   }
   const config = JSON.parse(read(join(source, "semantic", "config.json")));
-  const filesOf = database => new Set(config.evidence.cluster_files[database] ?? []);
-  // The lane one file is produced by, read from the configuration the same way
-  // the check reads it: the complete cluster lane for a shared file, the
-  // database's declared command, otherwise the standard suite.
-  const laneOfFile = file => filesOf("shared").has(file) ? "npm test -- --with-cluster"
-    : filesOf("postgres").has(file) ? config.evidence.cluster_commands.postgres
-    : filesOf("mysql").has(file) ? config.evidence.cluster_commands.mysql
-    : "npm test";
-  const bound = scenarioTests(loadMarks(source, config, allFiles(source)), loadScenarios(source, allFiles(source)));
+  const bound = boundIn(config);
   // One real scenario of every lane combination the configuration produces.
   const byCombination = new Map();
   for (const [scenario, files] of bound) {
-    const combination = [...new Set(files.map(laneOfFile))].sort().join(" ");
+    const combination = [...new Set(files.map(file => laneOf(config, file)))].sort().join(" ");
     if (!byCombination.has(combination)) byCombination.set(combination, scenario);
   }
   assert.ok(byCombination.size >= 5, `the tree exercises several lane combinations, found ${byCombination.size}`);
@@ -160,5 +171,49 @@ test("POSIX-native gaps block like any other unless their evidence is explicitly
   const leftBehind = deferred.errors.join(" ").split(" ").filter(word => posix.has(word) && movedOn.has(word));
   assert.deepEqual(leftBehind, [], "a deferred scenario is reported as a gap nowhere else");
   assert.match(deferred.summary, /, \d+ native deferred \(evidence /);
+});
+
+// A `fail` record is a verdict the host wrote itself: the test ran there. A native declaration says where a
+// record this host cannot write comes from, so it never covers a failure, on the host that may choose the
+// deferral as on the other one. The gap is reported like any other, and the file is named with its lane.
+test("a failing record of a declared-native file is never deferred and is reported with the file and its lane", t => {
+  const config = JSON.parse(read(join(source, "semantic", "config.json")));
+  const bound = boundIn(config);
+  for (const [key, flag] of [["windows_native_evidence", "deferWindows"], ["posix_native_evidence", "deferPosix"]]) {
+    // A scenario whose every bound file is declared native: with no record at
+    // all, its gap is exactly what the deferral covers, so only the failure can
+    // keep it from being put off.
+    const declared = new Set(config[key].tests);
+    const [scenario, files] = [...bound].find(([id, files]) => config[key].scenarios.includes(id)
+      && files.length && files.every(file => declared.has(file))) ?? [];
+    assert.ok(scenario, `${key} declares a scenario whose bound files are all declared`);
+    const [file] = files;
+    const lane = laneOf(config, file);
+    // Every scenario that binds the file holds it as failed, so each is named with it, under the file's lane.
+    const failing = [...bound].filter(([, bound]) => bound.includes(file)).map(([id]) => id);
+    assert.ok(failing.includes(scenario));
+    const root = checkout(t);
+    // Fresh, so the check reads it as this checkout's own record of a test that ran and failed.
+    const directory = join(root, ".harness", "evidence");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, "failing.json"), JSON.stringify({
+      ...staleRecord, target: `test:${file}`, file, digest: targetDigestForFile(root, config, file), outcome: "fail",
+    }));
+    // Without the deferral and with it chosen: the failure is a gap on every host.
+    for (const options of [{}, { [flag]: true }]) {
+      const { errors, deferred } = run(root, options);
+      const putOff = deferred.filter(message => failing.some(id => message.startsWith(`${id}:`)));
+      assert.deepEqual(putOff, [], `no scenario bound to the failed file is put off (${JSON.stringify(options)})`);
+      const expected = `${failing.length} scenario(s) bound to tests have a failing record; run \`${lane}\`: `
+        + failing.map(id => `${id} (${file})`).join(" ");
+      assert.ok(errors.includes(expected), `the failed file is named under its lane (${JSON.stringify(options)}):\n${errors.join("\n")}`);
+      // They are still scenarios without a passing record, so that line keeps listing each one, under this lane.
+      const listed = errors.some(message => {
+        const [, , named, list] = message.match(/^(\d+) scenario\(s\) bound to tests have no passing record; run `([^`]+)`: (\S.*)$/) ?? [];
+        return named === lane && failing.every(id => list?.split(" ").includes(id));
+      });
+      assert.ok(listed, `the scenarios stay on the no-passing-record line under ${lane} (${JSON.stringify(options)})`);
+    }
+  }
 });
 

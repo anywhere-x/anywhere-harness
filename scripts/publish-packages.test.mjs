@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
-import { main } from "./publish-packages.mjs";
+import { httpRegistry, main } from "./publish-packages.mjs";
 
 const script = fileURLToPath(new URL("./publish-packages.mjs", import.meta.url));
 const scope = "@anywhere-x";
@@ -52,6 +52,7 @@ const facts = [
   ["first-a", "one"], ["first-b", "two"],
   ["refused", "old"], ["refused", "new"],
   ["identical", "same"],
+  ["released", "one"], ["released", "other"],
   ["no-identity", "old"], ["no-identity", "new"],
   ["fails-midway", "old"], ["fails-midway", "new"], ["never-attempted", "one"],
   ["wrong-digest", "one"], ["after-wrong-digest", "one"],
@@ -280,8 +281,10 @@ test("--exclude-new leaves out a package the registry holds no document for, and
 });
 
 test("a version already there is refused without --replace; nothing is removed, published, or asked of an identity", async () => {
+  // Published as a candidate, so that latest does not name the version: a version latest names is released and
+  // left alone instead (the released tests below).
   const registry = memoryRegistry();
-  assert.equal((await publish(registry, ["refused/old"])).status, 0);
+  assert.equal((await publish(registry, ["refused/old"], "--tag", "candidate")).status, 0);
   registry.calls.length = 0;
   const message = await stopped(registry, ["refused/new"]);
   assert.match(message, new RegExp(`${scope}/refused@${version} is already on the registry with other bytes \\(shasum ${digest("refused/old").slice(0, 12)}\\)`, "u"));
@@ -290,16 +293,165 @@ test("a version already there is refused without --replace; nothing is removed, 
   never(registry, "remove"); never(registry, "publish"); never(registry, "whoami");
 });
 
-test("a tarball that is already there byte for byte changes nothing and needs no identity, though npm refuses its dry run", async () => {
+test("a tarball that is already there byte for byte, and already latest, changes nothing and needs no identity, though npm refuses its dry run", async () => {
   const registry = memoryRegistry({ identity: undefined });
-  registry.documents.set(`${scope}/identical`, { name: `${scope}/identical`, _rev: "2-x", versions: { [version]: { dist: { shasum: digest("identical/same") } } } });
+  // With `latest` on the version, as the tag run after a promoted candidate finds every package. Without it the
+  // same bytes are a latest to move, which is the next test's.
+  registry.documents.set(`${scope}/identical`, { name: `${scope}/identical`, _rev: "2-x", versions: { [version]: { dist: { shasum: digest("identical/same") } } }, tags: { latest: version } });
   // npm's dry run is refused here, as it is against a real registry, with its notices on stderr. The script reads
   // the digest from them, sees the registry holds the same bytes, and has nothing to do.
   const result = await publish(registry, ["identical/same"]);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /already there, identical/u);
+  assert.match(result.stdout, new RegExp(`${scope}/identical@${version}\\s+\\d+ files\\s+shasum ${digest("identical/same").slice(0, 12)}\\s+already there, identical$`, "mu"), "identical, and nothing more on the line");
   assert.match(result.stdout, /Every package is already there with these bytes\. Nothing was changed\./u);
-  never(registry, "remove"); never(registry, "publish"); never(registry, "whoami");
+  never(registry, "remove"); never(registry, "publish"); never(registry, "whoami"); never(registry, "dist-tag");
+});
+
+test("a plain publish means this version is latest: a package there with these bytes and latest elsewhere has latest moved to it, read back, and nothing is published over it", async () => {
+  // A promote that stopped midway: the version is on the registry with these bytes, under candidate, and
+  // `latest` still names the old one. A run that only said "identical" and exited 0 left it there, green, while
+  // `npm install <name>` still got the old version; the run that follows is this one.
+  const registry = memoryRegistry({ identity: undefined });
+  assert.equal((await publish(registry, ["first-a/one"], "--tag", "candidate")).status, 0);
+  registry.calls.length = 0;
+  const moved = await publish(registry, ["first-a/one"]);
+  assert.equal(moved.status, 0, moved.stderr);
+  assert.match(moved.stdout, new RegExp(`${scope}/first-a@${version}\\s+\\d+ files\\s+shasum ${digest("first-a/one").slice(0, 12)}\\s+already there, identical; latest moved here`, "u"));
+  assert.match(moved.stdout, new RegExp(`1/1 ${scope}/first-a\\s+latest moved, read back`, "u"));
+  assert.deepEqual(registry.documents.get(`${scope}/first-a`).tags, { candidate: version, latest: version }, "the candidate tag stays");
+  assert.equal(installed(registry, "first-a/one"), digest("first-a/one"), "nothing was published over it: these are the bytes that were there");
+  assert.deepEqual(registry.calls, [`dry-run ${scope}/first-a`, `read ${scope}/first-a`, `dist-tag ${scope}/first-a latest`, `read ${scope}/first-a`],
+    "one dist-tag call and its read back: no publish, no removal, no identity");
+  // Again: latest names it now, and the run has nothing to do.
+  registry.calls.length = 0;
+  const again = await publish(registry, ["first-a/one"]);
+  assert.equal(again.status, 0, again.stderr);
+  assert.match(again.stdout, /already there, identical/u);
+  assert.match(again.stdout, /Every package is already there with these bytes\. Nothing was changed\./u);
+  never(registry, "dist-tag");
+});
+
+test("under --tag nothing moves, and --plan names the move without making it", async () => {
+  const registry = memoryRegistry();
+  assert.equal((await publish(registry, ["first-a/one"], "--tag", "candidate")).status, 0);
+  registry.calls.length = 0;
+  const tagged = await publish(registry, ["first-a/one"], "--tag", "candidate");
+  assert.equal(tagged.status, 0, tagged.stderr);
+  assert.match(tagged.stdout, new RegExp(`${scope}/first-a@${version}\\s+\\d+ files\\s+shasum \\w+\\s+already there, identical$`, "mu"),
+    "the same bytes under another tag, with latest elsewhere: identical, and that is all");
+  never(registry, "dist-tag");
+  const plan = await publish(registry, ["first-a/one"], "--plan");
+  assert.equal(plan.status, 0, plan.stderr);
+  assert.match(plan.stdout, new RegExp(`${scope}/first-a@${version}\\s+\\d+ files\\s+shasum \\w+\\s+already there, identical; latest to be moved here`, "u"));
+  assert.match(plan.stdout, /The plan is valid\. Nothing was changed\./u);
+  assert.deepEqual(registry.documents.get(`${scope}/first-a`).tags, { candidate: version }, "latest is where it was");
+  never(registry, "dist-tag");
+});
+
+test("a latest move that is refused stops the run at that package, naming it, after the ones before it are done", async () => {
+  const refusing = { on: true };
+  const registry = memoryRegistry({ refuse: (method, name) => refusing.on && method === "dist-tag" && name === `${scope}/first-b` });
+  assert.equal((await publish(registry, ["first-a/one", "first-b/two"], "--tag", "candidate")).status, 0);
+  registry.calls.length = 0;
+  const message = await stopped(registry, ["first-a/one", "first-b/two", "never-attempted/one"]);
+  assert.match(message, new RegExp(`2/3 ${scope}/first-b: latest was not moved to ${version}`, "u"));
+  assert.match(message, /Packages before this one are done; this one and the rest are not\./u);
+  assert.equal(registry.documents.get(`${scope}/first-a`).tags.latest, version, "the first was moved and read back before the stop");
+  assert.equal(registry.documents.get(`${scope}/first-b`).tags.latest, undefined);
+  assert.equal(registry.documents.has(`${scope}/never-attempted`), false, "the third was never published");
+  never(registry, "publish");
+  // Resumed: the first is already latest and is left alone; the rest is done, each counted with the others.
+  refusing.on = false;
+  registry.calls.length = 0;
+  const resumed = await publish(registry, ["first-a/one", "first-b/two", "never-attempted/one"]);
+  assert.equal(resumed.status, 0, resumed.stderr);
+  assert.match(resumed.stdout, new RegExp(`${scope}/first-a@${version}\\s+\\d+ files\\s+shasum \\w+\\s+already there, identical$`, "mu"));
+  assert.match(resumed.stdout, new RegExp(`1/2 ${scope}/first-b\\s+latest moved, read back`, "u"));
+  assert.match(resumed.stdout, new RegExp(`2/2 ${scope}/never-attempted\\s+published\\s+shasum read back ${digest("never-attempted/one").slice(0, 12)}`, "u"));
+  assert.equal(registry.documents.get(`${scope}/never-attempted`).tags.latest, version, "a publish puts latest on it itself");
+});
+
+test("a version that latest already names is released: with these bytes it is identical, with other bytes it is left alone and said so, and the run succeeds", async () => {
+  // The tag run after a promoted candidate finds every package on the registry at this version, with latest
+  // naming it: there is nothing to publish, and that is a successful run, not a stop. The state is read from
+  // the registry's dist-tags, not from the bytes: the bundle the tag built need not be the one that was promoted.
+  const registry = memoryRegistry();
+  assert.equal((await publish(registry, ["released/one"])).status, 0);
+  registry.calls.length = 0;
+  const same = await publish(registry, ["released/one"]);
+  assert.equal(same.status, 0, same.stderr);
+  assert.match(same.stdout, new RegExp(`${scope}/released@${version}\\s+\\d+ files\\s+shasum ${digest("released/one").slice(0, 12)}\\s+already there, identical$`, "mu"));
+  assert.match(same.stdout, /Every package is already there with these bytes\. Nothing was changed\./u);
+  never(registry, "remove"); never(registry, "publish"); never(registry, "whoami"); never(registry, "dist-tag");
+  // Other bytes at a version latest names: not a conflict to refuse either. The version is out; it stays as it
+  // is, and the line says the registry holds other bytes than this tarball's.
+  registry.calls.length = 0;
+  const other = await publish(registry, ["released/other"]);
+  assert.equal(other.status, 0, other.stderr);
+  assert.match(other.stdout, new RegExp(`${scope}/released@${version}\\s+\\d+ files\\s+shasum ${digest("released/other").slice(0, 12)}\\s+already latest, left alone; the registry holds other bytes \\(shasum ${digest("released/one").slice(0, 12)}\\)`, "u"));
+  assert.match(other.stdout, /Every package is already latest\. Nothing was changed\./u);
+  assert.doesNotMatch(other.stdout, /already there with these bytes|identical/u, "the registry does not hold these bytes, and the run does not say it does");
+  assert.equal(installed(registry, "released/one"), digest("released/one"), "what is latest is still there, with these bytes");
+  never(registry, "remove"); never(registry, "publish"); never(registry, "whoami"); never(registry, "dist-tag");
+  // Under --tag candidate the same: a version latest already names is not published under another tag either.
+  const tagged = memoryRegistry();
+  assert.equal((await publish(tagged, ["released/one"])).status, 0);
+  tagged.calls.length = 0;
+  const candidate = await publish(tagged, ["released/other"], "--tag", "candidate");
+  assert.equal(candidate.status, 0, candidate.stderr);
+  assert.match(candidate.stdout, /already latest, left alone; the registry holds other bytes/u);
+  assert.deepEqual(tagged.documents.get(`${scope}/released`).tags, { latest: version }, "nothing was published under candidate");
+  never(tagged, "publish");
+});
+
+test("when nothing was published, the last line says what was left alone and why, and claims neither more nor less", async () => {
+  // One released package the registry holds with other bytes, and one there with these bytes under a candidate
+  // tag: neither "every package is already latest" nor "already there with these bytes" is true of both.
+  const registry = memoryRegistry();
+  assert.equal((await publish(registry, ["released/one"])).status, 0);
+  assert.equal((await publish(registry, ["identical/same"], "--tag", "candidate")).status, 0);
+  registry.calls.length = 0;
+  const idle = await publish(registry, ["released/other", "identical/same"], "--tag", "candidate");
+  assert.equal(idle.status, 0, idle.stderr);
+  assert.match(idle.stdout, /Nothing was published: 1 package already latest, left alone \(the registry holds other bytes for it\), 1 package already there with these bytes\. Nothing was changed\./u);
+  assert.doesNotMatch(idle.stdout, /Every package is/u, "neither summary is true of both packages");
+  never(registry, "publish"); never(registry, "remove"); never(registry, "dist-tag");
+  // Every new name left out is on the registry in no sense at all, and is said so too.
+  const leftOut = memoryRegistry({ identity: undefined });
+  const excluded = await publish(leftOut, ["first-a/one", "first-b/two"], "--exclude-new");
+  assert.equal(excluded.status, 0, excluded.stderr);
+  assert.match(excluded.stdout, /Nothing was published: 2 packages new, left out\. Nothing was changed\./u);
+});
+
+test("--replace is what replaces a released version: it is removed, published and read back as before", async () => {
+  const registry = memoryRegistry();
+  assert.equal((await publish(registry, ["released/one"])).status, 0);
+  registry.calls.length = 0;
+  const replaced = await publish(registry, ["released/other"], "--replace");
+  assert.equal(replaced.status, 0, replaced.stderr);
+  assert.match(replaced.stdout, new RegExp(`${scope}/released@${version}\\s+\\d+ files\\s+shasum ${digest("released/other").slice(0, 12)}\\s+replaces the one there`, "u"));
+  assert.match(replaced.stdout, new RegExp(`1/1 ${scope}/released\\s+replaced\\s+shasum read back ${digest("released/other").slice(0, 12)}`, "u"));
+  assert.equal(installed(registry, "released/other"), digest("released/other"), "the registry now holds the new tarball");
+  assert.deepEqual(registry.documents.get(`${scope}/released`).tags, { latest: version }, "and latest names it again");
+  assert.deepEqual(callsStarting(registry, "remove"), [`remove ${scope}/released`]);
+  assert.deepEqual(callsStarting(registry, "publish"), [`publish ${scope}/released`]);
+});
+
+test("a run over packages already latest and packages not there yet publishes only the new ones", async () => {
+  // The publisher sees the nineteen one by one: a released one is left alone, and the run goes on to the rest
+  // instead of stopping.
+  const registry = memoryRegistry();
+  assert.equal((await publish(registry, ["released/one"])).status, 0);
+  registry.calls.length = 0;
+  const mixed = await publish(registry, ["released/one", "first-b/two"]);
+  assert.equal(mixed.status, 0, mixed.stderr);
+  assert.match(mixed.stdout, new RegExp(`${scope}/released@${version}\\s+\\d+ files\\s+shasum ${digest("released/one").slice(0, 12)}\\s+already there, identical$`, "mu"));
+  assert.match(mixed.stdout, new RegExp(`${scope}/first-b@${version}\\s+\\d+ files\\s+shasum ${digest("first-b/two").slice(0, 12)}\\s+not on the registry yet`, "u"));
+  assert.match(mixed.stdout, new RegExp(`1/1 ${scope}/first-b\\s+published\\s+shasum read back ${digest("first-b/two").slice(0, 12)}`, "u"), "the new one is counted alone");
+  assert.deepEqual(callsStarting(registry, "publish"), [`publish ${scope}/first-b`], "the released one was not published over");
+  assert.equal(installed(registry, "released/one"), digest("released/one"));
+  assert.equal(installed(registry, "first-b/two"), digest("first-b/two"));
+  assert.doesNotMatch(mixed.stdout, /Nothing was changed/u, "something was");
 });
 
 test("stops before removing anything when npm has no publishing identity, and says so", async () => {
@@ -380,7 +532,10 @@ test("npm's refusal of a dry run for an existing version does not excuse a diges
 
 test("--plan checks everything and changes nothing, and names what would happen", async () => {
   const registry = memoryRegistry();
-  assert.equal((await publish(registry, ["plan/old"])).status, 0);
+  // Published as a candidate, so that latest does not name the version: a version latest names is released and
+  // left alone. This one is on the registry with other bytes and not released, which a plan alone passes over
+  // (release-bundle.mjs asks for the plan with no --replace) and names as the replacement a --replace run makes.
+  assert.equal((await publish(registry, ["plan/old"], "--tag", "candidate")).status, 0);
   registry.calls.length = 0;
   const result = await publish(registry, ["plan/new", "plan-missing/one"], "--plan");
   assert.equal(result.status, 0, result.stderr);
@@ -514,6 +669,19 @@ test("refuses a missing --registry, no tarballs, and a missing npm, before askin
   assert.match(refusals[1], /at least one tarball is required/u);
   assert.match(refusals[2], /--npm <npm-cli-js> or the npm lifecycle variable npm_execpath/u);
   assert.deepEqual(registry.calls, [], "npm and the registry were asked nothing");
+});
+
+test("a registry that does not answer is stopped at with the connection's own reason, in the line of the package asked for", async () => {
+  // The one registry that speaks HTTP, as the bundle job's plan meets it. Node's fetch rejects a failed call with
+  // the bare `fetch failed` and keeps the reason in `cause`; a stop that printed only that named neither the
+  // package, the registry nor why. Port 1: Node's fetch refuses it before connecting (a bad port under the Fetch
+  // spec), and a connection that was refused would say ECONNREFUSED; either is the connection's own word.
+  const unreachable = httpRegistry(address.replace(/\/+$/u, ""));
+  await assert.rejects(unreachable.read(`${scope}/unreachable`, version),
+    /@anywhere-x\/unreachable: the registry at http:\/\/127\.0\.0\.1:1 did not answer \((?:ECONNREFUSED|bad port)\)/u);
+  await assert.rejects(unreachable.remove(`${scope}/unreachable`, "1-1"),
+    /@anywhere-x\/unreachable: the registry at http:\/\/127\.0\.0\.1:1 did not answer \((?:ECONNREFUSED|bad port)\)/u,
+    "a removal that cannot be made is said the same way");
 });
 
 test("run as a program, it reports a failure the way the shell sees it: one tagged line, the usage, exit 1", async () => {

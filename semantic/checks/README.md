@@ -48,6 +48,7 @@
 - 缺口阻塞，并在信息里点名证据该从哪条 lane 来：声明为 PostgreSQL / MySQL 的文件 → 对应的 `npm test -- --with-cluster=pg|mysql`；`shared` 文件 → 完整集群档；其余 → 标准档。没有手工名单，`config.json` 里把文件放进 `cluster_files` 就决定了它；
 - Windows 原生文件的证据只能在 Windows 测试主机上形成；在别的系统上它和其他缺口一样阻塞，除非调用方传 `--defer-windows`——推迟会被列出来，不会被藏起来；
 - 镜像的一条：POSIX 原生文件（bash、sandbox-exec、macOS 的测试，以及完整集群档）的证据只能在非 Windows 测试主机上形成；在 Windows 上它和其他缺口一样阻塞，除非调用方传 `--defer-posix`——同样列出来，不藏起来。两份声明（`windows_native_evidence` / `posix_native_evidence`）里的文件都必须被同一声明里的场景绑定才算数，一个文件不能两边都声明；
+- 推迟只覆盖本主机写不出的记录。本主机上跑过且失败的记录不算：缺口里有 `fail` 记录时，两份声明都不把它推迟，照样阻塞；此时另报一行 `N scenario(s) bound to tests have a failing record; run \`<lane>\`: <scenario> (<file>)`，点名场景、失败的文件和它的 lane——再跑这条 lane 看到的是失败本身，不是补一条记录；
 - 证据库还不存在（新 clone 没跑过 `npm test`）→ 只打印"先跑 `npm test`"，不阻塞。
 
 ## 术语表

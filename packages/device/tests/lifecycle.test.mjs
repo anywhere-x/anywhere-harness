@@ -105,7 +105,7 @@ async function fixture(t) {
 // Device's own `config` writes a profile.
 async function restrictToOwner(path) {
   if (process.platform !== 'win32') return;
-  const system = join(process.env.SystemRoot ?? process.env.SYSTEMROOT, 'System32');
+  const system = join(process.env.SystemRoot ?? process.env.SYSTEMROOT ?? 'C:\\Windows', 'System32');
   const run = promisify(execFile);
   const { stdout } = await run(join(system, 'whoami.exe'), ['/user', '/fo', 'csv', '/nh']);
   const sid = stdout.trim().split(',').at(-1).replaceAll('"', '');
