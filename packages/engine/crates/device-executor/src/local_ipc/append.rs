@@ -636,17 +636,21 @@ fn entry_matches(entry: Option<&Entry>, target: Target, params: &ModeParams) -> 
         return false;
     };
     match target {
-        Target::Write => {
+        Target::Write | Target::Pack => {
             // Resolve the named path the way `begin` resolved the stored one,
             // so `dir/../dir/x` and `dir/x` are one target and
-            // `dir/other.bin` is not. The parent exists: `begin` made it.
+            // `dir/other.bin` is not. The parent exists: `begin` made it, or
+            // it is the packed source's own. (A pack's source directory is
+            // spelled under the data root as given, while the stored target
+            // hangs under the resolved parent; on Windows the two spellings
+            // differ by the verbatim prefix, so the comparison has to resolve.)
             let Ok(parent) = leaf_directory(&named) else { return false };
             crate::resolve_target(&parent)
                 .ok()
                 .and_then(|parent| named.file_name().map(|leaf| parent.join(leaf)))
                 .is_some_and(|resolved| resolved == entry.target)
         }
-        Target::Unpack | Target::Pack => named == entry.target,
+        Target::Unpack => named == entry.target,
     }
 }
 
