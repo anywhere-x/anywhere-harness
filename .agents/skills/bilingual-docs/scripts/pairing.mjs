@@ -24,7 +24,9 @@ export function scopePredicate(manifest) {
 
 export function readAt(root, p) {
   const abs = join(root, p);
-  return existsSync(abs) && statSync(abs).isFile() ? readFileSync(abs, "utf8") : undefined;
+  // Line endings are the checkout's, not the document's: a Windows checkout with autocrlf reads every
+  // pair with CRLF, and a record line ending in `\r` matches neither `/path:` nor `  en: <hash>`.
+  return existsSync(abs) && statSync(abs).isFile() ? readFileSync(abs, "utf8").replace(/\r\n/gu, "\n") : undefined;
 }
 
 const KEY = /^(\/\S*):$/;
