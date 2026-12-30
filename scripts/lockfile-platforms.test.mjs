@@ -42,9 +42,13 @@ test("a published platform whose entry is complete installs; one that names no v
 });
 
 test("a platform that was never published is reported and does not block", () => {
+  // None is unpublished today: the list is empty since 0.3.1 put win32 on the registry. The state is still
+  // one a release can be in, so the audit is asked about a platform it is told is not published, and the
+  // empty default is what keeps a lockfile honest once the packages exist.
+  assert.deepEqual([...UNPUBLISHED_PLATFORMS], []);
   const name = "@anywhere-x/engine-win32-x64";
-  assert.ok(UNPUBLISHED_PLATFORMS.includes("win32-x64"));
-  const audit = auditPlatformEntries(lockfile({ engine: { [name]: releaseVersion } }, { declared: { [name]: { optional: true } } }));
+  const audit = auditPlatformEntries(lockfile({ engine: { [name]: releaseVersion } }, { declared: { [name]: { optional: true } } }),
+    { unpublished: ["win32-x64"] });
   assert.deepEqual(audit.blocking, []);
   assert.deepEqual(audit.unpublished.map(item => item.package), [name]);
 });
@@ -114,10 +118,15 @@ test("the real lockfile is read the same way: every platform entry lands in exac
   for (const item of audit.pending) {
     assert.equal(item.version, releaseVersion, `${item.package} is pending only because it is declared at the release version`);
   }
-  // On this tree the eight published platforms are declared at 0.3.0, which is not on the registry yet.
-  const published = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"].flatMap(p => ["engine", "device"].map(r => `@anywhere-x/${r}-${p}`));
-  for (const name of published) {
-    const entry = audit.pending.find(item => item.package === name) || audit.blocking.find(item => item.package === name);
-    assert.ok(entry, `${name} is unresolved on this tree, so it is reported somewhere`);
-  }
-});
+    // The real lockfile resolves every platform package: 0.3.1 is on the registry for all twelve, win32
+    // included, so nothing is pending, nothing is unpublished and nothing blocks, on a release branch or off.
+    // (Until the release was out these eight entries resolved to nothing and were pending on a release
+    // branch; that state is covered by the tests above, which build it by hand.)
+    const off = auditPlatformEntries(JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8")));
+    assert.deepEqual(off.blocking, [], "every platform entry installs");
+    assert.deepEqual(off.unpublished, []);
+    assert.deepEqual(audit.pending, []);
+    assert.equal(Object.keys(JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8")).packages)
+      .filter(path => /^node_modules\/@anywhere-x\/(?:engine|device)-[a-z0-9]+-[a-z0-9]+$/.test(path)).length, 12,
+      "the lockfile carries all twelve platform packages, resolved at the root where npm puts them");
+  });

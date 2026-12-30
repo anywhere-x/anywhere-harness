@@ -100,7 +100,7 @@ export function entryProblem(entry, name) {
  * whether its own entry is intact, or breaking the one complete entry would turn the finding from
  * a broken lockfile into "not published" and let it through. When a package is published, remove
  * its platform here; the audit then refuses a lockfile that still records it as unresolvable. */
-export const UNPUBLISHED_PLATFORMS = Object.freeze(["win32-arm64", "win32-x64"]);
+export const UNPUBLISHED_PLATFORMS = Object.freeze([]);
 
 /**
  * Read the lockfile as data and name every platform package it cannot install. No npm, no cache,
