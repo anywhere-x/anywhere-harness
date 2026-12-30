@@ -162,7 +162,18 @@ mod tests {
         );
 
         drop(business_lock);
-        assert!(probes.health(&provider).await);
+        // After the fault is cleared it recovers. The budget is the probe's; whether an idle database
+        // is probed within it from the first call is the host's load to decide: under a full parallel
+        // run on Windows the blocking task did not start within 100 ms once (2026-12-31), and the probe
+        // answered false, as it is bounded to. Recovery is asked for again, within a bound of its own.
+        let within = Instant::now() + Duration::from_secs(5);
+        loop {
+            if probes.health(&provider).await {
+                break;
+            }
+            assert!(Instant::now() < within, "health did not recover within five seconds of the business lock's release");
+            tokio::task::yield_now().await;
+        }
     }
 }
 

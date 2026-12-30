@@ -1163,7 +1163,10 @@ try {
     console.log("[test:dev] 无改动，未运行任何目标");
     process.exit(0);
   }
-  if (["suite", "dev", "test", "rust-fast"].includes(mode)) {
+  // Every mode that runs the Rust tests, `cargo test` included, sees the same fixtures. A `cargo
+  // build` or `cargo check` asks for none of them.
+  const runsRustTests = ["suite", "dev", "test", "rust-fast"].includes(mode) || (mode === "cargo" && subcommand === "test");
+  if (runsRustTests) {
     const redis = options.env.ENGINE_TEST_REDIS_SERVER || databasePath("redis", readMachine());
     if (!isAbsolute(redis) || !databaseVersion("redis", redis)) {
       throw new Error(`Redis test fixture missing. ${databaseTools.redis.repair}`);
@@ -1173,7 +1176,7 @@ try {
   // On Windows an engine test stands a remote Device's `/bin/sh` in with a POSIX shell the test
   // reads the name of (machine.mjs says where it comes from). Every mode that runs the Rust tests
   // hands it down; a Windows host with none is refused here, before anything is built.
-  if (process.platform === "win32" && ["suite", "dev", "test", "rust-fast", "cargo"].includes(mode)) {
+  if (process.platform === "win32" && runsRustTests) {
     const shell = posixShellPath();
     if (!shell) throw new Error(`POSIX shell missing for the Rust tests. ${posixShellInstall}`);
     options.env.ANYWHERE_TEST_POSIX_SHELL = shell;

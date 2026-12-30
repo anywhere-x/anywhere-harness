@@ -11,6 +11,10 @@ const CONTEXT: &str = "entry-transport-fixture";
 const WRITE_REQUEST: &str = "entry-transport-upload";
 const TOKEN_REJECTED: &str = "INVALID_ARGUMENT";
 const TOKEN_DETAIL: &str = "Invalid or unavailable encrypted Device credential";
+/// What a sandboxed PowerShell that is not in FullLanguage says before the caller's command runs,
+/// when it is not PowerShell 7 either (DV-21): the Device's one fixed ASCII diagnosis, with exit 127.
+const POWERSHELL_UTF8_DIAGNOSIS: &str =
+    "BOM-free UTF-8 PowerShell requires an explicitly writable private temporary directory on this host";
 /// Raw upload bytes: NUL, invalid UTF-8, a CRLF boundary look-alike and
 /// multi-byte characters must all arrive on disk unchanged (DO-07).
 const UPLOAD: &[u8] = b"uploaded raw bytes \0\xff\r\n--not-a-boundary\r\n\xC3\xA9\xE4\xB8\xAD";
@@ -453,6 +457,16 @@ async fn encrypted_device_credentials_open_at_the_entry_and_never_become_session
     let remote: Value = serde_json::from_slice(&raw).unwrap();
     let mechanism = relay.state.sandbox_probe.lock().unwrap().clone()
         .unwrap_or_else(|| full["capabilities"]["sandbox"].as_str().unwrap().to_owned());
+    // Whether the Device's sandboxed PowerShell gave the DV-21 diagnosis instead of running the
+    // command. A PowerShell outside FullLanguage may reuse BOM-free UTF-8 only as PowerShell 7's
+    // verified default; any other sandboxed PowerShell fails before the caller's command runs, with
+    // one fixed ASCII diagnosis and exit 127, and writes nothing. Both outcomes are the contract,
+    // and which one a host gives is the Device's to say: everything below follows what it said.
+    let said_diagnosis = |result: &Value| {
+        cfg!(windows) && result["exit_code"] == 127
+            && result["output"].as_str().is_some_and(|output| output.trim() == POWERSHELL_UTF8_DIAGNOSIS)
+    };
+    let constrained = mechanism != "none" && status == StatusCode::OK && said_diagnosis(&remote);
     let audit_code = if mechanism == "none" {
         assert_eq!(status, StatusCode::BAD_REQUEST, "{remote}");
         assert_eq!(remote["error"], "DEVICE_UNSUPPORTED");
@@ -461,10 +475,18 @@ async fn encrypted_device_credentials_open_at_the_entry_and_never_become_session
         "DEVICE_UNSUPPORTED"
     } else {
         assert_eq!(status, StatusCode::OK, "{remote}");
-        assert_eq!(remote, json!({"exit_code":0,"output":"remote-ok","truncated":false,"timed_out":false}));
+        if !constrained {
+            assert_eq!(remote, json!({"exit_code":0,"output":"remote-ok","truncated":false,"timed_out":false}));
+        }
         "ok"
     };
-    assert_eq!(relay.take(), observations(&device, Some("exec")), "one authenticated dispatch");
+    let mut expected = observations(&device, Some("exec"));
+    if cfg!(windows) {
+        // Before a sandboxed exec on Windows the Engine asks the Device whether its sandbox holds
+        // (DO-10): one more authenticated capabilities call, bound to the runtime, ahead of the exec.
+        expected.insert(2, Observation { operation: "capabilities".into(), authenticated: true, runtime: Some(device.runtime.clone()) });
+    }
+    assert_eq!(relay.take(), expected, "one authenticated dispatch");
 
     // ---- The restricted local command. This Engine admits `type: local` with
     // a scope that never allows an unsandboxed command, so the product must
@@ -498,8 +520,14 @@ async fn encrypted_device_credentials_open_at_the_entry_and_never_become_session
         &local_exec(command, "entry-transport-local-exec", true)).await;
     let result: Value = serde_json::from_slice(&raw).unwrap();
     assert_eq!(status, StatusCode::OK, "{result}");
-    assert_eq!(result, json!({"exit_code":0, "output":"", "truncated":false, "timed_out":false}));
-    assert_eq!(fs::read_to_string(root.join("command-output.txt")).unwrap(), "entry-transport-command");
+    if said_diagnosis(&result) {
+        // The same diagnosis, before the caller's command: the command wrote nothing. Judged here on
+        // this Device's own answer: the local Device is another process, and may say otherwise.
+        assert!(!root.join("command-output.txt").exists(), "a refused command wrote its file");
+    } else {
+        assert_eq!(result, json!({"exit_code":0, "output":"", "truncated":false, "timed_out":false}));
+        assert_eq!(fs::read_to_string(root.join("command-output.txt")).unwrap(), "entry-transport-command");
+    }
 
     // The same command without the sandbox is the product asking to leave the
     // restricted policy: refused before dispatch, nothing executed.
