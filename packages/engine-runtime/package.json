@@ -1,6 +1,6 @@
 {
   "name": "@anywhere-x/engine-runtime",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -36,10 +36,10 @@
     "test": "npm run build && node --test tests/runtime.test.ts tests/launcher-isolation.test.ts tests/spawn-error.test.ts tests/trusted-seed.test.ts tests/package-cold.test.ts tests/sync-engine.test.ts tests/platform-fallback.test.ts"
   },
   "dependencies": {
-    "@anywhere-x/engine-sdk": "0.3.0"
+    "@anywhere-x/engine-sdk": "0.3.1"
   },
   "optionalDependencies": {
-    "@anywhere-x/engine": "0.3.0"
+    "@anywhere-x/engine": "0.3.1"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
