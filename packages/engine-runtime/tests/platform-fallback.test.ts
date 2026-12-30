@@ -64,6 +64,8 @@ function consumer(t: { after: (fn: () => void) => void }, { entry = true, platfo
     // The platform package carries the executable itself, not a link to it: the Engine alone.
     cpSync(fixture.executablePath, join(bin, executableName));
     chmodSync(join(bin, executableName), 0o755);
+    // The copy stands for the fixture wherever the launcher starts it from.
+    fixture.aliases.push(join(bin, executableName));
     // Its manifest states the Engine and the Device protocol the Engine was compiled with. No Device
     // entry: the Device executor is distributed only through the Device platform packages (RT-02).
     writeFileSync(join(installed, "manifest.json"), `${JSON.stringify({
@@ -145,6 +147,7 @@ test("a host designation takes precedence over an installed platform package", a
   mkdirSync(join(world.root, "host engine"));
   cpSync(world.fixture.executablePath, designated);
   chmodSync(designated, 0o755);
+  world.fixture.aliases.push(designated);
   // Make the platform package's executable distinguishable: it must not be the one that runs.
   writeFileSync(join(world.installed!, "bin", executableName), "#!/bin/sh\nexit 99\n", { mode: 0o755 });
   const launcher = await world.load();
@@ -158,19 +161,24 @@ test("a host designation takes precedence over an installed platform package", a
     await engine.stop();
   }
   // A relative executablePath is resolved against the host's working directory, and still
-  // designates the host's executable rather than the package's.
+  // designates the host's executable rather than the package's. The working directory is back
+  // where it was before the test ends: on Windows a directory that is a working directory cannot
+  // be removed, and the consumer's cleanup removes the root.
   const hostCwd = process.cwd();
   process.chdir(world.root);
-  t.after(() => process.chdir(hostCwd));
-  const relative = join("host engine", "anywhere-engine");
-  const fromRelative = join(world.root, "from-relative");
-  mkdirSync(fromRelative);
-  const second = await launcher.startEngine({ executablePath: relative, dataDir: fromRelative });
   try {
-    assert.equal(second.baseUrl, fixtureUrl);
-    assert.equal(realpathSync(readFixtureReport(join(fromRelative, "fixture.json")).cwd), realpathSync(fromRelative));
+    const relative = join("host engine", "anywhere-engine");
+    const fromRelative = join(world.root, "from-relative");
+    mkdirSync(fromRelative);
+    const second = await launcher.startEngine({ executablePath: relative, dataDir: fromRelative });
+    try {
+      assert.equal(second.baseUrl, fixtureUrl);
+      assert.equal(realpathSync(readFixtureReport(join(fromRelative, "fixture.json")).cwd), realpathSync(fromRelative));
+    } finally {
+      await second.stop();
+    }
   } finally {
-    await second.stop();
+    process.chdir(hostCwd);
   }
 });
 
@@ -193,8 +201,11 @@ test("a designation makes the entry package unnecessary: it is not loaded when t
   // The same designation as a relative path, resolved against the host's working directory.
   const hostCwd = process.cwd();
   process.chdir(dirname(world.fixture.executablePath));
-  t.after(() => process.chdir(hostCwd));
-  await run({ executablePath: basename(world.fixture.executablePath) });
+  try {
+    await run({ executablePath: basename(world.fixture.executablePath) });
+  } finally {
+    process.chdir(hostCwd);
+  }
 });
 
 // The usual shape of "not installed": the launcher and the entry package are there (npm installs
