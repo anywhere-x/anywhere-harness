@@ -3,7 +3,7 @@ export { SseParser, connectProcessDirectory, connectSessionUpdates, AGENT_STREAM
 export type { ConnectOptions, SseConnection } from "../stream.js";
 export { observeSession, SessionObservationClosedError } from "../session-observer.js";
 export { TransportError } from "../errors.js";
-export { emptyLiveDocument, applyLiveOp, TOOL_OUTPUT_TAIL } from "../live.js";
+export { emptyLiveDocument, applyLiveOp } from "../live.js";
 export type { LiveApplyResult } from "../live.js";
 export { emptyObservation, applyObservationOpening, applyObservationHistoryPage, applyObservationFrame,
          observationHistoryRequest, observationTimeline, observationPreviews, observationCursor,

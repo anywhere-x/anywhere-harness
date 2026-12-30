@@ -23,7 +23,6 @@ use crate::{
 const INPUT_BYTES: usize = 8 * 1024 * 1024;
 const MAX_SOURCES: usize = 4096;
 const MAX_NATIVE_ENTRIES: usize = 4096;
-const DISPLAY_BYTES: usize = 4096;
 const TOKEN_NOTE: &str = "Estimated model input footprint. Provider-reported usage is separate.";
 /// Stable id of the read-time synthesized compaction-archive-directory reminder. It is not a
 /// committed context entry; its source record is delivered in `system_messages` under this id.
@@ -338,7 +337,7 @@ fn build(
         "note": if omitted_media {
             "Current model request preview. This authorized read did not fetch attachment bytes from the Device."
         } else {
-            "Current model request preview. Long display fields are shortened and transport credentials are omitted."
+            "Current model request preview. Transport credentials are omitted; text fields are complete."
         },
     });
     Ok(ContextProjection {
@@ -541,7 +540,6 @@ fn reasoning_preview(fields: &Map<String, Value>) -> Value {
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .take(64)
         .filter_map(|part| {
             (part["type"] == "summary_text")
                 .then(|| part["text"].as_str())
@@ -605,30 +603,28 @@ fn native_message(value: &Value) -> Value {
     Value::Object(out)
 }
 
+/// V-13 / SV-01: the credential boundary only. A `$secret` / `$enc` / `$encrypted` envelope and
+/// any credential-shaped key is withheld at every depth; strings, arrays and nesting are
+/// disclosed whole — the former 4096-byte clip, 64-member cap and depth-10 cap are gone.
 fn extension_preview(value: &Value, depth: usize) -> Value {
     match value {
-        Value::String(text) => Value::String(clip(text)),
         Value::Object(fields)
-            if depth >= 10
-                || fields
-                    .keys()
-                    .any(|key| matches!(key.as_str(), "$secret" | "$enc" | "$encrypted")) =>
+            if fields
+                .keys()
+                .any(|key| matches!(key.as_str(), "$secret" | "$enc" | "$encrypted")) =>
         {
             json!({})
         }
         Value::Object(fields) => Value::Object(
             fields
                 .iter()
-                .filter(|(key, _)| key.len() <= 256 && !private_key(key))
-                .take(64)
+                .filter(|(key, _)| !private_key(key))
                 .map(|(key, value)| (key.clone(), extension_preview(value, depth + 1)))
                 .collect(),
         ),
-        Value::Array(_) if depth >= 10 => json!([]),
         Value::Array(items) => Value::Array(
             items
                 .iter()
-                .take(64)
                 .map(|value| extension_preview(value, depth + 1))
                 .collect(),
         ),
@@ -721,6 +717,9 @@ fn display_blocks(wire: &Value) -> Vec<Value> {
     blocks
 }
 
+/// V-13 / SV-01: the preview is the complete source text, however long — the engine shortens
+/// nothing; fitting a list row on one line is the product's display decision. The former 60-word,
+/// 180-character cut is gone.
 fn entry_preview(message: &Message, blocks: &[Value]) -> String {
     let text = match message {
         Message::System(message) => &message.content,
@@ -746,31 +745,17 @@ fn entry_preview(message: &Message, blocks: &[Value]) -> String {
                 .filter_map(|block| block.get("text").and_then(Value::as_str)),
         );
     }
-    let mut preview = pieces
-        .into_iter()
-        .flat_map(str::split_whitespace)
-        .take(60)
-        .collect::<Vec<_>>()
-        .join(" ");
-    if let Some((end, _)) = preview.char_indices().nth(180) {
-        preview.truncate(end);
-        preview.push('…');
+    // Keep the text exactly as committed (no whitespace folding): the product renders it.
+    match pieces.into_iter().next() {
+        Some(text) => text.to_owned(),
+        None => String::new(),
     }
-    preview
 }
 
+/// V-13 / SV-01: a request field is disclosed as it is sent. The former 4096-byte clip with its
+/// ellipsis is gone; only credentials are withheld (see `extension_preview`).
 fn clip(text: &str) -> String {
-    if text.len() <= DISPLAY_BYTES {
-        return text.to_owned();
-    }
-    let mut end = DISPLAY_BYTES - '…'.len_utf8();
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    let mut result = String::with_capacity(DISPLAY_BYTES);
-    result.push_str(&text[..end]);
-    result.push('…');
-    result
+    text.to_owned()
 }
 
 fn token_note(opaque_reasoning: bool, omitted_media: bool) -> &'static str {
@@ -1006,7 +991,8 @@ mod tests {
         for principal in [OWNER, OTHER] {
             store.product_put(principal.product_id, "Fixture", KEY).await.unwrap();
         }
-        let persona = format!("Fixture persona {}", "界".repeat(DISPLAY_BYTES / 3));
+        // A persona far past the former 4096-byte display clip.
+        let persona = format!("Fixture persona {}", "界".repeat(6000));
         let mut config = json!({
             "model": {"provider":"openai-responses", "name":"fixture", "token":"hidden-model-token"},
             "system_prompt": persona,
@@ -1093,12 +1079,10 @@ mod tests {
             assert_eq!(engine_section["chars"], engine_rules.chars().count());
             let request_preview = preview.wire["request"]["input"][1]["content"]
                 .as_str().unwrap();
+            // SV-01: the request preview carries the persona whole, exactly as the source section does.
+            assert_eq!(request_preview, sections[1]["content"].as_str().unwrap());
             if is_main {
-                assert!(request_preview.len() <= DISPLAY_BYTES && request_preview.ends_with('…'));
-                let prefix = request_preview.strip_suffix('…').unwrap();
-                assert!(sections[1]["content"].as_str().unwrap().starts_with(prefix));
-            } else {
-                assert_eq!(request_preview, sections[1]["content"].as_str().unwrap());
+                assert!(!request_preview.ends_with('…') && request_preview.contains(&persona));
             }
             assert!(!preview.wire.to_string().contains("hidden-"));
             let estimated = preview.wire["token_distribution"]["total_estimated"].as_u64();

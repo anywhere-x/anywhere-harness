@@ -453,7 +453,8 @@ impl ContextSnapshot {
             let mut message = if entries_only {
                 public
             } else {
-                // Context debug shows bounded previews. Context entries is the authorized body read.
+                // Both surfaces publish the whole text (V-13); the projection only drops
+                // non-whitelisted fields and withholds credentials.
                 public_message(&Value::Object(public), TextMode::Preview)
                     .expect("context messages have already passed role validation")
             };
@@ -529,15 +530,16 @@ mod tests {
         .to_string()
     }
 
-    // @proves CF-30
+    // @proves CF-30 V-13
+    // @scenario context-detail-matches-request@1b373fc7e43be7d7
     #[test]
     fn context_snapshot_ignores_a_declared_mask_and_keeps_existing_field_filters() {
         // Both rows are legacy (no durable mirror): a context read no longer
-        // re-masks them with any configuration. What remains is the Detail and
-        // Preview projections: `tool_calls[].title` (not whitelisted) is dropped,
-        // a long `content` is clipped at the preview bound, and wire_entries keeps
-        // the unclipped original.
-        let mut long_content = "a".repeat(4091);
+        // re-masks them with any configuration. What remains is the field
+        // whitelist: `tool_calls[].title` (not whitelisted) is dropped, and a long
+        // `content` is published whole on every surface (V-13) — the former preview
+        // clip is gone.
+        let mut long_content = "a".repeat(6000);
         long_content.push_str("SEKRIT_STEP1 and KEEP_STEP2 tail");
 
         let raw_step1 = assistant_json(
@@ -586,18 +588,15 @@ mod tests {
             json!("legacy KEEP_STEP2 reply")
         );
 
-        // The existing field filters are unchanged: `title` never reached the
-        // Detail projection, the preview clips the over-long field, and the
-        // background copy clears `reasoning` on assistant messages.
+        // The field filters are unchanged: `title` never reached the projection, and the
+        // background copy clears `reasoning` on assistant messages. The long `content`
+        // reaches the debug surface whole — past the former 4096-byte clip, no ellipsis.
         let json = snapshot.into_json("s", "m", false);
         let entries = json["entries"].as_array().unwrap();
         assert!(entries[0]["tool_calls"][0].get("title").is_none());
         let step1_preview = entries[0]["content"].as_str().unwrap();
-        assert!(
-            step1_preview.ends_with('…'),
-            "the over-long field is still clipped"
-        );
-        assert!(step1_preview.len() <= 4096);
+        assert_eq!(step1_preview, long_content.as_str());
+        assert!(!step1_preview.ends_with('…'), "the over-long field is no longer clipped");
         assert_eq!(entries[1]["content"], json!("legacy KEEP_STEP2 reply"));
         assert_eq!(
             json["background_messages"][0]["content"],

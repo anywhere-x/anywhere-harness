@@ -327,7 +327,7 @@ export interface AgentState {
   permission_policy?: 'inherit' | 'custom' | null;
 }
 
-/** Current model request preview built from the effective configuration, with bounded request fields. */
+/** Current model request preview built from the effective configuration; text fields are complete, image data and credentials withheld. */
 export interface ContextWireProjection {
   /** Protocol name (openai-chat / anthropic-messages / openai-responses). */
   provider: string;
@@ -709,9 +709,9 @@ export interface LiveToolCallItem extends LiveItemBase {
 export interface LiveToolOutputItem extends LiveItemBase {
   kind: "tool_output";
   call_id: string;
-  /** Only the last `TOOL_OUTPUT_TAIL` characters are kept. */
+  /** Every character received so far; the engine trims nothing (SV-13). */
   text: string;
-  /** Number of leading characters already dropped; `text` length plus this is the total produced. */
+  /** Leading characters dropped by the producer — `0` from a current engine; `text` length plus this is the total produced. */
   dropped: number;
 }
 

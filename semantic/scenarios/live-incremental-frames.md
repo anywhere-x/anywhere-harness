@@ -15,7 +15,7 @@ The product has subscribed to session observation through the SDK. The model's b
 ## When
 
 1. The model begins a long output: the body entry first arrives as a complete entry, then each small increment arrives as the same `live` event, carrying the entry identity, the field, the Unicode code-point offset and the added body.
-2. The tool output exceeds the retention cap: the frame in which the tail trim happens carries the dropped count, and the consumer validates the offset by the dropped count plus the tail length.
+2. The tool output grows past 65,536 characters: the consumer validates each append's offset against the length of the text it holds, and every frame carries `dropped: 0`.
 3. Deliberately inject an increment frame with a wrong offset, then inject a frame with a duplicate `rev`.
 4. Disconnect and reconnect: the reconnect opens with a complete `live_snapshot`, and the subsequent increment frames continue to apply.
 5. A formal entry commits, its `replaces` pointing at the streaming preview entry; a late increment frame then arrives.
@@ -30,4 +30,4 @@ The product has subscribed to session observation through the SDK. The model's b
 ## Glossary
 
 - increment frame: a `live` event that appends a body to an existing live preview or modifies a designated field.
-- dropped count: the number of head code points already dropped when the tool output is tail-trimmed, explicitly declared by the producer in that frame.
+- dropped count: the number of head code points a `tool_output` entry has lost; the producer declares it on every frame and it stays `0` while no entry is trimmed.

@@ -885,15 +885,17 @@ mod tests {
         fact("model.call", text, 3)
     }
 
-    // @proves CF-30
-    // @scenario model-output-redaction@0d0b5c85e096d4f5
+    // @proves CF-30 V-13
+    // @scenario timeline-card-keeps-long-text@9e026d36225a1bf5
     #[test]
-    fn a_declared_term_straddling_the_preview_bound_is_replaced_whole() {
-        // The public preview keeps 4093 bytes and appends "…". The declared term
-        // starts two bytes before that line, so a card clipped before it was
-        // masked would store the fragment "SE…".
-        let mut title = "x".repeat(4091);
-        title.push_str("SEKRITTERM and a long tail that the bound clips away");
+    fn a_declared_term_far_past_the_former_bound_is_replaced_whole_and_the_card_is_published_whole() {
+        // The declared term sits far past the former 4096-byte preview clip, which used to
+        // cut the title off before the term was ever reached. Now the whole title is
+        // published, mask included, with no ellipsis.
+        let head = "x".repeat(6000);
+        let tail = "SEKRITTERM and a long tail that the former bound clipped away";
+        let mut title = head.clone();
+        title.push_str(tail);
         let model = json!({"outcome":"completed","attempts":1,"retries":[],"message":{
         "role":"assistant","content":"","tool_calls":[
             {"id":"call","name":"Read","title":title,"arguments":{"path":"/tmp/SEKRITTERM"}}
@@ -902,21 +904,10 @@ mod tests {
         let cards = timeline_patches(model_fact(&model), None, Some(&mask())).unwrap();
         let proposal = card(TimelineKind::ToolProposal, &cards);
         let stored_title = proposal["title"].as_str().unwrap();
-        // No part of the declared term survives, and the card is still bounded.
-        assert!(
-            !stored_title.contains("SEKR"),
-            "a fragment survives: …{}",
-            stored_title
-                .chars()
-                .rev()
-                .take(12)
-                .collect::<String>()
-                .chars()
-                .rev()
-                .collect::<String>()
-        );
-        assert!(stored_title.len() <= 4096);
-        assert!(stored_title.ends_with('…'));
+        // The whole title is published with the term replaced whole; no fragment, no clip.
+        assert_eq!(stored_title, format!("{head}{}", tail.replacen("SEKRITTERM", "[redacted]", 1)));
+        assert!(!stored_title.contains("SEKR"), "a fragment survives");
+        assert!(!stored_title.ends_with('…'), "the card is not clipped");
         assert_eq!(proposal["arguments"], json!({"path":"/tmp/[redacted]"}));
         // The call identity is not model output.
         assert_eq!(proposal["call_id"], json!("call"));
@@ -925,8 +916,8 @@ mod tests {
     // @proves CF-30
     #[test]
     fn every_model_output_surface_is_masked_and_the_fact_replays_identically() {
-        let mut title = "x".repeat(4091);
-        title.push_str("SEKRITTERM and a long tail that the bound clips away");
+        let mut title = "x".repeat(6000);
+        title.push_str("SEKRITTERM and a long tail");
         let model = json!({"outcome":"completed","attempts":1,"retries":[],"message":{
             "role":"assistant","content":"reply with SEKRITTERM inside","reasoning":"think SEKRITTERM",
             "tool_calls":[{"id":"call","name":"Read","title":title,"arguments":{"path":"/tmp/SEKRITTERM"}}]}}).to_string();
@@ -1346,8 +1337,9 @@ mod tests {
     }
 
     // @proves V-13
+    // @scenario timeline-long-compaction-text@20c45b590e2a39cd
     #[test]
-    fn compaction_summary_uses_the_larger_allowance_but_stays_bounded() {
+    fn compaction_summary_is_published_whole_with_no_bound() {
         let project = |summary: &str| -> String {
             let raw = json!({"outcome": "completed", "trigger": "predictive", "summary": summary})
                 .to_string();
@@ -1362,18 +1354,14 @@ mod tests {
             .into_fields();
             public["summary"].as_str().unwrap().to_owned()
         };
-        // Past the 4 KiB tool preview but inside the 40 KiB compaction allowance: kept whole.
-        // "汉" is three UTF-8 bytes, so 4000 repeats = 12000 bytes.
-        let long = "汉".repeat(4000);
-        let kept = project(&long);
-        assert_eq!(kept, long);
+        // Past the former 4 KiB tool preview and the former 40 KiB compaction allowance alike:
+        // published byte for byte, with no ellipsis and no bound (V-13).
+        // "汉" is three UTF-8 bytes, so 20000 repeats = 60000 bytes.
+        let huge = "汉".repeat(20000);
+        let kept = project(&huge);
+        assert_eq!(kept, huge);
         assert!(!kept.ends_with('…'));
-        // Past the 40 KiB allowance: clipped at a character boundary with an ellipsis, never unbounded.
-        let huge = "汉".repeat(20000); // 60000 bytes
-        let clipped = project(&huge);
-        assert!(clipped.ends_with('…'));
-        assert!(clipped.len() <= 40960);
-        assert!(huge.starts_with(clipped.strip_suffix('…').unwrap()));
+        assert_eq!(kept.len(), huge.len());
     }
 
     /// `input.rejected` → one standalone card. journal-core-fields § `input.rejected` and

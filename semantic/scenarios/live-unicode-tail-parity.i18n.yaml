@@ -2,18 +2,18 @@
 # a hash of its English and Chinese prose outside code blocks.
 # After editing either side, bring the other along and re-record with:
 #   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/live-unicode-tail-parity.md
-/multi-byte-progress-is-produced-tail-trimmed-and-consumed-by-the-same-code-point-rule:
+/multi-byte-progress-is-produced-and-consumed-by-the-same-code-point-rule-untrimmed:
   en: 830045357c5bb6fc
   zh: 80dcc69b265a5f20
-/multi-byte-progress-is-produced-tail-trimmed-and-consumed-by-the-same-code-point-rule/given:
+/multi-byte-progress-is-produced-and-consumed-by-the-same-code-point-rule-untrimmed/given:
   en: 781e80a5ddfe8cb0
   zh: 8814aea0dce0583c
-/multi-byte-progress-is-produced-tail-trimmed-and-consumed-by-the-same-code-point-rule/when:
-  en: bbeb64dd70f09730
-  zh: 7251fbf0977f311b
-/multi-byte-progress-is-produced-tail-trimmed-and-consumed-by-the-same-code-point-rule/then:
-  en: ac6186d2cc1b0b9c
-  zh: 9a4dca463e961417
-/multi-byte-progress-is-produced-tail-trimmed-and-consumed-by-the-same-code-point-rule/glossary:
-  en: e1b2a9e406aedf38
-  zh: 0faa1f4fe111f400
+/multi-byte-progress-is-produced-and-consumed-by-the-same-code-point-rule-untrimmed/when:
+  en: cd01d7dbea83713a
+  zh: f8fdbbe0617122e6
+/multi-byte-progress-is-produced-and-consumed-by-the-same-code-point-rule-untrimmed/then:
+  en: 32aed2459cbb956d
+  zh: d9d8fa49d12e7ddc
+/multi-byte-progress-is-produced-and-consumed-by-the-same-code-point-rule-untrimmed/glossary:
+  en: 31d80665d7816a96
+  zh: 88acc6879ad5b44b

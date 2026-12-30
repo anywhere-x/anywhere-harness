@@ -10,7 +10,7 @@
  * Rules (one to one with the protocol shared with the engine):
  * - An operation whose `rev` is not greater than the `rev` of the document in hand is dropped: duplicates, replays and
  *   overlaps at the boundary between a snapshot and a resume are all harmless;
- * - `put` creates or replaces an entry whole; `append` verifies that `offset` equals the absolute length in hand, then appends and trims;
+ * - `put` creates or replaces an entry whole; `append` verifies that `offset` equals the absolute length in hand, then appends;
  * - `patch` merges scalar fields only; `remove` deletes by key;
  * - After applying, `doc.rev` is set to the event's `rev`, a new object is returned, and the input is never mutated.
  *
@@ -19,13 +19,6 @@
  * The only error code is `offset_mismatch` -- the event does not match the document in hand and the only recovery is
  * to take a fresh snapshot. */
 import type { LiveDocument, LiveEvent, LiveItem } from "./types.js";
-
-/**
- * The number of trailing characters kept for a `tool_output` entry.
- * It must equal the engine's trimming constant: both sides trim by the same rule, so `offset` matches by absolute
- * position; the complete result is the tool card after the tool ends.
- */
-export const TOOL_OUTPUT_TAIL = 65536;
 
 /** The result of `applyLiveOp`. When `applied` is false the returned document is the original one (the same object). */
 export interface LiveApplyResult {
@@ -81,7 +74,6 @@ function applyPut(
   const item = event["item"];
   if (!isRecord(item) || !hasIdentity(item)) return notApplied(doc);
   const next: Record<string, unknown> = { ...item }; // a copy: the caller mutating its own instance does not affect the document
-  if (next["kind"] === "tool_output") trimToolOutput(next);
   return changed(rev, items, item["key"] as string, next);
 }
 
@@ -103,7 +95,8 @@ function applyAppend(
   const existing = item[field];
   if (typeof existing !== "string") return notApplied(doc);
 
-  // `tool_output`'s offset counts absolute positions: already dropped leading characters still count toward the length.
+  // `tool_output`'s offset counts absolute positions. The engine trims nothing (SV-13), so `dropped` is 0 from a
+  // current producer; a non-zero value declared by an older one still counts, and this applier never adds to it.
   const dropped = item["kind"] === "tool_output" && isCount(item["dropped"]) ? (item["dropped"] as number) : 0;
   const absolute = dropped + codePointLength(existing);
 
@@ -117,7 +110,6 @@ function applyAppend(
   const next: Record<string, unknown> = { ...item, [field]: existing + text };
   const stats = event["stats"];
   if (isRecord(stats)) next["stats"] = stats; // when stats is present it replaces the field whole (the estimated speed is refreshed with each fragment)
-  if (item["kind"] === "tool_output" && field === "text") trimToolOutput(next);
   return changed(rev, items, key, next);
 }
 
@@ -175,18 +167,6 @@ function covers(existing: string, dropped: number, offset: number, text: string,
   const length = end - from;
   const local = from - dropped;
   return Array.from(existing).slice(local, local + length).join("") === points.slice(from - offset, from - offset + length).join("");
-}
-
-/** Trim to `TOOL_OUTPUT_TAIL`: only the tail is kept, and the count of dropped leading characters is recorded in `dropped`. */
-function trimToolOutput(item: Record<string, unknown>): void {
-  const text = item["text"];
-  if (typeof text !== "string" || text.length <= TOOL_OUTPUT_TAIL) return;
-  const points = Array.from(text);
-  const excess = points.length - TOOL_OUTPUT_TAIL;
-  if (excess <= 0) return;
-  const dropped = isCount(item["dropped"]) ? (item["dropped"] as number) : 0;
-  item["text"] = points.slice(excess).join("");
-  item["dropped"] = dropped + excess;
 }
 
 /** The common identity fields of an entry: missing any one of them counts as malformed input (not applied). */

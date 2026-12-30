@@ -34,23 +34,36 @@ fn output(text: String) -> LiveOperation {
     }
 }
 
+// @proves SV-13
+// @scenario live-tool-output-not-trimmed@9b202c34ab176a3d
 #[test]
-fn bounds_tool_output_by_unicode_and_keeps_the_absolute_offset() {
+fn keeps_tool_output_whole_and_counts_the_offset_in_code_points() {
+    // Past the former 65536-code-point tail trim: nothing is dropped from the head.
+    let kept = MAX_TOOL_OUTPUT_CHARS * 2 + 3;
     let binding = binding("current");
     let mut snapshot = LiveSnapshot::default();
     let event = apply(
         &mut snapshot,
         &binding,
-        mutation(&binding, output("字".repeat(MAX_TOOL_OUTPUT_CHARS + 1))),
+        mutation(&binding, output("字".repeat(kept))),
     )
     .unwrap()
     .unwrap();
     assert_eq!(event.rev, 1);
+    {
+        let item = &snapshot.items["live:tool_output:fixture"];
+        let LiveKind::ToolOutput { text, dropped, .. } = &item.details else {
+            panic!("fixture output")
+        };
+        assert_eq!(*dropped, 0, "no head is trimmed");
+        assert_eq!(text.chars().count(), kept);
+    }
+    // The same entry put again with the same text changes nothing: no rev, no event.
     assert!(
         apply(
             &mut snapshot,
             &binding,
-            mutation(&binding, output("字".repeat(MAX_TOOL_OUTPUT_CHARS + 1)))
+            mutation(&binding, output("字".repeat(kept)))
         )
         .unwrap()
         .is_none()
@@ -71,14 +84,14 @@ fn bounds_tool_output_by_unicode_and_keeps_the_absolute_offset() {
         apply(
             &mut snapshot,
             &binding,
-            append(MAX_TOOL_OUTPUT_CHARS as u64)
+            append(kept as u64 - 1)
         ),
         Err(LiveError::Invalid)
     ));
     let event = apply(
         &mut snapshot,
         &binding,
-        append(MAX_TOOL_OUTPUT_CHARS as u64 + 1),
+        append(kept as u64),
     )
     .unwrap()
     .unwrap();
@@ -87,8 +100,8 @@ fn bounds_tool_output_by_unicode_and_keeps_the_absolute_offset() {
     let LiveKind::ToolOutput { text, dropped, .. } = &item.details else {
         panic!("fixture output")
     };
-    assert_eq!(*dropped, 2);
-    assert_eq!(text.chars().count(), MAX_TOOL_OUTPUT_CHARS);
+    assert_eq!(*dropped, 0);
+    assert_eq!(text.chars().count(), kept + 1);
     assert!(text.ends_with('文'));
     let roundtrip = serde_json::to_vec(&snapshot).unwrap();
     assert_eq!(

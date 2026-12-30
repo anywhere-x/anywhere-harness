@@ -481,8 +481,11 @@ async fn user_and_tool_images_cross_real_http_after_reopening_committed_history(
                 .any(|media| media["path"] == USER_PATH)
         }));
         let preview = preview.to_string();
+        // Image bytes are still withheld (the read surface never fetches them) ...
         assert!(!preview.contains(PNG) && !preview.contains(GIF));
-        assert!(!preview.contains(&"界".repeat(2_000)));
+        // ... but the tool's text is not: SV-01 / V-13 publish it whole, past the former
+        // 4096-byte display clip, so the 2000-character body appears in the preview intact.
+        assert!(preview.contains(&"界".repeat(2_000)));
         let context = snapshot.into_json(&session, "m", false);
         let entries = context["entries"].as_array().unwrap();
         let tool = entries

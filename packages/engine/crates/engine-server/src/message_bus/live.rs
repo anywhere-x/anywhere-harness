@@ -8,7 +8,10 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) const MAX_LIVE_DOCUMENT_BYTES: usize = 2 * 1024 * 1024;
 pub(crate) const MAX_ITEMS: usize = 128;
-const MAX_TOOL_OUTPUT_CHARS: usize = 65_536;
+/// SV-13: a `tool_output` entry keeps every code point received and is never trimmed
+/// on its own; the test keeps this former tail bound as the size that must survive whole.
+#[cfg(test)]
+pub(crate) const MAX_TOOL_OUTPUT_CHARS: usize = 65_536;
 const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
 const TOOL_EVIDENCE_KEY_PREFIX: &str = "internal:model-tool-evidence:";
 
@@ -523,9 +526,7 @@ pub(crate) fn apply_operation(
                     return Err(LiveError::Invalid);
                 }
             }
-            if let LiveKind::ToolOutput { text, dropped, .. } = &mut item.details {
-                trim_tool_output(text, dropped)?;
-            }
+            // SV-13: a `tool_output` put is stored whole; the document bound below is the only capacity rule.
             if items.get(&item.key) == Some(&item) {
                 return Ok(None);
             }
@@ -675,27 +676,9 @@ fn append(
         *current_stats = stats.clone();
     }
     value.push_str(text);
-    if let Some(dropped) = dropped {
-        trim_tool_output(value, dropped)?;
-    }
+    // SV-13: nothing is trimmed from the head, so `dropped` keeps the value the entry was
+    // created with (0 from this engine) and the absolute offset check above stays the one rule.
     Ok(changed)
-}
-
-fn trim_tool_output(text: &mut String, dropped: &mut u64) -> Result<(), LiveError> {
-    let discard = text.chars().count().saturating_sub(MAX_TOOL_OUTPUT_CHARS);
-    if discard != 0 {
-        let boundary = text
-            .char_indices()
-            .nth(discard)
-            .expect("kept tool output")
-            .0;
-        text.drain(..boundary);
-    }
-    *dropped = dropped
-        .checked_add(discard as u64)
-        .filter(|value| *value <= MAX_SAFE_INTEGER)
-        .ok_or(LiveError::AtCapacity)?;
-    Ok(())
 }
 
 pub(crate) fn encoded_size(value: &impl Serialize) -> Result<usize, LiveError> {

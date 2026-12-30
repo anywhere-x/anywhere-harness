@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/live-tool-output-not-trimmed.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/live-tool-output-not-trimmed.md
+/:
+  en: 0c75267c9e993e97
+  zh: fd38dfff2c151f4d
+/given:
+  en: 60c02caf81ec120d
+  zh: 062432b6ee6134af
+/when:
+  en: 9626fbd9893da6a9
+  zh: 6f15350ceb3ed61a
+/then:
+  en: dd54f42ea867a94c
+  zh: 584cd02138a73280
+/glossary:
+  en: 8d98657613ab9cc4
+  zh: fb951fa123d17a35

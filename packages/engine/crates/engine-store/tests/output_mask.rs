@@ -553,7 +553,7 @@ async fn tool_card(f: &Fixture, run: &str, session: Option<&str>) -> Value {
 // number token. CF-30 matches "structured JSON by decoded token", the same as
 // CF-29: a number argument equal to a declared term is replaced like a string,
 // at the step's own projection.
-// @scenario model-output-redaction@0d0b5c85e096d4f5
+// @scenario model-output-redaction@beefd1e07543e210
 // @proves CF-30
 #[tokio::test]
 async fn sqlite_a_number_argument_equal_to_a_declared_term_is_replaced_like_a_string() {
@@ -596,25 +596,26 @@ async fn sqlite_a_number_argument_equal_to_a_declared_term_is_replaced_like_a_st
     assert!(stored.contains("8645019"), "the fact keeps the original number token");
 }
 
-/// A public card is bounded: the step's mask runs on the model-output fields
-/// before the preview clip, so a declared term straddling the bound is
-/// replaced whole — no fragment of it is ever stored in half. The same
-/// projection rebuilds the card on archive restore and on fork, so the
-/// rebuilt card is byte-for-byte the committed one.
-// @proves CF-30
+/// A public card is published whole: the step's mask runs on the
+/// model-output fields and the masked text is stored at its full length — no
+/// clip, no ellipsis (V-13), and a declared term is replaced whole, never
+/// stored in half. The same projection rebuilds the card on archive restore
+/// and on fork, so the rebuilt card is byte-for-byte the committed one.
+// @proves CF-30 V-13
+// @scenario timeline-card-keeps-long-text@9e026d36225a1bf5
 #[tokio::test]
-async fn sqlite_a_masked_card_is_clipped_after_masking_and_rebuilds_identically_on_restore_and_fork() {
+async fn sqlite_a_masked_card_is_published_whole_and_rebuilds_identically_on_restore_and_fork() {
     use anywhere_engine_store::store::{ArchiveSession, ArchiveStore, ArchiveTarget, ForkOutcome, RewindForkStore, SessionFork};
 
-    // PREVIEW_BYTES is 4096; the preview keeps 4093 bytes and appends "…".
-    const LIMIT: usize = 4093;
+    // A title far past the former 4096-byte preview clip, with the declared
+    // term well past that line: under the old clip everything from the term on
+    // was cut away; now the whole title, mask included, reaches the card.
+    const HEAD: usize = 6000;
     let f = Fixture::new().await.with_factory();
     let (lease, version) = f.start_with(&config("SEKRITTERM")).await;
-    // The term begins two bytes before the clip line: masking after the clip
-    // would leave a visible "SE" prefix; masking before it removes the term
-    // whole and the clip then bounds the masked text.
-    let mut title = "x".repeat(LIMIT - 2);
-    title.push_str("SEKRITTERM and the rest of a very long title that is clipped away");
+    let mut title = "x".repeat(HEAD);
+    let tail = "SEKRITTERM and the rest of a very long title that used to be clipped away";
+    title.push_str(tail);
     let version = f
         .commit(
             &lease,
@@ -648,12 +649,12 @@ async fn sqlite_a_masked_card_is_clipped_after_masking_and_rebuilds_identically_
 
     let committed = tool_card(&f, RUN, None).await;
     let committed_title = committed["title"].as_str().expect("the title is a string").to_owned();
-    // No part of the declared term survives: the replacement is longer than
-    // the two bytes at the bound, so the clip may cut the mark's own tail, but
-    // it can never expose a prefix of the term.
-    assert!(!committed_title.contains("SEKR"), "the card shows a fragment of the term: …{}",
-        &committed_title[committed_title.len().saturating_sub(12)..]);
-    assert!(committed_title.len() <= 4096, "the card stays within the public preview bound");
+    // The whole title is published — past the former clip line, with no ellipsis — and the
+    // term is replaced whole by the mark: no fragment of it is ever stored in half.
+    let masked_tail = tail.replacen("SEKRITTERM", "[redacted]", 1);
+    assert_eq!(committed_title, format!("{}{masked_tail}", "x".repeat(HEAD)));
+    assert!(!committed_title.contains("SEKR"), "the card shows a fragment of the term");
+    assert!(!committed_title.ends_with('…'), "the card is not clipped");
 
     // Archive and restore: the card is rebuilt from the journal fact by the
     // same step projection, byte-for-byte the committed one.

@@ -1151,8 +1151,8 @@
       ],
       "status": "有效",
       "reviewed": {
-        "by": "Anywhere main agent (session s-d22a0db8e322eb74512fe7fd1e34d212), 2026-12-25: English translation reviewed against the Chinese original it derives from — modal strength one-to-one (不得/MUST NOT, 必须/MUST, 只能/only), machine tokens and constraint ids preserved; 13 strength errors found across the corpus and fixed before signing (5 negative-raising prohibitions, 1 prohibition weakened to a statement, 4 weakened obligations, 3 folded modals). Test evidence from the full npm test on the same input. Implementation itself not re-read.",
-        "digest": "035bcabf99833cd1"
+        "by": "Anywhere main agent (session s-c300278ac25ef07cf32d35622224ca8b), 2026-12-29: constraint text changed by the remove-projection-clips work — the public card projection no longer clips text, caps members or limits depth (V-13); implementation re-read against the new text (engine-store observe/projection_fields.rs: extension() keeps only the credential boundary, preview() returns the text as committed, the compaction card clones summary/reason); the credential boundary (CF-29/CF-30 secret_field filter) is preserved unchanged. Evidence: full npm test on this input, 897/897 results pass — store output_mask 8/8, observe 16/16, projection unit tests, scenarios timeline-card-keeps-long-text / timeline-long-compaction-text / timeline-long-model-text / model-output-redaction pass. The 400-character subagent result_preview is a directory summary field and was deliberately left bounded.",
+        "digest": "0736fd378e33e889"
       }
     },
     {

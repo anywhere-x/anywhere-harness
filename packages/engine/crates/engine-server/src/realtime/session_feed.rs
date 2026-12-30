@@ -103,8 +103,9 @@ impl SessionFeed {
                 text,
                 stats,
             }) => {
-                // The trimmed head, declared when the tail rule discarded code points
-                // with this very append (the consumer checks offset = dropped + tail).
+                // The head the producer declares as dropped (SV-13: 0, the engine trims
+                // nothing), forwarded so the consumer's `offset = dropped + length` check
+                // has the one number it needs.
                 let dropped = match self.preview.items.get(&key) {
                     Some(LiveItem {
                         details: LiveKind::ToolOutput { dropped, .. },
@@ -389,7 +390,7 @@ mod tests {
     use anywhere_engine_store::store::observe::ObservationWatermark;
 
     // @proves SV-13
-    // @scenario live-incremental-frames@c624f00c6a003ba9
+    // @scenario live-incremental-frames@cc690154fcff3845
     #[test]
     fn shares_snapshot_and_cumulative_preview_encoding_with_eight_subscribers() {
         let agent = "encoding-agent";

@@ -597,7 +597,7 @@ async fn stop_closes_the_predicted_step_with_tool_only_output_and_rebuilds_its_c
 }
 
 // @proves S-05 CF-30 V-01
-// @scenario model-output-redaction@0d0b5c85e096d4f5
+// @scenario model-output-redaction@beefd1e07543e210
 // A stop stores a single body. A local original is redacted for the public
 // card; an already-public fallback must not mask the replacement itself again.
 #[tokio::test]

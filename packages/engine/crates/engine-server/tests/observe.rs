@@ -1176,8 +1176,11 @@ async fn exposes_six_history_routes_with_scoped_json_and_consistent_revision() {
         .iter()
         .find(|item| item["kind"] == "input" && item["request_id"] == "first-input")
         .unwrap();
+    // V-13: the 9000-byte input body reaches the timeline card whole; the former
+    // 4096-byte clip with its ellipsis is gone.
     let preview = input["input"]["text"].as_str().unwrap();
-    assert!(preview.len() <= 4096 && preview.ends_with('…'));
+    assert_eq!(preview, "字".repeat(3000));
+    assert!(!preview.ends_with('…'));
     let mut journal_query = target.clone();
     journal_query["limit"] = json!(1);
     let journal = server.ok("/v1/journal", &bearer, journal_query.clone());
@@ -1288,8 +1291,12 @@ async fn exposes_six_history_routes_with_scoped_json_and_consistent_revision() {
             &request[native_root][0]["content"]
         };
         assert!(system.as_str().unwrap().starts_with("# Working instructions"));
+        // SV-01: the request preview carries the user turn whole — the same complete
+        // body `entries[0].content` already carries above — inside its <user> wrapper.
         let user = request[native_root][index]["content"].as_str().unwrap();
-        assert!(user.starts_with("<user received_at=") && user.contains(">字") && user.len() <= 4096 && user.ends_with('…'));
+        assert!(user.starts_with("<user received_at=") && user.contains(">字") && user.ends_with("</user>"),
+            "{protocol}: the user turn is wrapped, not clipped");
+        assert!(user.contains(&"字".repeat(3000)), "{protocol}: the body is complete");
         let user_card = wire["cards"]
             .as_array()
             .unwrap()

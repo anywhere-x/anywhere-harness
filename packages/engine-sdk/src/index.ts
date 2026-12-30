@@ -42,7 +42,7 @@ export type { ProductRegistration, ProductJwtOptions } from "./product-auth.js";
 export { SseParser, connectProcessLog, AGENT_STREAM_LIMITS } from "./stream.js";
 export type { ConnectOptions, ProcessLogOptions, SessionObservationCloseReason, SseConnection } from "./stream.js";
 export { SessionObservationClosedError } from "./session-observer.js";
-export { emptyLiveDocument, applyLiveOp, TOOL_OUTPUT_TAIL } from "./live.js";
+export { emptyLiveDocument, applyLiveOp } from "./live.js";
 export type { LiveApplyResult } from "./live.js";
 export { emptyObservation, applyObservationOpening, applyObservationHistoryPage, applyObservationFrame,
          observationHistoryRequest, observationTimeline, observationPreviews, observationCursor } from "./observation.js";

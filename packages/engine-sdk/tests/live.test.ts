@@ -1,11 +1,11 @@
 /* Tests of the live document applier (the live view protocol of SV-03):
- * the four operations, version-number deduplication, offset validation, the trimming rule, and malformed input never throwing.
+ * the four operations, version-number deduplication, offset validation, the untrimmed `tool_output`, and malformed input never throwing.
  * @scenario sdk-client@b267230c703a849d
  */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 
-import { applyLiveOp, emptyLiveDocument, TOOL_OUTPUT_TAIL } from "../dist/live.js";
+import { applyLiveOp, emptyLiveDocument } from "../dist/live.js";
 import type {
   LiveDocument,
   LiveEvent,
@@ -58,7 +58,7 @@ function run(doc: LiveDocument, events: LiveEvent[]): LiveDocument {
   return current;
 }
 
-// @scenario live-unicode-tail-parity@028b37455557f9fb
+// @scenario live-unicode-tail-parity@0c948fd570babef1
 // @proves SV-13 N-13
 describe("Unicode code point offsets and tails", () => {
   for (const kind of ["text", "thinking", "tool_call", "tool_output"]) {
@@ -90,20 +90,23 @@ describe("Unicode code point offsets and tails", () => {
   }
 
   for (const seed of ["中", "😀", "a中😀é🚀"]) {
-    test(`put and append preserve complete code points at 65536: ${seed}`, () => {
-      const points = Array.from(seed.repeat(TOOL_OUTPUT_TAIL + 1));
-      for (const count of [TOOL_OUTPUT_TAIL - 1, TOOL_OUTPUT_TAIL, TOOL_OUTPUT_TAIL + 1]) {
+    // @scenario live-tool-output-not-trimmed@9b202c34ab176a3d
+    test(`put and append keep every complete code point past 65536: ${seed}`, () => {
+      const points = Array.from(seed.repeat(70_000));
+      for (const count of [65_535, 65_536, 65_537, 70_000]) {
         const text = points.slice(0, count).join("");
+        // A producer that never trims declares `dropped: 0`; a non-zero value from an older
+        // producer is still honoured by the offset rule (offset = dropped + length) and is never increased here.
         let doc = run(emptyLiveDocument(), [{ rev: 1, op: "put", item: outputItem({ text, dropped: 7 }) }]);
         let expected = Array.from(text);
         let absolute = 7 + count;
         const key = "live:tool_output:c1";
         const check = () => {
           const item = doc.items[key] as LiveToolOutputItem;
-          assert.equal(item.text, expected.slice(-TOOL_OUTPUT_TAIL).join(""));
-          assert.equal(Array.from(item.text).length, Math.min(expected.length, TOOL_OUTPUT_TAIL));
+          assert.equal(item.text, expected.join(""));
+          assert.equal(Array.from(item.text).length, expected.length);
           assert.equal(item.text.isWellFormed(), true);
-          assert.equal(item.dropped, absolute - Math.min(expected.length, TOOL_OUTPUT_TAIL));
+          assert.equal(item.dropped, 7, "the applier never adds to the dropped count");
         };
         check();
         for (const text of ["😀", "a", "尾🚀", ""]) {
@@ -422,22 +425,19 @@ describe("unknown operations and malformed input never throw", () => {
   });
 });
 
-describe("tool_output trimming", () => {
-  test("the constant matches the engine: 65536", () => {
-    assert.equal(TOOL_OUTPUT_TAIL, 65536);
-  });
-
-  test("put 200k characters: only the last 65536 are kept and dropped records the rest", () => {
+// @scenario live-tool-output-not-trimmed@9b202c34ab176a3d
+// @proves SV-13
+describe("tool_output is not trimmed", () => {
+  test("put 200k characters: every character is kept and dropped stays 0", () => {
     const text = "a".repeat(200_000);
     const doc = run(emptyLiveDocument(), [{ rev: 1, op: "put", item: outputItem({ text }) }]);
     const item = doc.items["live:tool_output:c1"] as LiveToolOutputItem;
-    assert.equal(item.text.length, 65_536);
-    assert.equal(item.text, text.slice(200_000 - 65_536));
-    assert.equal(item.dropped, 200_000 - 65_536);
-    assert.equal(item.dropped + item.text.length, 200_000, "the absolute length still equals the total produced");
+    assert.equal(item.text, text);
+    assert.equal(Array.from(item.text).length, 200_000);
+    assert.equal(item.dropped, 0);
   });
 
-  test("fragment appends totalling 200k characters: trimmed the same way, with dropped accumulating", () => {
+  test("fragment appends totalling 200k characters: still nothing dropped", () => {
     let doc = run(emptyLiveDocument(), [{ rev: 1, op: "put", item: outputItem() }]);
     let rev = 1;
     let absolute = 0;
@@ -447,13 +447,13 @@ describe("tool_output trimming", () => {
       absolute += text.length;
     }
     const item = doc.items["live:tool_output:c1"] as LiveToolOutputItem;
-    assert.equal(item.text.length, TOOL_OUTPUT_TAIL);
+    assert.equal(item.text.length, absolute);
     assert.equal(absolute, 200_000);
     assert.equal(item.dropped + item.text.length, absolute);
-    assert.equal(item.dropped, 200_000 - TOOL_OUTPUT_TAIL);
+    assert.equal(item.dropped, 0);
   });
 
-  test("after trimming, appends still continue by absolute position (offset = dropped + current text length)", () => {
+  test("appends continue by absolute position (offset = dropped + current text length)", () => {
     const doc = run(emptyLiveDocument(), [
       { rev: 1, op: "put", item: outputItem({ text: "x".repeat(70_000) }) },
     ]);
@@ -464,11 +464,11 @@ describe("tool_output trimming", () => {
     ]);
     const item = after.items["live:tool_output:c1"] as LiveToolOutputItem;
     assert.equal(item.text.endsWith("tail"), true);
-    assert.equal(item.text.length, TOOL_OUTPUT_TAIL);
+    assert.equal(item.text.length, 70_004);
     assert.equal(item.dropped + item.text.length, absolute + 4);
   });
 
-  test("a duplicate fragment lying entirely in the dropped leading part: not applied, no error", () => {
+  test("a duplicate fragment is still recognised by absolute position, not applied, no error", () => {
     const doc = run(emptyLiveDocument(), [
       { rev: 1, op: "put", item: outputItem({ text: "y".repeat(70_000) }) },
     ]);
@@ -477,7 +477,7 @@ describe("tool_output trimming", () => {
       op: "append",
       key: "live:tool_output:c1",
       field: "text",
-      offset: 0,
+      offset: 65_000,
       text: "y".repeat(100),
     });
     assert.equal(result.applied, false);
