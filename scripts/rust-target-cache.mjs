@@ -133,9 +133,13 @@ async function runProtectedCommand() {
       ...process.env,
       CARGO_LOG: [process.env.CARGO_LOG, fingerprintLog + "=debug"].filter(Boolean).join(","),
     } : process.env;
+    // A script in Cargo's place is run by Node: macOS executes a `.mjs` with a shebang straight
+    // from its path, Windows answers EFTYPE. (The cluster tier hands the driver its Cargo proxy.)
+    const script = process.platform === "win32" && /\.(?:m?js)$/i.test(executable);
     const child = merged
       ? spawn("/bin/sh", ["-c", 'exec "$@" 2>&1', "cargo", executable, ...args], { stdio: [0, "pipe", 2], env })
-      : spawn(executable, args, { stdio: track ? [0, "pipe", "pipe"] : "inherit", env });
+      : spawn(script ? process.execPath : executable, script ? [executable, ...args] : args,
+        { stdio: track ? [0, "pipe", "pipe"] : "inherit", env });
     const signals = ["SIGINT", "SIGTERM"];
     const listeners = signals.map(signal => {
       const forward = () => child.kill(signal);

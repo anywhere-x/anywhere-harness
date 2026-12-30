@@ -11,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { spawnCacheCargo, spawnCacheChild } from '../../../../../../scripts/rust-target-cache.mjs';
 import { storeContractSelections } from '../../../../../../scripts/cluster-selection.mjs';
 import { resolveCargo } from '../../../../../../scripts/with-cargo.mjs';
+import { systemTool } from '../../../../../../scripts/host-tools.mjs';
 import { databasePath, databaseTools, databaseVersion, readMachine } from '../../../../../../scripts/machine.mjs';
 
 const options = process.argv.slice(2);
@@ -26,6 +27,7 @@ const storeContracts = mode === '--store-contracts';
 const toolManifest = mode === '--tool-manifest';
 const p0ExactFault = mode === '--p0-exact-fault';
 const observationMetrics = mode === undefined || toolManifest;
+const windows = process.platform === 'win32';
 const targetPrefix = '--store-target=';
 const storeTargets = storeContracts
   ? options.slice(options.indexOf(mode) + 1).filter(arg => arg.startsWith(targetPrefix))
@@ -109,7 +111,9 @@ async function run() {
     if (!databaseVersion(name, path)) throw new Error(`${name}: ${databaseTools[name].repair}`);
     installations[name] = path;
   }
-  if (process.platform !== 'darwin') throw new Error('The cluster contract requires macOS sandbox-exec');
+  // The lanes that drive the Rust Device run its command execution through macOS sandbox-exec.
+  // The Store lanes speak only to the three services and start wherever their binaries are recorded.
+  if (process.platform !== 'darwin' && !(storeContracts || storeErrors || storeBlocking)) throw new Error('The cluster contract requires macOS sandbox-exec');
   const { postgres: pgBin, mysql: mysqlBase, redis: redisServer } = installations;
   const mysql = mysqlBase && join(mysqlBase, 'bin/mysqld');
   const mysqlBaseArg = [`--basedir=${mysqlBase}`];
@@ -195,10 +199,18 @@ async function run() {
         '[dn]', 'CN = localhost', '[tls]', 'basicConstraints = critical,CA:FALSE',
         'subjectAltName = DNS:localhost',
       ].join('\n'), { mode: 0o600 });
-      await initialize('postgres-test-certificate', '/usr/bin/openssl', [
+      // macOS names its system OpenSSL; elsewhere the one on PATH is asked for (Git for Windows
+      // and every Linux distribution ship one).
+      await initialize('postgres-test-certificate', windows ? 'openssl' : '/usr/bin/openssl', [
         'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-sha256', '-days', '1',
         '-config', config, '-out', certificate, '-keyout', key,
-      ]);
+      ]).catch((error) => {
+        if (/\bENOENT\b/.test(String(error.message))) {
+          throw new Error('OpenSSL was not found on PATH; the store contracts need it for the PostgreSQL TLS certificate. '
+            + 'Install OpenSSL (Git for Windows brings one) and run from a shell where it is on PATH.');
+        }
+        throw error;
+      });
       await chmod(key, 0o600);
       tls.push('-c', 'ssl=on', '-c', `ssl_cert_file=${certificate}`, '-c', `ssl_key_file=${key}`);
     }
@@ -231,7 +243,10 @@ async function run() {
     const auth = join(root, 'mysql-auth.sql');
     const password = randomBytes(24).toString('hex');
     await mkdir(data, { mode: 0o700 });
-    await initialize('mysql-init', mysql, ['--no-defaults', ...mysqlBaseArg, '--initialize-insecure', `--datadir=${data}`]);
+    // Windows mysqld keeps its log for the event log and the data directory's .err file unless
+    // it is told to write the console, which is where its readiness is read below.
+    const console = windows ? ['--console'] : [];
+    await initialize('mysql-init', mysql, ['--no-defaults', ...mysqlBaseArg, ...console, '--initialize-insecure', `--datadir=${data}`]);
     const mysqlInstrumentation = storeContracts ? `
 UPDATE performance_schema.setup_consumers SET ENABLED = 'YES'
 WHERE NAME IN ('events_statements_current', 'events_statements_history_long', 'events_transactions_current');
@@ -247,7 +262,7 @@ WHERE NAME = 'wait/io/table/sql/handler';
     const mysqld = start('mysql', mysql, [
       '--no-defaults', ...mysqlBaseArg, `--datadir=${data}`, '--bind-address=127.0.0.1',
       `--port=${port}`, `--socket=${join(root, 'mysql.sock')}`, `--pid-file=${join(root, 'mysql.pid')}`,
-      '--skip-log-bin', '--mysqlx=OFF', '--skip-name-resolve', `--init-file=${auth}`,
+      '--skip-log-bin', '--mysqlx=OFF', '--skip-name-resolve', ...console, `--init-file=${auth}`,
     ]);
     mysqld.child.stdin.end();
     await waitReady(mysqld, 'ready for connections', abort.signal);
@@ -354,7 +369,8 @@ WHERE NAME = 'wait/io/table/sql/handler';
   } finally {
     try {
       await Promise.all(processes.map((owned) => stop(owned, interrupted)));
-      await rm(root, { recursive: true, force: true });
+      // A terminated Windows process lets go of its files a moment after it is gone.
+      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     } finally {
       process.off('SIGINT', onSignal);
       process.off('SIGTERM', onSignal);
@@ -397,14 +413,19 @@ async function stop({ label, child, closed, processGroup }, interrupted) {
   if (child.pid === undefined) return;
   const running = () => child.exitCode === null && child.signalCode === null;
   if (!running() && !(interrupted && processGroup)) return;
-  const send = (signal) => {
-    try {
-      if (processGroup) process.kill(-child.pid, signal);
-      else if (running()) child.kill(signal);
-    } catch (error) {
-      if (error.code !== 'ESRCH') throw error;
-    }
-  };
+  // Windows has neither process groups nor signals to send: a tree kill ends the process and
+  // everything it started, which matters because mysqld runs its server as a child of the process
+  // started here and a Cargo test run is the parent of its test binaries.
+  const send = windows
+    ? () => killTree(child.pid)
+    : (signal) => {
+      try {
+        if (processGroup) process.kill(-child.pid, signal);
+        else if (running()) child.kill(signal);
+      } catch (error) {
+        if (error.code !== 'ESRCH') throw error;
+      }
+    };
   send(label === 'postgres' ? 'SIGINT' : 'SIGTERM');
   const timer = setTimeout(() => send('SIGKILL'), 8000);
   try {
@@ -412,4 +433,12 @@ async function stop({ label, child, closed, processGroup }, interrupted) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+function killTree(pid) {
+  return new Promise((done) => {
+    const killer = spawn(systemTool('taskkill'), ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+    killer.once('error', done);
+    killer.once('close', done);
+  });
 }

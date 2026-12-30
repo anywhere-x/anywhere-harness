@@ -1707,7 +1707,13 @@ async fn mixed_batch_rolls_back_the_patched_card_on_late_lease_loss() {
         let saved = committed(saved.unwrap());
         let after = fixture.pinned_statements(threads).await;
         let count = |name: &str| after.get(name).copied().unwrap_or(0) - before.get(name).copied().unwrap_or(0);
-        assert_eq!(count("statement/sql/begin"), 3);
+        // Three begins when the lost member reaches its individual retry: the first guard saw both
+        // leases and the lease expired under its own context write. Two when it was denied at the
+        // first guard instead, which is the order two concurrent transactions reach the trigger in,
+        // the server's to decide (seen on a Windows MySQL 9.6 under the whole lane, three of three
+        // alone). Either way the loss is denied, rolled back and the healthy member commits, which
+        // is what the rest asserts.
+        assert!([2, 3].contains(&count("statement/sql/begin")), "begins: {}", count("statement/sql/begin"));
         assert!(count("statement/sql/rollback") >= 1);
         assert_eq!(count("statement/sql/commit"), 1);
         assert_eq!(read_cards().fetch_all(&mut fixture.inspect).await.unwrap(), original);

@@ -233,3 +233,40 @@ test("a PostgreSQL with SSL but without LZ4 is still refused for LZ4, and that i
   assert.equal(databaseVersion("postgres", sslOnly), null);
   assert.match(databaseProblem("postgres", sslOnly).detail, /--with-lz4/);
 });
+
+/** A MySQL base directory of stand-ins answering `--version` the way mysqld does, in the same two
+ * ways as `fakePostgresBin`: scripts POSIX runs, empty `.exe` files Windows only names. */
+function fakeMysqlBase(t, reported) {
+  const base = mkdtempSync(join(realpathSync(tmpdir()), "machine-mysql-"));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  mkdirSync(join(base, "bin"));
+  for (const name of ["mysqld", "mysql"]) {
+    const file = join(base, "bin", name);
+    if (process.platform === "win32") writeFileSync(`${file}.exe`, "");
+    else writeFileSync(file, `#!/bin/sh\necho "${reported}"\n`, { mode: 0o755 });
+  }
+  if (process.platform === "win32") {
+    const spawn = childProcess.spawnSync;
+    t.mock.method(childProcess, "spawnSync", (...args) => (/mysqld(?:\.exe)?$/i.test(basename(String(args[0])))
+      ? { status: 0, signal: null, stdout: `${reported}\n`, stderr: "" } : spawn(...args)));
+  }
+  return base;
+}
+
+test("a MySQL older than 9 is refused, and the refusal says what its performance_schema leaves unreadable", (t) => {
+  // Measured on 2026-12-31: 8.4.11 records NULL SQL_TEXT and DIGEST_TEXT for statement/com/Execute,
+  // the binary protocol's prepared executes; 9.6.0 records both. The Store contracts' statement
+  // accounts classify those events by text, so on 8.4 they count nothing and fail.
+  const older = fakeMysqlBase(t, "/x/bin/mysqld  Ver 8.4.11 for Win64 on x86_64 (MySQL Community Server - GPL)");
+  assert.equal(databaseVersion("mysql", older), null);
+  const problem = databaseProblem("mysql", older);
+  assert.equal(problem.kind, "unsuitable");
+  assert.match(problem.detail, /older than 9/);
+  assert.match(problem.detail, /statement\/com\/Execute/);
+});
+
+test("a MySQL 9 is suitable", (t) => {
+  const current = fakeMysqlBase(t, "/x/bin/mysqld  Ver 9.6.0 for macos.15 on arm64 (MySQL Community Server - GPL)");
+  assert.match(databaseVersion("mysql", current) ?? "", /9\.6\.0/);
+  assert.equal(databaseProblem("mysql", current).kind, "suitable");
+});

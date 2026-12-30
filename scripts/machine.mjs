@@ -104,9 +104,10 @@ export const databaseTools = {
     env: "ANYWHERE_TEST_MYSQL_BASE",
     fallback: join(homedir(), "tools", "mysql"),
     executables: ["bin/mysqld", "bin/mysql"],
-    what: "MySQL: the mysqld server and the mysql client",
+    what: "MySQL 9 or later: the mysqld server and the mysql client (the Store contracts' statement accounts read the SQL text of prepared executes from performance_schema, which MySQL 8 does not record)",
     install: [
-      "Any MySQL distribution that provides bin/mysqld and bin/mysql; a package manager's server package does.",
+      "Any MySQL 9+ distribution that provides bin/mysqld and bin/mysql; a package manager's server package does.",
+      "On Windows, take the ZIP archive from dev.mysql.com/downloads/mysql (it needs no installer) and unpack it under ~/tools/mysql.",
       "Put it under ~/tools/mysql (bin/mysqld, bin/mysql), or point ANYWHERE_TEST_MYSQL_BASE at its base directory.",
     ],
     repair: 'ANYWHERE_TEST_MYSQL_BASE="/absolute/path/to/mysql" npm run setup',
@@ -158,10 +159,16 @@ export function databaseVersion(name, path) {
   const executables = databaseExecutables(name, path);
   if (!executables) return null;
   const reported = version(executables[0]);
+  if (name === "mysql") return mysqlMajor(reported) >= 9 ? reported : null;
   if (name !== "postgres") return reported;
   const major = Number(reported?.match(/PostgreSQL\) (\d+)/)?.[1]);
   const capabilities = major >= 14 ? postgresCapabilities(executables) : { lz4: false, ssl: false };
   return capabilities.lz4 && capabilities.ssl ? reported : null;
+}
+
+/** The major version mysqld reports (`.../mysqld  Ver 9.6.0 for ...`), or 0 when it names none. */
+function mysqlMajor(reported) {
+  return Number(reported?.match(/\bVer (\d+)\./)?.[1] ?? 0);
 }
 
 /* Whether a PostgreSQL installation carries server-side LZ4 and TLS, the two the cluster tier's
@@ -232,6 +239,13 @@ export function databaseProblem(name, path) {
   if (!executables) return { kind: "not_found", detail: `nothing runnable at ${path}` };
   const reported = version(executables[0]);
   if (databaseVersion(name, path)) return { kind: "suitable", detail: `${reported} works` };
+  if (name === "mysql") {
+    // The Store contracts' statement accounts read the SQL text of prepared executes out of
+    // performance_schema. MySQL 8 records none for the binary protocol's events; MySQL 9 does
+    // (measured on 2026-12-31: 8.4.11 NULL against 9.6.0 populated, statement/com/Execute).
+    if (!(mysqlMajor(reported) >= 9)) return { kind: "unsuitable", detail: `${reported} is older than 9: its performance_schema records no SQL text for the binary protocol's prepared executes (statement/com/Execute is NULL), which the Store contracts' statement accounts read` };
+    return { kind: "unsuitable", detail: `${reported} is installed but does not answer its version check` };
+  }
   if (name !== "postgres") return { kind: "unsuitable", detail: `${reported} is installed but does not answer its version check` };
   const major = Number(reported?.match(/PostgreSQL\) (\d+)/)?.[1]);
   if (!(major >= 14)) return { kind: "unsuitable", detail: `${reported ?? "the PostgreSQL there"} is older than 14` };
