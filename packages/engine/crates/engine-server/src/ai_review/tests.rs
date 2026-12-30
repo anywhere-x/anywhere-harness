@@ -68,7 +68,7 @@ impl Fixture {
         }).await.unwrap();
     }
 
-    async fn advance(&self, run: &str, model: bool, tools: &Tools) -> AdvanceOutcome {
+    async fn advance(&self, run: &str, model: bool, tools: &impl RunTools) -> AdvanceOutcome {
         advance(&self.store, AdvanceTarget {
             product_id: PRODUCT.product_id, session_id: &self.session, agent_id: AGENT, proposed_run_id: run, holder: run,
         }, &FixtureModel(model), tools, pending()).await.unwrap()
@@ -122,8 +122,11 @@ impl RunModel for FixtureModel {
         Box::pin(async move {
             let message = if proposal {
                 AssistantMessage { tool_calls: vec![ToolCall {
-                    id: "approved-call".into(), name: "Read".into(),
-                    arguments: [("path".into(), Argument::String("proposed".into()))].into(),
+                    id: "approved-call".into(), name: "Bash".into(),
+                    arguments: [
+                        ("command".into(), Argument::String("cat frozen".into())),
+                        ("intent".into(), Argument::String("Read the frozen fixture".into())),
+                    ].into(),
                     ..ToolCall::default()
                 }], ..AssistantMessage::default() }
             } else {
@@ -150,9 +153,13 @@ impl RunTools for Tools {
     fn prepare<'a>(&'a self, _: &'a EffectiveConfig, _: &'a ToolCall) -> PortFuture<'a, Result<ToolAuthorization, PortError>> {
         Box::pin(async move {
             Ok(ToolAuthorization::Ask {
+                // A Bash call that states an intent, the shape a real approval has: the review input carries the
+                // agent's own words next to the command they describe, so the criteria can ask whether they agree.
                 action: ApprovedAction {
-                    name: "Read".into(), title: "Read File".into(),
-                    arguments: Map::from_iter([("path".into(), json!("frozen"))]),
+                    name: "Bash".into(), title: "Read the frozen fixture".into(),
+                    arguments: Map::from_iter([
+                        ("command".into(), json!("cat frozen")), ("intent".into(), json!("Read the frozen fixture")),
+                    ]),
                     resolved_paths: None, resolved_file: None, bash_execution: None, device_directories: None, mcp_execution: None,
                 },
                 basis: Map::from_iter([
@@ -176,7 +183,7 @@ impl RunTools for Tools {
     fn revalidate_approved<'a>(&'a self, _: &'a EffectiveConfig, call: &'a ToolCall, _: &'a ApprovedTool<'a>)
         -> PortFuture<'a, Result<ApprovedToolAuthorization, PortError>>
     {
-        assert_eq!(call.arguments["path"], Argument::String("frozen".into()));
+        assert_eq!(call.arguments["command"], Argument::String("cat frozen".into()));
         Box::pin(async { Ok(ApprovedToolAuthorization::Allow) })
     }
 
@@ -184,7 +191,7 @@ impl RunTools for Tools {
         -> PortFuture<'a, ToolCompletion>
     {
         assert_eq!(self.sent.fetch_add(1, Ordering::SeqCst), 0);
-        assert_eq!(call.arguments["path"], Argument::String("frozen".into()));
+        assert_eq!(call.arguments["command"], Argument::String("cat frozen".into()));
         Box::pin(async { ToolCompletion::Result(ToolMessage::new(call, "frozen read", ToolStatus::Completed)) })
     }
 }
