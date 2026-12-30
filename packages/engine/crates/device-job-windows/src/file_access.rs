@@ -91,6 +91,8 @@ use std::{
     os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle},
     path::Path,
     ptr,
+    thread,
+    time::{Duration, Instant},
 };
 
 use windows_sys::Wdk::Storage::FileSystem::{FileRenameInformationEx, NtSetInformationFile};
@@ -461,7 +463,10 @@ impl Access {
 ///
 /// A returned [`RenameFailure`] means the kernel reported failure and says
 /// nothing about whether the destination was replaced; the module
-/// documentation says what a caller may and may not conclude from it.
+/// documentation says what a caller may and may not conclude from it. A
+/// refusal the way a real-time scanner's momentary hold on a just-written file
+/// gives one is asked again for up to a second before it is reported, so a
+/// publication does not fail because a scan was in progress.
 pub fn rename_over(
     file: &File,
     directory: &ParentDirectory,
@@ -485,6 +490,38 @@ fn rename_to(
     name: &str,
     replace: bool,
 ) -> Result<(), RenameFailure> {
+    // SAFETY: both handles stay live for the call. The kernel resolves the
+    // single name relative to the open directory, including after it moves.
+    let attempt = || unsafe {
+        rename_handle(file.as_raw_handle(), directory.handle.as_raw_handle(), std::ffi::OsStr::new(name), replace)
+    };
+    rename_asking_again(name, RENAME_RETRY_WINDOW, attempt)
+}
+
+/// How long a rename asks again after the kernel refused it the way a real-time
+/// scanner's momentary hold on a just-written file refuses it, and how often.
+/// Observed on a Windows host with Defender's real-time protection on: a rename
+/// onto a file written a moment earlier was refused with `ERROR_ACCESS_DENIED`
+/// once under the full suite and never alone (2026-12-31).
+const RENAME_RETRY_WINDOW: Duration = Duration::from_millis(1000);
+const RENAME_RETRY_STEP: Duration = Duration::from_millis(10);
+
+/// A refusal that is how such a hold on the source or the destination shows.
+/// The kernel gives the same codes for a destination nobody may delete and for
+/// a staged file opened without `DELETE`, so the refusal is reported once it
+/// has lasted the window, and not at the first answer.
+fn held_by_a_scan(error: &io::Error) -> bool {
+    // ERROR_ACCESS_DENIED and ERROR_SHARING_VIOLATION respectively.
+    error.kind() == io::ErrorKind::PermissionDenied || error.raw_os_error() == Some(32)
+}
+
+/// The name check, then `attempt` until it succeeds, fails for another reason,
+/// or has been refused the scanner's way for `retry_window`.
+fn rename_asking_again(
+    name: &str,
+    retry_window: Duration,
+    mut attempt: impl FnMut() -> io::Result<()>,
+) -> Result<(), RenameFailure> {
     if name.is_empty()
         || name.len() > 255 * 2
         || matches!(name, "." | "..")
@@ -493,10 +530,15 @@ fn rename_to(
         return Err(RenameFailure { source: io::Error::new(
             io::ErrorKind::InvalidInput, "Device file name is not a single file name") });
     }
-    // SAFETY: both handles stay live for this call. The kernel resolves the
-    // single name relative to the open directory, including after it moves.
-    unsafe { rename_handle(file.as_raw_handle(), directory.handle.as_raw_handle(), std::ffi::OsStr::new(name), replace) }
-        .map_err(|source| RenameFailure { source })
+    let deadline = Instant::now() + retry_window;
+    loop {
+        match attempt() {
+            Err(refused) if held_by_a_scan(&refused) && Instant::now() < deadline => {
+                thread::sleep(RENAME_RETRY_STEP);
+            }
+            other => return other.map_err(|source| RenameFailure { source }),
+        }
+    }
 }
 
 // The function bodies below are `unsafe` because they take `RawHandle`; each
@@ -1255,4 +1297,77 @@ fn process_user() -> io::Result<ProcessUser> {
         buffer[offset..offset + length].to_vec()
     };
     Ok(ProcessUser(sid))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `ERROR_ACCESS_DENIED`, as the kernel reports a rename it refused while a
+    /// scanner held the file: the hold itself comes from a file system filter
+    /// and cannot be raised from here, so the attempts are a stand-in for it.
+    fn denied() -> io::Error {
+        io::Error::from_raw_os_error(5)
+    }
+
+    #[test]
+    fn a_refusal_that_clears_within_the_window_is_asked_again_until_it_does() {
+        let mut attempts = 0;
+        let outcome = rename_asking_again("file", Duration::from_secs(5), || {
+            attempts += 1;
+            if attempts < 4 { Err(denied()) } else { Ok(()) }
+        });
+        assert!(outcome.is_ok(), "{outcome:?}");
+        assert_eq!(attempts, 4, "asked again after each refusal");
+    }
+
+    #[test]
+    fn a_refusal_that_lasts_the_window_is_reported_with_the_kernel_own_code() {
+        let started = Instant::now();
+        let mut attempts = 0;
+        let refused = rename_asking_again("file", Duration::from_millis(100), || {
+            attempts += 1;
+            Err(denied())
+        }).unwrap_err();
+        assert_eq!(refused.source.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(refused.source.raw_os_error(), Some(5), "the kernel's code travels with the refusal");
+        assert!(started.elapsed() >= Duration::from_millis(100), "reported before the window: {:?}", started.elapsed());
+        assert!(attempts >= 2, "asked at least once more: {attempts}");
+    }
+
+    #[test]
+    fn a_sharing_violation_is_waited_out_like_a_denial() {
+        let mut attempts = 0;
+        let outcome = rename_asking_again("file", Duration::from_secs(5), || {
+            attempts += 1;
+            if attempts < 3 { Err(io::Error::from_raw_os_error(32)) } else { Ok(()) }
+        });
+        assert!(outcome.is_ok(), "{outcome:?}");
+        assert_eq!(attempts, 3);
+    }
+
+    #[test]
+    fn any_other_failure_is_reported_at_once_and_not_asked_about_again() {
+        // Not found, already exists, a name the kernel refused.
+        for source in [io::Error::from_raw_os_error(2), io::Error::from_raw_os_error(183),
+            io::Error::new(io::ErrorKind::InvalidInput, "Device file name is not a single file name")] {
+            let mut attempts = 0;
+            let refused = rename_asking_again("file", Duration::from_secs(5), || {
+                attempts += 1;
+                Err(io::Error::new(source.kind(), source.to_string()))
+            }).unwrap_err();
+            assert_eq!(refused.source.kind(), source.kind());
+            assert_eq!(attempts, 1, "asked once for {:?}", source);
+        }
+    }
+
+    #[test]
+    fn a_name_that_is_not_a_single_file_name_is_refused_before_any_attempt() {
+        for name in ["", ".", "..", "a/b", "a\\b", "a\0b"] {
+            let refused = rename_asking_again(name, Duration::from_secs(5), || -> io::Result<()> {
+                panic!("no attempt for {name:?}")
+            }).unwrap_err();
+            assert_eq!(refused.source.kind(), io::ErrorKind::InvalidInput, "{name:?}");
+        }
+    }
 }
