@@ -37,7 +37,6 @@ impl SqliteProbes {
     /// lock is released, and the production budget is the host's load to meet (under a full parallel
     /// run on Windows a probe did not open the file within 100 ms for five seconds straight,
     /// 2026-12-31).
-    #[cfg(test)]
     pub fn with_budgets(path: PathBuf, health_budget: Duration, readiness_budget: Duration) -> Self {
         Self {
             path,
