@@ -120,7 +120,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: packages-${{ matrix.target }}
-          path: ${{ runner.temp }}/packages/*.tgz
+          path: ${{ runner.temp }}/packages/**/*.tgz
           if-no-files-found: error
           retention-days: 7
 
@@ -190,7 +190,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: packages-darwin
-          path: ${{ runner.temp }}/packages/*.tgz
+          path: ${{ runner.temp }}/packages/**/*.tgz
           if-no-files-found: error
           retention-days: 7
 
@@ -263,7 +263,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: packages-win32
-          path: ${{ runner.temp }}/packages/*.tgz
+          path: ${{ runner.temp }}/packages/**/*.tgz
           if-no-files-found: error
           retention-days: 7
 
@@ -307,6 +307,15 @@ jobs:
 
       # Exactly twelve, and exactly the twelve: no platform is silently missing, and no stray
       # tarball is published. A missing one means a build job did not produce it.
+      # release-platform-packages writes one directory per target, with the tarball in a `package/` folder
+      # inside it, and upload-artifact keeps that structure below the `**`. Lay the tarballs out flat so the
+      # count and the per-package check below read one directory.
+      - name: Lay the collected tarballs out flat
+        run: |
+          find packages -name '*.tgz' -exec mv -n {} packages/ \;
+          find packages -mindepth 1 -type d -empty -delete
+          ls packages
+
       - name: Require all twelve packages
         run: |
           count=$(ls packages/*.tgz | wc -l)
