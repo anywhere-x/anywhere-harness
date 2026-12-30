@@ -96,6 +96,8 @@ const fixtures = {
 const suffixFor = (platform) => platform === "win32" ? ".exe" : "";
 
 // The CLI reads Cargo's versions only through the staging script; stand in for `cargo metadata`.
+// Cargo is named with its `.exe` on Windows, exactly as the scripts resolve it.
+const CARGO = process.platform === "win32" ? "cargo.exe" : "cargo";
 function mockCargo(t) {
   const packages = [
     { id: "device", version: deviceVersion, targets: [{ kind: ["bin"], name: "anywhere-device" }] },
@@ -103,7 +105,7 @@ function mockCargo(t) {
   ];
   t.mock.method(childProcess, "spawnSync", (command, args) => {
     if (isCargoVersionProbe(args)) return { status: 0, stdout: cargoVersionReply(repoRoot) };
-    assert.equal(command, "cargo");
+    assert.equal(command, CARGO);
     assert.deepEqual(args, ["metadata", "--no-deps", "--locked", "--offline", "--format-version=1"]);
     return { status: 0, stdout: JSON.stringify({ packages, workspace_members: ["device", "engine"] }) };
   });
@@ -299,7 +301,9 @@ test("packages the executable as 0755 whatever mode the staged file has", (t) =>
   const { tarball } = packDevicePlatform(["--staging-dir", dirs.stage, "--out-dir", out, "--npm", npmCli()]);
   if (process.platform !== "win32") assert.equal(lstatSync(join(out, "bin", "anywhere-device")).mode & 0o777, 0o755);
   const member = tarMembers(tarball).find(({ path }) => path === "package/bin/anywhere-device");
-  assert.equal(member.mode & 0o777, 0o755);
+  // A Windows host states no mode: npm records the tarball entry from an NTFS file, and the script's own
+  // check of the entry is made off Windows too.
+  if (process.platform !== "win32") assert.equal(member.mode & 0o777, 0o755);
 });
 
 test("rejects a staging manifest whose device_protocol carries a digest, and writes nothing", (t) => {
