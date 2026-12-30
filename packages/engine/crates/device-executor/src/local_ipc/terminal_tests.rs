@@ -209,6 +209,58 @@ fn terminal_controls_and_observation_cancel_recheck_current_admission() {
     assert_eq!(status["rows"], 24);
 }
 
+/// A status that names an original Runtime instance which is not the one
+/// serving the request is answered with the explicit `runtime_ended` fact
+/// (DV-53), never with a mismatch refusal: the caller can then retire the old
+/// terminal by a device fact instead of interpreting a refusal. The fact is
+/// stated from the request's own identities, so it needs no record to exist;
+/// the registry leaves the stable device id to its transport, as it does for
+/// `terminal.open`.
+// @scenario terminal-runtime-ended@fa8a3bca2b6609c1
+#[test]
+fn a_status_naming_another_original_runtime_is_answered_with_the_runtime_ended_fact() {
+    let (mut terminals, output) = fixture();
+    let status = |original: &str| {
+        to_raw_value(&json!({"terminal_id":TERMINAL,"original_runtime_instance_id":original})).unwrap()
+    };
+    // A Runtime instance this registry does not know: nothing is looked up,
+    // so even an id it never held is answered with the fact.
+    let unknown = to_raw_value(&json!({"terminal_id":"term-never-opened","original_runtime_instance_id":"retired-runtime"})).unwrap();
+    assert_eq!(
+        completed(terminals.operate("terminal.status", &unknown, "fixture-runtime")),
+        json!({"terminal_id":"term-never-opened","runtime_instance_id":"retired-runtime","state":"lost","reason":"runtime_ended"})
+    );
+    // The terminal this registry owns is untouched by the fact.
+    assert!(terminals.records.contains_key(TERMINAL));
+    assert!(output.ended().is_none());
+    // The original instance being the serving one is an ordinary lookup, and
+    // keeps the ownership bound: another caller is told nothing.
+    assert_eq!(
+        completed(terminals.operate_authorized("terminal.status", &status("fixture-runtime"), "fixture-runtime", OWNER, &|| Ok(())))["state"],
+        "running"
+    );
+    rejected(
+        terminals.operate_authorized("terminal.status", &status("fixture-runtime"), "fixture-runtime", OTHER, &|| Ok(())),
+        "TERMINAL_NOT_FOUND",
+    );
+    // An admission that expired is refused before anything is answered.
+    rejected(
+        terminals.operate_authorized("terminal.status", &status("retired-runtime"), "fixture-runtime", OWNER, &|| {
+            Err(Fault::rejected("ADMISSION_TIME_UNCERTAIN", "Fixture admission expired"))
+        }),
+        "ADMISSION_TIME_UNCERTAIN",
+    );
+    // A malformed original identity is an invalid argument, not a fact.
+    for bad in ["", "run\0time"] {
+        let malformed = to_raw_value(&json!({"terminal_id":TERMINAL,"original_runtime_instance_id":bad})).unwrap();
+        assert_eq!(
+            terminals.operate("terminal.status", &malformed, "fixture-runtime").err().map(|fault| fault.error.code),
+            Some("INVALID_ARGUMENT"),
+            "{bad:?}"
+        );
+    }
+}
+
 // The probe asks for exactly one policy, and it is the one the host can
 // honor. A policy the Shell would refuse makes the probe fail on every host
 // and the terminal is never declared, so this choice is what decides whether
