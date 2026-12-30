@@ -752,7 +752,7 @@ async fn windows_http_default_session_supports_commands_and_mcp() {
     let request = envelope(
         "follow",
         "process.log",
-        json!({"process_id":"lp-absent","offset":0,"follow":true}),
+        json!({"process_id":"lp-absent","offset":0,"max_bytes":4096,"wait_ms":0,"follow":true}),
         Some(sample),
     );
     let response = client

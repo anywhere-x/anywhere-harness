@@ -87,9 +87,36 @@ enum Primitive {
 /// a ledger. It holds at most [`MAX_APPEND_ENTRIES`] entries and releases one
 /// that has been idle for [`APPEND_IDLE_AFTER`], so a Runtime that is never
 /// told to abort cannot accumulate entries without end.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub(crate) struct AppendRegistry {
     entries: Arc<Mutex<HashMap<String, Entry>>>,
+    /// The idle span the sweep holds entries to: [`APPEND_IDLE_AFTER`] for
+    /// every Runtime. A test names a shorter one, because an `Instant` cannot
+    /// predate the host's boot, so on a machine started less than a day ago no
+    /// instant is a day old (Windows counts from boot, and overflows on the
+    /// subtraction) and a day-idle entry cannot be written into the table.
+    idle_after: Duration,
+}
+
+impl Default for AppendRegistry {
+    fn default() -> Self {
+        Self {
+            entries: Arc::default(),
+            idle_after: APPEND_IDLE_AFTER,
+        }
+    }
+}
+
+#[cfg(test)]
+impl AppendRegistry {
+    /// A registry that releases entries after the given idle span, so a test
+    /// can wait the span out instead of writing an instant older than the host's boot.
+    pub(crate) fn with_idle_after(idle_after: Duration) -> Self {
+        Self {
+            idle_after,
+            ..Self::default()
+        }
+    }
 }
 
 /// One entry in progress: what the caller bound it to when it began, and the
@@ -572,7 +599,7 @@ impl AppendRegistry {
             };
             let stale: Vec<String> = entries
                 .iter()
-                .filter(|(_, entry)| now.saturating_duration_since(entry.idle_since) >= APPEND_IDLE_AFTER)
+                .filter(|(_, entry)| now.saturating_duration_since(entry.idle_since) >= self.idle_after)
                 .map(|(id, _)| id.clone())
                 .collect();
             stale
@@ -988,7 +1015,10 @@ mod tests {
         fs::create_dir_all(&source).unwrap();
         fs::write(source.join("note"), b"kept").unwrap();
         let code = |result: Result<Value, Fault>| result.map_err(|fault| fault.error.code.to_owned());
-        let registry = AppendRegistry::default();
+        // The span is waited out rather than backdated: see the field on the registry.
+        const IDLE: Duration = Duration::from_millis(300);
+        let past_the_span = || std::thread::sleep(IDLE + Duration::from_millis(150));
+        let registry = AppendRegistry::with_idle_after(IDLE);
         let params = |path: &str, mode, append_id: Option<&str>| ModeParams {
             root: root.to_str().unwrap().to_owned(),
             path: Some(path.to_owned()),
@@ -1013,20 +1043,23 @@ mod tests {
         };
         let abandoned = begin(Target::Write, "abandoned.bin");
         let abandoned_temp = temporary(&registry, &abandoned);
+        // The span is waited out before anything else is begun, so the next
+        // `begin` is the one that finds exactly one entry past the span.
+        past_the_span();
         let fresh = begin(Target::Write, "fresh.bin");
-        let fresh_temp = temporary(&registry, &fresh);
-        let snapshot = begin(Target::Pack, source_path);
-        let snapshot_temp = temporary(&registry, &snapshot);
-        assert_eq!(registry.live_temporaries().len(), 3);
-
-        // Only one entry is past the span.
-        registry.entries.lock().unwrap().get_mut(&abandoned).unwrap().idle_since =
-            Instant::now() - APPEND_IDLE_AFTER - Duration::from_secs(60);
-        let fourth = begin(Target::Write, "fourth.bin");
-        assert_eq!(registry.live_temporaries().len(), 3, "one released, one begun");
+        assert_eq!(registry.live_temporaries().len(), 1, "one released, one begun");
         {
             let table = registry.entries.lock().unwrap();
             assert!(table.get(&abandoned).is_none(), "the idle entry is gone from the table");
+            assert!(table.contains_key(&fresh));
+        }
+        let fresh_temp = temporary(&registry, &fresh);
+        let snapshot = begin(Target::Pack, source_path);
+        let snapshot_temp = temporary(&registry, &snapshot);
+        let fourth = begin(Target::Write, "fourth.bin");
+        assert_eq!(registry.live_temporaries().len(), 3, "entries named inside the span are kept");
+        {
+            let table = registry.entries.lock().unwrap();
             assert!(table.contains_key(&fresh), "an entry named inside the span is kept");
             assert!(table.contains_key(&snapshot), "a snapshot inside the span is kept");
             assert!(table.contains_key(&fourth));
@@ -1049,13 +1082,7 @@ mod tests {
         );
         assert!(fresh_temp.exists() && snapshot_temp.exists());
         // Every entry past the span is released at once, the snapshot included.
-        {
-            let mut table = registry.entries.lock().unwrap();
-            let long_ago = Instant::now() - APPEND_IDLE_AFTER - Duration::from_secs(60);
-            for (_, entry) in table.iter_mut() {
-                entry.idle_since = long_ago;
-            }
-        }
+        past_the_span();
         let fifth = begin(Target::Write, "fifth.bin");
         assert_eq!(registry.live_temporaries(), vec![temporary(&registry, &fifth)], "only the new entry is left");
         assert!(!fresh_temp.exists() && !snapshot_temp.exists(), "every idle entry is released");

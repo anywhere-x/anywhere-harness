@@ -20,7 +20,9 @@ use super::{
 };
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-use super::{Config, StartupError, transport::{HEADER_LIMIT, MAX_PENDING_CONNECTIONS}, wire::Schema};
+use super::{Config, StartupError, transport::{HEADER_LIMIT, MAX_PENDING_CONNECTIONS}};
+// The wire gate is built on every host: `tests/chunked_append.rs` runs here too.
+use super::wire::Schema;
 use crate::local_ipc::PROTOCOL_VERSION;
 
 

@@ -528,12 +528,19 @@ fn the_environment_is_exactly_what_was_given() {
     let mut p = program(&shell, fixture.path(), "Write-Output $env:ANYWHERE_PROBE; Write-Output ($env:PATH -split ';').Count");
     p.environment.push(("ANYWHERE_PROBE".to_owned(), "present".to_owned()));
     p.environment.sort_by(|a, b| a.0.cmp(&b.0));
+    // The count the child must report is read from the environment it was
+    // given, never assumed: the helper PATH lists the system locations and a
+    // nodejs directory under every ProgramFiles and LOCALAPPDATA the host has.
+    let given_path = p.environment.iter().find(|(name, _)| name.eq_ignore_ascii_case("PATH"))
+        .map(|(_, value)| value.clone())
+        .expect("the given environment names PATH");
+    let expected_entries = given_path.split(';').count().to_string();
     let mut started = launch(&p).unwrap();
     let out = String::from_utf8_lossy(&drain(&mut started.output, PROMPT)).into_owned();
     assert!(wait_for(PROMPT, || started.tree.leader_exited()));
     let lines: Vec<&str> = out.lines().map(str::trim).collect();
     assert!(lines.contains(&"present"), "custom variable missing: {out:?}");
-    assert!(lines.contains(&"3"), "PATH was not exactly as given: {out:?}");
+    assert!(lines.contains(&expected_entries.as_str()), "PATH was not exactly as given ({given_path:?}): {out:?}");
 }
 
 #[test]

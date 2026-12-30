@@ -877,7 +877,13 @@ impl Processes {
                 thread::sleep(TICK);
             }
             let ended = record.lock().end;
-            if ended.is_none_or(|end| end.state != EndState::Stopped) || handle.join().is_err() {
+            // A managed tree is confirmed gone when its worker published an end
+            // it saw: `Stopped` by the stop above, or `Exited` because the tree
+            // had already ended on its own and the worker watched it go. Only a
+            // `Lost` end — one the worker could not confirm — or a worker that
+            // never returned leaves the group unverified, as on POSIX, where a
+            // finished worker is the whole of the confirmation.
+            if ended.is_none_or(|end| !matches!(end.state, EndState::Stopped | EndState::Exited)) || handle.join().is_err() {
                 verified = false;
             }
         }
@@ -1918,5 +1924,40 @@ mod on_host {
         ));
         assert!(registry.finish(), "finish must confirm the managed tree is gone");
         assert!(id.starts_with("lp-"));
+    }
+
+    /// Shutdown finds a managed tree that already ended on its own — a
+    /// background process that finished its work before the host closed — and
+    /// confirms it gone: the worker watched the exit and published it, which is
+    /// the confirmation, exactly as a finished worker is on POSIX.
+    ///
+    /// @proves DV-07
+    #[test]
+    fn shutdown_confirms_a_managed_tree_that_already_exited() {
+        let closed = Arc::new(AtomicBool::new(false));
+        let host = host();
+        let request = StartRequest {
+            cwd: cwd(),
+            command: "Write-Output 'resp=done'; exit 0".to_owned(),
+            environment: Vec::new(),
+        };
+        let started = ok(launch(host.selected(), &request, Scope::Bare, LOCAL_RECHECK, &|| false));
+        let registry = Processes::default();
+        let id = ok(registry.enroll(
+            Started {
+                tree: started.tree,
+                output: started.output,
+                prefix: started.prefix,
+                wall_start: started.wall_start,
+                monotonic_start: started.monotonic_start,
+            },
+            true,
+            &closed,
+            None,
+        ));
+        let ended = wait_end(&registry, &id);
+        assert_eq!(ended["state"], "exited", "the tree ended on its own before the shutdown");
+        assert_eq!(ended["exit_code"], 0);
+        assert!(registry.finish(), "finish must confirm the cleanup of a tree that already exited");
     }
 }
