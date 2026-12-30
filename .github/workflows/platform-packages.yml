@@ -81,7 +81,8 @@ jobs:
         run: |
           rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' packages/engine/rust-toolchain.toml)" \
             --profile minimal --component rustfmt --component clippy
-          rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
+          rustup target add --toolchain "$(sed -n 's/^channel = "\(.*\)"/\1/p' packages/engine/rust-toolchain.toml)" \
+            x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
 
       # build-native builds with `--locked --offline` so that what is built is exactly what
       # Cargo.lock states. That flag forbids any download during the build, so the crates have to
@@ -113,7 +114,7 @@ jobs:
         run: node scripts/build-native.mjs --out-dir "$RUNNER_TEMP/native" --target ${{ matrix.target }} --zig-cache "$RUNNER_TEMP/zig"
 
       - name: Stage, check and pack the two packages
-        run: node scripts/release-platform-packages.mjs --target ${{ matrix.target }} --native-dir "$RUNNER_TEMP/native" --out-dir "$RUNNER_TEMP/packages"
+        run: npm run release:platforms -- --target ${{ matrix.target }} --native-dir "$RUNNER_TEMP/native" --out-dir "$RUNNER_TEMP/packages"
 
       - name: Upload the packages
         uses: actions/upload-artifact@v4
@@ -154,7 +155,8 @@ jobs:
         run: |
           rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' packages/engine/rust-toolchain.toml)" \
             --profile minimal --component rustfmt --component clippy
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          rustup target add --toolchain "$(sed -n 's/^channel = "\(.*\)"/\1/p' packages/engine/rust-toolchain.toml)" \
+            aarch64-apple-darwin x86_64-apple-darwin
 
       # build-native builds with `--locked --offline` so that what is built is exactly what
       # Cargo.lock states. That flag forbids any download during the build, so the crates have to
@@ -182,7 +184,7 @@ jobs:
         run: node scripts/build-native.mjs --out-dir "$RUNNER_TEMP/native" --target aarch64-apple-darwin --target x86_64-apple-darwin
 
       - name: Stage, check and pack the four packages
-        run: node scripts/release-platform-packages.mjs --target aarch64-apple-darwin --target x86_64-apple-darwin --native-dir "$RUNNER_TEMP/native" --out-dir "$RUNNER_TEMP/packages"
+        run: npm run release:platforms -- --target aarch64-apple-darwin --target x86_64-apple-darwin --native-dir "$RUNNER_TEMP/native" --out-dir "$RUNNER_TEMP/packages"
 
       - name: Upload the packages
         uses: actions/upload-artifact@v4
@@ -224,7 +226,8 @@ jobs:
       - name: Install the Rust toolchain and the Windows targets
         run: |
           rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' packages/engine/rust-toolchain.toml)" --profile minimal --component rustfmt --component clippy
-          rustup target add x86_64-pc-windows-msvc aarch64-pc-windows-msvc
+          rustup target add --toolchain "$(sed -n 's/^channel = "\(.*\)"/\1/p' packages/engine/rust-toolchain.toml)" \
+            x86_64-pc-windows-msvc aarch64-pc-windows-msvc
         shell: bash
 
       # build-native builds with `--locked --offline` so that what is built is exactly what
@@ -254,7 +257,7 @@ jobs:
         run: node scripts/build-native.mjs --out-dir "$RUNNER_TEMP/native" --target x86_64-pc-windows-msvc --target aarch64-pc-windows-msvc
 
       - name: Stage, check and pack the four packages
-        run: node scripts/release-platform-packages.mjs --target x86_64-pc-windows-msvc --target aarch64-pc-windows-msvc --native-dir "$RUNNER_TEMP/native" --out-dir "$RUNNER_TEMP/packages"
+        run: npm run release:platforms -- --target x86_64-pc-windows-msvc --target aarch64-pc-windows-msvc --native-dir "$RUNNER_TEMP/native" --out-dir "$RUNNER_TEMP/packages"
 
       - name: Upload the packages
         uses: actions/upload-artifact@v4
