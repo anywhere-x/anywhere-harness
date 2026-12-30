@@ -116,21 +116,24 @@ test("once any record exists, a scenario without a passing record blocks and nam
   }
 });
 
+// On a Windows host a Windows-native gap is always a real gap: check.mjs refuses --defer-windows
+// there, so the deferral half of this case runs only off Windows. The blocking half holds everywhere.
 test("Windows-native gaps block like any other unless their evidence is explicitly deferred", t => {
   const blocking = run(checkout(t, { stale: staleRecord }));
-  const deferred = run(checkout(t, { stale: staleRecord }), { deferWindows: true });
   assert.equal(blocking.deferred.length, 0, "nothing is deferred without the caller's choice");
+  const windows = new Set(JSON.parse(read(join(source, "semantic", "config.json"))).windows_native_evidence.scenarios);
+  // A declared Windows-native scenario that also binds an ordinary missing file
+  // is not covered by the declaration: it stays a lane gap.
+  const stillBlocking = blocking.errors.join(" ").split(" ").filter(word => windows.has(word));
+  assert.ok(stillBlocking.length > 0, "a Windows-native scenario with an ordinary gap still blocks");
+  if (process.platform === "win32") return;
+  const deferred = run(checkout(t, { stale: staleRecord }), { deferWindows: true });
   assert.ok(deferred.deferred.length > 0, "the declaration covers whole-Windows gaps once chosen");
   // The scenarios moved to the deferral list are exactly the Windows-native ones.
-  const windows = new Set(JSON.parse(read(join(source, "semantic", "config.json"))).windows_native_evidence.scenarios);
   for (const message of deferred.deferred) {
     const scenario = message.split(":")[0];
     assert.ok(windows.has(scenario), `${scenario} is a declared Windows-native scenario`);
     assert.match(message, /: only Windows-native tests are bound and none has a record here \(/);
   }
-  // A declared Windows-native scenario that also binds an ordinary missing file
-  // is not covered by the declaration: it stays a lane gap.
-  const stillBlocking = blocking.errors.join(" ").split(" ").filter(word => windows.has(word));
-  assert.ok(stillBlocking.length > 0, "a Windows-native scenario with an ordinary gap still blocks");
 });
 

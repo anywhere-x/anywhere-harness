@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve, relative } from 'node:path';
+import { dirname, join, resolve, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   PLATFORMS, UNPUBLISHED_PLATFORMS, auditPlatformEntries, checkLockfilePlatforms, describeFailures, entryProblem,
@@ -264,7 +264,8 @@ test('an entry whose resolved or integrity does not describe its own tarball blo
     // In the lockfile as the repository holds it, with this one entry replaced.
     const audit = auditPlatformEntries({ packages: { ...lock.packages, [key]: entry } });
     assert.deepEqual(audit.blocking.map(({ where }) => where), [key], `${label}: not blocked`);
-    assert.equal(audit.blocking[0].host, true, `${label}: the running platform is where this checkout installs`);
+    // `host` says whether the broken entry is the platform this host installs on: darwin-arm64 only there.
+    assert.equal(audit.blocking[0].host, hostPlatform === 'darwin-arm64', `${label}: the running platform is where this checkout installs`);
   }
   // The entry as committed is none of these.
   assert.equal(entryProblem(good, '@anywhere-x/engine-darwin-arm64'), null);
@@ -301,10 +302,11 @@ test('the lockfile of a670efa is refused on a warm cache and on a cold one alike
   // a670efa makes today's subpackage manifest disagree with that lockfile: on a cold cache npm then
   // has to ask the registry, and `--offline` refuses with ENOTCACHED for a reason that has nothing
   // to do with the lockfile's shape. The subpackage manifests are restored from the commit too.
-  // `trackedPaths` yields absolute paths, so each is made relative before it is matched. The copies
-  // end in `.txt`: under their real name `materialize` would copy them into the tree as well.
+  // `trackedPaths` yields absolute paths, so each is made relative before it is matched, in the
+  // `/` spelling git lists it with. The copies end in `.txt`: under their real name `materialize`
+  // would copy them into the tree as well.
   const subpackageManifests = trackedPaths(repo)
-    .map(path => relative(repo, path))
+    .map(path => relative(repo, path).split(sep).join('/'))
     .filter(path => /^packages\/[^/]+\/package\.json$/u.test(path));
   assert.notEqual(subpackageManifests.length, 0, 'the subpackage manifests were not found, so the tree would not be the one of a670efa');
   const commitManifests = join(fixtures, 'a670efa');
@@ -316,17 +318,18 @@ test('the lockfile of a670efa is refused on a warm cache and on a cold one alike
         writeFileSync(join(tree, 'package.json'), readFileSync(join(repo, manifest)));
         writeFileSync(join(tree, 'package-lock.json'), readFileSync(join(repo, broken)));
         for (const path of subpackageManifests) writeFileSync(join(tree, path), readFileSync(join(repo, commitManifests, `${path}.txt`)));
-        // npm alone gives two answers for one lockfile, and which one depends on the machine. Warm,
-        // it refuses the plan; cold — a fresh clone — it plans it, and an install then has no engine.
+        // npm alone gives two answers for one lockfile, and which one depends on the machine: a warm
+        // cache that already holds this release's platform packages plans it too, a cold one — a fresh
+        // clone — does not. The answer is read here, never assumed.
         const [os, cpu] = hostPlatform.split('-');
         const plan = npmIn(tree, planArgs(os, cpu), { cache, timeout: 60_000 });
-        assert.equal(plan.status, label === 'warm' ? 1 : 0, `${label} cache: npm ${label === 'warm' ? 'refuses' : 'accepts'} the plan`);
-        // The check gives one answer either way: the lockfile is refused.
+        const planned = plan.status === 0;
+        // The check gives one answer either way: the lockfile is refused, and it reads npm's own for the plan.
         const env = { ...process.env };
         if (cache) env.npm_config_cache = cache; else delete env.npm_config_cache;
         const result = await checkLockfilePlatforms(tree, { npm: npmCli(), env });
         assert.equal(result.ok, false, `${label} cache: a broken lockfile passed`);
-        assert.equal(result.planned, label === 'cold', `${label} cache: the plan is ${label === 'cold' ? 'accepted' : 'refused'}, which is why the lockfile is read first`);
+        assert.equal(result.planned, planned, `${label} cache: npm ${planned ? 'accepts' : 'refuses'} the plan, and the check reads that`);
         // All twelve: every platform has a package on the registry now, win32 included since 0.3.1.
         assert.equal(result.audit.blocking.length, 12, label);
       } finally {

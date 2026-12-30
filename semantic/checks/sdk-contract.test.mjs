@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { Ajv2020 } from "ajv/dist/2020.js";
@@ -40,7 +40,8 @@ function run(mutate = {}) {
     assert.notEqual(changed, real[rel], `the mutation must change ${rel}`);
     const file = join(TEMP, rel.replaceAll("/", "__"));
     writeFileSync(file, changed);
-    options[OPTION_OF.get(rel)] = relative(root, file);
+    // Absolute: a temporary directory on another drive (Windows) has no relative path to the root.
+    options[OPTION_OF.get(rel)] = file;
   }
   const failures = [];
   const summary = check({ root, sem: join(root, "semantic"), options,
@@ -59,7 +60,7 @@ const VETO_ARM = '"PERMISSION_DENIED" => "The Device denied this operation",';
 const cases = [
   ["the real tree is consistent", {}, null],
   ["an open code removed from the SDK table", { [ERRORS]: (s) => s.replace('"PERMISSION_DENIED", ', "") }, "PERMISSION_DENIED"],
-  ["an open-code table deleted", { [ERRORS]: (s) => s.replace(/^const TRANSIENT_CODES = .*\n/m, "") }, "TRANSIENT_CODES 必须"],
+  ["an open-code table deleted", { [ERRORS]: (s) => s.replace(/^const TRANSIENT_CODES = .*\r?\n/m, "") }, "TRANSIENT_CODES 必须"],
   ["an open-code table that stops being a literal array", { [ERRORS]: (s) => s.replace('const TRANSIENT_CODES = ["RESOURCE_EXHAUSTED"];', "const TRANSIENT_CODES = [...spread];") }, "TRANSIENT_CODES 必须"],
   ["an open code present only in a comment", { [ERRORS]: (s) => s.replace('const DEVICE_AUTH_CODES = ["PERMISSION_DENIED", ', 'const DEVICE_AUTH_CODES = [ /* "PERMISSION_DENIED" */ ') }, "PERMISSION_DENIED"],
   ["an open-code table that swallows a catalogue code", { [ERRORS]: (s) => s.replace('const TRANSIENT_CODES = ["RESOURCE_EXHAUSTED"];', 'const TRANSIENT_CODES = ["RESOURCE_EXHAUSTED", "FORBIDDEN"];') }, "不得收录目录码"],
@@ -157,7 +158,7 @@ test("a LivePatch field missing from the schema whitelist is reported, by name",
   // The review's finding, reproduced: a schema whose `set` whitelist lacks `label` while the engine
   // declares it. Dropping it from the real schema must be caught and must name the field.
   const result = run({ [OBSERVATION]: (s) => s.replace(
-    /,\n\s*"label": \{\n\s*"type": "string",\n\s*"description": "tool_progress only: replaces label[^"]*"\n\s*\}/u, "") });
+    /,\r?\n\s*"label": \{\r?\n\s*"type": "string",\r?\n\s*"description": "tool_progress only: replaces label[^"]*"\r?\n\s*\}/u, "") });
   assert.ok(result.livePatch.some((f) => f.includes("label")),
     `expected a live-patch-whitelist failure naming label; got ${JSON.stringify(result.livePatch)}`);
 });
@@ -165,7 +166,7 @@ test("a LivePatch field missing from the schema whitelist is reported, by name",
 test("an engine field the schema never heard of is reported, by name", () => {
   // The other direction of the same defect: the engine grows a field and the schema is not told.
   const result = run({ [LIVE_PATCH]: (s) => s.replace(
-    "    pub(crate) label: Option<String>,\n",
+    /    pub\(crate\) label: Option<String>,\r?\n/,
     "    pub(crate) label: Option<String>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub(crate) eta_s: Option<u64>,\n") });
   assert.ok(result.livePatch.some((f) => f.includes("eta_s")),
     `expected a live-patch-whitelist failure naming eta_s; got ${JSON.stringify(result.livePatch)}`);
@@ -300,7 +301,7 @@ test("the subset check does not report a field that exists only in a comment or 
   // End to end: the engine documents a field it does not have. Before blanking, both were reported
   // as "not in the whitelist" and the check failed on text the engine never serialises.
   const result = run({ [LIVE_PATCH]: (s) => s.replace(
-    "    pub(crate) label: Option<String>,\n",
+    /    pub\(crate\) label: Option<String>,\r?\n/,
     '    /// set percent: Option<u8>, pub(crate) fake: u8\n    #[doc = "pub(crate) bogus: u8"]\n    pub(crate) label: Option<String>,\n') });
   assert.deepEqual(result.livePatch, [], JSON.stringify(result.livePatch));
 });
@@ -309,7 +310,7 @@ test("the subset check catches a field that only the brace-paired reader can see
   // End to end through the check: the engine declares a field after a braced type and on a shared line,
   // neither of which is in the schema. The first version's regex would have missed both and passed.
   const result = run({ [LIVE_PATCH]: (s) => s.replace(
-    "    pub(crate) label: Option<String>,\n",
+    /    pub\(crate\) label: Option<String>,\r?\n/,
     "    pub(crate) label: Option<String>,\n    pub(crate) digest: [u8; { LIVE_DIGEST_LEN }],\n    pub(crate) eta_s: Option<u64>, pub(crate) unit: Option<String>,\n") });
   for (const field of ["digest", "eta_s", "unit"]) {
     assert.ok(result.livePatch.some((f) => f.includes(field)),

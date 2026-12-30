@@ -1,7 +1,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 
 /* The lockfile must install a working engine and device on every platform the workspace declares
  * a platform package for, not only on the machine that wrote it. A lock entry that is
@@ -213,15 +213,18 @@ function lstatIsLink(path) {
 
 /** Copy the tracked tree into a fresh temporary directory and return it. The caller removes it.
  * `filter` keeps a source path out of the copy; `manifestsOnly` keeps everything an install reads
- * (the root manifest and lockfile and every workspace manifest) and nothing else. */
+ * (the root manifest and lockfile and every workspace manifest) and nothing else. Both read the
+ * path as git lists it, relative to `root` and spelled with `/`, whatever the host's separator. */
 const MANIFEST = /(?:^|\/)package(?:-lock)?\.json$/;
 export function materialize(root, { filter = () => true, manifestsOnly = false } = {}) {
   const keep = manifestsOnly ? path => MANIFEST.test(path) && filter(path) : filter;
+  const base = resolve(root);
   const directory = mkdtempSync(join(tmpdir(), "anywhere-lockfile-"));
   try {
     for (const source of trackedPaths(root)) {
-      if (!keep(source)) continue;
-      const target = join(directory, resolve(root, source).slice(resolve(root).length + 1));
+      const relative = resolve(root, source).slice(base.length + 1).split(sep).join("/");
+      if (!keep(relative)) continue;
+      const target = join(directory, relative);
       mkdirSync(dirname(target), { recursive: true });
       copyFileSync(source, target);
     }

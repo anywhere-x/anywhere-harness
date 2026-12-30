@@ -1840,9 +1840,17 @@ alpha = { path = "../alpha", features = ["fixture-opt-in"] }
   const runtimeBuild = build(false);
   assert.equal(runtimeBuild.binary.executable, testBuild.binary.executable);
   assert.deepEqual(runtimeBuild.binary.profile, testBuild.binary.profile);
-  generate();
+  // On an MSVC target cargo gives a path package's executable one artifact slot (the PDB path is
+  // embedded in it, so its name carries no metadata hash), and both feature graphs share gamma's
+  // fingerprint there: each switch of graph rebuilds gamma for its dependency's sake alone,
+  // identical contracts or not. Elsewhere the slot is hashed per graph and each stays fresh. Cargo
+  // is asked which holds, and a freshness is then measured only after a build of the same graph.
+  const sharedSlot = !build(true).binary.fresh;
+  // Builds `workspace` once more where the graphs share gamma's slot, applies `change`, and
+  // returns the build that follows: what it reports was caused by `change` and nothing before it.
+  const changed = (workspace, change) => { if (sharedSlot) build(workspace); change(); return build(workspace); };
   for (const workspace of [true, false]) {
-    const { binary, stderr } = build(workspace);
+    const { binary, stderr } = changed(workspace, generate);
     assert.equal(binary.fresh, true, stderr);
   }
   generate();
@@ -1854,27 +1862,39 @@ alpha = { path = "../alpha", features = ["fixture-opt-in"] }
   // The manifest carries version facts only, because pairing is decided by the version alone
   // (DV-26): a wording change reaches the schema, not the manifest, so the binary that embeds the
   // manifest stays fresh and a wording change cannot pass for a protocol change.
-  project.put(contracts[0], JSON.stringify({ ...authority, description: 'changed in regression fixture' }));
-  generate();
-  assert.notDeepEqual(readFileSync(outputs[0]), initial[0].bytes);
-  assert.deepEqual(readFileSync(join(project.root, manifest)), initial[5].bytes,
-    'a wording change must not change the manifest');
+  const wordingOnly = JSON.stringify({ ...authority, description: 'changed in regression fixture' });
+  project.put(contracts[0], wordingOnly);
   for (const workspace of [true, false]) {
-    const { binary } = build(workspace);
+    const { binary } = changed(workspace, generate);
+    assert.notDeepEqual(readFileSync(outputs[0]), initial[0].bytes);
+    assert.deepEqual(readFileSync(join(project.root, manifest)), initial[5].bytes,
+      'a wording change must not change the manifest');
     assert.equal(binary.fresh, true, 'a wording change does not reach the embedded manifest');
   }
   // The operation list is a version fact: one more operation changes the manifest the binary
-  // embeds, so both feature graphs rebuild.
+  // embeds, so both feature graphs rebuild. On a shared slot the first build after that is not
+  // the measurement (the switch of graph rebuilds gamma there whatever the manifest says), so
+  // each graph is settled on the new manifest and the previous manifest is then put back under it.
   const beforeOperations = JSON.parse(readFileSync(join(project.root, manifest), 'utf8'));
-  project.put(contracts[0], JSON.stringify({ ...authority, description: 'changed in regression fixture',
+  const withProbe = JSON.stringify({ ...authority, description: 'changed in regression fixture',
     $defs: { ...authority.$defs, operation: { ...authority.$defs.operation,
-      enum: [...authority.$defs.operation.enum, 'fixture.probe'] } } }));
-  generate();
-  assert.deepEqual(JSON.parse(readFileSync(join(project.root, manifest), 'utf8')),
-    { ...beforeOperations, operation_count: beforeOperations.operation_count + 1 });
+      enum: [...authority.$defs.operation.enum, 'fixture.probe'] } } });
+  const extended = { ...beforeOperations, operation_count: beforeOperations.operation_count + 1 };
+  const authorities = [[wordingOnly, beforeOperations], [withProbe, extended]];
+  const manifestNow = () => JSON.parse(readFileSync(join(project.root, manifest), 'utf8'));
   for (const workspace of [true, false]) {
-    const { binary } = build(workspace);
-    assert.equal(binary.fresh, false, 'Cargo must rebuild when the operation list changes');
+    project.put(contracts[0], withProbe);
+    generate();
+    assert.deepEqual(manifestNow(), extended);
+    assert.equal(build(workspace).binary.fresh, false, 'Cargo must rebuild when the operation list changes');
+    const settled = build(workspace);
+    assert.equal(settled.binary.fresh, true, settled.stderr);
+    for (const [source, expected] of authorities) {
+      project.put(contracts[0], source);
+      generate();
+      assert.deepEqual(manifestNow(), expected);
+      assert.equal(build(workspace).binary.fresh, false, 'Cargo must rebuild when the operation list changes');
+    }
   }
   rmSync(outputs[1]);
   generate();
