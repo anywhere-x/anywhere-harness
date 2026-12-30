@@ -201,6 +201,13 @@ jobs:
     name: Build win32 x64 + arm64
     runs-on: windows-latest
     timeout-minutes: 60
+    # Every step here is written in bash: $RUNNER_TEMP, "$(sed -n ...)" and the like. On windows-latest
+    # the default shell is PowerShell, which reads $RUNNER_TEMP as one of its own variables and finds
+    # it unset. The build step then ran with an empty --out-dir and happened to work; the pack step
+    # did not. One default for the whole job, so no step has to remember it.
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Check out
         uses: actions/checkout@v7
