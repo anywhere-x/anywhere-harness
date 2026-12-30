@@ -4,7 +4,9 @@ description: >-
   checksums.sha512 and the digests on disk) and then hands npm exactly the tarballs that were
   verified, through scripts/publish-packages.mjs. The build workflow's publish job and the
   independent publish workflow both go through here, so there is one way to publish. The calling
-  job must grant `id-token: write` for npm trusted publishing.
+  job must grant `id-token: write` for npm trusted publishing. With `promote_to` set nothing is
+  published: the dist-tag is moved to the bundle's versions instead, the second half of a release
+  that was first published as a candidate.
 
 inputs:
   bundle:
@@ -18,6 +20,14 @@ inputs:
     description: Leave out packages the registry holds no document for (they are created apart, once, by a login).
     required: false
     default: "false"
+  dist_tag:
+    description: Publish under this dist-tag instead of latest (for example candidate); promote it later.
+    required: false
+    default: latest
+  promote_to:
+    description: Move this dist-tag to the bundle's versions instead of publishing. Empty publishes.
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -37,4 +47,9 @@ runs:
       run: |
         set -euo pipefail
         mapfile -t tarballs < "$RUNNER_TEMP/verified-tarballs.txt"
-        node scripts/publish-packages.mjs --registry "${{ inputs.registry }}" --npm "$(npm exec -c 'echo $npm_execpath')"${{ inputs.exclude_new == 'true' && ' --exclude-new' || '' }} "${tarballs[@]}"
+        # A tag push leaves this empty; the publisher's default is latest.
+        tag="${{ inputs.dist_tag }}"; [ -n "$tag" ] || tag=latest
+        promote="${{ inputs.promote_to }}"
+        mode=()
+        if [ -n "$promote" ]; then mode=(--promote "$promote"); elif [ "$tag" != latest ]; then mode=(--tag "$tag"); fi
+        node scripts/publish-packages.mjs --registry "${{ inputs.registry }}" --npm "$(npm exec -c 'echo $npm_execpath')"${{ inputs.exclude_new == 'true' && ' --exclude-new' || '' }} "${mode[@]}" "${tarballs[@]}"

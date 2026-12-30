@@ -24,6 +24,7 @@ edge: [服务接口：十九个包中有缺失或 tarball 携带的版本不止�
 5. npm 自己打一个文件路径超过 ustar 100 字节的包，包目录读取这个 tarball。
 6. 以程序方式运行，对同一个输出目录要求 `assemble` 两次。
 7. 以程序方式运行发布器，用 npm 本身，对着测试自己的 registry：先是两个 registry 没有的 tarball，然后同样两个再来一次；然后是三个、registry 拒绝第二个，再是同样三个而拒绝已解除；然后对 registry 持有的一个和没有的一个运行 `--plan`。
+8. 对着测试自己的、已经把上一个版本作为 `latest` 持有的 registry，先以 `--tag candidate` 运行发布器，然后在 npm 从该 registry 按精确版本和不带版本各安装过一次之后，以 `--promote latest` 运行，再以 `--promote latest` 运行一次。
 
 <a id="then"></a>
 
@@ -36,6 +37,7 @@ edge: [服务接口：十九个包中有缺失或 tarball 携带的版本不止�
 5. 名称、版本、文件数和 shasum 与 npm 说的一致。
 6. 第二次被拒绝：一个包目录只写一次。
 7. npm 发布每个 tarball，发布器回读每个摘要，registry 持有的是 tarball 自己的 shasum；第二次运行发现每个包都已带着这些字节在那里，什么也不写。中途停止的那次留下第一个已发布、第三个从未尝试，下一次运行不用 `--replace` 就从停下的地方继续发布；计划指名哪些在、哪些不在，什么也不发布。
+8. 这个版本只落在 `candidate` 下，`latest` 仍指向上一个版本；按精确版本安装得到的就是 npm 打的那个包，不带版本的安装仍安装上一个版本。提升把 `latest` 移到它并回读，什么也不发布，同样不带版本的安装现在安装到这个版本。一次提升若要指向 registry 并未以这些字节持有的版本，就在第一次移动之前停止；一次移动失败或回读不符，就停在那个包并指名它；`--promote` 旁边拒绝 `--replace`。
 
 <a id="glossary"></a>
 
@@ -43,3 +45,4 @@ edge: [服务接口：十九个包中有缺失或 tarball 携带的版本不止�
 
 - **包目录**：`release-<version>/`，十九个 tarball 连同清单、校验和与验证报告，作为一个制品上传；发布——该运行自己的，或之后一次独立的——先下载并校验它，再把任何东西交给 npm。
 - **计划**：`publish-packages.mjs --plan`，询问 registry 持有什么、npm 会不会发布每个 tarball，不改动任何东西。
+- **候选版**：以 `--tag candidate` 发布的版本：在 registry 上，可按精确版本安装，在 `--promote latest` 把 dist-tag 移到它之前对 `npm install <name>` 不可见。

@@ -18,6 +18,13 @@
 // exists is refused and nothing is changed, which is what a public registry
 // wants: there the first publish of a version is the only one.
 //
+// `--tag <dist-tag>` publishes under another dist-tag than `latest`: the version is on the
+// registry, and `npm install <name>` without a version does not see it yet. `--promote
+// <dist-tag>` is the second half of that release: nothing is published, and for every tarball
+// whose version is on the registry with these bytes the dist-tag is moved to it and read back.
+// Together they let a release be installed by its exact version and checked before it becomes
+// `latest`. `--promote` never removes a version, so `--replace` is refused beside it.
+//
 // Credentials come from npm itself; this script never reads or prints them. A
 // package that is not on the registry yet is published by `npm publish`, which
 // brings its own identity under trusted publishing and, having none, changes
@@ -29,9 +36,10 @@
 // hand in one that keeps its state in memory. Nothing else about the order, the
 // stopping points or the wording is substitutable: a test runs the real script.
 //
-// Usage: node scripts/publish-packages.mjs --registry <url> [--npm <npm-cli-js>] <tarball>...
+// Usage: node scripts/publish-packages.mjs --registry <url> [--npm <npm-cli-js>] [--tag <dist-tag>] <tarball>...
 //        node scripts/publish-packages.mjs --registry <url> [--npm <npm-cli-js>] --replace <tarball>...
 //        node scripts/publish-packages.mjs --registry <url> [--npm <npm-cli-js>] --plan <tarball>...   (checks only)
+//        node scripts/publish-packages.mjs --registry <url> [--npm <npm-cli-js>] --promote <dist-tag> [--plan] <tarball>...
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -39,9 +47,10 @@ import { basename, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 const usage = [
-  "Usage: node scripts/publish-packages.mjs --registry <url> [--npm <npm-cli-js>] <tarball>...",
+  "Usage: node scripts/publish-packages.mjs --registry <url> [--npm <npm-cli-js>] [--tag <dist-tag>] <tarball>...",
   "       node scripts/publish-packages.mjs --registry <url> [--npm <npm-cli-js>] --replace <tarball>...",
   "       node scripts/publish-packages.mjs --registry <url> [--npm <npm-cli-js>] --plan <tarball>...   (checks only)",
+  "       node scripts/publish-packages.mjs --registry <url> [--npm <npm-cli-js>] --promote <dist-tag> [--plan] <tarball>...",
 ].join("\n");
 
 // Throws only when the condition fails, and only then reads the message: several messages shorten a digest that
@@ -77,16 +86,17 @@ function dryRunFacts(stdout, stderr) {
 // What the registry is asked, as three calls. The one used outside tests speaks the registry's HTTP API; a
 // test keeps the same three in memory. Every answer names the package it is about.
 export const httpRegistry = (address) => ({
-  // The document of one package: its revision token, the versions it has, and the shasum of one of them if present.
+  // The document of one package: its revision token, the versions it has, the shasum of one of them if present,
+  // and its dist-tags, which `--promote` reads back.
   async read(name, version) {
     const response = await fetch(`${address}/${encodeURIComponent(name)}`, { headers: { accept: "application/json" } });
-    if (response.status === 404) return { present: false, versions: [], revision: undefined, onRegistry: undefined };
+    if (response.status === 404) return { present: false, versions: [], revision: undefined, onRegistry: undefined, tags: {} };
     requireCondition(response.ok, () => `${name}: the registry answered ${response.status} ${response.statusText}`);
     const document = await response.json();
     const versions = Object.keys(document.versions ?? {});
     const onRegistry = document.versions?.[version]?.dist?.shasum;
     // `present` is about this version: a document that exists without it neither blocks nor needs removing.
-    return { present: onRegistry !== undefined, versions, revision: document._rev, onRegistry };
+    return { present: onRegistry !== undefined, versions, revision: document._rev, onRegistry, tags: document["dist-tags"] ?? {} };
   },
   // The remove call npm's own publishing library makes: DELETE <name>/-rev/<token>. It accepts 201 and 200.
   async remove(name, revision) {
@@ -102,13 +112,18 @@ export async function main({ registry: client, run: npmRun, pause = (ms) => new 
     options: {
       registry: { type: "string" },
       npm: { type: "string" },
+      tag: { type: "string" },
       replace: { type: "boolean", default: false },
       "exclude-new": { type: "boolean", default: false },
       plan: { type: "boolean", default: false },
+      promote: { type: "string" },
     },
   });
   requireCondition(args.registry, "--registry is required");
   requireCondition(positionals.length >= 1, "at least one tarball is required");
+  requireCondition(args.tag === undefined || !args.promote,
+    "--tag publishes under a dist-tag and --promote moves one; a run does one or the other");
+  requireCondition(!args.promote || !args.replace, "--promote moves a dist-tag and never removes a version; --replace is refused beside it");
   const cli = args.npm ?? process.env.npm_execpath;
   requireCondition(cli && existsSync(cli), "npm requires --npm <npm-cli-js> or the npm lifecycle variable npm_execpath");
   const address = args.registry.replace(/\/+$/u, "");
@@ -146,13 +161,16 @@ export async function main({ registry: client, run: npmRun, pause = (ms) => new 
     // A version that is already there with other bytes is what --replace is for. The same bytes are not a conflict:
     // there is nothing to replace, and the run says so below and changes nothing.
     const differs = entry.present && entry.shasum !== entry.onRegistry;
-    requireCondition(!differs || args.replace || args.plan, () =>      `${entry.name}@${entry.version} is already on the registry with other bytes (shasum ${entry.onRegistry.slice(0, 12)}). `
+    // Under --promote the bytes are judged in that step's own words, before anything moves.
+    requireCondition(!differs || args.replace || args.plan || args.promote, () =>      `${entry.name}@${entry.version} is already on the registry with other bytes (shasum ${entry.onRegistry.slice(0, 12)}). `
       + "Pass --replace to remove it first, or publish another version.");
   }
   for (const entry of packages) {
     const state = !entry.present ? "not on the registry yet" : entry.shasum === entry.onRegistry ? "already there, identical" : "replaces the one there";
     console.log(`${entry.name}@${entry.version}  ${entry.files} files  shasum ${entry.shasum.slice(0, 12)}  ${state}`);
   }
+  // 2b. --promote publishes nothing: it moves the dist-tag to each tarball's version and reads the move back.
+  if (args.promote) return promote(packages, { tag: args.promote, plan: args.plan, registry, npm, cli, address });
   // A package the registry holds no document for at all is a new name. Trusted publishing cannot create
   // one: npm answers ENEEDAUTH for it and the run stops there, as it did for the four win32 packages of
   // v0.3.1 after eight others had been published, with seven existing packages still to go. Without
@@ -201,7 +219,9 @@ export async function main({ registry: client, run: npmRun, pause = (ms) => new 
       const removed = await registry.remove(entry.name, current.revision);
       requireCondition(removed, () => `${label}: removing the old version was refused; it is still there, nothing was published`);
     }
-    const published = await npm(cli, ["publish", "--fetch-retries=0", "--registry", address, entry.file]);
+    // Under --tag the version lands under that dist-tag instead of latest: npm sends the tag with the publish.
+    const published = await npm(cli, ["publish", "--fetch-retries=0", "--registry", address,
+      ...(args.tag ? ["--tag", args.tag] : []), entry.file]);
     // registry.npmjs.org answers a publish with 202 and keeps answering 404 for the version until its index
     // catches up (minutes for the first package of a new scope), while the tarball itself is already served.
     // A version that is not served yet is waited for, within a bound; a version that is served with another
@@ -222,6 +242,33 @@ export async function main({ registry: client, run: npmRun, pause = (ms) => new 
       + `  The registry now holds ${holds}.\n`
       + `  Packages before this one are done; this one and the rest are not.\n${(published.stderr ?? "").trim()}`);
     console.log(`${label}  ${entry.present ? "replaced" : "published"}  shasum read back ${after.onRegistry.slice(0, 12)}`);
+  }
+  return 0;
+}
+
+// Moves one dist-tag to each tarball's version, one package at a time, and reads each move back. Nothing is
+// published and nothing is removed. Every version a move would point at must already be on the registry with
+// the tarball's bytes, or the run stops before the first move: a dist-tag pointing at bytes nobody has is not
+// a release. A package whose dist-tag is already at this version is left alone and said so.
+async function promote(packages, { tag, plan, registry, npm, cli, address }) {
+  const moving = packages.filter((entry) => entry.tags?.[tag] !== entry.version);
+  for (const entry of packages) {
+    console.log(`${entry.name}@${entry.version}  shasum ${entry.shasum.slice(0, 12)}  ${moving.includes(entry) ? `${tag} to be moved here` : `already ${tag}`}`);
+  }
+  const missing = moving.filter((entry) => !entry.present || entry.onRegistry !== entry.shasum);
+  requireCondition(missing.length === 0, () => `${missing[0].name}@${missing[0].version} is not on the registry with these bytes; nothing was promoted`);
+  if (plan || !moving.length) {
+    console.log(plan ? "The plan is valid. Nothing was changed." : `Every package already carries ${tag}. Nothing was changed.`);
+    return 0;
+  }
+  for (const [index, entry] of moving.entries()) {
+    const label = `${index + 1}/${moving.length} ${entry.name}`;
+    const moved = await npm(cli, ["dist-tag", "add", `${entry.name}@${entry.version}`, tag, "--registry", address]);
+    const after = await registry.read(entry.name, entry.version).catch(() => ({ present: false, tags: {} }));
+    requireCondition(moved.status === 0 && after.tags?.[tag] === entry.version, () => `${label}: ${tag} was not moved to ${entry.version}.\n`
+      + `  The registry's ${tag} for it is ${after.tags?.[tag] ?? "unset"}.\n`
+      + `  Packages before this one are done; this one and the rest are not.\n${(moved.stderr ?? "").trim()}`);
+    console.log(`${label}  ${tag} -> ${entry.version}  read back`);
   }
   return 0;
 }

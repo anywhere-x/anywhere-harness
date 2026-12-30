@@ -9,7 +9,7 @@ import { gzipSync } from "node:zlib";
 import { test } from "node:test";
 import { RELEASE_PACKAGES, assembleBundle, describeTarball, verifyBundle } from "./release-bundle.mjs";
 
-// @scenario release-built-once@8b34345dbe0d0c61
+// @scenario release-built-once@ec385d03bef4efa5
 // @proves RT-12
 //
 // A release is built once and then read from one directory: the nineteen tarballs, checked to be

@@ -56,6 +56,13 @@ on:
         description: Leave out packages the registry holds no document for
         type: boolean
         default: false
+      # A candidate release: the nineteen go on the registry under this dist-tag instead of latest, so a
+      # host installs the exact version and checks it while `npm install <name>` still gets the previous
+      # release. publish-release.yml then moves latest to it. A tag push publishes as latest, as before.
+      dist_tag:
+        description: Publish under this dist-tag instead of latest (candidate, then promote)
+        type: string
+        default: latest
 
 # One run per ref: a new push cancels that branch's run still in progress.
 concurrency:
@@ -416,3 +423,4 @@ jobs:
           bundle: ${{ runner.temp }}/release-${{ needs.bundle.outputs.version }}
           registry: ${{ env.NPM_REGISTRY }}
           exclude_new: ${{ inputs.exclude_new_packages }}
+          dist_tag: ${{ inputs.dist_tag }}

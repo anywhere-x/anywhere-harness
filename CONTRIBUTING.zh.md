@@ -86,8 +86,9 @@ pre-commit 钩子会拒绝两类提交：带着项目禁止出现的文字的提
 1. 从 `develop` 切出 `release/<版本>`。它的**第一个提交**是版本提升：所有包一起动，钉住它们的 `@anywhere-x` 依赖声明、Rust 工作区版本，以及两份锁文件（`cargo update --workspace` 和 `npm install --package-lock-only`，因此没有依赖被移动）。从这里起，这条分支上的 `test:env` 把平台包报告为*尚未发布*，并通过。
 2. 跑门禁。然后开 pull request **合入 `main`** 并合并：`main` 现在携带该版本，它的构建与检查工作流在那里运行。
 3. 给那个提交打 `v<版本>` tag 并推送 tag。工作流构建十二个平台包，装配发布 bundle——七个库包在旁边打好包，恰好十九个同一版本的 tarball 连同清单、`checksums.sha512` 和校验报告，放进一个 `release-<版本>/` 产物——然后经 npm trusted publishing 发布这个 bundle。任何地方都不存凭据；每个包的 trusted publisher 指名本仓库和该工作流文件。bundle 只构建一次：每个 pull request 在任何 tag 存在之前就对着 registry 装配并校验它，发布只读取它，从不构建。
-4. 某个平台首次发布之后（win32 的四个是第一批），在 npm 上为它配置 trusted publisher；在那之前工作流的发布步骤会因它被拒，什么都不会发布。
-5. 删除发布分支。对已发布版本的修复是一次新的发布：从 tag 切分支，修复，提升补丁版本号，走同样的步骤。
+4. 或者让这个版本先以候选版出去：在 tag 上手动触发工作流，把 `dist_tag` 设为 `candidate`。十九个包只落在 registry 的这个 dist-tag 下；宿主按精确版本安装（`npm install @anywhere-x/engine@<版本>`）并检查它们，而不带版本的 `npm install @anywhere-x/<name>` 仍然得到上一个版本。然后在 tag 上手动触发 `publish-release.yml`，`mode: promote`、`dist_tag: latest`：它把 dist-tag 逐包移到 bundle 的版本上，什么也不发布。
+5. 某个平台首次发布之后（win32 的四个是第一批），在 npm 上为它配置 trusted publisher；在那之前工作流的发布步骤会因它被拒，什么都不会发布。
+6. 删除发布分支。对已发布版本的修复是一次新的发布：从 tag 切分支，修复，提升补丁版本号，走同样的步骤。
    一个版本只有在 npm 开始提供它之后才算发布。如果 tag 的运行一个包都没有发出去，这个版本就没有发布过：在发布分支上修复、合并，然后把 tag 移到新的提交。如果它发了十九个中的一部分然后停下，什么都不用重建：重跑那次运行失败的发布作业，或者用构建出 bundle 的那次运行去手动触发 `publish-release.yml`，发布器对 registry 上已有且字节相同的包原样保留，从停下的地方继续往下发。先核对 registry 上实际有什么再判断属于哪种情况；只看发布作业失败，说明不了它进行到了哪一步。
 
 推送到 `main` 或 pull request 只构建、装配 bundle 并对着 registry 检查，不发布。发布只在 `v*` tag 上或手动运行。

@@ -10,6 +10,10 @@ name: Publish a release bundle
 #     leaves every package that is already on the registry with these bytes alone, so the run
 #     continues where the last one stopped; nothing is built a second time.
 #   - A bundle that was built and verified on one ref is to be published after review.
+#   - A release went out as a candidate (`dist_tag: candidate` there, or `dist_tag` on the build
+#     workflow's manual run): the exact versions are on the registry, a host installed and checked
+#     them, and `latest` is now to point at them. `mode: promote` moves the dist-tag to the bundle's
+#     versions and publishes nothing.
 #
 # The bundle is the `release-<version>` artifact of a Platform packages run: the nineteen tarballs
 # with their manifest, checksums.sha512 and verification report. It is verified again here before
@@ -39,6 +43,15 @@ on:
         description: Leave out packages the registry holds no document for
         type: boolean
         default: false
+      mode:
+        description: publish publishes the bundle (resuming a stopped publish); promote moves a dist-tag to the bundle's versions and publishes nothing
+        type: choice
+        options: [publish, promote]
+        default: publish
+      dist_tag:
+        description: publish — the dist-tag to publish under (candidate); promote — the dist-tag to move to the bundle's versions (latest)
+        type: string
+        default: latest
 
 permissions:
   contents: read
@@ -97,3 +110,5 @@ jobs:
           bundle: ${{ runner.temp }}/release-${{ inputs.version }}
           registry: ${{ env.NPM_REGISTRY }}
           exclude_new: ${{ inputs.exclude_new_packages }}
+          dist_tag: ${{ inputs.dist_tag }}
+          promote_to: ${{ inputs.mode == 'promote' && inputs.dist_tag || '' }}

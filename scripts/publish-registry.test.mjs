@@ -2,32 +2,36 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
 
-// @scenario release-built-once@8b34345dbe0d0c61
+// @scenario release-built-once@ec385d03bef4efa5
 // @proves RT-12
 //
 // The publisher against a real npm and a registry of this test's own: the three registry calls the
 // script makes and the publish npm makes are answered by a server here, in memory, speaking the
 // registry's HTTP API the way npm expects it. Nothing reaches a public registry, and nothing stands
-// in for npm: the tarballs npm packs are the tarballs npm publishes, and the digest read back is the
-// digest of the bytes the server received. The publish-packages tests hand main() a memory registry
-// and an npm that answers from disk; this one closes the loop with npm itself.
+// in for npm: the tarballs npm packs are the tarballs npm publishes, the digest read back is the
+// digest of the bytes the server received, and a release installed from this registry is installed
+// by npm from what was published. The publish-packages tests hand main() a memory registry and an
+// npm that answers from disk; this one closes the loop with npm itself.
 
 const script = fileURLToPath(new URL("./publish-packages.mjs", import.meta.url));
 const scope = "@anywhere-x";
 const version = "0.1.0";
 const sha1 = (bytes) => createHash("sha1").update(bytes).digest("hex");
 
-/** A registry that keeps its documents in memory and speaks what `npm publish` sends and what the
- * script reads: GET a document, PUT a publish (the document with the tarball under `_attachments`),
- * DELETE a document by revision token. `refuse(method, name)` makes one call answer 403. */
+/** A registry that keeps its documents in memory and speaks what `npm publish`, `npm dist-tag` and
+ * `npm install` send and read: GET a document or a tarball, PUT a publish (the document with the
+ * tarball under `_attachments`, and the dist-tag npm publishes under) or a dist-tag change (the whole
+ * document back, by revision token), DELETE a document by revision token. `refuse(method, name)`
+ * makes one call answer 403. */
 async function startRegistry({ refuse = () => false } = {}) {
   const documents = new Map();
+  const tarballs = new Map();
   const calls = [];
   let revision = 0;
   const json = (response, status, body) => {
@@ -36,13 +40,38 @@ async function startRegistry({ refuse = () => false } = {}) {
   };
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, "http://localhost");
-    const name = decodeURIComponent(url.pathname.replace(/^\//u, "").replace(/\/-rev\/.*$/u, ""));
-    calls.push(`${request.method} ${name}`);
+    // `npm dist-tag add` reads `GET /-/package/<name>/dist-tags` and writes `PUT /-/package/<name>/dist-tags/<tag>`
+    // with the version as the body.
+    const tagsCall = url.pathname.match(/^\/-\/package\/([^/]+)\/dist-tags(?:\/([^/]+))?$/);
+    if (tagsCall) {
+      const name = decodeURIComponent(tagsCall[1]);
+      calls.push(`${request.method} dist-tags ${name}${tagsCall[2] ? ` ${decodeURIComponent(tagsCall[2])}` : ""}`);
+      const document = documents.get(name);
+      if (!document) return json(response, 404, { error: "not found" });
+      if (request.method === "GET") return json(response, 200, document["dist-tags"]);
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const [tag, at] = [decodeURIComponent(tagsCall[2]), JSON.parse(Buffer.concat(chunks).toString("utf8"))];
+      if (request.method !== "PUT" || !tag || !document.versions[at]) return json(response, 404, { error: "not found" });
+      document["dist-tags"][tag] = at;
+      document._rev = `${++revision}-${name.length}`;
+      return json(response, 200, { ok: true });
+    }
+    const [, raw, rest] = url.pathname.match(/^\/([^/]+)(\/-\/.+|\/-rev\/.+)?$/) ?? [];
+    const name = decodeURIComponent(raw);
+    const tarball = rest?.startsWith("/-/") ? rest : undefined;
+    calls.push(`${request.method} ${name}${tarball ?? ""}`);
     if (refuse(request.method, name)) {
       request.resume();
       return json(response, 403, { error: "Forbidden" });
     }
     if (request.method === "GET") {
+      if (tarball) {
+        const bytes = tarballs.get(`${name}${tarball}`);
+        if (!bytes) return json(response, 404, { error: "not found" });
+        response.writeHead(200, { "content-type": "application/octet-stream" });
+        return response.end(bytes);
+      }
       const document = documents.get(name);
       return document ? json(response, 200, document) : json(response, 404, { error: "not found" });
     }
@@ -57,18 +86,28 @@ async function startRegistry({ refuse = () => false } = {}) {
       for await (const chunk of request) chunks.push(chunk);
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       const existing = documents.get(name) ?? { _id: name, name, versions: {}, "dist-tags": {} };
-      // One publish carries one version and its tarball.
+      // A dist-tag change sends the whole document back under its revision token; a stale token is refused.
+      if (!body._attachments) {
+        if (!documents.has(name) || body._rev !== existing._rev) return json(response, 409, { error: "revision mismatch" });
+        existing["dist-tags"] = { ...body["dist-tags"] };
+        existing._rev = `${++revision}-${name.length}`;
+        documents.set(name, existing);
+        return json(response, 200, { ok: true, id: name, rev: existing._rev });
+      }
+      // One publish carries one version, its tarball, and the dist-tag it goes under (`latest` unless
+      // npm was given `--tag`).
       const [published] = Object.keys(body.versions);
       const [[filename, attachment]] = Object.entries(body._attachments);
-      const tarball = Buffer.from(attachment.data, "base64");
+      const bytes = Buffer.from(attachment.data, "base64");
       if (existing.versions[published]) {
-        return json(response, 409, { error: existing.versions[published].dist.shasum === sha1(tarball)
+        return json(response, 409, { error: existing.versions[published].dist.shasum === sha1(bytes)
           ? "cannot modify pre-existing version" : "cannot publish over previously published version" });
       }
       existing.versions[published] = { ...body.versions[published],
-        dist: { ...body.versions[published].dist, shasum: sha1(tarball), tarball: `http://localhost/${name}/-/${filename}` } };
-      existing["dist-tags"].latest = published;
+        dist: { ...body.versions[published].dist, shasum: sha1(bytes), tarball: `http://localhost/${name}/-/${filename}` } };
+      existing["dist-tags"] = { ...existing["dist-tags"], ...(body["dist-tags"] ?? { latest: published }) };
       existing._rev = `${++revision}-${name.length}`;
+      tarballs.set(`${name}/-/${filename}`, bytes);
       documents.set(name, existing);
       return json(response, 201, { ok: true, id: name, rev: existing._rev });
     }
@@ -80,39 +119,23 @@ async function startRegistry({ refuse = () => false } = {}) {
   // unauthenticated run. A token for this registry alone, in the isolated home npm reads, is one; the
   // registry here does not look at it.
   writeFileSync(join(root, ".npmrc"), `//127.0.0.1:${server.address().port}/:_authToken=simulated-token\n`);
-  const held = (entry) => documents.get(entry.name)?.versions[version]?.dist.shasum;
-  return { address, documents, calls, held,
+  const held = (entry) => documents.get(entry.name)?.versions[entry.version]?.dist.shasum;
+  const tags = (name) => documents.get(name)?.["dist-tags"];
+  const published = () => [...tarballs.keys()];
+  return { address, documents, calls, held, tags, published,
     // The publisher's own reads keep a connection open; closing it here is what lets `close` return at once.
     close: () => new Promise((done) => { server.close(done); server.closeIdleConnections(); }) };
 }
 
 let root;
 let npm;
+let installs = 0;
 const env = () => ({ HOME: root, USERPROFILE: root, PATH: process.env.PATH, TMPDIR: root, TEMP: root, TMP: root, LANG: "C.UTF-8", CI: "true",
   npm_config_cache: join(root, "npm-cache"), npm_config_update_notifier: "false", NO_COLOR: "1", NO_PROXY: "127.0.0.1,localhost,::1" });
 
-/** A tarball npm packs of a one-file package whose content carries `mark`, in its own directory. */
-function pack(name, mark) {
-  const directory = join(root, "pack", name, mark);
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(join(directory, "package.json"), `${JSON.stringify({ name: `${scope}/${name}`, version }, null, 2)}\n`);
-  writeFileSync(join(directory, "index.js"), `module.exports = ${JSON.stringify(mark)};\n`);
-  const destination = join(root, "tarballs", name, mark);
-  mkdirSync(destination, { recursive: true });
-  const packed = spawnSync(process.execPath, [npm, "pack", "--ignore-scripts", "--json", `--pack-destination=${destination}`],
-    { cwd: directory, encoding: "utf8", env: env() });
-  assert.equal(packed.status, 0, `npm pack failed: ${packed.stderr}`);
-  const [fact] = JSON.parse(packed.stdout);
-  return { file: join(destination, fact.filename), name: fact.name, shasum: fact.shasum };
-}
-
-/** The real script, run as the program the workflow runs, against the given registry. Async on purpose:
- * the registry is a server in this process, and a synchronous spawn would wait on a child that is waiting
- * on this process to answer it. */
-function publish(address, tarballs, ...flags) {
+/** What npm prints, collected from a child that talks to the registry in this process. */
+function collect(child) {
   return new Promise((done, fail) => {
-    const child = spawn(process.execPath, [script, "--registry", address, "--npm", npm, ...flags, ...tarballs.map((entry) => entry.file)],
-      { cwd: root, env: env() });
     const output = { stdout: "", stderr: "" };
     for (const stream of [child.stdout, child.stderr]) {
       stream.setEncoding("utf8").on("data", (chunk) => { output[stream === child.stdout ? "stdout" : "stderr"] += chunk; });
@@ -120,6 +143,39 @@ function publish(address, tarballs, ...flags) {
     child.on("error", fail);
     child.on("close", (status) => done({ status, ...output }));
   });
+}
+
+/** A tarball npm packs of a one-file package whose content carries `mark`, in its own directory. */
+function pack(name, mark, at = version) {
+  const directory = join(root, "pack", name, mark);
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, "package.json"), `${JSON.stringify({ name: `${scope}/${name}`, version: at }, null, 2)}\n`);
+  writeFileSync(join(directory, "index.js"), `module.exports = ${JSON.stringify(mark)};\n`);
+  const destination = join(root, "tarballs", name, mark);
+  mkdirSync(destination, { recursive: true });
+  const packed = spawnSync(process.execPath, [npm, "pack", "--ignore-scripts", "--json", `--pack-destination=${destination}`],
+    { cwd: directory, encoding: "utf8", env: env() });
+  assert.equal(packed.status, 0, `npm pack failed: ${packed.stderr}`);
+  const [fact] = JSON.parse(packed.stdout);
+  return { file: join(destination, fact.filename), name: fact.name, version: at, shasum: fact.shasum, mark };
+}
+
+/** The real script, run as the program the workflow runs, against the given registry. Async on purpose:
+ * the registry is a server in this process, and a synchronous spawn would wait on a child that is waiting
+ * on this process to answer it. */
+function publish(address, tarballs, ...flags) {
+  return collect(spawn(process.execPath, [script, "--registry", address, "--npm", npm, ...flags, ...tarballs.map((entry) => entry.file)],
+    { cwd: root, env: env() }));
+}
+
+/** `npm install <spec>` from the registry into a fresh project of its own, the way a host installs a release. */
+async function install(spec, address, name) {
+  const dir = join(root, "install", String(++installs));
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "package.json"), `${JSON.stringify({ name: "install-probe", version: "0.0.0", private: true }, null, 2)}\n`);
+  const result = await collect(spawn(process.execPath, [npm, "install", "--registry", address, "--no-audit", "--no-fund", "--ignore-scripts",
+    "--loglevel=error", "--fetch-retries=0", spec], { cwd: dir, env: env() }));
+  return { ...result, dir, installed: join(dir, "node_modules", scope, name) };
 }
 const puts = (reg) => reg.calls.filter((call) => call.startsWith("PUT "));
 
@@ -191,5 +247,45 @@ test("--plan reads the registry and names what a run would do, and publishes not
   assert.match(plan.stdout, new RegExp(`${scope}/simulated-planned-missing@${version}\\s+\\d+ files\\s+shasum ${missing.shasum.slice(0, 12)}\\s+not on the registry yet`, "u"));
   assert.match(plan.stdout, /The plan is valid\. Nothing was changed\./u);
   assert.equal(reg.held(missing), undefined, "a plan publishes nothing");
+  assert.deepEqual(puts(reg), []);
+});
+
+test("a candidate release: --tag puts the version under that dist-tag, the exact version installs while a plain install still gets the previous release, then --promote makes it latest", async (t) => {
+  const reg = await startRegistry();
+  t.after(() => reg.close());
+  const name = "simulated-candidate";
+  // The registry holds the previous release as latest, as it does on the day of a real one.
+  const previous = pack(name, "previous", "0.0.9");
+  assert.equal((await publish(reg.address, [previous])).status, 0);
+  const first = pack(name, "one");
+  const contentOf = (mark) => `module.exports = ${JSON.stringify(mark)};\n`;
+  const installedContent = (result) => readFileSync(join(result.installed, "index.js"), "utf8");
+  const published = await publish(reg.address, [first], "--tag", "candidate");
+  assert.equal(published.status, 0, published.stdout + published.stderr);
+  assert.match(published.stdout, new RegExp(`1/1 ${scope}/${name}\\s+published\\s+shasum read back ${first.shasum.slice(0, 12)}`, "u"));
+  assert.deepEqual(reg.tags(first.name), { latest: previous.version, candidate: version }, "the new version is a candidate; latest is still the previous release");
+  // Installed by its exact version, the candidate is the package npm packed.
+  const exact = await install(`${first.name}@${version}`, reg.address, name);
+  assert.equal(exact.status, 0, exact.stderr);
+  assert.equal(installedContent(exact), contentOf(first.mark));
+  // A plain `npm install` asks for latest and gets the previous release, not the candidate.
+  const plain = await install(first.name, reg.address, name);
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.equal(installedContent(plain), contentOf(previous.mark), "a plain install still gets the previous release");
+  // Promote: the dist-tag moves and reads back, nothing is published again, and the same plain install works.
+  reg.calls.length = 0;
+  const promoted = await publish(reg.address, [first], "--promote", "latest");
+  assert.equal(promoted.status, 0, promoted.stdout + promoted.stderr);
+  assert.match(promoted.stdout, new RegExp(`1/1 ${first.name}\\s+latest -> ${version}\\s+read back`, "u"));
+  assert.deepEqual(reg.tags(first.name), { latest: version, candidate: version }, "the candidate tag stays");
+  assert.equal(reg.published().length, 2, "promoting published nothing: the previous release and the candidate are all there is");
+  const now = await install(first.name, reg.address, name);
+  assert.equal(now.status, 0, now.stderr);
+  assert.equal(installedContent(now), contentOf(first.mark), "the same plain install now gets the promoted release");
+  // Again: every package already carries latest, and the registry is asked for nothing.
+  reg.calls.length = 0;
+  const again = await publish(reg.address, [first], "--promote", "latest");
+  assert.equal(again.status, 0, again.stdout + again.stderr);
+  assert.match(again.stdout, /Every package already carries latest\. Nothing was changed\./u);
   assert.deepEqual(puts(reg), []);
 });

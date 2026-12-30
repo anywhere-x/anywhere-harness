@@ -139,31 +139,53 @@ function npmStandIn(registry) {
     }
     if (command === "publish") {
       const fact = tarballs.get(key);
-      registry.calls.push(`publish ${fact.name}`);
+      // `--tag <name>` publishes under another dist-tag than latest; the registry then points that tag,
+      // and no other, at the version. Without the flag the call is recorded exactly as it always was.
+      const tag = rest.includes("--tag") ? rest[rest.indexOf("--tag") + 1] : "latest";
+      registry.calls.push(tag === "latest" ? `publish ${fact.name}` : `publish ${fact.name} as ${tag}`);
       // `failAfterStore`: the registry stored the version and npm still reported a failure, as after a reply lost on the way back.
       const fails = registry.refuse("publish", fact.name) || fact.name === registry.failAfterStore;
       if (registry.refuse("publish", fact.name)) {
         return { status: 1, stdout: "", stderr: "npm error code E500\nnpm error 500 Internal Server Error\n" };
       }
-      const document = registry.documents.get(fact.name) ?? { name: fact.name, versions: {} };
+      const document = registry.documents.get(fact.name) ?? { name: fact.name, versions: {}, tags: {} };
       registry.revision += 1;
       document._rev = `${registry.revision}-${fact.name.length}`;
       document.versions[fact.version] = { dist: { shasum: fact.shasum } };
+      document.tags ??= {};
+      document.tags[tag] = fact.version;
       registry.documents.set(fact.name, document);
       registry.afterStore(fact.name, document);
       return fails
         ? { status: 1, stdout: "", stderr: "npm error code ECONNRESET\nnpm error network request aborted\n" }
         : { status: 0, stdout: `+ ${fact.name}@${fact.version}\n`, stderr: "" };
     }
+    if (command === "dist-tag") {
+      // `npm dist-tag add <name>@<version> <tag>`: the whole document goes back with one dist-tag changed.
+      const [, spec, tag] = rest;
+      const name = spec.slice(0, spec.indexOf("@", 1));
+      const at = spec.slice(name.length + 1);
+      registry.calls.push(`dist-tag ${name} ${tag}`);
+      const document = registry.documents.get(name);
+      if (registry.refuse("dist-tag", name) || !document?.versions[at]) {
+        return { status: 1, stdout: "", stderr: "npm error code E404\nnpm error 404 Not Found\n" };
+      }
+      document.tags[tag] = at;
+      registry.revision += 1;
+      document._rev = `${registry.revision}-${name.length}`;
+      registry.afterDistTag?.(name, document);
+      return { status: 0, stdout: `+ ${tag}: ${name}@${at}\n`, stderr: "" };
+    }
     throw new Error(`the script asked npm for ${JSON.stringify(command)}, which this stand-in does not know`);
   };
 }
 
 // A registry that keeps its documents in memory and logs every call. `refuse(method, name)` refuses a call;
-// `afterStore(name, document)` runs after a publish is stored and may alter the document; `identity` is who npm
-// says it is, or undefined for no publishing identity.
-function memoryRegistry({ refuse = () => false, afterStore = () => undefined, hiddenReads = () => 0 } = {}) {
-  const registry = { documents: new Map(), calls: [], revision: 0, identity: "tester", refuse, afterStore, broken: undefined,
+// `afterStore(name, document)` runs after a publish is stored and `afterDistTag(name, document)` after a
+// dist-tag is moved, and either may alter the document; `identity` is who npm says it is, or undefined for no
+// publishing identity.
+function memoryRegistry({ refuse = () => false, afterStore = () => undefined, afterDistTag = () => undefined, hiddenReads = () => 0 } = {}) {
+  const registry = { documents: new Map(), calls: [], revision: 0, identity: "tester", refuse, afterStore, afterDistTag, broken: undefined,
     // How many more reads of a package answer 404 before its document is served (hiddenReads(name, servedSoFar)).
     hiddenReads, readsOf: new Map() };
   registry.read = async (name, at) => {
@@ -173,7 +195,8 @@ function memoryRegistry({ refuse = () => false, afterStore = () => undefined, hi
     const document = served < registry.hiddenReads(name, served) ? undefined : registry.documents.get(name);
     const onRegistry = document?.versions?.[at]?.dist?.shasum;
     // `present` is about this version: a document that exists without it neither blocks nor needs removing.
-    return { present: onRegistry !== undefined, versions: Object.keys(document?.versions ?? {}), revision: document?._rev, onRegistry };
+    return { present: onRegistry !== undefined, versions: Object.keys(document?.versions ?? {}), revision: document?._rev, onRegistry,
+      tags: { ...(document?.tags ?? {}) } };
   };
   registry.remove = async (name, token) => {
     registry.calls.push(`remove ${name}`);
@@ -563,5 +586,97 @@ test("a tarball named by a relative path whose first segment looks like a GitHub
     process.chdir(cwd);
     tarballs.set(key, packed);
   }
+});
+
+test("--tag publishes every tarball under that dist-tag, and latest is not touched", async () => {
+  const registry = memoryRegistry();
+  const result = await publish(registry, ["first-a/one", "first-b/two"], "--tag", "candidate");
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(callsStarting(registry, "publish"), [`publish ${scope}/first-a as candidate`, `publish ${scope}/first-b as candidate`]);
+  assert.equal(installed(registry, "first-a/one"), digest("first-a/one"));
+  assert.deepEqual(registry.documents.get(`${scope}/first-a`).tags, { candidate: version }, "the version is a candidate and nothing else");
+  // --tag and --promote are two halves of one release and never one run.
+  assert.match(await stopped(registry, ["first-a/one"], "--tag", "candidate", "--promote", "latest"),
+    /--tag publishes under a dist-tag and --promote moves one; a run does one or the other/u);
+});
+
+test("--promote moves the dist-tag to each tarball's version, one at a time, each read back", async () => {
+  const registry = memoryRegistry();
+  await publish(registry, ["first-a/one", "first-b/two"], "--tag", "candidate");
+  registry.calls.length = 0;
+  const result = await publish(registry, ["first-a/one", "first-b/two"], "--promote", "latest");
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, new RegExp(`${scope}/first-a@${version}\\s+shasum ${digest("first-a/one").slice(0, 12)}\\s+latest to be moved here`, "u"));
+  assert.match(result.stdout, new RegExp(`1/2 ${scope}/first-a\\s+latest -> ${version}\\s+read back`, "u"));
+  assert.match(result.stdout, new RegExp(`2/2 ${scope}/first-b\\s+latest -> ${version}\\s+read back`, "u"));
+  assert.deepEqual(registry.documents.get(`${scope}/first-a`).tags, { candidate: version, latest: version }, "the candidate tag stays");
+  // The order: every dry run and every read first, then per package a dist-tag and a read. Nothing is
+  // published, removed, or asked of an identity.
+  assert.deepEqual(registry.calls, [
+    `dry-run ${scope}/first-a`, `dry-run ${scope}/first-b`, `read ${scope}/first-a`, `read ${scope}/first-b`,
+    `dist-tag ${scope}/first-a latest`, `read ${scope}/first-a`, `dist-tag ${scope}/first-b latest`, `read ${scope}/first-b`,
+  ]);
+  // A package whose dist-tag is already at this version is left alone and said so.
+  registry.calls.length = 0;
+  const again = await publish(registry, ["first-a/one", "first-b/two"], "--promote", "latest");
+  assert.equal(again.status, 0, again.stderr);
+  assert.match(again.stdout, /Every package already carries latest\. Nothing was changed\./u);
+  never(registry, "dist-tag");
+});
+
+test("--promote stops before the first move when a version is not on the registry with these bytes", async () => {
+  // Nothing published yet: there is nothing a dist-tag could point at.
+  const registry = memoryRegistry();
+  const message = await stopped(registry, ["first-a/one", "first-b/two"], "--promote", "latest");
+  assert.match(message, new RegExp(`${scope}/first-a@${version} is not on the registry with these bytes; nothing was promoted`, "u"));
+  never(registry, "dist-tag");
+  // The first is there and the second is not: still nothing moves, the first included.
+  await publish(registry, ["first-a/one"], "--tag", "candidate");
+  registry.calls.length = 0;
+  assert.match(await stopped(registry, ["first-a/one", "first-b/two"], "--promote", "latest"), /first-b@0\.1\.0 is not on the registry with these bytes/u);
+  never(registry, "dist-tag");
+  // A version there with other bytes is not this tarball either.
+  const other = memoryRegistry();
+  other.documents.set(`${scope}/first-a`, { name: `${scope}/first-a`, _rev: "1-x", versions: { [version]: { dist: { shasum: "0".repeat(40) } } }, tags: {} });
+  assert.match(await stopped(other, ["first-a/one"], "--promote", "latest"), /is not on the registry with these bytes/u);
+  never(other, "dist-tag");
+});
+
+test("--promote --plan names what would move and moves nothing, and --replace is refused beside --promote", async () => {
+  const registry = memoryRegistry();
+  await publish(registry, ["first-a/one"], "--tag", "candidate");
+  registry.calls.length = 0;
+  const plan = await publish(registry, ["first-a/one"], "--promote", "latest", "--plan");
+  assert.equal(plan.status, 0, plan.stderr);
+  assert.match(plan.stdout, /latest to be moved here/u);
+  assert.match(plan.stdout, /The plan is valid\. Nothing was changed\./u);
+  never(registry, "dist-tag");
+  assert.match(await stopped(registry, ["first-a/one"], "--promote", "latest", "--replace"),
+    /--promote moves a dist-tag and never removes a version; --replace is refused beside it/u);
+});
+
+test("a dist-tag move that fails or does not read back stops the run at that package, naming it", async () => {
+  const refusing = { on: true };
+  const registry = memoryRegistry({ refuse: (method, name) => refusing.on && method === "dist-tag" && name === `${scope}/first-b` });
+  await publish(registry, ["first-a/one", "first-b/two", "refused/old"], "--tag", "candidate");
+  registry.calls.length = 0;
+  const message = await stopped(registry, ["first-a/one", "first-b/two", "refused/old"], "--promote", "latest");
+  assert.match(message, new RegExp(`2/3 ${scope}/first-b: latest was not moved to ${version}`, "u"));
+  assert.match(message, /Packages before this one are done; this one and the rest are not\./u);
+  assert.equal(registry.documents.get(`${scope}/first-a`).tags.latest, version, "the first was moved and read back before the stop");
+  assert.equal(registry.documents.get(`${scope}/first-b`).tags.latest, undefined);
+  assert.equal(registry.documents.get(`${scope}/refused`).tags.latest, undefined, "the third was never attempted");
+  // Resumed: the first is already there and is left alone; the rest move.
+  refusing.on = false;
+  registry.calls.length = 0;
+  const resumed = await publish(registry, ["first-a/one", "first-b/two", "refused/old"], "--promote", "latest");
+  assert.equal(resumed.status, 0, resumed.stderr);
+  assert.match(resumed.stdout, new RegExp(`${scope}/first-a@${version}\\s+shasum \\w+\\s+already latest`, "u"));
+  assert.deepEqual(callsStarting(registry, "dist-tag"), [`dist-tag ${scope}/first-b latest`, `dist-tag ${scope}/refused latest`]);
+  // The registry took the call and still did not move the tag: the read back is what says so.
+  const stubborn = memoryRegistry({ afterDistTag: (name, document) => { if (name === `${scope}/first-b`) document.tags.latest = "0.0.1"; } });
+  await publish(stubborn, ["first-a/one", "first-b/two"], "--tag", "candidate");
+  assert.match(await stopped(stubborn, ["first-a/one", "first-b/two"], "--promote", "latest"),
+    new RegExp(`2/2 ${scope}/first-b: latest was not moved to ${version}\\.\n  The registry's latest for it is 0\\.0\\.1\.`, "u"));
 });
 
