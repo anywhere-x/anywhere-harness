@@ -609,6 +609,14 @@
         "test"
       ],
       "status": "有效"
+    },
+    {
+      "id": "RT-12",
+      "owner": "运行时分发",
+      "checks": [
+        "test"
+      ],
+      "status": "有效"
     }
   ]
 }
