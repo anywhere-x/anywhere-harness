@@ -944,6 +944,7 @@ async function suiteMain(devPaths) {
     "scripts/with-cargo.test.mjs", "scripts/rust-target-cache.test.mjs",
     "scripts/test-engine-env.test.mjs",
     "scripts/pack-device-platform.test.mjs", "scripts/pack-engine-platform.test.mjs", "scripts/publish-packages.test.mjs",
+    "scripts/release-bundle.test.mjs", "scripts/publish-registry.test.mjs",
   "scripts/pack-library-packages.test.mjs",
   "scripts/lockfile-platforms.test.mjs",
     "scripts/benchmark-engine.test.mjs",

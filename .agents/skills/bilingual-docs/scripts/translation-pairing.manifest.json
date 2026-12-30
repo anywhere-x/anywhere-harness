@@ -444,6 +444,7 @@
     "semantic/scenarios/project-workspace-permission-union.md",
     "semantic/scenarios/readonly-default-permission.md",
     "semantic/scenarios/release-one-version.md",
+    "semantic/scenarios/release-built-once.md",
     "semantic/scenarios/resume-send-prefix.md",
     "semantic/scenarios/session-metadata.md",
     "semantic/scenarios/session-search.md",

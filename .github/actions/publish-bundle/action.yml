@@ -1,0 +1,40 @@
+name: Verify a release bundle and publish it
+description: >-
+  Verifies a release bundle with scripts/release-bundle.mjs (the nineteen tarballs, the manifest,
+  checksums.sha512 and the digests on disk) and then hands npm exactly the tarballs that were
+  verified, through scripts/publish-packages.mjs. The build workflow's publish job and the
+  independent publish workflow both go through here, so there is one way to publish. The calling
+  job must grant `id-token: write` for npm trusted publishing.
+
+inputs:
+  bundle:
+    description: The release-<version> directory as downloaded.
+    required: true
+  registry:
+    description: The npm registry to publish to.
+    required: false
+    default: https://registry.npmjs.org/
+  exclude_new:
+    description: Leave out packages the registry holds no document for (they are created apart, once, by a login).
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    # What the publisher is given is what this step verified: the nineteen paths verify prints, in
+    # the manifest's order, and nothing else. A bundle that does not verify stops here.
+    - name: Verify the bundle before anything is published
+      shell: bash
+      run: |
+        set -euo pipefail
+        node scripts/release-bundle.mjs verify --bundle "${{ inputs.bundle }}" > "$RUNNER_TEMP/verified-tarballs.txt"
+        echo "verified $(wc -l < "$RUNNER_TEMP/verified-tarballs.txt") tarballs:"
+        sed 's/^/  /' "$RUNNER_TEMP/verified-tarballs.txt"
+
+    - name: Publish exactly what was verified
+      shell: bash
+      run: |
+        set -euo pipefail
+        mapfile -t tarballs < "$RUNNER_TEMP/verified-tarballs.txt"
+        node scripts/publish-packages.mjs --registry "${{ inputs.registry }}" --npm "$(npm exec -c 'echo $npm_execpath')"${{ inputs.exclude_new == 'true' && ' --exclude-new' || '' }} "${tarballs[@]}"

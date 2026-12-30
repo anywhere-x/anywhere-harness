@@ -1,0 +1,99 @@
+name: Publish a release bundle
+
+# Publish a release bundle that Platform packages already built, without building anything.
+#
+# The build workflow publishes from a tag by itself, from the bundle its own run assembled. This is
+# the other way to publish the same bundle, for the two cases that workflow cannot serve on its own:
+#
+#   - A publish stopped midway (as v0.3.1 did, on the first of four names npm refused to create) and
+#     the bundle is to be published again, with or without `exclude_new_packages`. The publisher
+#     leaves every package that is already on the registry with these bytes alone, so the run
+#     continues where the last one stopped; nothing is built a second time.
+#   - A bundle that was built and verified on one ref is to be published after review.
+#
+# The bundle is the `release-<version>` artifact of a Platform packages run: the nineteen tarballs
+# with their manifest, checksums.sha512 and verification report. It is verified again here before
+# npm is given anything, through the same action the build workflow uses, so there is one way to
+# publish. Run this on the ref the bundle was built from (the tag), so the scripts are the ones
+# that assembled it.
+#
+# Credentials: none are stored. npm trusted publishing (OIDC) needs `id-token: write`, granted to
+# the publish job alone. Downloading an artifact of another run needs `actions: read`. A trusted
+# publisher on npm names one workflow file: before a package can be published from here, add this
+# file beside `platform-packages.yml` in that package's trusted publisher settings. Until then the
+# way to resume a stopped publish is to re-run its failed job in the run that built the bundle,
+# which publishes under the file npm already knows.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The release version; the bundle artifact is named release-<version>
+        required: true
+        type: string
+      run_id:
+        description: The Platform packages run that built the bundle. Leave empty for the latest completed run on this ref
+        required: false
+        type: string
+      exclude_new_packages:
+        description: Leave out packages the registry holds no document for
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: 24
+  NPM_REGISTRY: https://registry.npmjs.org/
+
+jobs:
+  publish:
+    name: Publish release-${{ inputs.version }} from its bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      # id-token is what npm's trusted publishing exchanges for a short-lived publish token.
+      id-token: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          check-latest: true
+
+      # The latest run of the build workflow that completed on the ref this run was dispatched on:
+      # the one whose bundle is the newest for this ref. A given run id wins over it.
+      - name: Find the run that built the bundle
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIVEN: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          if [ -n "$GIVEN" ]; then echo "id=$GIVEN" >> "$GITHUB_OUTPUT"; exit 0; fi
+          id=$(gh run list --workflow "Platform packages" --branch "$GITHUB_REF_NAME" --status success \
+            --json databaseId,headSha --jq '.[0].databaseId')
+          if [ -z "$id" ]; then echo "::error::no completed Platform packages run on $GITHUB_REF_NAME holds a bundle; give run_id"; exit 1; fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "publishing the bundle of run $id"
+
+      - name: Download the release bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: release-${{ inputs.version }}
+          run-id: ${{ steps.run.outputs.id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/release-${{ inputs.version }}
+
+      - name: Verify the bundle and publish it
+        uses: ./.github/actions/publish-bundle
+        with:
+          bundle: ${{ runner.temp }}/release-${{ inputs.version }}
+          registry: ${{ env.NPM_REGISTRY }}
+          exclude_new: ${{ inputs.exclude_new_packages }}

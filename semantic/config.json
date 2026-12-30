@@ -702,6 +702,8 @@
     "scripts/pack-device-platform.test.mjs",
     "scripts/pack-engine-platform.test.mjs",
     "scripts/pack-library-packages.test.mjs",
+    "scripts/release-bundle.test.mjs",
+    "scripts/publish-registry.test.mjs",
     "scripts/lockfile-platforms.test.mjs",
     "scripts/benchmark-engine.test.mjs",
     "packages/engine/tests",

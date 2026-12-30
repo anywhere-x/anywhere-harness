@@ -85,12 +85,12 @@ pre-commit 钩子会拒绝两类提交：带着项目禁止出现的文字的提
 
 1. 从 `develop` 切出 `release/<版本>`。它的**第一个提交**是版本提升：所有包一起动，钉住它们的 `@anywhere-x` 依赖声明、Rust 工作区版本，以及两份锁文件（`cargo update --workspace` 和 `npm install --package-lock-only`，因此没有依赖被移动）。从这里起，这条分支上的 `test:env` 把平台包报告为*尚未发布*，并通过。
 2. 跑门禁。然后开 pull request **合入 `main`** 并合并：`main` 现在携带该版本，它的构建与检查工作流在那里运行。
-3. 给那个提交打 `v<版本>` tag 并推送 tag。工作流构建十二个平台包，构建并打包七个库包，要求恰好十九个 tarball 且同一版本，然后经 npm trusted publishing 发布。任何地方都不存凭据；每个包的 trusted publisher 指名本仓库和该工作流文件。
+3. 给那个提交打 `v<版本>` tag 并推送 tag。工作流构建十二个平台包，装配发布 bundle——七个库包在旁边打好包，恰好十九个同一版本的 tarball 连同清单、`checksums.sha512` 和校验报告，放进一个 `release-<版本>/` 产物——然后经 npm trusted publishing 发布这个 bundle。任何地方都不存凭据；每个包的 trusted publisher 指名本仓库和该工作流文件。bundle 只构建一次：每个 pull request 在任何 tag 存在之前就对着 registry 装配并校验它，发布只读取它，从不构建。
 4. 某个平台首次发布之后（win32 的四个是第一批），在 npm 上为它配置 trusted publisher；在那之前工作流的发布步骤会因它被拒，什么都不会发布。
 5. 删除发布分支。对已发布版本的修复是一次新的发布：从 tag 切分支，修复，提升补丁版本号，走同样的步骤。
-   一个版本只有在 npm 开始提供它之后才算发布。如果 tag 的运行一个包都没有发出去，这个版本就没有发布过：在发布分支上修复、合并，然后把 tag 移到新的提交。先核对 registry 上实际有什么再判断属于哪种情况；只看发布作业失败，说明不了它进行到了哪一步。
+   一个版本只有在 npm 开始提供它之后才算发布。如果 tag 的运行一个包都没有发出去，这个版本就没有发布过：在发布分支上修复、合并，然后把 tag 移到新的提交。如果它发了十九个中的一部分然后停下，什么都不用重建：重跑那次运行失败的发布作业，或者用构建出 bundle 的那次运行去手动触发 `publish-release.yml`，发布器对 registry 上已有且字节相同的包原样保留，从停下的地方继续往下发。先核对 registry 上实际有什么再判断属于哪种情况；只看发布作业失败，说明不了它进行到了哪一步。
 
-推送到 `main` 或 pull request 只构建和检查，不发布。发布只在 `v*` tag 上或手动运行。
+推送到 `main` 或 pull request 只构建、装配 bundle 并对着 registry 检查，不发布。发布只在 `v*` tag 上或手动运行。
 
 <a id="what-a-release-is"></a>
 
@@ -211,7 +211,7 @@ Linux 一对经 zig 0.17.1 交叉编译，**glibc 锁 2.28**，即产品安装�
 
 每个可执行文件随后经 `scripts/stage-native-artifacts.mjs` 暂存，它的 glibc 守卫（RT-11）从二进制自身读取最高的 `GLIBC_` 符号版本，拒绝需要高于 2.28 的 Linux 可执行文件，并指名文件和版本。守卫让下限成为字节本身的性质，而不是跑构建的那台机器的性质；`npm run release:platforms` 把构建产物送过守卫，按角色和目标各打一个 tarball。
 
-`/.github/workflows/platform-packages.yml` 在每次 push 时跑这套：三个构建作业（每个系统一个）和一个只在打 tag 或手动触发时跑的发布作业，发布作业等三个构建全部完成，少于全部十二个包就拒绝发布。每个作业只装 admin console 自己的依赖，从不装根 workspace，所以一次构建从不需要上一个版本已在 registry 上。发布用 npm trusted publishing，不存任何凭证。
+`/.github/workflows/platform-packages.yml` 在每次 push 和 pull request 时跑这套：三个构建作业（每个系统一个），然后一个 bundle 作业等三个构建全部完成，打包七个库包，经 `scripts/release-bundle.mjs` 把十九个 tarball 装配进 `release-<版本>/`——恰好十九个且同一版本，每个都从它自己的 `package.json` 读取，报告里带着对着 registry 的发布计划——再一个只在打 tag 或手动触发时跑的发布作业，再校验一次 bundle，只发布它校验过的东西。每个作业只装 admin console 自己的依赖，从不装根 workspace，所以一次构建从不需要上一个版本已在 registry 上。发布用 npm trusted publishing，不存任何凭证。`.github/workflows/publish-release.yml` 不构建，发布给定一次运行的 bundle，用于中途停止的发布；npm 上的 trusted publisher 指名一个工作流文件，所以从它发布之前要把它加在构建工作流旁边。
 
 
 平台包由一个先编好的可执行文件打成，同一个可执行文件打出来的字节相同。`npm run pack:engine` 和 `npm run pack:device` 各要三个变量：`BINARY_DIR`，放着 `anywhere-engine` 或 `anywhere-device` 的目录；`TARGET`，Cargo 三元组，例如 `aarch64-apple-darwin`；`STAGING_DIR` 和 `OUT_DIR`，两个空目录。写进包里的版本号读自 Cargo 工作区，所以要装好 Rust 工具链；命令会在 `npm run doctor` 找它的同一个地方找到它。三个目录都不能经过符号链接，因为包里只能装来自这个目录的东西、别的都不行：macOS 上 `/tmp` 和 `/var` 是指向 `/private` 的链接，所以 `mktemp -d` 会被拒绝，该用主目录下的目录。

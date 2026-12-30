@@ -5,17 +5,26 @@ name: Platform packages
 # package is built here and nowhere else, and one release is one version: the entry packages name the
 # platform packages by exact version, so the seven and the twelve move together or not at all.
 #
-# Why it is shaped this way. Three jobs build, one publishes. Each build job runs on the OS it
-# packages for, because a darwin or win32 binary is linked by that OS's own toolchain; the Linux
-# job cross-builds both architectures through zig against a glibc floor. Every binary goes through
-# scripts/stage-native-artifacts.mjs before it is packed, and that script's glibc guard (RT-11)
+# Why it is shaped this way. Three jobs build, one assembles, one publishes. Each build job runs on
+# the OS it packages for, because a darwin or win32 binary is linked by that OS's own toolchain; the
+# Linux job cross-builds both architectures through zig against a glibc floor. Every binary goes
+# through scripts/stage-native-artifacts.mjs before it is packed, and that script's glibc guard (RT-11)
 # refuses a Linux executable that needs more than the floor — the 0.2.0 incident, where a binary
 # linked on a newer host needed GLIBC_2.34 against a promised 2.28, cannot be packaged again.
 #
-# The publish job waits for all three build jobs, builds and packs the seven library packages on its
-# own Linux runner (they are plain JavaScript and need no cross-build), and publishes only when all
-# nineteen tarballs are present, so a half-built release is never pushed. It runs on a tag or by hand
-# from main; a push to main builds and checks and publishes nothing.
+# The bundle job runs on every event, a pull request included. It packs the seven library packages,
+# lays the nineteen tarballs out together, and assembles them into one immutable directory
+# release-<version>/ (manifest, checksums, verification report) with scripts/release-bundle.mjs:
+# exactly the nineteen, at one version, each read from its own package.json, and — because it asks
+# the registry for the publish plan — nothing npm would refuse. That is the rehearsal, and it runs
+# before a tag exists, not on the tag.
+#
+# The publish job waits for the bundle, verifies it again (what was uploaded is what is published),
+# and publishes only from a tag or by hand. It never builds: a publish that stops midway — as v0.3.1
+# did, on the first of four names npm refused to create — is resumed from the bundle, either by
+# re-running the failed job of this run or from the independent workflow publish-release.yml, which
+# takes the bundle of a given run. Packages already on the registry with the same bytes are left
+# alone by the publisher, so a resumed run continues where the last one stopped.
 #
 # No dependency on the previous release: each job installs only the admin console's own
 # dependencies, never the root workspace, so building a platform's packages never requires that
@@ -61,6 +70,8 @@ env:
   NODE_VERSION: 24
   # Cargo finds the toolchain packages/engine/rust-toolchain.toml pins through rustup.
   RUSTUP_AUTO_INSTALL: "0"
+  # The one registry the bundle plans against and the publish writes to.
+  NPM_REGISTRY: https://registry.npmjs.org/
 
 jobs:
   # The Linux pair, cross-built on one x86_64 runner through zig against the glibc floor.
@@ -139,7 +150,7 @@ jobs:
           name: packages-${{ matrix.target }}
           path: ${{ runner.temp }}/packages/**/*.tgz
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
 
   # The darwin pair: arm64 is the runner's native target, x64 through --target.
   darwin:
@@ -209,7 +220,7 @@ jobs:
           name: packages-darwin
           path: ${{ runner.temp }}/packages/**/*.tgz
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
 
   # The win32 pair: x64 is the runner's native target, arm64 through --target. windows-latest is
   # a Windows host, so it forms real Windows evidence; win32-arm64 has no hardware and is marked
@@ -289,21 +300,20 @@ jobs:
           name: packages-win32
           path: ${{ runner.temp }}/packages/**/*.tgz
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
 
-  # Everything is built and checked. Publish, but only from a tag or by hand, and only when all
-  # twelve packages are present: the one place the registry is written to.
-  publish:
-    name: Publish the nineteen packages
+  # Everything is built. On every event — a pull request included, before any tag exists — pack
+  # the seven library packages, lay the nineteen out together and assemble the release bundle:
+  # exactly the nineteen at one version, each read from its own package.json, with the publish
+  # plan against the registry in the report. The bundle is one immutable artifact; the publish
+  # jobs, here and in publish-release.yml, start from it and never from a build.
+  bundle:
+    name: Assemble and verify the release bundle
     needs: [linux, darwin, win32]
-    # A push to main or a pull request builds and checks and publishes nothing.
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # id-token is what npm's trusted publishing exchanges for a short-lived publish token.
-    permissions:
-      contents: read
-      id-token: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -329,45 +339,80 @@ jobs:
           path: packages
           merge-multiple: true
 
-      # Exactly nineteen, and exactly the nineteen: no package is silently missing, and no stray
-      # tarball is published. A missing platform package means a build job did not produce it.
       # release-platform-packages writes one directory per target, with the tarball in a `package/` folder
       # inside it, and upload-artifact keeps that structure below the `**`. Lay every tarball out flat in
-      # one directory, so the count and the per-package check below read it.
+      # one directory, so the bundle reads one directory and nothing else.
       - name: Lay every tarball out in one directory
         run: |
-          find packages -name '*.tgz' -exec mv -n {} packages/ \;
-          find packages -mindepth 1 -type d -empty -delete
-          mv "$RUNNER_TEMP"/libraries/*.tgz packages/
-          ls packages
+          mkdir -p "$RUNNER_TEMP/packages"
+          find packages -name '*.tgz' -exec mv {} "$RUNNER_TEMP/packages/" \;
+          mv "$RUNNER_TEMP"/libraries/*.tgz "$RUNNER_TEMP/packages/"
+          ls "$RUNNER_TEMP/packages"
 
-      # Exactly nineteen, and exactly the nineteen. Then one version: a tarball's name carries its
-      # version after the last dash (`anywhere-x-engine-darwin-arm64-0.3.0.tgz`), and a release whose
-      # tarballs disagree is not published, because the entry packages name the platform packages by
-      # exact version and a mismatch would install a binary that is not this release's.
-      - name: Require all nineteen packages, at one version
+      # One version, read from the tarballs' own names (`anywhere-x-engine-runtime-<version>.tgz`): the
+      # artifact and its directory carry it. The bundle then refuses every tarball whose file name does
+      # not carry the version of the package it holds, so the name is the tarballs' and nothing else's.
+      - name: Read the release version
+        id: version
+        shell: bash
         run: |
-          set -eu
-          expected="engine device engine-runtime engine-sdk device-protocol conversation-data conversation-skeleton"
-          for role in engine device; do
-            for platform in darwin-arm64 darwin-x64 linux-x64 linux-arm64 win32-x64 win32-arm64; do
-              expected="$expected ${role}-${platform}"
-            done
-          done
-          for name in $expected; do
-            ls "packages/anywhere-x-${name}-"*.tgz >/dev/null 2>&1 || { echo "::error::no package for ${name}"; exit 1; }
-          done
-          count=$(ls packages/*.tgz | wc -l)
-          if [ "$count" -ne 19 ]; then
-            echo "::error::expected 19 packages and found $count"; ls packages/*.tgz; exit 1
-          fi
-          versions=$(ls packages/*.tgz | sed -E 's/.*-([0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.]+)*)\.tgz$/\1/' | sort -u)
-          if [ "$(printf '%s\n' "$versions" | wc -l)" -ne 1 ]; then
-            echo "::error::the tarballs carry more than one version:"; printf '  %s\n' "$versions"; exit 1
-          fi
-          echo "release version: $versions"
-          ls packages/*.tgz | xargs -n1 basename
+          set -euo pipefail
+          version=$(basename "$RUNNER_TEMP/packages/anywhere-x-engine-runtime-"*.tgz | sed -E 's/^anywhere-x-engine-runtime-(.*)\.tgz$/\1/')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release version: $version"
 
-      # Provenance links each package on the registry to the workflow run and commit that built it.
-      - name: Publish
-        run: node scripts/publish-packages.mjs --registry https://registry.npmjs.org/ --npm "$(npm exec -c 'echo $npm_execpath')"${{ inputs.exclude_new_packages == true && ' --exclude-new' || '' }} packages/*.tgz
+      # Exactly the nineteen, and exactly the nineteen at one version, read from each tarball's own
+      # package.json; then the publish plan against the registry, which changes nothing and refuses a
+      # tarball npm would not publish. A refusal stops here, with nothing written. The plan runs npm
+      # itself (`npm publish --dry-run`), so npm is handed to it the way the publish step hands it over.
+      - name: Assemble the bundle and plan the publish
+        shell: bash
+        run: node scripts/release-bundle.mjs assemble --packages "$RUNNER_TEMP/packages" --out-dir "$RUNNER_TEMP/release-${{ steps.version.outputs.version }}" --registry "$NPM_REGISTRY" --npm "$(npm exec -c 'echo $npm_execpath')"
+
+      # One artifact for the whole release: the nineteen tarballs, the manifest, checksums.sha512 and
+      # the verification report. A publish downloads this and nothing else.
+      - name: Upload the bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ steps.version.outputs.version }}
+          path: ${{ runner.temp }}/release-${{ steps.version.outputs.version }}
+          if-no-files-found: error
+          retention-days: 90
+
+  # Publish, but only from a tag or by hand, and only from the bundle: verify it again on this
+  # runner (what was uploaded is what is published) and hand npm exactly what was verified. Nothing
+  # is built here. A failed publish is re-run as this job alone, or from publish-release.yml with the
+  # bundle of this run; the publisher leaves packages already on the registry with these bytes alone.
+  publish:
+    name: Publish the nineteen packages
+    needs: bundle
+    # A push to main or a pull request builds, assembles and checks, and publishes nothing.
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # id-token is what npm's trusted publishing exchanges for a short-lived publish token.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          check-latest: true
+
+      - name: Download the release bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: release-${{ needs.bundle.outputs.version }}
+          path: ${{ runner.temp }}/release-${{ needs.bundle.outputs.version }}
+
+      - name: Verify the bundle and publish it
+        uses: ./.github/actions/publish-bundle
+        with:
+          bundle: ${{ runner.temp }}/release-${{ needs.bundle.outputs.version }}
+          registry: ${{ env.NPM_REGISTRY }}
+          exclude_new: ${{ inputs.exclude_new_packages }}
