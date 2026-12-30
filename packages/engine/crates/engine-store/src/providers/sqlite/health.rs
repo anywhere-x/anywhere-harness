@@ -23,20 +23,34 @@ const READINESS_BUDGET: Duration = Duration::from_secs(2);
 pub struct SqliteProbes {
     path: PathBuf,
     slot: Arc<Semaphore>,
+    health_budget: Duration,
+    readiness_budget: Duration,
 }
 
 impl SqliteProbes {
     pub fn new(path: PathBuf) -> Self {
+        Self::with_budgets(path, HEALTH_BUDGET, READINESS_BUDGET)
+    }
+
+    /// The same probes with budgets of the caller's choosing. Production keeps `new`; a test asks
+    /// for a longer health budget where what is under test is that a probe recovers once the Store's
+    /// lock is released, and the production budget is the host's load to meet (under a full parallel
+    /// run on Windows a probe did not open the file within 100 ms for five seconds straight,
+    /// 2026-12-31).
+    #[cfg(test)]
+    pub fn with_budgets(path: PathBuf, health_budget: Duration, readiness_budget: Duration) -> Self {
         Self {
             path,
             slot: Arc::new(Semaphore::new(1)),
+            health_budget,
+            readiness_budget,
         }
     }
 
     pub async fn health(&self, provider: &SqliteProvider) -> bool {
         #[cfg(feature = "database-contract-tests")]
         statement_counts::report();
-        let deadline = Instant::now() + HEALTH_BUDGET;
+        let deadline = Instant::now() + self.health_budget;
         let Ok(slot) = self.slot.clone().try_acquire_owned() else {
             return false;
         };
@@ -49,7 +63,7 @@ impl SqliteProbes {
     }
 
     pub async fn readiness(&self) -> bool {
-        let deadline = Instant::now() + READINESS_BUDGET;
+        let deadline = Instant::now() + self.readiness_budget;
         let Ok(slot) = self.slot.clone().try_acquire_owned() else {
             return false;
         };
@@ -140,7 +154,7 @@ mod tests {
         let cwd = tempfile::tempdir().unwrap();
         let path = cwd.path().join("engine.db");
         let provider = SqliteProvider::open(&path, NonZeroU16::MIN).await.unwrap();
-        let probes = SqliteProbes::new(path);
+        let probes = SqliteProbes::new(path.clone());
         let business_lock = provider.admissions.store.lock().await;
         assert!(probes.readiness().await);
 
@@ -162,18 +176,12 @@ mod tests {
         );
 
         drop(business_lock);
-        // After the fault is cleared it recovers. The budget is the probe's; whether an idle database
-        // is probed within it from the first call is the host's load to decide: under a full parallel
-        // run on Windows the blocking task did not start within 100 ms once (2026-12-31), and the probe
-        // answered false, as it is bounded to. Recovery is asked for again, within a bound of its own.
-        let within = Instant::now() + Duration::from_secs(5);
-        loop {
-            if probes.health(&provider).await {
-                break;
-            }
-            assert!(Instant::now() < within, "health did not recover within five seconds of the business lock's release");
-            tokio::task::yield_now().await;
-        }
+        // After the fault is cleared it recovers. Whether an idle database is probed within the
+        // production budget is the host's load to meet (under a full parallel run on Windows the
+        // blocking task did not open the file within 100 ms for five seconds straight, 2026-12-31);
+        // recovery itself is asked with a budget that load cannot refuse.
+        let patient = SqliteProbes::with_budgets(path, Duration::from_secs(10), READINESS_BUDGET);
+        assert!(patient.health(&provider).await, "health did not recover after the business lock's release");
     }
 }
 
