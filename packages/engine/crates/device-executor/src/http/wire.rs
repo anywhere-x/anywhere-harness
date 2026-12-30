@@ -11,8 +11,7 @@ pub(super) const BAD_REQUEST: ParseError =
 const OPERATIONS: &str =
     include_str!("../../../../../device-protocol/contracts/device-operations.schema.json");
 /// What a peer below this protocol is told. The number is read from the contract's manifest like every
-/// other use of it, so the sentence cannot name a version this build no longer speaks: it was once written
-/// as a literal "protocol 1", and stayed that way after the contract moved to 2.
+/// other use of it, so the sentence cannot name a version other than the one this build speaks.
 static TOO_OLD_DETAIL: LazyLock<String> =
     LazyLock::new(|| format!("Device protocol {PROTOCOL_VERSION} is required"));
 
@@ -419,10 +418,9 @@ mod tests {
     }
 
     // @proves DV-26 DV-28 DV-29
-    /// A peer below this protocol is told which version IS required. That sentence was once a literal
-    /// "protocol 1" and outlived the contract's move to 2, so a device on protocol 1 was told it needed
-    /// protocol 1. The sentence is now built from the constant, and this pins it there: whatever the
-    /// contract says, that is the number the peer is told.
+    /// A peer below this protocol is told which version IS required. The sentence is built from the
+    /// constant, and this pins it there: whatever the contract says, that is the number the peer is told,
+    /// and never the version the peer is already on.
     ///
     // @scenario device-capability-gates@3107b2583c1c1814
     /// @proves DV-04
