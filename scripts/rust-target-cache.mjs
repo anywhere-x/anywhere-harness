@@ -214,12 +214,30 @@ async function forwardCargoOutput(input, output, directory, units) {
     if (event.reason === "compiler-artifact" && Array.isArray(event.filenames)) {
       recordPaths(event.filenames, directory, units);
       // On Windows Cargo emits a bin's dep-info beside the extensionless
-      // target name, while compiler-artifact reports the `.exe` path. Protect
-      // that companion output with the executable's cache-use receipt too.
+      // target name, while compiler-artifact reports the `.exe` path, and it
+      // writes a bin's outputs unhashed beside the hashed ones in `deps/`
+      // (`<crate>.exe`, `<crate>.d`, ...). The event names none of them; each
+      // is protected with the executable's cache-use receipt.
       if (process.platform === "win32" && typeof event.executable === "string") {
-        const depInfo = event.executable.replace(/\.exe$/iu, "") + ".d";
-        const inside = relative(directory, depInfo);
-        if (inside && inside.split(sep)[0] !== ".." && !isAbsolute(inside)) units.add("file:" + depInfo);
+        const executable = event.executable;
+        const companions = [executable.replace(/\.exe$/iu, "") + ".d"];
+        const parts = relative(directory, executable).split(sep);
+        const deps = parts.lastIndexOf("deps");
+        // The executable is reported either uplifted under the profile or in its `deps/`.
+        const profile = join(directory, ...(deps >= 0 ? parts.slice(0, deps) : parts.slice(0, -1)));
+        if (typeof event.target?.name === "string") {
+          const crate = event.target.name.replaceAll("-", "_");
+          const hashed = join(profile, "deps");
+          try {
+            for (const entry of readdirSync(hashed, { withFileTypes: true })) {
+              if (entry.isFile() && entry.name.startsWith(`${crate}.`)) companions.push(join(hashed, entry.name));
+            }
+          } catch { /* no deps directory: nothing to protect */ }
+        }
+        for (const companion of companions) {
+          const inside = relative(directory, companion);
+          if (inside && inside.split(sep)[0] !== ".." && !isAbsolute(inside)) units.add("file:" + companion);
+        }
       }
     } else if (event.reason === "build-script-executed") {
       recordPaths([event.out_dir], directory, units);

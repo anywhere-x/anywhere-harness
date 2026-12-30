@@ -4,7 +4,7 @@
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export class BrowserEnvironmentError extends Error {
@@ -39,7 +39,8 @@ function cacheBoundary(root, executable) {
   catch { throw new BrowserEnvironmentError('CHROMIUM_NOT_EXECUTABLE'); }
   if (!existsSync(cache)) throw new BrowserEnvironmentError('CHROMIUM_OUTSIDE_DECLARED_CACHE');
   const delta = relative(realpathSync(cache), realpathSync(executable));
-  if (!delta || delta === '..' || delta.startsWith('../') || isAbsolute(delta)) throw new BrowserEnvironmentError('CHROMIUM_OUTSIDE_DECLARED_CACHE');
+  // `relative` spells the parent with the host's separator: `../` is not what it returns on Windows.
+  if (!delta || delta === '..' || delta.startsWith(`..${sep}`) || isAbsolute(delta)) throw new BrowserEnvironmentError('CHROMIUM_OUTSIDE_DECLARED_CACHE');
 }
 
 function declaredPackage(root) {

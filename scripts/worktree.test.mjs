@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test from "node:test";
+import { systemTool } from "./host-tools.mjs";
 import { archiveWorktree } from "./worktree.mjs";
 
 const command = join(import.meta.dirname, "worktree.mjs");
@@ -83,7 +84,7 @@ test("archives recoverable staged, unstaged and untracked changes before removin
   if (process.platform !== "win32") {
     assert.equal(statSync(archive).mode & 0o777, 0o600);
   } else {
-    const sid = spawnSync("whoami.exe", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true });
+    const sid = spawnSync(systemTool("whoami"), ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true });
     assert.equal(sid.status, 0, sid.stderr);
     const userSid = sid.stdout.match(/S-1-\d+(?:-\d+)+/u)?.[0];
     assert.ok(userSid);
@@ -109,7 +110,7 @@ test("archives recoverable staged, unstaged and untracked changes before removin
   }
   const extracted = join(directory, "extracted");
   mkdirSync(extracted);
-  succeeded(run(extracted, "tar", ["-xzf", archive]));
+  succeeded(run(extracted, systemTool("tar"), ["-xzf", archive]));
   const metadata = JSON.parse(readFileSync(join(extracted, "metadata.json"), "utf8"));
   assert.equal(metadata.head, git(repo, "rev-parse", "HEAD"));
   assert.equal(metadata.branch, "codex/sample");

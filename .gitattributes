@@ -3,3 +3,6 @@
 /packages/device-protocol/src/generated.ts text eol=lf
 /packages/device-protocol/contracts/*.json text eol=lf
 /packages/engine-sdk/contracts/request-config.schema.json text eol=lf
+# npm rewrites a bin script's shebang line to LF when it links the bin on Windows (the cmd shim
+# reads the interpreter off that line), so a CRLF checkout came out of `npm ci` looking modified.
+/packages/device/src/cli.js text eol=lf

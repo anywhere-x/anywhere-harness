@@ -7,6 +7,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { systemTool } from "./host-tools.mjs";
 import { driverTargetDir } from "./rust-target-cache.mjs";
 
 const usage = `Usage:
@@ -66,7 +67,7 @@ function untrackedDigest(path) {
 
 function protectArchiveDirectory(directory) {
   if (process.platform !== "win32") return;
-  const sidOutput = spawnSync("whoami.exe", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true });
+  const sidOutput = spawnSync(systemTool("whoami"), ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true });
   if (sidOutput.status !== 0) throw new Error("Could not identify the Windows account for archive permissions.");
   const userSid = sidOutput.stdout.match(/S-1-\d+(?:-\d+)+/u)?.[0];
   if (!userSid) throw new Error("Could not read the Windows account SID for archive permissions.");
@@ -142,7 +143,7 @@ export function archiveWorktree(tree, name, { createArchive, archiveDirectory } 
     const pending = join(temporary, "archive.tar.gz");
     const result = createArchive
       ? createArchive(payload, pending)
-      : completed("tar", ["-czf", pending, "."], { cwd: payload, stdio: "inherit" });
+      : completed(systemTool("tar"), ["-czf", pending, "."], { cwd: payload, stdio: "inherit" });
     if (result.status !== 0) throw new Error("Could not complete the archive.");
     if (process.platform !== "win32") chmodSync(pending, 0o600);
     const current = capture(tree);

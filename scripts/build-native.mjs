@@ -35,6 +35,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { systemTool } from "./host-tools.mjs";
 import { resolveCargo } from "./with-cargo.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -127,14 +128,16 @@ function zigVersion(zig) {
  * runner downloads nothing. The zig found on PATH is never used: "whichever zig this machine
  * happens to have" is how the build method drifted out of the repository in the first place.
  *
- * `fetch` is injectable for tests; the default is the global one.
+ * `fetch` is injectable for tests; the default is the global one. So is `versionOf`, the way a
+ * zig is asked for its version: Windows cannot run the `#!/bin/sh` stand-in a test writes, so the
+ * test answers for it there, and the cache decision is still exercised on every host.
  */
-export async function installZig({ cache = join(tmpdir(), "anywhere-zig"), key = hostKey(), fetch: fetchImpl = fetch, timeoutMs = ZIG_DOWNLOAD_TIMEOUT_MS } = {}) {
+export async function installZig({ cache = join(tmpdir(), "anywhere-zig"), key = hostKey(), fetch: fetchImpl = fetch, timeoutMs = ZIG_DOWNLOAD_TIMEOUT_MS, versionOf = zigVersion } = {}) {
   const release = zigReleaseFor(key);
   requireCondition(release, `no zig ${ZIG_VERSION} release is recorded for host ${key}; add it to ZIG_RELEASES`);
   const directory = join(cache, `zig-${ZIG_VERSION}-${key}`);
   const zig = join(directory, archiveDirectory(release.url), process.platform === "win32" ? "zig.exe" : "zig");
-  if (existsSync(zig) && zigVersion(zig) === ZIG_VERSION) return { zig, release, cached: true };
+  if (existsSync(zig) && versionOf(zig) === ZIG_VERSION) return { zig, release, cached: true };
   // A stalled connection must fail, not wait forever: a 57 MB download through a proxy was seen to
   // hang with the socket established and no bytes flowing, and a fetch without a deadline never
   // returns from it. The budget is generous for a slow link and finite for a dead one.
@@ -151,9 +154,10 @@ export async function installZig({ cache = join(tmpdir(), "anywhere-zig"), key =
   try {
     const archive = join(staging, `archive.${release.archive}`);
     writeFileSync(archive, bytes);
-    // `tar -xJf` is on every host this pipeline runs on; the archive's single top-level
+    // `tar -xJf` is on every host this pipeline runs on (Windows' own tar, never Git Bash's GNU one:
+    // it reads the drive letter of an archive path as a remote host); the archive's single top-level
     // directory is moved into place under a stable name so the path never carries the host.
-    const extracted = run("tar", ["-xJf", archive, "-C", staging]);
+    const extracted = run(systemTool("tar"), ["-xJf", archive, "-C", staging]);
     requireCondition(extracted.status === 0, `unpacking the zig archive failed (exit ${extracted.status ?? extracted.signal})`);
     const from = join(staging, archiveDirectory(release.url));
     requireCondition(existsSync(join(from, process.platform === "win32" ? "zig.exe" : "zig")), "zig archive did not contain the zig executable");
@@ -161,7 +165,7 @@ export async function installZig({ cache = join(tmpdir(), "anywhere-zig"), key =
   } finally {
     rmSync(staging, { recursive: true, force: true });
   }
-  requireCondition(zigVersion(zig) === ZIG_VERSION, `the installed zig reports ${zigVersion(zig)}, expected ${ZIG_VERSION}`);
+  requireCondition(versionOf(zig) === ZIG_VERSION, `the installed zig reports ${versionOf(zig)}, expected ${ZIG_VERSION}`);
   return { zig, release, cached: false };
 }
 
