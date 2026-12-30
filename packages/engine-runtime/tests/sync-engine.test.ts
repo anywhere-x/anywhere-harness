@@ -109,7 +109,10 @@ test("an installed package without a host-delivered engine refuses to start and 
     const info = pack(packageRoot, root);
     const installed = join(root, "node_modules", "@anywhere-x", "engine-runtime");
     mkdirSync(installed, { recursive: true });
-    const extracted = spawnSync("tar", ["-xzf", join(root, "packed", info.filename), "--strip-components=1", "-C", installed],
+    // The system tar by its full path on Windows (GNU tar from Git Bash reads `C:` as a remote host).
+    const tar = process.platform === "win32"
+      ? join(process.env.SystemRoot ?? process.env.SYSTEMROOT ?? "C:\\Windows", "System32", "tar.exe") : "tar";
+    const extracted = spawnSync(tar, ["-xzf", join(root, "packed", info.filename), "--strip-components=1", "-C", installed],
       { encoding: "utf8", timeout: 15000 });
     assert.equal(extracted.status, 0, "local npm archive extraction failed");
     const installedBefore = digestTree(installed);

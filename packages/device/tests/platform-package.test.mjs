@@ -199,7 +199,7 @@ test('verifyDeviceExecutable refuses a path that is not the one the platform pac
   mkdirSync(dirname(elsewhere), { recursive: true });
   writeFileSync(elsewhere, deviceBytes, { mode: 0o755 });
   await assert.rejects(api.verifyDeviceExecutable(elsewhere, current),
-    { code: 'ERR_DEVICE_PLATFORM_PACKAGE_INVALID', message: /names .*bin\/anywhere-device, not/u });
+    { code: 'ERR_DEVICE_PLATFORM_PACKAGE_INVALID', message: /names .*bin[\\/]anywhere-device, not/u });
   // The same bytes at the right path still verify: it was the location, not the content, that was refused.
   assert.equal(await api.verifyDeviceExecutable(world.executable, current), world.executable);
 });

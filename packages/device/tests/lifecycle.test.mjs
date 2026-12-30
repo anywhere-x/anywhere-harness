@@ -99,6 +99,19 @@ async function fixture(t) {
   return dir;
 }
 
+// A profile the Rust Device reads must be private to this account. POSIX gets that from the mode bit;
+// Windows judges the access list, and a directory made under a temp folder another account may write to
+// inherits that account's entry, so there the list is replaced with this account's alone, the way the
+// Device's own `config` writes a profile.
+async function restrictToOwner(path) {
+  if (process.platform !== 'win32') return;
+  const system = join(process.env.SystemRoot ?? process.env.SYSTEMROOT, 'System32');
+  const run = promisify(execFile);
+  const { stdout } = await run(join(system, 'whoami.exe'), ['/user', '/fo', 'csv', '/nh']);
+  const sid = stdout.trim().split(',').at(-1).replaceAll('"', '');
+  await run(join(system, 'icacls.exe'), [path, '/inheritance:r', '/grant:r', `*${sid}:(OI)(CI)F`]);
+}
+
 // Drive the actual CLI through pipes, marking only the test child's input as interactive.
 async function configureInteractive(dir, url, answer) {
   const child = spawn(
@@ -139,6 +152,7 @@ test('CLI exposes a safe diagnostic for configuration and control failures', asy
 
   const profile = join(dir, 'profile');
   await mkdir(profile, { recursive: true, mode: 0o700 });
+  await restrictToOwner(profile);
   await writeFile(join(profile, 'control.json'), JSON.stringify({ secret: 'invalid' }), { mode: 0o600 });
   await assert.rejects(run('stop'), (error) =>
     error.stderr.includes('anywhere-device failed [PROFILE_INVALID]: Invalid control state'),

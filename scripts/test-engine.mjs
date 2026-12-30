@@ -170,6 +170,15 @@ function runCargo(cargo, spawnOptions) {
     const build = buildNativeBinary(cargo, spawnOptions, integration);
     if (build.status !== 0) return build;
     if (!build.executablePath) return { status: 1 };
+    // The companions the suite hands these tests (the Device beside the Engine, for a test that
+    // starts a local one) are handed here too, so a stage run alone sees what the suite gives it.
+    const env = { ...spawnOptions.env, [integration.variable]: build.executablePath };
+    for (const companion of integration.companions ?? []) {
+      const beside = buildNativeBinary(cargo, spawnOptions, companion);
+      if (beside.status !== 0) return beside;
+      if (!beside.executablePath) return { status: 1 };
+      env[companion.variable] = beside.executablePath;
+    }
     const { cwd, tests } = integration;
     const files = globSync(tests, { cwd }).sort();
     if (files.length === 0) {
@@ -179,7 +188,7 @@ function runCargo(cargo, spawnOptions) {
     return spawnCacheChildSync(process.execPath, ["--test", ...files], {
       cwd,
       stdio: "inherit",
-      env: { ...spawnOptions.env, [integration.variable]: build.executablePath },
+      env,
     });
   }
   return cargoMetadata(cargo, spawnOptions, "ignore");
