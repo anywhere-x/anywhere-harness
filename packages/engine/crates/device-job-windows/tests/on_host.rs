@@ -525,22 +525,33 @@ fn the_working_directory_is_the_one_passed_not_the_parents() {
 fn the_environment_is_exactly_what_was_given() {
     let fixture = Fixture::new();
     let shell = powershell();
-    let mut p = program(&shell, fixture.path(), "Write-Output $env:ANYWHERE_PROBE; Write-Output ($env:PATH -split ';').Count");
+    let mut p = program(&shell, fixture.path(), "Write-Output $env:ANYWHERE_PROBE; Write-Output $env:PATH");
     p.environment.push(("ANYWHERE_PROBE".to_owned(), "present".to_owned()));
     p.environment.sort_by(|a, b| a.0.cmp(&b.0));
-    // The count the child must report is read from the environment it was
-    // given, never assumed: the helper PATH lists the system locations and a
-    // nodejs directory under every ProgramFiles and LOCALAPPDATA the host has.
+    // The PATH the child must report is read from the environment it was given, never assumed: the
+    // helper PATH lists the system locations and a nodejs directory under every ProgramFiles and
+    // LOCALAPPDATA the host has.
     let given_path = p.environment.iter().find(|(name, _)| name.eq_ignore_ascii_case("PATH"))
         .map(|(_, value)| value.clone())
         .expect("the given environment names PATH");
-    let expected_entries = given_path.split(';').count().to_string();
     let mut started = launch(&p).unwrap();
     let out = String::from_utf8_lossy(&drain(&mut started.output, PROMPT)).into_owned();
     assert!(wait_for(PROMPT, || started.tree.leader_exited()));
     let lines: Vec<&str> = out.lines().map(str::trim).collect();
     assert!(lines.contains(&"present"), "custom variable missing: {out:?}");
-    assert!(lines.contains(&expected_entries.as_str()), "PATH was not exactly as given ({given_path:?}): {out:?}");
+    // PowerShell 7 puts its own directory in front of PATH as it starts (5.1 does not); that is the
+    // interpreter's doing, not the launch's, so the one entry the shell's own directory adds is
+    // taken off before the rest is compared entry for entry.
+    let own_directory = shell.parent().map(|directory| directory.to_string_lossy().to_lowercase());
+    let reported = lines.iter().find(|line| line.contains(';')).copied().unwrap_or("");
+    let mut entries: Vec<&str> = reported.split(';').collect();
+    if entries.len() == given_path.split(';').count() + 1
+        && own_directory.as_deref().is_some_and(|own| entries[0].to_lowercase() == own)
+    {
+        entries.remove(0);
+    }
+    let given: Vec<&str> = given_path.split(';').collect();
+    assert_eq!(entries, given, "PATH was not exactly as given ({given_path:?}): {out:?}");
 }
 
 #[test]
