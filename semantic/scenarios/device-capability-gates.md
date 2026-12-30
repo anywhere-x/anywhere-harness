@@ -20,7 +20,8 @@ reports its own capabilities and protocol version.
    — not trying each tool for its error; one unreachable machine stops the whole machine.
 2. A device with no usable Shell is asked to run a process: it fails on the spot, `DEVICE_UNSUPPORTED`,
    sending no request (DV-02) — a gate before the request, not an error on the device.
-3. The device protocol version is too old: the connection is refused, `DEVICE_PROTOCOL_TOO_OLD` (DV-04).
+3. The device protocol version is too old: the connection is refused, `DEVICE_PROTOCOL_TOO_OLD`, and the refusal
+   names the version this build requires — never the one the device is already on (DV-04).
 4. The device disconnects midway through execution: the call ends with a failure and an error code; the process on the device runs on as before
    (DV-07, EX-04) — a disconnect does not equal killing the process.
 5. The device connection times out: the call fails, `DEVICE_UNREACHABLE`, with no automatic retry (EX-04).

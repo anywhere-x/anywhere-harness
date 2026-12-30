@@ -1,6 +1,8 @@
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value, value::RawValue};
 
+use std::sync::LazyLock;
+
 use super::credentials::Authorization;
 use crate::{fingerprint::Projection, local_ipc::PROTOCOL_VERSION, strict_json};
 
@@ -8,6 +10,11 @@ pub(super) const BAD_REQUEST: ParseError =
     ParseError("INVALID_ARGUMENT", "Invalid Device request");
 const OPERATIONS: &str =
     include_str!("../../../../../device-protocol/contracts/device-operations.schema.json");
+/// What a peer below this protocol is told. The number is read from the contract's manifest like every
+/// other use of it, so the sentence cannot name a version this build no longer speaks: it was once written
+/// as a literal "protocol 1", and stayed that way after the contract moved to 2.
+static TOO_OLD_DETAIL: LazyLock<String> =
+    LazyLock::new(|| format!("Device protocol {PROTOCOL_VERSION} is required"));
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct ParseError(pub(super) &'static str, pub(super) &'static str);
@@ -68,7 +75,7 @@ impl Schema {
             Some(value) if value < u64::from(PROTOCOL_VERSION) => {
                 return Err(ParseError(
                     "DEVICE_PROTOCOL_TOO_OLD",
-                    "Device protocol 1 is required",
+                    TOO_OLD_DETAIL.as_str(),
                 ));
             }
             Some(_) => {
@@ -412,6 +419,42 @@ mod tests {
     }
 
     // @proves DV-26 DV-28 DV-29
+    /// A peer below this protocol is told which version IS required. That sentence was once a literal
+    /// "protocol 1" and outlived the contract's move to 2, so a device on protocol 1 was told it needed
+    /// protocol 1. The sentence is now built from the constant, and this pins it there: whatever the
+    /// contract says, that is the number the peer is told.
+    ///
+    // @scenario device-capability-gates@3107b2583c1c1814
+    /// @proves DV-04
+    #[test]
+    fn a_peer_below_this_protocol_is_told_the_version_this_build_actually_requires() {
+        let schema = Schema::load().unwrap();
+        let below = PROTOCOL_VERSION.checked_sub(1).expect("the contract states a version above zero");
+        // The same exec request `http_exec_fingerprint_bytes_are_pinned` sends, at one version lower: a
+        // request that is whole in every other respect, so the version is the only thing refused for it.
+        let refused = schema
+            .parse(
+                format!(r#"{{"protocol_version":{below},"device_id":"dev-local-1","runtime_instance_id":"runtime-7",
+                "request_id":"req-old","operation":"exec",
+                "admission_clock_id":"clock-1","admission_sample_id":"sample-1",
+                "admission_deadline_at":"2026-05-01T00:00:00Z",
+                "authorization":{{"stage":"device_dispatch","transport":"http",
+                    "auth_context":{{"kind":"direct_device","authorization_context_id":"ctx-9"}},
+                    "device_auth":{{"scheme":"bearer","credential":"fixture"}}}},
+                "params":{{"root":"/tmp/device-root","command":"printf ok","cwd":"/tmp/device-root",
+                    "timeout_ms":5000,"max_output_bytes":4096,"background_on_budget":true,
+                    "policy":{{"sandbox":"none","sandbox_paths":[]}}}}}}"#)
+                    .as_bytes(),
+            )
+            .err()
+            .expect("a request below this protocol is refused");
+        assert_eq!(refused.0, "DEVICE_PROTOCOL_TOO_OLD");
+        let expected = format!("Device protocol {PROTOCOL_VERSION} is required");
+        assert_eq!(refused.1, expected);
+        // And the sentence never names the version the peer IS on as the one it needs.
+        assert_ne!(refused.1, format!("Device protocol {below} is required"));
+    }
+
     #[test]
     fn original_network_binding_is_checked_before_dispatching_runtime_only_params() {
         for op in ["terminal.status", "process.status", "process.wait", "process.terminate"] {
