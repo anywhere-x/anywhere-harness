@@ -39,6 +39,14 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      # Trusted publishing cannot create a package the registry has never held: npm refuses the first such
+      # name with ENEEDAUTH and the run stops there. Set this to publish the rest and create the new names
+      # apart, once, with a login. Off by default: a release publishes all nineteen.
+      exclude_new_packages:
+        description: Leave out packages the registry holds no document for
+        type: boolean
+        default: false
 
 # One run per ref: a new push cancels that branch's run still in progress.
 concurrency:
@@ -362,4 +370,4 @@ jobs:
 
       # Provenance links each package on the registry to the workflow run and commit that built it.
       - name: Publish
-        run: node scripts/publish-packages.mjs --registry https://registry.npmjs.org/ --npm "$(npm exec -c 'echo $npm_execpath')" packages/*.tgz
+        run: node scripts/publish-packages.mjs --registry https://registry.npmjs.org/ --npm "$(npm exec -c 'echo $npm_execpath')"${{ inputs.exclude_new_packages == true && ' --exclude-new' || '' }} packages/*.tgz

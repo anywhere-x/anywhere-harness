@@ -103,6 +103,7 @@ export async function main({ registry: client, run: npmRun, pause = (ms) => new 
       registry: { type: "string" },
       npm: { type: "string" },
       replace: { type: "boolean", default: false },
+      "exclude-new": { type: "boolean", default: false },
       plan: { type: "boolean", default: false },
     },
   });
@@ -152,7 +153,15 @@ export async function main({ registry: client, run: npmRun, pause = (ms) => new 
     const state = !entry.present ? "not on the registry yet" : entry.shasum === entry.onRegistry ? "already there, identical" : "replaces the one there";
     console.log(`${entry.name}@${entry.version}  ${entry.files} files  shasum ${entry.shasum.slice(0, 12)}  ${state}`);
   }
-  const toPublish = packages.filter((entry) => !entry.present || entry.shasum !== entry.onRegistry);
+  // A package the registry holds no document for at all is a new name. Trusted publishing cannot create
+  // one: npm answers ENEEDAUTH for it and the run stops there, as it did for the four win32 packages of
+  // v0.3.1 after eight others had been published, with seven existing packages still to go. Without
+  // --exclude-new nothing changes here and npm's refusal is the stop. With it, those are named here and
+  // left out, so the rest is published; they are published apart, once, by a login, after which the
+  // trusted publisher applies to them as to any other package.
+  const newName = args["exclude-new"] ? packages.filter((entry) => entry.versions.length === 0) : [];
+  for (const entry of newName) console.log(`${entry.name}@${entry.version}  ${entry.files} files  shasum ${entry.shasum.slice(0, 12)}  new package, left out`);
+  const toPublish = packages.filter((entry) => !newName.includes(entry) && (!entry.present || entry.shasum !== entry.onRegistry));
   if (args.plan || toPublish.length === 0) {
     console.log(args.plan ? "The plan is valid. Nothing was changed." : "Every package is already there with these bytes. Nothing was changed.");
     return 0;
