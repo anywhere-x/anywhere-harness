@@ -7,7 +7,7 @@ import { dirname, join, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   PLATFORMS, UNPUBLISHED_PLATFORMS, auditPlatformEntries, checkLockfilePlatforms, describeFailures, entryProblem,
-  materialize, tarballUrl, trackedPaths, unpublishedPlatforms,
+  materialize, tarballUrl, trackedPaths, unpublishedPlatforms, isReleaseBranch,
 } from '../../../../scripts/lockfile-platforms.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
@@ -19,6 +19,26 @@ const npmCli = () => {
 };
 const PLATFORM_PACKAGE = /^@anywhere-x\/(?:engine|device)-([a-z0-9]+)-([a-z0-9]+)$/;
 const hostPlatform = `${process.platform}-${process.arch}`;
+
+/* The tree the real-install tests install from. On main and develop it is this checkout. On a release
+ * branch every platform entry resolves to nothing, because that release has not been published yet, and
+ * then there is no package to install, to corrupt or to malformed: the sample is main's tree instead,
+ * exported from git as one consistent whole (its manifests and its lockfile together, which `npm ci`
+ * insists on), main being what the branch model keeps at published state (CONTRIBUTING.md, "Branches and
+ * releases"). What those tests prove about npm and the registry does not depend on which release's
+ * packages prove it, so nothing is skipped on a release branch; only the bytes come from elsewhere. */
+let sample;
+function sampleTree() {
+  if (sample) return sample;
+  const own = readJson(join(repo, 'package-lock.json'));
+  if (publishedPlatformPackages(own).length) return (sample = repo);
+  sample = mkdtempSync(join(tmpdir(), 'anywhere-lockfile-sample-'));
+  const exported = spawnSync('git', ['archive', 'origin/main'], { cwd: repo, maxBuffer: 256 * 1024 * 1024 });
+  assert.equal(exported.status, 0, `origin/main could not be exported (git exited ${exported.status}): ${exported.stderr?.toString()}`);
+  const unpacked = spawnSync('tar', ['-x', '-C', sample], { input: exported.stdout, maxBuffer: 64 * 1024 * 1024 });
+  assert.equal(unpacked.status, 0, `origin/main could not be unpacked (tar exited ${unpacked.status}): ${unpacked.stderr?.toString()}`);
+  return sample;
+}
 
 /* Every platform package the lock holds an installable entry for. */
 function publishedPlatformPackages(lock) {
@@ -58,7 +78,24 @@ test('the committed lockfile installs the engine and device of every published p
   }
   // Nothing that is published may be unresolvable. That is what makes the install of a670efa
   // leave the engine out on every platform that has one.
-  const audit = auditPlatformEntries(lock);
+    // The same fact the gate reads (CONTRIBUTING.md, "Branches and releases"): a release branch is the
+    // one place an entry the workspace declares at its own version may resolve to nothing, because that
+    // release has not put it on the registry yet. Anywhere else it is a version bumped by mistake, and
+    // it blocks here as it blocks the gate.
+    const release = isReleaseBranch(repo);
+    const audit = auditPlatformEntries(lock, { release });
+    assert.deepEqual(audit.blocking, [], `platform packages the registry serves cannot be installed:\n${describeFailures({ audit, platforms: [] }).join('\n')}`);
+    if (release) {
+      // Pending is not a way to hide an entry: on a release branch exactly the eight published platforms are
+      // pending, each declared at the version the entry packages themselves carry, and nothing else is.
+      const declared = readJson(join(repo, 'packages/engine/package.json')).version;
+      assert.deepEqual([...new Set(audit.pending.map(({ package: name }) => platformOf(name)))].sort(), ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64']);
+      assert.ok(audit.pending.every(({ version }) => version === declared), `every pending entry is declared at ${declared}`);
+      assert.deepEqual(audit.pending.map(({ package: name }) => name).sort(), auditPlatformEntries(lock).blocking.map(({ package: name }) => name).sort(),
+        'off the release branch every pending entry would block: the two readings differ in nothing but the branch');
+    } else {
+      assert.deepEqual(audit.pending, [], 'off a release branch nothing is pending');
+    }
   assert.deepEqual(audit.blocking, [], `platform packages the registry serves cannot be installed:\n${describeFailures({ audit, platforms: [] }).join('\n')}`);
   // What is left is exactly the platforms with no package on the registry, named and not hidden.
   assert.deepEqual([...new Set(unpublishedPlatforms({ audit }))].sort(), [...UNPUBLISHED_PLATFORMS].sort());
@@ -69,7 +106,7 @@ test('the committed lockfile installs the engine and device of every published p
 });
 
 test('reading the lockfile involves no npm, so a fresh clone and a machine that has installed before read it alike', () => {
-  const lock = readJson(join(repo, 'package-lock.json'));
+    const lock = readJson(join(sampleTree(), 'package-lock.json'));
   assert.deepEqual(auditPlatformEntries(JSON.parse(JSON.stringify(lock))), auditPlatformEntries(lock));
   // Every registry entry of the lock says where it comes from and what its bytes must hash to.
   const unverifiable = Object.entries(lock.packages)
@@ -81,9 +118,9 @@ test('reading the lockfile involves no npm, so a fresh clone and a machine that 
 test('the running platform: a real install puts its engine and device on disk at the locked version', { timeout: 120_000 }, () => {
   // A plan fetches nothing, so it has no bytes to hash; only an install can tell a wrong integrity
   // from a right one. The running platform is this checkout's own install, so it is checked here.
-  const lock = readJson(join(repo, 'package-lock.json'));
+    const lock = readJson(join(sampleTree(), 'package-lock.json'));
   const [os, cpu] = hostPlatform.split('-');
-  const tree = materialize(repo, { manifestsOnly: true });
+  const tree = materialize(sampleTree(), { manifestsOnly: true });
   try {
     const install = npmIn(tree, installArgs(os, cpu));
     assert.equal(install.status, 0, `npm ci exited ${install.status}: ${install.stderr}`);
@@ -108,11 +145,11 @@ test('the running platform: a real install puts its engine and device on disk at
 test('a real install puts the engine and device of every published platform on disk at the locked version', { timeout: 300_000 }, () => {
   // The other published platforms, each installed with its own os and cpu. This is the tier that
   // pays for the downloads; the running platform is installed by the case above.
-  const lock = readJson(join(repo, 'package-lock.json'));
+    const lock = readJson(join(sampleTree(), 'package-lock.json'));
   const platforms = [...new Set(publishedPlatformPackages(lock).map(platformOf))].filter(platform => platform !== hostPlatform);
   for (const platform of platforms) {
     const [os, cpu] = platform.split('-');
-    const tree = materialize(repo, { manifestsOnly: true });
+    const tree = materialize(sampleTree(), { manifestsOnly: true });
     try {
       const install = npmIn(tree, installArgs(os, cpu));
       assert.equal(install.status, 0, `${platform}: npm ci exited ${install.status}: ${install.stderr}`);
@@ -134,10 +171,10 @@ test('a real install puts the engine and device of every published platform on d
 });
 
 test('a wrong integrity hash cannot pass: the package is absent after a real install that exited 0', { timeout: 120_000 }, () => {
-  const lock = readJson(join(repo, 'package-lock.json'));
+    const lock = readJson(join(sampleTree(), 'package-lock.json'));
   const host = publishedPlatformPackages(lock).find(name => name.endsWith(`-${hostPlatform}`));
   assert.ok(host, `no platform package for ${hostPlatform} to corrupt`);
-  const tree = materialize(repo, { manifestsOnly: true });
+  const tree = materialize(sampleTree(), { manifestsOnly: true });
   try {
     const corrupted = JSON.parse(readFileSync(join(tree, 'package-lock.json'), 'utf8'));
     const entry = corrupted.packages[`node_modules/${host}`];
@@ -199,7 +236,7 @@ const MALFORMED = [
 ];
 
 test('an entry whose resolved or integrity does not describe its own tarball blocks', () => {
-  const lock = readJson(join(repo, 'package-lock.json'));
+    const lock = readJson(join(sampleTree(), 'package-lock.json'));
   const key = 'node_modules/@anywhere-x/engine-darwin-arm64';
   const good = lock.packages[key];
   assert.ok(good?.version, 'the lockfile holds no engine-darwin-arm64 to malformed');

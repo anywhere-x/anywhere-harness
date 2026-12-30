@@ -51,6 +51,48 @@ sh scripts/install-forbidden-text-hook.sh
 
 The pre-commit hook refuses a commit that carries text the project keeps out of its files, and a change to one side of a paired document whose pairing record was not re-recorded. Each clone installs it for itself, because git does not clone hooks; run the script again after a fresh clone.
 
+<a id="branches-and-releases"></a>
+
+## Branches and releases
+
+Three kinds of branch, and each one is allowed to be in exactly one state.
+
+| Branch | What it holds | Version it carries | Gates on it |
+|---|---|---|---|
+| `main` | What has been published | Always a version that is on the registry | All of them, always green |
+| `develop` | What is being developed, integrated | The last published version until a release starts | All of them, always green |
+| `release/<version>` | One release | The version it publishes, from its first commit | All of them; `test:env` reports a version not yet on the registry instead of failing on it |
+| any other | One change on its way to `develop` | Whatever `develop` carries | All of them before it is merged |
+
+**Why `main` is only ever published state.** The entry packages name the platform packages by exact version, and `npm run test:env` refuses a lockfile whose platform entry cannot be installed. The moment a version is bumped before its platform packages exist, that checkout can no longer install an engine. `test:env` tells the two apart by the branch it is run on: on `release/<version>` such an entry is reported as *pending this release* and does not block, and on any other branch the same entry blocks, because there a version nobody is publishing was bumped by mistake. So the bump never happens on `main`: it happens on a release branch, the one place that state is allowed, and the report names it.
+
+<a id="a-change"></a>
+
+### A change
+
+1. Branch from `develop`: `<kind>/<what-it-does>`, where kind is `fix`, `feat`, `docs`, `spec`, `ci` or `release`.
+2. Take the path in [How a change goes](#how-a-change-goes). Run the gates on your branch.
+3. Open a pull request **into `develop`**, never into `main`. It is merged when its gates are green.
+4. `develop` is merged into `main` only through a release branch, never on its own.
+
+<a id="a-release"></a>
+
+### A release
+
+1. Branch `release/<version>` from `develop`. Its **first commit** is the version bump: every package moves together, the `@anywhere-x` dependency specs that pin them, the Rust workspace version, and both lockfiles (`cargo update --workspace` and `npm install --package-lock-only`, so no dependency moves). From here on `test:env` on this branch reports the platform packages as *not yet published* and passes.
+2. Run the gates. Then open a pull request **into `main`** and merge it: `main` now carries the version, and its build-and-check workflow runs there.
+3. Tag that commit `v<version>` and push the tag. The workflow builds the twelve platform packages, builds and packs the seven library packages, requires exactly nineteen tarballs at one version, and publishes them through npm trusted publishing. No credential is stored anywhere; each package's trusted publisher names this repository and the workflow file.
+4. After the first publish of a platform that had never been published (the win32 four were the first), configure its trusted publisher on npm; until then the workflow's publish step is refused for it and nothing is published.
+5. Delete the release branch. A fix to a released version is a new release: branch it from the tag, fix, bump the patch version, and go through the same steps.
+
+A push to `main` or a pull request builds and checks and publishes nothing. Publishing runs from a `v*` tag or by hand.
+
+<a id="what-a-release-is"></a>
+
+### What a release is
+
+Exactly nineteen packages at one version: the twelve platform packages and the seven library packages (`engine`, `device`, `engine-runtime`, `engine-sdk`, `device-protocol`, `conversation-data`, `conversation-skeleton`). They are published together because the entry packages depend on the platform packages by exact version, so a release that carried two versions would install a binary that is not the release's. This is constraint RT-12 in [the runtime chapter](semantic/specs/05-sdk/runtime.md).
+
 ## How a change goes
 
 ### 1. Align: work out what to change
@@ -178,6 +220,9 @@ The full rules are in [AGENTS.md](AGENTS.md).
 
 | Term | Meaning |
 |---|---|
+| **release branch** | `release/<version>`: the one branch allowed to carry a version that is not on the registry yet; it starts with the version bump and ends at the tag |
+| **published state** | A checkout whose lockfile installs an engine on every published platform: the version it carries is on the registry |
+| **library package** | One of the seven workspace packages the product imports, as opposed to a platform package, which carries a binary |
 | specification | The only authority on what the engine does; every constraint carries a unique number. |
 | constraint number | A unique identifier such as `R-06`; never reused. |
 | scenario | A given–when–then story that declares which constraints it proves. |

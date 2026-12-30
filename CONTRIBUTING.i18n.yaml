@@ -11,6 +11,18 @@
 /contributing/setting-up:
   en: fd79cd619aa986b7
   zh: af98da30d550f293
+/contributing/branches-and-releases:
+  en: e9fc11e44fb22598
+  zh: a90d4f49295e5810
+/contributing/branches-and-releases/a-change:
+  en: 87e0d97aff7e02bc
+  zh: 60ef35ba38115e0d
+/contributing/branches-and-releases/a-release:
+  en: 3848402b4e35ed26
+  zh: 28cab3eda10a9d6d
+/contributing/branches-and-releases/what-a-release-is:
+  en: 5e57608d23a864b4
+  zh: 727ae0f57c050732
 /contributing/how-a-change-goes/1-align-work-out-what-to-change:
   en: 53234f6c604de321
   zh: d39c08c307fb52f8
@@ -45,5 +57,5 @@
   en: 5f6399bdf9225887
   zh: 7e5259a74da0ce8a
 /contributing/glossary:
-  en: 3c97c265729ec517
-  zh: 3650de70a6ee633c
+  en: e48f6a923da4a78f
+  zh: cac3223fc55e2f1e

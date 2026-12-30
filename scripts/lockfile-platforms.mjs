@@ -114,12 +114,28 @@ export const UNPUBLISHED_PLATFORMS = Object.freeze(["win32-arm64", "win32-x64"])
  * else is named and, for a published platform, blocks — on the running platform and on every
  * other alike, because each of them installs without its engine or device otherwise.
  *
- * Returns `{ blocking: [...], unpublished: [...] }`, each item `{ package, where, state, version, host }`.
+ * A third state is a release in progress. On a release branch the entry packages name the platform
+ * packages at the version that branch is about to publish, which is not on the registry until the same
+ * release puts it there, and npm records such an entry as `{"optional": true}` and nothing else —
+ * word for word what it records for a platform that was never published. That is the one state a
+ * release branch is allowed to be in (CONTRIBUTING.md, "Branches and releases"), so it is named
+ * `pending`, reported, and does not block. It is recognised without asking the registry, from two
+ * facts the lockfile itself states: the entry resolves to nothing at all, and the version the
+ * workspace row declares for it equals that row's own version. A declaration of any other version, or
+ * an entry that names a version without resolving it, is broken as before: nothing is on its way to
+ * the registry under those.
+ *
+ * `release` says whether this checkout is a release branch, where that state is allowed. Off a release
+ * branch the same entry is broken: there, a version nobody is publishing is a version bumped by mistake,
+ * and reading it as "pending" would hide it. The lockfile cannot tell the two apart, so the caller does.
+ *
+ * Returns `{ blocking: [...], unpublished: [...], pending: [...] }`, each item `{ package, where, state, version, host }`.
  */
-export function auditPlatformEntries(lockfile, { os = process.platform, cpu = process.arch, unpublished = UNPUBLISHED_PLATFORMS } = {}) {
+export function auditPlatformEntries(lockfile, { os = process.platform, cpu = process.arch, unpublished = UNPUBLISHED_PLATFORMS, release = false } = {}) {
   const packages = lockfile?.packages ?? {};
   const blocking = [];
   const absent = [];
+  const pending = [];
   const seen = new Set();
   for (const [directory, entry] of Object.entries(packages)) {
     if (!/^packages\/[^/]+$/.test(directory)) continue;
@@ -132,15 +148,38 @@ export function auditPlatformEntries(lockfile, { os = process.platform, cpu = pr
       const state = entryProblem(packages[where], name);
       if (!state) continue;
       const problem = { package: name, where, state, version: entry.optionalDependencies[name], host: match[1] === os && match[2] === cpu };
-      (unpublished.includes(`${match[1]}-${match[2]}`) ? absent : blocking).push(problem);
+      if (unpublished.includes(`${match[1]}-${match[2]}`)) absent.push(problem);
+      else if (release && isPendingRelease(packages[where], entry.optionalDependencies[name], entry.version)) pending.push(problem);
+      else blocking.push(problem);
     }
   }
   const order = (a, b) => a.where.localeCompare(b.where);
-  return { blocking: blocking.sort(order), unpublished: absent.sort(order) };
+  return { blocking: blocking.sort(order), unpublished: absent.sort(order), pending: pending.sort(order) };
+}
+
+/* Whether an unusable platform entry is a release waiting to happen. `declared` is the version the
+ * workspace row asks for and `rowVersion` that row's own version (`packages/engine` carries the release
+ * version); the entry is pending when the two are equal and the entry records nothing at all, which is
+ * what npm writes for a package the registry does not have yet. The message is compared with, so the
+ * two cannot drift. */
+function isPendingRelease(entry, declared, rowVersion) {
+  if (typeof declared !== "string" || !declared || declared !== rowVersion) return false;
+  return entryProblem(entry, "") === "no version (optional)";
 }
 
 function git(root, args) {
   return execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+}
+
+/** Whether `root` is checked out on a release branch (`release/<version>`), the one kind of branch
+ * allowed to carry a version that is not on the registry yet. A tag or a detached head is not one. */
+export function isReleaseBranch(root) {
+  try {
+    const branch = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return /^release\/.+/.test(branch);
+  } catch {
+    return false;
+  }
 }
 
 /** The paths git tracks: staged-or-committed content as the working tree holds it. Untracked
@@ -208,20 +247,24 @@ function runNpm(command, args, cwd, env) {
  * Resolves to `{ ok, platforms: [{ os, cpu, status, output, duration_ms }], duration_ms }`.
  */
 export async function checkLockfilePlatforms(root, {
-  platforms = PLATFORMS, npm = process.env.npm_execpath, env = process.env,
+  platforms = PLATFORMS, npm = process.env.npm_execpath, env = process.env, release,
 } = {}) {
   const lockPath = join(root, "package-lock.json");
   if (!existsSync(lockPath)) {
-    return { ok: false, error: "package-lock.json is missing", audit: { blocking: [], unpublished: [] }, platforms: [], duration_ms: 0 };
+    return { ok: false, error: "package-lock.json is missing", audit: { blocking: [], unpublished: [], pending: [] }, platforms: [], duration_ms: 0 };
   }
   const started = performance.now();
   // Check 1, on the file as it stands. It decides whether a platform can install at all; the dry
   // run below cannot, because a plan fetches nothing and so has nothing to check an entry against.
   let audit;
   try {
-    audit = auditPlatformEntries(JSON.parse(readFileSync(lockPath, "utf8")));
+    // Whether this is a release branch is read from git when the caller does not say: the branch name
+    // is the one place the repository states it (CONTRIBUTING.md, "Branches and releases"). Off a
+    // branch, or where git cannot answer, it is not a release.
+    const onRelease = release ?? isReleaseBranch(root);
+    audit = auditPlatformEntries(JSON.parse(readFileSync(lockPath, "utf8")), { release: onRelease });
   } catch (error) {
-    return { ok: false, error: `package-lock.json cannot be read: ${error.message}`, audit: { blocking: [], unpublished: [] }, platforms: [], duration_ms: 0 };
+    return { ok: false, error: `package-lock.json cannot be read: ${error.message}`, audit: { blocking: [], unpublished: [], pending: [] }, platforms: [], duration_ms: 0 };
   }
   if (!npm) throw new Error("npm ci --dry-run needs the npm CLI; run through npm so npm_execpath points at it");
   // npm is a script: the copy has no `npm` on its own PATH, so run the same CLI through Node.

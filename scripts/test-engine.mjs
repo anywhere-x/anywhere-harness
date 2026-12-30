@@ -314,8 +314,17 @@ function cargoMain() {
 async function envMain() {
   const cargo = cargoMain();
   const lockfile = await checkLockfilePlatforms(root);
-  console.log(`[test:env] lock entries: ${lockfile.audit.blocking.length} blocking, `
-    + `${lockfile.audit.unpublished.length} on unpublished platforms (reported) (${lockfile.duration_ms} ms incl. plans).`);
+    console.log(`[test:env] lock entries: ${lockfile.audit.blocking.length} blocking, `
+      + `${lockfile.audit.unpublished.length} on unpublished platforms (reported), `
+      + `${lockfile.audit.pending.length} pending this release (reported) (${lockfile.duration_ms} ms incl. plans).`);
+    if (lockfile.audit.pending.length) {
+      // A release branch names the platform packages at the version it is about to publish: the one state it
+      // is allowed to be in, said plainly and not blocking. On any other branch the same lockfile blocks, so
+      // a version bumped outside a release cannot hide behind this line.
+      const versions = [...new Set(lockfile.audit.pending.map(item => item.version))].join(", ");
+      console.log(`[test:env] ${lockfile.audit.pending.length} platform entries are declared at ${versions} and resolve to nothing: `
+        + "pending this release (reported, not blocking).");
+    }
   for (const platform of lockfile.platforms) {
     console.log(`[test:env] npm ci ${platform.os}-${platform.cpu}: ${platform.status === 0 ? "planned" : "FAIL"} (${platform.duration_ms} ms)`);
   }
@@ -926,6 +935,8 @@ async function suiteMain(devPaths) {
     "scripts/with-cargo.test.mjs", "scripts/rust-target-cache.test.mjs",
     "scripts/test-engine-env.test.mjs",
     "scripts/pack-device-platform.test.mjs", "scripts/pack-engine-platform.test.mjs", "scripts/publish-packages.test.mjs",
+  "scripts/pack-library-packages.test.mjs",
+  "scripts/lockfile-platforms.test.mjs",
     "scripts/benchmark-engine.test.mjs",
     "scripts/benchmark.test.mjs", "scripts/cluster-selection.test.mjs", "scripts/test-engine-select.test.mjs",
     "scripts/worktree.test.mjs",
