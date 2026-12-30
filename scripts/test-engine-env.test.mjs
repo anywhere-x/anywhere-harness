@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import childProcess from "node:child_process";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import test from "node:test";
 import { CACHE_MARKER } from "./rust-target-cache.mjs";
 import { databaseProblem, databaseVersion, nodeInstall, nodeMinimum, satisfiesNode } from "./machine.mjs";
@@ -183,13 +184,30 @@ test("setup gets past the Node check on 24.2.0 and stops at the next one", () =>
 // without --with-ssl=openssl did exactly this on 2026-12-29 and cost an afternoon. setup must
 // refuse it up front, and say which of the two it is missing.
 
-/** A bin directory of stand-ins answering `--version` the way the real tools do. */
+/** A bin directory of stand-ins answering `--version` the way the real tools do. POSIX runs the
+ * scripts as they are. Windows cannot run a `#!/bin/sh` file: there the stand-ins are empty
+ * `.exe` files, which is what the detection looks for, and `spawnSync` answers for them. */
 function fakePostgresBin(t, configure) {
   const bin = mkdtempSync(join(realpathSync(tmpdir()), "machine-pg-"));
   t.after(() => rmSync(bin, { recursive: true, force: true }));
-  const script = (name, body) => writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
-  for (const name of ["postgres", "initdb", "psql"]) script(name, 'echo "postgres (PostgreSQL) 16.9"');
-  script("pg_config", `echo "${configure}"`);
+  if (process.platform !== "win32") {
+    const script = (name, body) => writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    for (const name of ["postgres", "initdb", "psql"]) script(name, 'echo "postgres (PostgreSQL) 16.9"');
+    script("pg_config", `echo "${configure}"`);
+    return bin;
+  }
+  const answers = {
+    postgres: () => "postgres (PostgreSQL) 16.9",
+    initdb: () => "postgres (PostgreSQL) 16.9",
+    psql: () => "postgres (PostgreSQL) 16.9",
+    pg_config: (args) => (args.includes("--configure") ? configure : ""),
+  };
+  for (const name of Object.keys(answers)) writeFileSync(join(bin, `${name}.exe`), "");
+  const spawn = childProcess.spawnSync;
+  t.mock.method(childProcess, "spawnSync", (...args) => {
+    const answer = answers[basename(String(args[0])).replace(/\.exe$/, "")];
+    return answer ? { status: 0, signal: null, stdout: `${answer(args[1] ?? [])}\n`, stderr: "" } : spawn(...args);
+  });
   return bin;
 }
 

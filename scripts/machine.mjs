@@ -1,4 +1,6 @@
-import { spawnSync } from "node:child_process";
+// Through the default export, as every other script in this directory does, so that a test which
+// stands in for a database binary by replacing `childProcess.spawnSync` is seen here too.
+import childProcess from "node:child_process";
 import { accessSync, constants, existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -37,7 +39,7 @@ export function readMachine() {
 }
 
 export function version(command, args = ["--version"], options = {}) {
-  const result = spawnSync(command, args, {
+  const result = childProcess.spawnSync(command, args, {
     cwd: join(root, "packages", "engine"),
     encoding: "utf8",
     timeout: 30_000,
@@ -92,6 +94,7 @@ export const databaseTools = {
       "Build PostgreSQL 14+ from its source with ./configure --with-lz4 --with-ssl=openssl (needs liblz4 headers, an OpenSSL or LibreSSL dev package, and a C toolchain).",
       "Both flags are required. Without LZ4 the database contract tests refuse the server (AR-17); without SSL the server passes this check and then fails the moment the cluster tier starts it with ssl=on.",
            "A distribution's package may not carry LZ4: check with `pg_config --configure` before relying on it.",
+      "On Windows, take the EnterpriseDB binaries (the ZIP archive needs no installer: enterprisedb.com/download-postgresql-binaries) and unpack bin/, lib/ and share/ under ~/tools/pg. They carry both: an MSVC build's `pg_config --configure` is empty, so `npm run setup` reads the server executable's imports instead.",
       "Keep the build outside /tmp. Its binaries record the paths they were built against; macOS clears /tmp on restart.",
       "Put it under ~/tools/pg (bin/, lib/, share/), or point ANYWHERE_TEST_POSTGRES_BIN at its bin/ directory.",
     ],
@@ -127,26 +130,96 @@ export function databasePath(name, config) {
   return resolve(process.env[tool.env] || configured || tool.fallback);
 }
 
-export function databaseVersion(name, path) {
+/** A file that can be run here, or `null`. On Windows a binary carries `.exe`: `postgres` names
+ * `postgres.exe`, and a Redis named without its suffix is found with it. Nothing else is tried,
+ * so a directory holding only a `postgres` shell script is still not found there. */
+function runnable(file) {
+  const candidates = process.platform === "win32" ? [file, `${file}.exe`] : [file];
+  return candidates.find((candidate) => {
+    try {
+      accessSync(candidate, constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  }) ?? null;
+}
+
+/** The executables a tool needs under `path`, each resolved to a file that can be run here, or
+ * `null` when one of them is missing. The first is the one asked for its version. */
+function databaseExecutables(name, path) {
   const { executables } = databaseTools[name];
-  const paths = executables.length ? executables.map(file => join(path, file)) : [path];
-  try {
-    for (const file of paths) accessSync(file, constants.X_OK);
-  } catch {
-    return null;
-  }
-  const reported = version(paths[0]);
+  const wanted = executables.length ? executables.map(file => join(path, file)) : [path];
+  const found = wanted.map(runnable);
+  return found.every(Boolean) ? found : null;
+}
+
+export function databaseVersion(name, path) {
+  const executables = databaseExecutables(name, path);
+  if (!executables) return null;
+  const reported = version(executables[0]);
   if (name !== "postgres") return reported;
   const major = Number(reported?.match(/PostgreSQL\) (\d+)/)?.[1]);
-  const configure = version(join(path, "pg_config"), ["--configure"]) ?? "";
-  return major >= 14 && hasFlag(configure, "--with-lz4") && hasFlag(configure, "--with-ssl=openssl", "--with-openssl") ? reported : null;
+  const capabilities = major >= 14 ? postgresCapabilities(executables) : { lz4: false, ssl: false };
+  return capabilities.lz4 && capabilities.ssl ? reported : null;
+}
+
+/* Whether a PostgreSQL installation carries server-side LZ4 and TLS, the two the cluster tier's
+ * store contracts require (AR-17; ssl=on with verify-full). A configure build states both in
+ * `pg_config --configure`. The Windows binaries are built with MSVC, whose `pg_config` answers
+ * nothing, so there the question is asked of the server executable itself: a PE image imports the
+ * libraries it was linked with, and `liblz4` and `libssl` are among them exactly when the build
+ * has the feature. `executables` are `[server, initdb, pg_config, psql]` in that order. */
+function postgresCapabilities([server, , pgConfig]) {
+  const configure = version(pgConfig, ["--configure"]) ?? "";
+  if (configure.trim()) {
+    return { lz4: hasFlag(configure, "--with-lz4"), ssl: hasFlag(configure, "--with-ssl=openssl", "--with-openssl") };
+  }
+  const imported = peImports(server);
+  return { lz4: imported.some(dll => dll.startsWith("liblz4")), ssl: imported.some(dll => dll.startsWith("libssl")) };
+}
+
+/** The names of the DLLs a PE executable imports, lower-cased; `[]` when the file is not a PE
+ * image that can be read here. The import directory is entry 1 of the optional header's data
+ * directories; every descriptor names its DLL by RVA, which the section table maps to a file
+ * offset. */
+function peImports(file) {
+  try {
+    const bytes = readFileSync(file);
+    if (bytes.readUInt16LE(0) !== 0x5a4d) return [];
+    const pe = bytes.readUInt32LE(0x3c);
+    if (bytes.readUInt32LE(pe) !== 0x00004550) return [];
+    const sections = bytes.readUInt16LE(pe + 6);
+    const optional = pe + 24;
+    const directory = optional + (bytes.readUInt16LE(optional) === 0x20b ? 112 : 96);
+    const table = optional + bytes.readUInt16LE(pe + 20);
+    const offsetOf = (rva) => {
+      for (let index = 0; index < sections; index++) {
+        const section = table + index * 40;
+        const base = bytes.readUInt32LE(section + 12);
+        if (rva >= base && rva < base + bytes.readUInt32LE(section + 8)) {
+          return rva - base + bytes.readUInt32LE(section + 20);
+        }
+      }
+      throw new Error("an RVA outside every section");
+    };
+    const imports = [];
+    for (let descriptor = offsetOf(bytes.readUInt32LE(directory + 8)); ; descriptor += 20) {
+      const name = bytes.readUInt32LE(descriptor + 12);
+      if (!name) return imports;
+      const start = offsetOf(name);
+      imports.push(bytes.subarray(start, bytes.indexOf(0, start)).toString("latin1").toLowerCase());
+    }
+  } catch {
+    return [];
+  }
 }
 
 /* Whether `pg_config --configure` names a configure flag, as its own argument: `--with-lz4` at
  * either end or between quotes, never as the tail of another flag. Several spellings are one
  * option (--with-openssl is what --with-ssl=openssl was called before PostgreSQL 16). */
 function hasFlag(configure, ...spellings) {
-  return spellings.some((flag) => new RegExp(`(?:^|[\s'"])${flag.replace(/[.]/g, "\\.")}(?:$|[\s'"])`).test(configure));
+  return spellings.some((flag) => new RegExp(`(?:^|[\\s'"])${flag.replace(/[.]/g, "\\.")}(?:$|[\\s'"])`).test(configure));
 }
 
 /** Why `databaseVersion` returned nothing for an installation, in the words a person can act on.
@@ -155,19 +228,24 @@ function hasFlag(configure, ...spellings) {
  * afternoon. Only call it for an installation `databaseVersion` already refused: for a suitable
  * one it says so, and that is not a problem to report. */
 export function databaseProblem(name, path) {
-  const tool = databaseTools[name];
-  const found = tool.executables.length
-    ? tool.executables.every(file => { try { accessSync(join(path, file), constants.X_OK); return true; } catch { return false; } })
-    : (() => { try { accessSync(path, constants.X_OK); return true; } catch { return false; } })();
-  if (!found) return { kind: "not_found", detail: `nothing runnable at ${path}` };
-  if (databaseVersion(name, path)) return { kind: "suitable", detail: `${version(tool.executables.length ? join(path, tool.executables[0]) : path)} works` };
-  if (name !== "postgres") return { kind: "unsuitable", detail: `${version(tool.executables.length ? join(path, tool.executables[0]) : path)} is installed but does not answer its version check` };
-  const reported = version(join(path, tool.executables[0]));
+  const executables = databaseExecutables(name, path);
+  if (!executables) return { kind: "not_found", detail: `nothing runnable at ${path}` };
+  const reported = version(executables[0]);
+  if (databaseVersion(name, path)) return { kind: "suitable", detail: `${reported} works` };
+  if (name !== "postgres") return { kind: "unsuitable", detail: `${reported} is installed but does not answer its version check` };
   const major = Number(reported?.match(/PostgreSQL\) (\d+)/)?.[1]);
   if (!(major >= 14)) return { kind: "unsuitable", detail: `${reported ?? "the PostgreSQL there"} is older than 14` };
-  const configure = version(join(path, "pg_config"), ["--configure"]) ?? "";
+  const capabilities = postgresCapabilities(executables);
   // Say which one is missing. A build that has LZ4 and lacks SSL used to be reported as lacking
   // LZ4, which sent the person to rebuild the thing they already had.
-  if (!hasFlag(configure, "--with-lz4")) return { kind: "unsuitable", detail: `${reported} was not built with --with-lz4` };
-  return { kind: "unsuitable", detail: `${reported} was not built with --with-ssl=openssl, which the cluster tier's store contracts require: their fixture starts the server with ssl=on and connects with verify-full` };
+  const note = postgresFeatureNote(executables);
+  if (!capabilities.lz4) return { kind: "unsuitable", detail: `${reported} was not built with --with-lz4${note}` };
+  return { kind: "unsuitable", detail: `${reported} was not built with --with-ssl=openssl, which the cluster tier's store contracts require: their fixture starts the server with ssl=on and connects with verify-full${note}` };
+}
+
+/** How the two features were judged for an MSVC build, for a refusal's detail: nothing for a
+ * configure build, whose `pg_config --configure` is the evidence in itself. */
+function postgresFeatureNote([server, , pgConfig]) {
+  if ((version(pgConfig, ["--configure"]) ?? "").trim()) return "";
+  return ` (an MSVC build's pg_config --configure is empty; ${server} imports no liblz4 or libssl)`;
 }
