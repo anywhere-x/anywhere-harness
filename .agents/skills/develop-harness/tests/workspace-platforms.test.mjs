@@ -273,18 +273,22 @@ test('an entry whose resolved or integrity does not describe its own tarball blo
 
 test('a platform that is published cannot be recorded as unresolvable, on the running platform or any other', () => {
   // The committed lockfile of a670efa recorded all twelve platform entries as `{"optional": true}`.
-  // Eight are published platforms (linux-arm64 joined them when 0.2.0 was published for it): each
-  // of those is a broken lockfile, not only the running one.
+  // Every one of them is a published platform now (win32 joined the rest when 0.3.1 was published),
+  // so each is a broken lockfile, not only the running one: twelve blocking, none left apart.
   const lock = readJson(join(repo, '.agents/skills/develop-harness/tests/fixtures/package-lock.a670efa.broken.json'));
   const audit = auditPlatformEntries(lock);
   assert.deepEqual(audit.blocking.map(({ package: name }) => name).sort(), [
     '@anywhere-x/device-darwin-arm64', '@anywhere-x/device-darwin-x64', '@anywhere-x/device-linux-arm64', '@anywhere-x/device-linux-x64',
+    '@anywhere-x/device-win32-arm64', '@anywhere-x/device-win32-x64',
     '@anywhere-x/engine-darwin-arm64', '@anywhere-x/engine-darwin-x64', '@anywhere-x/engine-linux-arm64', '@anywhere-x/engine-linux-x64',
+    '@anywhere-x/engine-win32-arm64', '@anywhere-x/engine-win32-x64',
   ]);
-  assert.deepEqual([...new Set(audit.blocking.map(({ package: name }) => platformOf(name)))].sort(), ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64']);
+  assert.deepEqual([...new Set(audit.blocking.map(({ package: name }) => platformOf(name)))].sort(),
+    ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-arm64', 'win32-x64']);
   assert.ok(audit.blocking.every(({ state }) => /no version/u.test(state)));
-  // The other four are platforms with no package on the registry: named, and not a broken lockfile.
-  assert.deepEqual([...new Set(audit.unpublished.map(({ package: name }) => platformOf(name)))].sort(), [...UNPUBLISHED_PLATFORMS].sort());
+  // No platform is unpublished any more: the list is empty and nothing is set apart as "not published".
+  assert.deepEqual([...UNPUBLISHED_PLATFORMS], []);
+  assert.deepEqual(audit.unpublished, []);
   assert.match(describeFailures({ audit, platforms: [] }).slice(0, 8).join('\n'), /is published, so this entry must be installable/u);
 });
 
@@ -323,8 +327,8 @@ test('the lockfile of a670efa is refused on a warm cache and on a cold one alike
         const result = await checkLockfilePlatforms(tree, { npm: npmCli(), env });
         assert.equal(result.ok, false, `${label} cache: a broken lockfile passed`);
         assert.equal(result.planned, label === 'cold', `${label} cache: the plan is ${label === 'cold' ? 'accepted' : 'refused'}, which is why the lockfile is read first`);
-        // Eight since linux-arm64 is published: its two entries in that lockfile are now broken ones too.
-        assert.equal(result.audit.blocking.length, 8, label);
+        // All twelve: every platform has a package on the registry now, win32 included since 0.3.1.
+        assert.equal(result.audit.blocking.length, 12, label);
       } finally {
         rmSync(tree, { recursive: true, force: true });
       }

@@ -237,6 +237,25 @@ test("a plain publish that has no identity still publishes: the identity is npm'
   never(registry, "whoami");
 });
 
+test("--exclude-new leaves out a package the registry holds no document for, and publishes the rest", async () => {
+  // The v0.3.1 run: eight packages were published, then npm refused the first of four names it had never
+  // held, and the run stopped with seven existing packages still to go. A registry that holds a package
+  // under another version makes it an existing name; one that holds no document makes it a new name.
+  const registry = memoryRegistry({ identity: undefined });
+  registry.documents.set(`${scope}/first-a`, { name: `${scope}/first-a`, _rev: "2-x", versions: { "9.9.9": { dist: { shasum: "0".repeat(40) } } } });
+  const result = await publish(registry, ["first-a/one", "first-b/two"], "--exclude-new");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(installed(registry, "first-a/one"), digest("first-a/one"), "an existing name is published");
+  assert.equal(installed(registry, "first-b/two"), undefined, "a new name is left out");
+  assert.match(result.stdout, new RegExp(`${scope}/first-b@${version}\\s+33 files\\s+shasum ${digest("first-b/two").slice(0, 12)}\\s+new package, left out`.replace("33 files", "\\d+ files"), "u"),
+    "the left-out package is named with its digest");
+  assert.deepEqual(callsStarting(registry, "publish"), [`publish ${scope}/first-a`], "npm was not asked to publish the new name");
+  // Without the flag nothing is left out: this is the default, and npm's own refusal is the stop.
+  const plain = memoryRegistry({ identity: undefined });
+  assert.equal((await publish(plain, ["first-a/one", "first-b/two"])).status, 0);
+  assert.equal(installed(plain, "first-b/two"), digest("first-b/two"));
+});
+
 test("a version already there is refused without --replace; nothing is removed, published, or asked of an identity", async () => {
   const registry = memoryRegistry();
   assert.equal((await publish(registry, ["refused/old"])).status, 0);
