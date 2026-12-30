@@ -1417,6 +1417,8 @@ const stageInputFiles = [
       // test were added to the driver without being added to this list.
       'packages/conversation-data/tests/observation.test.mjs', 'packages/conversation-skeleton/tests/classic.test.mjs',
       'scripts/publish-packages.test.mjs',
+      // The library pack script and the lockfile audit ride in the same stage.
+      'scripts/pack-library-packages.test.mjs', 'scripts/lockfile-platforms.test.mjs',
       // The standalone Device package's tests join the product-Device stage.
       'packages/device/tests/device.test.mjs',
       // The harness's own tests and the extension checks' tests ride in this lane too.
