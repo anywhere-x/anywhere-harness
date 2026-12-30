@@ -1,7 +1,9 @@
 name: Platform packages
 
-# Build, check and publish the twelve platform packages: the engine and the device for six
-# platforms. Every package is built here and nowhere else.
+# Build, check and publish the nineteen npm packages of a release: the twelve platform packages (the
+# engine and the device for six platforms) and the seven library packages the product imports. Every
+# package is built here and nowhere else, and one release is one version: the entry packages name the
+# platform packages by exact version, so the seven and the twelve move together or not at all.
 #
 # Why it is shaped this way. Three jobs build, one publishes. Each build job runs on the OS it
 # packages for, because a darwin or win32 binary is linked by that OS's own toolchain; the Linux
@@ -10,19 +12,25 @@ name: Platform packages
 # refuses a Linux executable that needs more than the floor — the 0.2.0 incident, where a binary
 # linked on a newer host needed GLIBC_2.34 against a promised 2.28, cannot be packaged again.
 #
-# The publish job waits for all three build jobs and publishes only when all twelve tarballs are
-# present, so a half-built release is never pushed. It runs on a tag or by hand from main; a
-# push to main builds and checks and publishes nothing.
+# The publish job waits for all three build jobs, builds and packs the seven library packages on its
+# own Linux runner (they are plain JavaScript and need no cross-build), and publishes only when all
+# nineteen tarballs are present, so a half-built release is never pushed. It runs on a tag or by hand
+# from main; a push to main builds and checks and publishes nothing.
 #
 # No dependency on the previous release: each job installs only the admin console's own
 # dependencies, never the root workspace, so building a platform's packages never requires that
 # platform's earlier packages to exist on the registry. That is what lets win32 publish for the
 # first time, and what removes the chicken-and-egg from every later release.
 #
+# The library packages are built without the root `npm ci`: on a release tree the entry packages'
+# platform dependencies resolve to the version being released, which is not on the registry until
+# this very workflow publishes it. scripts/pack-library-packages.mjs installs each package's own
+# dependencies instead and builds them in dependency order.
+#
 # Credentials: none are stored. Publishing uses npm trusted publishing (OIDC): the workflow
 # requests an id-token, and npm exchanges it for a short-lived token for a package whose trusted
 # publisher names this repository and this workflow file. Until that is configured on npm for
-# each package, the publish step fails with a clear refusal and nothing is published.
+# each of the nineteen packages, the publish step fails with a clear refusal and nothing is published.
 
 on:
   push:
@@ -277,7 +285,7 @@ jobs:
   # Everything is built and checked. Publish, but only from a tag or by hand, and only when all
   # twelve packages are present: the one place the registry is written to.
   publish:
-    name: Publish the twelve platform packages
+    name: Publish the nineteen packages
     needs: [linux, darwin, win32]
     # A push to main or a pull request builds and checks and publishes nothing.
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
@@ -297,45 +305,58 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           check-latest: true
 
-      # Only the admin console's own dependencies (Vue, Vite): they are what builds the three
-      # assets the engine embeds. NOT the root `npm ci`, which would also resolve the entry packages'
-      # optionalDependencies — the platform packages on the registry, i.e. OLD engine binaries this
-      # very job is about to replace. A build that must first download the previous release cannot
-      # publish the first one for a platform, and the Rust build never reads node_modules anyway.
-      - name: Install the dependencies that build the embedded assets
-        run: npm ci --workspace @anywhere-x/admin-console --no-audit --no-fund --ignore-scripts
+      # The seven library packages, built and packed on this runner. NOT the root `npm ci`, which
+      # would also resolve the entry packages' platform dependencies to the version this very job is
+      # about to publish; the pack script installs each package's own dependencies instead.
+      - name: Build and pack the seven library packages
+        run: |
+          npm run pack:libraries -- --out-dir "$RUNNER_TEMP/libraries"
+          ls "$RUNNER_TEMP/libraries"
 
-      - name: Collect the twelve packages
+      - name: Collect the twelve platform packages
         uses: actions/download-artifact@v4
         with:
           pattern: packages-*
           path: packages
           merge-multiple: true
 
-      # Exactly twelve, and exactly the twelve: no platform is silently missing, and no stray
-      # tarball is published. A missing one means a build job did not produce it.
+      # Exactly nineteen, and exactly the nineteen: no package is silently missing, and no stray
+      # tarball is published. A missing platform package means a build job did not produce it.
       # release-platform-packages writes one directory per target, with the tarball in a `package/` folder
-      # inside it, and upload-artifact keeps that structure below the `**`. Lay the tarballs out flat so the
-      # count and the per-package check below read one directory.
-      - name: Lay the collected tarballs out flat
+      # inside it, and upload-artifact keeps that structure below the `**`. Lay every tarball out flat in
+      # one directory, so the count and the per-package check below read it.
+      - name: Lay every tarball out in one directory
         run: |
           find packages -name '*.tgz' -exec mv -n {} packages/ \;
           find packages -mindepth 1 -type d -empty -delete
+          mv "$RUNNER_TEMP"/libraries/*.tgz packages/
           ls packages
 
-      - name: Require all twelve packages
+      # Exactly nineteen, and exactly the nineteen. Then one version: a tarball's name carries its
+      # version after the last dash (`anywhere-x-engine-darwin-arm64-0.3.0.tgz`), and a release whose
+      # tarballs disagree is not published, because the entry packages name the platform packages by
+      # exact version and a mismatch would install a binary that is not this release's.
+      - name: Require all nineteen packages, at one version
         run: |
-          count=$(ls packages/*.tgz | wc -l)
-          if [ "$count" -ne 12 ]; then
-            echo "::error::expected 12 platform packages and found $count"
-            ls packages/*.tgz
-            exit 1
-          fi
+          set -eu
+          expected="engine device engine-runtime engine-sdk device-protocol conversation-data conversation-skeleton"
           for role in engine device; do
             for platform in darwin-arm64 darwin-x64 linux-x64 linux-arm64 win32-x64 win32-arm64; do
-              ls "packages/anywhere-x-${role}-${platform}-"*.tgz >/dev/null || { echo "::error::no package for ${role}-${platform}"; exit 1; }
+              expected="$expected ${role}-${platform}"
             done
           done
+          for name in $expected; do
+            ls "packages/anywhere-x-${name}-"*.tgz >/dev/null 2>&1 || { echo "::error::no package for ${name}"; exit 1; }
+          done
+          count=$(ls packages/*.tgz | wc -l)
+          if [ "$count" -ne 19 ]; then
+            echo "::error::expected 19 packages and found $count"; ls packages/*.tgz; exit 1
+          fi
+          versions=$(ls packages/*.tgz | sed -E 's/.*-([0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.]+)*)\.tgz$/\1/' | sort -u)
+          if [ "$(printf '%s\n' "$versions" | wc -l)" -ne 1 ]; then
+            echo "::error::the tarballs carry more than one version:"; printf '  %s\n' "$versions"; exit 1
+          fi
+          echo "release version: $versions"
           ls packages/*.tgz | xargs -n1 basename
 
       # Provenance links each package on the registry to the workflow run and commit that built it.
