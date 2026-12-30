@@ -239,7 +239,7 @@ fn rejects_removed_startup_policy_arguments() {
 
 // @scenario execution-outcome-edges@e2b51916ca5de7d8
 #[test]
-// @scenario device-capability-gates@abe5ffed9399ebab
+// @scenario device-capability-gates@3107b2583c1c1814
 fn announces_the_identity_and_local_environment_facts() {
     let proc = Process::start();
     let manifest: Value = serde_json::from_str(include_str!(

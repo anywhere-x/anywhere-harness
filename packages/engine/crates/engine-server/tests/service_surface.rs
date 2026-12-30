@@ -909,7 +909,7 @@ fn multipart(boundary: &str, meta: &Value, content: &[u8]) -> Vec<u8> {
 
 // @scenario rewind-admission-race@075c452eed3d5dee
 #[tokio::test]
-// @scenario device-capability-gates@abe5ffed9399ebab
+// @scenario device-capability-gates@3107b2583c1c1814
 // @scenario device-entry-exec@7ff12d29bae8b99a
 async fn error_catalog_is_closed_in_both_directions() {
     let mut seen: HashSet<&'static str> = HashSet::new();
