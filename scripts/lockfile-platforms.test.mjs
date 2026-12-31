@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { test } from "node:test";
 import { TARGETS } from "./build-native.mjs";
-import { auditPlatformEntries, entryPlatforms, PLATFORMS, UNPUBLISHED_PLATFORMS } from "./lockfile-platforms.mjs";
+import { auditPlatformEntries, entryPlatforms, isReleaseBranch, PLATFORMS, UNPUBLISHED_PLATFORMS } from "./lockfile-platforms.mjs";
 
 // The version this tree is about to publish: the entry package states it. A platform entry that
 // names it and resolves to nothing is waiting for this release, which is a state, not a fault.
@@ -112,25 +113,37 @@ test("off a release branch the same entry is broken: a version nobody is publish
   assert.deepEqual(off.blocking.map(item => item.package), [name], "anywhere else nothing is on its way to the registry, so it blocks");
 });
 
-test("the real lockfile is read the same way: every platform entry lands in exactly one of the three states", () => {
-  const audit = auditPlatformEntries(JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8")), { release: true });
-  const all = [...audit.blocking, ...audit.unpublished, ...audit.pending];
-  assert.equal(new Set(all.map(item => item.package)).size, all.length, "no entry is reported twice");
-  for (const item of audit.pending) {
-    assert.equal(item.version, releaseVersion, `${item.package} is pending only because it is declared at the release version`);
-  }
-    // The real lockfile resolves every platform package: 0.3.1 is on the registry for all twelve, win32
-    // included, so nothing is pending, nothing is unpublished and nothing blocks, on a release branch or off.
-    // (Until the release was out these eight entries resolved to nothing and were pending on a release
-    // branch; that state is covered by the tests above, which build it by hand.)
-    const off = auditPlatformEntries(JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8")));
-    assert.deepEqual(off.blocking, [], "every platform entry installs");
-    assert.deepEqual(off.unpublished, []);
-    assert.deepEqual(audit.pending, []);
-    assert.equal(Object.keys(JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8")).packages)
-      .filter(path => /^node_modules\/@anywhere-x\/(?:engine|device)-[a-z0-9]+-[a-z0-9]+$/.test(path)).length, 12,
-      "the lockfile carries all twelve platform packages, resolved at the root where npm puts them");
+test("the real lockfile resolves all declared platforms or records this release as pending", () => {
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const lock = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
+  const release = isReleaseBranch(root);
+  const audit = auditPlatformEntries(lock, { release });
+  assert.deepEqual(audit.blocking, [], "no broken platform entries");
+  assert.deepEqual(audit.unpublished, []);
+  const pending = new Set(audit.pending.map(item => item.package));
+  assert.equal(pending.size, audit.pending.length);
+  const expected = ["engine", "device"].flatMap(entry => {
+    const name = "packages/" + entry;
+    const manifest = JSON.parse(readFileSync(join(root, name, "package.json"), "utf8"));
+    assert.equal(manifest.version, releaseVersion);
+    assert.deepEqual(lock.packages[name].optionalDependencies, manifest.optionalDependencies);
+    return Object.keys(manifest.optionalDependencies);
   });
+  assert.equal(expected.length, 12);
+  for (const name of expected) {
+    if (pending.has(name)) {
+      assert.ok(release);
+      const entry = audit.pending.find(item => item.package === name);
+      assert.equal(entry.version, releaseVersion);
+      assert.deepEqual(lock.packages[entry.where], unresolved);
+    } else {
+      assert.equal(lock.packages["node_modules/" + name]?.version, releaseVersion, name);
+    }
+  }
+  const off = auditPlatformEntries(lock);
+  assert.deepEqual(off.blocking.map(item => item.package).sort(), [...pending].sort(),
+    "every pending package must block outside the release branch");
+});
 
 // The dry runs are planned for the platforms the entry packages declare, read from their manifests. The
 // list used to be written out by hand beside these tests: five platforms, where six were declared, and
