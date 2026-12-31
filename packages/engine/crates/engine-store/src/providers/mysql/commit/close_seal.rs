@@ -28,6 +28,7 @@ struct AgentProjection<'a> {
     boundary: u8,
     step: i64,
     last_step_end_seq: Option<i64>,
+    model_metrics: Option<&'a str>,
     step_recovery: Option<&'a str>,
     open_model_seq: Option<i64>,
     open_model_outcome: Option<&'static str>,
@@ -79,6 +80,7 @@ macro_rules! projection_rows {
             boundary TINYINT PATH '$.boundary' ERROR ON ERROR,
             step BIGINT PATH '$.step' ERROR ON ERROR,
             last_step_end_seq BIGINT PATH '$.last_step_end_seq' ERROR ON ERROR,
+            model_metrics LONGTEXT PATH '$.model_metrics' ERROR ON ERROR,
             step_recovery LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci PATH '$.step_recovery' ERROR ON ERROR,
             open_model_seq BIGINT PATH '$.open_model_seq' ERROR ON ERROR,
             open_model_outcome VARCHAR(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin PATH '$.open_model_outcome' ERROR ON ERROR,
@@ -116,6 +118,7 @@ macro_rules! subject_conditions {
 macro_rules! subject_assignments {
     () => {
         " a.step = wanted.step, a.last_step_end_seq = wanted.last_step_end_seq,
+          a.model_metrics = wanted.model_metrics,
           a.step_recovery = wanted.step_recovery,
           a.open_model_seq = IF(wanted.boundary = 0, wanted.open_model_seq, a.open_model_seq),
           a.open_model_outcome = IF(wanted.boundary = 0, wanted.open_model_outcome, a.open_model_outcome),
@@ -427,6 +430,7 @@ pub(super) async fn project_and_seal(
             boundary: u8::from(kind == CheckpointKind::Boundary),
             step: sql_sequence(plan.step)?,
             last_step_end_seq: plan.last_step_end.map(sql_sequence).transpose()?,
+            model_metrics: plan.model_metrics.as_deref(),
             step_recovery: close.recovery.as_deref(),
             open_model_seq: open.map(|open| sql_sequence(open.model_seq)).transpose()?,
             open_model_outcome: open.map(|open| open.outcome.as_str()),

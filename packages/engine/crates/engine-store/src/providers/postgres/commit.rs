@@ -231,14 +231,16 @@ fn plan_fresh<'a>(
         return Err(StoreError::PendingManualCompaction);
     }
     if let Some(kind) = kind {
-        return kind.plan_locked_member(
+        let mut plan = kind.plan_locked_member(
             request,
             previous,
             state.journal_head,
             state.step,
             state.open_pointers()?,
             state.last_step_end_seq,
-        );
+        )?;
+        plan.fold_metrics(state.model_metrics.as_deref(), &request.run_id)?;
+        return Ok(plan);
     }
     let mut plan = plan_commit_with_process_registry(
         previous,
@@ -253,6 +255,7 @@ fn plan_fresh<'a>(
         &request.rows,
         true,
     )?;
+    plan.fold_metrics(state.model_metrics.as_deref(), &request.run_id)?;
     plan.record_tool_state(&request.run_id)?;
     Ok(plan)
 }
@@ -836,7 +839,7 @@ async fn project_batch(
                 run_id: Some(run_id),
                 step: row.step,
                 kind: row.draft.kind.name(),
-                content: &row.draft.serialized,
+                content: row.projected_content(),
                 occurred_at,
             };
             if !declared_main && let Some(detail) = SubagentDetail::project(fact, mask.as_ref())? {
@@ -1008,7 +1011,8 @@ async fn write_journals(
         .bind(&parents)
         .bind(writes.iter().map(|w| w.answer.is_some()).collect::<Vec<_>>())
         .bind(writes.iter().map(|w| w.answer.as_ref().and_then(|a| a.text.as_deref()).map(str::as_bytes)).collect::<Vec<_>>())
-        .bind(writes.iter().map(|w| w.answer.as_ref().and_then(|a| a.answer_seq)).collect::<Vec<_>>());
+        .bind(writes.iter().map(|w| w.answer.as_ref().and_then(|a| a.answer_seq)).collect::<Vec<_>>())
+        .bind(writes.iter().map(|w| w.plan.model_metrics.as_deref()).collect::<Vec<_>>());
     if let Some(cards) = inline {
         statement = statement.bind(&cards.encoded).bind(cards.occurred_at);
         if let InlineChange::Amend { expected } = &cards.change {
@@ -1066,14 +1070,14 @@ const AMEND_CARD: &str = "
     FROM revised a CROSS JOIN patch p
     WHERE t.product_id=a.product_id AND t.session_id=a.session_id AND t.agent_id=a.agent_id
       AND t.seq=p.seq AND t.idx=p.idx AND t.entry_key=p.entry_key AND t.run_id=p.run_id
-      AND t.last_seq=p.previous_last_seq AND t.payload=$62
+      AND t.last_seq=p.previous_last_seq AND t.payload=$63
     RETURNING 1";
 
 fn journal_sql(cards: Option<&'static str>, config: DirectConfig) -> String {
     let mut sql = String::from("WITH clock AS MATERIALIZED (\n    SELECT ");
     // Only an inline projection uses the sample taken after locking its
     // agent. The credential check still takes a new clock after every write.
-    sql.push_str(if cards.is_some() { "$61" } else { "EXTRACT(EPOCH FROM pg_catalog.clock_timestamp())" });
+    sql.push_str(if cards.is_some() { "$62" } else { "EXTRACT(EPOCH FROM pg_catalog.clock_timestamp())" });
     sql.push_str("::double precision AS now
 ), heads AS MATERIALIZED (
     SELECT $1::text AS owner_id, input.* FROM unnest(
@@ -1083,14 +1087,14 @@ fn journal_sql(cards: Option<&'static str>, config: DirectConfig) -> String {
         $18::text[], $19::bigint[], $20::boolean[], $21::text[], $22::double precision[],
         $23::boolean[], $24::bigint[], $25::text[], $26::text[], $27::boolean[],
         $28::text[], $29::bigint[], $30::boolean[], $31::bigint[], $32::boolean[],
-        $33::bigint[], $56::text[], $57::boolean[], $58::bytea[], $59::bigint[]
+        $33::bigint[], $56::text[], $57::boolean[], $58::bytea[], $59::bigint[], $60::text[]
     ) WITH ORDINALITY AS input(
         sid, aid, rid, first_seq, last_seq, revision,
         next_step, model_seq, model_outcome, tools, last_end, changed,
         outcome, reason, set_transport, transport, meter, set_blocks,
         pending_blocks, deadline, inbox_wait, overflow, dispatch_key, dispatch_digest,
         processes, catalogue, notice, retire, previous_head, is_main,
-        archive_seq, parent_to_raise, set_answer, answer_body, answer_locator, slot
+        archive_seq, parent_to_raise, set_answer, answer_body, answer_locator, metrics, slot
     )
 ), draft AS MATERIALIZED (
     SELECT * FROM unnest(
@@ -1148,7 +1152,7 @@ fn journal_sql(cards: Option<&'static str>, config: DirectConfig) -> String {
           ELSE dispatch_run END,
       last_completed = CASE WHEN h.outcome = 'completed' THEN clock.now ELSE last_completed END,
       last_model_transport = CASE WHEN h.set_transport THEN h.transport ELSE last_model_transport END,
-      context_used = h.meter, context_archive_seq = COALESCE(h.archive_seq::bigint, context_archive_seq),
+      model_metrics = COALESCE(h.metrics, model_metrics), context_used = h.meter, context_archive_seq = COALESCE(h.archive_seq::bigint, context_archive_seq),
       blocks = CASE WHEN h.set_blocks THEN h.pending_blocks ELSE blocks END,
       block_deadline = CASE WHEN h.set_blocks THEN h.deadline ELSE block_deadline END,
       block_inbox_wait = CASE WHEN h.set_blocks THEN h.inbox_wait ELSE block_inbox_wait END,
@@ -1190,7 +1194,7 @@ fn journal_sql(cards: Option<&'static str>, config: DirectConfig) -> String {
 )");
     if let Some(change) = cards {
         sql.push_str(", patch AS (
-            SELECT * FROM json_to_recordset($60::json) AS p(
+            SELECT * FROM json_to_recordset($61::json) AS p(
                 seq bigint, idx bigint, entry_key text, last_seq bigint, rev bigint, run_id text,
                 step bigint, kind text, request_id text, payload text, previous_last_seq bigint)
         ), written_cards AS (");

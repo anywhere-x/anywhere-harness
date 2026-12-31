@@ -148,6 +148,7 @@ CREATE TABLE view_agent (
     parent_call_id TEXT,
     definition_name TEXT,
     agent_name TEXT,
+    model_metrics TEXT,
     task_title TEXT,
     creation_state TEXT NOT NULL,
     status TEXT NOT NULL,
@@ -670,4 +671,4 @@ CREATE TABLE admin_audit (
 
 -- DB-04: the engine application mark (ANWH) and database structure version.
 PRAGMA application_id = 1095653192;
-PRAGMA user_version = 3;
+PRAGMA user_version = 5;

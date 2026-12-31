@@ -267,6 +267,7 @@ fn write_facts_with_delivery(
     let mut plan = plan_commit_with_process_registry(
         previous, head, state.step, open, state.last_step_end_seq, rows, true,
     )?;
+    plan.fold_metrics(state.model_metrics.as_deref(), run_id)?;
     plan.delta.context_used = fold_run_usage(
         transaction, target, &state.product_id, state.context_used,
         state.document.as_ref().and_then(|doc| doc.config.as_deref()), &plan.rows,
@@ -348,7 +349,7 @@ fn write_facts_with_delivery(
             run_id: Some(run_id),
             step: row.step,
             kind: row.draft.kind.name(),
-            content: &row.draft.serialized,
+            content: row.projected_content(),
             occurred_at,
         };
         // Main-agent facts never populate the child detail index. Pass their
@@ -423,6 +424,7 @@ fn write_facts_with_delivery(
                 version,
                 state.config_seq,
                 delta.context_used,
+                plan.model_metrics.as_deref(),
                 plan.step,
                 occurred_at,
                 state.parent_agent_id.as_deref(),
@@ -597,7 +599,7 @@ fn project_agent(
                  ELSE dispatch_run END,
              last_completed = CASE WHEN ?11 = 'completed' THEN ?13 ELSE last_completed END,
              last_model_transport = CASE WHEN ?14 THEN ?15 ELSE last_model_transport END,
-             context_used = ?16, context_archive_seq = COALESCE(?21, context_archive_seq),
+             model_metrics = ?22, context_used = ?16, context_archive_seq = COALESCE(?21, context_archive_seq),
              processes_rev = CASE WHEN ?17 THEN ?9 ELSE processes_rev END,
              tool_sources = COALESCE(?18, tool_sources), environment_notice_step = ?20
          WHERE session_id = ?1 AND agent_id = ?2 AND product_id = ?19",
@@ -624,6 +626,7 @@ fn project_agent(
             state.product_id,
             environment_notice_step.map(sql_sequence).transpose()?,
             plan.context_archive_seq()?,
+            plan.model_metrics.as_deref(),
         ])?;
     if updated != 1 {
         return Err(StoreError::InconsistentState);

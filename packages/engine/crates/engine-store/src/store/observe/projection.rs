@@ -657,6 +657,11 @@ pub(crate) fn timeline_patches(
                             json!([format!("live:{run}:{step}:{live}")]),
                         ),
                     ]);
+                    for metric in ["usage", "ttft_ms", "throughput_tps"] {
+                        if let Some(value) = message.get(metric) {
+                            card.insert(metric.into(), value.clone());
+                        }
+                    }
                     if let Some(timing) = content.get("timing") {
                         card.insert("timing".into(), timing.clone());
                     }

@@ -698,6 +698,7 @@ async fn catalogue(
                 name: format!("{source}.resource_read"), wire_name: String::new(),
                 title: String::new(), description: format!("Read a resource from {source}"),
                 input_schema: json!({"type":"object","properties":{"uri":{"type":"string","enum":uris}},"required":["uri"],"additionalProperties":false}),
+                output_schema: Some(Value::Null),
                 annotations: Map::from_iter([("readOnlyHint".into(), json!(true))]), meta: Map::new(), read_only: true,
                 operation: Operation::Resource,
             });
@@ -743,6 +744,7 @@ async fn catalogue(
                 title: optional_text(&item, "title")?.unwrap_or_default().into(),
                 description: optional_text(&item, "description")?.map(ToOwned::to_owned).unwrap_or_else(|| format!("Expand prompt template {name}")),
                 input_schema: json!({"type":"object","properties":properties,"required":required,"additionalProperties":false}),
+                output_schema: Some(Value::Null),
                 annotations: Map::new(), meta: Map::new(), read_only: false, operation: Operation::Prompt,
             });
         }

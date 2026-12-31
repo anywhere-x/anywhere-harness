@@ -5,7 +5,7 @@ use super::*;
 const HEADS: &str = "SELECT CAST(r.pos AS SIGNED) AS ordinal,
     a.status COLLATE utf8mb4_0900_ai_ci AS status,
     a.run_id COLLATE utf8mb4_0900_ai_ci AS run_id,
-    a.step, a.rev, a.folded_through, a.config_seq, a.context_used, a.last_step_end_seq, a.step_recovery,
+    a.step, a.rev, a.folded_through, a.config_seq, a.context_used, a.model_metrics, a.last_step_end_seq, a.step_recovery,
     a.environment_notice_step, m.journal_head AS session_head,
     JSON_VALUE(a.config_sources, '$.mcps' RETURNING SIGNED ERROR ON ERROR) AS mcp_config_source,
     a.parent_agent_id COLLATE utf8mb4_0900_ai_ci AS parent_agent_id,

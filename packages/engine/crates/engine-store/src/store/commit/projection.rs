@@ -215,6 +215,7 @@ impl Terminal<'_> {
 }
 
 pub(crate) struct FoldedRow<'a> {
+    pub(crate) terminal_content: Option<(String, String)>,
     pub(crate) draft: &'a PreparedRow,
     pub(crate) seq: u64,
     pub(crate) step: Option<u64>,
@@ -294,6 +295,7 @@ impl PreparedRow {
 }
 
 pub(crate) struct CommitPlan<'a> {
+    pub(crate) model_metrics: Option<String>,
     /// The Journal sequence the plan assigned to the first row of this batch.
     /// Writers record it on the last row as the durable replay anchor
     /// (`commit_first_seq`); the plan is its only source.
@@ -449,6 +451,7 @@ pub(crate) fn plan_commit_with_process_registry<'a>(
     // The nonempty batch fits above the allocation head, including its first row.
     let first_seq = NonZeroU64::new(journal_head + 1).ok_or(StoreError::InconsistentState)?;
     let mut plan = CommitPlan {
+        model_metrics: None,
         first_seq: first_seq.get(),
         version,
         step,
@@ -736,6 +739,7 @@ pub(crate) fn plan_commit_with_process_registry<'a>(
             }
         }
         let folded = FoldedRow {
+            terminal_content: None,
             draft: row,
             seq,
             step: plan.terminal.is_none().then_some(plan.step),

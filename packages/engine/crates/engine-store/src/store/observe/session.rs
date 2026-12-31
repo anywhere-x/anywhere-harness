@@ -469,7 +469,7 @@ pub fn apply_session_agent(snapshot: &mut Value, agent_id: &str, document: &Valu
             agent[key] = json!(text);
         }
     }
-    for key in ["model", "permission", "workspace", "last_completed"] {
+    for key in ["model", "permission", "workspace", "last_completed", "run_usage", "session_usage", "last_call"] {
         if let Some(value) = document.get(key).filter(|value| value.is_object()) {
             agent[key] = value.clone();
         }
@@ -769,6 +769,7 @@ pub struct AgentSnapshot {
     pub permission: Option<PermissionSummary>,
     pub workspace: Option<WorkspaceSummary>,
     pub context_usage: Option<ContextUsageSummary>,
+    pub(crate) model_metrics: crate::store::model_metrics::ModelMetrics,
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
@@ -936,6 +937,7 @@ impl AgentSnapshot {
     }
 
     pub fn into_json(self, include_agent_id: bool) -> Value {
+        let current = self.model_metrics.current(self.summary.run_id.as_deref());
         let mut body = self.summary.into_json();
         let fields = body.as_object_mut().expect("agent summary is an object");
         if include_agent_id {
@@ -972,7 +974,9 @@ impl AgentSnapshot {
                     "reason": used.is_none().then_some("projection_unavailable"),
                 })
             }),
-            "last_call": null,
+            "last_call": self.model_metrics.last_call,
+            "run_usage": current,
+            "session_usage": self.model_metrics.session.public(),
         }).as_object().expect("agent fields are an object").clone());
         body
     }

@@ -201,7 +201,7 @@ const READ_GUARDS: &str = concat!(
                AND EXISTS (SELECT 1 FROM view_agent AS v
                            WHERE v.product_id = requested.product_id AND v.session_id = requested.session_id AND v.agent_id = requested.agent_id)
          ), agent AS MATERIALIZED (
-             SELECT a.product_id, a.status, a.run_id, a.step, a.rev, a.folded_through, a.config_seq, a.context_used,
+             SELECT a.product_id, a.status, a.run_id, a.step, a.rev, a.folded_through, a.config_seq, a.context_used, a.model_metrics,
                     (a.config_sources ->> 'mcps')::bigint AS mcp_config_source,
                     a.open_model_seq, a.open_model_outcome, a.open_tools, a.last_step_end_seq,
                     a.environment_notice_step,
@@ -255,7 +255,7 @@ const READ_GUARDS: &str = concat!(
                 (SELECT expires_at FROM held) > clock.now AS valid,
                 (SELECT expires_at FROM held) - clock.now AS lease_remaining,
                 agent.product_id, agent.status, agent.run_id, agent.step, agent.rev, agent.folded_through,
-                agent.config_seq, agent.context_used, agent.mcp_config_source,
+                agent.config_seq, agent.context_used, agent.model_metrics, agent.mcp_config_source,
                 agent.open_model_seq, agent.open_model_outcome, agent.open_tools, agent.last_step_end_seq,
                 agent.environment_notice_step, agent.parent_agent_id, agent.last_outcome,
                 agent.has_pending_blocks, agent.last_model_transport, agent.config, agent.tool_sources,

@@ -28,6 +28,7 @@ fn snapshot(
         rev,
         timeline_reset_rev: 0,
         agent: AgentSnapshot {
+            model_metrics: Default::default(),
             agent_id: "m".into(),
             last_activity_at: Some(10.0),
             summary: AgentSummary {

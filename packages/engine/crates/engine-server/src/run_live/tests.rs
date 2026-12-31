@@ -945,7 +945,9 @@ async fn first_reasoning_fragment_arrives_before_the_drafting_entry_is_removed()
     let mut reader = fixture.bus.subscribe(target).await.unwrap();
     let mut position = reader.start.clone();
     let live = fixture.attach();
-    live.progress(fixture.event(RunProgressKind::AttemptStarted));
+    // Simulate a long initial wait without sleeping or depending on scheduler speed.
+    let started = Instant::now() - Duration::from_secs(5);
+    assert!(live.enqueue_progress(&fixture.run, 1, Some(1), true, || Progress::Started(started, None)));
     assert!(matches!(next(&mut reader, &mut position).await, ObservationRecord::Docs { .. }));
     let ObservationRecord::Live(attempt) = next(&mut reader, &mut position).await else {
         panic!("expected the model attempt");
@@ -960,7 +962,10 @@ async fn first_reasoning_fragment_arrives_before_the_drafting_entry_is_removed()
         matches!(next(&mut reader, &mut position).await, ObservationRecord::Live(event)
         if matches!(&event.operation, LiveOperation::Put { item }
             if item.run_id == attempt.run_id && item.step == attempt.step
-                && matches!(&item.details, LiveKind::Thinking { attempt: 1, text, .. } if text == "reasoning")))
+                && matches!(&item.details, LiveKind::Thinking { attempt: 1, text, stats, .. }
+                    if text == "reasoning" && stats.first_token_ms.is_some_and(|ms| ms >= 5000)
+                        && stats.tokens_per_s.is_some_and(|rate| rate > 0. && rate <= 0.6)
+                        && stats.output_tokens == 3)))
     );
     assert!(
         matches!(next(&mut reader, &mut position).await, ObservationRecord::Live(event)

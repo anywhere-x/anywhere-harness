@@ -32,3 +32,4 @@ edge: [服务接口：同一执行跨挂起续跑，随后展开旧工具装配]
 - 新配置生效后的模型请求和 Context 排除旧源，加入新源。旧装配行的流水 JSON 带原 `run_id`、当时的来源和工具声明及完整输入 JSON Schema。内置工具、之后才启用的来源，以及来源私有细节和适配器扩展不在旧装配行中。
 - 跨产品读取流水返回 `AGENT_NOT_FOUND`。正文超限的行保留流水坐标，载荷明确为 `status=too_large`。
 - 私有清单不可读取时，Context 明确给出 `projection_status=projection_unavailable`，仍交付同一读取快照的背景与消息，不出具 `wire`。
+- Context 的挂载清单与选定代理的工具和服务传输类型一致。输出 Schema 只用于开发者查看，不改变模型工具定义。全部服务失败时仍保留各自的失败状态。

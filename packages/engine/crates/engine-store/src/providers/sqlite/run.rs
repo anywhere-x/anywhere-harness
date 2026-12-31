@@ -656,6 +656,7 @@ pub(super) struct AgentState {
     pub(super) config_seq: u64,
     pub(super) mcp_config_source: Option<NonZeroU64>,
     pub(super) context_used: Option<u64>,
+    pub(super) model_metrics: Option<String>,
     pub(super) open_model_seq: Option<u64>,
     pub(super) last_step_end_seq: Option<u64>,
     /// The other two open-step columns, read with `open_model_seq` in the same
@@ -931,7 +932,7 @@ pub(super) fn read_agent_state_for_commit(
                           AND c.creation_state IN ('dispatched', 'created')) END,
                     product_id, CASE WHEN ?3 THEN inherited_subagents END,
                     json_extract(config_sources, '$.mcps'), CASE WHEN ?3 THEN last_input_at END,
-                    environment_notice_step
+                    environment_notice_step, model_metrics
              FROM view_agent WHERE session_id = ?1 AND agent_id = ?2 AND creation_state = 'created'
                AND product_id = ?4",
         )?
@@ -951,6 +952,7 @@ pub(super) fn read_agent_state_for_commit(
                 config_seq: row_sequence(row, 5)?,
                 mcp_config_source: None,
                 context_used: optional_count(row, 8)?,
+                model_metrics: row.get(31)?,
                 open_model_seq: None,
                 last_step_end_seq: None,
                 open_model_outcome: row.get(11)?,

@@ -126,6 +126,7 @@ export function toItem(entry: TimelineItem): ConversationEntry | null {
         trigger?: { kind: string; request_id?: string };
         trigger_entry_key?: string;
         started_at?: number;
+        usage?: RunEntry["usage"];
         outcome?: string;
         ended_at?: number;
         rewind_to_seq?: number | null;
@@ -158,6 +159,7 @@ export function toItem(entry: TimelineItem): ConversationEntry | null {
         ...(ended
           ? {
               outcome: payload.outcome,
+              ...(payload.usage ? { usage: payload.usage } : {}),
               ...(typeof payload.ended_at === "number" ? { endedAt: payload.ended_at } : {}),
               ...(typeof payload.rewind_to_seq === "number" ? { rewindToSeq: payload.rewind_to_seq } : {}),
               ...(typeof payload.fork_to_seq === "number" ? { forkToSeq: payload.fork_to_seq } : {}),

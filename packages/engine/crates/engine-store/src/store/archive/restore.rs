@@ -120,6 +120,7 @@ fn process_settlement(raw: &str, wake: bool) -> Result<BackgroundProcessOrigin, 
 }
 
 pub(crate) struct RestoredAgent<'a> {
+    pub(crate) model_metrics: String,
     pub(crate) parent_agent_id: Option<String>,
     pub(crate) parent_call_id: Option<String>,
     pub(crate) definition_name: Option<String>,
@@ -216,6 +217,7 @@ pub(crate) struct ArchiveProjection<'a> {
     pub(crate) agent: RestoredAgent<'a>,
     pub(crate) context: Vec<RestoredContext<'a>>,
     pub(crate) tool_state: crate::store::ToolState,
+    pub(crate) legacy_run_usage: HashMap<String, Value>,
     /// Reapply the usual timeline projector in Journal order.
     pub(crate) visible_facts: Vec<&'a ArchiveFact>,
     /// CF-30. The model-output mask of the step each `visible_facts` entry
@@ -223,6 +225,23 @@ pub(crate) struct ArchiveProjection<'a> {
     /// step opened, frozen for the whole step. `None` for a fact outside any
     /// open step, or when that step's configuration declares nothing.
     pub(crate) fact_masks: Vec<Option<crate::store::observe::OutputMask>>,
+}
+
+impl ArchiveFact {
+    /// Enrich only the projected legacy Run card. Keep the archived fact and digest intact.
+    pub(crate) fn timeline_content(&self, usage_by_run: &HashMap<String, Value>) -> Result<Cow<'_, str>, StoreError> {
+        if self.kind == "run.ended" && !self.imported
+            && let Some(usage) = self.run_id.as_ref().and_then(|id| usage_by_run.get(id))
+        {
+            let mut content: Value = serde_json::from_str(&self.content).map_err(StoreError::backend)?;
+            if content.get("usage").is_none() {
+                content.as_object_mut().ok_or(StoreError::InconsistentState)?
+                    .insert("usage".into(), usage.clone());
+                return Ok(Cow::Owned(content.to_string()));
+            }
+        }
+        Ok(Cow::Borrowed(&self.content))
+    }
 }
 
 impl<'a> ArchiveProjection<'a> {
@@ -268,8 +287,15 @@ impl<'a> ArchiveProjection<'a> {
             .map(|(call, request)| DispatchRun::new(call, request));
         // The source remains part of the session's identity after rewind hides the marker.
         let origin = ForkOrigin::from_journal(rows)?;
+        let mut history = crate::store::model_metrics::MetricHistory::default();
+        for fact in rows.iter().filter(|f| f.kind == "model.call" && !f.imported) {
+            if let Some(id) = &fact.run_id {
+                history.replay(id, &fact.content)?;
+            }
+        }
         let mut projection = Self {
             agent: RestoredAgent {
+                model_metrics: history.metrics.encode()?,
                 parent_agent_id,
                 parent_call_id,
                 definition_name,
@@ -306,6 +332,7 @@ impl<'a> ArchiveProjection<'a> {
             },
             context: Vec::new(),
             tool_state: Default::default(),
+            legacy_run_usage: history.runs,
             visible_facts: Vec::with_capacity(rows.len()),
             fact_masks: Vec::with_capacity(rows.len()),
         };
@@ -1933,6 +1960,15 @@ mod tests {
                 ),
             ]
         };
+
+        let mut measured = answer("measured");
+        measured["usage"] = json!({"prompt_tokens":80, "cached_tokens":60, "completion_tokens":11});
+        let legacy = run(measured);
+        let projection = ArchiveProjection::fold(OWNER, &legacy).unwrap();
+        let terminal = legacy[5].timeline_content(&projection.legacy_run_usage).unwrap();
+        let card: Value = serde_json::from_str(&terminal).unwrap();
+        assert_eq!(card["usage"]["cache_hit_rate"], 0.75);
+        assert!(!legacy[5].content.contains("usage"));
 
         // A qualified answer: the locator names its row, the private result is kept.
         let qualified = run(answer("an answer"));

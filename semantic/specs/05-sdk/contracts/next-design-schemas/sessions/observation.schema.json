@@ -3,6 +3,17 @@
   "title": "会话状态、时间线与订阅",
   "$ref": "#/$defs/timelineReadRequest",
   "$defs": {
+    "usageTotals": {
+      "type": ["object", "null"],
+      "properties": {
+        "prompt_tokens": {"type": ["integer", "null"], "minimum": 0},
+        "completion_tokens": {"type": ["integer", "null"], "minimum": 0},
+        "cached_tokens": {"type": ["integer", "null"], "minimum": 0},
+        "cache_hit_rate": {"type": ["number", "null"], "minimum": 0, "maximum": 1}
+      },
+      "required": ["prompt_tokens", "completion_tokens", "cached_tokens", "cache_hit_rate"],
+      "additionalProperties": false
+    },
     "searchRequest": {
       "type": "object", "additionalProperties": false, "required": ["session_ids", "query"],
       "properties": {
@@ -701,6 +712,9 @@
         "last_completed": {
           "$ref": "#/$defs/observedCompletion"
         },
+        "last_call": {"type": ["object", "null"]},
+        "run_usage": {"$ref": "#/$defs/usageTotals"},
+        "session_usage": {"$ref": "#/$defs/usageTotals"},
         "context_usage": {
           "$ref": "#/$defs/contextUsage"
         }

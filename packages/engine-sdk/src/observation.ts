@@ -27,7 +27,7 @@
 import type {
   AgentModel, AgentPermission, AgentStage, AgentWorkspace, CompletedRun, ContextUsage, DispatchRun,
   InheritedSubagent, McpSourceFailure, ToolSourceResult,
-  SessionStatusSummary,
+  SessionStatusSummary, LastCall, UsageTotals,
 } from "./types.js";
 import { applyLiveOp } from "./live.js";
 import type { LiveDocument, LiveEvent } from "./types.js";
@@ -49,6 +49,9 @@ export type ObservationAgent = {
   readonly permission?: Readonly<AgentPermission>;
   readonly workspace?: Readonly<AgentWorkspace>;
   readonly last_completed?: Readonly<CompletedRun & { outcome: "completed"; ended_at: number }>;
+  readonly last_call?: Readonly<LastCall> | null;
+  readonly run_usage?: Readonly<UsageTotals> | null;
+  readonly session_usage?: Readonly<UsageTotals> | null;
   readonly context_usage: ObservationAgentContextUsage | null;
 } & (
   | {
@@ -560,6 +563,7 @@ function snapshotShape(value: unknown): value is ObservationSnapshot {
     && Array.isArray(agent["inherited_subagents"]) && agent["inherited_subagents"].every(inheritedSubagentShape)
     && (agent["status"] === "idle" || agent["status"] === "running")
     && (agent["status"] === "running" ? nonBlank(agent["run_id"]) : agent["run_id"] === undefined)
+    && usageShape(agent["run_usage"]) && usageShape(agent["session_usage"])
     && contextUsageShape(agent["context_usage"]));
 }
 
@@ -610,6 +614,15 @@ function toolSourceShape(value: unknown): boolean {
 function inheritedSubagentShape(value: unknown): boolean {
   return isRecord(value) && nonBlank(value["source_session_id"]) && nonBlank(value["agent_id"])
     && nonBlank(value["name"]) && typeof value["task_title"] === "string";
+}
+
+function usageShape(value: unknown): boolean {
+  if (value == null) return true;
+  if (!isRecord(value)) return false;
+  const rate = value["cache_hit_rate"];
+  return (rate === null || (typeof rate === "number" && rate >= 0 && rate <= 1))
+    && ["prompt_tokens", "completion_tokens", "cached_tokens"].every(key =>
+      value[key] === null || nonnegativeInteger(value[key]));
 }
 
 function contextUsageShape(value: unknown): value is ObservationAgentContextUsage | null {

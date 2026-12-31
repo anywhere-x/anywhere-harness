@@ -846,7 +846,7 @@ async fn signed_compaction_request_reaches_the_product_hook_and_persists_its_not
     }).await.expect("pre_compact HTTP fixture completed within budget");
 }
 
-// @scenario agent-snapshot-fields@f0a28a189c5012fa
+// @scenario agent-snapshot-fields@bc3be84b2e5464dd
 // @scenario config-change-hints@cee0b3398160252b
 // @scenario environment-notice@d9a6a1f8e98c05af
 // @proves CP-12 V-19 SV-09
@@ -888,6 +888,20 @@ async fn compaction_only_notifies_and_reopens_with_a_projected_estimate() {
         let measured = opening().await["snapshot"]["agents"][0]["context_usage"].clone();
         assert_eq!(measured["basis"], "usage");
         assert_eq!(measured["used"], 49);
+        let read = opening().await;
+        let before = read["snapshot"]["agents"][0].clone();
+        let items = read["items"].as_array().unwrap();
+        let run = items.iter().find(|item| item["kind"] == "run").unwrap();
+        assert_eq!(run["usage"], before["session_usage"], "{run}");
+        assert!(items.iter().any(|item| item["kind"] != "run" && item["usage"]["prompt_tokens"] == 41), "{items:?}");
+        assert_eq!(before["session_usage"]["prompt_tokens"], 41);
+        assert_eq!(before["session_usage"]["completion_tokens"], 8);
+        assert_eq!(before["last_call"]["completion_tokens"], 8);
+        let input: i64 = engine.database.query_row(
+            "SELECT json_extract(content,'$.usage.prompt_tokens') FROM journal
+             WHERE session_id=?1 AND agent_id=?2 AND type='run.ended' ORDER BY seq DESC LIMIT 1",
+            params![session, AGENT], |row| row.get(0)).unwrap();
+        assert_eq!(input, 41);
 
         assert_eq!(submit("fail", json!({"kind":"compact","instruction":"Failed maintenance"})).await["status"], "accepted");
         let (stream, _, _, _) = receive(&model).await;
@@ -947,6 +961,8 @@ async fn compaction_only_notifies_and_reopens_with_a_projected_estimate() {
         ).unwrap());
         let (reopened_screen, mut reopened) = engine.subscribe(session).await;
         assert_eq!(reopened_screen["snapshot"]["agents"][0]["context_usage"], estimate);
+        assert_eq!(reopened_screen["snapshot"]["agents"][0]["session_usage"], before["session_usage"]);
+        assert!(reopened_screen["snapshot"]["agents"][0]["run_usage"].is_null());
         assert_eq!(opening().await["snapshot"]["agents"][0]["context_usage"], estimate);
         let detail = engine.post("/v1/sessions/context", target, StatusCode::OK).await;
         let wire = &detail["wire"];

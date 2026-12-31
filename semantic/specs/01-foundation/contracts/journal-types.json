@@ -1672,6 +1672,11 @@
           ],
           "required": true
         },
+        "usage": {
+          "type": "object",
+          "required": false,
+          "desc": "SV-09：当前代理本次执行已记录的模型调用累计 prompt_tokens、completion_tokens、cached_tokens 和 cache_hit_rate。无用量时缺省。"
+        },
         "stop_reason": {
           "type": "object",
           "required": true,

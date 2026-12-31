@@ -1155,10 +1155,16 @@ async fn next_generation_first_message_uses_its_catalog_model_and_persists_the_r
     }));
     assert_eq!(page["snapshot"]["activity"], "idle");
     assert_eq!(agent["last_completed"]["run_id"], run_id);
+    // The fixture streams a reply without reporting usage. Preserve its timing,
+    // and leave speed and counts unknown in both the update and reopened page.
+    assert!(agent["last_call"]["first_token_ms"].is_number());
+    assert!(agent["last_call"]["tokens_per_s"].is_null());
+    assert!(agent["last_call"]["completion_tokens"].is_null());
     assert_eq!(page["snapshot"]["agents"][0], json!({
         "agent_id":"m", "rev":agent["rev"], "status":"idle", "suspended":false, "model_id":"fixture-catalog",
         "stage":null, "tool_sources":agent["tool_sources"], "inherited_subagents":[],
         "thinking_level":"medium", "config_request_id":"input-1", "context_usage":agent["context_usage"],
+        "last_call":agent["last_call"],
         "last_title":"Fixture first message",
         "last_outcome":"completed",
         "model":agent["model"], "permission":agent["permission"], "last_completed":agent["last_completed"]

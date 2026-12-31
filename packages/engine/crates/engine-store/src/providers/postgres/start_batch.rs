@@ -136,7 +136,7 @@ async fn lock_inputs(
                   WITH ORDINALITY AS request(sid, aid, token, rid, pos)
          )
          SELECT wanted.pos, a.product_id, a.status, a.run_id, a.step, a.rev, a.folded_through,
-                a.config_seq, a.context_used, a.config, a.open_model_seq, a.open_model_outcome,
+                a.config_seq, a.context_used, a.model_metrics, a.config, a.open_model_seq, a.open_model_outcome,
                 a.open_tools, a.last_step_end_seq, a.environment_notice_step, a.parent_agent_id,
                 a.last_outcome, a.blocks IS NOT NULL AS has_pending_blocks, NULL::text AS last_model_transport,
                 main.journal_head, a.rewind_seq IS NOT NULL AS has_rewind,
