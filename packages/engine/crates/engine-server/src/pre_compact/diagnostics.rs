@@ -152,8 +152,9 @@ impl HookDiagnostics {
 ///
 /// The record is a bounded counter per kind: a fixed low-cardinality label, the number of
 /// occurrences and the most recent occurrence. The engine's own `detail` text can quote a
-/// Store error, so it is classified into a fixed category and never stored or delivered
-/// verbatim (HK-06: a diagnosis never carries a configured value).
+/// Store error, so the engine hands over a typed reason beside it and only that fixed
+/// category is kept; the text is never stored or delivered verbatim (HK-06: a diagnosis
+/// never carries a configured value).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum RunDiagnosticKind {
@@ -174,6 +175,8 @@ impl RunDiagnosticKind {
 }
 
 /// The bounded reason classes of a diagnostic, fixed like the hook failure reasons.
+/// The Runtime fills the class at the record callback from the typed fault it raised
+/// (DC-01): this assembly never reads the engine's `detail` text to decide one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum RunDiagnosticReason {
@@ -189,6 +192,21 @@ pub(crate) enum RunDiagnosticReason {
     Other,
 }
 
+impl From<anywhere_engine_runtime::execution::DiagnosticReason> for RunDiagnosticReason {
+    fn from(reason: anywhere_engine_runtime::execution::DiagnosticReason) -> Self {
+        use anywhere_engine_runtime::execution::DiagnosticReason as Reported;
+        match reason {
+            Reported::Timeout => Self::Timeout,
+            Reported::InvalidResponse => Self::InvalidResponse,
+            Reported::StoreError => Self::StoreError,
+            Reported::LeaseLost => Self::LeaseLost,
+            // A handler's own declared failure and a shutdown hand-off are each a
+            // contained fault the record counts under the one remaining fixed label.
+            Reported::HandlerFailed | Reported::Shutdown | Reported::Other => Self::Other,
+        }
+    }
+}
+
 impl RunDiagnosticReason {
     fn label(self) -> &'static str {
         match self {
@@ -198,36 +216,6 @@ impl RunDiagnosticReason {
             Self::LeaseLost => "lease lost",
             Self::Other => "other",
         }
-    }
-
-    /// Classify an engine error text by its fixed category. Only fixed words are produced;
-    /// the input is never kept. The texts are the engine's own `Display` strings, in the two
-    /// shapes the Runtime hands over:
-    ///
-    /// * the stop gate: `hook handler failed (<reason>) at timing stop, handler …`;
-    /// * a veto notice: `stop handler … could not write its veto notice: <Store error>`,
-    ///   or a Run-state error when the execution right was lost meanwhile.
-    fn classify(detail: &str) -> Self {
-        // RunStateError::LeaseLost and StoreError::LeaseDenied.
-        if detail.contains("lease is no longer held") {
-            return Self::LeaseLost;
-        }
-        // The stop-gate failure text names the hook reason in parentheses.
-        if let Some((_, reason)) = detail.split_once("hook handler failed (") {
-            let reason = reason.split(')').next().unwrap_or_default();
-            return match reason {
-                "timeout" => Self::Timeout,
-                "unreachable" | "invalid response" => Self::InvalidResponse,
-                _ => Self::Other,
-            };
-        }
-        // A notice write the Run could not make because its own window had closed.
-        if detail.contains("Run is handing off on shutdown") || detail.contains("Run has ended") {
-            return Self::LeaseLost;
-        }
-        // Any other Store error: the write itself is what failed. The backend's own
-        // text is not examined and never kept.
-        Self::StoreError
     }
 }
 
@@ -257,12 +245,17 @@ pub(crate) struct RunDiagnostics {
 impl RunDiagnostics {
     /// The R-04 callback body. One lock and two integer writes, no I/O and no allocation that
     /// depends on the Run, so it is safe on the Run's own path and while the Runtime is
-    /// finishing a Run.
-    pub(crate) fn report(&self, kind: RunDiagnosticKind, detail: &str) {
+    /// finishing a Run. The reason arrives typed from the engine that raised the fault;
+    /// the engine's own `detail` text is not an input here (DC-01).
+    pub(crate) fn report(
+        &self,
+        kind: RunDiagnosticKind,
+        reason: anywhere_engine_runtime::execution::DiagnosticReason,
+    ) {
         let mut counts = self.counts.lock().unwrap_or_else(|poison| poison.into_inner());
         let entry = &mut counts[kind as usize];
         entry.count = entry.count.saturating_add(1);
-        entry.last_reason = Some(RunDiagnosticReason::classify(detail));
+        entry.last_reason = Some(RunDiagnosticReason::from(reason));
     }
 
     pub(crate) fn snapshot(&self) -> Vec<RunDiagnostic> {
@@ -282,12 +275,16 @@ impl RunDiagnostics {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use anywhere_engine_core::PortError;
+    use anywhere_engine_runtime::execution::StopGateFailure;
     use serde_json::json;
 
-    // R-04: every engine error text the two diagnostic kinds can carry classifies into a
-    // fixed reason, so the record never keeps the engine's own words.
+    // R-04: the record is keyed on the typed reason the Runtime hands over, so a consumer
+    // never infers a class from the engine's error text (DC-01). Each typed class lands in
+    // one fixed label, and the engine's own words never reach the record.
     #[test]
-    fn run_diagnostics_count_by_kind_and_keep_only_a_fixed_reason() {
+    fn run_diagnostics_count_by_kind_and_keep_only_a_typed_reason() {
+        use anywhere_engine_runtime::execution::DiagnosticReason as Reported;
         let diagnostics = RunDiagnostics::default();
         assert_eq!(
             json!(diagnostics.snapshot()),
@@ -296,46 +293,93 @@ mod tests {
                 {"kind":"stop_notice_write_failed","count":0,"last_reason":null},
             ])
         );
-        diagnostics.report(
-            RunDiagnosticKind::StopGateFault,
-            "hook handler failed (timeout) at timing stop, handler reviewer-7 declared fail",
-        );
-        // The real StoreError / RunStateError display texts and the hook failure reasons.
-        // The exact `Display` texts of the Store and Run-state errors a notice write returns.
-        for (detail, reason) in [
-            ("the execution lease is no longer held", RunDiagnosticReason::LeaseLost),
-            ("Run lease is no longer held", RunDiagnosticReason::LeaseLost),
-            ("Run is handing off on shutdown", RunDiagnosticReason::LeaseLost),
-            ("storage operation failed", RunDiagnosticReason::StoreError),
-            ("temporary storage failure", RunDiagnosticReason::StoreError),
-            ("storage commit outcome is unknown", RunDiagnosticReason::StoreError),
-            ("invalid admission identity", RunDiagnosticReason::StoreError),
-            ("request identifier already has a different fact", RunDiagnosticReason::StoreError),
+        diagnostics.report(RunDiagnosticKind::StopGateFault, Reported::Timeout);
+        // Every typed class the engine can report maps to exactly one fixed label.
+        for (reported, expected) in [
+            (Reported::Timeout, RunDiagnosticReason::Timeout),
+            (Reported::InvalidResponse, RunDiagnosticReason::InvalidResponse),
+            (Reported::StoreError, RunDiagnosticReason::StoreError),
+            (Reported::LeaseLost, RunDiagnosticReason::LeaseLost),
+            (Reported::HandlerFailed, RunDiagnosticReason::Other),
+            (Reported::Shutdown, RunDiagnosticReason::Other),
+            (Reported::Other, RunDiagnosticReason::Other),
         ] {
-            assert_eq!(RunDiagnosticReason::classify(detail), reason, "{detail}");
+            assert_eq!(RunDiagnosticReason::from(reported), expected, "{reported:?}");
         }
-        // The stop-gate failure text names the hook's own fixed reason.
-        for (reason, expected) in [
-            ("timeout", RunDiagnosticReason::Timeout),
-            ("unreachable", RunDiagnosticReason::InvalidResponse),
-            ("invalid response", RunDiagnosticReason::InvalidResponse),
-            ("cannot unseal auth secret", RunDiagnosticReason::Other),
-        ] {
-            let detail = format!(
-                "hook handler failed ({reason}) at timing stop, handler reviewer-7 declared fail"
-            );
-            assert_eq!(RunDiagnosticReason::classify(&detail), expected, "{reason}");
-        }
-        let notice = "stop handler \"reviewer-7\" could not write its veto notice: storage operation failed";
-        diagnostics.report(RunDiagnosticKind::StopNoticeWriteFailed, notice);
-        diagnostics.report(RunDiagnosticKind::StopNoticeWriteFailed, notice);
+        diagnostics.report(RunDiagnosticKind::StopNoticeWriteFailed, Reported::StoreError);
+        diagnostics.report(RunDiagnosticKind::StopNoticeWriteFailed, Reported::StoreError);
         let snapshot = diagnostics.snapshot();
         assert_eq!(snapshot[0].count, 1);
         assert_eq!(snapshot[0].last_reason, Some("timeout"));
         assert_eq!(snapshot[1].count, 2);
         assert_eq!(snapshot[1].last_reason, Some("store error"));
-        // A handler identifier appears only in the engine's text, never in the record.
-        assert!(!serde_json::to_string(&snapshot).unwrap().contains("reviewer-7"));
+        // Nothing but the fixed labels is serialised: the record has no field for a detail.
+        assert_eq!(
+            serde_json::to_value(&snapshot).unwrap(),
+            json!([
+                {"kind":"stop_gate_fault","count":1,"last_reason":"timeout"},
+                {"kind":"stop_notice_write_failed","count":2,"last_reason":"store error"},
+            ])
+        );
+    }
+
+    // DC-01 at the engine boundary: the Runtime decides the reason from the fault's type,
+    // not from its Display text. The classes a stop gate and a veto notice can raise are
+    // each named by the type that carries them.
+    #[test]
+    fn the_runtime_types_the_reason_from_the_fault_not_its_text() {
+        use anywhere_engine_runtime::execution::{DiagnosticReason as Reported, PreCompactFailureKind};
+        use anywhere_engine_runtime::run_state::RunStateError;
+        use anywhere_engine_store::store::StoreError;
+        let gate = |error: PortError| Reported::of_stop_gate(error.as_ref());
+        assert_eq!(gate(RunStateError::LeaseLost.into()), Reported::LeaseLost);
+        assert_eq!(gate(RunStateError::RunEnded.into()), Reported::LeaseLost);
+        assert_eq!(gate(StoreError::LeaseDenied.into()), Reported::LeaseLost);
+        assert_eq!(gate(StoreError::WriteCancelled.into()), Reported::Shutdown);
+        assert_eq!(gate(StoreError::AtCapacity.into()), Reported::StoreError);
+        assert_eq!(
+            gate(StopGateFailure { handler_id: "reviewer-7".into(), kind: PreCompactFailureKind::AuthSecret, reason: "cannot unseal auth secret" }.into()),
+            Reported::HandlerFailed,
+        );
+        // A handler whose Display word is changed underneath keeps its typed class.
+        assert_eq!(
+            gate(StopGateFailure { handler_id: "reviewer-7".into(), kind: PreCompactFailureKind::Timeout, reason: "rewritten" }.into()),
+            Reported::Timeout,
+        );
+        assert_eq!(Reported::of_store_error(&StoreError::LeaseDenied), Reported::LeaseLost);
+        assert_eq!(Reported::of_store_error(&StoreError::InconsistentState), Reported::StoreError);
+    }
+
+    // A3-3: a stop gate that failed because the Run is handing off on shutdown is a
+    // shutdown, not a lost lease. The old text classifier read the io error's Display
+    // string and filed it under `lease lost`; the typed reason keeps the two apart, and
+    // the record folds shutdown into `other` — never into `lease lost`. Asserted on the
+    // enums and the fixed labels, with the text deliberately unchanged so a regression
+    // to text matching would be the only way to fail this.
+    #[test]
+    fn a_shutdown_hand_off_at_the_stop_gate_is_not_a_lost_lease() {
+        use anywhere_engine_runtime::execution::DiagnosticReason as Reported;
+        // Exactly the error `RunControl::check` raises for `StopReason::Shutdown`.
+        let hand_off: PortError = std::io::Error::new(
+            std::io::ErrorKind::Interrupted,
+            "Run is handing off on shutdown",
+        )
+        .into();
+        assert_eq!(Reported::of_stop_gate(hand_off.as_ref()), Reported::Shutdown);
+        assert_ne!(Reported::of_stop_gate(hand_off.as_ref()), Reported::LeaseLost);
+        let diagnostics = RunDiagnostics::default();
+        diagnostics.report(RunDiagnosticKind::StopGateFault, Reported::of_stop_gate(hand_off.as_ref()));
+        let snapshot = diagnostics.snapshot();
+        assert_eq!(snapshot[0].count, 1);
+        assert_eq!(snapshot[0].last_reason, Some("other"));
+        assert_ne!(snapshot[0].last_reason, Some("lease lost"), "shutdown is not a lost lease");
+        assert_eq!(
+            json!(snapshot),
+            json!([
+                {"kind":"stop_gate_fault","count":1,"last_reason":"other"},
+                {"kind":"stop_notice_write_failed","count":0,"last_reason":null},
+            ])
+        );
     }
 
     #[test]

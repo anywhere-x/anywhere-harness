@@ -1,10 +1,13 @@
-//! The product stop entry reads the ride-along buffer itself. Tests do not.
+//! These tests drive `stop_loaded_run`, which is the one stop write behind both the
+//! product entry `/sessions/stop` and the same-process stop: the ride-along buffer
+//! first (C-05), cleared only after the stop transaction commits (C-02). So every
+//! case here exercises the real entry's path, not a test clone of it.
 
 use std::collections::BTreeMap;
 use std::future::pending;
 use std::num::NonZeroU16;
 use std::pin::{Pin, pin};
-use std::sync::{Arc, Mutex, atomic::{AtomicUsize, Ordering}};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::Poll;
 use std::time::Duration;
 
@@ -18,7 +21,7 @@ use anywhere_engine_store::{
     providers::sqlite::SqliteProvider,
     store::{
         CreateSessionWithBackground, CreationBackground, NewSession, PreparedUserMessage,
-        ProductSource, RunIntakeStore, ScheduledAdmissionStore, SessionAdmission,
+        ProductSource, ScheduledAdmissionStore, SessionAdmission,
     },
 };
 use rusqlite::Connection;
@@ -27,7 +30,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::Notify;
 
 use crate::message_bus::{
-    BusError, BusFuture, Hint, HintReader, LiveBinding, LiveSnapshot, MessageBus, ObservationEvent,
+    BusFuture, Hint, HintReader, LiveBinding, LiveSnapshot, MessageBus, ObservationEvent,
     ObservationSubscription, PublishOutcome, Target,
     live::{LiveItem, LiveKind, LiveStats},
 };
@@ -100,28 +103,6 @@ fn live_text(run_id: &str, step: u64, owner: &str, text: &str) -> (LiveBinding, 
         LiveBinding { incarnation: "bus".into(), version: "binding".into(), owner: owner.into() },
         LiveSnapshot { rev: 1, items },
     )
-}
-
-struct HoldingTool {
-    entered: Notify,
-}
-
-impl RunTools for HoldingTool {
-    fn pre_tool<'a>(&'a self, _: PreToolRequest<'a>) -> PreToolFuture<'a> {
-        Box::pin(async move {
-            self.entered.notify_one();
-            pending::<()>().await;
-            Ok(None)
-        })
-    }
-
-    fn prepare<'a>(&'a self, _: &'a EffectiveConfig, _: &'a ToolCall) -> PortFuture<'a, Result<ToolAuthorization, PortError>> {
-        Box::pin(async { Ok(ToolAuthorization::Allow { basis: Default::default() }) })
-    }
-
-    fn execute<'a>(&'a self, _: &'a EffectiveConfig, call: &'a ToolCall) -> PortFuture<'a, ToolCompletion> {
-        Box::pin(async move { ToolCompletion::Result(ToolMessage::new(call, "file", ToolStatus::Completed)) })
-    }
 }
 
 struct AnswerModel {

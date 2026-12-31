@@ -37,6 +37,14 @@ pub(crate) const STEPS: &[Step] = &[
         postgres: include_str!("postgres/v4_to_v5.sql"),
         mysql: include_str!("mysql/v4_to_v5.sql"),
     },
+    // DB-04: PostgreSQL gains the (session_id, agent_id) view_agent index the
+    // lease claim's owner read needs; SQLite and MySQL already carry it.
+    Step {
+        from: 5,
+        sqlite: include_str!("sqlite/v5_to_v6.sql"),
+        postgres: include_str!("postgres/v5_to_v6.sql"),
+        mysql: include_str!("mysql/v5_to_v6.sql"),
+    },
 ];
 pub const VERSION: i32 = 1 + STEPS.len() as i32;
 
@@ -90,8 +98,9 @@ mod tests {
             .is_err()
         );
         assert_eq!(pending(2, &[step(1), step(2)]).unwrap().len(), 1);
-        assert_eq!(pending(1, STEPS).unwrap().len(), 4);
-        assert_eq!(pending(2, STEPS).unwrap().len(), 3);
+        assert_eq!(pending(1, STEPS).unwrap().len(), 5);
+        assert_eq!(pending(2, STEPS).unwrap().len(), 4);
+        assert_eq!(pending(5, STEPS).unwrap().len(), 1);
         assert!(pending(VERSION, STEPS).unwrap().is_empty());
     }
 }

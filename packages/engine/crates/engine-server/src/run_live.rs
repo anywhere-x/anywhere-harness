@@ -288,6 +288,8 @@ impl<S: LeaseStore + CommittedDocsStore + Clone + 'static> RunLive<S> {
         Self::start_with_repair(store, bus, stopping, None)
     }
 
+    /// Test-only: start with a repair hook. Production starts through `start`.
+    #[cfg(test)]
     pub(crate) fn start_with_repair(
         store: S,
         bus: SharedMessageBus,
@@ -482,6 +484,9 @@ impl<S: LeaseStore + CommittedDocsStore + Clone + 'static> RunLive<S> {
         });
     }
 
+    /// Test-only: a fixture hands the Run its own commit so a retirement or a
+    /// repair is driven without a model loop.
+    #[cfg(test)]
     pub(crate) fn committed(&self, run: &RunIdentity, version: RunVersion, retire: RunLiveCommit) {
         self.committed_with_cue(run, version, retire, None);
     }

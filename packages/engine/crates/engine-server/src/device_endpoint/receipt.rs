@@ -1,6 +1,5 @@
 //! Validate the identity paired to an endpoint response, and the certainty of a write.
 
-use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::{Failure, Path, Route, wire};

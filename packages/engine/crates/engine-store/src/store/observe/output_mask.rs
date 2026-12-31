@@ -1,6 +1,8 @@
 //! CF-30. The step's mask hook at projection time: the caller-supplied
 //! replacer (`OutputMask`) and the per-card field routing that applies it to
-//! model-output fields before a card is clipped. Which terms are redacted is
+//! model-output fields as a card is projected. V-13: the card is published as
+//! long as it was committed — nothing here clips it; the mask is the only
+//! change the projection makes to the text. Which terms are redacted is
 //! decided by the caller's closure (the step's mask factory); this module
 //! performs no matching of its own. Persisted facts keep the original text —
 //! only the projected cards pass through here, and readers never re-mask.

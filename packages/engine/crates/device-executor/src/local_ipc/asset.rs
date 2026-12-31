@@ -30,22 +30,27 @@ use sha2::{Digest, Sha256};
 
 use super::{Fault, MAX_FILE_WRITE_BYTES, files, tree};
 
-const ARCHIVE_BYTES: usize = MAX_FILE_WRITE_BYTES;
+/// The most bytes one `directory-v1` package may hold, on either path: the
+/// ordinary `asset.unpack` refuses a longer `data_b64`, and a chunked
+/// `asset.unpack` (DV-52) refuses the chunk that would carry its staged
+/// package past this length ([`super::append`]). One number, so that the
+/// segmented mode cannot become a way around the single-frame cap.
+pub(super) const ARCHIVE_BYTES: usize = MAX_FILE_WRITE_BYTES;
 const WORK_LIMIT: Duration = Duration::from_secs(25);
 const MAX_ENTRIES: usize = 8192;
 const MAX_RELATIVE_BYTES: usize = 4096;
 const MAX_DEPTH: usize = 48;
 /// `D`, `I`, `R`, `V` then the format version 1: the header of every
 /// `directory-v1` archive (`contracts/assets.json`).
-const MAGIC: &[u8] = b"DIRV\x01";
-const KIND_DIRECTORY: u8 = 0;
-const KIND_FILE: u8 = 1;
+pub(super) const MAGIC: &[u8] = b"DIRV\x01";
+pub(super) const KIND_DIRECTORY: u8 = 0;
+pub(super) const KIND_FILE: u8 = 1;
 /// The only bits a file member may carry beyond its content: the Unix
 /// execute bits.
 const EXECUTE_BITS: u16 = 0o111;
 /// The fixed part of one member's header: kind (1) + execute bits (2) +
 /// path length (4) + content length (8).
-const MEMBER_HEADER_BYTES: usize = 15;
+pub(super) const MEMBER_HEADER_BYTES: usize = 15;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -659,7 +664,12 @@ fn invalid_archive() -> Fault {
     files::invalid("Invalid Device asset name, member, or archive encoding")
 }
 
-fn archive_limit() -> Fault {
+/// The refusal of a package past [`ARCHIVE_BYTES`], on either path: the
+/// ordinary `asset.unpack` refusing a longer `data_b64`, and a chunked
+/// `asset.unpack` refusing the chunk that would carry its staged package past
+/// the same length ([`super::append`]). One function, so the two paths cannot
+/// drift apart in code or wording.
+pub(super) fn archive_limit() -> Fault {
     Fault::rejected(
         "RESOURCE_EXHAUSTED",
         "Device asset exceeds its byte, entry or execution budget",

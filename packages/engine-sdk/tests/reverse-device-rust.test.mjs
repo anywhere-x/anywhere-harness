@@ -14,7 +14,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRustReverseDevice, IpcError } from '../dist/index.js';
 import { ReverseDeviceConnector } from '../dist/reverse-device.js';
-import { DEVICE_OPERATION_GRANTS, DEVICE_PROTOCOL_VERSION, canonicalJson, requestFingerprint } from '@anywhere-x/device-protocol';
+import { PrivateRpc } from '../dist/reverse-ipc.js';
+import { DEVICE_OPERATION_GRANTS, DEVICE_PROTOCOL_VERSION, DEVICE_REVERSE_IPC_VERSION, canonicalJson, requestFingerprint } from '@anywhere-x/device-protocol';
 import { auth, binary, credential, endpoint, fixture, product, requestClient } from './reverse-device-fixture.mjs';
 
 // Start the fixture through Node on every host. The SDK still exchanges
@@ -483,7 +484,7 @@ for (const [code, protocol_version] of [
     try {
       await writeFile(executablePath, `#!/usr/bin/env node
 import { PrivateRpc } from ${JSON.stringify(peerModule)};
-new PrivateRpc(process.stdin, process.stdout, async (_, init) => ({ ipc_version: 3, identity: {
+new PrivateRpc(process.stdin, process.stdout, async (_, init) => ({ ipc_version: ${DEVICE_REVERSE_IPC_VERSION}, identity: {
   protocol_version: ${protocol_version}, device_id: init.device_id,
   runtime_instance_id: 'old-fixture',
 } }));
@@ -502,6 +503,43 @@ new PrivateRpc(process.stdin, process.stdout, async (_, init) => ({ ipc_version:
     } finally { await rm(root, { recursive: true, force: true }); }
   });
 }
+
+// DV-26: the private reverse host IPC pairs on its version alone, and the number is stated once --
+// `initialize.ipc_version` in reverse-host-ipc.schema.json. The manifest is read from it by the
+// contract build, this SDK reads the manifest, and the Rust child reads the manifest at compile
+// time. So the schema const, the published manifest, the SDK constant and what the real child
+// answers to `initialize` are one number, and a second hand-written copy cannot slip in anywhere.
+test('the reverse IPC version is one number across the schema, the manifest, the SDK and the Rust child', { timeout: 20000 }, async t => {
+  const schema = JSON.parse(await readFile(new URL('../../../semantic/specs/04-device/contracts/reverse-host-ipc.schema.json', import.meta.url), 'utf8'));
+  const declared = schema.$defs.initialize.properties.ipc_version.const;
+  const manifest = JSON.parse(await readFile(new URL(import.meta.resolve('@anywhere-x/device-protocol/contracts/manifest.json')), 'utf8'));
+  assert.ok(Number.isInteger(declared) && declared >= 1, 'the schema states a positive integer ipc_version');
+  assert.equal(manifest.reverse_ipc_version, declared, 'the manifest is read from the schema');
+  assert.equal(DEVICE_REVERSE_IPC_VERSION, declared, 'the SDK is read from the manifest');
+  // The real child, asked directly over its own pipes so that its raw answer is read and not the
+  // SDK's verdict on it: what it announces as its version on `initialize` is the schema's number.
+  const child = childProcess.spawn(binary, ['reverse-ipc'], { stdio: 'pipe' });
+  t.after(() => { child.kill(); });
+  const rpc = new PrivateRpc(child.stdout, child.stdin, async () => assert.fail('the child is not asked for anything but initialize'));
+  t.after(() => rpc.close());
+  const reply = await rpc.request('initialize', {
+    ipc_version: DEVICE_REVERSE_IPC_VERSION, device_id: 'reverse-version-fixture',
+    credential_sha256: createHash('sha256').update(credential).digest('hex'), operations: ['capabilities'],
+  }, 10_000);
+  assert.deepEqual(Object.keys(reply).sort(), ['identity', 'ipc_version']);
+  assert.equal(reply.ipc_version, declared, 'the Rust child speaks the schema\'s version');
+  assert.equal(reply.identity.device_id, 'reverse-version-fixture');
+  // And symmetrically: a child that announces the schema's number but is initialized with a
+  // different one refuses that host, so neither side adapts to the other's number.
+  const refused = childProcess.spawn(binary, ['reverse-ipc'], { stdio: 'pipe' });
+  t.after(() => { refused.kill(); });
+  const other = new PrivateRpc(refused.stdout, refused.stdin, async () => assert.fail('the child is not asked for anything but initialize'));
+  t.after(() => other.close());
+  await assert.rejects(other.request('initialize', {
+    ipc_version: declared + 1, device_id: 'reverse-version-fixture',
+    credential_sha256: createHash('sha256').update(credential).digest('hex'), operations: ['capabilities'],
+  }, 10_000), { code: 'DEVICE_PROTOCOL_INCOMPATIBLE' });
+});
 
 test('reverse WS reports the Rust IPC admission limit before dispatch', { timeout: 30000 }, async () => {
   const f = await fixture({}, ({ deviceId, ...connection }) => new ReverseDeviceConnector(connection, connection.connectUrl, {

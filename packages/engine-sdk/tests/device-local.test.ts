@@ -1295,9 +1295,9 @@ test('the SDK reads the syntax ceiling from the generated schema, which states i
   assert.equal(pairing.shell_syntax_max, 512);
   const manifest = JSON.parse(readFileSync(new URL(import.meta.resolve('@anywhere-x/device-protocol/contracts/manifest.json')), 'utf8')) as Record<string, unknown>;
   assert.equal('shell_syntax_max' in manifest, false, 'the manifest carries no duplicate ceiling');
-  // Pairing is by version: the manifest states its two versions and the operation count, and no digest.
+  // Pairing is by version: the manifest states its three versions and the operation count, and no digest.
   assert.deepEqual(Object.keys(manifest).sort(),
-    ['local_ipc_version', 'operation_count', 'protocol_version']);
+    ['local_ipc_version', 'operation_count', 'protocol_version', 'reverse_ipc_version']);
   for (const digest of ['contract_digest', 'local_frame_digest']) {
     assert.equal(Object.hasOwn(manifest, digest), false, `the manifest must not state ${digest}`);
   }

@@ -554,7 +554,6 @@
         "operation": "productIdentity",
         "security": "productJwtOrIdentityProbe",
         "constraints": [
-          "DI-01",
           "DI-03",
           "DI-04",
           "CF-17"
@@ -621,7 +620,7 @@
         "summary": "在当前授权会话内按原编号读取产品输入的待处理、已读、拒绝或未知状态。",
         "request": {"$ref": "next-design-schemas/sessions/input-receipt.schema.json#/$defs/request"},
         "response": {"$ref": "next-design-schemas/sessions/input-receipt.schema.json#/$defs/response"},
-        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "STORAGE_CORRUPTED", "DEVICE_UNAVAILABLE"]
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "STORAGE_CORRUPTED", "ENGINE_UNAVAILABLE"]
       }
     },
     "/sessions/inputs/withdraw": {
@@ -723,7 +722,7 @@
         "summary": "在同一读事务中查询一批会话的生命周期，汇总各会话全部已登记代理的活动状态和待答复事项数量。",
         "request": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/statusReadRequest"},
         "response": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/statusReadResponse"},
-        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "STORAGE_CORRUPTED", "JOURNAL_FORMAT_UNSUPPORTED", "DEVICE_UNAVAILABLE"]
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "STORAGE_CORRUPTED", "JOURNAL_FORMAT_UNSUPPORTED", "ENGINE_UNAVAILABLE"]
       }
     },
     "/sessions/hooks/diagnostics/read": {
@@ -741,7 +740,7 @@
           "agent_id": "已授权的观察目标代理编号",
           "hook_diagnostics": "数组，每项为 {timing, id, call_count, failure_count, last_failure_reason}。pre_compact 项可以另带 last_reply_title，为最近一次有效答复的脱敏标题（至多 512 个 UTF-8 字节）。最近失败原因为 timeout、unreachable、invalid response、cannot unseal auth secret 或 null。没有保留记录时为 []。"
         },
-        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "DEVICE_UNAVAILABLE"]
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "ENGINE_UNAVAILABLE"]
       }
     },
     "/sessions/search": {
@@ -752,7 +751,7 @@
         "summary": "仅搜索清单内主代理公开对话的正文。",
         "request": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/searchRequest"},
         "response": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/searchResponse"},
-        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "STORAGE_CORRUPTED", "DEVICE_UNAVAILABLE"]
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "STORAGE_CORRUPTED", "ENGINE_UNAVAILABLE"]
       }
     },
     "/sessions/timeline/read": {
@@ -768,7 +767,7 @@
           {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/historyReset"},
           {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/runDetail"}
         ]},
-        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "RUN_NOT_FOUND", "STORAGE_CORRUPTED", "JOURNAL_FORMAT_UNSUPPORTED", "DEVICE_UNAVAILABLE"]
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "RUN_NOT_FOUND", "STORAGE_CORRUPTED", "JOURNAL_FORMAT_UNSUPPORTED", "ENGINE_UNAVAILABLE"]
       }
     },
     "/sessions/subagents/read": {
@@ -782,7 +781,7 @@
           {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/subagentPage"},
           {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/historyReset"}
         ]},
-        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "STORAGE_CORRUPTED", "DEVICE_UNAVAILABLE"]
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "STORAGE_CORRUPTED", "ENGINE_UNAVAILABLE"]
       }
     },
     "/sessions/updates/subscribe": {
@@ -901,7 +900,8 @@
           "UNAUTHORIZED",
           "INVALID_ARGUMENT",
           "AGENT_NOT_FOUND",
-          "CONTEXT_TOO_LARGE"
+          "CONTEXT_TOO_LARGE",
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },
@@ -928,7 +928,8 @@
         "errors": [
           "UNAUTHORIZED",
           "INVALID_ARGUMENT",
-          "AGENT_NOT_FOUND"
+          "AGENT_NOT_FOUND",
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },
@@ -1424,7 +1425,8 @@
           "INVALID_ARGUMENT",
           "AGENT_NOT_FOUND",
           "STORAGE_CORRUPTED",
-          "JOURNAL_FORMAT_UNSUPPORTED"
+          "JOURNAL_FORMAT_UNSUPPORTED",
+          "ENGINE_UNAVAILABLE"
         ]
       }
     }

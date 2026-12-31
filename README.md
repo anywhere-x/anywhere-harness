@@ -180,7 +180,7 @@ Development in this repository follows one fixed line: **specification → scena
 npm ci
 npm run setup      # installs the toolchain and dependencies
 npm run doctor     # confirms the machine is ready
-npm run check      # specification–scenario consistency
+npm run check -- --defer-windows   # specification–scenario consistency (on a Windows host: --defer-posix)
 ```
 
 ## Layout
@@ -213,7 +213,7 @@ deploy/                           cloud image build, Compose and the configurati
 
 ## Packages
 
-Seven npm packages are published from this repository, and six more are built from it rather than
+Seven npm packages are published from this repository, and twelve more are built from it rather than
 kept in a directory: the platform packages. Install the one that matches what you are building;
 each pulls in what it needs.
 

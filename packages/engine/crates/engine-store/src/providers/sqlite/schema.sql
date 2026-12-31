@@ -671,4 +671,4 @@ CREATE TABLE admin_audit (
 
 -- DB-04: the engine application mark (ANWH) and database structure version.
 PRAGMA application_id = 1095653192;
-PRAGMA user_version = 5;
+PRAGMA user_version = 6;

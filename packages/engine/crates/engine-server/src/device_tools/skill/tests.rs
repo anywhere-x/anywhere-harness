@@ -1947,15 +1947,6 @@ impl SyncFixture {
     fn two(source: Arc<ChunkPeer>, target: Arc<ChunkPeer>) -> Self {
         Self { source, target, separate_target: true }
     }
-
-    /// Every request both Devices saw, source first then target.
-    fn sequence(&self) -> Vec<String> {
-        let mut all = self.source.sequence();
-        if self.separate_target {
-            all.extend(self.target.sequence());
-        }
-        all
-    }
 }
 
 /// Run the production `sync_chunked` against scripted Devices and hand back

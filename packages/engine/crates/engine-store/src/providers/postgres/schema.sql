@@ -238,6 +238,12 @@ CREATE INDEX IF NOT EXISTS view_agent_child_pending ON view_agent (product_id, s
     WHERE parent_agent_id IS NOT NULL AND creation_state = 'created' AND blocks IS NOT NULL;
 CREATE INDEX IF NOT EXISTS view_agent_wake_running ON view_agent (session_id, agent_id, product_id)
     WHERE creation_state = 'created' AND status = 'running' AND blocks IS NULL;
+-- Every lease claim, wake lookup, stop and delivery route reads the agent's
+-- row by (session_id, agent_id) without a product: the claim reads the owner's
+-- product back in the same statement. The primary key cannot serve that read
+-- (product_id leads), and `view_agent_wake_running` covers only a running row,
+-- so this index leads with the local identity. Same key as SQLite and MySQL.
+CREATE INDEX IF NOT EXISTS view_agent_local_identity ON view_agent (session_id, agent_id, product_id);
 CREATE INDEX IF NOT EXISTS view_agent_block_deadline ON view_agent (block_deadline, session_id, agent_id, product_id)
     WHERE block_deadline IS NOT NULL;
 CREATE INDEX IF NOT EXISTS view_agent_block_inbox_wait ON view_agent (product_id, session_id, agent_id)
@@ -716,4 +722,4 @@ CREATE TABLE IF NOT EXISTS engine_schema (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
     version INTEGER NOT NULL CHECK (version > 0)
 );
-INSERT INTO engine_schema (singleton, version) VALUES (1, 5);
+INSERT INTO engine_schema (singleton, version) VALUES (1, 6);

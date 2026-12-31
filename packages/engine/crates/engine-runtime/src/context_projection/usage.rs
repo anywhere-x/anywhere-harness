@@ -9,7 +9,7 @@ pub fn estimate_snapshot(
 ) -> Option<ContextUsageEstimate> {
     let input = snapshot.wire_source()?;
     let sources = snapshot.wire_entries();
-    if sources.len() >= MAX_SOURCES || tools.len() > MAX_SOURCES {
+    if sources.len() > MAX_SOURCES || tools.len() > MAX_SOURCES {
         return None;
     }
     let mut budget = Budget::new(INPUT_BYTES);

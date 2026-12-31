@@ -26,7 +26,6 @@ use super::{
     local_scope::PathAccess,
     paths::{DeviceOs, FileLocator, Location, resolve_locator, split_locator},
 };
-use crate::secrets::redaction::OutputRedactor;
 
 mod output;
 pub(super) mod remote;

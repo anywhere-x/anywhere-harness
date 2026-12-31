@@ -13,9 +13,10 @@ import { stageNativeArtifacts } from "./stage-native-artifacts.mjs";
 import { cargoVersionReply, isCargoVersionProbe } from "./with-cargo.mjs";
 
 const protocol = JSON.parse(readFileSync(new URL("../packages/device-protocol/contracts/manifest.json", import.meta.url)));
-// Pairing is decided by the two versions alone (DV-26): they are all a manifest states for the protocol.
-const pairing = { protocol_version: protocol.protocol_version, local_ipc_version: protocol.local_ipc_version };
-const versionFields = ["protocol_version", "local_ipc_version"];
+// Pairing is decided by the three versions alone (DV-26): they are all a manifest states for the protocol.
+const pairing = { protocol_version: protocol.protocol_version, local_ipc_version: protocol.local_ipc_version,
+  reverse_ipc_version: protocol.reverse_ipc_version };
+const versionFields = ["protocol_version", "local_ipc_version", "reverse_ipc_version"];
 // The digest fields a contract manifest used to carry: a manifest that states either is refused.
 const digestFields = ["contract_digest", "local_frame_digest"];
 const engineVersion = "4.2.1";
@@ -479,8 +480,8 @@ test("--device-only keeps the shared guards: no execute bit, a symlinked executa
   assert.deepEqual(readdirSync(dirs.stage), ["occupied"]);
 });
 
-// ---- pairing is decided by the two versions alone (DV-26) ---------------------------------
-// A contract manifest states the two versions and an operation count, nothing else: a digest in
+// ---- pairing is decided by the three versions alone (DV-26) ---------------------------------
+// A contract manifest states the three versions and an operation count, nothing else: a digest in
 // it would be a second authority for one decision. A source root that states another version, or
 // any digest, is refused before anything is written, and so is one that cannot state both
 // versions. No Mach-O/ELF/PE header carries a protocol version (there is nothing in one that
@@ -495,6 +496,7 @@ function contractRoot(t, overrides = {}, { drop = [] } = {}) {
   const document = {
     protocol_version: protocol.protocol_version, operation_count: protocol.operation_count,
     local_ipc_version: protocol.local_ipc_version,
+    reverse_ipc_version: protocol.reverse_ipc_version,
     ...overrides,
   };
   for (const key of drop) delete document[key];

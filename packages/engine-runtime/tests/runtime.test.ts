@@ -9,7 +9,7 @@ import { on } from "node:events";
 import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { tmpdir } from "node:os";
-import { setImmediate } from "node:timers/promises";
+import { setImmediate, setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { startEngine, stopEngine, upgradeEngineDatabase } from "../dist/index.js";
@@ -181,9 +181,21 @@ test("引擎即退而后代仍持有其标准流时，启动失败仍在有界�
     assert.ok(elapsed < 10_000, `rejection took ${elapsed}ms; the wait for the streams is not bounded`);
   } finally {
     writeFileSync(holderStop, "");
-    await new Promise<void>((resolve) => setTimeout(resolve, 200));
+    // Wait for the holder to be gone rather than for a fixed sleep: it polls the stop file every
+    // 50ms and leaves an `.exited` marker right before exiting. Bounded so a stuck holder fails
+    // the test instead of hanging the suite.
+    await waitForFile(holderStop + ".exited", 10_000);
   }
 });
+
+/** Poll for a file the test cannot be notified about, with a deadline that fails loudly. */
+async function waitForFile(file: string, timeoutMs: number): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!existsSync(file)) {
+    assert.ok(Date.now() < deadline, `timed out waiting for ${basename(file)} to appear`);
+    await delay(10);
+  }
+}
 
 test("启动即退仅透传完整白名单诊断行，保持实际退出码", async () => {
   const diagnostic = "Engine failed: cannot initialize SQLite store: SQLite schema version mismatch (found -12, expected 27). Use a compatible engine or back up and upgrade the database.";

@@ -98,13 +98,11 @@ use tokio::{
 
 use crate::{
     bus_publication::Publications,
-    committed_docs::CommitCue,
     device_tools::{DeviceAuthority, DevicePrincipal, DeviceTools},
     maintenance::{
         DeliveryWake, ProgressRetirements, background_process::BackgroundProcessWake,
-        start_inbox_wait_observer,
     },
-    message_bus::{Hint, MessageBus, SharedMessageBus},
+    message_bus::{Hint, MessageBus},
     observed_store::ObservedStore,
     pre_compact::PreCompactHttp,
     realtime::LocalObservation,
@@ -1844,7 +1842,6 @@ fn sse_frames(id: &str, turn: &Turn) -> String {
 
 impl MockModel {
     async fn start() -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         // Header forwarding crosses connections: the model client opens a new
         // connection per request, so the last forwarded marker must survive
         // across accept iterations, exactly like the benchmark's Node mock.

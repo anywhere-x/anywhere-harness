@@ -2024,6 +2024,7 @@ test('regenerating identical Device contracts keeps both Cargo feature graphs fr
     'semantic/specs/05-sdk/contracts/deployment-identity.schema.json',
     'semantic/specs/05-sdk/contracts/device-endpoints.schema.json',
     'semantic/specs/04-device/contracts/device-local-frame.schema.json',
+    'semantic/specs/04-device/contracts/reverse-host-ipc.schema.json',
   ];
   for (const file of [generator, ...contracts]) project.put(file, readFileSync(join(repo, file)));
   const manifest = 'packages/device-protocol/contracts/manifest.json';
@@ -2062,8 +2063,12 @@ alpha = { path = "../alpha", features = ["fixture-opt-in"] }
     assert.equal(output, `${workspace} ${readFileSync(join(project.root, manifest), 'utf8').trim()}\n`);
     return { binary, stderr: child.stderr };
   }
+  // `reverse-host-ipc.schema.json` is slotted after `manifest.json` on purpose: the assertions
+  // below read the manifest as `outputs[5]`/`initial[5]` and the generated module as
+  // `outputs.at(-1)`, and both keep their meaning with the new file placed there.
   const outputs = ['device-operations.schema.json', 'device-authorization.schema.json',
-    'deployment-identity.schema.json', 'device-endpoints.schema.json', 'device-local-frame.schema.json', 'manifest.json']
+    'deployment-identity.schema.json', 'device-endpoints.schema.json', 'device-local-frame.schema.json', 'manifest.json',
+    'reverse-host-ipc.schema.json']
     .map(file => join(project.root, 'packages/device-protocol/contracts', file));
   outputs.push(join(project.root, 'packages/device-protocol/src/generated.ts'));
   mkdirSync(dirname(outputs.at(-1)), { recursive: true });

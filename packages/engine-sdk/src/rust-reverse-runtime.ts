@@ -4,6 +4,7 @@ import { isAbsolute } from 'node:path';
 import { homedir } from 'node:os';
 import {
   assertDeviceIdentity, assertDeviceResponse, DEVICE_ENDPOINT_LIMITS, DEVICE_OPERATION_GRANTS, DEVICE_PROTOCOL_VERSION,
+  DEVICE_REVERSE_IPC_VERSION,
   validateDeviceDefinition, type AuthAuthorizationEnvelope, type DeviceIdentity, type DeviceOperation,
   type DeviceRequest, type DeviceResponse,
 } from '@anywhere-x/device-protocol';
@@ -21,7 +22,7 @@ export interface RustReverseDeviceOptions extends ReverseDeviceOptions {
 }
 
 type Initialization = {
-  ipc_version: 3;
+  ipc_version: typeof DEVICE_REVERSE_IPC_VERSION;
   device_id: string;
   credential_sha256: string;
   operations: readonly string[];
@@ -101,7 +102,7 @@ export class RustReverseRuntime implements ReverseDeviceRuntimeAdapter {
     // A missing STDIO anchor must not discard an explicit host restriction.
     // The anchor identifies the host policy, not an operation's working directory.
     this.initialization = {
-      ipc_version: 3, device_id: deviceId,
+      ipc_version: DEVICE_REVERSE_IPC_VERSION, device_id: deviceId,
       credential_sha256: createHash('sha256').update(credential).digest('hex'), operations: [...new Set(scope.operations)],
       run: {
         allow_unsandboxed: scope.allow_unsandboxed,
@@ -146,7 +147,7 @@ export class RustReverseRuntime implements ReverseDeviceRuntimeAdapter {
       if (input.destroyed || input.readableEnded || output.destroyed || output.writableEnded) throw unavailable();
       const reply: unknown = await rpc.request('initialize', this.initialization, 8_000);
       if (reply === null || typeof reply !== 'object' || !('identity' in reply)
-        || !('ipc_version' in reply) || reply.ipc_version !== 3
+        || !('ipc_version' in reply) || reply.ipc_version !== DEVICE_REVERSE_IPC_VERSION
         || Object.keys(reply).length !== 2) throw incompatible();
       assertDeviceIdentity(reply.identity);
       // Pairing is decided by the protocol version alone; no digest of the contract takes part.

@@ -128,6 +128,12 @@ impl SqliteStore {
                              WHERE name = 'subagent_change_rev' AND type = 'INTEGER')
                  AND EXISTS (SELECT 1 FROM pragma_index_list('view_agent')
                              WHERE name = 'view_agent_child_changes')
+                 -- The lease claim's owner read looks the agent up by (session_id, agent_id)
+                 -- with no product to narrow on. Name the index so a database without it is
+                 -- refused instead of degrading every claim into a scan of view_agent.
+                 AND EXISTS (SELECT 1 FROM pragma_index_list('view_agent') AS idx
+                             WHERE idx.name = 'view_agent_local_identity' AND idx.partial = 0
+                               AND (SELECT group_concat(name, ',') FROM pragma_index_info(idx.name)) = 'session_id,agent_id')
                  AND (SELECT count(*) = 2 FROM pragma_index_list('view_agent')
                       WHERE name IN ('view_agent_child_active', 'view_agent_child_pending') AND partial = 1)
                  AND (SELECT COUNT(*) = 2 FROM pragma_table_info('view_run_step')
@@ -554,8 +560,8 @@ mod migration_tests {
         drop(db);
         assert!(SqliteStore::open(&path).is_err());
         assert_eq!(offline_database(&path, false).unwrap(), Some(1));
-        assert_eq!(offline_database(&path, true).unwrap(), Some(5));
-        assert_eq!(offline_database(&path, true).unwrap(), Some(5));
+        assert_eq!(offline_database(&path, true).unwrap(), Some(6));
+        assert_eq!(offline_database(&path, true).unwrap(), Some(6));
         let db = Connection::open(&path).unwrap();
         let kind: String = db.query_row("SELECT binding_kind FROM device_endpoint_bindings
             WHERE endpoint='dep_v1' AND product_id='registered' AND device_id='v1-device' AND reconnect_digest IS NULL",
@@ -596,7 +602,7 @@ mod migration_tests {
         // without it is refused rather than failing on the first child write.
         assert!(SqliteStore::open(&path).is_err());
         assert_eq!(offline_database(&path, false).unwrap(), Some(2));
-        assert_eq!(offline_database(&path, true).unwrap(), Some(5));
+        assert_eq!(offline_database(&path, true).unwrap(), Some(6));
         assert!(SqliteStore::open(&path).is_ok());
     }
 

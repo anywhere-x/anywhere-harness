@@ -33,51 +33,87 @@ const submitAjv = new Ajv2020({ strict: false, allErrors: true, ownProperties: t
 const submitDocuments: Record<string, SchemaNode> = submitSchemas;
 for (const [id, document] of Object.entries(submitDocuments)) submitAjv.addSchema(document, id);
 const acceptsSubmit = submitAjv.compile({ $ref: submitSchemaId });
-/** Follow only references and combinators; child values are visited after consuming a path segment. */
-function alternatives(nodes: readonly unknown[]): SchemaNode[] {
-  const pending = [...nodes];
+
+type RefResolver = (ref: string, base: string) => unknown;
+
+/** Resolve an escaped JSON pointer (`~0`/`~1`) inside one schema document. */
+function pointer(document: unknown, path: string): unknown {
+  let target = document;
+  for (const raw of path.split('/')) {
+    const part = raw.replace(/~1/g, '/').replace(/~0/g, '~');
+    target = target && typeof target === 'object' ? (target as SchemaNode)[part] : undefined;
+  }
+  return target;
+}
+
+function splitRef(ref: string): [location: string, fragment: string] {
+  const hash = ref.indexOf('#');
+  return hash < 0 ? [ref, ''] : [ref.slice(0, hash), ref.slice(hash + 1).replace(/^\/+/, '')];
+}
+
+/** The document a reference points at, made absolute against the document it was written in. */
+function refBase(ref: string, base: string): string {
+  const [location] = splitRef(ref);
+  return location ? new URL(location, base).href : base;
+}
+
+/** The legacy request-config document declares no external references. */
+const resolveConfigRef: RefResolver = ref => ref.startsWith('#/') ? pointer(schema, ref.slice(2)) : undefined;
+
+/** Follow a reference across the packaged submit documents (`devices.schema.json#/$defs/x`,
+ * `../state.schema.json#/$defs/y`), resolved against the id of the document it was written in. */
+const resolveSubmitRef: RefResolver = (ref, base) => {
+  const [, fragment] = splitRef(ref);
+  const id = refBase(ref, base);
+  const document = Object.hasOwn(submitDocuments, id) ? submitDocuments[id] : undefined;
+  return document === undefined ? undefined : fragment ? pointer(document, fragment) : document;
+};
+
+/** A schema node together with the id of the document it was written in. */
+type Located = readonly [node: SchemaNode, base: string];
+
+/** Follow only references and combinators; child values are visited after consuming a path segment.
+ * Every node travels with its document id, so a nested reference (`../state.schema.json#/$defs/reads`
+ * inside devices.schema.json) resolves from its own document rather than from the submit root. */
+function alternatives(nodes: readonly Located[], resolve: RefResolver): Located[] {
+  const pending: Located[] = [...nodes];
   const seen = new Set<unknown>();
-  const result: SchemaNode[] = [];
+  const result: Located[] = [];
   while (pending.length) {
-    const node = pending.pop();
+    const [node, nodeBase] = pending.pop() as Located;
     if (!node || typeof node !== 'object' || seen.has(node)) continue;
     seen.add(node);
-    const item = node as SchemaNode;
-    result.push(item);
-    if (typeof item.$ref === 'string' && item.$ref.startsWith('#/')) {
-      let target: unknown = schema;
-      for (const part of item.$ref.slice(2).split('/')) {
-        target = target && typeof target === 'object'
-          ? (target as SchemaNode)[part.replace(/~1/g, '/').replace(/~0/g, '~')] : undefined;
-      }
-      pending.push(target);
+    result.push([node, nodeBase]);
+    if (typeof node.$ref === 'string') {
+      pending.push([resolve(node.$ref, nodeBase) as SchemaNode, refBase(node.$ref, nodeBase)]);
     }
     for (const key of ['anyOf', 'oneOf', 'allOf']) {
-      if (Array.isArray(item[key])) pending.push(...item[key]);
+      if (Array.isArray(node[key])) pending.push(...node[key].map(child => [child as SchemaNode, nodeBase] as Located));
     }
   }
   return result;
 }
 
 /** Dynamic keys are masked even when they happen to equal a field name declared elsewhere. */
-function location(segments: readonly string[], value: unknown): string {
-  let nodes: unknown[] = [schema];
+function location(segments: readonly string[], value: unknown, prefix: readonly string[],
+  root: Located, resolve: RefResolver): string {
+  let nodes: Located[] = [root];
   let container = value;
-  const path = ['config'];
+  const path = [...prefix];
   for (const segment of segments) {
-    const next: unknown[] = [];
+    const next: Located[] = [];
     let declared = false;
     let index = false;
-    for (const node of alternatives(nodes)) {
+    for (const [node, nodeBase] of alternatives(nodes, resolve)) {
       const properties = node.properties as SchemaNode | undefined;
       if (properties && Object.hasOwn(properties, segment)) {
         declared = true;
-        next.push(properties[segment]);
-      } else if (node.type === 'array' && Array.isArray(container) && /^(0|[1-9][0-9]{0,8})$/.test(segment)) {
+        next.push([properties[segment] as SchemaNode, nodeBase]);
+      } else if (isArrayNode(node) && Array.isArray(container) && /^(0|[1-9][0-9]{0,8})$/.test(segment)) {
         index = true;
-        next.push(node.items);
-      } else if (node.type === 'object' || properties) {
-        next.push(node.additionalProperties);
+        next.push([node.items as SchemaNode, nodeBase]);
+      } else if ((isObjectNode(node) || properties) && !bareRef(node)) {
+        next.push([node.additionalProperties as SchemaNode, nodeBase]);
       }
     }
     path.push(declared || index ? segment : '*');
@@ -88,6 +124,32 @@ function location(segments: readonly string[], value: unknown): string {
   }
   return path.join('/');
 }
+
+/** `type: "array"` or `type: ["array", "null"]`, the nullable spelling the submit documents use. */
+function isArrayNode(node: SchemaNode): boolean {
+  return node.type === 'array' || (Array.isArray(node.type) && node.type.includes('array'));
+}
+function isObjectNode(node: SchemaNode): boolean {
+  return node.type === 'object' || (Array.isArray(node.type) && node.type.includes('object'));
+}
+
+/** A member declared as a bare reference (`{"$ref": "#/$defs/x"}`) is followed through
+ * `alternatives`; only genuinely undeclared keys fall through to `additionalProperties`. */
+function bareRef(node: SchemaNode): boolean {
+  return typeof node.$ref === 'string' && Object.keys(node).length === 1;
+}
+
+const configLocation = (segments: readonly string[], value: unknown): string =>
+  location(segments, value, ['config'], [schema, ''], resolveConfigRef);
+
+/** Submit locations are reported under the request member (`config`, `config_patch`, `input`);
+ * the instance path already starts with that member, so only undeclared top-level members are
+ * masked as `submission`. The submit root is `{"$ref": "#/$defs/request"}`. */
+const submitLocation = (segments: readonly string[], value: unknown): string => {
+  const [top] = segments;
+  if (top !== 'config' && top !== 'config_patch' && top !== 'input') return 'submission';
+  return location(segments, value, [], [submitDocuments[submitSchemaId], submitSchemaId], resolveSubmitRef);
+};
 function schemaIssues(errors: readonly ErrorObject[], locate: (path: string[]) => string): readonly RequestConfigIssue[] {
   const candidates = errors.filter(error => !['anyOf', 'oneOf', 'if'].includes(error.keyword));
   const selected = candidates.length ? candidates : errors;
@@ -108,12 +170,12 @@ function schemaIssues(errors: readonly ErrorObject[], locate: (path: string[]) =
 /** Snapshot standard JSON without invoking accessors, toJSON or silently losing values. */
 function copyJson(
   value: unknown,
-  locate: (path: string[]) => string,
+  locate: (path: string[], root: unknown) => string,
   omitUndefined?: (path: string[], key: string) => boolean,
 ): unknown {
   const ancestors = new Set<object>();
   function invalid(path: string[]): never {
-    throw new RequestConfigValidationError([{ path: locate(path), keyword: 'json' }]);
+    throw new RequestConfigValidationError([{ path: locate(path, value), keyword: 'json' }]);
   }
   function copy(part: unknown, path: string[]): unknown {
     if (part === null || typeof part === 'string' || typeof part === 'boolean') return part;
@@ -145,20 +207,13 @@ function copyJson(
 /** Validate the packaged request configuration against a detached JSON copy. */
 function snapshotRequestConfig(value: unknown): RequestConfig {
   let snapshot: unknown;
-  try { snapshot = copyJson(value, path => location(path, value)); }
+  try { snapshot = copyJson(value, (path, root) => configLocation(path, root)); }
   catch (error) {
     if (error instanceof RequestConfigValidationError) throw error;
     throw new RequestConfigValidationError([{ path: 'config', keyword: 'json' }]);
   }
-  if (!accepts(snapshot)) throw new RequestConfigValidationError(schemaIssues(accepts.errors ?? [], path => location(path, snapshot)));
+  if (!accepts(snapshot)) throw new RequestConfigValidationError(schemaIssues(accepts.errors ?? [], path => configLocation(path, snapshot)));
   return snapshot as RequestConfig;
-}
-
-// Report only known top-level fields. Deeper errors can contain product keys.
-function submitLocation(path: readonly string[]): string {
-  const root = submitDocuments[submitSchemaId].$defs as Record<string, { properties: SchemaNode }>;
-  const [field] = path;
-  return field && Object.hasOwn(root.request.properties, field) ? field : 'submission';
 }
 
 export function snapshotSessionInput(value: SubmitSessionInputRequest): SubmitSessionInputRequest {
@@ -173,7 +228,7 @@ export function snapshotSessionInput(value: SubmitSessionInputRequest): SubmitSe
     throw new RequestConfigValidationError([{ path: 'submission', keyword: 'json' }]);
   }
   if (!acceptsSubmit(snapshot)) {
-    throw new RequestConfigValidationError(schemaIssues(acceptsSubmit.errors ?? [], submitLocation));
+    throw new RequestConfigValidationError(schemaIssues(acceptsSubmit.errors ?? [], path => submitLocation(path, snapshot)));
   }
   return snapshot as SubmitSessionInputRequest;
 }

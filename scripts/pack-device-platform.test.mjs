@@ -14,9 +14,10 @@ import { cargoVersionReply, isCargoVersionProbe } from "./with-cargo.mjs";
 
 const protocol = JSON.parse(readFileSync(new URL("../packages/device-protocol/contracts/manifest.json", import.meta.url)));
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
-// Pairing is decided by the two versions alone (DV-26): they are all a package states for the protocol.
-const pairing = { protocol_version: protocol.protocol_version, local_ipc_version: protocol.local_ipc_version };
-const versionFields = ["protocol_version", "local_ipc_version"];
+// Pairing is decided by the three versions alone (DV-26): they are all a package states for the protocol.
+const pairing = { protocol_version: protocol.protocol_version, local_ipc_version: protocol.local_ipc_version,
+  reverse_ipc_version: protocol.reverse_ipc_version };
+const versionFields = ["protocol_version", "local_ipc_version", "reverse_ipc_version"];
 // The digest fields a device_protocol used to carry: a staging manifest that states either is refused.
 const digestFields = ["contract_digest", "local_frame_digest"];
 const deviceVersion = "0.1.0";
@@ -511,18 +512,20 @@ test("checks the tarball inventory itself: an npm result with an extra or a miss
     /tarball must be a regular file|tarball is missing/);
 });
 
-// ---- pairing is decided by the two versions alone (DV-26) ---------------------------------
-// A package states the two versions for the protocol, nothing else. A staged manifest that
-// cannot state both versions is refused: the package must state the same two versions as the
+// ---- pairing is decided by the three versions alone (DV-26) ---------------------------------
+// A package states the three versions for the protocol, nothing else. A staged manifest that
+// cannot state every version is refused: the package must state the same three versions as the
 // repository's contract. This proves the manifest contract only. No Mach-O/ELF/PE header
 // carries a protocol version, so a binary built for another version cannot be told apart from
 // bytes — only by the manifest it shipped with. (A staged manifest that states another version,
 // or carries a digest, is refused by the tests above.)
 
 for (const [label, edit, expected] of [
-  ["only one of the two versions", (p) => { delete p.local_ipc_version; },
-    /device_protocol is missing local_ipc_version; it must state the same two versions/],
-  ["neither version", (p) => { delete p.protocol_version; delete p.local_ipc_version; }, /device_protocol is missing protocol_version/],
+  ["only two of the three versions", (p) => { delete p.local_ipc_version; },
+    /device_protocol is missing local_ipc_version; it must state the same three versions/],
+  ["no reverse host IPC version", (p) => { delete p.reverse_ipc_version; },
+    /device_protocol is missing reverse_ipc_version; it must state the same three versions/],
+  ["no version at all", (p) => { for (const key of versionFields) delete p[key]; }, /device_protocol is missing protocol_version/],
 ]) {
   test(`refuses a staging manifest that states ${label}`, (t) => {
     mockCargo(t);
@@ -546,7 +549,7 @@ test("writes the two protocol versions, and no digest, into the package manifest
   packDevicePlatform(["--staging-dir", dirs.stage, "--out-dir", out, "--npm", npmCli()]);
   const packed = JSON.parse(readFileSync(join(out, "manifest.json"), "utf8"));
   assert.deepEqual(packed.device_protocol, pairing);
-  // Stated key by key: a package names exactly the two versions, and names no digest field.
+  // Stated key by key: a package names exactly the three versions, and names no digest field.
   assert.deepEqual(Object.keys(packed.device_protocol).sort(), [...versionFields].sort());
   for (const key of digestFields) assert.equal(Object.hasOwn(packed.device_protocol, key), false, `${key} must not be written`);
 });

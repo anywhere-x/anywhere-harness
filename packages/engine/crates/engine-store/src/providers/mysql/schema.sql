@@ -716,4 +716,4 @@ CREATE TABLE IF NOT EXISTS engine_schema (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
     version INTEGER NOT NULL CHECK (version > 0)
 );
-INSERT INTO engine_schema (singleton, version) VALUES (1, 5);
+INSERT INTO engine_schema (singleton, version) VALUES (1, 6);

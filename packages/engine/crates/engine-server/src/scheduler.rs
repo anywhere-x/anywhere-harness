@@ -231,6 +231,7 @@ pub(crate) struct TargetKey {
 }
 
 impl TargetKey {
+    #[cfg(test)]
     pub(crate) fn new(product_id: &str, session_id: &str, agent_id: &str) -> Self {
         Self {
             product_id: product_id.to_owned(),

@@ -995,6 +995,50 @@ async fn context_declares_unavailable_catalogue_and_preserves_messages() {
     assert_unavailable("private catalogue over budget");
 }
 
+// SK-09: a history read carries exactly its declared fields. The context and
+// context-entries reads used to accept an unknown key silently, unlike the
+// input-receipt and hook-diagnostic reads; an unknown key is now a wrong request
+// on every observe surface, and the journal read (whose target is flattened into
+// the window) rejects it the same way.
+// @proves SK-09
+#[tokio::test]
+async fn history_reads_reject_an_unknown_field_on_every_observe_surface() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("engine.db");
+    let store = SqliteProvider::open(&path, NonZeroU16::new(4).unwrap()).await.unwrap();
+    let key = RsaPrivateKey::new(&mut OsRng, 2048).unwrap();
+    let public_key = key.to_public_key().to_public_key_pem(LineEnding::LF).unwrap();
+    store.product_put(OWNER, "fixture", &public_key).await.unwrap();
+    let bearer = jwt(&SigningKey::new(key), OWNER);
+    let (session, _revision) = seed_run(&store, "openai-responses", "http://fixture.invalid", None, Value::Null).await;
+    let server = FixtureEngine::start(directory.path());
+    // The declared request of each surface is accepted, so the 400 below is the
+    // unknown key alone and not a broken fixture.
+    let target = json!({"session_id":session,"agent_id":"m"});
+    for (path, body) in [
+        ("/v1/sessions/context", target.clone()),
+        ("/v1/sessions/context-entries", target.clone()),
+        ("/v1/journal", json!({"session_id":session,"agent_id":"m","limit":1})),
+    ] {
+        let (status, _) = server.post(path, Some(&bearer), body);
+        assert_eq!(status, 200, "{path}: the declared fields are accepted");
+    }
+    for path in ["/v1/sessions/context", "/v1/sessions/context-entries", "/v1/journal"] {
+        let mut unknown = target.clone();
+        unknown["unexpected"] = json!("field");
+        let (status, reply) = server.post(path, Some(&bearer), unknown);
+        assert_eq!(status, 400, "{path}: {reply}");
+        assert_eq!(reply["error"], "INVALID_ARGUMENT", "{path}: {reply}");
+        // A misspelt declared key is an unknown key too, not a silently defaulted read.
+        let mut misspelt = target.clone();
+        misspelt.as_object_mut().unwrap().remove("agent_id");
+        misspelt["agent"] = json!("m");
+        let (status, reply) = server.post(path, Some(&bearer), misspelt);
+        assert_eq!(status, 400, "{path}: {reply}");
+        assert_eq!(reply["error"], "INVALID_ARGUMENT", "{path}: {reply}");
+    }
+}
+
 #[tokio::test]
 async fn context_reads_use_the_committed_catalog_model_and_budget() {
     assert_catalog_context_budget(Some(123)).await;

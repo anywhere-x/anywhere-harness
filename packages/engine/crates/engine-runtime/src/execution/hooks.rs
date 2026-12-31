@@ -1172,6 +1172,7 @@ where
                                 self.tools.report_diagnostic(super::Diagnostic {
                                     run: run.clone(),
                                     kind: super::DiagnosticKind::StopNoticeWriteFailed,
+                                    reason: super::DiagnosticReason::of_store_error(&error),
                                     detail: format!(
                                         "stop handler {:?} could not write its veto notice: {error}",
                                         veto.source_key

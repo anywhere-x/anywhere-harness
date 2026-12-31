@@ -1254,8 +1254,6 @@ mod tests {
     // @proves BL-30 SA-02
     #[test]
     fn child_creation_fact_carries_the_declared_agent_name_verbatim() {
-        use serde_json::json;
-
         let dispatch = |agent_name: Option<&str>| ChildDispatch {
             definition_name: "explore".into(),
             agent_name: agent_name.map(str::to_owned),

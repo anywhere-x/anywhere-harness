@@ -427,24 +427,27 @@ async fn stop_run(
         _ => SessionError::Unavailable,
     })?;
     let target = Target { product_id: product.product_id, session_id: &request.session_id, agent_id: &agent_id };
-    let prepared = partial_for_stop(state.bus.as_ref(), target, &request.run_id).await;
-    let outcome = state.store.stop_run_with_partial(StopAgent {
+    // The write itself is the one the stop-buffer tests drive (C-02/C-05): the product entry
+    // and a same-process stop share this path, so the real entry is covered by them.
+    let outcome = stop_loaded_run(
+        &state.store,
+        state.bus.as_ref(),
         product,
-        session_id: target.session_id,
-        agent_id: target.agent_id,
-        holder: state.scheduler.holder(),
-    }, &request.run_id, prepared.output.as_ref()).await.map_err(|error| match error {
+        target.session_id,
+        target.agent_id,
+        &request.run_id,
+        state.scheduler.holder(),
+    ).await.map_err(|error| match error {
         StoreError::AgentNotFound | StoreError::Forbidden | StoreError::SessionArchived => SessionError::SessionNotFound,
         error => SessionError::Store(error),
     })?;
-    prepared.release_after(&outcome);
     let status = if publish_stop(state, target, outcome) { "accepted" } else { "not_active" };
     Ok(json!({ "status": status, "run_id": request.run_id }))
 }
 
 /// Same-process ride-along buffer first (C-05), then live. The buffer rows stay
 /// until the stop transaction commits (C-02).
-struct PreparedStop {
+pub(crate) struct PreparedStop {
     output: Option<anywhere_engine_store::store::StopPartialOutput>,
     buffered: Option<anywhere_engine_runtime::execution::StopPartialRead>,
 }
@@ -478,7 +481,9 @@ pub(crate) async fn partial_for_stop(
     }
 }
 
-/// The stop write `stop_current_run` performs after it has resolved the agent.
+/// The stop write behind `stop_current_run` and the same-process stop: the ride-along
+/// buffer first (C-05), committed in one Store transaction whose success alone clears the
+/// buffer rows (C-02). The product entry and the stop-buffer tests share this one path.
 pub(crate) async fn stop_loaded_run(
     store: &impl EngineStore,
     bus: &dyn crate::message_bus::MessageBus,

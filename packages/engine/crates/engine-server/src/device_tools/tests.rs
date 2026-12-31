@@ -389,22 +389,9 @@ async fn respond(
             _ => path,
         };
         let local = resolve_fixture_path(disk.path(), resolved);
-        // DV-36: a digest request (CopyFile's source end) returns the real
-        // SHA-256 of the file; an ordinary stat carries no digest.
         match operation {
-            "file.stat" if params["with_hash"] == json!(true) => match fs::metadata(&local) {
-                Ok(meta) if meta.is_file() => {
-                    let bytes = fs::read(&local)?;
-                    json!({"exists":true,"resolved_path":resolved,"type":"file","size":bytes.len(),
-                        "modified_at":SENT_AT,"content_hash":format!("{:x}",Sha256::digest(&bytes))})
-                }
-                Ok(meta) => json!({"exists":true,"resolved_path":resolved,"type":"dir","size":meta.len(),
-                    "modified_at":SENT_AT}),
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                    json!({"exists":false,"resolved_path":resolved})
-                }
-                Err(error) => return Err(error),
-            },
+            // The Engine's file.stat carries no digest request: an ordinary
+            // stat is the only shape it sends, so it is the only shape answered.
             "file.stat" => match fs::metadata(&local) {
                 Ok(meta) => json!({"exists":true,"resolved_path":resolved,
                     "type": if meta.is_dir() {"dir"} else {"file"}, "size":meta.len(), "modified_at":SENT_AT}),

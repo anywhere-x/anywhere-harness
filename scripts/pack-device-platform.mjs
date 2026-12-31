@@ -138,23 +138,31 @@ function readBounded(path, stat, limit, label) {
   }
 }
 
+/** The three versions a contract states and a package carries, in the order the manifest names them. */
+const PROTOCOL_VERSION_KEYS = ["protocol_version", "local_ipc_version", "reverse_ipc_version"];
+
 /** The repository's protocol authority: the same generated manifest local_ipc.rs embeds and reports verbatim. */
 function protocolAuthority() {
-  // Pairing is decided by the two versions alone (DV-26). The manifest states them and a count;
-  // a digest in it would be a second authority for one decision, so one is refused here rather
-  // than carried into a package that a peer would then compare.
+  // Pairing is decided by the versions alone (DV-26). The manifest states three -- the HTTP
+  // protocol, the private Local frame and the private reverse host IPC -- and a count; a digest in
+  // it would be a second authority for one decision, so one is refused here rather than carried
+  // into a package that a peer would then compare. Each version is required and validated the same
+  // way: a manifest missing one, or stating one that is not a positive uint32, is refused here and
+  // not left for the Rust build that embeds the manifest to fail on later.
   const manifest = JSON.parse(readFileSync(protocolManifest, "utf8"));
   const version = (value) => Number.isInteger(value) && value > 0 && value <= 0xffffffff;
-  const { protocol_version, local_ipc_version } = manifest;
-  requireCondition(version(protocol_version), "Invalid device-protocol contract manifest: protocol_version");
-  requireCondition(version(local_ipc_version), "Invalid device-protocol contract manifest: local_ipc_version");
-  requireCondition(Object.keys(manifest).every((key) => ["protocol_version", "local_ipc_version", "operation_count"].includes(key)),
+  const versions = {};
+  for (const key of PROTOCOL_VERSION_KEYS) {
+    requireCondition(version(manifest[key]), `Invalid device-protocol contract manifest: ${key}`);
+    versions[key] = manifest[key];
+  }
+  requireCondition(Object.keys(manifest).every((key) => ["protocol_version", "local_ipc_version", "operation_count", "reverse_ipc_version"].includes(key)),
     "device-protocol contract manifest states more than its versions and operation count: pairing is by version");
-  return { protocol_version, local_ipc_version };
+  return versions;
 }
 
 function sameProtocol(a, b) {
-  return a.protocol_version === b.protocol_version && a.local_ipc_version === b.local_ipc_version;
+  return PROTOCOL_VERSION_KEYS.every((key) => a[key] === b[key]);
 }
 
 /** Read the staging manifest as an untrusted, bounded, non-symlinked regular file. */
@@ -185,9 +193,9 @@ function readStaging(staging, manifest, authority) {
     "staging manifest must carry a lowercase hexadecimal Device SHA-256");
   requireCondition(device_protocol && typeof device_protocol === "object",
     "staging manifest carries no device_protocol");
-  for (const key of ["protocol_version", "local_ipc_version"]) {
+  for (const key of PROTOCOL_VERSION_KEYS) {
     requireCondition(Object.hasOwn(device_protocol, key),
-      `staging manifest device_protocol is missing ${key}; it must state the same two versions as the repository's contract`);
+      `staging manifest device_protocol is missing ${key}; it must state the same three versions as the repository's contract`);
   }
   for (const key of ["contract_digest", "local_frame_digest"]) {
     requireCondition(!Object.hasOwn(device_protocol, key),

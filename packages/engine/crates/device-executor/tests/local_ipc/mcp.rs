@@ -13,7 +13,7 @@
 
 use std::{
     fs,
-    io::{BufRead, Read},
+    io::BufRead,
     path::PathBuf,
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
 };
@@ -23,13 +23,10 @@ use rustix::{
     process::{Pid, test_kill_process},
 };
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
 use super::{assert_outcome, device_binary, frame, receive, request, spawn_locked};
 
-const OPERATIONS: [&str; 3] = ["mcp.open", "mcp.send", "mcp.close_owner"];
 const OWNER: &str = "mcp-fixture-owner";
-const NAMESPACE: &str = "mcp-fixture-product/session-one";
 const SERVER: &str = include_str!("../../src/local_ipc/mcp/test_server.mjs");
 
 struct Root {
@@ -121,20 +118,6 @@ impl Device {
         }
     }
 
-    /// A frame that omits `auth_identity`, the one member every ordinary
-    /// request copies from its validated caller context.
-    fn exchange_without_identity(&mut self, id: &str, operation: &str, params: Value) -> Value {
-        let mut frame = request(
-            self.ready["runtime_instance_id"].as_str().unwrap(),
-            id,
-            operation,
-            params,
-        );
-        frame.as_object_mut().unwrap().remove("auth_identity");
-        self.send_body(frame);
-        receive(&mut self.output)
-    }
-
     fn exchange(&mut self, id: &str, operation: &str, params: Value) -> Value {
         self.send_body(request(
             self.ready["runtime_instance_id"].as_str().unwrap(),
@@ -200,7 +183,9 @@ fn assert_reaped(pid: i32) {
 // with nothing handed in to enable it.
 #[test]
 fn a_run_declares_mcp_without_any_launcher_input() {
-    let root = Root::new();
+    // The root is made for its side effect: the Device's data root, which
+    // the test does not name again but the Device must have.
+    let _root = Root::new();
     let mut device = Device::start();
     let reply = device.exchange("close-owner", "mcp.close_owner", json!({"owner": "fixture-owner"}));
     assert_outcome(&reply, "completed", "known", None);
@@ -492,7 +477,9 @@ fn http_initializes(device: &mut Device, id: &str) -> u64 {
 #[test]
 fn an_http_launch_opens_a_real_loopback_connection_and_closes_its_owner() {
     let root = Root::new();
-    let launch = root.launch();
+    // The launch directory is made for the STDIO cwd the Device verifies;
+    // this launch is HTTP, so the path is not named again.
+    let _launch = root.launch();
     let mut device = Device::start();
     let upstream = Upstream::start();
     let opened = device.exchange(
@@ -533,7 +520,7 @@ fn an_http_launch_opens_a_real_loopback_connection_and_closes_its_owner() {
 #[test]
 fn http_endpoint_identity_splits_on_a_real_header_change_and_keeps_the_secret_out_of_receipts() {
     let root = Root::new();
-    let launch = root.launch();
+    let _launch = root.launch();
     let mut device = Device::start();
     let upstream = Upstream::start();
     let first = device.exchange(
@@ -569,7 +556,7 @@ fn http_endpoint_identity_splits_on_a_real_header_change_and_keeps_the_secret_ou
 #[test]
 fn http_stateful_and_stateless_launches_never_share_a_connection() {
     let root = Root::new();
-    let launch = root.launch();
+    let _launch = root.launch();
     let mut device = Device::start();
     let upstream = Upstream::start();
     let stateful = device.exchange(
@@ -600,7 +587,7 @@ fn http_stateful_and_stateless_launches_never_share_a_connection() {
 #[test]
 fn host_eof_closes_a_live_http_instance_cleanly() {
     let root = Root::new();
-    let launch = root.launch();
+    let _launch = root.launch();
     let mut device = Device::start();
     let upstream = Upstream::start();
     let opened = device.exchange(

@@ -186,7 +186,10 @@ struct HookDiagnosticsRequest {
     agent_id: String,
 }
 
+// SK-09: a read carries exactly its declared fields. An unknown key is a wrong request,
+// not a silently ignored one, the same as the input-receipt and hook-diagnostic reads.
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct TargetRequest {
     session_id: String,
     agent_id: String,
@@ -201,7 +204,12 @@ impl TargetRequest {
     }
 }
 
+// The window is a separate struct flattened over the target. serde's flatten
+// routes every unmatched key into the flattened struct and does not consult the
+// inner struct's `deny_unknown_fields`, so the refusal has to sit here, on the
+// outer struct, where the remaining unknown keys are still visible.
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct JournalRequest {
     #[serde(flatten)]
     target: TargetRequest,
@@ -253,9 +261,11 @@ fn error(error: ObserveError) -> Response<Full<Bytes>> {
             "JOURNAL_FORMAT_UNSUPPORTED",
             "Stored journal format is unsupported",
         ),
+        // The fallback is a Store or engine fault on a read that never touches a Device,
+        // so it names the engine (the same class the realtime stream fallback uses).
         _ => (
             StatusCode::SERVICE_UNAVAILABLE,
-            "DEVICE_UNAVAILABLE",
+            "ENGINE_UNAVAILABLE",
             "History storage is unavailable",
         ),
     };
@@ -274,4 +284,67 @@ fn json_response(status: StatusCode, body: Bytes) -> Response<Full<Bytes>> {
         .header(header::CACHE_CONTROL, "no-store")
         .body(Full::new(body))
         .expect("observation response uses static HTTP headers")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn body(response: Response<Full<Bytes>>) -> (StatusCode, serde_json::Value) {
+        let status = response.status();
+        let bytes = response.into_body().collect().await.expect("a full body").to_bytes();
+        (status, serde_json::from_slice(&bytes).expect("observation errors are JSON"))
+    }
+
+    // A history read never touches a Device, so its fallback names the engine: the
+    // same 503 / `ENGINE_UNAVAILABLE` the realtime stream fallback uses. A plain
+    // Store fault is the one path that reaches the arm.
+    // @proves SK-09
+    #[tokio::test]
+    async fn a_store_fault_on_a_history_read_is_engine_unavailable() {
+        for fault in [
+            StoreError::AtCapacity,
+            StoreError::ConnectionLost,
+            StoreError::UnsupportedDatabase,
+        ] {
+            let (status, reply) = body(error(ObserveError::Store(fault))).await;
+            assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(reply["error"], "ENGINE_UNAVAILABLE", "{reply}");
+            assert_eq!(reply["detail"], "History storage is unavailable");
+            assert_ne!(reply["error"], "DEVICE_UNAVAILABLE", "the read involves no Device");
+        }
+    }
+
+    // The named classes keep their own codes; only the unnamed Store faults fall back.
+    #[tokio::test]
+    async fn named_observation_failures_keep_their_own_codes() {
+        let (status, reply) = body(error(ObserveError::InvalidArgument)).await;
+        assert_eq!((status, reply["error"].as_str().unwrap()), (StatusCode::BAD_REQUEST, "INVALID_ARGUMENT"));
+        let (status, reply) = body(error(ObserveError::RunNotFound)).await;
+        assert_eq!((status, reply["error"].as_str().unwrap()), (StatusCode::BAD_REQUEST, "RUN_NOT_FOUND"));
+        let (status, reply) = body(error(ObserveError::ContextTooLarge)).await;
+        assert_eq!((status, reply["error"].as_str().unwrap()), (StatusCode::BAD_REQUEST, "CONTEXT_TOO_LARGE"));
+        let (status, reply) = body(error(ObserveError::Store(StoreError::InconsistentState))).await;
+        assert_eq!((status, reply["error"].as_str().unwrap()), (StatusCode::INTERNAL_SERVER_ERROR, "STORAGE_CORRUPTED"));
+    }
+
+    // SK-09: the two context reads reject an unknown key at decode time, like the
+    // input-receipt and hook-diagnostic reads already do.
+    #[test]
+    fn the_context_reads_reject_an_unknown_key_at_decode() {
+        for body in [
+            r#"{"session_id":"s","agent_id":"m","unexpected":1}"#,
+            r#"{"session_id":"s","agent":"m"}"#,
+        ] {
+            assert!(parse::<TargetRequest>(body.as_bytes()).is_err(), "{body}");
+        }
+        assert!(parse::<TargetRequest>(br#"{"session_id":"s","agent_id":"m"}"#).is_ok());
+        // The journal read flattens the same target. The flattened struct's own
+        // refusal is not consulted (serde routes unmatched keys into it first), so
+        // the outer struct refuses instead; an unknown key is still a 400 beside
+        // its own window fields.
+        assert!(parse::<JournalRequest>(br#"{"session_id":"s","agent_id":"m","limit":1,"unexpected":1}"#).is_err());
+        assert!(parse::<JournalRequest>(br#"{"session_id":"s","agent_id":"m","limit":1}"#).is_ok());
+        assert!(parse::<JournalRequest>(br#"{"session_id":"s","agent_id":"m"}"#).is_ok(), "limit defaults");
+    }
 }

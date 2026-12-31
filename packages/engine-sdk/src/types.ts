@@ -671,8 +671,6 @@ export interface TimelineRun {
   items: TimelineItem[];
 }
 
-export type TimelineResponse = TimelinePage | TimelineRun;
-
 /** One raw journal row (a debug read surface): type/seq/payload handed back unchanged. */
 
 /** The model's estimated speed in the live document: for display while output is streaming; the accurate value comes from the agent snapshot's `last_call` once the call ends. */
@@ -896,7 +894,9 @@ export interface AgentModel {
 
 /** The permission summary in the effective config (SV-09): reference, display name and the effective attitude axis, without paths or rules. */
 export interface AgentPermission {
-  /** The permission preset reference, accepting only engine built-in group names; null when not declared (PM-26). */
+  /** The permission preset reference: any non-blank string (submit schema `nonBlank`). The SDK does not
+   * restrict it to a closed set; the engine alone resolves it against its declared presets at configuration
+   * time and reports an unknown reference as INVALID_CONFIG at `permission.preset`. Null when not declared (PM-26). */
   preset: string | null;
   /** The product permission display name, echoed back unchanged; null when not declared, and never part of permission computation (PM-28). */
   name: string | null;
@@ -967,13 +967,6 @@ export interface LastCall {
   completion_tokens: number | null;
   /** Output tokens per second over the full request, including time to first token. */
   tokens_per_s: number | null;
-}
-
-/** One todo item (SV-09): taken from the TodoWrite tool state. */
-export interface AgentTodo {
-  id: string;
-  content: string;
-  status: "pending" | "in_progress" | "completed" | "cancelled";
 }
 
 /** The agent state snapshot (SV-09): replaced whole. Preparation is pushed through live (mcp_prepare). */
@@ -1053,8 +1046,6 @@ export interface AgentSnapshot {
   last_call: LastCall | null;
   run_usage?: UsageTotals | null;
   session_usage?: UsageTotals | null;
-  /** An empty array when there is no todo list. */
-  todos: AgentTodo[];
 }
 
 /** The subagent snapshot (SV-10): items are the same rows as the subagent list. */

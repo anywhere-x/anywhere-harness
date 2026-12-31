@@ -48,7 +48,11 @@ pub(crate) enum WaitKind {
     /// The same command waiting for a factory-wide observation capacity permit.
     RedisCapacity,
     /// A wake hint sitting in the dispatcher queue, from acceptance until the
-    /// moment its target actually launches.
+    /// moment its target actually launches. Its only sampler is the dispatcher's
+    /// `wait_sample` call, which exists under `database-contract-tests` like
+    /// `wait_sample` itself; the variant is built on the same condition so the
+    /// plain bin defines no counter nothing samples.
+    #[cfg(feature = "database-contract-tests")]
     WakeQueue,
     /// The Run task's final wait for its own RunLive worker to drain, which holds
     /// the dispatcher slot until every confirmed commit is published.

@@ -202,7 +202,7 @@ flowchart LR
 npm ci
 npm run setup      # installs the toolchain and dependencies
 npm run doctor     # confirms the machine is ready
-npm run check      # specification–scenario consistency
+npm run check -- --defer-windows   # specification–scenario consistency (on a Windows host: --defer-posix)
 ```
 
 <a id="layout"></a>
@@ -239,7 +239,7 @@ deploy/                           cloud image build, Compose and the configurati
 
 ## 包
 
-本仓库发布七个 npm 包，另有六个由它构建而不放在某个目录里：平台包。装与你正在做的事相符的那一个，它会带进自己需要的其余包。
+本仓库发布七个 npm 包，另有十二个由它构建而不放在某个目录里：平台包。装与你正在做的事相符的那一个，它会带进自己需要的其余包。
 
 | 你要做的是 | 安装 | 它会带进 |
 |---|---|---|

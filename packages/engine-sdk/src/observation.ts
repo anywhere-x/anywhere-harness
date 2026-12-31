@@ -564,7 +564,32 @@ function snapshotShape(value: unknown): value is ObservationSnapshot {
     && (agent["status"] === "idle" || agent["status"] === "running")
     && (agent["status"] === "running" ? nonBlank(agent["run_id"]) : agent["run_id"] === undefined)
     && usageShape(agent["run_usage"]) && usageShape(agent["session_usage"])
-    && contextUsageShape(agent["context_usage"]));
+    && contextUsageShape(agent["context_usage"])
+    // CF-23 / PM-25 / PM-26 / PM-28: the effective model and permission summaries are passed
+    // through as the engine declared them, so their shape is checked, never normalised.
+    && (agent["model"] === undefined || observedModelShape(agent["model"]))
+    && (agent["permission"] === undefined || observedPermissionShape(agent["permission"])));
+}
+
+/** `observedModel` of observation.schema.json: `id` is null for an automatic selection. */
+function observedModelShape(value: unknown): value is ObservationAgent["model"] {
+  if (!isRecord(value)) return false;
+  const keys = Object.keys(value);
+  return keys.every(key => key === "id" || key === "name" || key === "provider" || key === "thinking_level")
+    && (value["id"] === null || typeof value["id"] === "string")
+    && typeof value["name"] === "string" && typeof value["provider"] === "string"
+    && (value["thinking_level"] === undefined || typeof value["thinking_level"] === "string");
+}
+
+/** `observedPermission` of observation.schema.json: a preset reference or a product label, both possibly null. */
+function observedPermissionShape(value: unknown): value is ObservationAgent["permission"] {
+  if (!isRecord(value)) return false;
+  const keys = Object.keys(value);
+  return keys.every(key => key === "preset" || key === "name" || key === "presence" || key === "attitude")
+    && (value["preset"] === null || typeof value["preset"] === "string")
+    && (value["name"] === null || typeof value["name"] === "string")
+    && (value["presence"] === "attended" || value["presence"] === "unattended")
+    && (value["attitude"] === "cautious" || value["attitude"] === "proceed" || value["attitude"] === "ai_review");
 }
 
 function subagentChangesShape(value: unknown): value is NonNullable<ObservationUpdate["subagent_changes"]> {

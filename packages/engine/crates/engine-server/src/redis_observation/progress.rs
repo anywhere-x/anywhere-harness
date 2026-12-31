@@ -103,6 +103,7 @@ impl RedisObservation {
             .map(|binding| (binding, state.snapshot)))
     }
 
+    #[cfg(test)]
     pub(super) async fn current_live_binding(
         &self,
         target: Target<'_>,

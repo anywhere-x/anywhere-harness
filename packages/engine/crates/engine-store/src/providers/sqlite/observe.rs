@@ -25,7 +25,7 @@ use crate::store::{
         SessionTimelinePage, Timeline, TimelineChanges,
         TimelineCoordinate, TimelineEntry, TimelineGroup, TimelineKind,
         TimelineSelection, decode_public_metadata, docs::DocsBatch,
-        completed_run_id, inbox_content_preview, inbox_title_preview, journal_fields, journal_source, preview, raw_fields, selected_fields,
+        completed_run_id, inbox_content, journal_fields, journal_source, raw_fields, selected_fields,
         decode_timeline_card, stored_card_source, timeline_fields, validate_tool_card, validated_sessions,
     },
     rewind_fork::InheritedSubagent,
@@ -1362,7 +1362,7 @@ impl AgentRow {
             status,
             run_id: self.run_id.clone(),
             suspended: self.suspended,
-            last_title: self.last_title.as_deref().map(preview),
+            last_title: self.last_title.clone(),
             last_outcome: self.last_outcome.clone(),
             started_at: self.started_at,
             finished_at: self.finished_at,
@@ -1515,7 +1515,7 @@ fn subagent_rows(
                 parent_call_id,
                 status,
                 run_id,
-                last_title: last_title.map(|title| preview(&title)),
+                last_title,
                 last_outcome,
                 started_at,
                 finished_at,
@@ -1579,9 +1579,9 @@ fn snapshot(
 fn model_summary(model: &Fields) -> Option<ModelSummary> {
     Some(ModelSummary {
         id: text(model, "id").map(str::to_owned),
-        name: preview(text(model, "name")?),
-        provider: preview(text(model, "provider")?),
-        thinking_level: text(model, "thinking_level").map(preview),
+        name: text(model, "name")?.to_owned(),
+        provider: text(model, "provider")?.to_owned(),
+        thinking_level: text(model, "thinking_level").map(str::to_owned),
     })
 }
 
@@ -1607,10 +1607,10 @@ fn agent_document(row: &AgentRow, summary: AgentSummary) -> Result<AgentSnapshot
         .and_then(|raw| {
             let p = selected_fields(&raw, &["preset", "name", "presence", "attitude"]);
             Some(PermissionSummary {
-                preset: text(&p, "preset").map(preview),
-                name: text(&p, "name").map(preview),
-                presence: preview(text(&p, "presence")?),
-                attitude: preview(text(&p, "attitude")?),
+                preset: text(&p, "preset").map(str::to_owned),
+                name: text(&p, "name").map(str::to_owned),
+                presence: text(&p, "presence")?.to_owned(),
+                attitude: text(&p, "attitude")?.to_owned(),
             })
         });
     let context_used = row.context_used.map(u64::try_from).transpose()
@@ -1862,8 +1862,8 @@ fn inbox_snapshot(
         };
         let compaction_intent = row.get(10)?;
         let compact = crate::store::admission::is_pending_compaction(row.get(11)?, compaction_intent);
-        let public_title = crate::store::observe::inbox_title_preview(&kind, &title);
-        let public_content = inbox_content_preview(&content, &kind, compact);
+        let public_title = title;
+        let public_content = inbox_content(&content, compact);
         items.push(InboxItem {
             arrival: row.get(0)?,
             received_at: row.get(1)?,

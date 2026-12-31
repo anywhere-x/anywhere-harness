@@ -762,7 +762,7 @@ async fn a_stop_announces_the_exact_run_and_scans_the_result_past_the_watermark(
     .expect("the stop retires the child's live tool card promptly");
     stop.send_replace(true);
     timeout(TIMEOUT, worker).await.unwrap().unwrap();
-    timeout(TIMEOUT, retirement_worker).await.unwrap();
+    timeout(TIMEOUT, retirement_worker).await.unwrap().unwrap();
     timeout(TIMEOUT, publishers.join()).await.unwrap().unwrap();
 }
 
@@ -878,7 +878,7 @@ async fn the_delivery_pump_writes_the_buffered_answer_when_live_is_empty() {
     assert_eq!(calls, 1);
     stop.send_replace(true);
     timeout(TIMEOUT, worker).await.unwrap().unwrap();
-    timeout(TIMEOUT, retirement_worker).await.unwrap();
+    timeout(TIMEOUT, retirement_worker).await.unwrap().unwrap();
     timeout(TIMEOUT, publishers.join()).await.unwrap().unwrap();
     drop(driver);
 }
@@ -1565,7 +1565,7 @@ mod gated {
 
         /// The pump drains only what it already polled. Release every row so the
         /// join can return; queued rows start nothing after shutdown.
-        pub(super) async fn finish(mut self) {
+        pub(super) async fn finish(self) {
             self.stop.send_replace(true);
             for gate in &self.gates {
                 gate.add_permits(1);
@@ -1727,7 +1727,6 @@ async fn each_page_read_is_counted_with_its_rows_and_duration_and_resets_on_read
 #[cfg(feature = "database-contract-tests")]
 #[tokio::test]
 async fn each_finished_delivery_leaves_one_admission_one_apply_and_one_whole_sample() {
-    use crate::bench_trace::WaitKind;
     let trace = crate::bench_trace::Trace::for_test("gated-fixture");
     let slots = slots();
     let mut pump = gated::spawn_gated_inner(PAGE_SIZE, |_| false, Some(trace.clone())).await;

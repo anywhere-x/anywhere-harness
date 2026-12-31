@@ -232,7 +232,7 @@ async fn an_ordinary_command_carries_the_five_key_identity_of_its_binding() {
         // The binding is what carries the identity; the command goes through
         // the same submit the binding's own methods use.
         assert_eq!(device.identity.projection(), identity.projection());
-        let _receipt = send_stat(&fixture.runtime, device.identity(), "identity-stat").await;
+        let _receipt = send_stat(&fixture.runtime, &device.identity, "identity-stat").await;
         let request = read_request(&mut fixture.peer).await;
         assert_eq!(request["request_id"], "identity-stat");
 
@@ -276,7 +276,7 @@ async fn two_bindings_of_one_runtime_carry_different_identities() {
             "the shared runtime holds no identity, so two bindings differ"
         );
 
-        let _receipt = send_stat(&fixture.runtime, second.identity(), "second-stat").await;
+        let _receipt = send_stat(&fixture.runtime, &second.identity, "second-stat").await;
         let request = read_request(&mut fixture.peer).await;
         assert_eq!(request["auth_identity"]["session_id"], "session-b");
         assert_eq!(request["auth_identity"]["product_id"], "product-b");

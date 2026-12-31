@@ -1,7 +1,7 @@
 //! Owner-controlled Local Device binding over the packaged executor's private stdio.
 
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, HashMap},
     future::Future,
     path::{Path, PathBuf},
     process::{ExitStatus, Stdio},
@@ -502,7 +502,7 @@ impl LocalRuntime {
         path: &str,
     ) -> Result<Stat, DeviceError> {
         let slot = self.reserve().await?;
-        self.raw_stat_reserved(slot, identity, id, root, path, false).await
+        self.raw_stat_reserved(slot, identity, id, root, path).await
     }
 
     async fn raw_stat_reserved(
@@ -512,7 +512,6 @@ impl LocalRuntime {
         id: &str,
         root: &str,
         path: &str,
-        with_hash: bool,
     ) -> Result<Stat, DeviceError> {
         let reply = self
             .call(
@@ -520,7 +519,7 @@ impl LocalRuntime {
                 identity,
                 id,
                 "file.stat",
-                json!({"root":root,"path":path,"with_hash":with_hash}),
+                json!({"root":root,"path":path,"with_hash":false}),
                 None,
             )
             .await?;
@@ -930,11 +929,6 @@ pub(super) enum AssetStep<'a> {
 }
 
 impl LocalDevice {
-    /// The identity this binding carries.
-    pub(super) fn identity(&self) -> &LocalIdentity {
-        &self.identity
-    }
-
     pub(super) fn device_id(&self) -> &str {
         &self.runtime.device_id
     }
@@ -1484,7 +1478,7 @@ impl LocalDevice {
         let slot = self.runtime.reserve().await?;
         admission.check().await?;
         self.runtime
-            .raw_stat_reserved(slot, &self.identity, &probe, &self.root, path, false)
+            .raw_stat_reserved(slot, &self.identity, &probe, &self.root, path)
             .await
             // Only a metadata probe was sent. The actual operation is still unsent.
             .map_err(|error| known(error.code))
@@ -1510,53 +1504,10 @@ impl LocalDevice {
         authorize().await?;
         let stat = self
             .runtime
-            .raw_stat_reserved(slot, &self.identity, id, &self.root, path, false)
+            .raw_stat_reserved(slot, &self.identity, id, &self.root, path)
             .await?;
         if !scope.permits_path(self.os(), access, &stat.resolved_path, true) {
             return Err(known("PERMISSION_DENIED"));
-        }
-        Ok(stat)
-    }
-
-    /// A stat with the Device-declared SHA-256 of a regular file (DV-36). A
-    /// runtime that did not declare digest support is rejected up front.
-    pub(super) async fn stat_hashed(
-        &self,
-        id: &str,
-        path: &str,
-        access: PathAccess,
-    ) -> Result<Stat, DeviceError> {
-        if !self.runtime.available() {
-            return Err(unavailable());
-        }
-        if !self.runtime.file_stat_hash {
-            return Err(known("DEVICE_UNSUPPORTED"));
-        }
-        let scope = self.runtime.scope.get().ok_or_else(unavailable)?;
-        if !scope.permits("file.stat") || !scope.permits_path(self.os(), access, path, false) {
-            return Err(known("PERMISSION_DENIED"));
-        }
-        let slot = self.runtime.reserve().await?;
-        let stat = self
-            .runtime
-            .raw_stat_reserved(slot, &self.identity, id, &self.root, path, true)
-            .await?;
-        if !scope.permits_path(self.os(), access, &stat.resolved_path, true) {
-            return Err(known("PERMISSION_DENIED"));
-        }
-        if stat.exists
-            && stat.kind == Some(super::http::EntryType::File)
-            && !stat
-                .content_hash
-                .as_deref()
-                .is_some_and(|digest| {
-                    digest.len() == 64
-                        && digest
-                            .bytes()
-                            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-                })
-        {
-            return Err(invalid_receipt());
         }
         Ok(stat)
     }
@@ -2595,7 +2546,6 @@ pub(super) fn fixture_local_runtime(instance: &str, shell: &str, live: bool) -> 
     let (requests, _) = mpsc::unbounded_channel();
     let (observations, _) = mpsc::unbounded_channel();
     let (stop, _) = watch::channel(false);
-    let (exec_stop, _) = watch::channel(false);
     Arc::new(LocalRuntime {
         device_id: Arc::from("engine-local-fixture"),
         directories: Default::default(),

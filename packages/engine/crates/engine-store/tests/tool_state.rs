@@ -549,8 +549,8 @@ where
     // 8. `null` clears, in a later Run: the clearing row is still committed,
     //    the key leaves the view, and the next request omits the handler's
     //    `state`. The other handler's state is untouched.
-    let SECOND = "second-run";
-    let (second_lease, second_open) = next_run(writer, &session, SECOND).await;
+    let second_run = "second-run";
+    let (second_lease, second_open) = next_run(writer, &session, second_run).await;
     assert_eq!(hook_state(&second_open.snapshot.tool_state, "tracker", &["project_revision".to_owned()]).unwrap()["project_revision"], "rev-13",
         "a new Run of the same agent reads back the state an earlier Run committed");
     let clear = BoundaryIntake {
@@ -558,7 +558,7 @@ where
         applied: vec![applied("tracker", "pass", "clear", Some(Value::Null))],
         terminal: None,
     };
-    let cleared = frozen(writer, &session, SECOND, &second_lease, 0, clear).await;
+    let cleared = frozen(writer, &session, second_run, &second_lease, 0, clear).await;
     assert_eq!(cleared.version.journal_seq, second_open.snapshot.version.journal_seq + 1, "only inputs close a step; the clear is the one row");
     assert_eq!(cleared.tool_state.len(), 1);
     assert_eq!(cleared.tool_state[0].key, "hook:tracker");
@@ -570,11 +570,11 @@ where
     assert_eq!(probe.tool_state_rows(&session).await, vec![
         ("hook:guard".into(), guard.clone(), RUN.into(), 0)
     ], "the clear removes the handler's key and leaves the other handler alone");
-    assert_eq!(states(writer, &session, SECOND, &second_lease, 0).await, [("guard".into(), guard.as_object().unwrap().clone())].into_iter().collect(),
+    assert_eq!(states(writer, &session, second_run, &second_lease, 0).await, [("guard".into(), guard.as_object().unwrap().clone())].into_iter().collect(),
         "the next request omits the cleared handler's `state`");
-    let second_finished = advance_step(writer, &session, SECOND, &second_lease, cleared.version).await;
+    let second_finished = advance_step(writer, &session, second_run, &second_lease, cleared.version).await;
     written(writer.commit_run(RunCommit {
-        product_id: PRODUCT.product_id, session_id: &session, agent_id: AGENT, run_id: SECOND,
+        product_id: PRODUCT.product_id, session_id: &session, agent_id: AGENT, run_id: second_run,
         lease: &second_lease, expected: second_finished, rows: &[row(RunRowKind::RunEnded, "hook-second-run-end", json!({
             "outcome":"completed", "stop_reason":{"kind":"model_completed", "text":"Complete"},
         }))],
