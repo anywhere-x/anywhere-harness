@@ -162,7 +162,11 @@ export async function main({ registry: client, run: npmRun, pause = (ms) => new 
   for (const file of positionals.map(argument => resolve(argument))) {
     const bytes = readFileSync(file);
     const shasum = createHash("sha1").update(bytes).digest("hex");
-    const dry = await npm(cli, ["publish", "--dry-run", "--fetch-retries=0", "--registry", address, file]);
+    // npm requires an explicit tag even for a dry run of a prerelease.
+    // Bundle assembly plans before any publish tag is selected.
+    const dryTag = args.tag ?? (args.plan ? "candidate" : undefined);
+    const dry = await npm(cli, ["publish", "--dry-run", "--fetch-retries=0", "--registry", address,
+      ...(dryTag ? ["--tag", dryTag] : []), file]);
     const facts = dryRunFacts(dry.stdout, dry.stderr);
     const versionExists = (dry.stderr ?? "").includes("cannot publish over the previously published versions");
     // Two different faults, said differently: npm refusing the tarball, and npm naming another tarball.
