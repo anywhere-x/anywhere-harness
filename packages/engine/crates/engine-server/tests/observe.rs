@@ -940,6 +940,7 @@ async fn context_declares_unavailable_catalogue_and_preserves_messages() {
     let assert_unavailable = |case: &str| {
         let reply = read();
         assert_eq!(reply["projection_status"], "projection_unavailable", "{case}");
+        assert!(reply.get("mounts").is_none(), "{case}");
         assert!(reply.get("wire").is_none(), "{case}");
         for field in ["rev", "entries", "background_messages"] {
             assert_eq!(reply[field], intact[field], "{case}: {field}");
@@ -970,8 +971,21 @@ async fn context_declares_unavailable_catalogue_and_preserves_messages() {
         "name":"fixture","kind":"mcp","status":"ok","tools":[tool]
     }));
     replace_catalogue(resolved(&tool));
+    db.execute(
+        "UPDATE view_agent SET config = json_set(config, '$.agent_label', 'Reviewer',
+            '$.skills', json(?2), '$.permission', json(?3)) WHERE session_id = ?1 AND agent_id = 'm'",
+        rusqlite::params![session, json!([{"name":"review","description":"Review a change","device":"local","path":"/skills/review"}]).to_string(),
+            json!({"presence":"attended","attitude":"ai_review","rules":[{"tools":"Write","decision":"ask"}],
+                "reviewer":{"model":{"api_key":"private-reviewer-key"}}}).to_string()],
+    ).unwrap();
     let complete = read();
     assert_eq!(complete["projection_status"], "available");
+    let mounts = &complete["mounts"];
+    assert_eq!(mounts["skills"][0]["path"], "/skills/review");
+    assert_eq!(mounts["permission"]["rules"][0]["decision"], "ask");
+    assert!(mounts["permission"].get("reviewer").is_none());
+    assert!(!mounts.to_string().contains("private-reviewer-key"));
+    assert!(mounts["mcps"][0]["tools"][0].get("output_schema").is_none());
     assert!(complete["wire"]["request"]["tools"].as_array().unwrap().iter().any(|definition| {
         definition["name"] == "fixture__echo"
     }));

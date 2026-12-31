@@ -290,6 +290,7 @@ struct CommitHead<'a> {
     subagent_definitions: Option<String>,
     child_result: Option<ChildResultSource>,
     context_used: Option<u64>,
+    model_metrics: Option<String>,
     limits: Option<WriteLimits>,
     /// R-06. What the fence read for the public documents of a main agent's
     /// eligible checkpoint: `None` for every other batch, and `Some(None)`
@@ -357,7 +358,7 @@ async fn read_commit_guard<'a>(
                 a.product_id = ? AS owns_subject,
                 a.status COLLATE utf8mb4_0900_ai_ci AS status,
                 a.run_id COLLATE utf8mb4_0900_ai_ci AS run_id,
-                a.step, a.rev, a.folded_through, a.config_seq, a.context_used, a.last_step_end_seq, a.step_recovery,
+                a.step, a.rev, a.folded_through, a.config_seq, a.context_used, a.model_metrics, a.last_step_end_seq, a.step_recovery,
                 a.environment_notice_step,
                 JSON_VALUE(a.config_sources, '$.mcps' RETURNING SIGNED ERROR ON ERROR) AS mcp_config_source,
                 m.journal_head AS session_head,
@@ -573,6 +574,7 @@ fn decode_commit_head<'a>(
         stored_tool_sources: if resolves_tools { row.try_get("stored_tool_sources").map_err(backend)? } else { None },
         mcp_config_source: decode_mcp_config_source(&row, config_seq)?,
         version, config_seq, journal_head, step, open, last_step_end_seq, context_used,
+        model_metrics: row.try_get("model_metrics").map_err(backend)?,
         step_recovery: row.try_get("step_recovery").map_err(backend)?,
         environment_notice_step: optional("environment_notice_step")?,
         locked_parent_rev: row.try_get("locked_parent_rev").map_err(backend)?,
@@ -639,6 +641,7 @@ pub(super) async fn write_facts_at(
         subagent_definitions: None,
         child_result: None,
         context_used: state.context_used,
+        model_metrics: state.model_metrics.clone(),
         limits: None,
         // A block's settlement is never a text-only final batch.
         publication: None,
@@ -782,6 +785,7 @@ async fn write_facts_with_delivery(
             conn, head.product_id, target.session_id, head.journal_head, previous.journal_seq, rows.len(),
         ).await?;
     }
+    plan.fold_metrics(head.model_metrics.as_deref(), run_id)?;
     plan.delta.context_used = fold_run_usage(
         conn, target, head.product_id, head.context_used, head.step_config.as_deref(), &plan.rows,
     ).await?;
@@ -1011,6 +1015,7 @@ fn direct_observation(
         None => None,
     };
     let agent = agent_document(AgentParts {
+        model_metrics: plan.model_metrics.as_deref(),
         agent_id: target.agent_id,
         last_input_at: publication.last_input_at,
         summary: AgentSummary {
@@ -1765,7 +1770,7 @@ async fn project_agent(
            a.first_round_finished_at = CASE WHEN a.first_round_started_at IS NOT NULL
                THEN COALESCE(a.first_round_finished_at, ?) ELSE a.first_round_finished_at END,
            a.last_model_transport = CASE WHEN ? THEN ? ELSE a.last_model_transport END,
-           a.context_used = ?, a.context_archive_seq = COALESCE(?, a.context_archive_seq), a.processes_rev = CASE WHEN ? THEN ? ELSE a.processes_rev END,
+           a.model_metrics = ?, a.context_used = ?, a.context_archive_seq = COALESCE(?, a.context_archive_seq), a.processes_rev = CASE WHEN ? THEN ? ELSE a.processes_rev END,
            a.reactive_overflow_step = COALESCE(?, a.reactive_overflow_step),
            a.tool_sources = COALESCE(?, a.tool_sources), a.environment_notice_step = ?,
            a.journal_head = COALESCE(?, a.journal_head)", $companion_set, $answer_set, "
@@ -1843,6 +1848,7 @@ async fn project_agent(
     .bind(terminal.map(|_| occurred_at))
     .bind(transport.0)
     .bind(transport.1)
+    .bind(plan.model_metrics.as_deref())
     .bind(plan.delta.context_used.map(sql_sequence).transpose()?)
     .bind(plan.context_archive_seq()?)
     .bind(registered_process)

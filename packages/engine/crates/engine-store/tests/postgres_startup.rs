@@ -569,7 +569,7 @@ async fn offline_schema_version_refuses_drift_without_repair() {
         raw.execute(include_str!("support/postgres_v1_endpoints.sql")).await.unwrap();
         assert!(store.initialize_schema().await.is_err());
         assert_eq!(store.offline_database(false).await.unwrap(), Some(1));
-        assert_eq!(store.offline_database(true).await.unwrap(), Some(3));
+        assert_eq!(store.offline_database(true).await.unwrap(), Some(5));
         assert_eq!(query_scalar::<_, i64>("SELECT count(*) FROM device_endpoint_bindings WHERE endpoint='dep_v1'
             AND binding_kind='product' AND product_id='registered' AND reconnect_digest IS NULL").fetch_one(&mut raw).await.unwrap(), 1);
         // BL-30: v2 -> v3 adds the nullable agent name; startup then accepts the database.
@@ -577,12 +577,12 @@ async fn offline_schema_version_refuses_drift_without_repair() {
             WHERE attrelid = pg_catalog.to_regclass('view_agent') AND attname = 'agent_name' AND NOT attisdropped AND NOT attnotnull)")
             .fetch_one(&mut raw).await.unwrap(), true);
         assert!(store.initialize_schema().await.is_ok());
-        assert_eq!(store.offline_database(true).await.unwrap(), Some(3));
+        assert_eq!(store.offline_database(true).await.unwrap(), Some(5));
         raw.execute("UPDATE engine_schema SET version = 42").await.unwrap();
         assert!(store.initialize_schema().await.is_err());
         assert!(store.offline_database(true).await.is_err());
         assert_eq!(store.offline_database(false).await.unwrap(), Some(42));
-        raw.execute("UPDATE engine_schema SET version = 3; DROP TABLE admin_audit").await.unwrap();
+        raw.execute("UPDATE engine_schema SET version = 5; DROP TABLE admin_audit").await.unwrap();
         assert!(store.initialize_schema().await.is_err());
         assert!(query_scalar::<_, bool>("SELECT to_regclass('admin_audit') IS NULL").fetch_one(&mut raw).await.unwrap());
     }).await;

@@ -103,6 +103,7 @@ impl SqliteStore {
                  -- BL-30: the agent name column, nullable for every row written before it.
                  AND EXISTS (SELECT 1 FROM pragma_table_info('view_agent')
                              WHERE name = 'agent_name' AND type = 'TEXT' AND \"notnull\" = 0)
+                 AND EXISTS (SELECT 1 FROM pragma_table_info('view_agent') WHERE name = 'model_metrics' AND type = 'TEXT')
                  AND EXISTS (SELECT 1 FROM pragma_table_info('view_agent') WHERE name = 'inherited_subagents')
                  AND EXISTS (SELECT 1 FROM pragma_table_info('view_agent') WHERE name = 'config_sources')
                  AND EXISTS (SELECT 1 FROM pragma_table_info('view_agent') WHERE name = 'last_input_at' AND type = 'REAL')
@@ -485,7 +486,32 @@ fn upgrade_sqlite(path: &Path, source: &Connection, steps: &[migration::Step], t
     backup.as_file().sync_all()?;
     backup.keep().map_err(|e| e.error)?;
     for step in steps {
-        tx.execute_batch(step.sqlite)?;
+        if step.from == 4 {
+            let mut update_card = tx.prepare(step.sqlite)?;
+            let mut agents = tx.prepare("SELECT product_id, session_id, agent_id FROM view_agent")?;
+            let mut calls = tx.prepare(
+                "SELECT run_id, content FROM journal WHERE product_id=? AND session_id=? AND agent_id=?
+                 AND type='model.call' AND NOT imported AND run_id IS NOT NULL ORDER BY seq",
+            )?;
+            let mut rows = agents.query([])?;
+            while let Some(row) = rows.next()? {
+                let ids: [String; 3] = [row.get(0)?, row.get(1)?, row.get(2)?];
+                let mut history_metrics = crate::store::model_metrics::MetricHistory::default();
+                let mut history = calls.query(ids.each_ref())?;
+                while let Some(call) = history.next()? {
+                    history_metrics.replay(&call.get::<_, String>(0)?, &call.get::<_, String>(1)?)?;
+                }
+                for (run, usage) in history_metrics.runs {
+                    update_card.execute(rusqlite::params![usage.to_string(), ids[0], ids[1], ids[2], run])?;
+                }
+                tx.execute(
+                    "UPDATE view_agent SET model_metrics=? WHERE product_id=? AND session_id=? AND agent_id=?",
+                    [history_metrics.metrics.encode()?, ids[0].clone(), ids[1].clone(), ids[2].clone()],
+                )?;
+            }
+        } else {
+            tx.execute_batch(step.sqlite)?;
+        }
         tx.pragma_update(None, "user_version", step.from + 1)?;
     }
     SqliteStore::validate_schema(&tx, target)?;
@@ -512,11 +538,24 @@ mod migration_tests {
             definition_name, task_title, creation_state, status, folded_through, rev, agent_rev, inbox_rev)
             VALUES ('legacy', 'c-legacy', 'registered', 'legacy-main', 'legacy-call', 'reader', 'Legacy',
                     'created', 'idle', 1, 1, 1, 0)").unwrap();
+        for (seq, imported, input) in [(1, true, 900), (2, false, 20), (3, false, 30)] {
+            let body = serde_json::json!({"outcome":"completed", "usage":{
+                "prompt_tokens":input, "cached_tokens":10, "completion_tokens":5
+            }}).to_string();
+            db.execute("INSERT INTO journal (product_id, session_id, agent_id, seq, type, run_id,
+                    occurred_at, format_version, content, content_digest, imported)
+                VALUES ('registered', 'legacy', 'c-legacy', ?1, 'model.call', ?2, 1, 1, ?3, ?4, ?5)",
+                rusqlite::params![seq, format!("r{seq}"), body, crate::store::journal::content_digest(&body), imported]).unwrap();
+        }
+        db.execute_batch(r#"INSERT INTO view_timeline
+            (product_id,session_id,agent_id,seq,idx,entry_key,last_seq,rev,run_id,kind,payload)
+            VALUES ('registered','legacy','c-legacy',2,0,'r2',3,1,'r2','run','{"ended_at":1,"outcome":"failed"}'),
+                   ('registered','legacy','c-legacy',3,0,'r3',4,1,'r3','run','{"started_at":1}')"#).unwrap();
         drop(db);
         assert!(SqliteStore::open(&path).is_err());
         assert_eq!(offline_database(&path, false).unwrap(), Some(1));
-        assert_eq!(offline_database(&path, true).unwrap(), Some(3));
-        assert_eq!(offline_database(&path, true).unwrap(), Some(3));
+        assert_eq!(offline_database(&path, true).unwrap(), Some(5));
+        assert_eq!(offline_database(&path, true).unwrap(), Some(5));
         let db = Connection::open(&path).unwrap();
         let kind: String = db.query_row("SELECT binding_kind FROM device_endpoint_bindings
             WHERE endpoint='dep_v1' AND product_id='registered' AND device_id='v1-device' AND reconnect_digest IS NULL",
@@ -527,6 +566,21 @@ mod migration_tests {
             "SELECT agent_name FROM view_agent WHERE session_id='legacy' AND agent_id='c-legacy'",
             [], |r| r.get(0)).unwrap();
         assert_eq!(legacy, None);
+        let raw: String = db.query_row("SELECT model_metrics FROM view_agent WHERE session_id='legacy'",
+            [], |r| r.get(0)).unwrap();
+        let metrics = crate::store::model_metrics::ModelMetrics::read(Some(&raw)).unwrap();
+        assert_eq!(metrics.session.public()["prompt_tokens"], 50);
+        assert_eq!(metrics.session.public()["cache_hit_rate"], 0.4);
+        assert_eq!(metrics.current(Some("r3"))["prompt_tokens"], 30);
+        let card = |run: &str| -> serde_json::Value {
+            let payload: String = db.query_row("SELECT payload FROM view_timeline WHERE entry_key=?",
+                [run], |row| row.get(0)).unwrap();
+            serde_json::from_str(&payload).unwrap()
+        };
+        assert_eq!(card("r2")["usage"]["prompt_tokens"], 20);
+        assert_eq!(card("r2")["usage"]["cache_hit_rate"], 0.5);
+        assert_eq!(card("r2")["outcome"], "failed");
+        assert!(card("r3").get("usage").is_none());
     }
 
     // @scenario subagent-agent-name@a589833aba8352e3
@@ -537,12 +591,12 @@ mod migration_tests {
         let path = dir.path().join("engine.db");
         drop(SqliteStore::open(&path).unwrap());
         let db = Connection::open(&path).unwrap();
-        db.execute_batch("ALTER TABLE view_agent DROP COLUMN agent_name; PRAGMA user_version = 2").unwrap();
+        db.execute_batch("ALTER TABLE view_agent DROP COLUMN model_metrics; ALTER TABLE view_agent DROP COLUMN agent_name; PRAGMA user_version = 2").unwrap();
         // The identity check names the column: a database at the right number but
         // without it is refused rather than failing on the first child write.
         assert!(SqliteStore::open(&path).is_err());
         assert_eq!(offline_database(&path, false).unwrap(), Some(2));
-        assert_eq!(offline_database(&path, true).unwrap(), Some(3));
+        assert_eq!(offline_database(&path, true).unwrap(), Some(5));
         assert!(SqliteStore::open(&path).is_ok());
     }
 

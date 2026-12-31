@@ -122,6 +122,7 @@ async fn write(
         if withheld {
             head.publication = Some(None);
         }
+        plan.fold_metrics(head.model_metrics.as_deref(), &request.run_id)?;
         plan.delta.context_used = fold_run_usage(
             conn,
             target,

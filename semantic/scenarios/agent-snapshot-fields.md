@@ -43,7 +43,7 @@ tool cards, requests it has sent itself or other fields.
    second's `update` arrives the countdown goes on displaying. The half-pushed `text` fragments
    of the first attempt carry `attempt: 1`; the second attempt's fragments carry `attempt: 2`,
    and the product discards the old group. Every fragment carries `stats` (`estimated: true`;
-   the first fragment's `tokens_per_s` is `null`), and no separate event is sent. On success the
+   the rate includes the initial wait from request dispatch, even on the first fragment), and no separate event is sent. On success the
    journal has exactly one `model.call` row: `outcome: completed`, `attempts: 2`, with one
    `retries` entry carrying the reason code and `retry_after_ms: 3000`; the timeline has only the
    second attempt's body card, `last_call` carries `first_token_ms`, `duration_ms`, the accurate
@@ -63,8 +63,9 @@ tool cards, requests it has sent itself or other fields.
    intake `config_request_id` is still `r-1`; from the step that intakes it, it becomes `r-2`,
    `model` changes to the new model, `workspace` switches back to `ws-1`, and the window and
    threshold of `context_usage` are computed from the new configuration. The mock model hands
-   back everything at once, not streaming: `last_call.first_token_ms` and `tokens_per_s` are
-   `null`, and `duration_ms` is given as usual.
+   back everything at once without streaming. `last_call.first_token_ms` is null. With 100
+   output tokens in 5 seconds, `tokens_per_s` is 20, just as for a stream whose first
+   fragment arrived after 4.9 seconds.
 7. While the agent is idle the product sends a message carrying a compaction intent (a manual
    compaction, CP-10). While the compaction is in progress `stage` is `null`. This run ends
    with `compaction_done`, with no ordinary model call. The first `docs.agent` snapshot after a
@@ -115,6 +116,8 @@ tool cards, requests it has sent itself or other fields.
   `complete: false`. A new complete usage recalibrates.
 - Recomputing the agent state view from the journal, `stage`, `last_call`, `context_used` and
   the incremental fold agree (V-19).
+
+- Reopen after a measured call. The latest call and both totals agree with its recorded usage. A compaction-only Run preserves session totals and carries no model usage. Upgrading or restoring legacy history recovers measured totals for each ended Run without changing its recorded facts.
 
 ## Glossary
 

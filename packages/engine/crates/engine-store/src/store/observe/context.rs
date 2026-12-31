@@ -52,8 +52,9 @@ impl ContextWireInput {
             {
                 return None;
             }
-            self.resolved_tools = sources;
         }
+        // Failure-only and empty manifests also carry authoritative service state.
+        self.resolved_tools = sources;
         Some(())
     }
 
@@ -160,6 +161,8 @@ impl ContextWireInput {
             tool_config.insert("agent".into(), Value::Object(Fields::new()));
         }
         for key in [
+            "agent_name",
+            "agent_label",
             "tools",
             "mcps",
             "devices",
@@ -243,7 +246,7 @@ fn mcp_transport_fields(raw: Option<&str>) -> Option<Value> {
             return None;
         }
         let mut source = Map::new();
-        for key in ["name", "transport"] {
+        for key in ["name", "transport", "device"] {
             if let Some(field) = item.get(key) {
                 if field.get("$secret").is_some() {
                     return None;

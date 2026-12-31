@@ -149,6 +149,7 @@ async fn declared_mcp_tools_are_committed_before_connecting() {
         "title": "Product selection",
         "description": "Use the selection definition supplied by the product",
         "inputSchema": schema(),
+        "outputSchema": {"type":"object","properties":{"selected":{"type":"string"}}},
         "annotations": {"readOnlyHint":true},
         "_meta": {"anywhere/input":{"protocol":"anywhere-v1","state_writes":["next_cursor"]}},
     }]);
@@ -203,6 +204,12 @@ async fn declared_mcp_tools_are_committed_before_connecting() {
         if case == "stdio-conflict" {
             assert_eq!(record["status"], "failed", "{record}");
             assert_eq!(record["reason"], "mcp_parameter_conflict");
+            let result = engine.post(CONTEXT, Some(&token), json!({"session_id":session,"agent_id":"m"})).await;
+            let source = &result["mounts"]["mcps"][0];
+            assert_eq!(source["status"], "failed");
+            assert_eq!(source["transport"], "stdio");
+            assert_eq!(source["reason"], "mcp_parameter_conflict");
+            assert_eq!(source["tools"], json!([]));
             assert!(!ended.iter().any(|fact| fact.kind == "tool.dispatched"));
             let observed = std::mem::take(&mut *fixture.captures.lock().unwrap());
             assert!(observed.methods.is_empty());
@@ -269,6 +276,20 @@ async fn declared_mcp_tools_are_committed_before_connecting() {
             })).await;
             assert_eq!(context["projection_status"], "available", "{case}");
             assert_eq!(context["wire"]["request"]["tools"], model["tools"], "{case}");
+            let mounts = &context["mounts"];
+            assert_eq!(mounts["agent_name"], "m");
+            assert_eq!(mounts["builtins"][0]["name"], "ListSubagents");
+            assert!(mounts["permission"]["rules"].is_array());
+            let service = &mounts["mcps"][0];
+            assert_eq!(service["transport"], if stdio { "stdio" } else { "http" });
+            assert_eq!(service["status"], "ok");
+            assert_eq!(service["tools"][0]["name"], TOOL);
+            assert_eq!(service["tools"][0]["input_schema"], schema());
+            let expected = if tool_list.is_some() { &declared[0]["outputSchema"] } else { &Value::Null };
+            assert_eq!(service["tools"][0].get("output_schema"), Some(expected));
+            assert!(!mounts.to_string().contains("Authorization"));
+            assert!(!mounts.to_string().contains("anywhere/input"));
+            assert!(!model["tools"].to_string().contains("outputSchema"));
         }
         if call {
             assert_eq!(observed.tool_params.len(), 1);
@@ -578,7 +599,7 @@ async fn declared_mcp_tool_catalogue_changes_at_the_next_step_boundary() {
     engine.stop().await;
 }
 
-// @scenario tool-assembly-manifest@3b2e6046e0f0b9e4
+// @scenario tool-assembly-manifest@4b22332aa2963301
 #[tokio::test]
 async fn approved_dynamic_manifest_survives_restart_and_follows_the_next_step_boundary() {
     let fixture = Fixture::start().await;

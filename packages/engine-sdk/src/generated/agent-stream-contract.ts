@@ -21,6 +21,50 @@ const schema = {
     "live": "Committed document records never carry live progress. The ordered live events continue from the current live baseline. Opening and SQL recovery provide the complete live snapshot."
   },
   "$defs": {
+    "usageTotals": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "prompt_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "completion_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "cached_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "cache_hit_rate": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "prompt_tokens",
+        "completion_tokens",
+        "cached_tokens",
+        "cache_hit_rate"
+      ],
+      "additionalProperties": false
+    },
     "safeRevision": {
       "type": "integer",
       "minimum": 0,
@@ -68,7 +112,15 @@ const schema = {
           "type": "object",
           "properties": {
             "agent": {
-              "$ref": "#/$defs/committedDocument"
+              "$ref": "#/$defs/committedDocument",
+              "properties": {
+                "run_usage": {
+                  "$ref": "#/$defs/usageTotals"
+                },
+                "session_usage": {
+                  "$ref": "#/$defs/usageTotals"
+                }
+              }
             },
             "inbox": {
               "$ref": "#/$defs/committedDocument"

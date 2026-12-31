@@ -558,6 +558,7 @@ fn run_fields(source: &Fields) -> Fields {
             );
         }
     }
+    object(&mut fields, source, "usage", |u| scalars(u, &[], &["prompt_tokens", "completion_tokens", "cached_tokens", "cache_hit_rate"], &[], TextMode::Preview));
     object(&mut fields, source, "trigger", trigger);
     // The same projection also validates the public payload of a committed docs batch.
     let trigger_seq = source
@@ -602,6 +603,8 @@ pub(crate) fn timeline_fields(kind: TimelineKind, source: &Fields) -> PublicFiel
                 TextMode::Detail,
             );
             object(&mut fields, source, "timing", timing);
+            object(&mut fields, source, "usage", usage);
+            fields.extend(scalars(source, &[], &["ttft_ms", "throughput_tps"], &[], TextMode::Preview));
             fields
         }
         ToolProposal | ToolDispatch | ToolEnd | ApprovalStart | ApprovalEnd | WaitStart

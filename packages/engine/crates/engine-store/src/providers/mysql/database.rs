@@ -357,7 +357,11 @@ impl MysqlProvider {
             if action == Action::Status { return Ok(Some(version)); }
             if action == Action::Upgrade {
                 for step in migration::pending(version, migration::STEPS)? {
-                    (&mut *conn).execute(raw_sql(step.mysql)).await.map_err(backend)?;
+                    if step.from == 4 {
+                        backfill_metrics(&mut *conn, step.mysql).await?;
+                    } else {
+                        (&mut *conn).execute(raw_sql(step.mysql)).await.map_err(backend)?;
+                    }
                     let changed = sqlx_core::query::query("UPDATE engine_schema SET version = ? WHERE singleton = 1 AND version = ?")
                         .bind(step.from + 1).bind(step.from).execute(&mut *conn).await.map_err(backend)?;
                     if changed.rows_affected() != 1 { return Err(StoreError::UnsupportedDatabase); }
@@ -401,6 +405,9 @@ impl MysqlProvider {
                         AND COLUMN_NAME = 'is_main' AND DATA_TYPE = 'tinyint' AND IS_NULLABLE = 'NO')
                  -- BL-30: the agent name column, nullable for every row written before it.
                  AND EXISTS (SELECT 1 FROM information_schema.COLUMNS
+                      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'view_agent'
+                        AND COLUMN_NAME = 'model_metrics' AND DATA_TYPE = 'longtext' AND IS_NULLABLE = 'YES')
+                     AND EXISTS (SELECT 1 FROM information_schema.COLUMNS
                       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'view_agent'
                         AND COLUMN_NAME = 'agent_name' AND DATA_TYPE = 'longtext' AND IS_NULLABLE = 'YES')
                  AND EXISTS (SELECT 1 FROM information_schema.COLUMNS
@@ -1350,4 +1357,38 @@ mod tests {
             0
         );
     }
+}
+
+async fn backfill_metrics(conn: &mut sqlx_mysql::MySqlConnection, update_card: &str) -> Result<(), StoreError> {
+    use sqlx_core::{query::query, query_as::query_as};
+    let agents = query_as::<_, (String, String, String)>(
+        "SELECT product_id COLLATE utf8mb4_0900_ai_ci, session_id COLLATE utf8mb4_0900_ai_ci,
+                agent_id COLLATE utf8mb4_0900_ai_ci FROM view_agent",
+    ).fetch_all(&mut *conn).await.map_err(StoreError::backend)?;
+    for (product, session, agent) in agents {
+        let mut history_metrics = crate::store::model_metrics::MetricHistory::default();
+        let mut seq = 0_i64;
+        loop {
+            let calls = query_as::<_, (i64, String, String)>(
+                "SELECT seq, run_id COLLATE utf8mb4_0900_ai_ci, content FROM journal
+                 WHERE product_id=? AND session_id=? AND agent_id=? AND seq > ?
+                 AND type='model.call' AND NOT imported AND run_id IS NOT NULL ORDER BY seq LIMIT 16",
+            ).bind(&product).bind(&session).bind(&agent).bind(seq)
+                .fetch_all(&mut *conn).await.map_err(StoreError::backend)?;
+            let done = calls.len() < 16;
+            for (next, run, content) in calls {
+                history_metrics.replay(&run, &content)?;
+                seq = next;
+            }
+            if done { break; }
+        }
+        for (run, usage) in history_metrics.runs {
+            query(update_card).bind(usage.to_string()).bind(&product).bind(&session).bind(&agent).bind(run)
+                .execute(&mut *conn).await.map_err(StoreError::backend)?;
+        }
+        query("UPDATE view_agent SET model_metrics=? WHERE product_id=? AND session_id=? AND agent_id=?")
+            .bind(history_metrics.metrics.encode()?).bind(product).bind(session).bind(agent)
+            .execute(&mut *conn).await.map_err(StoreError::backend)?;
+    }
+    Ok(())
 }

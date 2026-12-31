@@ -445,7 +445,34 @@ export interface ContextEntriesResponse {
   };
 }
 
+export interface ContextMountedTool {
+  name: string;
+  title: string | null;
+  description: string;
+  read_only: boolean;
+  input_schema: Record<string, unknown>;
+  /** Missing on legacy records and built-ins, null for an undeclared output. */
+  output_schema?: Record<string, unknown> | null;
+}
+
+/** SV-15. Same effective config and committed declarations as the current preview. */
+export interface ContextMounts {
+  is_main: boolean;
+  agent_name: string | null;
+  agent_label: string | null;
+  builtins: ContextMountedTool[];
+  mcps: Array<{
+    name: string; transport: string | null; device: string | null;
+    status: "ok" | "failed" | null; reason: string | null; tools: ContextMountedTool[];
+  }>;
+  skills: Array<{ name: string; description: string | null; device: string | null; path: string | null }>;
+  subagents: Array<{ name: string; label?: string; description?: string; model_policy?: unknown }>;
+  permission: Omit<PermissionInput, "reviewer"> | null;
+}
+
 export interface ContextResponse {
+  projection_status?: "available" | "projection_unavailable" | "no_effective_config";
+  mounts?: ContextMounts;
   session_id: string;
   agent_id: string;
   rev: number;
@@ -527,6 +554,7 @@ export interface ToolCardPayload {
  * User input text is not here; it is on that turn's user message card in `messages`.
  */
 export interface RunCardPayload {
+  usage?: UsageTotals | null;
   title?: string | null;
   trigger?: { kind: string; request_id?: string };
   /** Exact timeline entry key of the input that woke this run. */
@@ -653,7 +681,7 @@ export interface LiveStats {
   first_token_ms: number;
   /** A running count estimated by the engine from the fragment text received so far. */
   output_tokens: number;
-  /** Null on the first fragment; otherwise kept to one decimal place. */
+  /** Average since request dispatch, including the initial wait. Null without a positive elapsed time. */
   tokens_per_s: number | null;
   estimated: true;
 }
@@ -916,8 +944,19 @@ export interface ContextUsage {
   reason?: 'projection_unavailable';
 }
 
+/** Committed usage of this agent only. The hit rate is a fraction of total prompt tokens. */
+export interface UsageTotals {
+  prompt_tokens: number | null;
+  completion_tokens: number | null;
+  cached_tokens: number | null;
+  cache_hit_rate: number | null;
+}
+
 /** The speed of the last successful model call (SV-09). Both nullable fields are null when there were no streaming fragments. */
 export interface LastCall {
+  prompt_tokens?: number | null;
+  cached_tokens?: number | null;
+  cache_creation_tokens?: number | null;
   /** From request dispatch to the first streaming fragment (thinking counts). */
   first_token_ms: number | null;
   /** From request dispatch to the first **content** fragment; null when there is no content (pure tool call / empty answer).
@@ -926,6 +965,7 @@ export interface LastCall {
   duration_ms: number;
   /** Null when the provider did not report output usage; zero means a measured zero. */
   completion_tokens: number | null;
+  /** Output tokens per second over the full request, including time to first token. */
   tokens_per_s: number | null;
 }
 
@@ -1011,6 +1051,8 @@ export interface AgentSnapshot {
   workspace: AgentWorkspace | null;
   context_usage: ContextUsage | null;
   last_call: LastCall | null;
+  run_usage?: UsageTotals | null;
+  session_usage?: UsageTotals | null;
   /** An empty array when there is no todo list. */
   todos: AgentTodo[];
 }

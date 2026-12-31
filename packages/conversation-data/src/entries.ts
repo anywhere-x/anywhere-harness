@@ -17,6 +17,7 @@ export interface RunEntry extends ConversationEntry {
   kind: 'run';
   runId: string;
   terminal: boolean;
+  usage?: import("@anywhere-x/engine-sdk").UsageTotals;
   triggerEntryKey?: string;
   rewindCheckpointId?: string;
   rewindToSeq?: number;

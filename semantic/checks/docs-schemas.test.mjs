@@ -85,7 +85,9 @@ test("a copy that parses the same but is not the same text is blocked, naming th
   const moved = failures(DOCS + "observation.schema.json", (source) => source.replace('                },\n                "percent": {\n', '                }\n ,\n                "percent": {\n'));
   assert.equal(moved.length, 1);
   assert.equal(moved[0].id, "接入手册 Schema");
-  assert.match(moved[0].message, /observation\.schema\.json 与规范 .*文本不同（已忽略 \$ref 路径前缀）：规范第 1204 行 "                },"，副本第 1204 行 "                }"（规范共 \d+ 行，副本共 \d+ 行）/);
+  const source = readNormalized(join(root, DOCS + "observation.schema.json"));
+  const line = source.split('                },\n                "percent": {\n')[0].split("\n").length;
+  assert.match(moved[0].message, new RegExp(String.raw`observation\.schema\.json 与规范 .*文本不同（已忽略 \$ref 路径前缀）：规范第 ${line} 行 "                },"，副本第 ${line} 行 "                }"（规范共 \d+ 行，副本共 \d+ 行）`));
   // The structural comparison is silent: the copy still parses to exactly the specification's object.
   assert.doesNotMatch(moved[0].message, /不一致（已忽略 \$ref 路径前缀）/);
   assert.doesNotMatch(moved[0].message, /不是合法 JSON/);

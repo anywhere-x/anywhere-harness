@@ -60,7 +60,7 @@ impl<'r> FoldedRow<'r> {
     // Catalogue compaction is a journal-only replacement. Body and digest
     // must travel together. Only the last fact carries the replay anchor.
     pub(crate) fn journal_fact<'a>(
-        &self,
+        &'a self,
         first_seq: u64,
         version: RunVersion,
         catalogue: &'a BTreeMap<u64, (String, String)>,
@@ -70,6 +70,7 @@ impl<'r> FoldedRow<'r> {
     {
         let (content, digest) = catalogue
             .get(&self.seq)
+            .or(self.terminal_content.as_ref())
             .map(|(body, digest)| (body.as_str(), digest.as_str()))
             .unwrap_or((&self.draft.serialized, &self.draft.digest));
         FactWrite {

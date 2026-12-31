@@ -159,6 +159,7 @@ CREATE TABLE IF NOT EXISTS view_agent (
     parent_call_id TEXT,
     definition_name TEXT,
     agent_name TEXT,
+    model_metrics TEXT,
     task_title BYTEA,
     creation_state TEXT NOT NULL,
     status TEXT NOT NULL,
@@ -715,4 +716,4 @@ CREATE TABLE IF NOT EXISTS engine_schema (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
     version INTEGER NOT NULL CHECK (version > 0)
 );
-INSERT INTO engine_schema (singleton, version) VALUES (1, 3);
+INSERT INTO engine_schema (singleton, version) VALUES (1, 5);

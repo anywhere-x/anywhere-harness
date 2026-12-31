@@ -24,6 +24,19 @@ pub(crate) const STEPS: &[Step] = &[
         postgres: include_str!("postgres/v2_to_v3.sql"),
         mysql: include_str!("mysql/v2_to_v3.sql"),
     },
+    Step {
+        from: 3,
+        sqlite: include_str!("sqlite/v3_to_v4.sql"),
+        postgres: include_str!("postgres/v3_to_v4.sql"),
+        mysql: include_str!("mysql/v3_to_v4.sql"),
+    },
+    // SV-09: parameterized once per measured Run by the offline history fold.
+    Step {
+        from: 4,
+        sqlite: include_str!("sqlite/v4_to_v5.sql"),
+        postgres: include_str!("postgres/v4_to_v5.sql"),
+        mysql: include_str!("mysql/v4_to_v5.sql"),
+    },
 ];
 pub const VERSION: i32 = 1 + STEPS.len() as i32;
 
@@ -77,8 +90,8 @@ mod tests {
             .is_err()
         );
         assert_eq!(pending(2, &[step(1), step(2)]).unwrap().len(), 1);
-        assert_eq!(pending(1, STEPS).unwrap().len(), 2);
-        assert_eq!(pending(2, STEPS).unwrap().len(), 1);
+        assert_eq!(pending(1, STEPS).unwrap().len(), 4);
+        assert_eq!(pending(2, STEPS).unwrap().len(), 3);
         assert!(pending(VERSION, STEPS).unwrap().is_empty());
     }
 }
