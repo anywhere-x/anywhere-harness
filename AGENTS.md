@@ -148,11 +148,11 @@ Run the existing entries directly first; do not re-explore the test framework or
 
 ```sh
 npm run test:env
-npm run check
+npm run check -- --defer-windows # on a Windows host: npm run check -- --defer-posix
 npm test
 ```
 
-All three MUST really exit 0. `npm test` first runs the locked Rust workspace tests, then builds and tests the device-protocol, engine-sdk, engine-runtime and other Node packages in order. The device integration tests run the Rust `anywhere-device`. The three-database contracts, native device capabilities on target platforms, and browser and desktop installation acceptance each take their evidence through their own entries.
+All three MUST really exit 0. `npm run check` is the strict consistency check: once evidence exists on a host, it fails every native gap that was not explicitly deferred — Windows-only scenarios off Windows, POSIX-only scenarios on Windows — so it takes this host's flag, `--defer-windows` off Windows and `--defer-posix` on a Windows host (`map.mjs --changed` takes the same one). A flag defers, it does not pass: the scenarios it defers are reported as "target platform not verified" with their constraint numbers, and a declared-native test that did run on this host and failed is a failure like any other. `npm test` first runs the locked Rust workspace tests, then builds and tests the device-protocol, engine-sdk, engine-runtime and other Node packages in order. The device integration tests run the Rust `anywhere-device`. The three-database contracts, native device capabilities on target platforms, and browser and desktop installation acceptance each take their evidence through their own entries.
 
 The engine tests clean and rebuild the shared SDK `dist`, **MUST NOT run in parallel with the product build or with product tests that depend on the SDK**. When verifying both repositories, finish this repository's final verification first, then run the tests the product repository's specification requires. Do not modify source, tests, specifications or build inputs during a final whole run; subagents MUST follow this order too, and MUST NOT clean the same artefacts in parallel.
 
@@ -181,7 +181,7 @@ The engine tests clean and rebuild the shared SDK `dist`, **MUST NOT run in para
 
 ### Final delivery gates
 
-- Environment check, consistency check and `npm test` on the target platform MUST all exit 0. The three-database behaviour, cluster failure, concurrency performance and platform-specific scenarios are accepted through their corresponding release entries. Sandbox and process reclamation are measured on the target system, and the test report states the actual platform and coverage.
+- Environment check, the consistency check with this host's flag (`npm run check -- --defer-windows` off Windows, `--defer-posix` on a Windows host) and `npm test` on the target platform MUST all exit 0. The scenarios the flag defers are reported as "target platform not verified", never as passed. The three-database behaviour, cluster failure, concurrency performance and platform-specific scenarios are accepted through their corresponding release entries. Sandbox and process reclamation are measured on the target system, and the test report states the actual platform and coverage.
 - Do not use pipes such as `command | tail` that hide the exit code of the command under test; write long logs to the tool's log file and read it from there, keeping the real execution status.
 - The whole-run `outcome` in `.harness/results.json` MUST be `pass`, and the digest MUST correspond to the current inputs; when the specification or test inputs change afterwards, form the corresponding evidence again — an old pass MUST NOT be reused.
 - A single-database tier's `results-cluster-<db>.json` has two fields: `scope_outcome` is the range that tier ran itself, `outcome` is computed over the full suite. When only one database runs, `outcome` is necessarily `fail` (the other lanes did not run in the same invocation), and this is not a failure — report by `scope_outcome`, `exit_code` and the per-file results, and state that it is a partial tier. Only the full cluster tier's `outcome` is the verdict over the full suite.
@@ -219,7 +219,7 @@ Measured after the change: 551.9 seconds, 1010/1010, `digest == end_digest` (one
 
 Still open: the tier runs the standard lanes again in the same invocation. Reusing the regular suite's records by input hash would need the suite report to say which records it borrowed, and every reader of `results.json` to understand that, so that one `--with-cluster` invocation remains one complete piece of evidence.
 
-Also still open, and older than this change: `notice_intake_postgres.rs` is declared under `cluster_files.postgres`, but only `--with-cluster=pg` selects it (that lane's `storeContractSelections` takes the declared files of the chosen database and the shared list). The full tier's `cluster:store-contracts` builds `anywhere-engine-store` only, and this target belongs to `anywhere-engine-server`, so the full tier never runs it and its file is absent from the full tier's `results.json`; the standard tier runs it with no PostgreSQL URL, which is 0 cases. So the full tier never refreshes its record. `npm run test:release` therefore needs a `--with-cluster=pg` run after code changes regardless of the full tier.
+Also still open, and older than this change: `notice_intake_postgres.rs` is declared under `cluster_files.postgres`, but only `--with-cluster=pg` selects it (that lane's `storeContractSelections` takes only the declared files of the chosen database, `cluster_files[database]`; the shared Store files are produced by the complete cluster lane, `npm test -- --with-cluster`, and by nothing else). The full tier's `cluster:store-contracts` builds `anywhere-engine-store` only, and this target belongs to `anywhere-engine-server`, so the full tier never runs it and its file is absent from the full tier's `results.json`; the standard tier runs it with no PostgreSQL URL, which is 0 cases. So the full tier never refreshes its record. `npm run test:release` therefore needs a `--with-cluster=pg` run after code changes regardless of the full tier.
 
 ### Reliability constraints
 

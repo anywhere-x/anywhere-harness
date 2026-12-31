@@ -24,7 +24,7 @@ anywhere-device config --type https --host 0.0.0.0 --port 8443 --cert /etc/devic
 anywhere-device config --type http --host 127.0.0.1 --port 8080
 ```
 
-选择其中一行，然后运行 `start`。修改正在运行的配置文件后，运行 `restart`。不带 TLS 的 HTTP 只限回环地址。HTTPS 需要服务器证书链和一个属主私有的密钥。通配监听地址不是客户端可用的地址：请把证书所覆盖的服务器名交给客户端。远程引擎请使用 HTTPS/WSS。引擎地址可以带部署前缀。所选引擎必须接受反向连接，并已配置主密钥环。独立连接不需要产品 JWT。经引擎调用的客户端仍然需要有效的引擎访问权限和设备操作令牌。
+选择其中一行，然后运行 `start`。修改正在运行的配置文件后，运行 `restart`。不带 TLS 的 HTTP 只限回环地址。HTTPS 需要服务器证书链和一个属主私有的密钥。在 Windows 上这是访问列表的事实，对应 POSIX 上的 `chmod 600`：证书不得被其他账户写入，密钥只允许本账户、`SYSTEM` 和管理员组读取，其他账户一律不得读取（`icacls <文件> /inheritance:r /grant:r <账户>:(F)`）。通配监听地址不是客户端可用的地址：请把证书所覆盖的服务器名交给客户端。远程引擎请使用 HTTPS/WSS。引擎地址可以带部署前缀。所选引擎必须接受反向连接，并已配置主密钥环。独立连接不需要产品 JWT。经引擎调用的客户端仍然需要有效的引擎访问权限和设备操作令牌。
 
 <a id="explicit-plaintext-ws-on-a-trusted-network"></a>
 

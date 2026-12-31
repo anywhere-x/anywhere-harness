@@ -38,6 +38,17 @@ const exeSuffix = process.platform === 'win32' ? '.exe' : '';
  * fixture gap. `test-engine.mjs` is the first entry. */
 const driverScripts = ['scripts/test-engine.mjs', 'scripts/with-cargo.mjs', 'scripts/test-engine-select.mjs',
   'scripts/machine.mjs', 'scripts/rust-test-scheduling.mjs', 'scripts/rust-target-cache.mjs', 'scripts/lockfile-platforms.mjs'];
+/* What a driver script reads as it loads, beside the scripts: lockfile-platforms.mjs derives its platform
+ * list from the entry packages' manifests when it is imported, resolved from its own location, so a fixture
+ * that copies the driver without these two files fails to load it (ENOENT on packages/engine/package.json). */
+const driverInputs = ['packages/engine/package.json', 'packages/device/package.json'];
+function copyDriver(root, extra = []) {
+  for (const path of [...driverScripts, ...extra, ...driverInputs]) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    cpSync(new URL(`../../../../${path}`, import.meta.url), join(root, path));
+  }
+  cpSync(new URL('../scripts', import.meta.url), join(root, '.agents/skills/develop-harness/scripts'), { recursive: true });
+}
 
 function rustOutput(summary, { artifact = true } = {}) {
   const source = '/fixture/packages/engine/crates/example/tests/contract.rs';
@@ -156,14 +167,17 @@ test('compilation alone does not prove a Rust helper or a cfg-disabled test modu
 });
 
 /* A file that mixes always-present tests with tests the producer gated behind a
- * configuration. A build without that configuration honestly lacks the gated
- * cases, so the file is attributed on its always-present tests alone; an ungated
- * case that did not run still withholds the file. */
-function mixedSource(gate, { ran, wrapper = '' }) {
+ * configuration. A build without that configuration, or a host where a platform
+ * condition does not hold, honestly lacks the gated cases, so the file is
+ * attributed on its always-present tests alone; an ungated case that did not run
+ * still withholds the file. `failed` names the cases the harness reported FAILED. */
+function mixedSource(gate, { ran, wrapper = '', failed = [] }) {
+  const outcome = failed.length ? 'FAILED' : 'ok';
   const result = collectRustEvidence({ root: '/fixture', cwd: '/fixture/packages/engine',
-    output: rustOutput(`test result: ok. ${ran.length} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;`)
+    output: rustOutput(`test result: ${outcome}. ${ran.length - failed.length} passed; ${failed.length} failed; 0 ignored; 0 measured; 0 filtered out;`)
       .replace('running 2 tests', `running ${ran.length} tests`)
-      .replace(/test root_case \.\.\. ok\ntest support::module_case \.\.\. ok/, ran.map(name => `test ${name} ... ok`).join('\n')),
+      .replace(/test root_case \.\.\. ok\ntest support::module_case \.\.\. ok/,
+        ran.map(name => `test ${name} ... ${failed.includes(name) ? 'FAILED' : 'ok'}`).join('\n')),
     exitCode: 0, watched: new Set(['packages/engine/crates/example/tests/contract.rs']),
     readDependency: () => 'crates/example/tests/contract.rs:\n',
     readSource: () => [
@@ -220,13 +234,15 @@ test('a cfg-gated module block keeps withholding only the fns declared inside it
   assert.equal(mixedSource('', { ran: ['always_present'], wrapper: inline }), undefined);
 });
 
-test('a platform condition is not a gate: its tests ran here and the file is still attributed', () => {
-  // Only a feature gate says "this case does not exist in the standard build".
-  // A platform condition (`unix`, `not(windows)`, `target_os`) is either true on
-  // this host, so the case compiled and ran, or false, so nothing from this file
-  // is produced here at all. Treating it as a gate emptied `required` and made
-  // the collector skip the whole file: 17 files that had a passing record lost it,
-  // among them device_approval.rs, which binds 15 scenarios.
+test('a platform condition is a host gate: its case may be absent here and the always-present cases still carry the file', () => {
+  // A feature gate says "this case does not exist in the standard build". A
+  // platform condition (`unix`, `not(windows)`, `target_os`) says "the host
+  // decides": where it holds the case compiled and ran, where it does not the
+  // host never compiled it. Requiring it anyway left every mixed file without a
+  // record on the host that lacks the case — on Windows,
+  // resource_lifecycle.rs and redis_observation/connection/tests.rs ran their
+  // always-present cases `ok` and were reported as if nothing of theirs had run,
+  // so a failure of exactly those cases passed for deferred POSIX evidence.
   const platformGates = [
     '#[cfg(not(windows))]\n',
     '#[cfg(unix)]\n',
@@ -238,23 +254,73 @@ test('a platform condition is not a gate: its tests ran here and the file is sti
     '#[cfg(not(target_family = "windows"))]\n',
     '#[cfg(any(unix, target_os = "android"))]\n',
   ];
+  const always = ['always_present', 'second_always_present'];
   for (const gate of platformGates) {
     // The platform case ran, so it is simply one of the declared tests.
     const ran = ['always_present', 'behind_the_feature', 'second_always_present'];
     assert.equal(mixedSource(gate, { ran })?.status, 'pass', gate.trim());
     assert.equal(mixedSource(gate, { ran })?.tests.length, 3, gate.trim());
-    // A platform case that did NOT run still withholds the file: the file
-    // claims a test the harness did not report, and that is not a pass.
-    assert.equal(mixedSource(gate, { ran: ['always_present', 'second_always_present'] }), undefined, gate.trim());
+    // The platform case did not compile here: the file is still recorded, on
+    // exactly the cases that ran, and the absent case is not among them.
+    const record = mixedSource(gate, { ran: always });
+    assert.equal(record?.status, 'pass', gate.trim());
+    assert.deepEqual(record.tests.map(({ name }) => name), always, gate.trim());
   }
   // A feature gate remains a gate, alone and inside a platform combination.
   for (const gate of ['#[cfg(feature = "database-contract-tests")]\n', '#[cfg(all(unix, feature = "database-contract-tests"))]\n']) {
-    assert.equal(mixedSource(gate, { ran: ['always_present', 'second_always_present'] })?.status, 'pass', gate.trim());
+    assert.equal(mixedSource(gate, { ran: always })?.status, 'pass', gate.trim());
   }
-  // The whole test module behind a platform condition is not a gate either.
+  // The whole test module behind a platform condition is gated as well: its cases
+  // are attributed when they ran and not required when they did not.
   const block = '#[cfg(all(test, unix))]\nmod tests {\n    #[test] fn gated_helper_case() {}\n}\n';
   assert.equal(mixedSource('#[cfg(feature = "database-contract-tests")]\n',
     { ran: ['always_present', 'gated_helper_case', 'second_always_present'], wrapper: block })?.status, 'pass');
+  assert.deepEqual(mixedSource('#[cfg(feature = "database-contract-tests")]\n', { ran: always, wrapper: block })?.tests.map(({ name }) => name), always);
+});
+
+/* The case the regression was found on: one always-present fn passing and one
+ * `#[cfg(unix)]` fn absent from the transcript, as a Windows host produces the
+ * file. Each rule that still withholds a record is pinned beside it, so relaxing
+ * the gate cannot relax them. */
+test('a mixed file is recorded on a host that lacks its platform case, and only on cases that ran', () => {
+  const unix = '#[cfg(unix)]\n';
+  const always = ['always_present', 'second_always_present'];
+  const record = mixedSource(unix, { ran: always });
+  assert.equal(record?.status, 'pass');
+  assert.deepEqual(record.tests.map(({ name, status }) => [name, status]), [['always_present', 'ok'], ['second_always_present', 'ok']]);
+  // An ungated case that is absent withholds the file, gated case or not.
+  assert.equal(mixedSource(unix, { ran: ['behind_the_feature', 'second_always_present'] }), undefined);
+  // Nothing ran: no record, so an empty or filtered harness cannot pass the file.
+  assert.equal(mixedSource(unix, { ran: [] }), undefined);
+  // A failure of an always-present case is a failing record. This is the record
+  // whose absence let a Windows failure pass for deferred POSIX evidence.
+  assert.equal(mixedSource(unix, { ran: always, failed: ['second_always_present'] })?.status, 'fail');
+  // When the gated case ran here and failed, that is a failure too.
+  assert.equal(mixedSource(unix, { ran: [...always, 'behind_the_feature'], failed: ['behind_the_feature'] })?.status, 'fail');
+  // A file with nothing but platform cases keeps the former rule: on the host that
+  // compiles them they are all required, and a host that compiles only some of
+  // them writes no record, which leaves the file a gap for the native-evidence
+  // declarations to explain.
+  const file = 'packages/engine/crates/example/tests/contract.rs';
+  const hostOnlySource = [
+    '#[cfg(any(target_os = "macos", target_os = "linux"))]',
+    '#[tokio::test]',
+    'async fn on_macos_or_linux() {}',
+    '#[cfg(windows)]',
+    '#[test]',
+    'fn on_windows() {}',
+  ].join('\n');
+  const hostOnly = ran => collectRustEvidence({ root: '/fixture', cwd: '/fixture/packages/engine', exitCode: 0,
+    output: rustOutput(`test result: ok. ${ran.length} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;`)
+      .replace('running 2 tests', `running ${ran.length} tests`)
+      .replace(/test root_case \.\.\. ok\ntest support::module_case \.\.\. ok/, ran.map(name => `test ${name} ... ok`).join('\n')),
+    watched: new Set([file]), readDependency: () => 'crates/example/tests/contract.rs:\n', readSource: () => hostOnlySource,
+  }).files[file];
+  // Both cases reported: the file is recorded on the host that compiled both.
+  assert.equal(hostOnly(['on_macos_or_linux', 'on_windows'])?.status, 'pass');
+  // Only one of them reported, or none: no record on that host, as before this rule.
+  assert.equal(hostOnly(['on_windows']), undefined);
+  assert.equal(hostOnly([]), undefined);
 });
 
 test('a condition that holds in the standard build is no gate, whatever shape it is written in', () => {
@@ -291,13 +357,15 @@ test('a condition that holds in the standard build is no gate, whatever shape it
   for (const gate of absent) {
     assert.equal(mixedSource(gate, { ran: ['always_present', 'second_always_present'] })?.status, 'pass', gate.trim());
   }
-  // A predicate this does not know never decides on its own: on its own, or
-  // beside a feature in `any`, the condition is `unknown` and the case stays
-  // required — `any(unix, feature = "a")` may well hold here, so its absence
-  // is a harness that did not report it, not a build that lacks it.
+  // A predicate this does not know is a host gate, on its own or beside a feature
+  // in `any`: `any(unix, feature = "a")`, `debug_assertions` and `miri` are decided
+  // by the host, not by the standard build, so the case may honestly be absent
+  // here. The always-present cases then carry the file, and a case that ran here
+  // is attributed like any other.
+  const always = ['always_present', 'second_always_present'];
   for (const gate of ['#[cfg(unix)]\n', '#[cfg(debug_assertions)]\n', '#[cfg(any(unix, feature = "a"))]\n',
     '#[cfg(not(unix))]\n', '#[cfg(any(unix, windows))]\n', '#[cfg(miri)]\n']) {
-    assert.equal(mixedSource(gate, { ran: ['always_present', 'second_always_present'] }), undefined, gate.trim());
+    assert.equal(mixedSource(gate, { ran: always })?.status, 'pass', gate.trim());
     assert.equal(mixedSource(gate, { ran: ['always_present', 'behind_the_feature', 'second_always_present'] })?.status, 'pass', gate.trim());
   }
 });
@@ -330,6 +398,49 @@ test('every anchor file is attributed from the tests the standard lane really ra
     assert.equal(record?.status, 'pass', `${file}: ${record ? record.status : 'not attributed'}`);
     assert.deepEqual(record.tests.map(({ name }) => name).sort(),
       names.map(name => `anchor::${name}`).sort(), `${file}: exactly the cases that ran are attributed`);
+  }
+});
+
+/* The two real files the host-gate regression was found on, read from this
+ * checkout. Each mixes always-present cases with a `#[cfg(unix)]` case; the
+ * transcript is the one a Windows host produces — the former ran, the latter was
+ * never compiled. The names are read from the file, so a case added later is
+ * covered without editing this test; the shape each file must keep is the
+ * `#[cfg(unix)]` line directly above the test attribute of the case it gates. */
+const MIXED_ANCHORS = ['engine-server/src/device_tools/local/resource_lifecycle.rs',
+  'engine-server/src/redis_observation/connection/tests.rs'];
+function unixGatedCases(lines) {
+  const gated = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*#\[cfg\(unix\)\]\s*$/.test(lines[i])) continue;
+    // The item the gate applies to: its attributes, then the fn.
+    let test = false, name;
+    for (let k = i + 1; k < lines.length && !name; k++) {
+      const line = lines[k].trim();
+      if (/^#\[(?:tokio::)?test/.test(line)) test = true;
+      else if (line.startsWith('#[') || !line || line.startsWith('//')) continue;
+      else if (test) name = /^(?:pub\s+)?(?:async\s+)?fn\s+(\w+)/.exec(line)?.[1];
+      else break;
+    }
+    if (name) gated.push(name);
+  }
+  return gated;
+}
+test('a real mixed file gets its record on a host that does not compile its #[cfg(unix)] case', () => {
+  for (const file of MIXED_ANCHORS) {
+    const text = readFileSync(join(rootOfCheckout, CRATES, file), 'utf8');
+    const declared = [...text.matchAll(/#\[(?:tokio::)?test(?:\([^]*?\))?\]\s*(?:(?:#\[[^]*?\]|\/\/[^\r\n]*)\s*)*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)/g)]
+      .map(match => match[1]);
+    const gated = unixGatedCases(text.split(/\r?\n/));
+    assert.ok(gated.length > 0, `${file}: no #[cfg(unix)] case directly above a test attribute any more; re-point this anchor`);
+    assert.ok(declared.some(name => !gated.includes(name)), `${file}: no always-present case left`);
+    const windows = declared.filter(name => !gated.includes(name));
+    const record = attributeFromCheckout(file, windows);
+    assert.equal(record?.status, 'pass', `${file}: ${record ? record.status : 'not attributed'}`);
+    assert.deepEqual(record.tests.map(({ name }) => name).sort(), windows.map(name => `anchor::${name}`).sort(),
+      `${file}: exactly the cases a Windows harness ran are attributed`);
+    // An always-present case the harness did not report still withholds the file.
+    assert.equal(attributeFromCheckout(file, windows.slice(1)), undefined, `${file}: a missing always-present case`);
   }
 });
 
@@ -1585,10 +1696,7 @@ test('the formal driver builds a fresh SDK once before Rust reverse tests load i
     }
     const driver = 'scripts/test-engine.mjs';
     mkdirSync(join(root, 'scripts'));
-    for (const path of [...driverScripts, 'scripts/rust-test-scheduling.test.mjs']) {
-      cpSync(new URL(`../../../../${path}`, import.meta.url), join(root, path));
-    }
-    cpSync(new URL('../scripts', import.meta.url), join(root, '.agents/skills/develop-harness/scripts'), { recursive: true });
+    copyDriver(root, ['scripts/rust-test-scheduling.test.mjs']);
     const productDeviceFile = 'packages/engine/crates/engine-server/src/product_device/ws_smoke.mjs';
     const nativeProduct = ['darwin', 'linux', 'win32'].includes(process.platform);
     put('semantic/config.json', JSON.stringify({ ...config, tests: ['packages/*/tests/**', dirname(productDeviceFile), 'scripts/rust-test-scheduling.test.mjs'] }));
@@ -1720,10 +1828,7 @@ test('Rust test entry reuses and reclaims only its own cache', t => {
   const { root } = fixture(t, { pass });
   mkdirSync(join(root, 'scripts'));
   mkdirSync(join(root, 'packages/engine'), { recursive: true });
-  for (const path of driverScripts) {
-    cpSync(new URL(`../../../../${path}`, import.meta.url), join(root, path));
-  }
-  cpSync(new URL('../scripts', import.meta.url), join(root, '.agents/skills/develop-harness/scripts'), { recursive: true });
+  copyDriver(root);
   writeFileSync(join(root, 'fake-cargo.mjs'), `
     import childProcess from 'node:child_process';
     import { mkdirSync, truncateSync, writeFileSync, writeSync } from 'node:fs';
@@ -1825,10 +1930,7 @@ test('the cluster suite records the complete macOS SQLite target before starting
   const targetDir = join(root, 'shared-target');
   mkdirSync(join(root, 'scripts'));
   mkdirSync(join(root, 'packages/engine'), { recursive: true });
-  for (const path of driverScripts) {
-    cpSync(new URL(`../../../../${path}`, import.meta.url), join(root, path));
-  }
-  cpSync(new URL('../scripts', import.meta.url), join(root, '.agents/skills/develop-harness/scripts'), { recursive: true });
+  copyDriver(root);
   writeFileSync(join(root, sqliteFile), '#[test] fn sqlite_case() {}\n');
   writeFileSync(join(root, 'fake-cargo.mjs'), `
     import assert from 'node:assert/strict';

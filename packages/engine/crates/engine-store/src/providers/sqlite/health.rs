@@ -32,12 +32,13 @@ impl SqliteProbes {
         Self::with_budgets(path, HEALTH_BUDGET, READINESS_BUDGET)
     }
 
-    /// The same probes with budgets of the caller's choosing. Production keeps `new`; a test asks
-    /// for a longer health budget where what is under test is that a probe recovers once the Store's
-    /// lock is released, and the production budget is the host's load to meet (under a full parallel
-    /// run on Windows a probe did not open the file within 100 ms for five seconds straight,
-    /// 2026-12-31).
-    pub fn with_budgets(path: PathBuf, health_budget: Duration, readiness_budget: Duration) -> Self {
+    /// Module-private on purpose: the budgets are the contract. A blocked check fails within
+    /// `HEALTH_BUDGET` / `READINESS_BUDGET`, `new` is the only constructor an assembler reaches, and
+    /// only the test below may widen them. It does so where what is under test is that a probe
+    /// recovers once the Store's lock is released, and the production budget is the host's load to
+    /// meet (under a full parallel run on Windows a probe did not open the file within 100 ms for
+    /// five seconds straight, 2026-12-31).
+    fn with_budgets(path: PathBuf, health_budget: Duration, readiness_budget: Duration) -> Self {
         Self {
             path,
             slot: Arc::new(Semaphore::new(1)),

@@ -126,7 +126,7 @@
         "additionalProperties": false,
         "properties": {
           "module": { "type": "string", "pattern": "\\.mjs$", "description": "semantic/checks/ 下的扩展检查模块" },
-          "options": { "type": "object", "description": "原样传给扩展；其中的路径相对 semantic/" }
+          "options": { "type": "object", "description": "原样传给扩展；路径怎么解析由各扩展自己决定，以扩展模块为准：semantic/checks/sdk-contract.mjs 的 sdkDir、errorsFile、clientFile 等相对仓库根目录（模块里 resolve(root, …)），只有 journal-types.mjs 的 registry 相对 semantic/（模块里 join(sem, …)）；spec 是规范名（specs[].name），不是路径。" }
         }
       }
     }

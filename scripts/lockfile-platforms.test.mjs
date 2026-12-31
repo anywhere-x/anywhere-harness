@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { auditPlatformEntries, UNPUBLISHED_PLATFORMS } from "./lockfile-platforms.mjs";
+import { TARGETS } from "./build-native.mjs";
+import { auditPlatformEntries, entryPlatforms, PLATFORMS, UNPUBLISHED_PLATFORMS } from "./lockfile-platforms.mjs";
 
 // The version this tree is about to publish: the entry package states it. A platform entry that
 // names it and resolves to nothing is waiting for this release, which is a state, not a fault.
@@ -130,3 +131,30 @@ test("the real lockfile is read the same way: every platform entry lands in exac
       .filter(path => /^node_modules\/@anywhere-x\/(?:engine|device)-[a-z0-9]+-[a-z0-9]+$/.test(path)).length, 12,
       "the lockfile carries all twelve platform packages, resolved at the root where npm puts them");
   });
+
+// The dry runs are planned for the platforms the entry packages declare, read from their manifests. The
+// list used to be written out by hand beside these tests: five platforms, where six were declared, and
+// win32-arm64 was never planned. Read here again, straight from the manifests and with nothing from the
+// module, so that a derivation which dropped a platform could not agree with itself.
+const entryManifest = entry => JSON.parse(readFileSync(new URL(`../packages/${entry}/package.json`, import.meta.url), "utf8"));
+const platformsOf = manifest => Object.keys(manifest.optionalDependencies).map(name => name.replace(/^@anywhere-x\/(?:engine|device)-/, "")).sort();
+
+test("a plan is made for every platform both entry packages declare, and for none the build does not build", () => {
+  const engine = platformsOf(entryManifest("engine"));
+  assert.deepEqual(engine, platformsOf(entryManifest("device")), "an install needs the engine and the device on the same platforms");
+  assert.deepEqual(PLATFORMS.map(([os, cpu]) => `${os}-${cpu}`).sort(), engine, "the dry runs cover exactly what the entry packages declare");
+  assert.ok(engine.includes("win32-arm64"), "the platform the hand-written list left out is declared, and so planned");
+  // The build list is the mirror of the install list: a platform built and not declared installs nothing,
+  // and one declared and not built is a lock entry that resolves to nothing.
+  assert.deepEqual(Object.values(TARGETS).map(({ platform, arch }) => `${platform}-${arch}`).sort(), engine);
+});
+
+test("entry packages that declare different platforms are refused by name, before any plan is made", () => {
+  const engine = { optionalDependencies: { "@anywhere-x/engine-linux-x64": releaseVersion, "@anywhere-x/engine-darwin-arm64": releaseVersion } };
+  assert.throws(() => entryPlatforms(engine, { optionalDependencies: { "@anywhere-x/device-linux-x64": releaseVersion } }),
+    /declare different platforms: engine darwin-arm64, linux-x64; device linux-x64/);
+  // Same platforms in another order, and a dependency that is no platform package: both are fine.
+  assert.deepEqual(entryPlatforms(engine, { optionalDependencies: {
+    "@anywhere-x/device-darwin-arm64": releaseVersion, "@anywhere-x/device-linux-x64": releaseVersion, "some-other-package": "1.0.0" } }),
+  [["linux", "x64"], ["darwin", "arm64"]], "the engine's own order, and nothing that is not a platform");
+});

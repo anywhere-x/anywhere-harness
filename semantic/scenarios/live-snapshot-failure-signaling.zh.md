@@ -2,6 +2,7 @@
 id: live-snapshot-failure-signaling
 title: 实时快照读取失败不能伪装成正常空文档
 proves: [N-13, MB-08, SV-03, SV-13]
+edge: [服务接口：集群里 Redis 断开]
 ---
 
 # 实时快照读取失败不能伪装成正常空文档

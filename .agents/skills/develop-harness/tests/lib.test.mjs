@@ -445,3 +445,21 @@ test("filesUnder matches an entry that names one file, beside directory and glob
   assert.deepEqual(pick(["scripts"]).sort(), ["scripts/notes.md", "scripts/stage-native-artifacts.test.mjs", "scripts/with-cargo.test.mjs"].sort(), "a plain directory matches everything under it");
   assert.deepEqual(filesUnder("/repo", ["scripts/stage-native-artifacts.test.mjs"], ".md", inventory), [], "an exact entry that fails the ext filter is left out");
 });
+
+// A gate that `npm run check` runs is part of what a record's digest stands for:
+// the map reads a record only beside a passing consistency check, so an edit to
+// the pairing gate must stale every record, the way an edit to check.mjs does.
+// The gate's directory was not in the repository's global-impact list, and the
+// digest never covered it.
+test("the repository's global-impact list covers every script the pairing gate is made of", () => {
+  const root = fileURLToPath(new URL("../../../..", import.meta.url));
+  const config = JSON.parse(readFileSync(join(root, "semantic/config.json"), "utf8"));
+  const globs = config.evidence.global_impact;
+  assert.ok(matchAny(".agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs", globs),
+    "the gate script itself is a global-impact input");
+  // Not only the entry point: the helpers it imports are matched by the same glob, by the same
+  // rule the develop-harness scripts are (`dir/**` is everything under the directory).
+  const scripts = allFiles(root).filter((file) => file.startsWith(".agents/skills/bilingual-docs/scripts/"));
+  assert.ok(scripts.length > 1, "the gate has helpers beside its entry point");
+  assert.deepEqual(scripts.filter((file) => !matchAny(file, globs)), []);
+});

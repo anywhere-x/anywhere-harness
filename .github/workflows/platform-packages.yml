@@ -42,8 +42,12 @@ name: Platform packages
 #
 # Credentials: none are stored. Publishing uses npm trusted publishing (OIDC): the workflow
 # requests an id-token, and npm exchanges it for a short-lived token for a package whose trusted
-# publisher names this repository and this workflow file. Until that is configured on npm for
-# each of the nineteen packages, the publish step fails with a clear refusal and nothing is published.
+# publisher names this repository and this workflow file. npm refuses to create a package that has
+# no such publisher, and the publisher goes one package at a time in the manifest's fixed order and
+# stops at the first name npm refuses (v0.3.1): everything before it is on the registry and nothing
+# after it. The run is then resumed from the bundle — re-run the failed job, or dispatch
+# publish-release.yml with this run — once that package's publisher is configured; the publisher
+# leaves what is already there alone and publishes on from where it stopped.
 
 on:
   push:

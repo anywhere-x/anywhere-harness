@@ -259,16 +259,49 @@ fn public_file(path: &Path, limit: u64) -> Result<Vec<u8>, LoadError> {
         }
         Ok(bytes)
     }
-    // The write-by-group-or-other refusal is a security-descriptor fact on a
-    // host without POSIX mode bits: a certificate may be readable by every
-    // account (it is public material) but must not be writable by any but its
-    // owner. The Job crate's one descriptor reader answers "private", which
-    // is a stricter question and would refuse a legitimate world-readable
-    // certificate; so until a second, exact "not writable by others" reader
-    // exists there, the certificate is refused rather than read unchecked or
-    // refused for the wrong reason. A bundle needs no certificate file and is
-    // not affected: it goes through `private_config` alone.
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    // The same rule as a security-descriptor fact on a host without POSIX mode
+    // bits (DV-44). The certificate may be readable by every account — it is
+    // public material — but must not be writable by any but its owner: the
+    // Job crate reads the access list through this very handle and answers
+    // exactly that, where its "private" reader would refuse a legitimate
+    // world-readable certificate. A list it cannot decide on refuses the file
+    // as well, and the bytes are read from the descriptor that was checked.
+    #[cfg(windows)]
+    {
+        use std::{fs::OpenOptions, io::Read, os::windows::fs::OpenOptionsExt};
+
+        // The same open as `private_config`'s: read only, `READ_CONTROL` to
+        // read the list, and no final reparse point followed, so a link in
+        // place of the file is refused below as not an ordinary file.
+        const GENERIC_READ: u32 = 0x8000_0000;
+        const READ_CONTROL: u32 = 0x0002_0000;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+
+        let file = OpenOptions::new()
+            .read(true)
+            .access_mode(GENERIC_READ | READ_CONTROL)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(path)
+            .map_err(|_| LoadError)?;
+        // Every check below is made on the descriptor that is read.
+        if !file.metadata().map_err(|_| LoadError)?.is_file() {
+            return Err(LoadError);
+        }
+        if anywhere_device_job_windows::file_access::writable_by_others(&file)
+            .map_err(|_| LoadError)?
+        {
+            return Err(LoadError);
+        }
+        let mut bytes = Vec::new();
+        file.take(limit + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| LoadError)?;
+        if bytes.len() as u64 > limit {
+            return Err(LoadError);
+        }
+        Ok(bytes)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     {
         let _ = (path, limit);
         Err(LoadError)
@@ -355,5 +388,84 @@ mod tests {
         ));
         assert!(matches!(Materials::parse(None, None, path("b")), Ok(Some(Materials::Bundle(_)))));
         assert!(matches!(Materials::parse(None, None, None), Ok(None)));
+    }
+
+    /// Rewrites a file's access list with the host's own tool, as the Job
+    /// crate's on-host tests do: `icacls` with SDDL trustees, so no account
+    /// name has to be resolved for `BUILTIN\Users` or `Everyone`.
+    #[cfg(windows)]
+    fn acl(path: &Path, arguments: &[&str]) {
+        let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
+        let output = std::process::Command::new(system.join("icacls.exe"))
+            .arg(path)
+            .args(arguments)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "icacls failed: {output:?}");
+    }
+
+    /// The running account's SID, as SDDL, for an owner-only list.
+    #[cfg(windows)]
+    fn owner() -> &'static str {
+        static OWNER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        OWNER.get_or_init(|| {
+            let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
+            let output = std::process::Command::new(system.join("whoami.exe"))
+                .args(["/user", "/fo", "csv", "/nh"])
+                .output()
+                .expect("read the running account's SID");
+            assert!(output.status.success(), "whoami failed: {output:?}");
+            String::from_utf8_lossy(&output.stdout)
+                .split(',')
+                .map(|field| field.trim().trim_matches('"'))
+                .find(|field| field.starts_with("S-1-"))
+                .expect("whoami must return an account SID")
+                .to_owned()
+        })
+    }
+
+    /// The Windows shape of the rule `tls_posix.rs` enforces with mode bits
+    /// (DV-44): a certificate is readable by every account and writable by
+    /// its owner alone. The Job crate's reader decides on the access list
+    /// through the handle the bytes are then read from, and the size bound is
+    /// the POSIX one.
+    #[cfg(windows)]
+    #[test]
+    fn the_windows_certificate_is_public_but_must_not_be_writable_by_others() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("certificate.pem");
+        std::fs::write(&path, CERTIFICATE).unwrap();
+        // Owner alone, with the inherited entries dropped: the list every
+        // case below starts from, so they differ in the one grant added.
+        acl(&path, &["/inheritance:r", "/grant:r", &format!("*{}:(F)", owner())]);
+        assert_eq!(public_file(&path, MAX_CERTIFICATE_BYTES).unwrap(), CERTIFICATE);
+        // The bound: one byte past the limit is refused, exactly at it is read.
+        let full = vec![b'x'; MAX_CERTIFICATE_BYTES as usize];
+        std::fs::write(&path, &full).unwrap();
+        assert_eq!(public_file(&path, MAX_CERTIFICATE_BYTES).unwrap(), full);
+        std::fs::write(&path, vec![b'x'; MAX_CERTIFICATE_BYTES as usize + 1]).unwrap();
+        assert!(public_file(&path, MAX_CERTIFICATE_BYTES).is_err(), "past the limit");
+
+        // Readable by everyone is how certificates are installed. None of
+        // these lets another account write.
+        std::fs::write(&path, CERTIFICATE).unwrap();
+        for grant in ["*S-1-1-0:(R)", "*S-1-5-32-545:(RX)"] {
+            acl(&path, &["/grant", grant]);
+            assert_eq!(
+                public_file(&path, MAX_CERTIFICATE_BYTES).unwrap(),
+                CERTIFICATE,
+                "a certificate granted {grant} is public and loads"
+            );
+        }
+        // A certificate someone else can write can replace the Device's
+        // identity: `W` is generic write, `M` modify, each granted to
+        // `BUILTIN\Users`, a group the owner may well belong to.
+        for grant in ["*S-1-5-32-545:(W)", "*S-1-5-32-545:(M)"] {
+            acl(&path, &["/grant", grant]);
+            assert!(
+                public_file(&path, MAX_CERTIFICATE_BYTES).is_err(),
+                "a certificate granted {grant} is writable by others and must be refused"
+            );
+        }
     }
 }

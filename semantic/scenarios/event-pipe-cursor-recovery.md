@@ -2,6 +2,7 @@
 id: event-pipe-cursor-recovery
 title: A cursor that cannot continue reading, or is truncated while being read, triggers snapshot recovery
 proves: [N-13, MB-08, SV-03]
+edge: [服务接口：模型逐字输出很多，断线期间管道已截掉旧事件]
 ---
 
 # A cursor that cannot continue reading, or is truncated while being read, triggers snapshot recovery

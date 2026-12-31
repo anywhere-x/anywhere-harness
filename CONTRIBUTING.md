@@ -34,7 +34,7 @@ You need:
 
 The three databases are yours to install; nothing in this repository downloads or builds them. `npm run setup` only records where they are, moving PostgreSQL out of `/tmp` when it finds it there. Put each one under `~/tools` (`~/tools/pg/bin`, `~/tools/mysql`, `~/tools/redis/bin/redis-server`), or point the environment variable named in the error at wherever it is. When one is missing or unsuitable, `npm run setup` stops and says for each one what it needs, how it is usually installed, and which variable to set.
 
-None of the three needs to run as a persistent service. A green `npm run doctor` means the cluster tiers can run: `npm test -- --with-cluster[=pg|=mysql]` starts isolated instances from the recorded binaries and reclaims them itself, and `ANYWHERE_TEST_POSTGRES_URL` / `ANYWHERE_TEST_MYSQL_URL` are not needed. Those two variables matter only when a database contract test is run directly, outside the driver, where an unset variable makes the test run 0 cases silently.
+None of the three needs to run as a persistent service. A green `npm run doctor` means the cluster tiers can run: `npm test -- --with-cluster[=pg|=mysql]` starts isolated instances from the recorded binaries and reclaims them itself, and `ANYWHERE_TEST_POSTGRES_URL` / `ANYWHERE_TEST_MYSQL_URL` are not needed. On Windows it means less: only the Store lanes start there (`--with-cluster=pg` and `--with-cluster=mysql` among them), because the lanes that drive the Rust Device need macOS `sandbox-exec` and refuse to start on any other system, and the Store contracts' PostgreSQL certificate needs OpenSSL on `PATH`, which `npm run doctor` does not check for; the Windows paragraph under "Environment and targeted verification" in [AGENTS.md](AGENTS.md) says which lanes run there. Those two variables matter only when a database contract test is run directly, outside the driver, where an unset variable makes the test run 0 cases silently.
 
 Keep PostgreSQL out of `/tmp`. Its binaries record the absolute paths they were built against, and macOS clears `/tmp` on restart, after which `initdb` aborts and `npm test -- --with-cluster=pg` fails with `harnesses: []`. Check that first: when the build is kept elsewhere but still expects `/tmp` paths, restoring the symbolic links it names is the repair, before looking anywhere else. `npm run setup` itself copies a PostgreSQL it finds under `/tmp` to `~/tools/pg` (its `bin`, `lib` and `share`, checked by running the copy) and records that location instead; it refuses when `~/tools/pg` is already occupied, so set `ANYWHERE_TEST_POSTGRES_BIN` to an installation outside `/tmp` and run it again.
 
@@ -83,7 +83,7 @@ Three kinds of branch, and each one is allowed to be in exactly one state.
 2. Run the gates. The workflow builds the release branch as you push it: its bundle job rehearses the exact commit that will be tagged, before any tag exists. Then open a pull request **into `main`** and merge it: `main` now carries the version, and its build-and-check workflow runs there.
 3. Tag that commit `v<version>` and push the tag. The workflow builds the twelve platform packages, assembles the release bundle — the seven library packages packed beside them, exactly nineteen tarballs at one version with a manifest, `checksums.sha512` and a verification report, in one `release-<version>/` artifact — and publishes that bundle through npm trusted publishing. No credential is stored anywhere; each package's trusted publisher names this repository and the workflow file. The bundle is built once: every pull request assembles and verifies it against the registry before any tag exists, and a publish reads it and never builds.
 4. Or let the version go out as a candidate first, before the merge and the tag: push the release branch, and the workflow builds it and assembles the bundle. Dispatch the workflow **on the release branch** with `dist_tag` set to `candidate`: it publishes the nineteen under `candidate`, and `latest` still names the previous release. Install by exact version (`npm install @anywhere-x/engine@<version>`) and check. Then dispatch `publish-release.yml` on the same branch with `mode: promote` and `dist_tag: latest`: it moves the dist-tag to the bundle's versions, one package at a time, and publishes nothing. Then merge into `main` and push the tag as above: the tag run publishes nothing new, because every package is already latest, and succeeds. Moving a dist-tag under trusted publishing requires two things: npm 11.21.0 or later (the workflow installs one for every publish, and a plain publish moves `latest` itself for a package it finds on the registry with these bytes but not yet latest), and *Allow npm dist-tag*, off by default, turned on in each package's trusted publisher settings on npm.
-5. After the first publish of a platform that had never been published (the win32 four were the first), configure its trusted publisher on npm; until then the workflow's publish step is refused for it and nothing is published.
+5. After the first publish of a platform that had never been published (the win32 four were the first), configure its trusted publisher on npm. The publish step goes one package at a time in a fixed order and stops at the first name npm refuses — v0.3.1 stopped on the first win32 name — so everything before that package is on the registry and nothing after it. Once that package's publisher is configured, resume the run from the bundle, as step 6 says; the publisher leaves what is already there alone.
 6. Delete the release branch. A fix to a released version is a new release: branch it from the tag, fix, bump the patch version, and go through the same steps.
    A version is released only once npm serves it. If the tag's run published nothing at all, the version was never out: fix on the release branch, merge, and move the tag to the new commit. If it published some of the nineteen and stopped, nothing is rebuilt: re-run the failed publish job of that run, or dispatch `publish-release.yml` with the run that built the bundle, and the publisher leaves what is already on the registry with these bytes alone and publishes on from where it stopped. Check what the registry holds before deciding which case it is; a failed publish job alone says nothing about how far it got.
 
@@ -136,14 +136,14 @@ In order: the locked dependencies, the specification–scenario consistency chec
 
 ```sh
 npm run test:env
-npm run check
+npm run check -- --defer-windows   # on a Windows host: npm run check -- --defer-posix
 npm test
 ```
 
-All three MUST really exit 0. Then confirm there is no blocker in the area your change touches:
+All three MUST really exit 0. The flag on `check` is the one [docs/testing.md](docs/testing.md) prescribes: once evidence exists for Windows-only scenarios and for POSIX-only ones, no single host can produce both, and the strict check fails every native gap that was not explicitly deferred. `--defer-windows` off Windows and `--defer-posix` on Windows list those scenarios as deferred instead of blocking. Deferred is not passed: write them in the report as "target platform not verified", with their constraint numbers. Then confirm there is no blocker in the area your change touches, with the same flag on `map.mjs`:
 
 ```sh
-node .agents/skills/develop-harness/scripts/map.mjs --changed <every file you changed…>
+node .agents/skills/develop-harness/scripts/map.mjs --changed --defer-windows <every file you changed…>   # --defer-posix on a Windows host
 ```
 
 It has passed only when the output says `no blockers`.
@@ -168,7 +168,7 @@ The rules are in [bilingual-docs](.agents/skills/bilingual-docs/SKILL.md). The s
 | `npm run setup` | Install tools and dependencies |
 | `npm run doctor` | Check that the machine is ready |
 | `npm run test:env` | Check the locked Rust dependencies, and that `npm ci` can be planned offline on every platform |
-| `npm run check` | Specification–scenario consistency |
+| `npm run check -- --defer-windows` | Specification–scenario consistency (`--defer-posix` on a Windows host); the scenarios this host cannot run are listed as deferred and reported as "target platform not verified" |
 | `npm test` | Full test: the Rust workspace, then each Node package |
 | `npm run test:dev` | The targeted test entry for development |
 | `npm run build` | Sync contracts and build the SDK and admin console |
@@ -206,7 +206,7 @@ BINARY_DIR=~/pack/in TARGET=aarch64-apple-darwin STAGING_DIR=~/pack/stage OUT_DI
 
 ### Publishing
 
-`npm run publish:packages -- --registry <url> <tarball>…` first checks everything that can be checked without touching the registry, then asks npm who it is, and only then removes and publishes one package at a time, reading each digest back. It takes the publishing identity from npm's own configuration (`NPM_CONFIG_USERCONFIG` or the default files) and never reads or prints it. Run it with `--plan` to see what it would do; a version that is already on the registry with other bytes is replaced only with `--replace`, which a registry that forbids overwriting needs and a public one does not.
+`npm run publish:packages -- --registry <url> <tarball>…` first checks everything that can be checked without touching the registry, then publishes one package at a time, reading each digest back. A plain publish needs no identity from the script: under trusted publishing the identity exists only inside each `npm publish`, and the script never reads or prints it. Only when `--replace` is about to remove a version — the script's own call, which carries no identity — does it first ask npm who it is (`npm whoami`, a login npm has saved in `NPM_CONFIG_USERCONFIG` or the default files), stop when npm has no answer, and print the account name on that one line. Run it with `--plan` to see what it would do; a version that is already on the registry with other bytes is replaced only with `--replace`, which a registry that forbids overwriting needs and a public one does not.
 
 ## A few rules to know
 

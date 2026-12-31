@@ -106,6 +106,17 @@ impl MysqlProvider {
         self.pool.num_idle() == self.pool.size() as usize
     }
 
+    /// Contract-test fixture only. The next commit group this provider opens
+    /// stays open until `members` requests have joined it, so commits a test
+    /// fires together form one physical batch on every host instead of only
+    /// where each peer is polled inside its leader's checkout. The hold shapes
+    /// that one group; its leader's deadline releases a group that never fills.
+    #[cfg(feature = "database-contract-tests")]
+    #[doc(hidden)]
+    pub fn hold_next_commit_group(&self, members: usize) {
+        self.closes.hold_next(members);
+    }
+
     /// Connect using a normalized MySQL URL. Connection options stay in memory.
     pub async fn connect_dsn(
         dsn: &str,

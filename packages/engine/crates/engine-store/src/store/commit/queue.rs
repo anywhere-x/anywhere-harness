@@ -10,6 +10,9 @@ use crate::store::{
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Weak};
+// Only the contract-test hold below counts members.
+#[cfg(feature = "database-contract-tests")]
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::{
     sync::{Notify, OwnedSemaphorePermit, Semaphore, oneshot},
     time::{Duration, Instant, timeout_at},
@@ -29,6 +32,12 @@ pub(crate) struct CloseQueue {
     boundaries: Lane,
     capacity: Arc<Semaphore>,
     max_pending: usize,
+    // Contract-test fixture only: members the next group this queue opens
+    // must hold before its leader may collect it. Whether commits fired
+    // together share one physical batch otherwise depends on each peer being
+    // polled inside the leader's checkout, which is the host's to decide.
+    #[cfg(feature = "database-contract-tests")]
+    hold: AtomicUsize,
 }
 
 #[derive(Default)]
@@ -82,7 +91,19 @@ impl CloseQueue {
             boundaries: Lane::new(),
             capacity: Arc::new(Semaphore::new(max_pending)),
             max_pending,
+            #[cfg(feature = "database-contract-tests")]
+            hold: AtomicUsize::new(0),
         }
+    }
+
+    /// Contract-test fixture only. The next group this queue opens cannot be
+    /// collected until it holds `members` requests, so commits a test fires
+    /// together form one physical batch on every host. The hold shapes that
+    /// one group and is spent; a group that never reaches the number is still
+    /// released at its leader's deadline.
+    #[cfg(feature = "database-contract-tests")]
+    pub(crate) fn hold_next(&self, members: usize) {
+        self.hold.store(members.clamp(1, MAX_CLOSES), Ordering::Release);
     }
 
     // A one-shot hint routes a known child terminal before checkout. Losing
@@ -125,10 +146,16 @@ impl CloseQueue {
 struct Group {
     burst: bool,
     full: Notify,
+    // Wakes a held leader when a member joins. Separate from `full`, whose
+    // permit also tells `gather` not to wait for the lane.
+    #[cfg(feature = "database-contract-tests")]
+    joined: Notify,
     turn: Arc<Semaphore>,
     pending: Mutex<Option<Vec<Member>>>,
     phase: Arc<PhaseGate>,
     label: Arc<BatchLabel>,
+    #[cfg(feature = "database-contract-tests")]
+    hold: usize,
 }
 
 pub(crate) struct Member {
@@ -318,6 +345,8 @@ impl CloseQueue {
                     if rows.len() == MAX_CLOSES || total == MAX_GROUP_BYTES {
                         group.full.notify_one();
                     }
+                    #[cfg(feature = "database-contract-tests")]
+                    group.joined.notify_one();
                     return Ticket {
                         driver: None,
                         phase: group.phase.clone(),
@@ -337,10 +366,15 @@ impl CloseQueue {
         let group = Arc::new(Group {
             burst,
             full: Notify::new(),
+            #[cfg(feature = "database-contract-tests")]
+            joined: Notify::new(),
             turn: lane.turn.clone(),
             pending: Mutex::new(Some(vec![member])),
             phase: phase.clone(),
             label: Arc::new(BatchLabel::default()),
+            // A hold belongs to the next group opened, never to a later one.
+            #[cfg(feature = "database-contract-tests")]
+            hold: self.hold.swap(0, Ordering::AcqRel),
         });
         entry.group = Arc::downgrade(&group);
         let label = group.label.clone();
@@ -372,6 +406,43 @@ impl Group {
             () = tokio::time::sleep_until(until) => None,
         }
     }
+
+    // Contract-test fixture only. The leader waits here, owning neither a
+    // connection nor the lane turn, until the held membership has arrived.
+    // `full` releases a group that can grow no further; the deadline one that
+    // never reaches the number.
+    #[cfg(feature = "database-contract-tests")]
+    async fn hold_open(&self, deadline: Instant) {
+        loop {
+            let waiting = self
+                .pending
+                .lock()
+                .unwrap()
+                .as_ref()
+                .is_some_and(|rows| rows.len() < self.hold);
+            if !waiting {
+                return;
+            }
+            let released = timeout_at(deadline, async {
+                tokio::select! {
+                    () = self.joined.notified() => (),
+                    () = self.full.notified() => (),
+                }
+            })
+            .await;
+            if released.is_err() {
+                return;
+            }
+        }
+    }
+}
+
+// The same wait, already boxed. Building the box here keeps `hold_open`'s
+// state out of the frame of the function that awaits it (`Ticket::collect`,
+// deep in the commit chain's poll stack).
+#[cfg(feature = "database-contract-tests")]
+fn held_open(group: &Group, deadline: Instant) -> std::pin::Pin<Box<impl Future<Output = ()> + '_>> {
+    Box::pin(group.hold_open(deadline))
 }
 
 impl Ticket {
@@ -391,6 +462,16 @@ impl Ticket {
             return Ok(None);
         };
         self.executed = true;
+        // Contract-test fixture only: a held group is collected once its held
+        // membership has arrived, not by winning a race against it. Awaited only
+        // under a hold, and boxed in its own function: `collect` is polled deep
+        // in the commit chain, which a debug build polls within bytes of a
+        // Windows worker's stack limit, so even an unreached await point here
+        // only fits beside the boxed checkout the MySQL group hands in.
+        #[cfg(feature = "database-contract-tests")]
+        if group.hold != 0 {
+            held_open(&group, deadline).await;
+        }
         *turn = group.gather(deadline).await;
         let conn = checkout.await?;
         let mut members = group.pending.lock().unwrap().take().unwrap();
@@ -1062,5 +1143,66 @@ mod tests {
             assert_eq!((batch.role, batch.members), (BatchRole::Leader, 1), "queued_peer={queued_peer}");
             assert_eq!(batch.kind(), BatchKind::Single, "queued_peer={queued_peer}");
         }
+    }
+
+    // The contract-test hold makes grouping deterministic: the leader of a
+    // held group cannot reach its checkout before the held membership has
+    // arrived, the hold shapes that one group only, and the leader's deadline
+    // still releases a group that never fills.
+    #[cfg(feature = "database-contract-tests")]
+    #[tokio::test]
+    async fn a_held_group_collects_only_once_its_members_have_arrived() {
+        use std::{cell::Cell, future::{Future, poll_fn}, task::Poll};
+        let queue = CloseQueue::new(2);
+        let until = Instant::now() + Duration::from_secs(10);
+        queue.hold_next(2);
+        let mut leader = submit(&queue, "product", "first");
+        assert_eq!(queue.hold.load(Ordering::Acquire), 0, "the held group spent the hold");
+        let reached_checkout = Cell::new(false);
+        let mut turn = None;
+        {
+            let checkout = async {
+                reached_checkout.set(true);
+                Ok::<(), StoreError>(())
+            };
+            let mut collecting = std::pin::pin!(leader.collect(until, &mut turn, checkout));
+            poll_fn(|cx| {
+                assert!(
+                    collecting.as_mut().poll(cx).is_pending(),
+                    "one member must not collect a group held for two"
+                );
+                Poll::Ready(())
+            })
+            .await;
+            assert!(!reached_checkout.get(), "the hold ends before `gather`, not at the checkout");
+            // Bound to this block until collection: a dropped ticket is a cancelled member.
+            let _peer = submit(&queue, "product", "second");
+            let (_, collected) = tokio::time::timeout(Duration::from_secs(10), collecting)
+                .await
+                .expect("the arrived member releases the hold")
+                .unwrap()
+                .unwrap();
+            assert!(reached_checkout.get());
+            assert_eq!(collected.expect("two members form one batch").members().len(), 2);
+        }
+        turn = None;
+        let mut next = submit(&queue, "product", "third");
+        let (_, collected) = next
+            .collect(until, &mut turn, async { Ok::<(), StoreError>(()) })
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(collected.is_none(), "the hold is spent: an unheld single member runs alone");
+        turn = None;
+        queue.hold_next(usize::MAX);
+        assert_eq!(queue.hold.load(Ordering::Acquire), MAX_CLOSES, "a hold never exceeds a full group");
+        queue.hold_next(2);
+        let mut lonely = submit(&queue, "other", "alone");
+        let (_, collected) = lonely
+            .collect(Instant::now(), &mut turn, async { Ok::<(), StoreError>(()) })
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(collected.is_none(), "the deadline releases a group that never fills");
     }
 }

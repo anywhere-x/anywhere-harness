@@ -97,7 +97,10 @@ use std::{
 
 use windows_sys::Wdk::Storage::FileSystem::{FileRenameInformationEx, NtSetInformationFile};
 use windows_sys::Win32::System::IO::IO_STATUS_BLOCK;
-use windows_sys::Win32::Foundation::{HANDLE, INVALID_HANDLE_VALUE, LocalFree, RtlNtStatusToDosError, WIN32_ERROR};
+use windows_sys::Win32::Foundation::{
+    GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE,
+    LocalFree, RtlNtStatusToDosError, WIN32_ERROR,
+};
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows_sys::Win32::Security::Authorization::{GetSecurityInfo, SE_FILE_OBJECT, SetSecurityInfo};
 use windows_sys::Win32::Security::{
@@ -111,12 +114,14 @@ use windows_sys::Win32::Security::{
     IsValidSecurityDescriptor, IsValidSid, SEF_DACL_AUTO_INHERIT, TokenUser,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_ADD_FILE, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_ATTRIBUTE_TAG_INFO,
+    BY_HANDLE_FILE_INFORMATION, CreateFileW, DELETE, FILE_ADD_FILE, FILE_APPEND_DATA,
+    FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_ATTRIBUTE_TAG_INFO,
     FILE_FLAGS_AND_ATTRIBUTES, FILE_RENAME_INFO, FILE_RENAME_INFO_0, FILE_SHARE_DELETE,
     FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
-    FILE_ID_128, FILE_ID_INFO, FILE_READ_ATTRIBUTES, FileAttributeTagInfo, FileIdInfo,
-    FILE_ALL_ACCESS, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, FILE_GENERIC_WRITE,
-    GetFileInformationByHandleEx, OPEN_EXISTING, READ_CONTROL,
+    FILE_ID_128, FILE_ID_INFO, FILE_READ_ATTRIBUTES, FILE_WRITE_ATTRIBUTES, FILE_WRITE_DATA,
+    FILE_WRITE_EA, FileAttributeTagInfo, FileIdInfo, FILE_ALL_ACCESS, FILE_GENERIC_EXECUTE,
+    FILE_GENERIC_READ, FILE_GENERIC_WRITE, GetFileInformationByHandle,
+    GetFileInformationByHandleEx, OPEN_EXISTING, READ_CONTROL, WRITE_DAC, WRITE_OWNER,
 };
 use windows_sys::Win32::System::WindowsProgramming::{
     FILE_RENAME_FLAG_POSIX_SEMANTICS, FILE_RENAME_FLAG_REPLACE_IF_EXISTS,
@@ -386,12 +391,6 @@ impl Access {
         }
         // SAFETY: the successful call transferred the token handle.
         let token = unsafe { OwnedHandle::from_raw_handle(token) };
-        let mapping = GENERIC_MAPPING {
-            GenericRead: FILE_GENERIC_READ,
-            GenericWrite: FILE_GENERIC_WRITE,
-            GenericExecute: FILE_GENERIC_EXECUTE,
-            GenericAll: FILE_ALL_ACCESS,
-        };
         let mut inherited = ptr::null_mut();
         // SAFETY: the parent snapshot, token handle, mapping and output live through the call.
         let created = unsafe {
@@ -403,7 +402,7 @@ impl Access {
                 0,
                 SEF_DACL_AUTO_INHERIT,
                 token.as_raw_handle(),
-                &mapping,
+                &FILE_MAPPING,
             )
         };
         if created == 0 {
@@ -1026,10 +1025,11 @@ fn no_access_list() -> io::Error {
 // The Device reads private material from disk — the credential digest, and
 // the TLS private key or bundle — and must refuse any file another account
 // could read or replace. On POSIX that is a mode-bit fact (`0600`, owner,
-// one link). On Windows the same fact is the file's owner and discretionary
-// access list, and it can be read only through a handle bound to the object
-// that was opened. This section adds exactly that one read. It opens nothing
-// with write access, writes nothing, and follows no reparse point.
+// one link). On Windows the same fact is the file's owner, its discretionary
+// access list and its link count, and it can be read only through a handle
+// bound to the object that was opened. This section adds exactly those reads.
+// It opens nothing with write access, writes nothing, and follows no reparse
+// point.
 //
 // The rule is stated once, in [`verify_private`]:
 //
@@ -1042,6 +1042,10 @@ fn no_access_list() -> io::Error {
 //   by either is not a right held by another user. Any other trustee is a
 //   refusal, whatever the right — `Everyone`, `Authenticated Users`,
 //   `BUILTIN\Users` and `CREATOR OWNER` included.
+// * The object has one name: its link count is one, as POSIX counts it
+//   (`nlink == 1`). A second hard link is a second path to the same bytes,
+//   and a verification made on one name says nothing about what the other
+//   name's entry was swapped to be.
 //
 // What this does **not** do, on purpose: it does not evaluate group
 // membership or effective access (`Authz`, `GetEffectiveRightsFromAcl`), so a
@@ -1062,10 +1066,11 @@ const ALLOW_OBJECT_ACE_TYPE: u32 = 5;
 /// Whether a file is private to the account this process runs as.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Privacy {
-    /// Owned by the running account, and readable and writable by it alone
-    /// (besides `SYSTEM` and administrators).
+    /// Owned by the running account, named once, and readable and writable by
+    /// it alone (besides `SYSTEM` and administrators).
     Private,
-    /// Owned by another account, or readable or writable by one.
+    /// Owned by another account, named more than once, or readable or
+    /// writable by one.
     Shared,
 }
 
@@ -1083,19 +1088,21 @@ impl Privacy {
 }
 
 /// Verify, through a live file handle, that the object it refers to is owned
-/// by the account this process runs as and accessible to no other account.
+/// by the account this process runs as, accessible to no other account, and
+/// named by exactly one directory entry.
 ///
 /// This is the Windows counterpart of the POSIX rule "owner-private ordinary
-/// file": the owner must be the process's own user, and every access entry
-/// must grant nothing or grant rights to the owner, `SYSTEM` or
-/// administrators alone. The read goes through `file`'s handle, so the object
-/// verified is the object that was opened; a path swapped after the open is
-/// never the file that gets verified. The handle needs `READ_CONTROL`.
+/// file": the owner must be the process's own user, every access entry must
+/// grant nothing or grant rights to the owner, `SYSTEM` or administrators
+/// alone, and the link count must be one, which is what `nlink == 1` is on
+/// POSIX. The reads go through `file`'s handle, so the object verified is the
+/// object that was opened; a path swapped after the open is never the file
+/// that gets verified. The handle needs `READ_CONTROL`.
 ///
 /// `Err` means privacy could not be established — a descriptor that cannot
-/// be read or decoded, a file system without security descriptors, a handle
-/// without `READ_CONTROL`. It is never `Shared`: a caller refuses on it and
-/// reads no bytes.
+/// be read or decoded, a file system without security descriptors or without
+/// link information, a handle without `READ_CONTROL`. It is never `Shared`:
+/// a caller refuses on it and reads no bytes.
 pub fn verify_private(file: &File) -> io::Result<Privacy> {
     // SAFETY: `file` is a live `File`, so the raw handle it lends is valid
     // for the duration of the call, which borrows it and closes nothing.
@@ -1108,10 +1115,33 @@ pub fn verify_private(file: &File) -> io::Result<Privacy> {
     // SAFETY: `parts.owner` points into `access.descriptor`, which is alive
     // for the call; `user.as_sid()` is a valid SID that `user` still owns.
     let owned = unsafe { EqualSid(parts.owner, user.as_sid()) } != 0;
+    // One name, read on the same handle: the count belongs to the object
+    // that is about to be read, not to the path it was opened by.
+    // SAFETY: `file` is live for the call.
+    let named_once = unsafe { links_of(file.as_raw_handle())? } == 1;
     // SAFETY: `parts.dacl` is a valid ACL inside `access.descriptor`, which
     // is alive for the call; `parts.owner` is a valid SID in the same buffer.
-    let private = owned && unsafe { dacl_is_private(parts.dacl, parts.owner)? };
+    let private = owned && named_once && unsafe { dacl_is_private(parts.dacl, parts.owner)? };
     Ok(if private { Privacy::Private } else { Privacy::Shared })
+}
+
+/// The number of directory entries that name the object a handle refers to.
+///
+/// # Safety
+///
+/// `handle` must be a live file handle, borrowed for the call and not closed
+/// here.
+unsafe fn links_of(handle: RawHandle) -> io::Result<u32> {
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    // SAFETY: `handle` is live for the call. The call writes exactly
+    // `size_of::<BY_HANDLE_FILE_INFORMATION>()` bytes into a buffer of that
+    // size and alignment; every field is an integer or a `FILETIME` of two,
+    // so any bit pattern the kernel leaves is a valid value.
+    let ok = unsafe { GetFileInformationByHandle(handle as HANDLE, &mut info) };
+    if ok == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(info.nNumberOfLinks)
 }
 
 /// Whether every entry of an access list grants nothing, or grants rights to
@@ -1194,42 +1224,58 @@ unsafe fn dacl_is_private(dacl: *mut ACL, owner: PSID) -> io::Result<bool> {
 ///
 /// `sid` must be a valid SID that outlives the call.
 unsafe fn is_machine_account(sid: PSID) -> io::Result<bool> {
-    // S-1-5-18 and S-1-5-32-544: authority 5, two sub-authorities (18) or
-    // three (32, 544). Read the authority and the sub-authority count from
-    // the SID's own bytes, then the values, without allocating or converting.
+    // S-1-5-18 and S-1-5-32-544: authority 5, one sub-authority (18) or two
+    // (32, 544).
     // SAFETY: `sid` is valid for the call.
+    Ok(unsafe { sid_is(sid, 5, &[18])? || sid_is(sid, 5, &[32, 544])? })
+}
+
+/// Whether a SID is exactly the one `authority` and `sub_authorities` name,
+/// read from the SID's own bytes without allocating or converting. A
+/// sub-authority is read only after the count says it exists, so a SID is
+/// never read past its own length.
+///
+/// # Safety
+///
+/// `sid` must be a valid SID that outlives the call.
+unsafe fn sid_is(sid: PSID, authority: u64, sub_authorities: &[u32]) -> io::Result<bool> {
+    // SAFETY: `sid` is valid for the call, and every byte read below is one
+    // its own count places inside it.
     unsafe {
         let bytes = sid.cast::<u8>();
         let revision = *bytes;
         if revision != 1 {
             return Err(invalid_descriptor());
         }
-        let count = *bytes.add(1);
+        let count = usize::from(*bytes.add(1));
+        if count == 0 || count != sub_authorities.len() {
+            return Ok(false);
+        }
         // The identifier authority occupies six bytes after `Revision` and
-        // `SubAuthorityCount`; a 64-bit big-endian integer, so the two
+        // `SubAuthorityCount`: a 64-bit big-endian integer, so the two
         // high bytes are zero.
-        let authority = u64::from_be_bytes([
+        let named = u64::from_be_bytes([
             0, 0,
             *bytes.add(2), *bytes.add(3), *bytes.add(4), *bytes.add(5), *bytes.add(6), *bytes.add(7),
         ]);
-        if authority != 5 {
+        if named != authority {
             return Ok(false);
         }
-        let sub = |index: usize| {
+        for (index, expected) in sub_authorities.iter().enumerate() {
             // Each sub-authority is a 32-bit little-endian integer after the
             // 8-byte identifier-authority header.
-            u32::from_le_bytes([
-                *bytes.add(8 + index * 4),
-                *bytes.add(9 + index * 4),
-                *bytes.add(10 + index * 4),
-                *bytes.add(11 + index * 4),
-            ])
-        };
-        Ok(match count {
-            1 => sub(0) == 18,
-            2 => sub(0) == 32 && sub(1) == 544,
-            _ => false,
-        })
+            let at = 8 + index * 4;
+            let value = u32::from_le_bytes([
+                *bytes.add(at),
+                *bytes.add(at + 1),
+                *bytes.add(at + 2),
+                *bytes.add(at + 3),
+            ]);
+            if value != *expected {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 }
 
@@ -1297,6 +1343,196 @@ fn process_user() -> io::Result<ProcessUser> {
         buffer[offset..offset + length].to_vec()
     };
     Ok(ProcessUser(sid))
+}
+
+// ---------------------------------------------------------------------------
+// Public-file verification: writable by the owner alone
+// ---------------------------------------------------------------------------
+//
+// A public file — the Device's TLS certificate, which every account may
+// read — is held to one rule: nobody but its owner may write it, because
+// whoever can replace it can replace the Device's identity. On POSIX that is
+// the mode bits `0o022`. On Windows it is the same descriptor
+// [`verify_private`] reads, asked a different question: `verify_private`
+// answers "private", which is stricter and would refuse a legitimate
+// world-readable certificate, so this section answers exactly "writable by
+// others". It opens nothing itself and writes nothing; the caller's handle
+// is the only one read.
+
+/// The rights by which an account other than the owner could replace the
+/// file or take it over: writing, appending to or changing the attributes of
+/// its data, and the three rights that dispose of the object itself —
+/// `DELETE`, `WRITE_DAC`, `WRITE_OWNER`. Reading and executing touch none.
+/// Stated in specific rights alone: `FILE_GENERIC_WRITE` also carries
+/// `READ_CONTROL` and `SYNCHRONIZE`, which every read grant carries too, so
+/// a generic write entry is recognised by expanding it into these bits (see
+/// [`grants_a_write`]), never by the generic constant itself.
+const WRITES_TO_THE_FILE: u32 = FILE_WRITE_DATA
+    | FILE_APPEND_DATA
+    | FILE_WRITE_EA
+    | FILE_WRITE_ATTRIBUTES
+    | DELETE
+    | WRITE_DAC
+    | WRITE_OWNER;
+
+/// How the file system expands the four generic rights for a file. An entry's
+/// mask is read with the same expansion the kernel applies at access check,
+/// because an entry written from SDDL (`GW`, `GA`) carries the generic bit
+/// unexpanded; inherited access is derived with it too.
+const FILE_MAPPING: GENERIC_MAPPING = GENERIC_MAPPING {
+    GenericRead: FILE_GENERIC_READ,
+    GenericWrite: FILE_GENERIC_WRITE,
+    GenericExecute: FILE_GENERIC_EXECUTE,
+    GenericAll: FILE_ALL_ACCESS,
+};
+
+/// Whether an access mask, generic rights expanded as for a file, grants a
+/// right [`WRITES_TO_THE_FILE`] names.
+fn grants_a_write(mask: u32) -> bool {
+    let mut specific = mask & !(GENERIC_READ | GENERIC_WRITE | GENERIC_EXECUTE | GENERIC_ALL);
+    if mask & GENERIC_READ != 0 {
+        specific |= FILE_MAPPING.GenericRead;
+    }
+    if mask & GENERIC_WRITE != 0 {
+        specific |= FILE_MAPPING.GenericWrite;
+    }
+    if mask & GENERIC_EXECUTE != 0 {
+        specific |= FILE_MAPPING.GenericExecute;
+    }
+    if mask & GENERIC_ALL != 0 {
+        specific |= FILE_MAPPING.GenericAll;
+    }
+    specific & WRITES_TO_THE_FILE != 0
+}
+
+/// Whether the object a file handle refers to is writable by any account
+/// other than its owner — the Windows fact behind the POSIX rule "not
+/// writable by group or other", which a public file must still satisfy.
+///
+/// `Ok(true)`, some entry granting a write right to a trustee that is not
+/// the owner, is the refusal a caller must make. `Ok(false)` is that no
+/// entry does. `Err` means the answer could not be established — a descriptor
+/// that cannot be read or decoded, a list that is absent (which grants
+/// everyone everything, and is reported as undecidable rather than guessed
+/// at), an entry this reader cannot parse — and a caller refuses on it as on
+/// `Ok(true)`.
+///
+/// The read goes through `file`'s handle, which needs `READ_CONTROL`, so the
+/// object answered about is the object that was opened. The rule:
+///
+/// * The owner is the descriptor's owner. The owner's entries are one for
+///   the owner's own SID and one for `OWNER RIGHTS` (S-1-3-4), which the
+///   kernel resolves to whoever owns the object.
+/// * `SYSTEM` and the local administrators group are the machine's own
+///   accounts, as in [`verify_private`]: both already reach every file the
+///   owner can through privilege rather than through this list, so an entry
+///   for either is not an entry for another user. On POSIX the same fact is
+///   why root is not a "group or other" bit.
+/// * Every other trustee is another account — `Everyone`, `Authenticated
+///   Users`, `BUILTIN\Users`, `CREATOR OWNER`, a group the owner belongs to —
+///   whatever the right granted to it.
+/// * A right is a write right when, with generic rights expanded as the file
+///   system expands them, it includes any [`WRITES_TO_THE_FILE`]. Reading
+///   and executing are not.
+/// * Only an allow entry grants. A deny entry is not weighed against an
+///   allow beside it: whether a deny placed before an allow cancels it is
+///   the kernel's ordering decision, and an allow entry for another trustee
+///   is reported regardless, which is the refusing side.
+/// * An inherit-only entry applies to children this file does not have, and
+///   grants nothing on it.
+pub fn writable_by_others(file: &File) -> io::Result<bool> {
+    // SAFETY: `file` is a live `File`, so the raw handle it lends is valid
+    // for the duration of the call, which borrows it and closes nothing.
+    let access = unsafe { read_access(file.as_raw_handle())? };
+    // SAFETY: `access.descriptor` holds exactly the bytes `GetSecurityInfo`
+    // produced and copied, at exactly the length it reported, and outlives
+    // the read below.
+    let parts = unsafe { parts_of(&access.descriptor.0)? };
+    // SAFETY: `parts.dacl` is a valid ACL and `parts.owner` a valid SID, both
+    // inside `access.descriptor`, which is alive for the call.
+    unsafe { dacl_writable_by_others(parts.dacl, parts.owner) }
+}
+
+/// Whether any entry of an access list grants a write right to a trustee
+/// other than the owner or the machine's own accounts. A list with no entries
+/// grants nothing, which is not writable; a null list never reaches this
+/// function, because `parts_of` refuses it.
+///
+/// # Safety
+///
+/// `dacl` must point into a descriptor `parts_of` validated, which stays
+/// alive for the call; `owner` must be a valid SID that outlives the call.
+unsafe fn dacl_writable_by_others(dacl: *mut ACL, owner: PSID) -> io::Result<bool> {
+    let mut size = ACL_SIZE_INFORMATION {
+        AceCount: 0,
+        AclBytesInUse: 0,
+        AclBytesFree: 0,
+    };
+    // SAFETY: `dacl` is a valid ACL inside a live descriptor; `size` is a
+    // valid out-pointer of the class `AclSizeInformation` writes.
+    if unsafe { GetAclInformation(dacl, (&mut size as *mut ACL_SIZE_INFORMATION).cast(), u32::try_from(std::mem::size_of::<ACL_SIZE_INFORMATION>()).unwrap_or(u32::MAX), AclSizeInformation) } == 0 {
+        return Err(invalid_descriptor());
+    }
+    for index in 0..size.AceCount {
+        let mut ace: *mut ACE_HEADER = ptr::null_mut();
+        // SAFETY: `dacl` is valid and `index` is below the count it reported;
+        // `ace` is a valid out-pointer set only on success.
+        if unsafe { GetAce(dacl, index, (&mut ace as *mut *mut ACE_HEADER).cast()) } == 0 || ace.is_null() {
+            return Err(invalid_descriptor());
+        }
+        // SAFETY: `GetAce` returned a pointer to the header of the `index`th
+        // entry inside `dacl`, whose bytes are live for the call.
+        let header = unsafe { *ace };
+        // An inherit-only entry applies to children this file does not have,
+        // and grants nothing on this object. `INHERIT_ONLY_ACE` is 8; the
+        // flags field is one byte, so the constant is stated at that width.
+        if header.AceFlags & 8 != 0 {
+            continue;
+        }
+        // Only an allow entry grants a right; every other type either
+        // restricts or describes.
+        let kind = u32::from(header.AceType);
+        if kind != ALLOW_ACE_TYPE && kind != ALLOW_OBJECT_ACE_TYPE {
+            continue;
+        }
+        // The object-type variant carries its GUIDs after the mask, so its
+        // trustee sits at an offset the mask alone does not give: it is
+        // refused as undecidable rather than parsed or skipped. The common
+        // entry's layout is fixed by Win32 — the 4-byte header, the 4-byte
+        // access mask, then the trustee's SID, whose own header is 8 bytes —
+        // and an entry too short for that is not decoded either.
+        if kind != ALLOW_ACE_TYPE || header.AceSize < 16 {
+            return Err(invalid_descriptor());
+        }
+        // SAFETY: the entry is at least the 16 bytes the check above made
+        // it, so the mask at offset 4 and the SID header at offset 8 lie
+        // inside it. `GetLengthSid` reads only the count byte of that header.
+        let (mask, sid, length) = unsafe {
+            let bytes = ace.cast::<u8>();
+            (
+                bytes.add(4).cast::<u32>().read_unaligned(),
+                bytes.add(8).cast::<c_void>(),
+                GetLengthSid(bytes.add(8).cast::<c_void>()),
+            )
+        };
+        // SAFETY: `8 + length` is the SID's whole size; once it fits in the
+        // entry, `IsValidSid` reads inside it, as every read below does.
+        if u32::from(header.AceSize) < 8 + length || unsafe { IsValidSid(sid) } == 0 {
+            return Err(invalid_descriptor());
+        }
+        // SAFETY: `sid` is a valid SID and `owner` a valid SID, both live for
+        // the call; the SID reads stay inside the entry, as bounded above.
+        let not_another_account = unsafe {
+            EqualSid(sid, owner) != 0 || sid_is(sid, 3, &[4])? || is_machine_account(sid)?
+        };
+        if not_another_account {
+            continue;
+        }
+        if grants_a_write(mask) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 #[cfg(test)]

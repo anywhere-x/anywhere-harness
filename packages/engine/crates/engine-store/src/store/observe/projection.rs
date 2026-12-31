@@ -2104,4 +2104,116 @@ mod tests {
             }
         }
     }
+
+    // @proves V-02
+    // The fold is `timeline_patches`: the pure function of one committed journal
+    // row. It takes no view state, so its result is a function of the row, the
+    // writer's terminal coordinates and the step's replacer, and freshly built
+    // copies of those are the two fresh states. The read side serves
+    // `view_timeline`, which the fold does not write: a provider applies each
+    // patch once, fenced on the `last_seq` it amends, so a second application of
+    // the same patch is refused there rather than folded twice, and a replay
+    // recomputes through this same fold. Idempotence is therefore claimed for the
+    // fold alone, and asserted here: the same row folds to the same cards any
+    // number of times, with every other row folded in between.
+    #[test]
+    fn every_journal_row_folds_to_the_same_cards_however_often_it_is_folded() {
+        use crate::store::RunRowKind;
+        // One literal row per kind the commit gate writes. The match has no
+        // wildcard: a new `RunRowKind` cannot land without a row here.
+        let gate_row = |kind: RunRowKind| {
+            let row = match kind {
+                RunRowKind::ToolsResolved => json!({"mode":"delta","sources":[
+                    {"name":"a-search","kind":"mcp","status":"failed","reason":"mcp_timeout"}]}),
+                RunRowKind::BoundaryNotice => json!({"kind":"system_notice","source":"environment"}),
+                RunRowKind::StepStarted => json!({}),
+                RunRowKind::ModelCall => json!({"outcome":"completed","attempts":1,"retries":[],"message":{
+                    "role":"assistant","content":"reply","reasoning":"think",
+                    "tool_calls":[{"id":"c","name":"Read","title":"the file","arguments":{"path":"/tmp/x"}}]}}),
+                RunRowKind::HookApplied => json!({"hook_event":"pre_tool","action":"rewrite","hook_id":"h",
+                    "event_id":"e","call_id":"c","arguments":{"path":"/tmp/x"}}),
+                RunRowKind::ApprovalStarted => json!({"block_id":"b","call_id":"c",
+                    "action":{"name":"Bash","title":"run","arguments":{"command":"echo hi"}}}),
+                RunRowKind::ApprovalEnded => json!({"block_id":"b","call_id":"c","outcome":"approved"}),
+                RunRowKind::ToolDispatched => json!({"call_id":"c","block_id":null,"allow_basis":{"kind":"fixture"},
+                    "name":"Read","title":"the file","arguments":{"path":"/tmp/x"}}),
+                RunRowKind::WaitStarted => json!({"call_id":"c","awaiting":"inbox","block_id":"b"}),
+                RunRowKind::WaitEnded => json!({"call_id":"c","block_id":"b","outcome":"resumed"}),
+                RunRowKind::ToolEnded => json!({"call_id":"c","outcome":"completed",
+                    "message":{"role":"tool","tool_call_id":"c","content":"done"}}),
+                RunRowKind::StepEnded => json!({"outcome":"completed"}),
+                RunRowKind::RunEnded => json!({"outcome":"completed"}),
+            };
+            row.to_string()
+        };
+        // The journal kinds the fold also accepts, which other Store entries
+        // write (intake, the run opener, compaction, the fork), and the other
+        // outcomes of the arms above: an inbox delivery, a silent notice, a hook
+        // answer that is no rewrite, a resolution without failures.
+        let rows = || {
+            RunRowKind::ALL
+                .iter()
+                .map(|kind| (kind.name(), gate_row(*kind)))
+                .chain([
+                    ("run.started", json!({"title":"fold"}).to_string()),
+                    ("input.received", json!({"kind":"user_message","request_id":"r-1",
+                        "messages":[{"role":"user","content":"hello"}]}).to_string()),
+                    ("input.received", json!({"kind":"subagent_result","request_id":"r-2",
+                        "messages":[{"role":"user","content":"child done"}]}).to_string()),
+                    ("input.received", json!({"kind":"background_process","request_id":"r-3",
+                        "messages":[{"role":"user","content":"process exited"}]}).to_string()),
+                    ("input.received", json!({"kind":"config_update"}).to_string()),
+                    ("input.rejected", r#"{"request_id":"req-1","received_at":1796026554.5,"kind":"config_update",
+                        "error":{"code":"INVALID_CONFIG","message":"agent.model_policy.model_id: not found in the model catalogue"}}"#
+                        .to_string()),
+                    ("context.compaction", json!({"trigger":"predictive","outcome":"completed",
+                        "summary":"kept"}).to_string()),
+                    ("session.forked", json!({"source_session_id":"s0","checkpoint_id":"cp-1",
+                        "copied_through_seq":3}).to_string()),
+                    ("hook.applied", json!({"hook_id":"guard","hook_event":"step_boundary","event_id":"ev-1",
+                        "action":"pass","state":{"seen":1}}).to_string()),
+                    ("tools.resolved", json!({"mode":"initial","sources":[
+                        {"name":"ready","kind":"mcp","status":"ok","tools":[]}]}).to_string()),
+                ])
+                .collect::<Vec<(&'static str, String)>>()
+        };
+        // A fresh step replacer and fresh terminal coordinates per call: the fold
+        // owns neither and keeps none.
+        let project = |kind: &str, raw: &str, seq: u64| {
+            let terminal = (kind == "run.ended").then_some(TerminalCoordinates {
+                rewind_to_seq: Some(1),
+                fork_to_seq: Some(5),
+            });
+            timeline_patches(fact(kind, raw, seq), terminal, Some(&mask())).unwrap()
+        };
+        let shape = |cards: &[TimelinePatch]| {
+            cards
+                .iter()
+                .map(|c| (c.key.clone(), c.kind, c.request_id.clone(), c.merge, c.payload()))
+                .collect::<Vec<_>>()
+        };
+        // Two independently built rows, each with its own replacer: the pure-function claim.
+        let (left, right) = (rows(), rows());
+        let mut first = Vec::new();
+        for (index, ((kind, raw), (_, other))) in left.iter().zip(&right).enumerate() {
+            let seq = index as u64 + 1;
+            let once = shape(&project(kind, raw, seq));
+            assert_eq!(
+                once,
+                shape(&project(kind, other, seq)),
+                "{kind} folded differently from a fresh copy of itself"
+            );
+            first.push(once);
+        }
+        // Seventeen rows project a card; the two step rows, the notice, the
+        // config update, the non-rewrite hook answer and the clean resolution
+        // fold to no card by contract. Every arm was exercised either way.
+        assert_eq!(first.iter().filter(|cards| cards.is_empty()).count(), 6);
+        // The same row again, twice, after every other row went through in between.
+        for (index, (kind, raw)) in left.iter().enumerate() {
+            let seq = index as u64 + 1;
+            assert_eq!(first[index], shape(&project(kind, raw, seq)), "{kind} remembered an earlier fold");
+            assert_eq!(first[index], shape(&project(kind, raw, seq)), "{kind} changed on a third fold");
+        }
+    }
 }

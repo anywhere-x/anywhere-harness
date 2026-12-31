@@ -732,7 +732,8 @@
       "scripts/cluster-cargo-proxy.mjs",
       "scripts/cluster-selection.mjs",
       ".agents/skills/develop-harness/scripts/**",
-      ".agents/skills/develop-harness/schemas/**"
+      ".agents/skills/develop-harness/schemas/**",
+      ".agents/skills/bilingual-docs/scripts/**"
     ],
     "invariant_files": [
       "semantic/specs/*/contracts/invariants.json"
@@ -1108,7 +1109,17 @@
       "packages/engine/crates/engine-store/tests/runnable_page.rs",
       "packages/engine/crates/engine-store/tests/support/subagent_parent_revision_databases.rs"
     ],
-    "constraints": [],
+    "constraints": [
+      "N-02",
+      "TL-17",
+      "DV-17",
+      "DV-22",
+      "DV-27",
+      "DV-42",
+      "DV-43",
+      "DV-47",
+      "DO-12"
+    ],
     "issues": []
   },
   "extensions": [
@@ -1132,10 +1143,16 @@
       "module": "shared-documents.mjs"
     },
     {
+      "module": "translation-pairing.mjs"
+    },
+    {
       "module": "coverage.mjs"
     },
     {
       "module": "rust-kernel.mjs"
+    },
+    {
+      "module": "rust-kernel-state.mjs"
     },
     {
       "module": "database-tables.mjs"
@@ -1148,6 +1165,13 @@
     },
     {
       "module": "sdk-contract.mjs",
+      "options": {
+        "sdkDir": "packages/engine-sdk/src",
+        "spec": "服务接口"
+      }
+    },
+    {
+      "module": "openapi.mjs",
       "options": {
         "sdkDir": "packages/engine-sdk/src",
         "spec": "服务接口"

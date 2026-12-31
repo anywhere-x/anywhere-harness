@@ -622,6 +622,7 @@
       "id": "K-02",
       "owner": "内核接口",
       "checks": [
+        "gate",
         "review"
       ],
       "status": "有效",
@@ -1002,7 +1003,8 @@
       "id": "V-02",
       "owner": "视图",
       "checks": [
-        "review"
+        "review",
+        "test"
       ],
       "status": "有效",
       "reviewed": {

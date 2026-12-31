@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod admission_test;
 mod probes;
 pub(crate) mod routes;
 

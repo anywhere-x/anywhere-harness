@@ -96,7 +96,7 @@ carrier: markdown
 | 用途 | 命令（在仓库根目录） |
 |---|---|
 | 环境检查 | `npm run doctor` |
-| 标准整轮 | `npm run test:env`、`npm run check`、`npm test` |
+| 标准整轮 | `npm run test:env`、`npm run check -- --defer-windows`（Windows 主机用 `--defer-posix`）、`npm test`。`check` 必须带这个标志，因为任何单台主机都产生不了 Windows 专用和 POSIX 专有的两边证据：不带时严格检查会把每个没有明确推迟的原生缺口判为失败，带上后这些场景列为推迟而不是阻塞。推迟不等于通过：在报告里按“目标平台未验收”写明它们，并带上约束编号（见说明）。`npm run check` 自己就会跑双语配对门禁（`translation-pairing` 扩展），所以 `npm run check:i18n`——附录 B 的“文档配对”入口——不属于标准整轮。 |
 | 单库档 | `npm test -- --with-cluster=pg` / `--with-cluster=mysql` |
 | 完整集群档 | `npm test -- --with-cluster` |
 | 定向 Rust 测试 | `npm run cargo -- test -p <crate> --test <target> <name>` |

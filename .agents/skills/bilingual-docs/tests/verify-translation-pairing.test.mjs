@@ -227,6 +227,30 @@ test("gate: --write is idempotent and --all records every complete pair", (t) =>
   assert.equal(f.run().status, 0);
 });
 
+test("gate: a Windows checkout's CRLF on both sides and on the record is not a violation; an edited side still is", (t) => {
+  // core.autocrlf=true checks every text file out with CRLF, the record the gate itself wrote included. Line endings
+  // are the checkout's, not the document's: without the normalisation in readAt a record line ending in `\r` matches
+  // neither `/path:` nor `  en: <hash>`, and a clean pair is reported as a malformed record.
+  const f = fixture(t);
+  const crlf = (s) => s.replace(/\r?\n/g, "\r\n");
+  const paths = ["docs/doc.md", "docs/doc.zh.md", "docs/doc.i18n.yaml"].map((rel) => join(f.root, rel));
+  f.record();
+  for (const p of paths) writeFileSync(p, crlf(readFileSync(p, "utf8")));
+  for (const p of paths) assert.doesNotMatch(readFileSync(p, "utf8"), /(^|[^\r])\n/, `${p} is CRLF on every line`);
+  const ok = f.run("docs/doc.md");
+  assert.equal(ok.status, 0, ok.stderr);
+  // the CRLF record is already current: --write rewrites nothing and leaves the checkout's line endings alone
+  const again = f.run("--write", "docs/doc.md");
+  assert.equal(again.status, 0, again.stderr);
+  assert.match(again.stdout, /0/);
+  for (const p of paths) assert.doesNotMatch(readFileSync(p, "utf8"), /(^|[^\r])\n/, `${p} is still CRLF after --write`);
+  // drift is drift whatever the line ending
+  f.zh(crlf(ZH) + "\r\n新增一段。\r\n");
+  const drift = f.run("docs/doc.md");
+  assert.equal(drift.status, 1);
+  assert.match(drift.stderr, /out of sync|未同步/);
+});
+
 test("gate: an excluded source may have neither a translation nor a record", (t) => {
   const f = fixture(t);
   writeFileSync(join(f.root, ".agents/skills/bilingual-docs/scripts/translation-pairing.manifest.json"), JSON.stringify({ scope: ["docs/"], excluded: ["docs/doc.md"], noSourceSwitcher: [] }));

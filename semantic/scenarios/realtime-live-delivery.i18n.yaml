@@ -2,18 +2,18 @@
 # a hash of its English and Chinese prose outside code blocks.
 # After editing either side, bring the other along and re-record with:
 #   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/realtime-live-delivery.md
-/the-event-stream-pushes-committed-changes-and-progress-in-the-making-docs-live-and-heartbeats:
+/the-event-stream-pushes-committed-changes-and-progress-in-the-making-update-live-and-live_snapshot:
   en: 732d014986e902b2
   zh: fb7c9ca4dfefc867
-/the-event-stream-pushes-committed-changes-and-progress-in-the-making-docs-live-and-heartbeats/given:
-  en: 273f7e65f579c590
-  zh: 7ab089be6c4e0624
-/the-event-stream-pushes-committed-changes-and-progress-in-the-making-docs-live-and-heartbeats/when:
-  en: f7d9847bd13cb35b
-  zh: c62967c1405db815
-/the-event-stream-pushes-committed-changes-and-progress-in-the-making-docs-live-and-heartbeats/then:
-  en: 84b1859191045faa
-  zh: 1dfa76ca079b439a
-/the-event-stream-pushes-committed-changes-and-progress-in-the-making-docs-live-and-heartbeats/glossary:
-  en: 0493302e015fbe81
-  zh: 48bdf681dd16738c
+/the-event-stream-pushes-committed-changes-and-progress-in-the-making-update-live-and-live_snapshot/given:
+  en: 6ea52276729ce026
+  zh: 8e4119bf45eb2bb5
+/the-event-stream-pushes-committed-changes-and-progress-in-the-making-update-live-and-live_snapshot/when:
+  en: a325bbc7b34265cd
+  zh: 2b3260ba4868f619
+/the-event-stream-pushes-committed-changes-and-progress-in-the-making-update-live-and-live_snapshot/then:
+  en: 6bf271c1055e32bc
+  zh: 78b925656d3146e5
+/the-event-stream-pushes-committed-changes-and-progress-in-the-making-update-live-and-live_snapshot/glossary:
+  en: 4a82ab03d235cc5b
+  zh: 7f8216e7cb588276

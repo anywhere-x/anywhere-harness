@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  PLATFORMS, UNPUBLISHED_PLATFORMS, auditPlatformEntries, checkLockfilePlatforms, describeFailures, entryProblem,
+  PLATFORMS, UNPUBLISHED_PLATFORMS, auditPlatformEntries, checkLockfilePlatforms, describeFailures, entryPlatforms, entryProblem,
   materialize, tarballUrl, trackedPaths, unpublishedPlatforms, isReleaseBranch,
 } from '../../../../scripts/lockfile-platforms.mjs';
 
@@ -98,10 +98,16 @@ test('the committed lockfile installs the engine and device of every published p
     const audit = auditPlatformEntries(lock, { release });
     assert.deepEqual(audit.blocking, [], `platform packages the registry serves cannot be installed:\n${describeFailures({ audit, platforms: [] }).join('\n')}`);
     if (release) {
-      // Pending is not a way to hide an entry: on a release branch exactly the eight published platforms are
-      // pending, each declared at the version the entry packages themselves carry, and nothing else is.
+      // Pending is not a way to hide an entry: on a release branch exactly the declared platforms are pending,
+      // each declared at the version the entry packages themselves carry, and nothing else is. The set is read
+      // from the entry packages' manifests, the authority for the lockfile, and not written out here: this
+      // list named four platforms while six were declared, because win32-arm64 reached the manifests and
+      // not the hand count.
+      const declaredPlatforms = [...entryPlatforms(readJson(join(repo, 'packages/engine/package.json')), readJson(join(repo, 'packages/device/package.json')))]
+        .map(([os, cpu]) => `${os}-${cpu}`).sort();
+      assert.ok(declaredPlatforms.length >= 2, 'the entry packages declare platform packages');
+      assert.deepEqual([...new Set(audit.pending.map(({ package: name }) => platformOf(name)))].sort(), declaredPlatforms);
       const declared = readJson(join(repo, 'packages/engine/package.json')).version;
-      assert.deepEqual([...new Set(audit.pending.map(({ package: name }) => platformOf(name)))].sort(), ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64']);
       assert.ok(audit.pending.every(({ version }) => version === declared), `every pending entry is declared at ${declared}`);
       assert.deepEqual(audit.pending.map(({ package: name }) => name).sort(), auditPlatformEntries(lock).blocking.map(({ package: name }) => name).sort(),
         'off the release branch every pending entry would block: the two readings differ in nothing but the branch');

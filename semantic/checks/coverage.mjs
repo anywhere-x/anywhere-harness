@@ -11,7 +11,10 @@
  *      scenario whose binding is still valid; if not, that is "fake coverage", listed by module;
  *   2. constraints marked review only: there should be no evidence yet -- evidence means it really is tested and
  *      checks should honestly say test (otherwise progress is understated and "manual review" is a misnomer);
- *   3. abolished constraints: must not be marked test (no test can prove a constraint that no longer exists).
+ *   3. abolished constraints: must not be marked test (no test can prove a constraint that no longer exists);
+ *   4. the native-evidence declarations (`windows_native_evidence` / `posix_native_evidence`): a `constraints`
+ *      entry must be carried by declared-native evidence alone, and a constraint whose every proving file is
+ *      declared native must have an entry, because only a listed id can be deferred on the other host.
  *
  * Status values ("已废除") are compared against the semantic data, so they keep the data's spelling; the messages
  * here are output text. */
@@ -46,6 +49,7 @@ export default function checkCoverage({ root, sem, read, specs, fail, deferWindo
   const posix = config.posix_native_evidence;
   const posixScenarios = new Set(posix?.scenarios);
   const posixConstraints = new Set(posix?.constraints);
+  const posixFiles = new Set(posix?.tests);
   const scenariosByEdge = new Map();
   const scenariosByConstraint = new Map();
   for (const { meta } of stories) {
@@ -76,23 +80,53 @@ export default function checkCoverage({ root, sem, read, specs, fail, deferWindo
       fail("coverage", `unknown POSIX evidence file ${file}`);
     }
   }
-  for (const id of posixConstraints) {
-    const scenarios = scenariosByConstraint.get(id);
-    if (!scenarios?.length || scenarios.some(scenario => !posixScenarios.has(scenario))) {
-      fail("coverage", `POSIX-only constraint ${id} must be supported solely by declared POSIX-native scenarios`);
-    }
-  }
-  for (const id of windowsConstraints) {
-    const scenarios = scenariosByConstraint.get(id);
-    if (!scenarios?.length || scenarios.some(scenario => !windowsScenarios.has(scenario))) {
-      fail("coverage", `Windows-only constraint ${id} must be supported solely by declared Windows-native scenarios`);
-    }
-  }
-  const fromTests = new Map();         // constraint id → test files that really assert it
+  const fromTests = new Map();         // constraint id → test files whose @proves really assert it
   marks.proves.forEach(({ file, ids }) => ids.forEach((id) => {
     if (!fromTests.has(id)) fromTests.set(id, new Set());
     fromTests.get(id).add(file);
   }));
+
+  /* The test files that prove a constraint, from the same two sources the map reads: the files whose `@proves`
+   * names it, and the files bound (with a valid digest) to a story whose `proves` names it. */
+  const provingFiles = (id) => [...new Set([
+    ...(fromTests.get(id) || []),
+    ...stories.filter(({ meta }) => meta.proves?.includes(id) && held.has(meta.id)).flatMap(({ meta }) => held.get(meta.id)),
+  ])];
+
+  /* The `constraints` list of a native-evidence declaration and the marks must agree, in both directions.
+   *
+   * Forward, here: a listed constraint is one `--defer-posix` / `--defer-windows` may put off, so it must be
+   * carried by native evidence alone — every story that proves it is declared native. A story's own bound files
+   * and a direct `@proves` beside a declared story are not consulted: a declared story may bind a helper that
+   * runs everywhere, and the map keeps such evidence as a real requirement, so an over-listed id blocks rather
+   * than passes. A constraint no story proves is carried by its direct `@proves` alone (DV-27, N-02), and then
+   * every one of those files must be declared. Nothing listed may be unproved or undefined.
+   *
+   * Reverse, in the item loop below: a constraint marked test whose every proving file is declared native has
+   * no evidence a Windows (resp. non-Windows) host can produce, so it must be listed. `map.mjs --changed` puts
+   * off only ids in that list, so an unlisted one blocked there while check.mjs listed the very scenarios as
+   * deferred — how TL-17, DV-17, DV-22, DV-27, DV-42, DV-43, DV-47 and DO-12 stayed blockers beside a green
+   * deferral list. */
+  const windowsFiles = new Set(windows?.tests);
+  const defined = new Set(specs.flatMap((spec) => spec.constraints.map((constraint) => constraint.id)));
+  for (const [title, declaredScenarios, declaredFiles, listed] of [
+    ["POSIX", posixScenarios, posixFiles, posixConstraints],
+    ["Windows", windowsScenarios, windowsFiles, windowsConstraints],
+  ]) {
+    const where = `${title.toLowerCase()}_native_evidence.constraints`;
+    for (const id of listed) {
+      if (!defined.has(id)) { fail("coverage", `${where} lists ${id}, which no spec defines`); continue; }
+      const scenarios = scenariosByConstraint.get(id) || [];
+      const files = [...(fromTests.get(id) || [])];
+      const undeclared = scenarios.find((scenario) => !declaredScenarios.has(scenario))
+        || (scenarios.length ? undefined : files.find((file) => !declaredFiles.has(file)));
+      if (undeclared || (!scenarios.length && !files.length)) {
+        fail("coverage", `${title}-only constraint ${id} in ${where} is not supported solely by ${title}-native evidence`
+          + (undeclared ? `: ${undeclared} is not declared` : ": nothing proves it"));
+      }
+    }
+  }
+
   stories.forEach(({ file, meta }) => {
     if (!held.has(meta.id)) return;
     (meta.proves || []).forEach((id) => remember(id, file));
@@ -138,11 +172,22 @@ export default function checkCoverage({ root, sem, read, specs, fail, deferWindo
       if (item.checks.includes("test")) abolished.push(item);
       continue;
     }
-    if (item.checks.includes("test") && !files.length) {
-      if ((deferWindows && windowsConstraints.has(item.id)) || (deferPosix && posixConstraints.has(item.id))) {
-        defer("coverage", `missing evidence for ${item.id}`);
+    if (item.checks.includes("test")) {
+      // The reverse half of the declaration check: every proving file declared native and the id unlisted.
+      const proving = provingFiles(item.id);
+      for (const [title, declaredFiles, listed] of [["POSIX", posixFiles, posixConstraints], ["Windows", windowsFiles, windowsConstraints]]) {
+        if (proving.length && !listed.has(item.id) && proving.every((file) => declaredFiles.has(file))) {
+          fail("coverage", `${item.id} is proven only by ${title}-native tests (${proving.join(", ")}), so only a `
+            + `${title === "POSIX" ? "Windows" : "non-Windows"} host can defer it: list it in `
+            + `${title.toLowerCase()}_native_evidence.constraints, or bind a test that runs everywhere`);
+        }
       }
-      else untested.push(item);
+      if (!files.length) {
+        if ((deferWindows && windowsConstraints.has(item.id)) || (deferPosix && posixConstraints.has(item.id))) {
+          defer("coverage", `missing evidence for ${item.id}`);
+        }
+        else untested.push(item);
+      }
     }
     // The reverse direction looks at tests only: a scenario's proves says "this story covers it", not "it is tested"
     if (!item.checks.includes("test") && item.checks.includes("review")

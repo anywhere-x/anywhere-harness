@@ -13,13 +13,20 @@ const reporter = import.meta.url;
  * Dependency files include out-of-line test modules, so their marks receive the
  * same conservative verdict as the harness that actually compiled and ran them.
  */
-/* The test fns a source file declares behind a condition other than `test`: the
- * producer's own statement that those fns are conditionally compiled, so a build
- * without the configuration honestly lacks them. Requiring them would silently
- * drop every file that mixes always-present cases with gated ones (a gated `mod`
- * block, or a single `#[cfg(feature = "…")] #[test] fn`). `#[cfg(test)]` is where
- * every test lives and gates nothing. Brace counting finds a module's end; fns
- * nested deeper inside keep the gate by construction. */
+/* The test fns a source file declares behind a condition the standard build does
+ * not settle: the producer's own statement that those fns are conditionally
+ * compiled, so a build without the configuration, or a host where the condition
+ * does not hold, honestly lacks them. Each fn is mapped to the kind of its gate:
+ * `feature` (the case does not exist in the standard build) or `host` (whether it
+ * exists is decided by the platform or another predicate of the build host).
+ * Requiring them would silently drop every file that mixes always-present cases
+ * with gated ones (a gated `mod` block, a single `#[cfg(feature = "…")] #[test]`
+ * fn, or the `#[cfg(unix)]` case a Windows host never compiles). `#[cfg(test)]`
+ * is where every test lives and gates nothing. Brace counting finds a module's
+ * end; fns nested deeper inside keep the gate by construction.
+ * A gated fn is never required beside an always-present one; a file with nothing
+ * but gated tests keeps the former rule and must report every test that is not
+ * feature-gated (collectRustEvidence). */
 const gatedFnsOf = (() => {
   const cache = new Map();
   // One `#[cfg(…)]` attribute at the start of a line. Its condition may nest
@@ -38,16 +45,8 @@ const gatedFnsOf = (() => {
     }
     return null;
   };
-  // Only a configuration gate counts: a condition on a Cargo feature says the
-  // case does not exist in a build without that feature, which is the standard
-  // build. A platform condition (`unix`, `not(windows)`, `target_os`, `test`) says
-  // no such thing: on a host where it holds the case compiled and ran, and on
-  // one where it does not, nothing from this file is produced here at all.
-  // Reading a platform condition as a gate emptied `required` and made the
-  // collector skip files whose tests had in fact run.
-  //
   // The condition is evaluated, not read for the presence of a feature word: a
-  // gate is a condition that is false in the standard build, and only that.
+  // gate is a condition that is not true in the standard build, and only that.
   // Under `not(feature = "…")`, `any(test, feature = "…")` or
   // `all(not(feature = "a"), not(feature = "b"))` the case exists there, so
   // none of them is a gate — and requiring the case is what catches a harness
@@ -55,12 +54,23 @@ const gatedFnsOf = (() => {
   // all three for gates and let such a harness pass the file.
   //
   // Evaluated under the standard build: `test` is on, every feature is off.
-  // Three-valued, so that nothing has to be guessed: a platform condition
-  // (`unix`, `target_os`, …) and any predicate this does not know is `unknown`,
-  // which is not `false` and therefore never a gate — the rule that reading a
-  // platform condition as a gate once cost seventeen files their record.
-  // `all` is false when any member is false, `any` is true when any member is
-  // true, and only an `unknown` left at the top stays unknown.
+  // Three-valued, so that nothing has to be guessed: `all` is false when any
+  // member is false, `any` is true when any member is true, and only an
+  // `unknown` left at the top stays unknown. `false` is a feature gate. A
+  // platform condition (`unix`, `not(windows)`, `target_os`, …) and any
+  // predicate this does not know (`debug_assertions`, `miri`, a cfg a build
+  // script sets) is `unknown`: whether the case exists is decided by the host,
+  // not by the build configuration, so it is a gate too, of the `host` kind.
+  // Two rulings made that stick, each after a real loss:
+  //   - requiring the `unknown` cases voided every mixed file on the host where
+  //     its gated case does not compile. On Windows, resource_lifecycle.rs and
+  //     redis_observation/connection/tests.rs ran all their always-present cases
+  //     `ok` and still got no record, so a failure of exactly those cases was
+  //     reported as "POSIX native evidence deferred";
+  //   - reading `unknown` as a gate once emptied `required` and made the
+  //     collector skip seventeen files whose tests had in fact run — so a file
+  //     with nothing but `host`-gated cases keeps the former rule and must
+  //     report every one of them (collectRustEvidence).
   const standard = (text) => {
     const trimmed = text.replace(/\s+/g, '');
     let inner;
@@ -99,8 +109,11 @@ const gatedFnsOf = (() => {
     parts.push(text.slice(start));
     return parts;
   };
-  const gates = (condition) => {
-    return standard(condition) === false;
+  // A condition that is true in the standard build gates nothing; every other
+  // verdict does, and names the kind: `false` is `feature`, `unknown` is `host`.
+  const gateOf = (condition) => {
+    const verdict = standard(condition);
+    return verdict === true ? null : verdict === false ? 'feature' : 'host';
   };
   const isTestFn = (lines, index) => {
     // Anchored at the line start so a comment or a string that merely mentions
@@ -124,13 +137,21 @@ const gatedFnsOf = (() => {
     // A caller that supplies its own reader (a test's fixture text) bypasses the
     // per-path cache: the same path may stand for different text in one process.
     if (read === readFileSync && cache.has(source)) return cache.get(source);
-    const gated = new Set();
+    // fn name → the kind of its gate. A fn behind two gates (`#[cfg(unix)]`
+    // followed by `#[cfg(feature = "…")]`) keeps the stronger one: a feature
+    // gate says the case is absent whatever the host is.
+    const gated = new Map();
+    const note = (name, kind) => {
+      if (kind === 'feature' || !gated.has(name)) gated.set(name, kind);
+    };
     let text;
     try { text = read(source, 'utf8'); } catch { cache.set(source, gated); return gated; }
     const lines = text.split('\n');
     for (let i = 0; i < lines.length; i++) {
       const gatedAttribute = conditionOf(lines[i]);
-      if (!gatedAttribute || !gates(gatedAttribute.condition)) continue;
+      if (!gatedAttribute) continue;
+      const kind = gateOf(gatedAttribute.condition);
+      if (!kind) continue;
       // What the attribute applies to: on this line after the attribute, or on
       // the next line when the attribute stands alone.
       const inline = /^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/.test(gatedAttribute.tail);
@@ -151,7 +172,7 @@ const gatedFnsOf = (() => {
         // comment; a line of code in between means the gate is not this test's.
         for (let k = i + 1; k < lines.length; k++) {
           const name = isTestFn(lines, k);
-          if (name) { gated.add(name); break; }
+          if (name) { note(name, kind); break; }
           const line = lines[k].trim();
           if (line && !line.startsWith('#[') && !line.startsWith('//')) break;
         }
@@ -167,7 +188,7 @@ const gatedFnsOf = (() => {
       }
       for (let k = i; k <= end && k < lines.length; k++) {
         const name = isTestFn(lines, k);
-        if (name) gated.add(name);
+        if (name) note(name, kind);
       }
       i = end;
     }
@@ -269,14 +290,25 @@ export function collectRustEvidence({ root, cwd, output, exitCode, watched,
           .map(match => match[1]);
       } catch { continue; }
       // A compiled helper or a cfg-disabled test module does not prove execution.
-      // Attribute only source files whose declared tests all appeared in libtest.
-      // A test fn inside a `#[cfg(...)]` module is the producer's own statement that
-      // the fn is absent from builds without that configuration; requiring it here
-      // would silently drop every file sharing source with a gated module, so the
-      // requirement covers the tests this build actually declares as always-present.
-      const required = declared.filter(name => !gatedFnsOf(source, readSource).has(name));
-      if (!required.length || !required.every(name => harness.tests.some(test =>
-        test.name === name || test.name.endsWith('::' + name)))) continue;
+      // A file's record rests on the cases this harness reports for it, and the
+      // requirement is two-stepped so that a gate never decides alone:
+      //   - every always-present test must appear. A harness that does not report
+      //     one has not run this file, whatever else it ran;
+      //   - a gated test may be absent. Behind a feature, the build lacks it; behind
+      //     a platform condition (`#[cfg(unix)]`) this host may lack it. Requiring it
+      //     dropped every file that mixes the two: on Windows,
+      //     resource_lifecycle.rs and redis_observation/connection/tests.rs ran their
+      //     always-present cases `ok` and still had no record, so a failure of
+      //     exactly those cases passed for deferred POSIX evidence;
+      //   - a file with no always-present test at all keeps the former rule: every
+      //     test that is not feature-gated must be reported. A host that compiles
+      //     only some of them writes no record, and the file stays a gap for the
+      //     native-evidence declarations to explain.
+      const gated = gatedFnsOf(source, readSource);
+      const reported = name => harness.tests.some(test => test.name === name || test.name.endsWith('::' + name));
+      const required = declared.filter(name => !gated.has(name));
+      const mustRun = required.length ? required : declared.filter(name => gated.get(name) !== 'feature');
+      if (!mustRun.length || !mustRun.every(reported)) continue;
       const record = { status, counts, executable: harness.executable, tests: harness.tests.filter(test =>
         declared.some(name => test.name === name || test.name.endsWith('::' + name))) };
       const previous = files[file];

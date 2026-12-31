@@ -99,17 +99,20 @@ async function fixture(t) {
   return dir;
 }
 
-// A profile the Rust Device reads must be private to this account. POSIX gets that from the mode bit;
-// Windows judges the access list, and a directory made under a temp folder another account may write to
-// inherits that account's entry, so there the list is replaced with this account's alone, the way the
-// Device's own `config` writes a profile.
+// Material the Rust Device reads must be private to this account: a profile directory, and the key of its
+// TLS pair. POSIX gets that from the mode bit; Windows judges the access list, and anything made under a
+// temp folder another account may write to inherits that account's entry, so there the list is replaced
+// with this account's alone, the way the Device's own `config` writes a profile. A directory's grant
+// carries the inheritance flags so that what is written into it is private too; on a file they leave the
+// file itself with no entry at all, so a file's grant carries none.
 async function restrictToOwner(path) {
   if (process.platform !== 'win32') return;
   const system = join(process.env.SystemRoot ?? process.env.SYSTEMROOT ?? 'C:\\Windows', 'System32');
   const run = promisify(execFile);
   const { stdout } = await run(join(system, 'whoami.exe'), ['/user', '/fo', 'csv', '/nh']);
   const sid = stdout.trim().split(',').at(-1).replaceAll('"', '');
-  await run(join(system, 'icacls.exe'), [path, '/inheritance:r', '/grant:r', `*${sid}:(OI)(CI)F`]);
+  const inherit = (await stat(path)).isDirectory() ? '(OI)(CI)' : '';
+  await run(join(system, 'icacls.exe'), [path, '/inheritance:r', '/grant:r', `*${sid}:${inherit}F`]);
 }
 
 // Drive the actual CLI through pipes, marking only the test child's input as interactive.
@@ -390,23 +393,22 @@ test('one operation token covers files, commands and MCP across restarts', { tim
   assert.ok(prior.length > 1);
 });
 
-if (process.platform !== 'win32')
-  test('HTTPS requires real TLS material and serves a verified device', { timeout: 30_000 }, async (t) => {
-    requireCurrentDeviceBinary();
-    const dir = await fixture(t);
-    const certFile = join(dir, 'cert.pem'),
-      keyFile = join(dir, 'key.pem');
-    const config = {
-      type: 'https',
-      port: 0,
-      identityDir: join(dir, 'profile'),
-      executablePath: bin,
-      tls: { certFile, keyFile },
-    };
-    await assert.rejects(startDevice(config));
-    await writeFile(
-      join(dir, 'openssl.cnf'),
-      `[req]
+test('HTTPS requires real TLS material and serves a verified device', { timeout: 30_000 }, async (t) => {
+  requireCurrentDeviceBinary();
+  const dir = await fixture(t);
+  const certFile = join(dir, 'cert.pem'),
+    keyFile = join(dir, 'key.pem');
+  const config = {
+    type: 'https',
+    port: 0,
+    identityDir: join(dir, 'profile'),
+    executablePath: bin,
+    tls: { certFile, keyFile },
+  };
+  await assert.rejects(startDevice(config));
+  await writeFile(
+    join(dir, 'openssl.cnf'),
+    `[req]
 distinguished_name=dn
 [dn]
 [ca]
@@ -419,77 +421,82 @@ keyUsage=critical,digitalSignature,keyEncipherment
 extendedKeyUsage=serverAuth
 subjectAltName=IP:127.0.0.1
 `,
-    );
-    const ssl = (...args) => exec('openssl', args, { cwd: dir });
-    await ssl(
-      'req',
-      '-x509',
-      '-newkey',
-      'rsa:2048',
-      '-nodes',
-      '-days',
-      '1',
-      '-config',
-      'openssl.cnf',
-      '-extensions',
-      'ca',
-      '-subj',
-      '/CN=test-ca',
-      '-keyout',
-      'ca.key',
-      '-out',
-      'ca.pem',
-    );
-    await ssl(
-      'req',
-      '-new',
-      '-newkey',
-      'rsa:2048',
-      '-nodes',
-      '-config',
-      'openssl.cnf',
-      '-subj',
-      '/CN=localhost',
-      '-keyout',
-      'key.pem',
-      '-out',
-      'leaf.csr',
-    );
-    await ssl(
-      'x509',
-      '-req',
-      '-in',
-      'leaf.csr',
-      '-CA',
-      'ca.pem',
-      '-CAkey',
-      'ca.key',
-      '-CAcreateserial',
-      '-days',
-      '1',
-      '-sha256',
-      '-extfile',
-      'openssl.cnf',
-      '-extensions',
-      'leaf',
-      '-out',
-      'cert.pem',
-    );
-    await chmod(keyFile, 0o600);
-    const host = await startDevice(config);
-    try {
-      assert.match(host.status().baseUrl, /^https:/);
-      const device = await connectDevice({
-        endpoint: host.status().baseUrl,
-        credential: host.operationToken(),
-        root: dir,
-        tlsCaPem: await readFile(join(dir, 'ca.pem'), 'utf8'),
-        authContext: { kind: 'direct_device', authorization_context_id: 'tls-test' },
-      });
-      assert.ok((await device.capabilities()).runtime_instance_id);
-      assert.equal((await device.exec(command, plain)).output, 'device-ok');
-      assert.ok(!('deviceId' in host.status()));
-    } finally {
-      await host.stop();
-    }
-  });
+  );
+  const ssl = (...args) => exec('openssl', args, { cwd: dir });
+  await ssl(
+    'req',
+    '-x509',
+    '-newkey',
+    'rsa:2048',
+    '-nodes',
+    '-days',
+    '1',
+    '-config',
+    'openssl.cnf',
+    '-extensions',
+    'ca',
+    '-subj',
+    '/CN=test-ca',
+    '-keyout',
+    'ca.key',
+    '-out',
+    'ca.pem',
+  );
+  await ssl(
+    'req',
+    '-new',
+    '-newkey',
+    'rsa:2048',
+    '-nodes',
+    '-config',
+    'openssl.cnf',
+    '-subj',
+    '/CN=localhost',
+    '-keyout',
+    'key.pem',
+    '-out',
+    'leaf.csr',
+  );
+  await ssl(
+    'x509',
+    '-req',
+    '-in',
+    'leaf.csr',
+    '-CA',
+    'ca.pem',
+    '-CAkey',
+    'ca.key',
+    '-CAcreateserial',
+    '-days',
+    '1',
+    '-sha256',
+    '-extfile',
+    'openssl.cnf',
+    '-extensions',
+    'leaf',
+    '-out',
+    'cert.pem',
+  );
+  await chmod(keyFile, 0o600);
+  // The Device reads the certificate as public material no other account may write, and the key as this
+  // account's alone (DV-44). On Windows both are access-list facts, and what openssl wrote under the temp
+  // folder inherits another account's write, so each list is replaced with this account's alone.
+  await restrictToOwner(certFile);
+  await restrictToOwner(keyFile);
+  const host = await startDevice(config);
+  try {
+    assert.match(host.status().baseUrl, /^https:/);
+    const device = await connectDevice({
+      endpoint: host.status().baseUrl,
+      credential: host.operationToken(),
+      root: dir,
+      tlsCaPem: await readFile(join(dir, 'ca.pem'), 'utf8'),
+      authContext: { kind: 'direct_device', authorization_context_id: 'tls-test' },
+    });
+    assert.ok((await device.capabilities()).runtime_instance_id);
+    assert.equal((await device.exec(command, plain)).output, 'device-ok');
+    assert.ok(!('deviceId' in host.status()));
+  } finally {
+    await host.stop();
+  }
+});

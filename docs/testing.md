@@ -74,7 +74,7 @@ Without it, the same mistakes come back every time: a test that ran zero cases i
 | Purpose | Command (from the repository root) |
 |---|---|
 | Environment check | `npm run doctor` |
-| Standard full run | `npm run test:env`, `npm run check`, `npm test` |
+| Standard full run | `npm run test:env`, `npm run check -- --defer-windows` (`--defer-posix` on a Windows host), `npm test`. The flag on `check` is required because no single host can produce both the Windows-only and the POSIX-only evidence: without it the strict check fails every native gap that was not explicitly deferred; with it those scenarios are listed as deferred instead of blocking. Deferred is not passed: report them as "target platform not verified", with their constraint numbers (see the notes). `npm run check` runs the translation pairing gate itself (the `translation-pairing` extension), so `npm run check:i18n`, the standalone "Document pairing" entry of Appendix B, is not part of the standard run. |
 | One database tier | `npm test -- --with-cluster=pg` / `--with-cluster=mysql` |
 | Full cluster tier | `npm test -- --with-cluster` |
 | Targeted Rust test | `npm run cargo -- test -p <crate> --test <target> <name>` |

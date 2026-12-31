@@ -293,15 +293,11 @@ pub(super) fn private_config(path: &Path, limit: u64) -> std::io::Result<Vec<u8>
         // is verified and then read. `FILE_FLAG_OPEN_REPARSE_POINT` opens the
         // entry itself when the last component is a symbolic link or a
         // junction, so nothing is followed and such an entry is refused as
-        // not an ordinary file. The owner and access list are verified
-        // through the handle, which is what `READ_CONTROL` is for. The read
-        // is bounded.
-        //
-        // What POSIX checks and this does not: the link count. A second hard
-        // link to the key is not refused on Windows yet — the count lives in
-        // the file's own information block, which `std` does not expose and
-        // the Job crate does not read. A known gap in DV-44's list, not a
-        // check that passed.
+        // not an ordinary file. The owner, the access list and the link count
+        // (`nNumberOfLinks == 1`, the `nlink` POSIX counts) are verified
+        // through the handle, which is what `READ_CONTROL` is for: every
+        // fact of DV-44's list that POSIX reads from the mode bits and the
+        // inode. The read is bounded.
         use std::{io, io::Read, os::windows::fs::OpenOptionsExt};
 
         const GENERIC_READ: u32 = 0x8000_0000;

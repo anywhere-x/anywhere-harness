@@ -628,7 +628,7 @@ async fn opening_catches_a_commit_between_admission_and_attachment() {
 }
 
 #[tokio::test]
-// @scenario observation-queue-recovery@303b62d9a76f43a9
+// @scenario observation-queue-recovery@b98aa4d3de460a61
 async fn periodic_watermark_repairs_a_lost_final_hint_without_skipping_the_position() {
     let fixture = Fixture::new().await;
     let mut stream = fixture.stream(&headers(60.0), None).await;
@@ -723,8 +723,8 @@ async fn session_stream_recovers_a_committed_terminal_batch_without_its_notifica
 }
 
 #[tokio::test]
-// @scenario continuous-live-docs-recovery@8a8f01cbdd6b800a
-// @scenario observation-queue-recovery@303b62d9a76f43a9
+// @scenario continuous-live-docs-recovery@021ffb3127eae5aa
+// @scenario observation-queue-recovery@b98aa4d3de460a61
 async fn continuous_live_traffic_preserves_independent_revisions_and_lost_docs_recovery() {
     let fixture = Fixture::new().await;
     let mut stream = fixture.stream(&headers(60.0), None).await;

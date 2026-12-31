@@ -1449,6 +1449,10 @@ async fn independent_tool_closures_share_writes_and_keep_distinct_receipts() {
         let sessions = open_tools(&mut fixture).await;
         let request = |i: usize| close_request(&sessions[i]);
         let before = fixture.statements().await;
+        // Held open for the four closures: the shared commit is what this test
+        // measures, and without the hold it depends on each later request
+        // reaching the queue before the leader's checkout ends.
+        fixture.worker.hold_next_commit_group(4);
         let worker = fixture.worker.clone();
         let (a,b,c,d) = tokio::join!(worker.commit_run(request(0)), worker.commit_run(request(1)),
             worker.commit_run(request(2)), worker.commit_run(request(3)));
@@ -1547,6 +1551,10 @@ async fn independent_text_terminals_share_one_transaction() {
         let second = close_request(&sessions[1]);
         assert_ne!(first.session_id, second.session_id);
         let before = fixture.statements().await;
+        // Held open for both terminals: the shared transaction is what this test
+        // measures, and without the hold it depends on the second request
+        // reaching the queue before the leader's checkout ends.
+        fixture.worker.hold_next_commit_group(2);
         let worker = &fixture.worker;
         let (a, b) = tokio::join!(worker.commit_run(first), worker.commit_run(second));
         let writes = difference(fixture.statements().await, &before);
@@ -1556,7 +1564,13 @@ async fn independent_text_terminals_share_one_transaction() {
         let transactions = (writes.get("statement/sql/begin"), writes.get("statement/sql/commit"));
         assert_eq!(transactions, (Some(&1), Some(&1)), "two text terminals must share one transaction: {writes:?}");
         eprintln!("two main terminals: {writes:?}");
-        assert!((1..=10).contains(&writes["statement/com/Execute"]), "{writes:?}");
+        // Ten Execute calls: each statement of the batch is issued once for both members. The
+        // guard's heads and clocks (2), one journal insert for all eight rows (1), the terminal
+        // projection's prior Run cards, reply cards and Run card updates (3), the two context rows
+        // (1), and the seal's agent update, receipt seal and lease release (3). A freshly opened
+        // Run has no step end to retire, so no member deletes recovery rows, and a text batch
+        // carries no tool state to put.
+        assert_eq!(writes["statement/com/Execute"], 10, "{writes:?}");
     }).await;
 }
 
@@ -1701,19 +1715,24 @@ async fn mixed_batch_rolls_back_the_patched_card_on_late_lease_loss() {
         expire_during_projection(&mut fixture.inspect, lost.session_id).await;
         let threads = fixture.provider_threads().await;
         let before = fixture.pinned_statements(threads).await;
+        // One worker connection: the two commits share a transaction only when
+        // the second reaches the queue before the leader's checkout ends, which
+        // is the host's to decide. Hold that group open for both, so the counts
+        // below measure the mixed batch and not two single writes.
+        fixture.worker.hold_next_commit_group(2);
         let worker = fixture.worker.clone();
         let (denied, saved) = tokio::join!(biased; worker.commit_run(lost), worker.commit_run(healthy));
         assert!(matches!(denied, Err(StoreError::LeaseDenied)));
         let saved = committed(saved.unwrap());
         let after = fixture.pinned_statements(threads).await;
         let count = |name: &str| after.get(name).copied().unwrap_or(0) - before.get(name).copied().unwrap_or(0);
-        // Three begins when the lost member reaches its individual retry: the first guard saw both
-        // leases and the lease expired under its own context write. Two when it was denied at the
-        // first guard instead, which is the order two concurrent transactions reach the trigger in,
-        // the server's to decide (seen on a Windows MySQL 9.6 under the whole lane, three of three
-        // alone). Either way the loss is denied, rolled back and the healthy member commits, which
-        // is what the rest asserts.
-        assert!([2, 3].contains(&count("statement/sql/begin")), "begins: {}", count("statement/sql/begin"));
+        // Three begins: the batch, then one transaction per member. The batch's
+        // first guard sees both leases; the trigger expires the lost one under
+        // its own context write, the batch's final lease check rejects the whole
+        // batch and the rollback undoes the trigger's update with it. The lost
+        // member's retry therefore passes its own first guard and is denied only
+        // after its context write; the healthy member commits on its retry.
+        assert_eq!(count("statement/sql/begin"), 3, "the batch and two individual retries");
         assert!(count("statement/sql/rollback") >= 1);
         assert_eq!(count("statement/sql/commit"), 1);
         assert_eq!(read_cards().fetch_all(&mut fixture.inspect).await.unwrap(), original);
@@ -1753,6 +1772,10 @@ async fn independent_dispatch_and_result_share_one_commit_and_keep_their_own_car
         let sessions = prepare_result_and_dispatch(&mut fixture).await;
         let worker = fixture.worker.clone();
         let before = fixture.statements().await;
+        // Held open for both commits: the shared commit is what this test
+        // measures, and without the hold it depends on the second request
+        // reaching the queue before the leader's checkout ends.
+        fixture.worker.hold_next_commit_group(2);
         let (result, dispatch) = tokio::join!(
             worker.commit_run(close_request(&sessions[0])),
             worker.commit_run(close_request(&sessions[1])),
@@ -1772,6 +1795,7 @@ async fn independent_dispatch_and_result_share_one_commit_and_keep_their_own_car
             assert_eq!(receipt.version, saved.version);
             assert_eq!(receipt.first_seq.get(), request.expected.journal_seq + 1);
         }
+        assert_eq!(writes["statement/sql/begin"], 1, "{writes:?}");
         assert_eq!(writes["statement/sql/commit"], 1, "{writes:?}");
         assert_eq!(writes["statement/com/Execute"], 8, "{writes:?}");
     }).await;
@@ -1882,6 +1906,10 @@ async fn escaped_journal_chunks_remain_one_transaction() {
             rows[1].content.get_mut("message").unwrap()["content"] = json!("\\".repeat(9000));
         }
         let before = fixture.statements().await;
+        // Held open for all eight members, so the chunked journal below is
+        // written by one group on every host, not by whichever members reached
+        // the queue inside the leader's checkout.
+        fixture.worker.hold_next_commit_group(8);
         let worker = fixture.worker.clone();
         let results = poll_commit_group(sessions.iter()
             .map(|session| worker.commit_run(close_request(session))).collect()).await;
@@ -1892,6 +1920,11 @@ async fn escaped_journal_chunks_remain_one_transaction() {
             let replay = fixture.peer.confirm_run_commit(close_request(session)).await.unwrap().unwrap();
             assert_eq!(receipt.version, replay.version);
         }
+        // One transaction for all eight members and one commit; each member
+        // replays its receipt above, so none was refused or released. Execute is
+        // not pinned: it carries the journal's chunk count, which is exactly what
+        // the escaped rows vary against the statement budget.
+        assert_eq!(cost["statement/sql/begin"], 1, "one transaction for all eight members: {cost:?}");
         assert_eq!(cost["statement/sql/commit"], 1, "the group must not degrade to individual retries: {cost:?}");
     }).await;
 }
@@ -2062,11 +2095,24 @@ async fn sixteen_member_group_rolls_back_when_the_last_projection_loses_its_leas
         expire_during_projection(&mut fixture.inspect, lost.session_id).await;
         let (writer, threads) = sixteen_member_writer(&mut fixture, &sessions).await;
         let before = fixture.pinned_statements(threads).await;
+        // Held open for all sixteen: one group is the premise of every count
+        // below, and `poll_commit_group` alone still rests on each member's first
+        // poll landing inside the leader's checkout. MAX_CLOSES is 16, so the
+        // hold is kept as asked and the group closes on its last member.
+        writer.hold_next_commit_group(SIXTEEN_MEMBERS);
         let results = poll_sixteen_members(sessions.iter()
             .map(|session| writer.commit_run(close_request(session))).collect()).await;
         let after = fixture.pinned_statements(threads).await;
         let count = |name: &str| after.get(name).copied().unwrap_or(0)
             - before.get(name).copied().unwrap_or(0);
+        // One transaction for the group, then one per member. The batch's final
+        // lease check rejects all sixteen and its rollback undoes the trigger's
+        // update, so every member, the lost one included, begins a transaction of
+        // its own: fifteen commit, the lost one is denied after its own context
+        // write. The group's is the one certain ROLLBACK. The lost retry's
+        // transaction is rolled back by the pool's cleanup when its connection
+        // returns, on a task of its own, so whether that second ROLLBACK is
+        // already inside this reading is the scheduler's to decide.
         assert_eq!(count("statement/sql/begin"), 17, "one sixteen-member group and sixteen individual retries");
         assert_eq!(count("statement/sql/commit"), 15, "each healthy retry commits exactly once");
         assert!(count("statement/sql/rollback") >= 1, "the whole group must roll back before retry");
@@ -2170,12 +2216,17 @@ async fn sixteen_parent_create_subagent_dispatches_share_one_commit() {
             dispatch_source_key: &sessions[index].3[2].source_key, action: &actions[index],
         };
         let before = fixture.pinned_statements(threads).await;
+        // Held open for all sixteen parents, as the rollback test above holds
+        // its group: one group is the premise of the counts, and MAX_CLOSES is 16.
+        writer.hold_next_commit_group(SIXTEEN_MEMBERS);
         let results = poll_sixteen_members(sessions.iter().enumerate().map(|(index, session)| {
             writer.commit_run_with_delivery(close_request(session), delivery(index), RunWriteGuard::unrestricted())
         }).collect()).await;
         let after = fixture.pinned_statements(threads).await;
         let count = |name: &str| after.get(name).copied().unwrap_or(0)
             - before.get(name).copied().unwrap_or(0);
+        // One transaction for all sixteen and one commit: every lease is valid
+        // and no member is refused or released, so none begins or rolls back alone.
         assert_eq!(count("statement/sql/begin"), 1, "all sixteen parents must enter the same group");
         assert_eq!(count("statement/sql/commit"), 1, "sixteen creates must share one commit");
         assert_eq!(count("statement/sql/rollback"), 0, "no capacity refusal or individual fallback");
@@ -2231,6 +2282,9 @@ async fn a_lease_lost_during_group_projection_rolls_back_before_individual_retry
         expire_during_projection(&mut fixture.inspect, lost.session_id).await;
         let threads = fixture.provider_threads().await;
         let before = fixture.pinned_statements(threads).await;
+        // As in the mixed batch above: held open for both commits, so the
+        // group below is certain and the counts are exact on every host.
+        fixture.worker.hold_next_commit_group(2);
         let worker = fixture.worker.clone();
         let (good, denied) = tokio::join!(biased; worker.commit_run(healthy), worker.commit_run(lost));
         let dispatch = committed(good.unwrap());
@@ -2240,6 +2294,8 @@ async fn a_lease_lost_during_group_projection_rolls_back_before_individual_retry
         // explicit group rollback too, independently of the failed retry's cleanup.
         let after = fixture.pinned_statements(threads).await;
         let count = |name: &str| after.get(name).copied().unwrap_or(0) - before.get(name).copied().unwrap_or(0);
+        // The batch rolls back on its final lease check (the rollback also undoes
+        // the trigger's update), then each member retries in a transaction of its own.
         assert_eq!(count("statement/sql/begin"), 3, "one group and two individual retries");
         assert_eq!(count("statement/sql/commit"), 1, "only the healthy retry commits");
         assert!(count("statement/sql/rollback") >= 1, "the group must roll back");
@@ -2699,6 +2755,10 @@ async fn dropping_a_group_member_after_admission_rolls_back_before_single_retry(
             Ok(())
         });
         let worker = &fixture.worker;
+        // Held open for both closes: the dropped member's rollback is what this
+        // test measures, and without the hold it depends on the second request
+        // reaching the queue before the leader's checkout ends.
+        fixture.worker.hold_next_commit_group(2);
         let (leader, ()) = tokio::join!(biased;
             worker.commit_run(close_request(&sessions[0])),
             async {
@@ -2734,6 +2794,11 @@ async fn losing_the_driver_during_rollback_cannot_reopen_a_refused_write() {
     isolated(|mut fixture| async move {
         let sessions = open_tools(&mut fixture).await;
         let worker = &fixture.worker;
+        // Held open for both writes: the driver can only be lost during a
+        // group's rollback once the group is certain, which without the hold
+        // depends on the second request reaching the queue before the leader's
+        // checkout ends.
+        fixture.worker.hold_next_commit_group(2);
         let denied = Arc::new(Notify::new());
         let calls = Arc::new(AtomicUsize::new(0));
         let guard = RunWriteGuard::new({

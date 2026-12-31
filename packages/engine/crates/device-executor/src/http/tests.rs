@@ -338,6 +338,109 @@ async fn authenticated_capabilities_pin_identity_and_issue_a_production_sample()
     server.finish().await;
 }
 
+/// The Windows receipt never names the shared system TEMP as `{tmp}` (DV-41):
+/// the engine expands a directory fact into path grants, and the system TEMP
+/// is every account's scratch space. Only the command host's private
+/// directory stands for the name. A lane without one — no command host, or a
+/// host whose private temp could not be made — says the name is missing, as
+/// the local Ready frame does, and the two maps agree with each other.
+///
+/// @proves DV-41
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_windows_receipt_never_names_the_shared_system_temp_as_tmp() {
+    use crate::local_ipc::directories::Snapshot;
+
+    /// One capabilities receipt for `run` and `private_tmp`, assembled the way
+    /// `state` assembles it for a `capabilities` request.
+    fn receipt(
+        state: &State,
+        run: Option<(&str, &str, (&str, &str), bool)>,
+        private_tmp: Option<&str>,
+    ) -> Value {
+        let sample = state
+            .clock
+            .issue("fixture-subject", state.device.runtime_instance_id(), "fixture-request")
+            .unwrap_or_else(|fault| panic!("admission sample: {:?}", fault.code_and_detail()));
+        state.profile.describe(
+            &state.device, DEVICE, &state.credential, sample, false, false, run, private_tmp,
+        )
+    }
+
+    /// A path is named exactly where the status says `available`, for every
+    /// registered name: the invariant the contract reads from the pair.
+    fn agree_with_each_other(facts: &Value) {
+        let directories = facts["directories"].as_object().expect("directories is an object");
+        let status = facts["directory_status"].as_object().expect("directory_status is an object");
+        for (name, _) in directories {
+            assert_eq!(
+                status.get(name.as_str()).and_then(Value::as_str),
+                Some("available"),
+                "{name} is named only where it is available"
+            );
+        }
+        for (name, state) in status {
+            assert_eq!(
+                directories.contains_key(name),
+                state.as_str() == Some("available"),
+                "{name}: {state}"
+            );
+        }
+    }
+
+    fn tmp_is_missing(facts: &Value, shared: &str) {
+        let directories = facts["directories"].as_object().expect("directories is an object");
+        assert!(directories.get("tmp").is_none(), "the shared TEMP is not {{tmp}}: {directories:?}");
+        assert!(
+            !directories.values().any(|path| path.as_str() == Some(shared)),
+            "the shared TEMP is named under no name: {directories:?}"
+        );
+        assert_eq!(facts["directory_status"]["tmp"], "missing", "{}", facts["directory_status"]);
+        agree_with_each_other(facts);
+    }
+
+    // Precondition: the start-up snapshot the profile is built from found the
+    // shared TEMP and calls it available. Without that, the assertions below
+    // would pass on a host that simply has no TEMP to drop.
+    let snapshot = Snapshot::discover();
+    assert_eq!(snapshot.statuses()["tmp"], "available", "this host has a system TEMP");
+    let shared = snapshot
+        .into_paths()
+        .find(|(name, _)| *name == "tmp")
+        .and_then(|(_, path)| path)
+        .expect("the snapshot names the system TEMP");
+    assert!(Path::new(&shared).canonicalize().is_ok(), "{shared}");
+
+    // A lane with no command host, as the listener serves it: the receipt
+    // over the wire drops the name the start-up snapshot had.
+    let fixture = Fixture::new();
+    let server = Service::start(fixture.state()).await;
+    let (status, reply) = server.post(&capabilities(TOKEN));
+    assert_eq!(status, 200);
+    assert_eq!(reply["state"], "completed", "{reply}");
+    tmp_is_missing(&reply["result"], &shared);
+    server.finish().await;
+
+    let state = State::new(DEVICE.into(), Credential::load(&fixture.credential).unwrap()).unwrap();
+    // No Run on the lane, and a host whose private temp could not be made:
+    // the name stays missing, never the shared TEMP.
+    let host = ("powershell.exe", "PowerShell", ("none", "fixture reason"), false);
+    let lanes: [(Option<(&str, &str, (&str, &str), bool)>, Option<&str>); 2] =
+        [(None, None), (Some(host), None)];
+    for (run, private_tmp) in lanes {
+        tmp_is_missing(&receipt(&state, run, private_tmp), &shared);
+    }
+    // A host with a private temp: that directory alone is `{tmp}`, and it is
+    // the one name the receipt restores.
+    let private = fixture.base.join("command-temp");
+    let private = private.to_str().unwrap();
+    let facts = receipt(&state, Some(host), Some(private));
+    assert_eq!(facts["directories"]["tmp"], private, "{facts}");
+    assert_eq!(facts["directory_status"]["tmp"], "available", "{facts}");
+    assert_ne!(facts["directories"]["tmp"], shared, "the private temp is not the shared TEMP");
+    agree_with_each_other(&facts);
+}
+
 fn signed_request(service: &Service) -> Value {
     admitted(service, 30_000)
 }

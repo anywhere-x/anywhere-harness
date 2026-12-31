@@ -185,11 +185,11 @@ Anywhere Harness 的开发目录是 `/path/to/anywhere-harness`，Anywhere 产�
 
 ```sh
 npm run test:env
-npm run check
+npm run check -- --defer-windows # on a Windows host: npm run check -- --defer-posix
 npm test
 ```
 
-三项均须真实退出 0。`npm test` 先运行锁定的 Rust 工作区测试，再依序构建和测试 device-protocol、engine-sdk、engine-runtime 等 Node 包。设备集成测试运行 Rust `anywhere-device`。三库契约、目标平台原生设备能力、浏览器与桌面安装验收分别由对应入口取证。
+三项均须真实退出 0。`npm run check` 是严格的一致性检查：主机上一旦有了证据，凡未显式推迟的原生缺口它都判失败——非 Windows 主机上的 Windows 专属场景、Windows 主机上的 POSIX 专属场景——所以要带上本主机的标志：非 Windows 主机用 `--defer-windows`，Windows 主机用 `--defer-posix`（`map.mjs --changed` 带同一个标志）。推迟不等于通过：被推迟的场景在报告里按“目标平台未验收”写出并附约束编号；声明为原生、却在本主机上运行过且失败的测试，与任何失败一样处理。`npm test` 先运行锁定的 Rust 工作区测试，再依序构建和测试 device-protocol、engine-sdk、engine-runtime 等 Node 包。设备集成测试运行 Rust `anywhere-device`。三库契约、目标平台原生设备能力、浏览器与桌面安装验收分别由对应入口取证。
 
 引擎测试会清理重建共享 SDK `dist`，**不得与产品构建或依赖 SDK 的产品测试并行**。同时验证两个仓库时，先完成本仓最终验证，再执行产品仓规范规定的测试。最终整轮运行期间不修改源码、测试、规范和构建输入；子智能体也必须遵守此顺序，不能并行清理同一套产物。
 
@@ -220,7 +220,7 @@ npm test
 
 ### 最终交付门槛
 
-- 环境检查、一致性检查和目标平台的 `npm test` 均须退出 0。三库行为、集群故障、并发性能和平台专用场景按对应发布入口验收。沙箱和进程回收在目标系统上实测，测试报告标明实际平台与覆盖范围。
+- 环境检查、带本主机标志的一致性检查（非 Windows 主机 `npm run check -- --defer-windows`，Windows 主机 `--defer-posix`）和目标平台的 `npm test` 均须退出 0。被标志推迟的场景按“目标平台未验收”报告，不得记为通过。三库行为、集群故障、并发性能和平台专用场景按对应发布入口验收。沙箱和进程回收在目标系统上实测，测试报告标明实际平台与覆盖范围。
 - 不使用 `command | tail` 等管道掩盖被测命令退出码；长日志写入工具日志文件后读取，保留真实执行状态。
 - `.harness/results.json` 的整轮 `outcome` 必须为 `pass`，且 digest 对应当前输入；规范或测试输入后来有改动就重新形成对应证据，不能沿用旧通过结果。
 - 单库档的 `results-cluster-<db>.json` 有两个字段：`scope_outcome` 是这一档自己跑的范围，`outcome` 是按完整套件算的。只跑一个库时 `outcome` 必然是 `fail`（其余 lane 没在同一次调用里跑），这不是失败——按 `scope_outcome`、`exit_code` 和逐文件结果报告，并写明它是部分档。完整集群档的 `outcome` 才是完整套件的结论。
@@ -260,7 +260,7 @@ npm test
 
 仍未解决：集群档仍在同一次调用里重跑标准 lane。按输入哈希复用标准档的记录，需要套件报告写明哪些记录是借来的，并且 `results.json` 的每个读者都理解这一点，才能让一次 `--with-cluster` 调用仍是一份完整证据。
 
-另一条仍未解决、且早于本次改动：`notice_intake_postgres.rs` 声明在 `cluster_files.postgres` 下，但只有 `--with-cluster=pg` 会选中它（该 lane 的 `storeContractSelections` 取所选数据库与 shared 列表里声明的文件）。完整集群档的 `cluster:store-contracts` 只构建 `anywhere-engine-store`，而这个目标属于 `anywhere-engine-server`，所以完整集群档从不运行它，它的文件在完整集群档的 `results.json` 里不存在；标准档运行它时没有 PostgreSQL URL，即 0 例。所以完整集群档从不刷新它的记录。因此不论完整集群档跑没跑，改代码后 `npm run test:release` 都需要一次 `--with-cluster=pg`。
+另一条仍未解决、且早于本次改动：`notice_intake_postgres.rs` 声明在 `cluster_files.postgres` 下，但只有 `--with-cluster=pg` 会选中它（该 lane 的 `storeContractSelections` 只取所选数据库声明的文件，即 `cluster_files[database]`；shared 列表里的 Store 文件只由完整集群档 `npm test -- --with-cluster` 产生，别处都不产生）。完整集群档的 `cluster:store-contracts` 只构建 `anywhere-engine-store`，而这个目标属于 `anywhere-engine-server`，所以完整集群档从不运行它，它的文件在完整集群档的 `results.json` 里不存在；标准档运行它时没有 PostgreSQL URL，即 0 例。所以完整集群档从不刷新它的记录。因此不论完整集群档跑没跑，改代码后 `npm run test:release` 都需要一次 `--with-cluster=pg`。
 
 <a id="reliability-constraints"></a>
 

@@ -94,7 +94,7 @@ Creating a directory, deleting, moving and executing a command check the receipt
 
 ## Interface list
 
-The machine contract is likewise in [`contracts/openapi.json`](./contracts/openapi.json), corresponding one to one with the route implementations (guarded by `semantic/checks/openapi.mjs`).
+The machine contract is likewise in [`contracts/openapi.json`](./contracts/openapi.json), corresponding one to one with the route implementations: `semantic/checks/openapi.mjs` compares the catalogue with the SDK's tables and the spec's route tables with `openapi.json`, and the Rust routes and the codes they raise are pinned by the engine's own tests.
 
 | Route | Method | What it does | Key parameters and rejection conditions |
 |---|---|---|---|

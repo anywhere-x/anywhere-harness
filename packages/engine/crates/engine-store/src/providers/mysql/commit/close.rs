@@ -15,6 +15,15 @@ mod seal;
 #[path = "close_writes.rs"]
 mod writes;
 
+// The group's checkout future, boxed in its own function so its state is built
+// off the commit chain's poll stack. That chain sits close to a debug worker's
+// stack limit on Windows, and `Ticket::collect` carries this future inline.
+fn begin_write(
+    provider: &MysqlProvider,
+) -> std::pin::Pin<Box<impl std::future::Future<Output = Result<Checkout, StoreError>> + '_>> {
+    Box::pin(provider.begin_write())
+}
+
 pub(super) async fn run(
     mut ticket: Ticket,
     provider: &MysqlProvider,
@@ -23,7 +32,7 @@ pub(super) async fn run(
 ) -> Result<Option<RunCommitOutcome>, StoreError> {
     let deadline = Instant::now() + provider.group_write_budget();
     let mut cleanup = Ok(());
-    if let Some((mut conn, batch)) = ticket.collect(deadline, turn, provider.begin_write()).await? {
+    if let Some((mut conn, batch)) = ticket.collect(deadline, turn, begin_write(provider)).await? {
         let Some(batch) = batch else {
             *started = Some(conn);
             return Ok(None);

@@ -11,8 +11,10 @@
 //! loaded while the files change under a running process, and the startup
 //! refusals for TLS material seen from outside the process.
 
-// The fixture uses Unix file modes and signals; the Device's HTTPS listener
-// is not built for other hosts.
+// The fixture uses Unix file modes and signals, so it runs on macOS and Linux
+// alone. The listener itself is built for Windows too: its descriptor rules are
+// covered there by the library's `http::tls` tests, and a real Windows start by
+// the Device package's JS lifecycle test.
 #![cfg(any(target_os = "macos", target_os = "linux"))]
 
 use anywhere_device_executor::local_ipc::PROTOCOL_VERSION;

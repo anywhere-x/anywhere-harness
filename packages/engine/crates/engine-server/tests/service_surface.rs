@@ -1,5 +1,5 @@
 // @proves SK-10
-// @scenario sdk-error-catalog@1d63f0ffc9e6d911
+// @scenario sdk-error-catalog@2603ba1c3961ee49
 // @scenario device-entry-addressing@fedec4b15af31add
 // @scenario sdk-entry@04efaec07c7e23c7
 // @scenario sdk-request-idempotent@cfe6e3c54b2034f7
@@ -12,16 +12,20 @@
 //! `INVALID_ARGUMENT` instead of inventing one.
 //!
 //! The static table below is generated from the machine contract
-//! `semantic/specs/05-sdk/contracts/openapi.json` (`x-errors.catalog`, 33
+//! `semantic/specs/05-sdk/contracts/openapi.json` (`x-errors.catalog`, 37
 //! codes); edit both sides together.
 //!
-//! Two catalog codes cannot be provoked over HTTP in this harness and are
+//! Three catalog codes have no HTTP provocation in this harness and are
 //! pinned on an explicit remainder list instead (each with its reason):
 //! - `DEVICE_TLS_VERIFICATION_FAILED`: provoking it needs a TLS server that
 //!   presents an untrusted certificate; no such fixture exists in this crate;
 //! - `ENGINE_UNAVAILABLE`: the drain window between the shutdown flag and the
 //!   listener close cannot be entered deterministically over HTTP, and the
 //!   deployment-guard variant needs the full cluster harness.
+//! - `MODEL_CONFIG_REQUIRED`: no Engine path raises it. A message submitted
+//!   without any configuration is accepted and then rejected at the execution
+//!   point as `INVALID_CONFIG` (the journal probe asserts that), so there is
+//!   no response to provoke until the catalogue row and the implementation agree.
 //!
 //! Known implementation deviations from the catalog's status column (codes
 //! asserted without their status, reported separately): `AGENT_NOT_FOUND`,
@@ -84,10 +88,11 @@ const MAIN: &str = "m";
 
 /// The closed catalog: (code, HTTP status), from
 /// `semantic/specs/05-sdk/contracts/openapi.json` `x-errors.catalog`.
-const CATALOG: [(&str, u16); 33] = [
+const CATALOG: [(&str, u16); 37] = [
     ("FORBIDDEN", 403),
     ("UNAUTHORIZED", 401),
     ("INVALID_ARGUMENT", 400),
+    ("INVALID_BACKGROUND", 400),
     ("INVALID_CONFIG", 400),
     ("AGENT_NOT_FOUND", 400),
     ("STORAGE_CORRUPTED", 500),
@@ -95,6 +100,7 @@ const CATALOG: [(&str, u16); 33] = [
     ("RUN_NOT_FOUND", 400),
     ("SESSION_NOT_FOUND", 400),
     ("REQUEST_CONFLICT", 400),
+    ("BLOCK_NOT_FOUND", 400),
     ("INPUT_NOT_FOUND", 400),
     ("AGENT_BUSY", 400),
     ("NOT_A_SUBAGENT", 400),
@@ -118,13 +124,15 @@ const CATALOG: [(&str, u16); 33] = [
     ("PROCESS_LOG_UNAVAILABLE", 400),
     ("DEVICE_UNREACHABLE", 400),
     ("DEVICE_TLS_VERIFICATION_FAILED", 400),
+    ("MODEL_CONFIG_REQUIRED", 400),
+    ("SESSION_ARCHIVED", 400),
 ];
 
 /// Catalog codes without an HTTP provocation in this harness; see the module
 /// comment. The list itself is pinned: removing a code from the catalog or
 /// adding one must touch this test.
-const REMAINDER: [&str; 2] =
-    ["DEVICE_TLS_VERIFICATION_FAILED", "ENGINE_UNAVAILABLE"];
+const REMAINDER: [&str; 3] =
+    ["DEVICE_TLS_VERIFICATION_FAILED", "ENGINE_UNAVAILABLE", "MODEL_CONFIG_REQUIRED"];
 
 fn config(base_url: &str, name: &str) -> Value {
     json!({
@@ -938,6 +946,13 @@ async fn error_catalog_is_closed_in_both_directions() {
         .await;
     let session = created["session_id"].as_str().unwrap().to_owned();
 
+    // ---- The creation background: anything but a list of messages (SK-01).
+    engine
+        .probe(&mut seen, OWNER, "/sessions/create",
+            json!({"request_id":"probe-bad-background","background_messages":{"role":"user"}}),
+            "INVALID_BACKGROUND", Some(StatusCode::BAD_REQUEST))
+        .await;
+
     // ---- Argument and config requirements. SK-10's pagination ceiling reuses
     // the catalog's INVALID_ARGUMENT.
     engine
@@ -1020,6 +1035,14 @@ async fn error_catalog_is_closed_in_both_directions() {
         .probe(&mut seen, OWNER, "/v1/sessions/subagents/stop",
             json!({"session_id":&session,"agent_id":MAIN}),
             "NOT_A_SUBAGENT", Some(StatusCode::BAD_REQUEST))
+        .await;
+
+    // ---- SK-08: an open block that never existed cannot be answered.
+    engine
+        .probe(&mut seen, OWNER, "/sessions/blocks/respond",
+            json!({"session_id":&session,"block_id":"no-such-block",
+                "response":{"kind":"approval","decision":"approved"}}),
+            "BLOCK_NOT_FOUND", Some(StatusCode::BAD_REQUEST))
         .await;
 
     // ---- INPUT_NOT_FOUND: withdraw an input a finished run has read in.
@@ -1362,6 +1385,18 @@ async fn error_catalog_is_closed_in_both_directions() {
         .probe(&mut seen, OWNER, "/sessions/delete",
             json!({"session_id":&hot,"request_id":"delete-hot-session"}),
             "SESSION_NOT_ARCHIVED", Some(StatusCode::BAD_REQUEST))
+        .await;
+    // ---- SESSION_ARCHIVED: once archived, a hot-session operation such as
+    // sending a message is refused before any fact is written (SK-07, AR-01).
+    let archived = engine
+        .post_ok("/sessions/archive", json!({"session_id":&hot,"request_id":"archive-hot"}))
+        .await;
+    assert_eq!(archived["status"], "archived");
+    engine
+        .probe(&mut seen, OWNER, "/sessions/inputs/submit", json!({
+            "session_id":&hot,"request_id":"send-to-archived",
+            "input":{"kind":"message","text":"to an archived session"},"config":plain(),
+        }), "SESSION_ARCHIVED", Some(StatusCode::BAD_REQUEST))
         .await;
     engine.shutdown().await;
 

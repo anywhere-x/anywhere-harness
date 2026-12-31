@@ -68,8 +68,17 @@ impl Fixture {
     }
 
     fn private_file(&self, name: &str, bytes: &[u8]) -> PathBuf {
+        let path = self.path(name);
+        fs::write(&path, bytes).unwrap();
+        icacls(&path, &["/inheritance:r", "/grant:r", &format!("*{}:(F)", Self::account())]);
+        path
+    }
+
+    /// The running account's SID, as SDDL: the one trustee an owner-only
+    /// list names.
+    fn account() -> &'static str {
         static SID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-        let sid = SID.get_or_init(|| {
+        SID.get_or_init(|| {
             let output = std::process::Command::new("whoami")
                 .args(["/user", "/fo", "csv", "/nh"])
                 .output().expect("read current account SID");
@@ -78,14 +87,7 @@ impl Fixture {
                 .map(|field| field.trim().trim_matches('"'))
                 .find(|field| field.starts_with("S-1-"))
                 .expect("whoami must return an account SID").to_owned()
-        });
-        let path = self.path(name);
-        fs::write(&path, bytes).unwrap();
-        let output = std::process::Command::new("icacls")
-            .arg(&path).args(["/inheritance:r", "/grant:r", &format!("*{sid}:(F)")])
-            .output().expect("set the private fixture ACL");
-        assert!(output.status.success(), "icacls failed: {output:?}");
-        path
+        })
     }
 
     /// Create a file the way a publisher stages one: new, writable, and
@@ -106,6 +108,18 @@ impl Drop for Fixture {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+/// Rewrites or widens a file's access list with the host's own tool. Every
+/// trustee is named by SID (`*S-1-…`), so a well-known group such as
+/// `BUILTIN\Users` needs neither a second account nor a name lookup.
+fn icacls(path: &Path, arguments: &[&str]) {
+    let output = std::process::Command::new("icacls")
+        .arg(path)
+        .args(arguments)
+        .output()
+        .expect("set the fixture ACL");
+    assert!(output.status.success(), "icacls failed: {output:?}");
 }
 
 #[test]
@@ -545,6 +559,130 @@ fn a_file_that_admits_another_account_is_not_private() {
         verify_private(&open_private(&path)).unwrap().ensure_private().unwrap_err().kind(),
         io::ErrorKind::PermissionDenied
     );
+}
+
+/// The link count is one of the facts POSIX holds a private file to
+/// (`nlink == 1`), and it is read on the same handle: a second hard link is
+/// a second name for the bytes, and the verification of one name does not
+/// cover what the other name's entry may be swapped to be.
+#[test]
+fn a_private_file_with_one_name_verifies_and_a_second_hard_link_is_refused() {
+    let fixture = Fixture::new();
+    let path = fixture.private_file("linked", b"material");
+    assert_eq!(verify_private(&open_private(&path)).unwrap(), Privacy::Private);
+
+    let second = fixture.path("second-name");
+    if let Err(error) = fs::hard_link(&path, &second) {
+        eprintln!("skipped: this host's temp directory cannot make a hard link: {error}");
+        return;
+    }
+    assert_eq!(verify_private(&open_private(&path)).unwrap(), Privacy::Shared, "the first name's handle reads the count");
+    assert_eq!(verify_private(&open_private(&second)).unwrap(), Privacy::Shared, "and so does the second's");
+    assert_eq!(
+        verify_private(&open_private(&path)).unwrap().ensure_private().unwrap_err().kind(),
+        io::ErrorKind::PermissionDenied
+    );
+
+    // Back to one name: the count is read per call, on the handle, so the
+    // very same object verifies again.
+    fs::remove_file(&second).unwrap();
+    assert_eq!(verify_private(&open_private(&path)).unwrap(), Privacy::Private);
+}
+
+// ---------------------------------------------------------------------------
+// Public-file verification: writable by the owner alone (DV-44)
+// ---------------------------------------------------------------------------
+//
+// What these can observe through this crate and `std` on a real NTFS host,
+// each case an owner-only file with one grant added by the host's own tool:
+// a list that also gives `SYSTEM` and administrators full control, or
+// `OWNER RIGHTS`, is still the owner's alone; any write right granted to
+// `BUILTIN\Users` — a group the owner may well belong to, named by its
+// well-known SID — makes the file writable by others; read and execute rights
+// alone do not, which is what makes a world-readable certificate legitimate;
+// and an entry that applies to children only grants nothing on the file.
+
+use anywhere_device_job_windows::file_access::writable_by_others;
+
+/// Add one grant for `BUILTIN\Users` (S-1-5-32-545) to an owner-only file.
+fn granted_to_users(path: &Path, right: &str) {
+    icacls(path, &["/grant", &format!("*S-1-5-32-545:{right}")]);
+}
+
+#[test]
+fn a_file_only_its_owner_may_write_is_not_writable_by_others() {
+    let fixture = Fixture::new();
+    let path = fixture.private_file("owner.pem", b"certificate");
+    assert!(!writable_by_others(&open_private(&path)).unwrap(), "the owner alone");
+
+    // The machine's own accounts are not another user. This is also the list
+    // an ordinary inherited ACL under a profile folder comes to, so refusing
+    // it would refuse nearly every properly installed certificate.
+    icacls(&path, &["/grant", "*S-1-5-18:(F)"]);
+    icacls(&path, &["/grant", "*S-1-5-32-544:(F)"]);
+    assert!(
+        !writable_by_others(&open_private(&path)).unwrap(),
+        "SYSTEM and administrators are not another account"
+    );
+}
+
+#[test]
+fn an_owner_rights_entry_is_the_owner_s() {
+    // `OWNER RIGHTS` (S-1-3-4) resolves to whoever owns the object, so a list
+    // granting full control to it alone grants nothing to another account.
+    let fixture = Fixture::new();
+    let path = fixture.path("owner-rights.pem");
+    fs::write(&path, b"certificate").unwrap();
+    icacls(&path, &["/inheritance:r", "/grant:r", "*S-1-3-4:(F)"]);
+    assert!(!writable_by_others(&open_private(&path)).unwrap());
+}
+
+#[test]
+fn a_file_another_account_may_write_is_writable_by_others() {
+    let fixture = Fixture::new();
+    // Every way `icacls` can say "write": generic write (stored as the
+    // generic bit, so this is the case that needs the file's generic
+    // mapping), modify, full, the specific data and attribute rights, and
+    // the three rights that dispose of the object itself.
+    let rights = [
+        "(W)", "(M)", "(F)", "(GW)", "(GA)", "(WD)", "(AD)", "(WA)", "(WEA)", "(DE)", "(WDAC)",
+        "(WO)",
+    ];
+    for (index, right) in rights.iter().enumerate() {
+        let path = fixture.private_file(&format!("write-{index}.pem"), b"certificate");
+        granted_to_users(&path, right);
+        assert!(
+            writable_by_others(&open_private(&path)).unwrap(),
+            "BUILTIN\\Users:{right} may write"
+        );
+    }
+}
+
+#[test]
+fn a_file_another_account_may_only_read_is_not_writable_by_others() {
+    let fixture = Fixture::new();
+    // Reading and executing are not writing.
+    let rights = ["(R)", "(RX)", "(GR)", "(GE)", "(RC)", "(RD)", "(RA)", "(REA)", "(X)", "(S)"];
+    for (index, right) in rights.iter().enumerate() {
+        let path = fixture.private_file(&format!("read-{index}.pem"), b"certificate");
+        granted_to_users(&path, right);
+        assert!(
+            !writable_by_others(&open_private(&path)).unwrap(),
+            "BUILTIN\\Users:{right} may not write"
+        );
+    }
+    // And `Everyone`, the trustee a world-readable file is granted to.
+    let path = fixture.private_file("world.pem", b"certificate");
+    icacls(&path, &["/grant", "*S-1-1-0:(R)"]);
+    assert!(!writable_by_others(&open_private(&path)).unwrap(), "Everyone:(R) is a readable certificate, not a writable one");
+}
+
+#[test]
+fn an_entry_that_applies_to_children_only_grants_nothing_on_the_file() {
+    let fixture = Fixture::new();
+    let path = fixture.private_file("inherit-only.pem", b"certificate");
+    icacls(&path, &["/grant", "*S-1-5-32-545:(OI)(CI)(IO)(M)"]);
+    assert!(!writable_by_others(&open_private(&path)).unwrap());
 }
 #[test]
 fn a_private_directory_can_be_published_through_its_handle() {

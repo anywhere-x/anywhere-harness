@@ -49,6 +49,7 @@
 | 场景 | 结果 | 约束 |
 |---|---|---|
 | 普通覆盖、仅新建和回执丢失 | 普通覆盖取最后成功发布的完整文件。并发仅新建只有一个成功，已存在则保留原内容。缺回执按结果未知结案。 | DV-34 |
+| terminal.status 带成对 original_* 且原 Runtime 实例不是当前实例 | 交回 state=lost,reason=runtime_ended 事实，原样带原终端、稳定设备与 Runtime 身份；不回 RUNTIME_INSTANCE_MISMATCH | DV-53 |
 
 <a id="standalone-device-package"></a>
 
@@ -58,9 +59,9 @@
 
 - **DV-51** `@anywhere-x/device` 公开 Node 启动接口与 `anywhere-device` 命令。全局安装和导入不得自动启动服务或创建身份。`config`、`start`、`status`、`stop`、`restart` 共用一个配置目录；只有显式启动初始化凭证。HTTP 明文仅限回环，HTTPS 使用指定证书，反向 WS 由连接层直连引擎。非回环明文 WS 默认拒绝。交互配置必须先说明凭证和数据被窃听、篡改的风险，确认后只为本次选择的地址保存明文许可，重启复用。拒绝或未明确同意时保留原配置。非交互调用需显式传 `--allow-insecure-ws`，Node 接口使用 DE-01 的 `allowInsecureWebSocket`。配置失败指出原因，不回显未校验的输入。默认提供 DV-02 的全部操作，不需要开启命令或 MCP。设备操作令牌只证明操作该设备的权限，不携带操作等级；已有令牌和 endpoint 继续有效。重连凭证不能代替操作令牌。仅显式获取操作令牌，状态、日志和命令行参数不得泄露令牌、私钥或重连凭证。不得弹出系统授权框。无法保证静默访问系统凭据库时使用当前用户私有目录，允许 `identityDir` 或 `--identity-dir` 指定独立绝对目录。连接层在首次注册之前持久化随机重连凭证，与操作令牌分开；同一目录的不同引擎地址独立保存绑定。损坏或不可访问的身份不得静默替换。重启恢复原地址，不把旧实例的资源交给新实例。停止只允许作用于已验证的本实例，不能凭陈旧进程号杀进程。
 
-<a id="edge-cases-and-evidence"></a>
-
 - **DV-53** `terminal.status` 带成对 `original_device_id/original_runtime_instance_id` 且原 Runtime 实例不是受理本次请求的实例时，设备必须交回 `terminal_runtime_ended` 事实（`state=lost,reason=runtime_ended`），原样带请求给出的原终端、稳定设备与 Runtime 身份，三种传输一致：私有 Local 绑定用自身实例比对 `original_runtime_instance_id`，HTTP 与 WS 在已验证的稳定 `device_id` 之下比对。这种情况不得回 `RUNTIME_INSTANCE_MISMATCH`。该事实只在当前凭证、授权身份与归属校验通过之后产生（DV-28）；成员非法、成员不成对或稳定设备不同仍然拒绝，原实例就是受理实例时绝不产生该事实。该事实说明原句柄已不可恢复，不证明 OS 子进程已终止，也不授予对旧句柄的控制。
+
+<a id="edge-cases-and-evidence"></a>
 
 ## 异常与证据
 
@@ -79,7 +80,6 @@ Engine 会话配置中的 `type: local` 由 Engine 进程持有的 Runtime 直�
 | now区间跨截止或计时源无法验证 | 拒绝过期操作，不提供执行历史恢复 | DV-31 |
 | inbox让位与预算/自然退出竞争 | 不重启进程，返回真实原exec结果 | DV-32 |
 | PTY观察断开/输出截头 | 资源继续，游标绝对位置及gap明确 | DV-32 |
-| terminal.status 带成对 original_* 且原 Runtime 实例不是当前实例 | 交回 state=lost,reason=runtime_ended 事实，原样带原终端、稳定设备与 Runtime 身份；不回 RUNTIME_INSTANCE_MISMATCH | DV-53 |
 
 当前协议包证据：`npm test -w @anywhere-x/device-protocol`覆盖正式25操作参数/结果、拒绝另一个协议版本、标准JCS、严格JSON、轮换指纹、exec.yield与clock；只证明协议绑定，不冒充Runtime、Local/HTTP集成、WS或平台安装验收。DEV-006～020功能完成必须单列实现/自动测/构建/实机证据。
 

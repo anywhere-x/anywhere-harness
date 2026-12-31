@@ -28,8 +28,10 @@ await engine.stop();
 
 To use the platform package's engine instead of one you ship, omit `executablePath`. When no executable is designated and no platform
 package for the current platform is installed, the call fails before creating the data root or the child process, and the error names
-both sources. Relative paths resolve against the host's working directory at call time. A platform package whose manifest names another
-platform is refused before anything starts; one whose executable is
+both sources. A designation that is empty or whitespace only is refused just as early, with its own error naming both sources and saying
+what was wrong: it is never read as omitted, so the platform package's engine is not started in its place.
+Relative paths resolve against the host's working directory at call time.
+A platform package whose manifest names another platform is refused before anything starts; one whose executable is
 missing or cannot be run fails with the operating system's spawn error, as a designated path would.
 Stopping is idempotent: it first asks the child to exit gracefully and terminates it forcibly only after a timeout.
 

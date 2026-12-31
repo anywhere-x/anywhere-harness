@@ -223,8 +223,16 @@ if (flag("--changed")) {
     const retained = scoped.filter(Boolean);
     const deferredForConstraint = scoped.some((evidence, index) => evidence !== c.evidence[index]);
     const state = deferredForConstraint ? stateOf(c.checks, retained) : c.state;
-    const missingNativeOnly = (declaration.constraints ?? []).includes(c.id) && c.checks.length === 1
-      && c.checks[0] === "test" && retained.length === 0;
+    // Put off whole: the declaration lists the id, and everything kept here passes — for every check
+    // other than `test` that means at least one passing evidence, so a review that was never
+    // recorded, or is due again, still blocks on every host, and a failing gate too. What is left
+    // missing is then only the native test evidence deferred above. The rule used to require `test`
+    // to be the only check, so N-02 (review + test, proven by POSIX-native files alone) was listed as
+    // deferred and blocked at the same time on Windows.
+    const passes = (evidence) => evidence.result === "pass";
+    const missingNativeOnly = (declaration.constraints ?? []).includes(c.id)
+      && retained.every(passes)
+      && c.checks.every((kind) => kind === "test" || retained.some((evidence) => evidence.check === kind && passes(evidence)));
     if (deferredForConstraint) deferred.push(`${c.id} (${c.owner}) ${pendingLine}`);
     if (state === "闭环" || (deferredForConstraint && missingNativeOnly)) return;
     if (state === "待集群验证" && !release) reminders.push(`${c.id} (${c.owner}) ${t.clusterPending}`);

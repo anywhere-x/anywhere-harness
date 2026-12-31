@@ -58,11 +58,6 @@ const manifestName = "manifest.json";
 const checksumsName = "checksums.sha512";
 const reportName = "verification-report.json";
 
-/** The name a tarball file carries (`anywhere-x-engine-linux-x64`), without version and suffix. */
-function tarballBase(filename) {
-  return filename.replace(/-\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?\.tgz$/u, "");
-}
-
 /** The files of a tarball: every non-directory entry's path. Reads the ustar, pax and GNU-long-name
  * headers npm's tar writes; a tarball that is not a gzip of a tar is refused. */
 export function tarballEntries(file) {

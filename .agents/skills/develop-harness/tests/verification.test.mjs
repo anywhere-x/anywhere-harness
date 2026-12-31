@@ -483,6 +483,89 @@ test('POSIX deferral preserves current failures, missing shared evidence, and st
   native: 'posix', label: 'posix', title: 'POSIX', key: 'posix_native_evidence', flag: '--defer-posix', header: 'POSIX native evidence deferred',
 }))
 
+/* A constraint that is reviewed and tested, and proven by native files alone (N-02's shape). The deferral
+ * must put it off like a test-only one and never list it as a blocker; what is kept here decides whether
+ * anything is left to block. A review that is due again, a review that was never recorded, or a failing
+ * gate blocks on every host. Run for both declarations: the code path is one, the flag and host are not. */
+function reviewedNativeDeferral(t, { native, label, title, key, flag, header }) {
+  const f = fixture(t);
+  const { root, config } = f;
+  const write = (file, contents) => {
+    mkdirSync(join(root, file, '..'), { recursive: true });
+    writeFileSync(join(root, file), contents);
+  };
+  write('semantic/specs/01-probe/README.md', [
+    '# Probe', '## Rules', '- **AB-01** Reviewed native behavior.', '- **AB-02** Reviewed again later.',
+    '- **AB-03** Gated native behavior.', '- **AB-04** Never reviewed native behavior.', '## 术语表',
+    '- Native: real platform execution.',
+  ].join('\n'));
+  write('semantic/specs/01-probe/contracts/invariants.json', JSON.stringify({
+    title: 'fixture', format_version: 1,
+    items: [
+      { id: 'AB-01', owner: 'probe', checks: ['review', 'test'], status: '有效',
+        reviewed: { by: 'fixture-reviewer', digest: lib.sha('Reviewed native behavior.') } },
+      // Signed against other text: the review is due again.
+      { id: 'AB-02', owner: 'probe', checks: ['review', 'test'], status: '有效',
+        reviewed: { by: 'fixture-reviewer', digest: '0'.repeat(16) } },
+      { id: 'AB-03', owner: 'probe', checks: ['gate', 'test'], status: '有效' },
+      { id: 'AB-04', owner: 'probe', checks: ['review', 'test'], status: '有效' },
+    ],
+  }));
+  write('src/implementation.mjs', '');
+  const nativeFile = 'tests/native-' + label + '.test.mjs';
+  // One native file proves all four; the check that reads the registry is the real one, reached through a
+  // re-export, and the gate passes.
+  write(nativeFile, '// @' + 'proves AB-01 AB-02 AB-03 AB-04\n');
+  const coverage = new URL('../../../../semantic/checks/coverage.mjs', import.meta.url).href;
+  write('semantic/checks/coverage.mjs', 'export { default } from ' + JSON.stringify(coverage));
+  write('semantic/checks/gate.mjs', 'export const proves = ["AB-03"]; export default () => "Gate passed";');
+  Object.assign(config, {
+    tests: ['tests'],
+    evidence: {},
+    results: 'evidence',
+    extensions: [{ module: 'coverage.mjs' }, { module: 'gate.mjs' }],
+    [key]: { scenarios: [], tests: [nativeFile], constraints: ['AB-01', 'AB-02', 'AB-03', 'AB-04'], issues: [] },
+  });
+  write('semantic/config.json', JSON.stringify(config));
+  const run = (script, ...args) => spawnSync(process.execPath, [
+    fileURLToPath(new URL('../scripts/' + script, import.meta.url)), ...args,
+  ], { cwd: root, encoding: 'utf8', timeout: 15000 });
+  // The four are proven, so the strict consistency check passes; only the affected-area gate can block.
+  assert.equal(run('check.mjs').status, 0, run('check.mjs').stderr);
+  const deferredHere = native === 'win32' ? process.platform !== 'win32' : process.platform === 'win32';
+  // Without the flag nothing is deferred: every one of the four is a blocker. The three with evidence keep
+  // what they have (a failing review, a 未运行 test); the one never reviewed has no review evidence at all.
+  const strict = run('map.mjs', '--changed', 'src/implementation.mjs');
+  assert.equal(strict.status, 1, strict.stdout + strict.stderr);
+  assert.doesNotMatch(strict.stdout, /deferred/);
+  assert.match(strict.stdout, /4 blockers:/);
+  for (const [id, state] of [['AB-01', '有证据未通过'], ['AB-02', '有证据未通过'], ['AB-03', '有证据未通过'], ['AB-04', '缺证据']]) {
+    assert.ok(strict.stdout.includes(`- ${id} (probe) ${state}\n`), `${id} blocks with ${state}:\n${strict.stdout}`);
+  }
+  if (!deferredHere) return;
+  const scoped = run('map.mjs', '--changed', flag, 'src/implementation.mjs');
+  assert.equal(scoped.status, 1, scoped.stdout + scoped.stderr);
+  // Every one of the four had its native test evidence deferred, so each is on the deferred list, under
+  // the contract header (the same spelling check.mjs prints, colon included).
+  assert.match(scoped.stdout, new RegExp(`${header}:\\n(?:- .*\\n)*?- AB-01 \\(probe\\) ${title} native evidence pending`));
+  for (const id of ['AB-02', 'AB-03', 'AB-04']) assert.ok(scoped.stdout.includes(`- ${id} (probe) ${title} native evidence pending`), `${id} deferred`);
+  // Only what is kept here and does not pass still blocks: the review that is due again, and the review
+  // that was never recorded. Both read as 缺证据 once their test evidence is put off (stateOf names the
+  // missing check before the failing one); what matters is that neither is put off. A current review and
+  // a passing gate leave nothing to block.
+  const lines = scoped.stdout.split('\n');
+  assert.deepEqual(lines.slice(lines.findIndex((line) => /^\d+ blockers:$/.test(line))),
+    ['2 blockers:', '- AB-02 (probe) 缺证据', '- AB-04 (probe) 缺证据', '']);
+}
+
+test('Windows deferral puts off a reviewed constraint proven only by Windows-native files, and keeps a due review blocking', t => reviewedNativeDeferral(t, {
+  native: 'win32', label: 'windows', title: 'Windows', key: 'windows_native_evidence', flag: '--defer-windows', header: 'Windows native evidence deferred',
+}))
+
+test('POSIX deferral puts off a reviewed constraint proven only by POSIX-native files, and keeps a due review blocking', t => reviewedNativeDeferral(t, {
+  native: 'posix', label: 'posix', title: 'POSIX', key: 'posix_native_evidence', flag: '--defer-posix', header: 'POSIX native evidence deferred',
+}))
+
 function sdkCheck(source) {
   const root = resolve(import.meta.dirname, '../../../..');
   const sem = join(root, 'semantic');

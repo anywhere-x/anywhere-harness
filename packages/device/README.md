@@ -22,7 +22,7 @@ anywhere-device config --type https --host 0.0.0.0 --port 8443 --cert /etc/devic
 anywhere-device config --type http --host 127.0.0.1 --port 8080
 ```
 
-Choose one line, then run `start`. After changing a running profile, run `restart`. HTTP without TLS is loopback-only. HTTPS needs the server certificate chain and an owner-private key. A wildcard listen address is not a client URL: give clients the server name covered by the certificate. Use HTTPS/WSS for remote Engines. Engine URLs may have a deployment prefix. The selected Engine must accept reverse connections and have its master keyring configured. The independent connection does not require a product JWT. A client calling through the Engine still needs valid Engine access and the Device operation token.
+Choose one line, then run `start`. After changing a running profile, run `restart`. HTTP without TLS is loopback-only. HTTPS needs the server certificate chain and an owner-private key. On Windows that is an access-list fact, the counterpart of `chmod 600` on POSIX: the certificate must not be writable by another account, and the key may be read by this account, `SYSTEM` and administrators alone, and by nobody else (`icacls <file> /inheritance:r /grant:r <account>:(F)`). A wildcard listen address is not a client URL: give clients the server name covered by the certificate. Use HTTPS/WSS for remote Engines. Engine URLs may have a deployment prefix. The selected Engine must accept reverse connections and have its master keyring configured. The independent connection does not require a product JWT. A client calling through the Engine still needs valid Engine access and the Device operation token.
 
 ### Explicit plaintext WS on a trusted network
 

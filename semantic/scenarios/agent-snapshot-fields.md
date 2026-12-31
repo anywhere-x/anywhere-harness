@@ -16,7 +16,7 @@ Reproduce with a real engine process plus a scripted model service.
 The main agent `m` of session `s-as` is idle. The request configuration declares two devices
 `d1` and `d2` and points `workspaces.active` at `ws-1`, which references `d1` — devices come only
 from the request configuration, and the deployment configuration holds no device list
-(CF-13, DV-01). The product's conversation interface opens the event stream `POST /v1/stream`
+(CF-13, DV-01). The product's conversation interface opens the event stream `POST /sessions/updates/subscribe`
 (body carrying `session_id` and `agent_id`); everything shown on the interface — "retrying",
 "organising context", the current model and permission, the current device, context usage, call
 speed and the task list — is taken only from the `agent` snapshot, never inferred from timeline
