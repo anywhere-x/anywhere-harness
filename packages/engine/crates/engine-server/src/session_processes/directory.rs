@@ -63,13 +63,17 @@ pub(super) async fn open<S: EngineStore>(
         return Err(Error::invalid());
     }
     let auth = ObserveAuthorization::Request(product);
-    timeout(READ_BUDGET, state.store.process_directory(auth, &request.session_id, ProcessDirectoryRead::Position))
-        .await.map_err(|_| Error::new("DEVICE_UNAVAILABLE"))??;
+    // A Store read that does not answer is the Engine's own fault (A-2), not a
+    // Device the product should go and check.
+    match timeout(READ_BUDGET, state.store.process_directory(auth, &request.session_id, ProcessDirectoryRead::Position)).await {
+        Ok(result) => result?,
+        Err(_) => return Err(Error::StoreTimeout),
+    };
     let subscription = timeout(
         READ_BUDGET,
         state.bus.subscribe(directory_target(product.product_id, &request.session_id)),
-    ).await.map_err(|_| Error::new("DEVICE_UNAVAILABLE"))?
-        .map_err(|_| Error::new("DEVICE_UNAVAILABLE"))?;
+    ).await.map_err(|_| Error::StoreTimeout)?
+        .map_err(|_| Error::StoreTimeout)?;
     // Recheck after subscribing to cover commits during admission.
     let connection = DirectoryStream {
         store: state.store.clone(),
@@ -276,7 +280,7 @@ pub(super) async fn read(
         }),
         ProcessDirectoryResult::Page(value) => {
             let ProcessDirectoryRead::Page { generation, registered, .. } = read else {
-                return Err(Error::new("DEVICE_UNAVAILABLE"));
+                return Err(Error::UnexpectedResult);
             };
             json!({"page": page(state, product, &scope, generation, registered, value).await})
         }
@@ -286,7 +290,7 @@ pub(super) async fn read(
         }),
         ProcessDirectoryResult::Reset => json!({"reset": {"reason": "directory_changed"}}),
         ProcessDirectoryResult::Position(_) | ProcessDirectoryResult::Batch(_) => {
-            return Err(Error::new("DEVICE_UNAVAILABLE"));
+            return Err(Error::UnexpectedResult);
         }
     })
 }

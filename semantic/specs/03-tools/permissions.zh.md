@@ -170,10 +170,10 @@
   |---|---|
   | 判定（规则、路径、沙箱、工具） | 不加前缀：各来源各给一句完整人话，这句话就是正文——规则拒绝为 `"A permission rule denies this operation."`（Bash 为 `"A permission rule denies this Bash call."`；子代理工具的规则写了 `reason` 时用其 `reason` 原文），路径规则为 `"A path rule denies a patch target. No files changed."`，本机不允许无沙箱为 `"The Local host denies unsandboxed Shell execution."`；不把内部标识当正文 |
   | 人 | 无理由时为 `The user denied this operation.`。有理由时为 `The user denied this operation: ` 加原始理由 |
-  | AI 审查员 | `"AI review denied this operation: "` + 审查员给的理由 |
+  | AI 审查员 | 有理由时为 `"AI review denied this operation: "` 加审查员给的理由；无理由时为 `AI review denied this operation.` |
   | AI 审查员不可用 | `"AI review was unavailable. The operation was denied"`，有失败原因时接 `: ` 和失败原因 |
   | 人不在场 | `"Human approval is required and no approver is available."`——正文只有这一句；需要审批但不可用时适用的那句话来自权限 disposition，不加前缀。WaitMailbox 在 `ai_review` 姿态下人不在场时得到 "AI approval is required but unavailable. Do not proceed without approval." |
-  | 钩子 | `"A product hook denied this operation: "` + 钩子给的理由 |
+  | 钩子 | `"The product hook denied this operation: "` + 钩子给的理由 |
   | 钩子调用失败（按 `on_failure` 拒绝，HK-06） | `"The hook failed ("` + 失败原因 + `"). The operation was denied by default."`；失败原因是超时、连不上或响应非法 |
   | 审批超时 | `"Approval timed out. The operation was denied"` + 原本要审批的理由 |
 

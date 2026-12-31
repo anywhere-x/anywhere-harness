@@ -731,6 +731,7 @@ impl SessionError {
     /// `into_response` cannot land without this list and the contract
     /// following it; `session_error_codes` below pins the list to the real
     /// responses.
+    #[cfg(test)]
     pub(crate) const ALL_CODES: [&'static str; 12] = [
         "INVALID_ARGUMENT",
         "SESSION_NOT_FOUND",

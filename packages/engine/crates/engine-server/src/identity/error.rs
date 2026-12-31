@@ -118,6 +118,7 @@ impl IdentityError {
     /// holds each identity route's OpenAPI `errors` against the codes a
     /// request to it can pass through, so a code changed in `public_error`
     /// cannot land without this list and the contract following it.
+    #[cfg(test)]
     pub(crate) const ALL_CODES: [&'static str; 8] = [
         "NOT_FOUND",
         "FORBIDDEN",
@@ -170,6 +171,14 @@ impl std::error::Error for IdentityError {}
 /// through the real `into_response()` the same way; `SessionError::ALL_CODES`
 /// is itself pinned to `into_response` in `sessions::session_error_codes`.
 ///
+/// Product process entries (`/v1/sessions/processes/*`) are bound the same
+/// way over `session_processes::Error`: `routes_reaching` names, for every
+/// variant, the entries a request can reach it on, and the Engine-owned codes
+/// are derived through the real `into_response()`. A Device producer's answer
+/// travels through the one `Device` variant and keeps its own code, so those
+/// are held ⊆ the declared list (a projection, the same as the Device entries
+/// below) and never the reverse.
+///
 /// Device entries (`/v1/devices/*`) are not compared for equality: they
 /// forward the Device producer's open code set (05-sdk/errors.md), so their
 /// declared list is a projection, not a bound. Their engine-owned codes are
@@ -177,10 +186,12 @@ impl std::error::Error for IdentityError {}
 #[cfg(test)]
 mod route_codes {
     use super::IdentityError;
+    use crate::session_processes::{Error as ProcessEntryError, route_codes as process_paths};
     use crate::sessions::SessionError;
     use anywhere_engine_store::store::StoreError;
     use http_body_util::BodyExt as _;
     use serde_json::Value;
+    use std::collections::BTreeSet;
 
     const OPENAPI: &str = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -391,5 +402,215 @@ mod route_codes {
         .await;
         stop.extend(identity_codes(IDENTITY));
         assert_route(&contract, "/v1/sessions/subagents/stop", stop);
+
+        // ---- Product process entries (`session_processes::Operation::handle`).
+        process_routes(&contract).await;
     }
+
+    /// One constructible stand-in per Engine-owned process-entry variant. The
+    /// payload-carrying `Store`/`Observe` arms stand once per code their
+    /// fallthrough renders: a Store refusal keeps its own code (the same ones
+    /// `SessionError::into_response` gives), everything else is the Engine's
+    /// unavailability.
+    fn process_variants() -> Vec<ProcessEntryError> {
+        use anywhere_engine_store::store::observe::ObserveError as O;
+        vec![
+            ProcessEntryError::Draining,
+            ProcessEntryError::AuthTimeout,
+            ProcessEntryError::StoreTimeout,
+            ProcessEntryError::InvalidArgument,
+            ProcessEntryError::AgentNotFound,
+            ProcessEntryError::Unauthorized,
+            ProcessEntryError::AuthorizationRevoked,
+            ProcessEntryError::ProcessNotFound,
+            ProcessEntryError::ProcessLogUnavailable,
+            ProcessEntryError::DeviceNotFound,
+            ProcessEntryError::ResultUnknown,
+            ProcessEntryError::UnexpectedResult,
+            ProcessEntryError::Store(StoreError::UnverifiedProduct),
+            ProcessEntryError::Store(StoreError::AgentNotFound),
+            ProcessEntryError::Store(StoreError::Forbidden),
+            ProcessEntryError::Store(StoreError::SessionArchived),
+            ProcessEntryError::Store(StoreError::InvalidIdentity),
+            ProcessEntryError::Store(StoreError::AtCapacity),
+            ProcessEntryError::Observe(O::InvalidArgument),
+            ProcessEntryError::Observe(O::Store(StoreError::UnverifiedProduct)),
+            ProcessEntryError::Observe(O::Store(StoreError::AgentNotFound)),
+            ProcessEntryError::Observe(O::Store(StoreError::InvalidIdentity)),
+            ProcessEntryError::Observe(O::Store(StoreError::AtCapacity)),
+            ProcessEntryError::Observe(O::RunNotFound),
+        ]
+    }
+
+    /// The Device producer's codes the process entries can forward through
+    /// `Error::Device`, split by whether `x-errors.catalog` names the code
+    /// (the split is read from the contract, so it cannot drift from it). The
+    /// catalogued ones are a projection a route may declare; the open ones are
+    /// the same open set the `/v1/devices/*` entries forward and are never
+    /// listed in a route's `errors` (the catalog is closed).
+    fn device_variants(contract: &Value) -> (Vec<&'static str>, Vec<&'static str>) {
+        let catalogued: Vec<&str> = contract["x-errors"]["catalog"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["code"].as_str().unwrap())
+            .collect();
+        const DEVICE: [&str; 20] = [
+            "DEVICE_UNAVAILABLE",
+            "DEVICE_UNREACHABLE",
+            "DEVICE_NOT_FOUND",
+            "DEVICE_UNSUPPORTED",
+            "DEVICE_TLS_VERIFICATION_FAILED",
+            "RESULT_UNKNOWN",
+            "RESOURCE_EXHAUSTED",
+            "PROCESS_NOT_FOUND",
+            "PROCESS_LOG_UNAVAILABLE",
+            "INVALID_ARGUMENT",
+            "REQUEST_CONFLICT",
+            "PERMISSION_DENIED",
+            "AUTHORIZATION_REVOKED",
+            "DEVICE_PROTOCOL_VIOLATION",
+            "DEVICE_PROTOCOL_INCOMPATIBLE",
+            "REQUEST_EXPIRED",
+            "ADMISSION_TIME_UNCERTAIN",
+            "ADMISSION_CLOCK_UNVERIFIABLE",
+            "CREDENTIAL_INVALID",
+            "CREDENTIAL_ROTATED",
+        ];
+        let (catalogued, open): (Vec<&'static str>, Vec<&'static str>) = DEVICE
+            .into_iter()
+            .partition(|code| catalogued.contains(code));
+        (catalogued, open)
+    }
+
+
+    async fn process_code(error: ProcessEntryError) -> String {
+        let response = error.into_response();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        body["error"].as_str().unwrap().to_owned()
+    }
+
+    /// The Engine-owned codes a request to `path` can end in: the variants
+    /// `routes_reaching` attributes to it, rendered by the real
+    /// `into_response`, plus product authentication (shared by every entry).
+    async fn process_codes(path: &'static str) -> Vec<String> {
+        let mut codes = BTreeSet::new();
+        for error in process_variants() {
+            if process_paths::routes_reaching(&error).contains(&path) {
+                codes.insert(process_code(error).await);
+            }
+        }
+        codes.extend(identity_codes(IDENTITY));
+        codes.into_iter().collect()
+    }
+
+    /// The codes a request to `path` can end in through the `Device` variant,
+    /// rendered by the real `into_response` from each stand-in code. A
+    /// projection of the Device's open set, never a bound on it.
+    async fn device_codes(path: &'static str, standins: &[&'static str]) -> Vec<String> {
+        use crate::device_tools::ProcessError;
+        let mut codes = BTreeSet::new();
+        for code in standins {
+            let error = ProcessEntryError::Device(ProcessError::new(code));
+            if process_paths::routes_reaching(&error).contains(&path) {
+                codes.insert(process_code(error).await);
+            }
+        }
+        codes.into_iter().collect()
+    }
+
+
+    async fn process_routes(contract: &Value) {
+        let (catalogued, open) = device_variants(contract);
+
+        // POST /v1/sessions/processes/directory: authentication, a malformed
+        // body or cursor, the session's owner refused (AGENT_NOT_FOUND /
+        // UNAUTHORIZED) and an Engine or storage fault ENGINE_UNAVAILABLE.
+        // The per-record status refresh drops every error it raises, so no
+        // Device code and no PROCESS_NOT_FOUND reaches this entry over HTTP.
+        assert_route(contract, process_paths::DIRECTORY, process_codes(process_paths::DIRECTORY).await);
+        assert!(
+            device_codes(process_paths::DIRECTORY, &catalogued).await.is_empty(),
+            "/directory must not forward a Device code over HTTP: the status refresh drops it",
+        );
+
+        // POST /v1/sessions/processes/directory/updates: authentication, a
+        // malformed cursor and the Position read itself — an unknown session
+        // makes the Store answer AgentNotFound, which renders AGENT_NOT_FOUND
+        // before the stream opens (the `session_unavailable` close reason is
+        // its in-stream twin).
+        assert_route(contract, process_paths::UPDATES, process_codes(process_paths::UPDATES).await);
+        assert!(device_codes(process_paths::UPDATES, &catalogued).await.is_empty());
+
+        // POST /v1/sessions/processes/log: authentication, a malformed
+        // selection or offset, no source for the selection, a registration
+        // with no path and no fallback, the owner refused and an Engine or
+        // storage fault. DEVICE_NOT_FOUND, DEVICE_UNREACHABLE and the Device's
+        // own answers are delivered in SSE frames after `open`, never as the
+        // HTTP status.
+        assert_route(contract, process_paths::LOG, process_codes(process_paths::LOG).await);
+        assert!(device_codes(process_paths::LOG, &catalogued).await.is_empty());
+
+        // POST /v1/sessions/processes/stop — the one entry that forwards a
+        // Device code over HTTP. Three bounds, not one equality:
+        //   1. Every Engine-owned code it can answer is declared.
+        //   2. Every code declared beyond the Engine set is a catalogued
+        //      Device code (the Engine never names an open code of its own).
+        //   3. Every Device code the stop path actually forwards is declared.
+        // The Device list is a projection, the same as the `/v1/devices/*`
+        // entries: a producer may answer a code no stand-in here names, and
+        // that is not a failure of the contract.
+        let engine = process_codes(process_paths::STOP).await;
+        let declared = declared(contract, process_paths::STOP);
+        let undeclared: Vec<&String> = engine.iter().filter(|code| !declared.contains(code)).collect();
+        assert!(
+            undeclared.is_empty(),
+            "{}: the Engine's own codes are not declared: {undeclared:?}",
+            process_paths::STOP,
+        );
+        let beyond: Vec<&String> = declared.iter().filter(|code| !engine.contains(code)).collect();
+        for code in &beyond {
+            assert!(
+                catalogued.contains(&code.as_str()),
+                "{}: {code} is declared but is neither an Engine code nor a catalogued Device code",
+                process_paths::STOP,
+            );
+            assert!(
+                !open.contains(&code.as_str()),
+                "{}: {code} is an open Device code and must not be declared in a route's errors",
+                process_paths::STOP,
+            );
+        }
+        let stop_path: Vec<&'static str> = vec![
+            "DEVICE_UNAVAILABLE",
+            "DEVICE_UNREACHABLE",
+            "DEVICE_NOT_FOUND",
+            "RESULT_UNKNOWN",
+            "RESOURCE_EXHAUSTED",
+            "DEVICE_UNSUPPORTED",
+            "PROCESS_NOT_FOUND",
+            "INVALID_ARGUMENT",
+        ];
+        let forwarded = device_codes(process_paths::STOP, &stop_path).await;
+        let unlisted: Vec<&String> = forwarded.iter().filter(|code| !declared.contains(code)).collect();
+        assert!(
+            unlisted.is_empty(),
+            "{}: the Device codes the stop path forwards are not declared: {unlisted:?}",
+            process_paths::STOP,
+        );
+        let contract_codes: Vec<&str> = contract["x-errors"]["catalog"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["code"].as_str().unwrap())
+            .collect();
+        for code in &open {
+            assert!(
+                !contract_codes.contains(code),
+                "{code} is an open Device code and must not be listed in x-errors.catalog",
+            );
+        }
+    }
+
 }

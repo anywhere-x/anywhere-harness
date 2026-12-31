@@ -1249,7 +1249,8 @@
         "errors": [
           "INVALID_ARGUMENT",
           "UNAUTHORIZED",
-          "AGENT_NOT_FOUND"
+          "AGENT_NOT_FOUND",
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },
@@ -1264,7 +1265,7 @@
           "observation_cursor": "首屏或最近已应用批次的观察游标（必填）"
         },
         "response": "text/event-stream。changes 携带 {entries, observation_cursor}，reset 携带 {reason: directory_changed}，closed 携带 {reason: authorization_revoked | session_unavailable | engine_unavailable}。",
-        "errors": ["INVALID_ARGUMENT", "UNAUTHORIZED", "AGENT_NOT_FOUND"]
+        "errors": ["INVALID_ARGUMENT", "UNAUTHORIZED", "AGENT_NOT_FOUND", "ENGINE_UNAVAILABLE"]
       }
     },
     "/v1/sessions/processes/log": {
@@ -1288,11 +1289,11 @@
         "response": "text/event-stream：log 事件 {data, base_offset, next_offset, mode?}；新响应始终声明实际首字节 base_offset，大于请求 offset 明确表示原流缺口，next_offset 保持该坐标域的累计位置。原 process.log 使用原流坐标；首次从 offset=0 进入文件回退时声明 mode=file_snapshot，在单次观察内固定最多 2 MiB 的物理文件快照，不切回原流，普通文件读授权持续有效。新观察的非零 offset 无法解释为文件坐标，或快照超过 2 MiB 时，error 事件 {code: PROCESS_LOG_UNAVAILABLE, detail} 后关流；非零旧游标提示从 0 新开观察。不得解析截断说明推断映射。end 事件 {reason: exited | device_unreachable}；原流缺口不作为错误结束。",
         "errors": [
           "UNAUTHORIZED",
+          "INVALID_ARGUMENT",
           "PROCESS_NOT_FOUND",
           "PROCESS_LOG_UNAVAILABLE",
-          "DEVICE_UNREACHABLE",
-          "DEVICE_UNAVAILABLE",
-          "AGENT_NOT_FOUND"
+          "AGENT_NOT_FOUND",
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },
@@ -1320,7 +1321,14 @@
           "UNAUTHORIZED",
           "INVALID_ARGUMENT",
           "PROCESS_NOT_FOUND",
-          "DEVICE_UNAVAILABLE"
+          "AGENT_NOT_FOUND",
+          "RESULT_UNKNOWN",
+          "DEVICE_NOT_FOUND",
+          "DEVICE_UNAVAILABLE",
+          "DEVICE_UNREACHABLE",
+          "DEVICE_UNSUPPORTED",
+          "RESOURCE_EXHAUSTED",
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },

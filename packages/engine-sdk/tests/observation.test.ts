@@ -2,7 +2,7 @@
  * (semantic/specs/05-sdk/contracts/next-design-schemas/sessions/observation.schema.json).
  *
  * @proves SV-03 SV-13
- * @scenario live-incremental-frames@cc690154fcff3845
+ * @scenario live-incremental-frames@8a6246f9ed87b1ce
  * @scenario sdk-live-snapshot-lifecycle@f60de485ee20e416
  *
  * Run against the build output (npm run build first):

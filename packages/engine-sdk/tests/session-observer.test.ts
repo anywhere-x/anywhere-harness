@@ -295,7 +295,7 @@ const livePreview = fullPreview({
 const liveAppend = (key: string, offset: number, rev: number) =>
   event("live", { agent_id: "m", rev, op: { append: { key, field: "text", offset, text: "尾" } } });
 
-// @scenario live-incremental-frames@cc690154fcff3845
+// @scenario live-incremental-frames@8a6246f9ed87b1ce
 test("discards a repeated live revision and applies the next committed update", async () => {
   const preview = livePut(livePreview, 5);
   const { client, requests } = fixture(Response.json(opening("start")),

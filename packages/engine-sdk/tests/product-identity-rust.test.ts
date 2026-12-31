@@ -251,7 +251,7 @@ test('Node SDK proves a product against the Rust listener and reuses the persist
   }
 });
 
-// @scenario live-incremental-frames@cc690154fcff3845
+// @scenario live-incremental-frames@8a6246f9ed87b1ce
 test('Node SDK observes the SQLite engine through the new session endpoints', { timeout: 45_000 }, async () => {
   const schema = JSON.parse(await readFile(new URL(
     '../../../semantic/specs/05-sdk/contracts/next-design-schemas/sessions/observation.schema.json', import.meta.url), 'utf8'));
