@@ -4807,7 +4807,7 @@ async fn startup_hook_failure_rolls_back_start_if_terminal_write_fails() {
     assert_eq!(fixture.facts(), facts);
 }
 
-// @scenario hook-compaction-and-stop@bfb48b75d4691ca3
+// @scenario hook-compaction-and-stop@8a8a0a7263b68770
 // @proves HK-14 K-14
 #[derive(Default)]
 struct VetoStopTools {

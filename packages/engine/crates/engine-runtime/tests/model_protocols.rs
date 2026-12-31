@@ -1008,8 +1008,24 @@ async fn a_declared_tool_title_reaches_live_and_finished_calls_but_never_the_pro
 async fn throughput_excludes_the_first_token_wait_on_all_three_protocols() {
     // Each protocol: pause (ttft), text delta, pause (generation), terminal with
     // 4 completion tokens. The two pauses are equal, so the first-token wait is
-    // about half of the whole call: tokens/elapsed would be ~5, tokens/generation ~10.
-    const PAUSE: Duration = Duration::from_millis(400);
+    // about half of the whole call: tokens/elapsed is half tokens/generation.
+    //
+    // The pauses are real wall-clock time (the fixture sleeps on an OS thread,
+    // so a paused Tokio clock cannot stand in for them), so `PAUSE` is kept
+    // small and the margin against a scheduling stall is bought by the
+    // *distinctness* gap below instead. With equal pauses, the correct rate
+    // exceeds tokens/elapsed by the ratio (2·P + j)/(P + j), where j is the
+    // overhead on the generation pause (overhead on the first pause cancels:
+    // it is in both `elapsed` and `ttft`). Staying distinct means that ratio
+    // above 1 + gap, which solves to j < P·(1 − gap)/gap. A gap of 0.25 is
+    // j < 3·P, so at P = 150 ms the correct rate stays distinct through a
+    // 450 ms stall — wider than the 400 ms pause with a 0.5 gap allowed
+    // (j < P, 400 ms; the two bounds coincide at gap 0.5, which is why that
+    // pair never showed whether the formula was right) —
+    // while each protocol waits 0.3 s instead of 0.8 s. The old rate,
+    // tokens/elapsed, fails the gap at every j because it equals the very
+    // quantity the gap measures against.
+    const PAUSE: Duration = Duration::from_millis(150);
     const TOKENS: u64 = 4;
     for (protocol, first, last) in [
         (
@@ -1060,12 +1076,14 @@ async fn throughput_excludes_the_first_token_wait_on_all_three_protocols() {
         let after_first = TOKENS as f64 / (elapsed - ttft).as_secs_f64();
         let tps = reply.throughput_tps;
         // M-05: the denominator is the generation duration, not the whole call.
+        // The 25% band never binds (tps and after_first come from the same two
+        // fields); the gap is the assertion that separates the two algorithms.
         assert!(
             (tps - after_first).abs() < after_first * 0.25,
             "{protocol}: tps {tps} is not ~tokens/(elapsed-ttft) {after_first}"
         );
         assert!(
-            (tps - whole).abs() > whole * 0.5,
+            (tps - whole).abs() > whole * 0.25,
             "{protocol}: tps {tps} wrongly matches tokens/elapsed {whole}"
         );
         mock.requests();

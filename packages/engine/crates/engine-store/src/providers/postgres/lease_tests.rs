@@ -118,8 +118,14 @@ async fn postgres_lease_claim_owner_read_uses_the_local_identity_index() {
                 // A probe by its leading columns reads a few index pages; the
                 // whole-index walk this index prevents reads one page per
                 // leaf (see the contrast test below), so bound it tightly.
-                let pages = node["Shared Hit Blocks"].as_u64().unwrap_or_default()
-                    + node["Shared Read Blocks"].as_u64().unwrap_or_default();
+                // Both counters are always present on an EXPLAIN node; a missing
+                // one must fail here, not count as zero and satisfy the bound.
+                let pages = node["Shared Hit Blocks"]
+                    .as_u64()
+                    .unwrap_or_else(|| panic!("{mode}: EXPLAIN node has no Shared Hit Blocks: {raw}"))
+                    + node["Shared Read Blocks"]
+                        .as_u64()
+                        .unwrap_or_else(|| panic!("{mode}: EXPLAIN node has no Shared Read Blocks: {raw}"));
                 assert!(pages <= 8, "{mode}: an indexed probe must not walk the index: {pages} pages: {raw}");
             }
             assert!(

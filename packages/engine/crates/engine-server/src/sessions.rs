@@ -633,7 +633,7 @@ async fn read_json_with_size<T: DeserializeOwned>(body: Incoming) -> Result<(T, 
 }
 
 #[derive(Debug)]
-enum SessionError {
+pub(crate) enum SessionError {
     InvalidInput(&'static str),
     SessionNotFound,
     InvalidConfig(String),
@@ -649,7 +649,7 @@ impl From<StoreError> for SessionError {
 }
 
 impl SessionError {
-    fn into_response(self) -> Response<Full<Bytes>> {
+    pub(crate) fn into_response(self) -> Response<Full<Bytes>> {
         let (status, code, detail) = match self {
             Self::InvalidInput(detail) => {
                 (StatusCode::BAD_REQUEST, "INVALID_ARGUMENT", detail.into())
@@ -723,6 +723,28 @@ impl SessionError {
         };
         json_response(status, &json!({ "error": code, "detail": detail }))
     }
+
+    /// Every code `into_response` can answer for a session route, one line per
+    /// arm above. `route_error_codes_match_the_openapi_operations` (in
+    /// `identity::error`) holds each session route's OpenAPI `errors` against
+    /// the codes a request to it can pass through, so a code changed in
+    /// `into_response` cannot land without this list and the contract
+    /// following it; `session_error_codes` below pins the list to the real
+    /// responses.
+    pub(crate) const ALL_CODES: [&'static str; 12] = [
+        "INVALID_ARGUMENT",
+        "SESSION_NOT_FOUND",
+        "INVALID_CONFIG",
+        "FORBIDDEN",
+        "DEVICE_UNAVAILABLE",
+        "RESULT_UNKNOWN",
+        "NOT_A_SUBAGENT",
+        "UNAUTHORIZED",
+        "AGENT_NOT_FOUND",
+        "SESSION_ARCHIVED",
+        "REQUEST_CONFLICT",
+        "ENGINE_UNAVAILABLE",
+    ];
 }
 
 // Declared at the file-module level so `#[path]` resolves from `src/`, like the
@@ -1067,5 +1089,46 @@ mod session_error_codes {
         let (status, body) = render(SessionError::Media(MediaError::ResultUnknown)).await;
         assert_eq!(status, hyper::StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(body["error"], "RESULT_UNKNOWN");
+    }
+
+    // `ALL_CODES` is the Rust side of the OpenAPI route comparison, so it must
+    // be exactly what `into_response` emits: one constructible error per arm
+    // covers every entry (no dead code listed), and nothing rendered is absent
+    // from it (no code slipped past the list). The payload-carrying `StoreError`
+    // variants share the one fallback arm with `AtCapacity`, which stands in.
+    #[tokio::test]
+    async fn all_codes_is_exactly_what_into_response_emits() {
+        let arms = [
+            SessionError::InvalidInput("x"),
+            SessionError::SessionNotFound,
+            SessionError::InvalidConfig("x".into()),
+            SessionError::Media(MediaError::Denied),
+            SessionError::Media(MediaError::Unavailable),
+            SessionError::Media(MediaError::ResultUnknown),
+            SessionError::Store(StoreError::InvalidIdentity),
+            SessionError::Store(StoreError::TargetIsSubagent),
+            SessionError::Store(StoreError::TargetIsMainAgent),
+            SessionError::Store(StoreError::UnverifiedProduct),
+            SessionError::Store(StoreError::Forbidden),
+            SessionError::Store(StoreError::AgentNotFound),
+            SessionError::Store(StoreError::SessionArchived),
+            SessionError::Store(StoreError::RequestConflict),
+            SessionError::Store(StoreError::AtCapacity),
+            SessionError::Unavailable,
+        ];
+        let mut emitted = std::collections::BTreeSet::new();
+        for error in arms {
+            let (_, body) = render(error).await;
+            let code = body["error"].as_str().unwrap().to_owned();
+            assert!(
+                SessionError::ALL_CODES.contains(&code.as_str()),
+                "{code} is rendered but missing from SessionError::ALL_CODES"
+            );
+            emitted.insert(code);
+        }
+        for code in SessionError::ALL_CODES {
+            assert!(emitted.contains(code), "{code} is listed in ALL_CODES but no arm renders it");
+        }
+        assert_eq!(emitted.len(), SessionError::ALL_CODES.len(), "ALL_CODES has a duplicate");
     }
 }

@@ -77,9 +77,14 @@ function machineTokens(text) {
   return tokens;
 }
 const UNIT = { "秒": "s|sec(?:onds?)?|ms|minutes?|hours?", "毫秒": "ms|milliseconds?", "分钟": "minutes?|min", "小时": "hours?|h", "天": "days?|d", "字符": "chars?|characters?", "字节": "bytes?|B|bits?", "行": "lines?|rows?|entries?", "条": "entries?|rows?|lines?|records?|items?", "个": "", "次": "times?|attempts?|retries?", "张": "" };
+/* Chinese classifiers with no English counterpart of their own — "8 次否决" is "8 vetoes", "129 个" is a bare
+ * "129". For these the same bare number on the English side counts as present: a sentence-final period may follow
+ * ("cap of 100.") but a decimal ("3.5") or a glued suffix ("129th") is a different number. */
+const BARE_NUMBER_OK = new Set(["次", "个", "条", "行", "张"]);
 /* "32 字节" may be written "32 bytes", "32-byte" or "32Byte"; the digits and some spelling of the unit must be there. */
 function numberPresent(number, unit, english) {
   const alt = UNIT[unit];
+  if (BARE_NUMBER_OK.has(unit) && new RegExp("(?<![\\w.,])" + number.replace(/,/g, ",?") + "(?![\\w])(?!\\.\\d)").test(english)) return true;
   const re = new RegExp("(?<![\\w.,])" + number.replace(/,/g, ",?") + (alt ? "(?:-|\\s)?(?:" + alt + ")" : "(?![\\w])"), "i");
   return re.test(english);
 }

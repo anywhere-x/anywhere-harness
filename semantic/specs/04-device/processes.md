@@ -68,7 +68,7 @@ Listing and stopping have one tool each; the two are the same family (the backgr
 
 The device is determined only once, in the call that moves to the background: `Bash` runs on **the device embedded in the current workspace of the agent making the call** (DV-01), with no workspace id in the arguments; `ShellTaskKill` is given only the process id, and the device is taken from the registration row. Reading the log does not go through the registration row: when moving to the background the path has already been handed back with the result (BP-12), and one `Read`s by path.
 
-A command that would move to the background is refused before dispatch. The sandbox and a sandbox escape hold equally for the process after it moves to the background — it is the same process (PM-23, DV-12).
+The sandbox and a sandbox escape hold equally for the process after it moves to the background — it is the same process (PM-23, DV-12).
 
 The waiter captures the start identity within the same session lock, distinguishing in-memory life cycles by the four items session, agent, process and call; an old waiter's exit clears only its own identity, and a new start with the same id is not blocked by the old waiter. A late cancellation after abandonment stops only the old generation that is no longer registered, not harming the current new generation with an explicit registration; the engine's exit still cancels all waiters of this instance.
 

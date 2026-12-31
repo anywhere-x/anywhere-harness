@@ -268,6 +268,22 @@
         ]
       },
       {
+        "code": "RESOURCE_EXHAUSTED",
+        "status": 503,
+        "when": "引擎或设备为这次操作预留的容量（上传槽位、请求校验槽位、帧/文件字节预算、目录采集上限、终端输入上限等）暂时用尽，操作未发出、未执行；稍后重试可能成功，不等于请求本身超限（那是 PAYLOAD_TOO_LARGE 或 INVALID_ARGUMENT）。设备生产者按此码回答时引擎原样转发。",
+        "routes": [
+          "/v1/devices/probe",
+          "/v1/devices/files/list",
+          "/v1/devices/files/stat",
+          "/v1/devices/files/read",
+          "/v1/devices/files/write",
+          "/v1/devices/files/mkdir",
+          "/v1/devices/files/delete",
+          "/v1/devices/files/move",
+          "/v1/devices/exec"
+        ]
+      },
+      {
         "code": "NOT_FOUND",
         "status": 404,
         "when": "路径不是上面任何一条路由。",
@@ -278,7 +294,7 @@
       {
         "code": "ENGINE_UNAVAILABLE",
         "status": 503,
-        "when": "进程正在排空退出，或需要持有的部署 guard 未持有。已鉴权产品请求在解码正文、调用处理器或写入事实之前拒绝。默认关闭的本地产品注册仍按 NOT_FOUND 返回。状态码不声明自动重发安全。代理执行权仍由数据库租约裁定。",
+        "when": "引擎排空关闭、需要持有的部署 guard 未持有，或引擎自身存储/执行不可用时，在产品认证后、正文解码和路由处理之前拒绝新请求，不写事实或设备副作用；路由处理中（创建会话、撤回输入、停止、读历史、观察、产品身份、放弃进程、停止子代理、设备操作的产品授权存储）发现存储或执行不可用也按此报，此时尚未写入任何事实。不自动重发。已关闭的本地产品注册仍为 NOT_FOUND。代理执行权仍由数据库租约裁定。",
         "routes": [
           "（产品面的全部 POST 路由）"
         ],
@@ -820,6 +836,9 @@
         },
         "errors": [
           "INVALID_ARGUMENT",
+          "UNAUTHORIZED",
+          "AGENT_NOT_FOUND",
+          "SESSION_ARCHIVED",
           "ENGINE_UNAVAILABLE"
         ]
       }
@@ -847,6 +866,8 @@
           "INVALID_ARGUMENT",
           "AGENT_NOT_FOUND",
           "NOT_A_SUBAGENT",
+          "FORBIDDEN",
+          "SESSION_ARCHIVED",
           "ENGINE_UNAVAILABLE"
         ]
       }
@@ -960,7 +981,9 @@
         "errors": [
           "UNAUTHORIZED",
           "INVALID_ARGUMENT",
-          "DEVICE_NOT_FOUND"
+          "DEVICE_NOT_FOUND",
+          "ENGINE_UNAVAILABLE",
+          "RESOURCE_EXHAUSTED"
         ]
       }
     },
@@ -984,7 +1007,9 @@
           "UNAUTHORIZED",
           "INVALID_ARGUMENT",
           "DEVICE_NOT_FOUND",
-          "DEVICE_UNAVAILABLE"
+          "DEVICE_UNAVAILABLE",
+          "ENGINE_UNAVAILABLE",
+          "RESOURCE_EXHAUSTED"
         ]
       }
     },
@@ -1009,7 +1034,9 @@
           "UNAUTHORIZED",
           "INVALID_ARGUMENT",
           "DEVICE_NOT_FOUND",
-          "DEVICE_UNAVAILABLE"
+          "DEVICE_UNAVAILABLE",
+          "ENGINE_UNAVAILABLE",
+          "RESOURCE_EXHAUSTED"
         ]
       }
     },
@@ -1035,7 +1062,9 @@
           "DEVICE_NOT_FOUND",
           "DEVICE_UNAVAILABLE",
           "PATH_NOT_FOUND",
-          "NOT_A_FILE"
+          "NOT_A_FILE",
+          "ENGINE_UNAVAILABLE",
+          "RESOURCE_EXHAUSTED"
         ]
       }
     },
@@ -1066,7 +1095,9 @@
           "DEVICE_NOT_FOUND",
           "DEVICE_UNAVAILABLE",
           "FILE_CONFLICT",
-          "RESULT_UNKNOWN"
+          "RESULT_UNKNOWN",
+          "RESOURCE_EXHAUSTED",
+          "ENGINE_UNAVAILABLE"
         ],
         "content_type": "multipart/form-data"
       }
@@ -1092,7 +1123,9 @@
           "INVALID_ARGUMENT",
           "DEVICE_NOT_FOUND",
           "DEVICE_UNAVAILABLE",
-          "PATH_EXISTS"
+          "PATH_EXISTS",
+          "ENGINE_UNAVAILABLE",
+          "RESOURCE_EXHAUSTED"
         ]
       }
     },
@@ -1116,7 +1149,9 @@
           "UNAUTHORIZED",
           "INVALID_ARGUMENT",
           "DEVICE_NOT_FOUND",
-          "DEVICE_UNAVAILABLE"
+          "DEVICE_UNAVAILABLE",
+          "ENGINE_UNAVAILABLE",
+          "RESOURCE_EXHAUSTED"
         ]
       }
     },
@@ -1146,7 +1181,9 @@
           "DEVICE_NOT_FOUND",
           "DEVICE_UNAVAILABLE",
           "PATH_NOT_FOUND",
-          "PATH_EXISTS"
+          "PATH_EXISTS",
+          "ENGINE_UNAVAILABLE",
+          "RESOURCE_EXHAUSTED"
         ]
       }
     },
@@ -1182,7 +1219,9 @@
           "INVALID_ARGUMENT",
           "DEVICE_NOT_FOUND",
           "DEVICE_UNAVAILABLE",
-          "DEVICE_UNSUPPORTED"
+          "DEVICE_UNSUPPORTED",
+          "ENGINE_UNAVAILABLE",
+          "RESOURCE_EXHAUSTED"
         ]
       }
     },
@@ -1368,8 +1407,7 @@
           "UNAUTHORIZED",
           "ADMIN_INVALID_ARGUMENT",
           "ADMIN_REQUEST_CONFLICT",
-          "ADMIN_AUDIT_UNAVAILABLE",
-          "ADMIN_STORE_UNAVAILABLE"
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },

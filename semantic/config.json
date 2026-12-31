@@ -708,6 +708,7 @@
     "scripts/benchmark-engine.test.mjs",
     "packages/engine/tests",
     ".agents/skills/develop-harness/tests",
+    ".agents/skills/bilingual-docs/tests",
     "semantic/checks"
   ],
   "results": ".harness/evidence",

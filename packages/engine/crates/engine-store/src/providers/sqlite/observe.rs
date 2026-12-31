@@ -1204,6 +1204,9 @@ pub(super) fn direct_commit_docs(
             inherited_subagents: source.inherited_subagents.clone(),
             last_input_at: source.last_input_at,
             model_metrics: model_metrics.map(str::to_owned),
+            // This row never reaches `snapshot`, so it proves nothing about
+            // the archive directory; `false` is the conservative answer.
+            no_archives: false,
         };
         // The completed Run the reader's lookup names is the Run this batch
         // ended: its card's end is the `last_completed` this batch wrote.
@@ -1248,7 +1251,10 @@ const AGENT_COLUMNS: &str = "a.agent_id, a.creation_state, a.status, a.rev, a.ag
     a.last_title, a.last_outcome, a.started_at, a.finished_at, a.last_completed, a.metadata, a.step,
     a.open_tools, a.config_request_id, a.config, a.inbox_rev, a.timeline_reset_rev,
     a.blocks IS NOT NULL, a.context_used, a.tool_sources, a.config_seq, a.parent_agent_id IS NULL,
-    a.inherited_subagents, a.last_input_at, a.model_metrics";
+    a.inherited_subagents, a.last_input_at, a.model_metrics,
+    a.context_archive_seq = 0 AND NOT EXISTS (
+        SELECT 1 FROM view_timeline c WHERE c.product_id = a.product_id AND c.session_id = a.session_id
+          AND c.kind = 'context.compaction')";
 
 struct AgentRow {
     model_metrics: Option<String>,
@@ -1277,6 +1283,11 @@ struct AgentRow {
     is_main: bool,
     inherited_subagents: Option<String>,
     last_input_at: Option<f64>,
+    /// No compaction has ever archived this session: the archive directory
+    /// is exactly its default, so `snapshot` need not read it. Carried by the
+    /// same statement as the rest of the row, as PostgreSQL's `no_archives`
+    /// and MySQL's `needs_archive_directory` are.
+    no_archives: bool,
 }
 
 impl AgentRow {
@@ -1312,6 +1323,7 @@ impl AgentRow {
             inherited_subagents: row.get(offset + 23)?,
             last_input_at: row.get(offset + 24)?,
             model_metrics: row.get(offset + 25)?,
+            no_archives: row.get(offset + 26)?,
         })
     }
 
@@ -1551,7 +1563,9 @@ fn snapshot(
         let target = Target { session_id: session.to_owned(), agent_id: agent.agent_id.clone() };
         let run_id = (agent.summary.status == AgentStatus::Running)
             .then_some(agent.summary.run_id.as_deref()).flatten();
-        wire.compaction_archives = super::compaction::compaction_archives(tx, product_id, session, &agent.agent_id, run_id, crate::store::compaction::archive_limit(wire.prompt_config()))?;
+        if !row.no_archives {
+            wire.compaction_archives = super::compaction::compaction_archives(tx, product_id, session, &agent.agent_id, run_id, crate::store::compaction::archive_limit(wire.prompt_config()))?;
+        }
         if let Some(usage) = agent.context_usage.as_mut() {
             usage.used = wire.usage_baseline();
         }
