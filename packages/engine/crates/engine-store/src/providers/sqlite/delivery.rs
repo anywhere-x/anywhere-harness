@@ -106,39 +106,10 @@ impl CrossAgentDeliveryStore for SqliteProvider {
             .run(reservation, move |store| store.delivery_faults(limit))
             .await
     }
-
-    async fn has_waitable_delivery(
-        &self,
-        session_id: &str,
-        agent_id: &str,
-    ) -> Result<bool, StoreError> {
-        let (session_id, agent_id) = (session_id.to_owned(), agent_id.to_owned());
-        let reservation = self.observations.reserve()?;
-        self.observations
-            .run(reservation, move |store| {
-                let connection = store.connection()?;
-                let mut owners = connection.prepare_cached(
-                    "SELECT product_id FROM view_agent WHERE session_id = ?1 AND agent_id = ?2 LIMIT 2",
-                )?;
-                let mut rows = owners.query(params![session_id, agent_id])?;
-                let Some(owner) = rows.next()? else { return Ok(false) };
-                let product_id: String = owner.get(0)?;
-                if rows.next()?.is_some() {
-                    return Err(StoreError::InvalidIdentity);
-                }
-                has_waitable_delivery(
-                    connection,
-                    Target {
-                        session_id: &session_id,
-                        agent_id: &agent_id,
-                    },
-                    &product_id,
-                )
-            })
-            .await
-    }
 }
 
+/// A-07: the in-flight half of the waitable-source decision. The product
+/// column is mandatory: both `delivery_outbox_wait_*` indexes lead with it.
 pub(super) fn has_waitable_delivery(
     connection: &Connection,
     target: Target<'_>,

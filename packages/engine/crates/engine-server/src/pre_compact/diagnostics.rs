@@ -202,6 +202,10 @@ impl From<anywhere_engine_runtime::execution::DiagnosticReason> for RunDiagnosti
             Reported::LeaseLost => Self::LeaseLost,
             // A handler's own declared failure and a shutdown hand-off are each a
             // contained fault the record counts under the one remaining fixed label.
+            // `HandlerFailed` is defensive here (A11-MINOR-3): the Runtime only
+            // derives it from a `StopGateFailure`, which the kernel ends the Run
+            // on instead of handing it to this channel — see the note on the
+            // test `the_runtime_types_the_reason_from_the_fault_not_its_text`.
             Reported::HandlerFailed | Reported::Shutdown | Reported::Other => Self::Other,
         }
     }
@@ -326,6 +330,20 @@ mod tests {
     // DC-01 at the engine boundary: the Runtime decides the reason from the fault's type,
     // not from its Display text. The classes a stop gate and a veto notice can raise are
     // each named by the type that carries them.
+    //
+    // A11-MINOR-3: the two `StopGateFailure` assertions below cover a branch of
+    // `DiagnosticReason::of_stop_gate` that no production path reaches today.
+    // The only construction site (`pre_compact.rs`, `consult_stop`) returns the
+    // failure as `Ok(Err(failure))`; the Runtime turns that into
+    // `StopDecision::Fail` (`hooks.rs`, the `Ok(Err(failure))` arm), and the
+    // kernel's `decide_stop` maps it to `Halt::Failed`. `stop_gate_error` — the
+    // only input `report_diagnostic` ever reads — is assigned solely when
+    // `stop_before` itself returns `Err` (`steps.rs`, `end_gate`). So a typed
+    // handler failure ends the Run as failed and is never handed to this
+    // diagnostic channel. The assertions stay as a lock on the classifier's
+    // contract (DC-01) and as a guard should the kernel ever route a
+    // `StopGateFailure` here; they do not describe a reachable event. The
+    // definitions live in engine-runtime and are out of this crate's reach.
     #[test]
     fn the_runtime_types_the_reason_from_the_fault_not_its_text() {
         use anywhere_engine_runtime::execution::{DiagnosticReason as Reported, PreCompactFailureKind};
@@ -337,11 +355,13 @@ mod tests {
         assert_eq!(gate(StoreError::LeaseDenied.into()), Reported::LeaseLost);
         assert_eq!(gate(StoreError::WriteCancelled.into()), Reported::Shutdown);
         assert_eq!(gate(StoreError::AtCapacity.into()), Reported::StoreError);
+        // Defensive only: `StopGateFailure` is not produced on the live path (see above).
         assert_eq!(
             gate(StopGateFailure { handler_id: "reviewer-7".into(), kind: PreCompactFailureKind::AuthSecret, reason: "cannot unseal auth secret" }.into()),
             Reported::HandlerFailed,
         );
         // A handler whose Display word is changed underneath keeps its typed class.
+        // Defensive only, same unreachable branch as the assertion above.
         assert_eq!(
             gate(StopGateFailure { handler_id: "reviewer-7".into(), kind: PreCompactFailureKind::Timeout, reason: "rewritten" }.into()),
             Reported::Timeout,

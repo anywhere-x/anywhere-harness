@@ -348,7 +348,7 @@ fn verdict_events() -> String {
 // @proves SV-06
 // @scenario ai-approval-rejects-human@9a3935b045131e7c
 #[tokio::test]
-// @scenario approval-deny-timeout@cdb92f17990f8cfe
+// @scenario approval-deny-timeout@2fe3936acfa5d279
 async fn product_approval_entry_rejects_human_answers_for_ai_reviewed_approvals() {
     let directory = tempfile::tempdir().unwrap();
     let fixture = directory.path().canonicalize().unwrap();

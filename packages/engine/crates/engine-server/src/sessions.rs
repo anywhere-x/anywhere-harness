@@ -708,9 +708,16 @@ impl SessionError {
                 "REQUEST_CONFLICT",
                 "The request identifier already has different content".into(),
             ),
+            // A Store fault or a saturated/absent engine slot is the Engine's
+            // own unavailability, never a Device the product should go check
+            // (errors.md reserves `DEVICE_UNAVAILABLE` for image
+            // materialisation and a Device operation that cannot connect). The
+            // `Media` arm above keeps that code; this one joins the sibling
+            // session routes that already answer `ENGINE_UNAVAILABLE`
+            // (A11-MINOR-2).
             Self::Store(_) | Self::Unavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
-                "DEVICE_UNAVAILABLE",
+                "ENGINE_UNAVAILABLE",
                 "Session storage or execution is unavailable".into(),
             ),
         };
@@ -1013,3 +1020,52 @@ mod preview_defaults {
 #[cfg(test)]
 #[path = "../../engine-runtime/tests/support/pending_fixture_config.rs"]
 mod pending_fixture_config;
+
+// A11-MINOR-2: a Store fault or an absent engine slot is the Engine's own
+// unavailability, not a Device the product should go and check (errors.md
+// reserves `DEVICE_UNAVAILABLE` for image materialisation and a Device
+// operation that cannot connect; its SDK recovery is `check_device`). The two
+// routes that surface `SessionError::into_response` — `POST
+// /v1/sessions/subagents/stop` and `POST /v1/sessions/processes/abandon` — used
+// to answer the device code for a storage failure, unlike their sibling
+// `create`, `withdraw`, `stop` and `blocks/respond` routes. Pinned on the
+// response builder directly: a storage failure cannot be provoked
+// deterministically over HTTP from the process harness.
+#[cfg(test)]
+mod session_error_codes {
+    use super::{MediaError, SessionError, StoreError};
+    use http_body_util::BodyExt as _;
+
+    async fn render(error: SessionError) -> (hyper::StatusCode, serde_json::Value) {
+        let response = error.into_response();
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    #[tokio::test]
+    async fn a_store_fault_or_absent_slot_is_engine_unavailable() {
+        for error in [
+            SessionError::Store(StoreError::AtCapacity),
+            SessionError::Store(StoreError::InconsistentState),
+            SessionError::Unavailable,
+        ] {
+            let (status, body) = render(error).await;
+            assert_eq!(status, hyper::StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(body["error"], "ENGINE_UNAVAILABLE", "{body}");
+            assert_ne!(body["error"], "DEVICE_UNAVAILABLE");
+        }
+    }
+
+    // The image arm is the one legitimate `DEVICE_UNAVAILABLE` on this surface
+    // and must not be swept along by the repair above.
+    #[tokio::test]
+    async fn an_image_that_no_device_could_materialize_stays_device_unavailable() {
+        let (status, body) = render(SessionError::Media(MediaError::Unavailable)).await;
+        assert_eq!(status, hyper::StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(body["error"], "DEVICE_UNAVAILABLE");
+        let (status, body) = render(SessionError::Media(MediaError::ResultUnknown)).await;
+        assert_eq!(status, hyper::StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(body["error"], "RESULT_UNKNOWN");
+    }
+}

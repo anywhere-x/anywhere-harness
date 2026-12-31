@@ -576,8 +576,7 @@
         },
         "errors": [
           "UNAUTHORIZED",
-          "FORBIDDEN",
-          "DEVICE_UNAVAILABLE"
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },
@@ -798,7 +797,7 @@
           "reset": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/reset"},
           "closed": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/closed"}
         }},
-        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "ENGINE_UNAVAILABLE", "DEVICE_UNAVAILABLE"],
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "ENGINE_UNAVAILABLE"],
         "consumption": "仅 update 携带 SSE id。整帧应用后原样确认，重连时放入同一代理的请求体。reset 后重读该代理首屏。"
       }
     },
@@ -820,7 +819,8 @@
           "abandoned": "本次放弃的清单 [{agent_id, process_id}]"
         },
         "errors": [
-          "INVALID_ARGUMENT"
+          "INVALID_ARGUMENT",
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },
@@ -846,7 +846,8 @@
           "UNAUTHORIZED",
           "INVALID_ARGUMENT",
           "AGENT_NOT_FOUND",
-          "NOT_A_SUBAGENT"
+          "NOT_A_SUBAGENT",
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },
@@ -1251,6 +1252,7 @@
           "PROCESS_NOT_FOUND",
           "PROCESS_LOG_UNAVAILABLE",
           "DEVICE_UNREACHABLE",
+          "DEVICE_UNAVAILABLE",
           "AGENT_NOT_FOUND"
         ]
       }
@@ -1335,8 +1337,9 @@
         "errors": [
           "NOT_FOUND",
           "INVALID_ARGUMENT",
+          "FORBIDDEN",
           "REQUEST_CONFLICT",
-          "DEVICE_UNAVAILABLE"
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },
@@ -1389,7 +1392,7 @@
           "$ref": "deployment-identity.schema.json#/$defs/transport_discovery"
         },
         "errors": [
-          "DEVICE_UNAVAILABLE"
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },

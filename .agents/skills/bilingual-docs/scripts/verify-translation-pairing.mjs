@@ -56,6 +56,21 @@ const files = anchors.length
   ? anchors.flatMap((a) => [a, zhOf(a), metaOf(a)]).filter((p) => read(p) !== undefined)
   : [...scopeDirs.flatMap((d) => discover(d)), ...scopeFiles].filter((f) => read(f) !== undefined).sort();
 const sources = [...new Set(files.filter((f) => f.endsWith(".md") && !f.endsWith(".zh.md")))].sort();
+/* ---------- scenario completeness: a story the manifest does not list is a story the gate never saw ----------
+ * The manifest names scenarios one file at a time, so a scenario left off that list is invisible to every check below:
+ * nothing verifies its record, its switchers or its structure, and nothing reports it. A scenario is bound to its tests
+ * by a digest of the English story, so a Chinese-only scenario still counts as evidence while no reader of the gate is
+ * told it is unpaired (semantic/scenarios/patch-add-marker.md sat that way; two others sat with a .zh.md and no record).
+ * The directory is therefore held to the manifest: every English .md under it is either listed in `scope` — so the
+ * pair check sees it whole — or named in `excluded`. Only the directory's own English documents are judged: never a
+ * .zh.md, never a README. */
+const SCENARIO_DIR = manifest.scenarioDirectory ?? "semantic/scenarios/";
+const scenarioDocs = anchors.length || !existsSync(join(root, SCENARIO_DIR)) ? [] : discover(SCENARIO_DIR).filter((f) => f.endsWith(".md") && !f.endsWith(".zh.md") && !f.endsWith("/README.md"));
+// scopePredicate is false for an excluded file too, so the exclusion is tested here in its own right. A file the manifest
+// does list is the pair check's to report (incompletePair, mustMergeBilingual above), which is why this rule adds no
+// finding of its own for it: one missing side never yields two findings for the same file.
+const unlistedScenarios = scenarioDocs.filter((f) => !excluded.has(f) && !inScope(f));
+
 const pairAnchors = new Set([...sources, ...files.filter((f) => f.endsWith(".zh.md")).map((f) => f.replace(/\.zh\.md$/, ".md")), ...files.filter((f) => f.endsWith(".i18n.yaml")).map((f) => f.replace(/\.i18n\.yaml$/, ".md"))]);
 
 for (const a of anchors) {
@@ -96,6 +111,7 @@ if (writeMode) {
 const errors = [];
 const state = new Map();
 for (const a of sources) if (inScope(a) && read(zhOf(a)) === undefined) { errors.push(t.mustMergeBilingual.replace("{file}", a)); state.set(a, "missing"); }
+for (const f of unlistedScenarios) { errors.push(t.scenarioNotListed.replace("{file}", f).replace("{dir}", SCENARIO_DIR)); state.set(f, "missing"); }
 
 for (const a of [...pairAnchors].sort()) {
   const enText = read(a);
@@ -229,6 +245,7 @@ function pairingMessages(lang) {
     cannotRecord: "无法记录 {file}：{missing}",
     recorded: "已记录 {file}",
     recordsWritten: "写入了 {n} 条记录；运行检查以验证这些配对。",
+    scenarioNotListed: "{file}：场景目录 {dir} 下的英文场景要么列进清单 scope（配对检查才会检查它的 .zh.md 与 .i18n.yaml），要么在 excluded 里显式声明并写明原因（门禁只检查清单列出的场景；未列出的场景没有配对也不会被报告）",
     mustMergeBilingual: "{file}：范围内的文档必须中英同时合入（见 .agents/skills/bilingual-docs/SKILL.md）；请补上对侧文件并记录配对",
     excludedHasTranslation: "{file}：该源文件已排除在配对之外，不得存在译文",
     excludedHasRecord: "{file}：该源文件已排除在配对之外，不得存在一致性记录",
@@ -266,6 +283,7 @@ function pairingMessages(lang) {
     cannotRecord: "cannot record {file}: {missing}",
     recorded: "recorded {file}",
     recordsWritten: "{n} record(s) written; run the check to validate the pairs.",
+    scenarioNotListed: "{file}: an English scenario under {dir} must be listed in the manifest's scope (only then does the pair check see its .zh.md and .i18n.yaml) or declared in excluded with a reason (the gate checks only the scenarios the manifest lists; an unlisted one is never verified and never reported)",
     mustMergeBilingual: "{file}: in-scope documentation must merge bilingual (.agents/skills/bilingual-docs/SKILL.md); add the counterpart and record the pair",
     excludedHasTranslation: "{file}: its source is excluded from pairing; this translation must not exist",
     excludedHasRecord: "{file}: its source is excluded from pairing; this consistency record must not exist",

@@ -55,7 +55,7 @@ use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader as IoBufReader},
     net::TcpStream,
     process::{Child, Command},
-    task::spawn_blocking,
+    task::{JoinSet, spawn_blocking},
     time::timeout,
 };
 
@@ -307,6 +307,50 @@ async fn admin_post(
     let headers = response.headers().clone();
     let body: Value = response.json().await.unwrap();
     (status, body, headers)
+}
+
+/// `admin_post` with the wall time the surface took to answer, for the one
+/// test that proves a replay skips key generation.
+async fn timed_admin_post(
+    engine: &Engine,
+    origin: &str,
+    cookie: &str,
+    csrf_token: &str,
+    path: &str,
+    body: &Value,
+) -> (StatusCode, Value, Duration) {
+    let started = std::time::Instant::now();
+    let (status, body, _) = admin_post(engine, origin, cookie, csrf_token, path, body).await;
+    (status, body, started.elapsed())
+}
+
+/// Spawn an authenticated admin POST that owns everything it needs, so many can
+/// run at once against the surface; `admin_post` borrows the engine and cannot.
+fn spawn_admin_post(
+    set: &mut JoinSet<(StatusCode, Value)>,
+    engine: &Engine,
+    origin: &'static str,
+    cookie: &str,
+    csrf_token: &str,
+    path: &'static str,
+    body: Value,
+) {
+    let client = engine.client.clone();
+    let url = format!("{}{}", engine.url, path);
+    let (cookie, csrf_token) = (cookie.to_owned(), csrf_token.to_owned());
+    set.spawn(async move {
+        let response = client
+            .post(url)
+            .header(ORIGIN, origin)
+            .header(COOKIE, cookie)
+            .header("X-CSRF-Token", csrf_token)
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
+        let status = response.status();
+        (status, response.json().await.unwrap())
+    });
 }
 
 fn session_of(setup: &Login) -> (String, String) {
@@ -1182,6 +1226,147 @@ async fn the_login_window_is_one_shared_bounded_budget() {
         limited.body
     );
     assert_eq!(limited.body["error"], "ADMIN_RATE_LIMITED");
+}
+
+// @proves AM-02
+// @scenario admin-management-auth-receipts@a959f4e78859ee03
+#[tokio::test]
+async fn reauthenticate_and_change_password_spend_the_shared_login_window() {
+    let admin = json!({"origin": ORIGIN_INSECURE, "allow_insecure_http": true});
+    let dir = FixtureDir::new();
+    // The last step of `formal_session` is a successful login, which resets the
+    // window, so the budget below starts from zero.
+    let (engine, cookie, csrf_token, _) = formal_session(&dir, &admin).await;
+    let reauth = |password: &str| json!({"password": password});
+    // An authenticated session is no licence for unlimited guesses at the real
+    // verifier: five wrong answers are spent like any login attempt (A11-MINOR-1).
+    for _ in 0..5 {
+        let (status, body, _) = admin_post(
+            &engine, ORIGIN_INSECURE, &cookie, &csrf_token, "/admin/v1/reauthenticate",
+            &reauth("wrong-password-1"),
+        ).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        assert_eq!(body["error"], "ADMIN_INVALID_ARGUMENT");
+    }
+    // The sixth is refused before any verification, even with the right password,
+    // and carries the same code the login route uses.
+    let (status, limited, _) = admin_post(
+        &engine, ORIGIN_INSECURE, &cookie, &csrf_token, "/admin/v1/reauthenticate", &reauth(FORMAL),
+    ).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{limited}");
+    assert_eq!(limited["error"], "ADMIN_RATE_LIMITED");
+
+    // change-password draws on the same budget: reauthenticate spent it all, so
+    // a correct current password here is still refused and no change is made.
+    let (status, limited, _) = admin_post(
+        &engine, ORIGIN_INSECURE, &cookie, &csrf_token, "/admin/v1/change-password",
+        &json!({"password": FORMAL, "new_password": "another-formal-password-4"}),
+    ).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{limited}");
+    assert_eq!(limited["error"], "ADMIN_RATE_LIMITED");
+    // The formal password is unchanged: the session is still live.
+    let (status, _, _) = admin_post(
+        &engine, ORIGIN_INSECURE, &cookie, &csrf_token, "/admin/v1/me", &Value::Null,
+    ).await;
+    assert_eq!(status, StatusCode::OK, "a refused change-password revokes nothing");
+}
+
+// @proves AM-02
+// @scenario admin-management-auth-receipts@a959f4e78859ee03
+#[tokio::test]
+async fn change_password_alone_is_limited_after_the_login_attempts() {
+    let admin = json!({"origin": ORIGIN_INSECURE, "allow_insecure_http": true});
+    let dir = FixtureDir::new();
+    let (engine, cookie, csrf_token, _) = formal_session(&dir, &admin).await;
+    for _ in 0..5 {
+        let (status, body, _) = admin_post(
+            &engine, ORIGIN_INSECURE, &cookie, &csrf_token, "/admin/v1/change-password",
+            &json!({"password": "wrong-password-1", "new_password": "another-formal-password-4"}),
+        ).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["error"], "ADMIN_INVALID_PASSWORD");
+    }
+    let (status, limited, _) = admin_post(
+        &engine, ORIGIN_INSECURE, &cookie, &csrf_token, "/admin/v1/change-password",
+        &json!({"password": FORMAL, "new_password": "another-formal-password-4"}),
+    ).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{limited}");
+    assert_eq!(limited["error"], "ADMIN_RATE_LIMITED");
+    // The refused change never rotated the verifier or revoked the session.
+    let (status, _, _) = admin_post(
+        &engine, ORIGIN_INSECURE, &cookie, &csrf_token, "/admin/v1/me", &Value::Null,
+    ).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+// @proves AM-03 AM-04
+// @scenario admin-management-auth-receipts@a959f4e78859ee03
+#[tokio::test]
+async fn a_replayed_recover_key_is_answered_before_any_key_is_generated() {
+    let admin = json!({"origin": ORIGIN_INSECURE, "allow_insecure_http": true});
+    let dir = FixtureDir::new();
+    let (engine, cookie, csrf_token, _) = formal_session(&dir, &admin).await;
+    let (status, created, _) = admin_post(
+        &engine, ORIGIN_INSECURE, &cookie, &csrf_token, "/admin/v1/products/create",
+        &json!({"request_id": request_id(), "name": "Replay product"}),
+    ).await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    let recover = json!({
+        "request_id": request_id(),
+        "product_id": created["receipt"]["product_id"],
+        "expected_product_auth_version": created["receipt"]["product_auth_version"],
+        "expected_product_key_version": created["receipt"]["product_key_version"],
+        "expected_product_revision": created["receipt"]["product_revision"],
+    });
+    // The first answer pays for an RSA-2048 and takes a key slot (A11-MINOR-2).
+    let (status, first, first_took) = timed_admin_post(
+        &engine, ORIGIN_INSECURE, &cookie, &csrf_token, "/admin/v1/products/recover-key", &recover,
+    ).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    assert!(first["private_key_pem"].as_str().unwrap().starts_with("-----BEGIN PRIVATE KEY-----"));
+    // The same intent replayed is answered from the committed receipt alone: no
+    // RSA, no slot. Measured relative to the generating answer so machine load
+    // cannot decide it.
+    let (status, replay, replay_took) = timed_admin_post(
+        &engine, ORIGIN_INSECURE, &cookie, &csrf_token, "/admin/v1/products/recover-key", &recover,
+    ).await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    assert!(replay.get("private_key_pem").is_none(), "a replay never delivers a key");
+    assert_eq!(replay["receipt"], first["receipt"], "the committed receipt is returned as-is");
+    assert!(
+        replay_took.as_secs_f64() * 8.0 < first_took.as_secs_f64(),
+        "replay ({replay_took:?}) should skip the RSA the first answer paid for ({first_took:?})"
+    );
+    // The structural proof, which does not depend on how long a key takes: only
+    // two keys may generate at once (MAX_PARALLEL_KEYS). Before the pre-check,
+    // six concurrent replays of this very intent answered 2×200 and 4×503 — the
+    // two slots held by useless generation, the rest refused. Replays that skip
+    // generation never contend for a slot, so all six answer from the receipt.
+    let mut set = JoinSet::new();
+    for _ in 0..6 {
+        spawn_admin_post(
+            &mut set, &engine, ORIGIN_INSECURE, &cookie, &csrf_token,
+            "/admin/v1/products/recover-key", recover.clone(),
+        );
+    }
+    let mut answered = 0;
+    while let Some(joined) = set.join_next().await {
+        let (status, body) = joined.unwrap();
+        assert_eq!(status, StatusCode::OK, "concurrent replay: {body}");
+        assert_eq!(body["receipt"], first["receipt"], "concurrent replay");
+        assert!(body.get("private_key_pem").is_none(), "concurrent replay");
+        answered += 1;
+    }
+    assert_eq!(answered, 6, "every concurrent replay is answered, none refused for a slot");
+    // A divergent intent under the same request id is still the Store's conflict:
+    // the pre-check only short-circuits an exact replay.
+    let mut diverged = recover.clone();
+    diverged["expected_product_revision"] = first["receipt"]["product_revision"].clone();
+    let (status, conflict, _) = admin_post(
+        &engine, ORIGIN_INSECURE, &cookie, &csrf_token, "/admin/v1/products/recover-key", &diverged,
+    ).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+    assert_eq!(conflict["error"], "ADMIN_REQUEST_CONFLICT");
 }
 
 // @scenario admin-static-surface@514eb767ff924ced

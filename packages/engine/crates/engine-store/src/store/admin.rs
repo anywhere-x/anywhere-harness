@@ -77,7 +77,11 @@ pub struct AdminProductTarget {
 }
 
 /// AM-03. The server-generated public key is not part of the user's recovery intent.
-pub(crate) fn mutation_digest(
+///
+/// This is the one definition of the replay digest's format. The engine-server
+/// reuses it for its receipt pre-check (a replay answered before any RSA is
+/// generated), so it must stay `pub` and the layout must only ever change here.
+pub fn mutation_digest(
     action: &str,
     product_id: &str,
     expected: AdminProductTarget,

@@ -608,7 +608,7 @@ async fn mailbox_without_a_source_settles_with_a_hint_without_opening_a_block() 
 // @scenario approval-suspend@2f665adc90443b82
 #[tokio::test]
 // @scenario approval-before-dispatch@2464a66b9deab261
-// @scenario approval-deny-timeout@cdb92f17990f8cfe
+// @scenario approval-deny-timeout@2fe3936acfa5d279
 async fn revoked_approval_settles_the_tool_without_dispatch_and_stop_wins_while_parked() {
     for stop in [false, true] {
         let fixture = Fixture::new().await;

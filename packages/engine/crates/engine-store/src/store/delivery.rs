@@ -1192,11 +1192,6 @@ pub trait CrossAgentDeliveryStore: Send + Sync {
         &self,
         limit: usize,
     ) -> impl Future<Output = Result<Vec<DeliveryFault>, StoreError>> + Send;
-    fn has_waitable_delivery(
-        &self,
-        session_id: &str,
-        agent_id: &str,
-    ) -> impl Future<Output = Result<bool, StoreError>> + Send;
 }
 
 #[cfg(test)]

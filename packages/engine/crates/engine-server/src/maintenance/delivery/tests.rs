@@ -1270,9 +1270,6 @@ async fn later_pages_and_a_new_watermark_advance_while_a_group_is_busy() {
         async fn delivery_faults(&self, _: usize) -> Result<Vec<DeliveryFault>, StoreError> {
             Ok(vec![])
         }
-        async fn has_waitable_delivery(&self, _: &str, _: &str) -> Result<bool, StoreError> {
-            unreachable!()
-        }
     }
 
     struct NoDocs;
@@ -1534,7 +1531,6 @@ mod gated {
         }
         async fn retry_delivery(&self, _: &DeliveryClaim) -> Result<bool, StoreError> { unreachable!() }
         async fn delivery_faults(&self, _: usize) -> Result<Vec<DeliveryFault>, StoreError> { Ok(vec![]) }
-        async fn has_waitable_delivery(&self, _: &str, _: &str) -> Result<bool, StoreError> { unreachable!() }
     }
 
     struct NoDocs;

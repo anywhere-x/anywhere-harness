@@ -1038,3 +1038,32 @@ fn parser_keeps_identity_exact_and_rejects_invalid_retry_and_timeout_types() {
         assert!(!format!("{error} {error:?}").contains("untrusted-fixture-key"));
     }
 }
+
+// @proves R-02 PV-11
+#[test]
+fn a_null_timeout_s_means_the_default_while_null_retries_and_idle_timeout_fail_the_parse() {
+    // request-config.schema.json: `timeout_s` is a nullable number, so an explicit
+    // null means "use the default" exactly like an omitted key or a null
+    // temperature. `max_retries` and `output_idle_timeout_s` do not admit null and
+    // `EffectiveModel::parse` refuses them — this locks the parser's own contract.
+    // In production a null member never reaches the parser: the store drops it
+    // when deriving the Runtime configuration, so the step runs on the default
+    // (see execution.rs `a_null_retry_or_idle_timeout_option_is_dropped_at_intake...`).
+    let socket = listener();
+    let mut value = config(&url(&socket));
+    value["timeout_s"] = json!(null);
+    value["temperature"] = json!(null);
+    let model = EffectiveModel::parse(&value).unwrap();
+    assert_eq!(model.timeout(), Duration::from_secs(120));
+    assert_eq!(model.max_retries(), 10);
+    value["timeout_s"] = json!(30);
+    let model = EffectiveModel::parse(&value).unwrap();
+    assert_eq!(model.timeout(), Duration::from_secs(30));
+    value["timeout_s"] = json!(null);
+    for key in ["max_retries", "output_idle_timeout_s"] {
+        let mut changed = value.clone();
+        changed[key] = json!(null);
+        let error = EffectiveModel::parse(&changed).unwrap_err();
+        assert_eq!(error.field(), format!("model.{key}"));
+    }
+}

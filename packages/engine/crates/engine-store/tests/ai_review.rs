@@ -275,7 +275,7 @@ where
 // @scenario ai-review-external-writeback@a40a29319a291f60
 // @proves RV-03 RV-05 RV-06
 #[tokio::test]
-// @scenario approval-deny-timeout@cdb92f17990f8cfe
+// @scenario approval-deny-timeout@2fe3936acfa5d279
 async fn sqlite_review_contract() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("review.db");

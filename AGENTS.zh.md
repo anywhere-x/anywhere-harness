@@ -87,7 +87,7 @@ Anywhere Harness 是开源的 agent 执行引擎：产品通过 HTTP + JSON + SS
 
 ## Rust 引擎重构规则
 
-本节适用于引擎设计、实现、审查和验收。各模块的约束与测试锚点见 [Rust 引擎重构的交付要求](semantic/rust-engine-rewrite.md)。已有机器契约与已确认要求冲突时，同步修订对应的规范、机器契约、场景和调用链。
+本节适用于引擎设计、实现、审查和验收。行为一致性要求、代码职责、Device 与集群目标及术语表按主题收在 [Rust 引擎重构的交付要求](semantic/rust-engine-rewrite.md)；逐条约束的证据在场景里，不在该文件。已有机器契约与已确认要求冲突时，同步修订对应的规范、机器契约、场景和调用链。
 
 <a id="delivery-scope-and-code-responsibilities"></a>
 

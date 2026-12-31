@@ -237,7 +237,7 @@ test('Node SDK proves a product against the Rust listener and reuses the persist
         assertRejected(await identityRequest(endpoint, 'a.b.c'));
         const unavailable = await identityRequest(endpoint, newJwt);
         assert.equal(unavailable.status, 503);
-        assert.equal(unavailable.body.error, 'DEVICE_UNAVAILABLE');
+        assert.equal(unavailable.body.error, 'ENGINE_UNAVAILABLE');
       } finally {
         control.exec('ROLLBACK');
       }

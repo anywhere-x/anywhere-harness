@@ -19,7 +19,7 @@ Development here follows one line: **specification → scenario → test → imp
 
 So changing the engine is not "edit the code". **Work out first which constraints the behaviour you are changing belongs to**, then decide whether this is a specification gap (the spec is missing it or has it wrong) or an implementation deviation (the spec is right, the code is not). The two take different paths.
 
-Enter the specification through the [specification overview](semantic/specs/README.md); the [global principles](semantic/specs/01-foundation/principles.md) explain why the engine is designed the way it is, so read those first.
+Enter the specification through the [specification overview](semantic/specs/README.md) (Chinese); the [global principles](semantic/specs/01-foundation/principles.md) explain why the engine is designed the way it is, so read those first.
 
 ## Setting up
 
@@ -194,7 +194,7 @@ Every executable is then staged through `scripts/stage-native-artifacts.mjs`, wh
 `/.github/workflows/platform-packages.yml` runs publisher tests, packs seven libraries and rehearses their publication alongside the platform builds. A push to `develop` runs the library checks alone. Ordinary PRs rehearse a full build. Only a successful push to `release/<version>` supplies a publishable bundle. The bundle contains exactly nineteen tarballs at one version, `manifest.json`, `checksums.sha512` and the verification report. GitHub retains it for 90 days. The manifest records the repository, producing commit, Git tree and run ID. Both publish workflows compare these fields with GitHub and the checkout before handing any path to npm. A merge may change the commit ID while keeping the full tree identical. Keep the release branch restricted to trusted maintainers.
 
 
-A platform package is built from one executable that was built first, and the result is the same bytes for the same executable. `npm run pack:engine` and `npm run pack:device` each take three variables: `BINARY_DIR`, a directory holding `anywhere-engine` or `anywhere-device`; `TARGET`, the Cargo triple such as `aarch64-apple-darwin`; and `STAGING_DIR` and `OUT_DIR`, two empty directories. The version written into the package is read from the Cargo workspace, so the Rust toolchain must be installed; the command finds it where `npm run doctor` does. None of the directories may pass through a symbolic link, because the package is to contain what came from that directory and nothing else: on macOS `/tmp` and `/var` are links to `/private`, so `mktemp -d` is refused, and a directory under the home directory is the place to use.
+A platform package is built from one executable that was built first, and the result is the same bytes for the same executable. `npm run pack:engine` and `npm run pack:device` each take four variables: `BINARY_DIR`, a directory holding `anywhere-engine` or `anywhere-device`; `TARGET`, the Cargo triple such as `aarch64-apple-darwin`; and `STAGING_DIR` and `OUT_DIR`, two empty directories. The version written into the package is read from the Cargo workspace, so the Rust toolchain must be installed; the command finds it where `npm run doctor` does. None of the directories may pass through a symbolic link, because the package is to contain what came from that directory and nothing else: on macOS `/tmp` and `/var` are links to `/private`, so `mktemp -d` is refused, and a directory under the home directory is the place to use.
 
 The last two directories must be empty:
 

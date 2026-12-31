@@ -371,7 +371,12 @@ async fn dispatch_and_effect_rollback_and_confirm_the_original_identity() {
         child.task.push_str(" changed");
         assert!(matches!(f.peer.confirm_run_with_delivery(request, ToolDelivery { action: &changed, ..delivery }).await,
             Err(StoreError::RequestConflict)));
-        assert!(f.peer.has_waitable_delivery(&f.session, MAIN).await.unwrap());
+        let inflight: i64 = query_scalar(
+            "SELECT count(*) FROM delivery_outbox
+             WHERE session_id = $1 AND product_id = $2 AND source_agent = $3 AND kind = 'create_subagent'",
+        )
+        .bind(&f.session).bind(PRODUCT.product_id).bind(MAIN).fetch_one(&mut f.inspect).await.unwrap();
+        assert_eq!(inflight, 1, "the dispatched create is the one in-flight A-07 source");
         let due = f.due_ids().await;
         assert_eq!(due.len(), 1);
         let claim = f.peer.claim_delivery(&due[0]).await.unwrap().unwrap();

@@ -1003,15 +1003,6 @@ impl CrossAgentDeliveryStore for CountingStore {
         self.count_read_tx("delivery_faults");
         self.inner.delivery_faults(limit).await
     }
-
-    async fn has_waitable_delivery(
-        &self,
-        session_id: &str,
-        agent_id: &str,
-    ) -> Result<bool, StoreError> {
-        self.count_read_tx("has_waitable_delivery");
-        self.inner.has_waitable_delivery(session_id, agent_id).await
-    }
 }
 
 impl CommittedDocsStore for CountingStore {

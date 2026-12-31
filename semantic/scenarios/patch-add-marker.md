@@ -1,24 +1,26 @@
 ---
 id: patch-add-marker
-title: 新增文件时只容忍文件头后一个独立的修改块标记
+title: Adding a file tolerates only one standalone modification block marker after the file header
 proves: [TL-16]
 edge: [工具与权限：新增文件头后多写一个独立的 `@@`]
 ---
 
-## 前提
+English | [中文](patch-add-marker.zh.md)
 
-模型使用 `apply_patch` 新增文件，工具声明中的新增行以 `+` 开头。
+## Given
 
-## 经过
+The model uses `apply_patch` to add a file, and in the tool declaration an added line starts with `+`.
 
-1. 同一补丁新增两个文件，各在文件头后多写一行 `@@`，正文包括 `+@@`、空白新增行和普通新增行。
-2. 分别尝试连续两个 `@@`、带定位内容的 `@@` 和正文后的裸 `@@`，并在出错的文件段之前放置一个合法的新增文件段。
+## When
 
-## 应该看到
+1. One patch adds two files, each with one extra `@@` line after the file header; the bodies include `+@@`, a blank added line and an ordinary added line.
+2. Try two consecutive `@@`, a `@@` carrying locator content and a bare `@@` after the body, each with a legal add-file section placed before the failing file section.
 
-- 每个文件段只忽略紧跟文件头的一行 `@@`，不增加空行。`+@@` 写入 `@@`，空白新增行和其他正文原样保留。历史调用保留原输入，变更回执只计算实际写入的行。
-- 非法标记在派发前拒绝整份补丁。错误指出输入行号，提示移除标记、以 `+` 开始新增行以及如何写入字面量 `@@`，不回显正文。
+## Then
 
-## 术语表
+- Each file section ignores only the one `@@` line right after the file header, and adds no blank line. `+@@` writes `@@`, and the blank added line and the other body text are kept as they are. The history call keeps the original input, and the change receipt counts only the lines actually written.
+- An illegal marker rejects the whole patch before dispatch. The error points out the input line number, and suggests removing the marker, starting an added line with `+` and how to write the literal `@@`; it does not echo the body.
 
-- 裸标记：没有新增行前缀 `+` 的修改块标记。
+## Glossary
+
+- Bare marker: a modification block marker without the added-line prefix `+`.

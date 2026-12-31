@@ -50,19 +50,27 @@ impl IdentityError {
                 "REQUEST_CONFLICT",
                 "Product key registration conflict",
             ),
+            // These three are the Engine's own faults — a misconfigured
+            // transport key, identity storage that will not answer, key
+            // generation that failed — not a Device that cannot be reached
+            // (errors.md reserves `DEVICE_UNAVAILABLE` for image
+            // materialisation and a Device operation that cannot connect).
+            // A product deciding by `code` must be told to check the Engine,
+            // not its Device (A11-MINOR-2; the same repair `observe` already
+            // received). The status stays 503.
             InvalidTransportKey => (
                 StatusCode::SERVICE_UNAVAILABLE,
-                "DEVICE_UNAVAILABLE",
+                "ENGINE_UNAVAILABLE",
                 "server.transport_key must be a valid RSA private key of at least 2048 bits",
             ),
             StorageUnavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
-                "DEVICE_UNAVAILABLE",
+                "ENGINE_UNAVAILABLE",
                 "Product identity storage unavailable",
             ),
             KeyGenerationUnavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
-                "DEVICE_UNAVAILABLE",
+                "ENGINE_UNAVAILABLE",
                 "Product identity key generation unavailable",
             ),
             MissingCredentials => (

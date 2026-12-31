@@ -21,7 +21,7 @@ Reproduce with a real engine process and a scripted model service. The product d
 4. The pre-call hook wants to release a write to `.env`, a file one rule says is not the model's to write: it cannot. It can only deny or rewrite, and the decision goes on as usual and denies it.
 5. The disposition is to ask a person, and the approval hook answers allow: released directly, no approval is opened, and no approval appears on this call's tool card either. If one of several approval hooks denies: denied. If all take no stance: continue per the disposition table, asking a person when the person is present and cautious.
 6. This time a rule denies the call: the approval hook is not asked at all, the call is refused by the judgement, and the file is not written.
-7. The hook times out, cannot be connected, or its response is missing a field: no retry; handled per this handler's failure disposition. So when denied, the model sees a plain sentence such as "Hook handling failed (timeout), denied by default". The handler id, conclusion and failure reason are written into this call's basis. The hook call itself does not enter the journal.
+7. The hook times out, cannot be connected, or its response is missing a field: no retry; handled per this handler's failure disposition. So when denied, the model sees a plain sentence such as `The hook failed (timeout). The operation was denied by default.` The handler id, conclusion and failure reason are written into this call's basis. The hook call itself does not enter the journal.
 
 ## Then
 

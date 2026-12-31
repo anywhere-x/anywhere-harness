@@ -217,7 +217,10 @@ async fn mysql_delivery_is_atomic_at_both_ends_and_fences_old_claims() {
         let id = f.due().await.pop().unwrap().delivery_id;
         assert!(id.chars().count() > 190);
         assert_eq!(f.child_state(&child).await.as_deref(), Some("dispatched"));
-        assert!(f.db.has_waitable_delivery(&f.session, &f.main).await.unwrap());
+        let inflight: i64 = query_scalar("SELECT count(*) FROM delivery_outbox
+                         WHERE session_id = ? AND source_agent = ? AND kind = 'create_subagent'")
+            .bind(&f.session).bind(&f.main).fetch_one(&mut f.inspect).await.unwrap();
+        assert_eq!(inflight, 1, "the dispatched create is the one in-flight A-07 source");
         let claim = f.db.claim_delivery(&id).await.unwrap().unwrap();
         assert!(f.db.claim_delivery(&id).await.unwrap().is_none());
         let parent_rev: i64 = query_scalar("SELECT rev FROM view_agent WHERE agent_id = ?")
@@ -270,7 +273,10 @@ async fn mysql_delivery_is_atomic_at_both_ends_and_fences_old_claims() {
         assert_eq!(after_delivery, parent_rev + 1);
         assert_eq!(receipt.wake.unwrap().agent_id, child);
         assert!(f.due().await.is_empty());
-        assert!(!f.db.has_waitable_delivery(&f.session, &f.main).await.unwrap());
+        let inflight: i64 = query_scalar("SELECT count(*) FROM delivery_outbox
+                         WHERE session_id = ? AND source_agent = ? AND kind = 'create_subagent'")
+            .bind(&f.session).bind(&f.main).fetch_one(&mut f.inspect).await.unwrap();
+        assert_eq!(inflight, 0, "an applied create is no longer a waitable source");
         assert_eq!(
             f.db.confirm_run_with_delivery(
                 f.request(&f.main, PARENT_RUN, &lease, head, &rows),

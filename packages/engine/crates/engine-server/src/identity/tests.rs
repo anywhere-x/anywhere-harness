@@ -318,6 +318,34 @@ async fn jwt_issuer_clock_skew_within_tolerance_is_accepted() {
     ));
 }
 
+// A11-MINOR-2: a misconfigured transport key, identity storage that will not
+// answer and key generation that failed are the Engine's own faults. They used
+// to answer `DEVICE_UNAVAILABLE`, whose contract (errors.md) is reserved for
+// image materialisation and a Device operation that cannot connect, and whose
+// SDK recovery is `check_device` — a product would have been sent to inspect a
+// Device that was never involved. Pinned on `public_error` directly: none of
+// the three can be provoked deterministically over HTTP from the process
+// harness (a corrupt key refuses startup; storage and RSA failures need a
+// fault no fixture injects), which is why `service_surface` lists
+// `ENGINE_UNAVAILABLE` on its remainder.
+#[test]
+fn identity_engine_faults_answer_engine_unavailable_not_device_unavailable() {
+    for error in [
+        IdentityError::InvalidTransportKey,
+        IdentityError::StorageUnavailable,
+        IdentityError::KeyGenerationUnavailable,
+    ] {
+        let (status, code, detail) = error.public_error();
+        assert_eq!(status, hyper::StatusCode::SERVICE_UNAVAILABLE, "{error:?}");
+        assert_eq!(code, "ENGINE_UNAVAILABLE", "{error:?}");
+        // The detail keeps naming the Engine's own part; it never mentions a Device.
+        assert!(!detail.contains("Device"), "{error:?}: {detail}");
+    }
+    // The registration peer checks are not engine faults and keep their codes.
+    assert_eq!(IdentityError::NonLoopbackPeer.public_error().1, "FORBIDDEN");
+    assert_eq!(IdentityError::InvalidCredentials.public_error().1, "UNAUTHORIZED");
+}
+
 fn proof(key: &RsaPrivateKey, claims: &Value) -> HeaderMap {
     let header = URL_SAFE_NO_PAD.encode(br#"{"alg":"RS256","typ":"JWT"}"#);
     let body = URL_SAFE_NO_PAD.encode(claims.to_string());

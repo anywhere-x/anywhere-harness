@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import check from "./translation-pairing.mjs";
@@ -60,6 +60,38 @@ test("a drifted pair fails the check with the gate's own lines, one finding per 
   assert.deepEqual(failures, gate.stderr.trim().split(/\r?\n/).map((line) => `[translation pairing] ${line.trim()}`));
   assert.ok(failures.length >= 2, "the gate's heading and at least one finding");
   assert.ok(failures.some((line) => line.includes("docs/doc.i18n.yaml")), "the finding names the record that drifted");
+});
+
+/* The manifest names scenarios one file at a time, so a scenario left off it had no pair and nothing reported
+ * it: the gate checked only what the manifest listed, so "0 missing" said nothing about the directory.
+ * semantic/scenarios/patch-add-marker.md sat that way — bound to two tests, Chinese-only, invisible — and two more
+ * (terminal-runtime-ended, ai-review-criteria-three-questions) sat with a .zh.md and no record. The gate now holds the
+ * directory to the manifest; this holds the gate to the source tree, so a rule that silently stopped scanning reads
+ * as a broken scan and not as a clean tree. Same shape as the dead-binary check in scripts/cluster-selection.test.mjs. */
+const SCENARIOS = join(root, "semantic/scenarios");
+const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]);
+const rel = (abs) => abs.slice(root.length + 1).split(sep).join("/");
+
+test("every English scenario under semantic/scenarios/ is listed in the pairing manifest's scope or excluded", async () => {
+  const manifest = JSON.parse(readFileSync(join(root, GATE_SCRIPTS, "translation-pairing.manifest.json"), "utf8"));
+  const { scopePredicate } = await import(new URL("../../.agents/skills/bilingual-docs/scripts/pairing.mjs", import.meta.url));
+  const inScope = scopePredicate(manifest);
+  const excluded = new Set(manifest.excluded);
+  const english = walk(SCENARIOS).map(rel).filter((f) => f.endsWith(".md") && !f.endsWith(".zh.md") && !f.endsWith("/README.md"));
+  assert.ok(english.length > 0, "no scenario found: the scan is broken, not the tree clean");
+  const unlisted = english.filter((f) => !inScope(f) && !excluded.has(f));
+  assert.deepEqual(unlisted, [], `scenarios the pairing gate never verifies:\n${unlisted.join("\n")}\nAdd each to scope in .agents/skills/bilingual-docs/scripts/translation-pairing.manifest.json and record it with --write, or name it in excluded with a reason.`);
+  // Every scenario the manifest lists under the directory is a scenario that exists: a stale entry would be a
+  // file the gate counts and the directory no longer holds.
+  const stale = manifest.scope.filter((f) => f.startsWith("semantic/scenarios/") && f.endsWith(".md") && !english.includes(f));
+  assert.deepEqual(stale, [], `manifest scope entries under semantic/scenarios/ that are not on disk:\n${stale.join("\n")}`);
+  // The catch is not vacuous: the known escapes are now listed, and a listed scenario is a whole pair.
+  for (const id of ["patch-add-marker", "terminal-runtime-ended", "ai-review-criteria-three-questions"]) {
+    const file = `semantic/scenarios/${id}.md`;
+    assert.ok(inScope(file), `${file} is in scope`);
+    assert.ok(existsSync(join(root, file.replace(/\.md$/, ".zh.md"))), `${id}: Chinese side present`);
+    assert.ok(existsSync(join(root, file.replace(/\.md$/, ".i18n.yaml"))), `${id}: record present`);
+  }
 });
 
 test("an unpaired document fails with the gate's own line, and a missing gate is reported as not having run", t => {
