@@ -1,6 +1,6 @@
 {
   "name": "@anywhere-x/conversation-skeleton",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "license": "MIT",
   "description": "Headless building blocks for a conversation view: store, row derivation, fold groups, scrolling and motion.",
   "repository": {
@@ -38,7 +38,7 @@
     "test": "npm run build && node --test \"tests/*.test.mjs\""
   },
   "dependencies": {
-    "@anywhere-x/conversation-data": "0.3.1"
+    "@anywhere-x/conversation-data": "0.3.2"
   },
   "devDependencies": {
     "typescript": "^5.9.0"
