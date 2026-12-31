@@ -409,9 +409,10 @@ mod route_codes {
 
     /// One constructible stand-in per Engine-owned process-entry variant. The
     /// payload-carrying `Store`/`Observe` arms stand once per code their
-    /// fallthrough renders: a Store refusal keeps its own code (the same ones
-    /// `SessionError::into_response` gives), everything else is the Engine's
-    /// unavailability.
+    /// fallthrough renders: a Store refusal keeps one of the five codes the
+    /// process entries already answer (see `store_code`; not a code-for-code
+    /// match with `SessionError::into_response`), everything else is the
+    /// Engine's unavailability.
     fn process_variants() -> Vec<ProcessEntryError> {
         use anywhere_engine_store::store::observe::ObserveError as O;
         vec![

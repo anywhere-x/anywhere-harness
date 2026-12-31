@@ -1570,3 +1570,86 @@ async fn session_search_only_returns_scoped_public_messages() {
         assert_eq!(server.post(path, Some(&bearer), invalid).1["error"], "INVALID_ARGUMENT");
     }
 }
+// A committed card whose `work_format_version` is above what this Engine reads
+// is a `JOURNAL_FORMAT_UNSUPPORTED` on every observe surface that decodes the
+// card, never a missing result. `timeline/read` is already pinned on that path
+// (`engine-store` tests); this pins the two other surfaces that reach the same
+// decoder through a different Store read: `search` (`search_messages` ->
+// `timeline_rows`, over the main agent's cards) and `subagents/read`
+// (`session_subagents` -> `subagent_rows` -> `answer_card_preview`, over the
+// finished child's own answer card, SA-04).
+#[tokio::test]
+async fn search_and_subagents_read_report_an_unsupported_card_format() {
+    use rusqlite::{Connection, params};
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("engine.db");
+    let store = SqliteProvider::open(&path, NonZeroU16::new(4).unwrap()).await.unwrap();
+    let key = RsaPrivateKey::new(&mut OsRng, 2048).unwrap();
+    let public = key.to_public_key().to_public_key_pem(LineEnding::LF).unwrap();
+    store.product_put(OWNER, "fixture", &public).await.unwrap();
+    let bearer = jwt(&SigningKey::new(key), OWNER);
+    let (session, _) = seed_run(&store, "openai-responses", "http://fixture.invalid", None, Value::Null).await;
+    // The seeded Run leaves one model-content card on the main agent (`m`,
+    // `card:5`). Give a finished child `c` the same card as its own answer, so
+    // the directory read decodes that card as the child's answer preview.
+    let db = Connection::open(&path).unwrap();
+    db.execute(
+        "INSERT INTO view_timeline (product_id, session_id, agent_id, seq, idx, entry_key, last_seq, rev, run_id, step, kind, request_id, payload)
+         SELECT product_id, session_id, 'c', seq, idx, entry_key, last_seq, rev, run_id, step, kind, request_id, payload
+         FROM view_timeline WHERE product_id = ?1 AND session_id = ?2 AND agent_id = 'm' AND entry_key = 'card:5'",
+        params![OWNER, session],
+    ).unwrap();
+    let columns: Vec<String> = db
+        .prepare("SELECT name FROM pragma_table_info('view_agent')")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    // The child is the main row with its own identity, the main agent as its
+    // parent, a definition (a registered child always names one, SA-06), its
+    // answer pointer at `card:5`, and the main-only columns cleared.
+    let projected = columns
+        .iter()
+        .map(|name| match name.as_str() {
+            "agent_id" => "'c'".to_owned(),
+            "parent_agent_id" => "'m'".to_owned(),
+            "parent_call_id" => "'call'".to_owned(),
+            "definition_name" => "'fixture'".to_owned(),
+            "answer_seq" => "5".to_owned(),
+            "creation_request_id" | "creation_content_digest" | "journal_head" => "NULL".to_owned(),
+            other => format!("\"{other}\""),
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    let inserted = db
+        .execute(
+            &format!(
+                "INSERT INTO view_agent ({}) SELECT {projected} FROM view_agent \
+                 WHERE product_id = ?1 AND session_id = ?2 AND agent_id = 'm'",
+                columns.iter().map(|c| format!("\"{c}\"")).collect::<Vec<_>>().join(", ")
+            ),
+            params![OWNER, session],
+        )
+        .unwrap();
+    assert_eq!(inserted, 1);
+    let server = FixtureEngine::start(directory.path());
+    let search = json!({"session_ids":[session],"query":"fixture"});
+    let subagents = json!({"session_id":session});
+    // Before the damage both surfaces answer from their card: the control that
+    // makes the 500 below attributable to the format alone.
+    assert_eq!(server.ok("/sessions/search", &bearer, search.clone())["hits"].as_array().unwrap().len(), 1);
+    assert_eq!(server.ok("/sessions/subagents/read", &bearer, subagents.clone())["items"][0]["result_preview"], "fixture reply");
+    for (route, body, agent) in [("/sessions/search", search, "m"), ("/sessions/subagents/read", subagents, "c")] {
+        let damaged = db
+            .execute(
+                "UPDATE view_timeline SET payload = json_set(payload, '$.work_format_version', 999) \
+                 WHERE product_id = ?1 AND session_id = ?2 AND agent_id = ?3 AND entry_key = 'card:5'",
+                params![OWNER, session, agent],
+            )
+            .unwrap();
+        assert_eq!(damaged, 1);
+        let (status, error) = server.post(route, Some(&bearer), body);
+        assert_eq!((status, error["error"].as_str()), (500, Some("JOURNAL_FORMAT_UNSUPPORTED")), "{route}: {error}");
+    }
+}

@@ -97,7 +97,8 @@
           "/sessions/search",
           "/sessions/timeline/read",
           "/sessions/updates/subscribe",
-          "/v1/journal"
+          "/v1/journal",
+          "/v1/sessions/processes/stop"
         ]
       },
       {
@@ -123,7 +124,8 @@
           "/v1/sessions/{sid}/stop",
           "/sessions/timeline/read",
           "/sessions/updates/subscribe",
-          "/v1/journal"
+          "/v1/journal",
+          "/v1/sessions/processes/stop"
         ]
       },
       {
@@ -280,7 +282,8 @@
           "/v1/devices/files/mkdir",
           "/v1/devices/files/delete",
           "/v1/devices/files/move",
-          "/v1/devices/exec"
+          "/v1/devices/exec",
+          "/v1/sessions/processes/stop"
         ]
       },
       {
@@ -314,7 +317,8 @@
           "/v1/devices/files/mkdir",
           "/v1/devices/files/delete",
           "/v1/devices/files/move",
-          "/v1/devices/exec"
+          "/v1/devices/exec",
+          "/v1/sessions/processes/stop"
         ]
       },
       {
@@ -331,7 +335,8 @@
           "/v1/devices/files/delete",
           "/v1/devices/files/move",
           "/v1/devices/exec",
-          "/v1/sessions/{sid}/processes/stop"
+          "/v1/sessions/{sid}/processes/stop",
+          "/v1/sessions/processes/stop"
         ]
       },
       {
@@ -347,7 +352,8 @@
           "/v1/devices/files/mkdir",
           "/v1/devices/files/delete",
           "/v1/devices/files/move",
-          "/v1/devices/exec"
+          "/v1/devices/exec",
+          "/v1/sessions/processes/stop"
         ]
       },
       {
@@ -356,7 +362,8 @@
         "when": "设备不具备所请求的能力，例如 Shell 或原子仅新建（DO-07、DO-09、DV-02）。",
         "routes": [
           "/v1/devices/files/write",
-          "/v1/devices/exec"
+          "/v1/devices/exec",
+          "/v1/sessions/processes/stop"
         ]
       },
       {
@@ -409,7 +416,8 @@
         "status": 400,
         "when": "该会话、代理既无活动登记，也无自己的后台启动声明（DO-13）。",
         "routes": [
-          "/v1/sessions/{sid}/agents/{aid}/processes/{pid}/log"
+          "/v1/sessions/{sid}/agents/{aid}/processes/{pid}/log",
+          "/v1/sessions/processes/stop"
         ]
       },
       {
@@ -425,7 +433,8 @@
         "status": 400,
         "when": "设备连接失败、超时或响应读取断线；仅返回固定安全说明（EX-04）。",
         "routes": [
-          "/v1/sessions/processes/log"
+          "/v1/sessions/processes/log",
+          "/v1/sessions/processes/stop"
         ]
       },
       {
@@ -766,7 +775,7 @@
         "summary": "仅搜索清单内主代理公开对话的正文。",
         "request": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/searchRequest"},
         "response": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/searchResponse"},
-        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "STORAGE_CORRUPTED", "ENGINE_UNAVAILABLE"]
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "STORAGE_CORRUPTED", "JOURNAL_FORMAT_UNSUPPORTED", "ENGINE_UNAVAILABLE"]
       }
     },
     "/sessions/timeline/read": {
@@ -796,7 +805,7 @@
           {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/subagentPage"},
           {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/historyReset"}
         ]},
-        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "STORAGE_CORRUPTED", "ENGINE_UNAVAILABLE"]
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "STORAGE_CORRUPTED", "JOURNAL_FORMAT_UNSUPPORTED", "ENGINE_UNAVAILABLE"]
       }
     },
     "/sessions/updates/subscribe": {

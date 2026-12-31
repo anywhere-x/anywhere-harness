@@ -576,9 +576,13 @@ fn status_of(code: &str) -> StatusCode {
     }
 }
 
-// A Store refusal keeps the code it already has on the sibling session routes
-// (`SessionError::into_response`); every other Store fault is the Engine's
-// own unavailability (A-2).
+// The five refusal codes the process entries already answer keep them; every
+// other Store fault is the Engine's own unavailability (A-2). This is not a
+// code-for-code match with the sibling session routes
+// (`SessionError::into_response`): `Forbidden` (there FORBIDDEN/403) and
+// `SessionArchived` (there SESSION_ARCHIVED) both fold into AGENT_NOT_FOUND
+// here, and `TargetIsMainAgent` / `RequestConflict` have no process-entry
+// code and fall through to ENGINE_UNAVAILABLE.
 fn store_code(error: &StoreError) -> &'static str {
     match error {
         StoreError::UnverifiedProduct => "UNAUTHORIZED",
