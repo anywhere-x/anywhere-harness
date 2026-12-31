@@ -159,8 +159,8 @@ test('compilation alone does not prove a Rust helper or a cfg-disabled test modu
  * configuration. A build without that configuration honestly lacks the gated
  * cases, so the file is attributed on its always-present tests alone; an ungated
  * case that did not run still withholds the file. */
-function mixedSource(gate, { ran, wrapper = '' }) {
-  const result = collectRustEvidence({ root: '/fixture', cwd: '/fixture/packages/engine',
+function mixedSource(gate, { ran, wrapper = '', targetCfg }) {
+  const result = collectRustEvidence({ targetCfg, root: '/fixture', cwd: '/fixture/packages/engine',
     output: rustOutput(`test result: ok. ${ran.length} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;`)
       .replace('running 2 tests', `running ${ran.length} tests`)
       .replace(/test root_case \.\.\. ok\ntest support::module_case \.\.\. ok/, ran.map(name => `test ${name} ... ok`).join('\n')),
@@ -220,13 +220,7 @@ test('a cfg-gated module block keeps withholding only the fns declared inside it
   assert.equal(mixedSource('', { ran: ['always_present'], wrapper: inline }), undefined);
 });
 
-test('a platform condition is not a gate: its tests ran here and the file is still attributed', () => {
-  // Only a feature gate says "this case does not exist in the standard build".
-  // A platform condition (`unix`, `not(windows)`, `target_os`) is either true on
-  // this host, so the case compiled and ran, or false, so nothing from this file
-  // is produced here at all. Treating it as a gate emptied `required` and made
-  // the collector skip the whole file: 17 files that had a passing record lost it,
-  // among them device_approval.rs, which binds 15 scenarios.
+test('without compiler target facts, a platform test must still be reported', () => {
   const platformGates = [
     '#[cfg(not(windows))]\n',
     '#[cfg(unix)]\n',
@@ -255,6 +249,33 @@ test('a platform condition is not a gate: its tests ran here and the file is sti
   const block = '#[cfg(all(test, unix))]\nmod tests {\n    #[test] fn gated_helper_case() {}\n}\n';
   assert.equal(mixedSource('#[cfg(feature = "database-contract-tests")]\n',
     { ran: ['always_present', 'gated_helper_case', 'second_always_present'], wrapper: block })?.status, 'pass');
+});
+
+test('a mixed Rust file requires every case enabled on the reported target, including the Redis port test', () => {
+  const unix = new Set(['unix', 'target_family="unix"', 'target_os="macos"']);
+  const windows = new Set(['windows', 'target_family="windows"', 'target_os="windows"']);
+  const ran = ['always_present', 'second_always_present'];
+  for (const [condition, active, inactive] of [
+    ['not(unix)', windows, unix], ['windows', windows, unix], ['unix', unix, windows],
+    ['target_os = "macos"', unix, windows], ['target_family = "windows"', windows, unix],
+    ['all(test, not(windows))', unix, windows], ['any(windows, feature = "extra")', windows, unix],
+  ]) {
+    const gate = `#[cfg(${condition})]\n`;
+    assert.deepEqual(mixedSource(gate, { ran, targetCfg: inactive })?.tests.map(t => t.name), ran, condition);
+    assert.equal(mixedSource(gate, { ran, targetCfg: active }), undefined, condition);
+    assert.equal(mixedSource(gate, { ran: [...ran, 'behind_the_feature'], targetCfg: active })?.status, 'pass');
+    assert.equal(mixedSource(gate, { ran: ['always_present'], targetCfg: inactive }), undefined);
+  }
+  for (const gate of ['#[cfg(miri)]\n', '#[cfg(any(windows, custom))]\n',
+    '#[cfg(not(unix))] use std::io;\n', '#[cfg(not(unix))] fn helper() {}\n']) {
+    assert.equal(mixedSource(gate, { ran, targetCfg: unix }), undefined, gate);
+  }
+  const wrapper = '#[cfg(not(unix))]\nmod remote {\n    #[test] fn port() {}\n}\n';
+  const all = [...ran, 'behind_the_feature'];
+  assert.equal(mixedSource('', { ran: all, targetCfg: unix, wrapper })?.status, 'pass');
+  assert.equal(mixedSource('', { ran: all, targetCfg: windows, wrapper }), undefined);
+  // An inactive module cannot excuse a missing active case with the same short name.
+  assert.equal(mixedSource('', { ran, targetCfg: unix, wrapper: wrapper.replace('port', 'behind_the_feature') }), undefined);
 });
 
 test('a condition that holds in the standard build is no gate, whatever shape it is written in', () => {
@@ -1145,6 +1166,24 @@ function runCargoSuite(project, jobs, after = () => ({ exit_code: 0 })) {
     { name: 'subsequent standard stage', run: after },
   ] });
 }
+
+test('a real Cargo run attributes a mixed Unix and non-Unix file to the cases it compiled', async t => {
+  const project = cargoFixture(t);
+  project.put('alpha/tests/overlap_a.rs', project.rustMark + `
+    #[test] fn shared() {}
+    #[cfg(unix)]
+    #[test] fn unix_case() {}
+    #[cfg(not(unix))]
+    #[test] fn other_case() {}
+  `);
+  project.cargoArgs = ['test', '--locked', '--offline', '--message-format=json-render-diagnostics', '-p', 'alpha', '--test', 'overlap_a'];
+  const { evidence, exitCode } = await runCargoSuite(project, 1);
+  assert.equal(exitCode, 0);
+  const record = evidence.stages[0].files['alpha/tests/overlap_a.rs'];
+  assert.equal(record?.status, 'pass');
+  assert.deepEqual(record.tests.map(t => t.name).sort(), ['shared', process.platform === 'win32' ? 'other_case' : 'unix_case'].sort());
+  assert.equal(evidence.results[scenario], 'pass');
+});
 
 if (process.platform !== 'win32') {
   test('Cargo target pool keeps stderr out of the libtest case receipts', async t => {
