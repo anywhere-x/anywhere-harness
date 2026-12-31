@@ -21,6 +21,7 @@ The three build jobs have uploaded the twelve platform tarballs, the seven libra
 6. Run as a program, `assemble` is asked twice for the same output directory.
 7. The publisher is run as a program, with npm itself, against a registry of the test's own: two tarballs the registry does not hold, then the same two again; then three where the registry refuses the second, then the same three with the refusal lifted; then `--plan` over one the registry holds and one it does not.
 8. Against a registry of the test's own that already holds the previous release as `latest`, the publisher is run with `--tag candidate`, then, after npm has installed the package from that registry by its exact version and without a version, with `--promote latest`, then `--promote latest` again.
+9. Ask for the release build by branch and by run id, then from a merge with the same Git tree. Repeat with a different tree, a wrong tag or run, a pull request build, a failed build and a bundle with missing or changed source fields.
 
 ## Then
 
@@ -32,6 +33,7 @@ The three build jobs have uploaded the twelve platform tarballs, the seven libra
 6. The second is refused: a bundle is written once.
 7. npm publishes each tarball and the publisher reads each digest back, and the registry holds the tarball's own shasum; the second run finds every package there with these bytes and writes nothing. The stopped run leaves the first published and the third never attempted, and the next run publishes on from where it stopped, without `--replace`; the plan names what is there and what is not, and publishes nothing.
 8. The version lands under `candidate` alone and `latest` still names the previous release; installed by its exact version it is the package npm packed, and an install without a version still installs the previous release. The promote moves `latest` to it and reads that back, publishes nothing, and the same install without a version now installs the release. A promote that would point at a version the registry does not hold with these bytes stops before the first move; a move that fails or does not read back stops at that package and names it; `--replace` is refused beside `--promote`.
+9. The matching release push supplies the same nineteen files in each accepted case. The other requests stop before publishing. A release pull request also checks its head commit and the tree of the proposed merge.
 
 ## Glossary
 

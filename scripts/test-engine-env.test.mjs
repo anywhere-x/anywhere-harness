@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, 
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import test from "node:test";
-import { CACHE_MARKER } from "./rust-target-cache.mjs";
+import { CACHE_MARKER, CACHE_MARKER_NAME } from "./rust-target-cache.mjs";
 import { databaseProblem, databaseVersion, nodeInstall, nodeMinimum, posixShellPath, satisfiesNode } from "./machine.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -313,15 +313,23 @@ test("asked without a path, the shell is looked up through `git --exec-path`, as
   assert.equal(posixShellPath({ platform: "win32", env: {} }), join(installation, "bin", "bash.exe"));
 });
 
-test("on Windows the driver refuses to run the Rust tests with no POSIX shell, before it builds anything",
-  { skip: process.platform !== "win32" }, () => {
-    // No git on the PATH and no variable: nothing to hand the tests, said before the cache is opened.
-    const result = spawnSync(process.execPath, [resolve(root, "scripts/test-engine.mjs"), "cargo", "test", "-p", "anywhere-device-job-windows"], {
-      cwd: root, encoding: "utf8",
-      env: { ...process.env, ANYWHERE_TEST_POSIX_SHELL: "",
-        PATH: [dirname(process.execPath), join(process.env.SystemRoot, "System32")].join(delimiter) },
-    });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /POSIX shell missing for the Rust tests\. .*ANYWHERE_TEST_POSIX_SHELL/u);
-    assert.doesNotMatch(result.stdout, /Compiling|Finished/u, "nothing was built");
+test("without Git bash the Rust driver stops before the cache on Windows and reaches it on POSIX", (t) => {
+  // An unowned cache makes the next boundary observable without compiling anything.
+  const cache = mkdtempSync(join(tmpdir(), "test-shell-cache-"));
+  t.after(() => rmSync(cache, { recursive: true, force: true }));
+  const marker = join(cache, CACHE_MARKER_NAME);
+  writeFileSync(marker, "not a driver cache");
+  const windows = process.platform === "win32";
+  const result = spawnSync(process.execPath, [resolve(root, "scripts/test-engine.mjs"), "cargo", "test", "-p", "anywhere-device-job-windows"], {
+    cwd: root, encoding: "utf8",
+    env: { ...process.env, ANYWHERE_TEST_POSIX_SHELL: "", ANYWHERE_DRIVER_TARGET_DIR: cache,
+      PATH: windows ? [dirname(process.execPath), join(process.env.SystemRoot, "System32")].join(delimiter) : cache },
   });
+  assert.equal(result.status, 1, result.stderr);
+  if (windows) {
+    assert.match(result.stderr, /POSIX shell missing for the Rust tests\. .*ANYWHERE_TEST_POSIX_SHELL/u);
+  } else {
+    assert.ok(result.stderr.includes(`Expected a test-driver cache marker at ${marker}`), result.stderr);
+  }
+  assert.doesNotMatch(result.stdout + result.stderr, /Compiling|Finished/u, "nothing was built");
+});
