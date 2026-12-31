@@ -13,22 +13,14 @@ const reporter = import.meta.url;
  * Dependency files include out-of-line test modules, so their marks receive the
  * same conservative verdict as the harness that actually compiled and ran them.
  */
-/* The test fns a source file declares behind a condition the standard build does
- * not settle: the producer's own statement that those fns are conditionally
- * compiled, so a build without the configuration, or a host where the condition
- * does not hold, honestly lacks them. Each fn is mapped to the kind of its gate:
- * `feature` (the case does not exist in the standard build) or `host` (whether it
- * exists is decided by the platform or another predicate of the build host).
- * Requiring them would silently drop every file that mixes always-present cases
- * with gated ones (a gated `mod` block, a single `#[cfg(feature = "…")] #[test]`
- * fn, or the `#[cfg(unix)]` case a Windows host never compiles). `#[cfg(test)]`
- * is where every test lives and gates nothing. Brace counting finds a module's
- * end; fns nested deeper inside keep the gate by construction.
- * A gated fn is never required beside an always-present one; a file with nothing
- * but gated tests keeps the former rule and must report every test that is not
- * feature-gated (collectRustEvidence). */
+/* The test fns a source file declares behind a condition other than `test`: the
+ * producer's own statement that those fns are conditionally compiled, so a build
+ * without the configuration honestly lacks them. Requiring them would silently
+ * drop every file that mixes always-present cases with gated ones (a gated `mod`
+ * block, or a single `#[cfg(feature = "…")] #[test] fn`). `#[cfg(test)]` is where
+ * every test lives and gates nothing. Brace counting finds a module's end; fns
+ * nested deeper inside keep the gate by construction. */
 const gatedFnsOf = (() => {
-  const cache = new Map();
   // One `#[cfg(…)]` attribute at the start of a line. Its condition may nest
   // parentheses (`all(test, feature = "…")`), so the close is found by balance.
   const attribute = /^\s*#\[cfg\(/;
@@ -45,51 +37,34 @@ const gatedFnsOf = (() => {
     }
     return null;
   };
-  // The condition is evaluated, not read for the presence of a feature word: a
-  // gate is a condition that is not true in the standard build, and only that.
-  // Under `not(feature = "…")`, `any(test, feature = "…")` or
-  // `all(not(feature = "a"), not(feature = "b"))` the case exists there, so
-  // none of them is a gate — and requiring the case is what catches a harness
-  // that never reported it. Asking whether a feature is merely mentioned took
-  // all three for gates and let such a harness pass the file.
-  //
-  // Evaluated under the standard build: `test` is on, every feature is off.
-  // Three-valued, so that nothing has to be guessed: `all` is false when any
-  // member is false, `any` is true when any member is true, and only an
-  // `unknown` left at the top stays unknown. `false` is a feature gate. A
-  // platform condition (`unix`, `not(windows)`, `target_os`, …) and any
-  // predicate this does not know (`debug_assertions`, `miri`, a cfg a build
-  // script sets) is `unknown`: whether the case exists is decided by the host,
-  // not by the build configuration, so it is a gate too, of the `host` kind.
-  // Two rulings made that stick, each after a real loss:
-  //   - requiring the `unknown` cases voided every mixed file on the host where
-  //     its gated case does not compile. On Windows, resource_lifecycle.rs and
-  //     redis_observation/connection/tests.rs ran all their always-present cases
-  //     `ok` and still got no record, so a failure of exactly those cases was
-  //     reported as "POSIX native evidence deferred";
-  //   - reading `unknown` as a gate once emptied `required` and made the
-  //     collector skip seventeen files whose tests had in fact run — so a file
-  //     with nothing but `host`-gated cases keeps the former rule and must
-  //     report every one of them (collectRustEvidence).
-  const standard = (text) => {
+  // A condition can excuse an absent test only when known false. Standard
+  // builds enable test and disable optional features. Platform facts come
+  // from the compiler for this invocation. Unknown predicates stay required,
+  // even under negation, unless another term decides the whole expression.
+  const standard = (text, targetCfg) => {
     const trimmed = text.replace(/\s+/g, '');
     let inner;
     if ((inner = /^all\((.*)\)$/.exec(trimmed))) {
-      const values = inner[1] === '' ? [true] : splitArguments(inner[1]).map(standard);
+      const values = inner[1] === '' ? [true] : splitArguments(inner[1]).map(term => standard(term, targetCfg));
       // A member that is false makes the whole `all` false whatever the others
       // are; otherwise an unknown member leaves it unknown.
       return values.includes(false) ? false : values.includes(null) ? null : true;
     }
     if ((inner = /^any\((.*)\)$/.exec(trimmed))) {
-      const values = inner[1] === '' ? [false] : splitArguments(inner[1]).map(standard);
+      const values = inner[1] === '' ? [false] : splitArguments(inner[1]).map(term => standard(term, targetCfg));
       // Likewise a member that is true makes the whole `any` true.
       return values.includes(true) ? true : values.includes(null) ? null : false;
     }
     if ((inner = /^not\((.*)\)$/.exec(trimmed))) {
-      const value = standard(inner[1]);
+      const value = standard(inner[1], targetCfg);
       return value === null ? null : !value;
     }
     if (trimmed === 'test') return true;
+    if (targetCfg && (targetCfg.has('unix') || targetCfg.has('windows'))) {
+      if (trimmed === 'unix' || trimmed === 'windows') return targetCfg.has(trimmed);
+      const target = /^(target_os|target_family)="[^"]+"$/.exec(trimmed);
+      if (target && [...targetCfg].some(line => line.startsWith(target[1] + '='))) return targetCfg.has(trimmed);
+    }
     if (/^feature="[^"]*"$/.test(trimmed)) return false;
     return null;
   };
@@ -109,76 +84,33 @@ const gatedFnsOf = (() => {
     parts.push(text.slice(start));
     return parts;
   };
-  // A condition that is true in the standard build gates nothing; every other
-  // verdict does, and names the kind: `false` is `feature`, `unknown` is `host`.
-  const gateOf = (condition) => {
-    const verdict = standard(condition);
-    return verdict === true ? null : verdict === false ? 'feature' : 'host';
-  };
-  const isTestFn = (lines, index) => {
-    // Anchored at the line start so a comment or a string that merely mentions
-    // `fn name` is never read as a function; `prefix` holds what stands before it.
-    const fn = /^(\s*(?:(?:#\[[^\]]*\]|\/\/[^\n]*)\s*)*)(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?(?:extern\s+"[^"]*"\s+)?fn\s+(\w+)/.exec(lines[index]);
-    if (!fn) return null;
-    // `#[test] fn case() {}` on one line: the attribute precedes the fn here.
-    if (/#\[(?:tokio::)?test/.test(fn[1])) return fn[2];
-    // Only a #[test] attribute makes it a test this parser requires; a helper
-    // compiled with the gate is never required. The attributes and comments of
-    // one item sit directly above it, however long its doc comment is: the scan
-    // ends at the first line of code, not after a fixed number of lines.
-    for (let k = index - 1; k >= 0; k--) {
-      const line = lines[k].trim();
-      if (/^#\[(?:tokio::)?test/.test(line)) return fn[2];
-      if (line && !line.startsWith('#[') && !line.startsWith('//')) break;
-    }
-    return null;
-  };
-  return (source, read = readFileSync) => {
-    // A caller that supplies its own reader (a test's fixture text) bypasses the
-    // per-path cache: the same path may stand for different text in one process.
-    if (read === readFileSync && cache.has(source)) return cache.get(source);
-    // fn name → the kind of its gate. A fn behind two gates (`#[cfg(unix)]`
-    // followed by `#[cfg(feature = "…")]`) keeps the stronger one: a feature
-    // gate says the case is absent whatever the host is.
-    const gated = new Map();
-    const note = (name, kind) => {
-      if (kind === 'feature' || !gated.has(name)) gated.set(name, kind);
-    };
-    let text;
-    try { text = read(source, 'utf8'); } catch { cache.set(source, gated); return gated; }
+  // Match declarations by the end offset of their function name. Two
+  // modules can declare the same name under different conditions.
+  return (text, targetCfg) => {
+    const gated = new Set();
     const lines = text.split('\n');
+    let offset = 0;
+    const starts = lines.map(line => {
+      const start = offset;
+      offset += line.length + 1;
+      return start;
+    });
+    const item = line => line.replace(/^(?:\s*#\[[^\]]*\])*\s*/, '');
+    const mark = k => {
+      const code = item(lines[k]);
+      const fn = /^(?:pub\s+)?(?:async\s+)?fn\s+\w+/.exec(code);
+      if (fn) gated.add(starts[k] + lines[k].length - code.length + fn[0].length);
+    };
     for (let i = 0; i < lines.length; i++) {
-      const gatedAttribute = conditionOf(lines[i]);
-      if (!gatedAttribute) continue;
-      const kind = gateOf(gatedAttribute.condition);
-      if (!kind) continue;
-      // What the attribute applies to: on this line after the attribute, or on
-      // the next line when the attribute stands alone.
-      const inline = /^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/.test(gatedAttribute.tail);
-      // A gate that stands alone may be followed by its module's own attributes and
-      // doc comment; skip those, and stop at the first line of code.
-      let after = i + 1;
-      while (after < lines.length) {
-        const next = lines[after].trim();
-        if (!next || next.startsWith('//') || next.startsWith('#[')) { after += 1; continue; }
-        break;
-      }
-      const alone = gatedAttribute.tail.trim() === ''
-        && /^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/.test(lines[after] || '');
-      if (!inline && !alone) {
-        // Not a module: the attribute gates the item that follows it, possibly
-        // after further attributes (`#[cfg(…)] #[tokio::test] async fn …`).
-        // The item the attribute applies to follows its own attributes and doc
-        // comment; a line of code in between means the gate is not this test's.
-        for (let k = i + 1; k < lines.length; k++) {
-          const name = isTestFn(lines, k);
-          if (name) { note(name, kind); break; }
-          const line = lines[k].trim();
-          if (line && !line.startsWith('#[') && !line.startsWith('//')) break;
-        }
+      const attr = conditionOf(lines[i]);
+      if (!attr || standard(attr.condition, targetCfg) !== false) continue;
+      // Stop at the first item, including an import or helper on the cfg line.
+      let code = item(attr.tail);
+      while ((!code || code.startsWith('//')) && i + 1 < lines.length) code = item(lines[++i]);
+      if (!/^(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/.test(code)) {
+        mark(i);
         continue;
       }
-      if (alone) i = after;
       // Find the module's opening brace, then its matching close.
       const opensAt = lines[i].lastIndexOf('{');
       let depth = 0, end = i;
@@ -186,19 +118,15 @@ const gatedFnsOf = (() => {
         for (const ch of lines[end]) { if (ch === '{') depth++; else if (ch === '}') depth--; }
         if (end === i ? depth === 0 && opensAt >= 0 : depth <= 0) { if (end > i || opensAt >= 0) break; }
       }
-      for (let k = i; k <= end && k < lines.length; k++) {
-        const name = isTestFn(lines, k);
-        if (name) note(name, kind);
-      }
+      for (let k = i; k <= end && k < lines.length; k++) mark(k);
       i = end;
     }
-    if (read === readFileSync) cache.set(source, gated);
     return gated;
   };
 })();
 
 export function collectRustEvidence({ root, cwd, output, exitCode, watched,
-  allowFiltered = false,
+  allowFiltered = false, targetCfg,
   readDependency = path => readFileSync(path, 'utf8'), readSource = path => readFileSync(path, 'utf8') }) {
   const artifacts = new Map();
   const harnesses = [];
@@ -284,31 +212,21 @@ export function collectRustEvidence({ root, cwd, output, exitCode, watched,
     for (const source of sources) {
       const file = relative(root, source).split(sep).join('/');
       if (!watched.has(file)) continue;
-      let declared;
-      try {
-        declared = [...readSource(source).matchAll(/#\[(?:tokio::)?test(?:\([^]*?\))?\]\s*(?:(?:#\[[^]*?\]|\/\/[^\r\n]*)\s*)*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)/g)]
-          .map(match => match[1]);
-      } catch { continue; }
+      let text;
+      try { text = readSource(source); } catch { continue; }
+      const declarations = [...text.matchAll(/#\[(?:tokio::)?test(?:\([^]*?\))?\]\s*(?:(?:#\[[^]*?\]|\/\/[^\r\n]*)\s*)*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)/g)];
+      if (!declarations.length) continue;
+      const declared = declarations.map(match => match[1]);
       // A compiled helper or a cfg-disabled test module does not prove execution.
-      // A file's record rests on the cases this harness reports for it, and the
-      // requirement is two-stepped so that a gate never decides alone:
-      //   - every always-present test must appear. A harness that does not report
-      //     one has not run this file, whatever else it ran;
-      //   - a gated test may be absent. Behind a feature, the build lacks it; behind
-      //     a platform condition (`#[cfg(unix)]`) this host may lack it. Requiring it
-      //     dropped every file that mixes the two: on Windows,
-      //     resource_lifecycle.rs and redis_observation/connection/tests.rs ran their
-      //     always-present cases `ok` and still had no record, so a failure of
-      //     exactly those cases passed for deferred POSIX evidence;
-      //   - a file with no always-present test at all keeps the former rule: every
-      //     test that is not feature-gated must be reported. A host that compiles
-      //     only some of them writes no record, and the file stays a gap for the
-      //     native-evidence declarations to explain.
-      const gated = gatedFnsOf(source, readSource);
-      const reported = name => harness.tests.some(test => test.name === name || test.name.endsWith('::' + name));
-      const required = declared.filter(name => !gated.has(name));
-      const mustRun = required.length ? required : declared.filter(name => gated.get(name) !== 'feature');
-      if (!mustRun.length || !mustRun.every(reported)) continue;
+      // Attribute only source files whose declared tests all appeared in libtest.
+      // A test fn inside a `#[cfg(...)]` module is the producer's own statement that
+      // the fn is absent from builds without that configuration; requiring it here
+      // would silently drop every file sharing source with a gated module, so the
+      // requirement covers the tests this build actually declares as always-present.
+      const gated = gatedFnsOf(text, targetCfg);
+      const required = declarations.filter(match => !gated.has(match.index + match[0].length)).map(match => match[1]);
+      if (!required.length || !required.every(name => harness.tests.some(test =>
+        test.name === name || test.name.endsWith('::' + name)))) continue;
       const record = { status, counts, executable: harness.executable, tests: harness.tests.filter(test =>
         declared.some(name => test.name === name || test.name.endsWith('::' + name))) };
       const previous = files[file];
@@ -490,13 +408,31 @@ function displayRustOutput(output, diagnostics = new Set()) {
   }
 }
 
+// Use the Rust toolchain environment supplied to Cargo. A multi-target
+// invocation or an unavailable compiler cannot establish one set of facts.
+function rustTargetCfg(cargoArgs, { cwd, env = process.env }) {
+  const targets = [];
+  for (let i = 0; i < cargoArgs.length && cargoArgs[i] !== '--'; i++) {
+    if (cargoArgs[i] === '--target') targets.push(cargoArgs[++i]);
+    else if (cargoArgs[i].startsWith('--target=')) targets.push(cargoArgs[i].slice('--target='.length));
+  }
+  if (targets.length > 1) return undefined;
+  const target = targets[0] ?? env.CARGO_BUILD_TARGET;
+  const result = spawnSync(env.RUSTC || env.CARGO_BUILD_RUSTC || 'rustc',
+    ['--print', 'cfg', ...(target ? ['--target', target] : [])],
+    { cwd, env, encoding: 'utf8', timeout: 10000 });
+  if (result.status !== 0) return undefined;
+  return new Set(result.stdout.split(/\r?\n/).filter(line => /^(unix$|windows$|target_(os|family)=)/.test(line)));
+}
+
 /** Use Cargo's artifact, test case and harness receipts in either schedule. */
 export function runRustTests({ root, watched, cargo, cargoArgs, spawnOptions, jobs = 1, assertUnchanged, timingPath, allowFiltered, docPackages, slots, onReady }) {
   if (!Number.isSafeInteger(jobs) || jobs < 1) throw new Error('Rust target jobs must be a positive integer');
   if (jobs > 1 && process.platform === 'win32') throw new Error('Rust target jobs require POSIX process groups');
   const directory = mkdtempSync(resolve(tmpdir(), 'anywhere-rust-tests-'));
   const cleanup = () => rmSync(directory, { recursive: true, force: true });
-  const collect = (output, exitCode) => collectRustEvidence({ root, cwd: spawnOptions.cwd, output, exitCode, watched, allowFiltered });
+  const targetCfg = rustTargetCfg(cargoArgs, spawnOptions);
+  const collect = (output, exitCode) => collectRustEvidence({ root, cwd: spawnOptions.cwd, output, exitCode, watched, allowFiltered, targetCfg });
   if (jobs > 1) {
     const diagnostics = new Set();
     // An explicit performance history outlives the result file that a suite

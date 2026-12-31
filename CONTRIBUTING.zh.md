@@ -84,14 +84,13 @@ pre-commit 钩子会拒绝两类提交：带着项目禁止出现的文字的提
 ### 一次发布
 
 1. 从 `develop` 切出 `release/<版本>`。它的**第一个提交**是版本提升：所有包一起动，钉住它们的 `@anywhere-x` 依赖声明、Rust 工作区版本，以及两份锁文件（`cargo update --workspace` 和 `npm install --package-lock-only`，因此没有依赖被移动）。从这里起，这条分支上的 `test:env` 把平台包报告为*尚未发布*，并通过。
-2. 跑门禁。工作流在你推送发布分支时就构建它：bundle 作业对将要打 tag 的那个提交做预演，在任何 tag 存在之前。然后开 pull request **合入 `main`** 并合并：`main` 现在携带该版本，它的构建与检查工作流在那里运行。
-3. 给那个提交打 `v<版本>` tag 并推送 tag。工作流构建十二个平台包，装配发布 bundle——七个库包在旁边打好包，恰好十九个同一版本的 tarball 连同清单、`checksums.sha512` 和校验报告，放进一个 `release-<版本>/` 产物——然后经 npm trusted publishing 发布这个 bundle。任何地方都不存凭据；每个包的 trusted publisher 指名本仓库和该工作流文件。bundle 只构建一次：每个 pull request 在任何 tag 存在之前就对着 registry 装配并校验它，发布只读取它，从不构建。
-4. 或者让这个版本先以候选版出去，在合并和打 tag 之前：推送发布分支，工作流构建它并装配 bundle。**在发布分支上**手动触发工作流，把 `dist_tag` 设为 `candidate`：它把十九个包发布在 `candidate` 下，`latest` 仍指向上一个版本。宿主按精确版本安装（`npm install @anywhere-x/engine@<版本>`）并检查。然后在同一分支上手动触发 `publish-release.yml`，`mode: promote`、`dist_tag: latest`：它把 dist-tag 逐包移到 bundle 的版本上，什么也不发布。然后按上面的步骤合入 `main` 并推送 tag：tag 的运行不发布任何新东西，因为每个包都已是 latest，并且成功。在 trusted publishing 下移动 dist-tag 需要两样东西：npm 11.21.0 或更新（工作流为每次发布都装一个，而普通发布遇到 registry 上已有、字节相同但还不是 latest 的包时，会自己把 `latest` 移过去），以及默认关闭的 *Allow npm dist-tag* 要在 npm 上每个包的 trusted publisher 设置里打开。
-5. 某个平台首次发布之后（win32 的四个是第一批），在 npm 上为它配置 trusted publisher。发布步骤按固定顺序逐个包发布，在 npm 拒绝的第一个名字处停下——v0.3.1 停在第一个 win32 名字上——它之前的包都已在 registry 上，它之后的都没有。为该包配置好 publisher 之后，按第 6 步说的从 bundle 恢复这次运行；发布器对已经在 registry 上的东西原样保留。
-6. 删除发布分支。对已发布版本的修复是一次新的发布：从 tag 切分支，修复，提升补丁版本号，走同样的步骤。
-   一个版本只有在 npm 开始提供它之后才算发布。如果 tag 的运行一个包都没有发出去，这个版本就没有发布过：在发布分支上修复、合并，然后把 tag 移到新的提交。如果它发了十九个中的一部分然后停下，什么都不用重建：重跑那次运行失败的发布作业，或者用构建出 bundle 的那次运行去手动触发 `publish-release.yml`，发布器对 registry 上已有且字节相同的包原样保留，从停下的地方继续往下发。先核对 registry 上实际有什么再判断属于哪种情况；只看发布作业失败，说明不了它进行到了哪一步。
+2. 推送发布分支并跑门禁。该次推送构建一次十九个包。发布 PR 等待分支头提交的构建，再检查预合并的 Git 源码树是否一致。若不同，先在发布分支整合改动，再推送。
+3. 如需验收候选版，在发布分支手动触发 `Platform packages`，设置 `dist_tag: candidate`。在宿主上按精确版本安装并验收。随后在同一分支触发 `publish-release.yml`，设置 `mode: promote` 和 `dist_tag: latest`。每个包都需为两个工作流配置 trusted publisher 并允许移动 dist-tag。
+4. 合入 `main`，给合并提交打 `v<version>` 标签并推送。两次运行都校验原发布包目录。跳过候选版时，标签直接发布这份产物。已经提升的版本无需再次上传。
+5. 部分包发布后中断，先核对 registry，再重试失败作业，或在 `publish-release.yml` 指定原**发布分支推送**的运行编号。失败的发布作业属于另一次运行。发布器跳过内容一致的包。新增包名要先安排首次发布并配置 trusted publisher，之后才能自动发布。
+6. 验收完再删除发布分支。修复如果改变已发布包的内容，需要使用新版本号。
 
-推送到 `main` 或 pull request 只构建、装配 bundle 并对着 registry 检查，不发布。发布只在 `v*` tag 上或手动运行。
+只有标签或手动触发才能发布。自动查找检查发布分支最近 100 次推送运行。手填编号可指定某次构建，校验规则相同。产物缺失或过期、版本不符、源码树不同都会阻止发布。旧产物缺少来源信息时也不能使用。
 
 <a id="what-a-release-is"></a>
 
@@ -212,7 +211,7 @@ Linux 一对经 zig 0.17.1 交叉编译，**glibc 锁 2.28**，即产品安装�
 
 每个可执行文件随后经 `scripts/stage-native-artifacts.mjs` 暂存，它的 glibc 守卫（RT-11）从二进制自身读取最高的 `GLIBC_` 符号版本，拒绝需要高于 2.28 的 Linux 可执行文件，并指名文件和版本。守卫让下限成为字节本身的性质，而不是跑构建的那台机器的性质；`npm run release:platforms` 把构建产物送过守卫，按角色和目标各打一个 tarball。
 
-`/.github/workflows/platform-packages.yml` 在每次推送到 `main` 或发布分支时、以及每个改动了文档以外内容的 pull request 时跑这套：三个构建作业（每个系统一个，各自从一个以锁文件、工具链版本和构建入口为键的 Cargo 缓存起步），然后一个 bundle 作业等三个构建全部完成，打包七个库包，经 `scripts/release-bundle.mjs` 把十九个 tarball 装配进 `release-<版本>/`——恰好十九个且同一版本，每个都从它自己的 `package.json` 读取，报告里带着对着 registry 的发布计划——再一个只在打 tag 或手动触发时跑的发布作业，再校验一次 bundle，只发布它校验过的东西。每个作业只装 admin console 自己的依赖，从不装根 workspace，所以一次构建从不需要上一个版本已在 registry 上。发布用 npm trusted publishing，不存任何凭证。`.github/workflows/publish-release.yml` 不构建，发布给定一次运行的 bundle，用于中途停止的发布；npm 上的 trusted publisher 指名一个工作流文件，所以从它发布之前要把它加在构建工作流旁边。
+`/.github/workflows/platform-packages.yml` 在平台构建的同时运行发布测试、打包七个库包并预演发布。推送到 `develop` 只跑这一组库包检查。普通 PR 预演全量构建。只有 `release/<version>` 推送成功构建的包目录可用于发布。包目录包含恰好十九个同版本 tarball、`manifest.json`、`checksums.sha512` 和校验报告，GitHub 保留 90 天。清单记录仓库、构建提交、Git 源码树和运行编号。两个发布工作流在把路径交给 npm 之前，都对照 GitHub 和当前检出的代码核对来源。合并可以改变提交号，完整源码树必须一致。发布分支的写权限应限于受信任的维护者。
 
 
 平台包由一个先编好的可执行文件打成，同一个可执行文件打出来的字节相同。`npm run pack:engine` 和 `npm run pack:device` 各要三个变量：`BINARY_DIR`，放着 `anywhere-engine` 或 `anywhere-device` 的目录；`TARGET`，Cargo 三元组，例如 `aarch64-apple-darwin`；`STAGING_DIR` 和 `OUT_DIR`，两个空目录。写进包里的版本号读自 Cargo 工作区，所以要装好 Rust 工具链；命令会在 `npm run doctor` 找它的同一个地方找到它。三个目录都不能经过符号链接，因为包里只能装来自这个目录的东西、别的都不行：macOS 上 `/tmp` 和 `/var` 是指向 `/private` 的链接，所以 `mktemp -d` 会被拒绝，该用主目录下的目录。

@@ -9,7 +9,7 @@ import { gzipSync } from "node:zlib";
 import { test } from "node:test";
 import { RELEASE_PACKAGES, assembleBundle, describeTarball, verifyBundle } from "./release-bundle.mjs";
 
-// @scenario release-built-once@ec385d03bef4efa5
+// @scenario release-built-once@98fcc82e8bfe91fc
 // @scenario release-one-version@c623a1f880506e74
 // @proves RT-12
 //
@@ -255,4 +255,87 @@ test("run as the program the way the bundle job runs it, with --registry and --n
   assert.match(refused.stderr, /the registry at http:\/\/127\.0\.0\.1:1 did not answer \((?:ECONNREFUSED|bad port)\)/u,
     "the connection's own reason travels with the refusal, in the line of the package asked for");
   assert.deepEqual(names(out), [], "no tarball and no manifest was written");
+});
+
+const repository = "anywhere-x/anywhere-harness";
+const source = { repository, version, commit: "a".repeat(40), tree: "b".repeat(40), run_id: "731" };
+const release = { repository, version, commit: source.commit, tree: source.tree, ref: `refs/heads/release/${version}` };
+const build = {
+  id: 731, event: "push", path: ".github/workflows/platform-packages.yml",
+  head_branch: `release/${version}`, head_repository: { full_name: repository },
+  head_sha: source.commit, status: "completed", conclusion: "success",
+};
+
+test("release verification binds the tarballs to the build, including after download", (t) => {
+  const out = bundleOut(t);
+  assembleBundle({ packagesDir: packagesDir(t), outDir: out, source });
+  assert.deepEqual(verifyBundle(out, source).source, source);
+  for (const [field, value] of Object.entries({ repository: "other/project", commit: "c".repeat(40),
+    tree: "d".repeat(40), run_id: "732", version: "0.3.3" })) {
+    assert.throws(() => verifyBundle(out, { ...source, [field]: value }), /source/u);
+  }
+  const plain = bundleOut(t);
+  assembleBundle({ packagesDir: packagesDir(t), outDir: plain });
+  assert.throws(() => verifyBundle(plain, source), /source/u);
+  assert.throws(() => assembleBundle({ packagesDir: packagesDir(t), outDir: bundleOut(t),
+    source: { ...source, version: "0.3.3" } }), /version/u);
+});
+
+test("one release push supplies the PR, a merge with the same tree, the tag and an explicit retry", async () => {
+  const { resolveSource } = await import("./release-source.mjs");
+  const api = async path => {
+    if (path === `git/commits/${source.commit}`) return { tree: { sha: source.tree } };
+    if (path === "actions/runs/731") return build;
+    assert.match(path, /platform-packages.yml\/runs\?.*branch=release%2F0.3.2/u);
+    return { workflow_runs: [build] };
+  };
+  for (const target of [release, { ...release, runId: "731" },
+    ...["refs/heads/main", `refs/tags/v${version}`, "refs/pull/42/merge"].map(ref =>
+      ({ ...release, ref, commit: "e".repeat(40), prHead: ref.startsWith("refs/pull/") ? source.commit : undefined }))]) {
+    assert.deepEqual(await resolveSource(target, api), source);
+  }
+});
+
+test("an explicit run never bypasses the release branch, workflow, success, commit or tree checks", async () => {
+  const { resolveSource } = await import("./release-source.mjs");
+  const request = { ...release, runId: "731" };
+  for (const invalid of [{ id: 732 }, { event: "pull_request" }, { path: "another.yml" }, { head_branch: "main" },
+    { head_repository: { full_name: "other/project" } }, { head_sha: "f".repeat(40) }, { conclusion: "failure" }]) {
+    await assert.rejects(resolveSource(request, async () => ({ ...build, ...invalid })), /release build/u);
+  }
+  for (const target of [{ ref: "refs/heads/develop" }, { ref: "refs/tags/v0.3.3" }, { runId: "12x" },
+    { ref: "refs/heads/main", tree: "d".repeat(40) }, { ref: "refs/pull/4/merge", prHead: "d".repeat(40) }]) {
+    await assert.rejects(resolveSource({ ...request, ...target }, async path =>
+      path.startsWith("git/") ? { tree: { sha: source.tree } } : build), /release/u);
+  }
+  await assert.rejects(resolveSource(release, async () => ({ workflow_runs: [] })), /release build/u);
+});
+
+test("a release pull request waits only for its own push and refuses a missing result", async () => {
+  const { resolveSource } = await import("./release-source.mjs");
+  const pr = { ...release, ref: "refs/pull/4/merge", prHead: source.commit };
+  const pending = { ...build, status: "in_progress", conclusion: null };
+  const runs = [pending, build];
+  const waited = [];
+  const options = { wait: ms => waited.push(ms), attempts: 2 };
+  const api = async path => path.startsWith("git/") ? { tree: { sha: source.tree } } : { workflow_runs: [runs.shift()] };
+  assert.deepEqual(await resolveSource(pr, api, options), source);
+  assert.equal(waited.length, 1);
+  await assert.rejects(resolveSource(pr, async () => ({ workflow_runs: [pending] }), options), /release build/u);
+  assert.equal(waited.length, 2);
+});
+
+test("only a release push builds for publication, while regular PRs still rehearse", async () => {
+  const { pipelineMode } = await import("./release-source.mjs");
+  const push = { event: "push", ref: release.ref, repository };
+  const pr = { ...push, event: "pull_request", ref: "refs/pull/7/merge", headRepo: repository, headRef: `release/${version}` };
+  assert.equal(pipelineMode(push), "build");
+  assert.equal(pipelineMode(pr), "verify");
+  assert.equal(pipelineMode({ ...pr, headRepo: "fork/project" }), "build");
+  assert.equal(pipelineMode({ ...pr, headRef: "feat/test" }), "build");
+  assert.equal(pipelineMode({ ...push, ref: "refs/heads/develop" }), "libraries");
+  assert.equal(pipelineMode({ ...push, ref: "refs/heads/main" }), "verify");
+  assert.equal(pipelineMode({ ...push, ref: `refs/tags/v${version}` }), "publish");
+  assert.equal(pipelineMode({ ...push, event: "workflow_dispatch" }), "publish");
+  assert.throws(() => pipelineMode({ ...push, event: "workflow_dispatch", ref: "refs/heads/develop" }), /release/u);
 });

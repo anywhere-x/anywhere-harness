@@ -22,9 +22,9 @@
 // package/package.json, the shasum is the SHA-1 the registry reports back (dist.shasum), and the
 // sha512 is for a person or a later run checking a copy of the bundle.
 //
-// Usage: node scripts/release-bundle.mjs assemble --packages <dir> --out-dir <release-<version>>
+// Usage: node scripts/release-bundle.mjs assemble --packages <dir> --out-dir <release-<version>> [--source <json>]
 //                                            [--registry <url> --npm <npm-cli-js>]
-//        node scripts/release-bundle.mjs verify --bundle <release-<version>>
+//        node scripts/release-bundle.mjs verify --bundle <release-<version>> [--source <json>]
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -32,12 +32,13 @@ import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { gunzipSync } from "node:zlib";
 
+import { checkSource } from "./release-source.mjs";
 import { TARGETS } from "./build-native.mjs";
 import { LIBRARY_PACKAGES } from "./pack-library-packages.mjs";
 
 const usage = [
-  "Usage: node scripts/release-bundle.mjs assemble --packages <dir> --out-dir <release-<version>> [--registry <url> --npm <npm-cli-js>]",
-  "       node scripts/release-bundle.mjs verify --bundle <release-<version>>",
+  "Usage: node scripts/release-bundle.mjs assemble --packages <dir> --out-dir <release-<version>> [--source <json>] [--registry <url> --npm <npm-cli-js>]",
+  "       node scripts/release-bundle.mjs verify --bundle <release-<version>> [--source <json>]",
 ].join("\n");
 
 // Throws only when the condition fails, and only then reads the message (the release scripts' convention).
@@ -145,13 +146,14 @@ function publishPlan({ registry, npm, files }) {
  * Write the bundle for the tarballs in `packagesDir` into `outDir`, which must not exist or be
  * empty, and return the manifest. `plan` is injectable for tests; the default asks the registry.
  */
-export function assembleBundle({ packagesDir, outDir, registry, npm, plan = publishPlan }) {
+export function assembleBundle({ packagesDir, outDir, registry, npm, source, plan = publishPlan }) {
   requireCondition(packagesDir, "--packages is required");
   requireCondition(outDir, "--out-dir is required");
   const out = resolve(outDir);
   mkdirSync(out, { recursive: true });
   requireCondition(readdirSync(out).length === 0, "--out-dir must be empty");
   const { version, packages } = readPackages(resolve(packagesDir));
+  if (source !== undefined) checkSource(source, version);
   const checks = { nineteen: RELEASE_PACKAGES.length, one_version: version, expected_names: true };
   // The plan is asked before anything is written: a registry that cannot be read, or a tarball npm
   // would refuse, stops here with nothing on disk, the way a missing package does.
@@ -162,7 +164,7 @@ export function assembleBundle({ packagesDir, outDir, registry, npm, plan = publ
     requireCondition(planned.status === 0, () => `the publish plan against ${registry} was refused (exit ${planned.status}):\n${planned.output}`);
   }
   for (const entry of packages) copyFileSync(join(resolve(packagesDir), entry.filename), join(out, entry.filename));
-  const manifest = { schema_version: 1, version, created: new Date().toISOString(), packages };
+  const manifest = { schema_version: 1, version, source, created: new Date().toISOString(), packages };
   writeFileSync(join(out, manifestName), `${JSON.stringify(manifest, null, 2)}\n`, { flag: "wx" });
   writeFileSync(join(out, checksumsName), packages.map(entry => `${entry.sha512}  ${entry.filename}\n`).join(""), { flag: "wx" });
   const report = { checks, ...(planned ? { registry, plan_status: planned.status, plan: planned.output } : {}) };
@@ -175,7 +177,7 @@ export function assembleBundle({ packagesDir, outDir, registry, npm, plan = publ
  * the nineteen at one version, each file present with the manifest's digests, and checksums.sha512
  * agreeing with the manifest. Returns the manifest; the tarballs are `join(bundle, package.filename)`.
  */
-export function verifyBundle(bundleDir) {
+export function verifyBundle(bundleDir, expectedSource) {
   requireCondition(bundleDir, "--bundle is required");
   const bundle = resolve(bundleDir);
   const manifestPath = join(bundle, manifestName);
@@ -189,7 +191,15 @@ export function verifyBundle(bundleDir) {
     () => `${manifestPath} does not list the nineteen in the bundle's order: ${names.join(", ")}`);
   const versions = new Set(manifest.packages.map(entry => entry.version));
   requireCondition(versions.size === 1 && manifest.version === [...versions][0], () => `${manifestPath} carries more than one version, or a version that is not its packages': ${manifest.version}, ${[...versions].join(", ")}`);
+  if (expectedSource !== undefined) {
+    checkSource(expectedSource, manifest.version);
+    checkSource(manifest.source, manifest.version);
+    for (const field of ["repository", "commit", "tree", "run_id", "version"]) {
+      requireCondition(manifest.source[field] === expectedSource[field], () => `release source mismatch for ${field}: expected ${expectedSource[field]}, got ${manifest.source[field]}`);
+    }
+  }
   for (const entry of manifest.packages) {
+    requireCondition(entry.filename === `${entry.name.replace("@", "").replace("/", "-")}-${manifest.version}.tgz`, "unexpected tarball filename");
     const file = join(bundle, entry.filename);
     requireCondition(existsSync(file), () => `${entry.filename} is missing from ${bundle}`);
     const described = describeTarball(file);
@@ -208,14 +218,15 @@ export function verifyBundle(bundleDir) {
 
 if (import.meta.main) {
   const { values, positionals } = parseArgs({ args: process.argv.slice(2), allowPositionals: true, options: {
-    packages: { type: "string" }, "out-dir": { type: "string" }, registry: { type: "string" }, npm: { type: "string" }, bundle: { type: "string" },
+    packages: { type: "string" }, "out-dir": { type: "string" }, registry: { type: "string" }, npm: { type: "string" }, bundle: { type: "string" }, source: { type: "string" },
   } });
   try {
+    const source = values.source === undefined ? undefined : JSON.parse(readFileSync(values.source, "utf8"));
     if (positionals.length === 1 && positionals[0] === "verify") {
-      const manifest = verifyBundle(values.bundle);
+      const manifest = verifyBundle(values.bundle, source);
       for (const entry of manifest.packages) console.log(join(resolve(values.bundle), entry.filename));
     } else if (positionals.length === 1 && positionals[0] === "assemble") {
-      const manifest = assembleBundle({ packagesDir: values.packages, outDir: values["out-dir"], registry: values.registry, npm: values.npm });
+      const manifest = assembleBundle({ source, packagesDir: values.packages, outDir: values["out-dir"], registry: values.registry, npm: values.npm });
       console.log(`release ${manifest.version}: ${manifest.packages.length} packages in ${resolve(values["out-dir"])}`);
     } else {
       throw new Error(positionals.length === 1 ? `unknown command ${positionals[0]}` : "a command is required");

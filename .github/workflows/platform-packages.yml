@@ -1,103 +1,84 @@
 name: Platform packages
 
-# Build, check and publish the nineteen npm packages of a release: the twelve platform packages (the
-# engine and the device for six platforms) and the seven library packages the product imports. Every
-# package is built here and nowhere else, and one release is one version: the entry packages name the
-# platform packages by exact version, so the seven and the twelve move together or not at all.
-#
-# Why it is shaped this way. Three jobs build, one assembles, one publishes. Each build job runs on
-# the OS it packages for, because a darwin or win32 binary is linked by that OS's own toolchain; the
-# Linux job cross-builds both architectures through zig against a glibc floor. Every binary goes
-# through scripts/stage-native-artifacts.mjs before it is packed, and that script's glibc guard (RT-11)
-# refuses a Linux executable that needs more than the floor — the 0.2.0 incident, where a binary
-# linked on a newer host needed GLIBC_2.34 against a promised 2.28, cannot be packaged again.
-#
-# The bundle job runs on every event that changes more than documentation, a pull request included. It
-# packs the seven library packages,
-# lays the nineteen tarballs out together, and assembles them into one immutable directory
-# release-<version>/ (manifest, checksums, verification report) with scripts/release-bundle.mjs:
-# exactly the nineteen, at one version, each read from its own package.json, and — because it asks
-# the registry for the publish plan — nothing npm would refuse. That is the rehearsal, and it runs
-# before a tag exists, not on the tag.
-#
-# The publish job waits for the bundle, verifies it again (what was uploaded is what is published),
-# and publishes only from a tag or by hand. It never builds: a publish that stops midway — as v0.3.1
-# did, on the first of four names npm refused to create — is resumed from the bundle, either by
-# re-running the failed job of this run or from the independent workflow publish-release.yml, which
-# takes the bundle of a given run. Packages already on the registry with the same bytes are left
-# alone by the publisher, so a resumed run continues where the last one stopped — except that a
-# plain publish moves `latest` to a version it has not reached yet, so a promote that stopped midway
-# is finished by the next publish of the same bundle.
-#
-# No dependency on the previous release: each job installs only the admin console's own
-# dependencies, never the root workspace, so building a platform's packages never requires that
-# platform's earlier packages to exist on the registry. That is what lets win32 publish for the
-# first time, and what removes the chicken-and-egg from every later release.
-#
-# The library packages are built without the root `npm ci`: a root install resolves the entry packages'
-# platform dependencies against the registry and so downloads the previous release's binaries, and a
-# build that must first download the previous release cannot publish the next one.
-# scripts/pack-library-packages.mjs installs each package's own dependencies instead and builds them in
-# dependency order.
-#
-# Credentials: none are stored. Publishing uses npm trusted publishing (OIDC): the workflow
-# requests an id-token, and npm exchanges it for a short-lived token for a package whose trusted
-# publisher names this repository and this workflow file. npm refuses to create a package that has
-# no such publisher, and the publisher goes one package at a time in the manifest's fixed order and
-# stops at the first name npm refuses (v0.3.1): everything before it is on the registry and nothing
-# after it. The run is then resumed from the bundle — re-run the failed job, or dispatch
-# publish-release.yml with this run — once that package's publisher is configured; the publisher
-# leaves what is already there alone and publishes on from where it stopped.
-
+# The release branch push owns the build. Its PR and main check the same bytes.
+# Tags and manual dispatches publish them. Unrelated PRs rehearse the full build
+# but their bundles can never be selected for publishing (RT-12).
 on:
   push:
-    # A release branch is built as it is pushed: the bundle job rehearses the exact commit that will be
-    # tagged before its pull request into main exists, not only after the merge.
-    branches: [main, "release/**"]
+    branches: [develop, main, "release/**"]
     tags: ["v*"]
-    # Documentation and the semantic map change no byte of a package. (GitHub does not evaluate path
-    # filters for tag pushes, so a tag always builds and publishes.)
-    paths-ignore: ["**/*.md", "**/*.i18n.yaml", "docs/**", "semantic/**"]
   pull_request:
     paths-ignore: ["**/*.md", "**/*.i18n.yaml", "docs/**", "semantic/**"]
   workflow_dispatch:
     inputs:
-      # Trusted publishing cannot create a package the registry has never held: npm refuses the first such
-      # name with ENEEDAUTH and the run stops there. Set this to publish the rest and create the new names
-      # apart, once, with a login. Off by default: a release publishes all nineteen.
       exclude_new_packages:
         description: Leave out packages the registry holds no document for
         type: boolean
         default: false
-      # A candidate release: the nineteen go on the registry under this dist-tag instead of latest, so a
-      # host installs the exact version and checks it while `npm install <name>` still gets the previous
-      # release. publish-release.yml then moves latest to it. A tag push publishes as latest, as before; after
-      # a promoted candidate it finds every package already latest and publishes nothing (the publisher leaves
-      # a version that `latest` names alone), and succeeds.
       dist_tag:
-        description: Publish under this dist-tag instead of latest (candidate, then promote)
+        description: Publish under this dist-tag (candidate, then promote)
         type: string
         default: latest
 
-# One run per ref: a new push cancels that branch's run still in progress.
+# Never let a dispatch cancel the build supplying its bundle or an active publish.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && github.ref_type != 'tag' }}
 
 permissions:
   contents: read
 
 env:
-  # The repository's own floor for Node (scripts/machine.mjs, nodeMinimum).
   NODE_VERSION: 24
-  # Cargo finds the toolchain packages/engine/rust-toolchain.toml pins through rustup.
   RUSTUP_AUTO_INSTALL: "0"
-  # The one registry the bundle plans against and the publish writes to.
   NPM_REGISTRY: https://registry.npmjs.org/
 
 jobs:
+  route:
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.route.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - id: route
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: node scripts/release-source.mjs route
+
+  libraries:
+    name: Test publishing and rehearse all seven library packages
+    needs: route
+    if: needs.route.outputs.mode == 'build' || needs.route.outputs.mode == 'libraries'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - uses: ./.github/actions/release-npm
+      - name: Exercise the real npm CLI against the test registry
+        run: npm_execpath="$RELEASE_NPM" node --test scripts/{pack-library-packages,release-bundle,publish-packages,publish-registry}.test.mjs
+      - name: Build and plan before the native builds finish
+        run: |
+          node scripts/pack-library-packages.mjs --npm "$RELEASE_NPM" --out-dir "$RUNNER_TEMP/libraries"
+          node scripts/publish-packages.mjs --npm "$RELEASE_NPM" --registry "$NPM_REGISTRY" --plan "$RUNNER_TEMP"/libraries/*.tgz
+      - uses: actions/upload-artifact@v4
+        if: needs.route.outputs.mode == 'build'
+        with:
+          name: packages-libraries
+          path: ${{ runner.temp }}/libraries/*.tgz
+          if-no-files-found: error
+          retention-days: 14
+
   # The Linux pair, cross-built on one x86_64 runner through zig against the glibc floor.
   linux:
+    needs: route
+    if: needs.route.outputs.mode == 'build'
     name: Build linux x64 + arm64
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -192,6 +173,8 @@ jobs:
 
   # The darwin pair: arm64 is the runner's native target, x64 through --target.
   darwin:
+    needs: route
+    if: needs.route.outputs.mode == 'build'
     name: Build darwin arm64 + x64
     runs-on: macos-latest
     timeout-minutes: 60
@@ -278,6 +261,8 @@ jobs:
   # a Windows host, so it forms real Windows evidence; win32-arm64 has no hardware and is marked
   # "target platform not verified" for execution even though it is built and header-checked here.
   win32:
+    needs: route
+    if: needs.route.outputs.mode == 'build'
     name: Build win32 x64 + arm64
     runs-on: windows-latest
     timeout-minutes: 60
@@ -367,120 +352,77 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # Everything is built. On every event — a pull request included, before any tag exists — pack
-  # the seven library packages, lay the nineteen out together and assemble the release bundle:
-  # exactly the nineteen at one version, each read from its own package.json, with the publish
-  # plan against the registry in the report. The bundle is one immutable artifact; the publish
-  # jobs, here and in publish-release.yml, start from it and never from a build.
   bundle:
     name: Assemble and verify the release bundle
-    needs: [linux, darwin, win32]
+    needs: [libraries, linux, darwin, win32]
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs:
-      version: ${{ steps.version.outputs.version }}
     steps:
-      - name: Check out
-        uses: actions/checkout@v7
-
-      - name: Set up Node
-        uses: actions/setup-node@v7
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          check-latest: true
-
-      # The seven library packages, built and packed on this runner. NOT the root `npm ci`, which
-      # would also fetch the previous release's platform packages from the registry; the pack script
-      # installs each package's own dependencies instead.
-      - name: Build and pack the seven library packages
-        run: |
-          npm run pack:libraries -- --out-dir "$RUNNER_TEMP/libraries"
-          ls "$RUNNER_TEMP/libraries"
-
-      - name: Collect the twelve platform packages
-        uses: actions/download-artifact@v4
+      - uses: ./.github/actions/release-npm
+      - uses: actions/download-artifact@v4
         with:
           pattern: packages-*
-          path: packages
-          merge-multiple: true
-
-      # release-platform-packages writes one directory per target, with the tarball in a `package/` folder
-      # inside it, and upload-artifact keeps that structure below the `**`. Lay every tarball out flat in
-      # one directory, so the bundle reads one directory and nothing else.
-      - name: Lay every tarball out in one directory
-        run: |
-          mkdir -p "$RUNNER_TEMP/packages"
-          find packages -name '*.tgz' -exec mv {} "$RUNNER_TEMP/packages/" \;
-          mv "$RUNNER_TEMP"/libraries/*.tgz "$RUNNER_TEMP/packages/"
-          ls "$RUNNER_TEMP/packages"
-
-      # One version, read from the tarballs' own names (`anywhere-x-engine-runtime-<version>.tgz`): the
-      # artifact and its directory carry it. The bundle then refuses every tarball whose file name does
-      # not carry the version of the package it holds, so the name is the tarballs' and nothing else's.
-      - name: Read the release version
-        id: version
-        shell: bash
+          path: ${{ runner.temp }}/parts
+      - name: Record the checkout and run
+        id: source
+        run: node scripts/release-source.mjs record > "$RUNNER_TEMP/build-source.json"
+      - name: Assemble and plan the full release
+        env:
+          VERSION: ${{ steps.source.outputs.version }}
         run: |
           set -euo pipefail
-          version=$(basename "$RUNNER_TEMP/packages/anywhere-x-engine-runtime-"*.tgz | sed -E 's/^anywhere-x-engine-runtime-(.*)\.tgz$/\1/')
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "release version: $version"
-
-      # Exactly the nineteen, and exactly the nineteen at one version, read from each tarball's own
-      # package.json; then the publish plan against the registry, which changes nothing and refuses a
-      # tarball npm would not publish. A refusal stops here, with nothing written. The plan runs npm
-      # itself (`npm publish --dry-run`), so npm is handed to it the way the publish step hands it over.
-      - name: Assemble the bundle and plan the publish
-        shell: bash
-        run: node scripts/release-bundle.mjs assemble --packages "$RUNNER_TEMP/packages" --out-dir "$RUNNER_TEMP/release-${{ steps.version.outputs.version }}" --registry "$NPM_REGISTRY" --npm "$(npm exec -c 'echo $npm_execpath')"
-
-      # One artifact for the whole release: the nineteen tarballs, the manifest, checksums.sha512 and
-      # the verification report. A publish downloads this and nothing else.
-      - name: Upload the bundle
-        uses: actions/upload-artifact@v4
+          mkdir "$RUNNER_TEMP/packages"
+          find "$RUNNER_TEMP/parts" -type f -name '*.tgz' -exec mv -t "$RUNNER_TEMP/packages" {} +
+          node scripts/release-bundle.mjs assemble --source "$RUNNER_TEMP/build-source.json" \
+            --packages "$RUNNER_TEMP/packages" --out-dir "$RUNNER_TEMP/release-$VERSION" \
+            --registry "$NPM_REGISTRY" --npm "$RELEASE_NPM"
+      - uses: actions/upload-artifact@v4
         with:
-          name: release-${{ steps.version.outputs.version }}
-          path: ${{ runner.temp }}/release-${{ steps.version.outputs.version }}
+          name: release-${{ steps.source.outputs.version }}
+          path: ${{ runner.temp }}/release-${{ steps.source.outputs.version }}
           if-no-files-found: error
           retention-days: 90
 
-  # Publish, but only from a tag or by hand, and only from the bundle: verify it again on this
-  # runner (what was uploaded is what is published) and hand npm exactly what was verified. Nothing
-  # is built here. A failed publish is re-run as this job alone, or from publish-release.yml with the
-  # bundle of this run; the publisher leaves packages already on the registry with these bytes alone.
-  publish:
-    name: Publish the nineteen packages
-    needs: bundle
-    # A push to main or a pull request builds, assembles and checks, and publishes nothing.
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+  verify:
+    name: Verify the release branch bundle against the merge
+    needs: route
+    if: needs.route.outputs.mode == 'verify'
     runs-on: ubuntu-latest
-    # The publisher's own read-back budget is 10 minutes per package, nineteen packages: 30 minutes could cut
-    # short a run that is still waiting for the registry to serve what it published.
-    timeout-minutes: 90
-    # id-token is what npm's trusted publishing exchanges for a short-lived publish token.
+    timeout-minutes: 100
     permissions:
       contents: read
-      id-token: write
+      actions: read
     steps:
-      - name: Check out
-        uses: actions/checkout@v7
-
-      - name: Set up Node
-        uses: actions/setup-node@v7
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          check-latest: true
+      - uses: ./.github/actions/load-bundle
 
-      - name: Download the release bundle
-        uses: actions/download-artifact@v4
+  publish:
+    name: Publish the nineteen packages
+    needs: route
+    if: needs.route.outputs.mode == 'publish' && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+    concurrency:
+      group: npm-release
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          name: release-${{ needs.bundle.outputs.version }}
-          path: ${{ runner.temp }}/release-${{ needs.bundle.outputs.version }}
-
-      - name: Verify the bundle and publish it
-        uses: ./.github/actions/publish-bundle
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: ./.github/actions/publish-bundle
         with:
-          bundle: ${{ runner.temp }}/release-${{ needs.bundle.outputs.version }}
           registry: ${{ env.NPM_REGISTRY }}
           exclude_new: ${{ inputs.exclude_new_packages }}
           dist_tag: ${{ inputs.dist_tag }}

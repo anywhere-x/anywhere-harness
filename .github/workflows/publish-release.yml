@@ -1,39 +1,8 @@
 name: Publish a release bundle
 
-# Publish a release bundle that Platform packages already built, without building anything.
-#
-# The build workflow publishes from a tag by itself, from the bundle its own run assembled. This is
-# the other way to publish the same bundle, for the two cases that workflow cannot serve on its own:
-#
-#   - A publish stopped midway (as v0.3.1 did, on the first of four names npm refused to create) and
-#     the bundle is to be published again, with or without `exclude_new_packages`. The publisher
-#     leaves every package that is already on the registry with these bytes alone, so the run
-#     continues where the last one stopped; nothing is built a second time.
-#   - A bundle that was built and verified on one ref is to be published after review.
-#   - A release went out as a candidate (`dist_tag: candidate` on a manual run of the build workflow, on the
-#     release branch): the exact versions are on the registry, a host installed and checked them, and `latest`
-#     is now to point at them. `mode: promote` moves the dist-tag to the bundle's versions and publishes nothing.
-#
-# The bundle is the `release-<version>` artifact of a Platform packages run: the nineteen tarballs
-# with their manifest, checksums.sha512 and verification report. It is verified again here before
-# npm is given anything, through the same action the build workflow uses, so there is one way to
-# publish. Run this on the ref the bundle was built from (the tag, or the release branch of a
-# candidate), so the scripts are the ones that assembled it.
-#
-# Credentials: none are stored. npm trusted publishing (OIDC) needs `id-token: write`, granted to
-# the publish job alone. Downloading an artifact of another run needs `actions: read`. A trusted
-# publisher on npm names one workflow file: before a package can be published from here, add this
-# file beside `platform-packages.yml` in that package's trusted publisher settings. Until then the
-# way to resume a stopped publish is to re-run its failed job in the run that built the bundle,
-# which publishes under the file npm already knows.
-#
-# Moving a dist-tag under trusted publishing needs two things. `npm dist-tag` exists there since
-# npm CLI 11.21.0, and Node 24's bundled npm is older (11.13): the action installs a new-enough
-# npm into a temporary prefix for every publish, since a plain publish moves `latest` itself for
-# a package it finds on the registry with these bytes and not yet latest (a promote that stopped
-# midway). And on npm, "Allow npm dist-tag" is off by default in a package's trusted publisher
-# settings: turn it on for each of the nineteen before any dist-tag is to move, or npm refuses it.
-
+# Resume, publish a candidate or promote from a successful release branch push.
+# Configure this workflow as a trusted publisher on every package before using it.
+# Promotion also requires npm dist-tag permission.
 on:
   workflow_dispatch:
     inputs:
@@ -42,7 +11,7 @@ on:
         required: true
         type: string
       run_id:
-        description: The Platform packages run that built the bundle. Leave empty for the latest completed run on this ref, successful or not
+        description: Successful release branch push run. Leave empty to match this checkout automatically.
         required: false
         type: string
       exclude_new_packages:
@@ -70,8 +39,9 @@ jobs:
   publish:
     name: Publish release-${{ inputs.version }} from its bundle
     runs-on: ubuntu-latest
-    # The publisher's own read-back budget is 10 minutes per package, nineteen packages: 30 minutes could cut
-    # short a run that is still waiting for the registry to serve what it published.
+    concurrency:
+      group: npm-release
+      cancel-in-progress: false
     timeout-minutes: 90
     permissions:
       contents: read
@@ -88,38 +58,12 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           check-latest: true
 
-      # The latest run of the build workflow that completed on the ref this run was dispatched on, successful
-      # or not: the one whose bundle is the newest for this ref; gh lists the newest first. `--status success`
-      # could not find the run this workflow exists for, a publish that stopped midway: its conclusion is
-      # failure. A run whose bundle job itself failed holds no artifact, so the download below fails on the
-      # name; `run_id` is the answer then. A given run id wins over the lookup.
-      - name: Find the run that built the bundle
-        id: run
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GIVEN: ${{ inputs.run_id }}
-        run: |
-          set -euo pipefail
-          if [ -n "$GIVEN" ]; then echo "id=$GIVEN" >> "$GITHUB_OUTPUT"; exit 0; fi
-          id=$(gh run list --workflow "Platform packages" --branch "$GITHUB_REF_NAME" --status completed \
-            --json databaseId,headSha --jq '.[0].databaseId')
-          if [ -z "$id" ]; then echo "::error::no completed Platform packages run on $GITHUB_REF_NAME; give run_id"; exit 1; fi
-          echo "id=$id" >> "$GITHUB_OUTPUT"
-          echo "publishing the bundle of run $id"
-
-      - name: Download the release bundle
-        uses: actions/download-artifact@v4
-        with:
-          name: release-${{ inputs.version }}
-          run-id: ${{ steps.run.outputs.id }}
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/release-${{ inputs.version }}
-
       - name: Verify the bundle and publish it
         uses: ./.github/actions/publish-bundle
         with:
-          bundle: ${{ runner.temp }}/release-${{ inputs.version }}
+          version: ${{ inputs.version }}
+          run_id: ${{ inputs.run_id }}
           registry: ${{ env.NPM_REGISTRY }}
           exclude_new: ${{ inputs.exclude_new_packages }}
           dist_tag: ${{ inputs.dist_tag }}
-          promote_to: ${{ inputs.mode == 'promote' && inputs.dist_tag || '' }}
+          promote_to: ${{ inputs.mode == 'promote' && (inputs.dist_tag || 'latest') || '' }}

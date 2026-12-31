@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
 
-// @scenario release-built-once@ec385d03bef4efa5
+// @scenario release-built-once@98fcc82e8bfe91fc
 // @proves RT-12
 //
 // The publisher against a real npm and a registry of this test's own: the three registry calls the

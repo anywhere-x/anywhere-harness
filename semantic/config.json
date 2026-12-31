@@ -934,6 +934,7 @@
     "scenarios": [
       "admin-management-auth-receipts",
       "ai-approval-rejects-human",
+      "ai-review-criteria-three-questions",
       "ai-review-external-writeback",
       "ai-review-model-bounded-retry",
       "ai-review-own-run-requests",
