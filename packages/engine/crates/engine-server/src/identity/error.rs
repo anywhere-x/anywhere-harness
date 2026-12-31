@@ -179,6 +179,16 @@ impl std::error::Error for IdentityError {}
 /// are held ⊆ the declared list (a projection, the same as the Device entries
 /// below) and never the reverse.
 ///
+/// Product history reads (`observe::handle`: `/sessions/search`,
+/// `/sessions/status/read`, `/sessions/hooks/diagnostics/read`,
+/// `/sessions/timeline/read`, `/sessions/subagents/read`,
+/// `/sessions/inputs/read`, `/v1/sessions/context`,
+/// `/v1/sessions/context-entries`) are bound the same way over
+/// `ObserveError`: `observe::route_codes::routes_reaching` names, for every
+/// variant — and for every `StoreError` class `observe::error` tells apart
+/// inside `Store` — the reads a request can reach it on, and the codes are
+/// derived through the real `error()`.
+///
 /// Device entries (`/v1/devices/*`) are not compared for equality: they
 /// forward the Device producer's open code set (05-sdk/errors.md), so their
 /// declared list is a projection, not a bound. Their engine-owned codes are
@@ -186,6 +196,7 @@ impl std::error::Error for IdentityError {}
 #[cfg(test)]
 mod route_codes {
     use super::IdentityError;
+    use crate::observe::route_codes as observe_paths;
     use crate::session_processes::{Error as ProcessEntryError, route_codes as process_paths};
     use crate::sessions::SessionError;
     use anywhere_engine_store::store::StoreError;
@@ -403,8 +414,29 @@ mod route_codes {
         stop.extend(identity_codes(IDENTITY));
         assert_route(&contract, "/v1/sessions/subagents/stop", stop);
 
+        // ---- Product history reads (`observe::handle`): product
+        // authentication, then `ObserveError` for what the body and the Store
+        // decide. One equality per read, derived from the exhaustive table.
+        for path in observe_paths::OBSERVE_PATHS {
+            assert_route(&contract, path, observe_codes(path).await);
+        }
+
         // ---- Product process entries (`session_processes::Operation::handle`).
         process_routes(&contract).await;
+    }
+
+    // The observe table cannot hide a route from every failure: each history
+    // read is reached by at least one stand-in.
+    #[test]
+    fn the_observe_table_names_every_history_read() {
+        for path in observe_paths::OBSERVE_PATHS {
+            assert!(
+                observe_paths::all_variants()
+                    .iter()
+                    .any(|error| observe_paths::routes_reaching(error).contains(&path)),
+                "{path} is reached by no ObserveError; the table forgot it"
+            );
+        }
     }
 
     /// One constructible stand-in per Engine-owned process-entry variant. The
@@ -500,6 +532,21 @@ mod route_codes {
         for error in process_variants() {
             if process_paths::routes_reaching(&error).contains(&path) {
                 codes.insert(process_code(error).await);
+            }
+        }
+        codes.extend(identity_codes(IDENTITY));
+        codes.into_iter().collect()
+    }
+
+    /// The codes a request to a product history read can end in: the failures
+    /// `observe::route_codes::routes_reaching` attributes to it, rendered by the
+    /// real `observe::error`, plus product authentication (`authenticate_product`
+    /// in `observe::handle`, the same variants the identity probe reaches).
+    async fn observe_codes(path: &'static str) -> Vec<String> {
+        let mut codes = BTreeSet::new();
+        for error in observe_paths::all_variants() {
+            if observe_paths::routes_reaching(&error).contains(&path) {
+                codes.insert(observe_paths::render_code(error).await);
             }
         }
         codes.extend(identity_codes(IDENTITY));

@@ -133,7 +133,10 @@
         "status": 500,
         "when": "时间线工具卡补全时引用的结束行缺失、摘要不符，或行类型/调用归属不符；整次读取失败，只返回固定安全说明，不输出原始正文、摘要、SQL或异常文本。",
         "routes": [
-          "/sessions/timeline/read"
+          "/sessions/timeline/read",
+          "/sessions/hooks/diagnostics/read",
+          "/v1/sessions/context",
+          "/v1/sessions/context-entries"
         ],
         "constraints": [
           "J-02",
@@ -764,7 +767,7 @@
           "agent_id": "已授权的观察目标代理编号",
           "hook_diagnostics": "数组，每项为 {timing, id, call_count, failure_count, last_failure_reason}。pre_compact 项可以另带 last_reply_title，为最近一次有效答复的脱敏标题（至多 512 个 UTF-8 字节）。最近失败原因为 timeout、unreachable、invalid response、cannot unseal auth secret 或 null。没有保留记录时为 []。"
         },
-        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "ENGINE_UNAVAILABLE"]
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "STORAGE_CORRUPTED", "ENGINE_UNAVAILABLE"]
       }
     },
     "/sessions/search": {
@@ -932,6 +935,7 @@
           "INVALID_ARGUMENT",
           "AGENT_NOT_FOUND",
           "CONTEXT_TOO_LARGE",
+          "STORAGE_CORRUPTED",
           "ENGINE_UNAVAILABLE"
         ]
       }
@@ -960,6 +964,7 @@
           "UNAUTHORIZED",
           "INVALID_ARGUMENT",
           "AGENT_NOT_FOUND",
+          "STORAGE_CORRUPTED",
           "ENGINE_UNAVAILABLE"
         ]
       }
