@@ -1,12 +1,13 @@
 /* @proves RT-02 RT-03
- * @scenario engine-runtime-platform-fallback@b7a27016937d0441
+ * @scenario engine-runtime-platform-fallback@81e38bda840a09ac
  * @scenario engine-runtime-missing-platform@98bb72ea520410a9
  */
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import childProcess, { spawnSync, type SpawnOptions } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -25,6 +26,9 @@ const executableName = platform === "win32" ? "anywhere-engine.exe" : "anywhere-
 const deviceName = platform === "win32" ? "anywhere-device.exe" : "anywhere-device";
 const platformPackage = `@anywhere-x/engine-${platform}-${arch}`;
 const bothSources = /未指定引擎可执行文件路径.*StartEngineOptions\.executablePath.*@anywhere-x\/engine-<os>-<cpu>/u;
+// A blank designation is refused with its own message: the platform package may be installed, and a host told
+// to install it would be refused again. The message says what was wrong and still names both sources.
+const blankDesignation = /为空或仅含空白.*StartEngineOptions\.executablePath.*@anywhere-x\/engine-<os>-<cpu>/u;
 
 for (const key of Object.keys(process.env)) {
   if (key.startsWith("ANYWHERE_")) delete process.env[key];
@@ -64,6 +68,8 @@ function consumer(t: { after: (fn: () => void) => void }, { entry = true, platfo
     // The platform package carries the executable itself, not a link to it: the Engine alone.
     cpSync(fixture.executablePath, join(bin, executableName));
     chmodSync(join(bin, executableName), 0o755);
+    // The copy stands for the fixture wherever the launcher starts it from.
+    fixture.aliases.push(join(bin, executableName));
     // Its manifest states the Engine and the Device protocol the Engine was compiled with. No Device
     // entry: the Device executor is distributed only through the Device platform packages (RT-02).
     writeFileSync(join(installed, "manifest.json"), `${JSON.stringify({
@@ -145,6 +151,7 @@ test("a host designation takes precedence over an installed platform package", a
   mkdirSync(join(world.root, "host engine"));
   cpSync(world.fixture.executablePath, designated);
   chmodSync(designated, 0o755);
+  world.fixture.aliases.push(designated);
   // Make the platform package's executable distinguishable: it must not be the one that runs.
   writeFileSync(join(world.installed!, "bin", executableName), "#!/bin/sh\nexit 99\n", { mode: 0o755 });
   const launcher = await world.load();
@@ -158,19 +165,24 @@ test("a host designation takes precedence over an installed platform package", a
     await engine.stop();
   }
   // A relative executablePath is resolved against the host's working directory, and still
-  // designates the host's executable rather than the package's.
+  // designates the host's executable rather than the package's. The working directory is back
+  // where it was before the test ends: on Windows a directory that is a working directory cannot
+  // be removed, and the consumer's cleanup removes the root.
   const hostCwd = process.cwd();
   process.chdir(world.root);
-  t.after(() => process.chdir(hostCwd));
-  const relative = join("host engine", "anywhere-engine");
-  const fromRelative = join(world.root, "from-relative");
-  mkdirSync(fromRelative);
-  const second = await launcher.startEngine({ executablePath: relative, dataDir: fromRelative });
   try {
-    assert.equal(second.baseUrl, fixtureUrl);
-    assert.equal(realpathSync(readFixtureReport(join(fromRelative, "fixture.json")).cwd), realpathSync(fromRelative));
+    const relative = join("host engine", "anywhere-engine");
+    const fromRelative = join(world.root, "from-relative");
+    mkdirSync(fromRelative);
+    const second = await launcher.startEngine({ executablePath: relative, dataDir: fromRelative });
+    try {
+      assert.equal(second.baseUrl, fixtureUrl);
+      assert.equal(realpathSync(readFixtureReport(join(fromRelative, "fixture.json")).cwd), realpathSync(fromRelative));
+    } finally {
+      await second.stop();
+    }
   } finally {
-    await second.stop();
+    process.chdir(hostCwd);
   }
 });
 
@@ -193,8 +205,11 @@ test("a designation makes the entry package unnecessary: it is not loaded when t
   // The same designation as a relative path, resolved against the host's working directory.
   const hostCwd = process.cwd();
   process.chdir(dirname(world.fixture.executablePath));
-  t.after(() => process.chdir(hostCwd));
-  await run({ executablePath: basename(world.fixture.executablePath) });
+  try {
+    await run({ executablePath: basename(world.fixture.executablePath) });
+  } finally {
+    process.chdir(hostCwd);
+  }
 });
 
 // The usual shape of "not installed": the launcher and the entry package are there (npm installs
@@ -220,6 +235,67 @@ test("no source at all names both sources and starts nothing", async (t) => {
   assert.equal(existsSync(dataDir), false, "the refused start created the data root");
   assert.equal(existsSync(join(world.root, "node_modules", "@anywhere-x", "engine")), false, "the launcher fetched an engine by itself");
 });
+
+// RT-03: a designation that is empty or whitespace only is not an omitted one. The platform package is
+// installed and runnable here and the start is still refused, naming both sources: a host whose path
+// variable is unset must not have another engine started in place of the one it meant to name.
+for (const [shape, designated] of [["empty", ""], ["whitespace only", "  "]] as const) {
+  test(`a designation that is ${shape} is refused, not read as omitted, with the platform package installed`, async (t) => {
+    const world = consumer(t);
+    const launcher = await world.load();
+    // The installed package is a real source: with nothing designated, it is the one that starts.
+    const fromPackage = await launcher.startEngine({ dataDir: join(world.root, "control") });
+    try {
+      assert.equal(fromPackage.baseUrl, fixtureUrl);
+    } finally {
+      await fromPackage.stop();
+    }
+    const dataDir = join(world.root, "must-not-create");
+    // Should the designation be read as omitted, the engine it starts must not outlive the test.
+    let started: Awaited<ReturnType<typeof launcher.startEngine>> | undefined;
+    const refusal = await launcher.startEngine({ executablePath: designated, dataDir })
+      .then(engine => { started = engine; return undefined; }, (error: unknown) => error);
+    t.after(() => started?.stop());
+    assert.ok(refusal instanceof Error, "the start was not refused: the designation was read as omitted");
+    assert.match((refusal as Error).message, blankDesignation);
+    assert.equal(existsSync(dataDir), false, "the refused start created the data root");
+  });
+}
+
+// `null` is outside the declared type, but it is what a JSON options object carries for an absent value, and
+// it has always read as omitted: with the platform package installed, its executable is the one that starts.
+test("a null designation reads as omitted: the platform package's executable is the one started", async (t) => {
+  const world = consumer(t);
+  const launcher = await world.load();
+  const dataDir = join(world.root, "null");
+  const { result: engine, files } = await spawnedFiles(() =>
+    launcher.startEngine({ executablePath: null as unknown as string, dataDir }));
+  try {
+    assert.deepEqual(files, [join(world.installed!, "bin", executableName)]);
+    assert.equal(engine.baseUrl, fixtureUrl);
+    assert.equal(realpathSync(readFixtureReport(join(dataDir, "fixture.json")).cwd), realpathSync(dataDir));
+  } finally {
+    await engine.stop();
+  }
+});
+
+/** The executable files the launcher spawns while `start` runs. On Windows the fixture runs its script in
+ * place of the executable and leaves no path on the child, so the child alone cannot name its source. */
+async function spawnedFiles<T>(start: () => Promise<T>): Promise<{ result: T; files: string[] }> {
+  const { spawn } = childProcess;
+  const files: string[] = [];
+  const recording = mock.method(childProcess, "spawn", (file: string, args: string[], options: SpawnOptions) => {
+    files.push(file);
+    return spawn(file, args, options);
+  });
+  syncBuiltinESMExports();
+  try {
+    return { result: await start(), files };
+  } finally {
+    recording.mock.restore();
+    syncBuiltinESMExports();
+  }
+}
 
 test("the platform package is installed but its manifest names another platform: refused before any process starts", async (t) => {
   const world = consumer(t);

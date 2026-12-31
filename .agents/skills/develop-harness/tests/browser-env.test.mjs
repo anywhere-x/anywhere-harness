@@ -3,7 +3,7 @@ import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { browserEnvironment, inspectBrowser, prepareBrowser } from '../scripts/browser-env.mjs';
 
@@ -24,8 +24,9 @@ function fixture(t, installed = '1.56.1') {
   }
   const markPrepared = () => {
     mkdirSync(join(root, '.harness'), { recursive: true });
+    // The receipt names the executable relative to the cache in the host's own spelling.
     writeFileSync(join(root, '.harness/playwright-prepared.json'), JSON.stringify({ version: '1.56.1', core: '1.56.1',
-      browser: 'chromium', executable: 'chromium-expected/chrome' }), { mode: 0o600 });
+      browser: 'chromium', executable: relative(join(root, '.harness/playwright-browsers'), executable) }), { mode: 0o600 });
   };
   const writeExecutable = path => {
     mkdirSync(dirname(path), { recursive: true });
@@ -88,7 +89,10 @@ test('cache links and external executables are rejected without touching the des
   const outside = join(f.root, 'outside-profile');
   mkdirSync(outside);
   writeFileSync(join(outside, 'preserve'), 'untouched');
-  symlinkSync(outside, join(f.root, '.harness'));
+  // A directory link without a privilege: a Windows host without Developer Mode
+  // refuses a symlink with EPERM, which would fail this case for a reason of
+  // its own; a junction needs none and is rejected the same way.
+  symlinkSync(outside, join(f.root, '.harness'), process.platform === 'win32' ? 'junction' : 'dir');
   assert.throws(() => prepareBrowser(f.root), error => error.code === 'BROWSER_CACHE_LINK_REJECTED');
   assert.deepEqual(readdirSync(outside), ['preserve']);
   const other = fixture(t);

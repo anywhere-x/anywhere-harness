@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/release-built-once.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/release-built-once.md
+/:
+  en: e866c4c9ea1c2b0d
+  zh: e1f2e0b6dc05269f
+/given:
+  en: 5f82d99b3583c634
+  zh: d1ab6a5d0aa85e1d
+/when:
+  en: 3a2d1b6df5385ec4
+  zh: c52c8625737ae2e1
+/then:
+  en: 6cc9861ccb1552d4
+  zh: f2fb85d9d7096b7e
+/glossary:
+  en: 658386c802f14c8e
+  zh: 30e1fb6eb37d0e77

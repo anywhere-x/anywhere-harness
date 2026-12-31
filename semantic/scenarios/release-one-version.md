@@ -19,7 +19,7 @@ the release that publishes them has run.
 2. It is asked again, and the npm install of the second package in dependency order (`engine-sdk`) fails.
 3. It is asked again, and the build of `conversation-data` fails.
 4. It is asked again with an output directory that already holds a tarball.
-5. The publish job of the workflow has laid its tarballs out in one directory and runs the step that requires the nineteen: once with all nineteen at one
+5. The bundle job of the workflow has laid its tarballs out in one directory and runs `release-bundle assemble` on it: once with all nineteen at one
    version, once with one of them at another version, once with one platform package missing.
 6. A developer machine runs it with `--skip-install`, where every package's dependencies are already installed.
 
@@ -31,8 +31,8 @@ the release that publishes them has run.
 2. Nothing downstream of `engine-sdk` is started, and the refusal names the package and carries npm's own error.
 3. `conversation-data` is not packed, and the refusal carries the compiler's message.
 4. Nothing is run: a previous run's tarball can never be read as this run's.
-5. The first passes and names the version; the second is refused before anything is published and names both versions; the third is refused and names the
-   missing package.
+5. The first assembles the bundle and names the version; the second is refused before anything is written and names both versions; the third is refused and
+   names the missing package.
 6. The seven are packed as before, with no install.
 
 ## Glossary

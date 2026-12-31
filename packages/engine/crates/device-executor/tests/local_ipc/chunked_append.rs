@@ -590,7 +590,16 @@ fn begin_cleans_only_its_own_residue_older_than_a_day() {
     let stale_directory = target_directory.join(format!("{TEMP_PREFIX}{}", "d".repeat(32)));
     fs::create_dir(&stale_directory).unwrap();
     fs::write(stale_directory.join("kept"), b"kept").unwrap();
-    let _ = fs::File::open(&stale_directory)
+    // Windows opens a directory only with FILE_FLAG_BACKUP_SEMANTICS.
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x0200_0000);
+    }
+    let _ = options
+        .open(&stale_directory)
         .unwrap()
         .set_times(fs::FileTimes::new().set_modified(now - stale_age));
 

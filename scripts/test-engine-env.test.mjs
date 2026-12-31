@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
+import childProcess from "node:child_process";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
 import test from "node:test";
-import { CACHE_MARKER } from "./rust-target-cache.mjs";
-import { databaseProblem, databaseVersion, nodeInstall, nodeMinimum, satisfiesNode } from "./machine.mjs";
+import { CACHE_MARKER, CACHE_MARKER_NAME } from "./rust-target-cache.mjs";
+import { databaseProblem, databaseVersion, nodeInstall, nodeMinimum, posixShellPath, satisfiesNode } from "./machine.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 
@@ -183,13 +184,30 @@ test("setup gets past the Node check on 24.2.0 and stops at the next one", () =>
 // without --with-ssl=openssl did exactly this on 2026-12-29 and cost an afternoon. setup must
 // refuse it up front, and say which of the two it is missing.
 
-/** A bin directory of stand-ins answering `--version` the way the real tools do. */
+/** A bin directory of stand-ins answering `--version` the way the real tools do. POSIX runs the
+ * scripts as they are. Windows cannot run a `#!/bin/sh` file: there the stand-ins are empty
+ * `.exe` files, which is what the detection looks for, and `spawnSync` answers for them. */
 function fakePostgresBin(t, configure) {
   const bin = mkdtempSync(join(realpathSync(tmpdir()), "machine-pg-"));
   t.after(() => rmSync(bin, { recursive: true, force: true }));
-  const script = (name, body) => writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
-  for (const name of ["postgres", "initdb", "psql"]) script(name, 'echo "postgres (PostgreSQL) 16.9"');
-  script("pg_config", `echo "${configure}"`);
+  if (process.platform !== "win32") {
+    const script = (name, body) => writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    for (const name of ["postgres", "initdb", "psql"]) script(name, 'echo "postgres (PostgreSQL) 16.9"');
+    script("pg_config", `echo "${configure}"`);
+    return bin;
+  }
+  const answers = {
+    postgres: () => "postgres (PostgreSQL) 16.9",
+    initdb: () => "postgres (PostgreSQL) 16.9",
+    psql: () => "postgres (PostgreSQL) 16.9",
+    pg_config: (args) => (args.includes("--configure") ? configure : ""),
+  };
+  for (const name of Object.keys(answers)) writeFileSync(join(bin, `${name}.exe`), "");
+  const spawn = childProcess.spawnSync;
+  t.mock.method(childProcess, "spawnSync", (...args) => {
+    const answer = answers[basename(String(args[0])).replace(/\.exe$/, "")];
+    return answer ? { status: 0, signal: null, stdout: `${answer(args[1] ?? [])}\n`, stderr: "" } : spawn(...args);
+  });
   return bin;
 }
 
@@ -214,4 +232,104 @@ test("a PostgreSQL with SSL but without LZ4 is still refused for LZ4, and that i
   const sslOnly = fakePostgresBin(t, "'--with-ssl=openssl' '--without-icu'");
   assert.equal(databaseVersion("postgres", sslOnly), null);
   assert.match(databaseProblem("postgres", sslOnly).detail, /--with-lz4/);
+});
+
+/** A MySQL base directory of stand-ins answering `--version` the way mysqld does, in the same two
+ * ways as `fakePostgresBin`: scripts POSIX runs, empty `.exe` files Windows only names. */
+function fakeMysqlBase(t, reported) {
+  const base = mkdtempSync(join(realpathSync(tmpdir()), "machine-mysql-"));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  mkdirSync(join(base, "bin"));
+  for (const name of ["mysqld", "mysql"]) {
+    const file = join(base, "bin", name);
+    if (process.platform === "win32") writeFileSync(`${file}.exe`, "");
+    else writeFileSync(file, `#!/bin/sh\necho "${reported}"\n`, { mode: 0o755 });
+  }
+  if (process.platform === "win32") {
+    const spawn = childProcess.spawnSync;
+    t.mock.method(childProcess, "spawnSync", (...args) => (/mysqld(?:\.exe)?$/i.test(basename(String(args[0])))
+      ? { status: 0, signal: null, stdout: `${reported}\n`, stderr: "" } : spawn(...args)));
+  }
+  return base;
+}
+
+test("a MySQL older than 9 is refused, and the refusal says what its performance_schema leaves unreadable", (t) => {
+  // Measured on 2026-12-31: 8.4.11 records NULL SQL_TEXT and DIGEST_TEXT for statement/com/Execute,
+  // the binary protocol's prepared executes; 9.6.0 records both. The Store contracts' statement
+  // accounts classify those events by text, so on 8.4 they count nothing and fail.
+  const older = fakeMysqlBase(t, "/x/bin/mysqld  Ver 8.4.11 for Win64 on x86_64 (MySQL Community Server - GPL)");
+  assert.equal(databaseVersion("mysql", older), null);
+  const problem = databaseProblem("mysql", older);
+  assert.equal(problem.kind, "unsuitable");
+  assert.match(problem.detail, /older than 9/);
+  assert.match(problem.detail, /statement\/com\/Execute/);
+});
+
+test("a MariaDB is refused as MariaDB, not as a MySQL older than 9: it reports a 10 through the same Ver", (t) => {
+  // `mysqld --version` on MariaDB signs its number `-MariaDB`. Read by the number alone it is 10, past the 9
+  // floor, and setup would accept a server the Store contracts' statement accounts were never measured on.
+  const mariadb = fakeMysqlBase(t, "C:\\Program Files\\MariaDB 10.11\\bin\\mysqld.exe  Ver 10.11.6-MariaDB for Win64 on AMD64 (MariaDB Community Server - GPL)");
+  assert.equal(databaseVersion("mysql", mariadb), null);
+  const problem = databaseProblem("mysql", mariadb);
+  assert.equal(problem.kind, "unsuitable");
+  assert.match(problem.detail, /Ver 10\.11\.6-MariaDB .* is MariaDB, which is not supported here/u);
+  assert.doesNotMatch(problem.detail, /older than 9/u, "it is not older: that sends the person to install a newer version of the wrong server");
+});
+
+test("a MySQL 9 is suitable", (t) => {
+  const current = fakeMysqlBase(t, "/x/bin/mysqld  Ver 9.6.0 for macos.15 on arm64 (MySQL Community Server - GPL)");
+  assert.match(databaseVersion("mysql", current) ?? "", /9\.6\.0/);
+  assert.equal(databaseProblem("mysql", current).kind, "suitable");
+});
+
+/** A Git for Windows installation's shape under a temporary root: `mingw64/libexec/git-core` is what
+ * `git --exec-path` answers, and the shell stands in the directory named, beside it; or nowhere. */
+function fakeGit(t, shellDirectory) {
+  const installation = mkdtempSync(join(realpathSync(tmpdir()), "machine-git-"));
+  t.after(() => rmSync(installation, { recursive: true, force: true }));
+  const core = join(installation, "mingw64", "libexec", "git-core");
+  mkdirSync(core, { recursive: true });
+  if (shellDirectory) {
+    mkdirSync(join(installation, shellDirectory), { recursive: true });
+    writeFileSync(join(installation, shellDirectory, "bash.exe"), "");
+  }
+  return { installation, core };
+}
+
+test("the POSIX shell on Windows is the variable's when set, else Git for Windows' bash where git is installed", (t) => {
+  const { installation, core } = fakeGit(t, join("usr", "bin"));
+  const ask = (env, execPath = core) => posixShellPath({ platform: "win32", env, execPath });
+  assert.equal(ask({}), join(installation, "usr", "bin", "bash.exe"), "found two levels above git's exec path");
+  assert.equal(ask({ ANYWHERE_TEST_POSIX_SHELL: "D:/shells/bash.exe" }), "D:/shells/bash.exe", "the variable wins, and is not looked at");
+  assert.equal(ask({}, fakeGit(t, null).core), null, "no shell beside this git");
+  assert.equal(posixShellPath({ platform: "linux", env: {}, execPath: core }), undefined, "a POSIX host has /bin/sh and asks for nothing");
+});
+
+test("asked without a path, the shell is looked up through `git --exec-path`, as the driver asks for it", (t) => {
+  const { installation, core } = fakeGit(t, "bin");
+  const spawn = childProcess.spawnSync;
+  t.mock.method(childProcess, "spawnSync", (...args) => (args[0] === "git" && String(args[1]) === "--exec-path"
+    ? { status: 0, signal: null, stdout: `${core}\n`, stderr: "" } : spawn(...args)));
+  assert.equal(posixShellPath({ platform: "win32", env: {} }), join(installation, "bin", "bash.exe"));
+});
+
+test("without Git bash the Rust driver stops before the cache on Windows and reaches it on POSIX", (t) => {
+  // An unowned cache makes the next boundary observable without compiling anything.
+  const cache = mkdtempSync(join(tmpdir(), "test-shell-cache-"));
+  t.after(() => rmSync(cache, { recursive: true, force: true }));
+  const marker = join(cache, CACHE_MARKER_NAME);
+  writeFileSync(marker, "not a driver cache");
+  const windows = process.platform === "win32";
+  const result = spawnSync(process.execPath, [resolve(root, "scripts/test-engine.mjs"), "cargo", "test", "-p", "anywhere-device-job-windows"], {
+    cwd: root, encoding: "utf8",
+    env: { ...process.env, ANYWHERE_TEST_POSIX_SHELL: "", ANYWHERE_DRIVER_TARGET_DIR: cache,
+      PATH: windows ? [dirname(process.execPath), join(process.env.SystemRoot, "System32")].join(delimiter) : cache },
+  });
+  assert.equal(result.status, 1, result.stderr);
+  if (windows) {
+    assert.match(result.stderr, /POSIX shell missing for the Rust tests\. .*ANYWHERE_TEST_POSIX_SHELL/u);
+  } else {
+    assert.ok(result.stderr.includes(`Expected a test-driver cache marker at ${marker}`), result.stderr);
+  }
+  assert.doesNotMatch(result.stdout + result.stderr, /Compiling|Finished/u, "nothing was built");
 });

@@ -1706,12 +1706,27 @@ mod legacy_limit_tests {
     /// one write; the server may then push once more before it sees the
     /// stream closed. The bound below is the limit plus those two writes, and
     /// no looser.
+    /// What one `CHUNK_PAUSE` costs on this host. The time to the limit is made of the pusher's
+    /// pauses, and a timer has a granularity of its own: a 2 ms pause is about 2 ms on macOS and
+    /// Linux and about 16 ms on a Windows host that asked for nothing finer (measured
+    /// 2026-12-31: the 72 MiB limit took 19 s there, against 2.3 s of nominal pauses, and a
+    /// bound fixed at 10 s refused it).
+    async fn pause_cost() -> Duration {
+        const SAMPLES: u32 = 16;
+        let started = Instant::now();
+        for _ in 0..SAMPLES {
+            tokio::time::sleep(CHUNK_PAUSE).await;
+        }
+        started.elapsed() / SAMPLES
+    }
+
     async fn assert_refused_at_the_limit(request: (&str, Value), limit: usize, write: usize) {
+        let pause = pause_cost().await;
         let server = LegacyServer::start().await;
         let (_pool, connection) = connect(&server).await;
         // Far more than any limit, and far more than the server can push in
         // the time a refusal at the limit takes: pushed whole it would take
-        // tens of seconds, so a refusal that waits for the end is caught by
+        // four times as long, so a refusal that waits for the end is caught by
         // the elapsed bound below as well as by the pushed bound.
         let frame_mib = 300;
         let started = Instant::now();
@@ -1733,9 +1748,14 @@ mod legacy_limit_tests {
             write,
             limit + 2 * write
         );
+        // Halfway in pushes between the limit and the end of the frame, and two seconds for the
+        // handshake: a refusal at the limit is under it with room, and one that waited for the
+        // end is over it. (5.9 s at a 2 ms pause for the 72 MiB limit; 51 s at a 16 ms pause.)
+        let pushes = |bytes: usize| u32::try_from(bytes / CHUNK).unwrap();
+        let bound = Duration::from_secs(2) + pause * ((pushes(limit) + pushes(frame_mib * MIB)) / 2);
         assert!(
-            elapsed < Duration::from_secs(10),
-            "refused at the limit in {elapsed:?}, well before the request deadline"
+            elapsed < bound,
+            "refused at the limit in {elapsed:?}, well before the request deadline (bound {bound:?} at {pause:?} a pause)"
         );
     }
 

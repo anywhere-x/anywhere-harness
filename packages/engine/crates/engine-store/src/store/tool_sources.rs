@@ -20,6 +20,9 @@ pub struct McpToolDeclaration {
     pub title: String,
     pub description: String,
     pub input_schema: Value,
+    /// Only the developer view reads this field. Older manifests have no key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_schema: Option<Value>,
     pub annotations: Map<String, Value>,
     #[serde(default, skip_serializing_if = "Map::is_empty")]
     pub meta: Map<String, Value>,
@@ -80,6 +83,7 @@ impl McpToolDeclaration {
             title: title.into(),
             description: description.into(),
             input_schema,
+            output_schema: Some(definition.get("outputSchema").filter(|v| v.is_object()).cloned().unwrap_or(Value::Null)),
             read_only: annotations.get("readOnlyHint").and_then(Value::as_bool) == Some(true),
             annotations,
             meta,

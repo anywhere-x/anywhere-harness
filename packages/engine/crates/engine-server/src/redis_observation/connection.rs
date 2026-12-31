@@ -21,7 +21,7 @@ use crate::message_bus::{BusError, live::McpPutPermit};
 
 use super::{dns::Resolver, hints};
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests;
 
 pub(super) const COMMAND_BUDGET: Duration = Duration::from_secs(2);

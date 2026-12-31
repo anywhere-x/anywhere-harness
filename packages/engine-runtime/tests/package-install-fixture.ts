@@ -7,6 +7,13 @@ import { fileURLToPath } from "node:url";
 
 export const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 
+/** The tar that extracts a local archive. On Windows the system copy by its full path, as
+ * `scripts/host-tools.mjs` names it: under Git Bash the PATH puts GNU tar first, and that tar reads
+ * the `C:` of an archive path as a remote host. On every other host the name is the program. */
+export const tar = process.platform === "win32"
+  ? join(process.env.SystemRoot ?? process.env.SYSTEMROOT ?? "C:\\Windows", "System32", "tar.exe")
+  : "tar";
+
 export function digestTree(root: string): Map<string, string> {
   const files = new Map<string, string>();
   function walk(directory: string): void {
@@ -49,7 +56,7 @@ export function packRuntime(root: string): { filename: string; files: { path: st
 export function extractRuntime(root: string, filename: string): string {
   const installed = join(root, "node_modules", "@anywhere-x", "engine-runtime");
   mkdirSync(installed, { recursive: true });
-  const extracted = spawnSync("tar", ["-xzf", join(root, "packed", filename), "--strip-components=1", "-C", installed],
+  const extracted = spawnSync(tar, ["-xzf", join(root, "packed", filename), "--strip-components=1", "-C", installed],
     { encoding: "utf8", timeout: 15_000 });
   assert.ifError(extracted.error);
   assert.equal(extracted.status, 0, "local npm archive extraction failed");

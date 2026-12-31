@@ -32,7 +32,7 @@
 
 ## 接口覆盖清单
 
-实现与机器契约一一对应（多或少都失败，`semantic/checks/openapi.mjs` 守护）；这里按人人可读的形式逐条列全会话类路由。所有标识符都在请求体里（SK-12），路径只有资源名与动作名；读接口也是 `POST`。产品直接操作设备的路由列在[设备操作入口](./devices.zh.md)。
+实现与机器契约一一对应（多或少都失败：`semantic/checks/openapi.mjs` 比对目录与 SDK 的表、规范路由表与 `openapi.json`，Rust 路由及其抛出的码由引擎自己的测试钉住）。这里按人人可读的形式逐条列全会话类路由。所有标识符都在请求体里（SK-12），路径只有资源名与动作名；读接口也是 `POST`。产品直接操作设备的路由列在[设备操作入口](./devices.zh.md)。
 
 | 路由 | 方法 | 做什么 | 请求体与拒绝条件 |
 |---|---|---|---|
@@ -51,6 +51,7 @@
 | `/sessions/hooks/diagnostics/read` | POST | 单机同步钩子诊断（HK-06） | `session_id` 与 `agent_id` 必填 |
 | `/v1/sessions/subagents/stop` | POST | 停止一个子代理（S-06 的单目标版本，SK-05） | `session_id`、`agent_id` 必填；目标不存在或不在会话里 `AGENT_NOT_FOUND`；编号是主代理 `NOT_A_SUBAGENT`（主代理走 `/sessions/stop`，两者收尾面不同）；只写一条停止投递就返回 `{"status": "stopping", "agent_id": …}`，真的收尾在投递生效那一刻，进度看视图 |
 | `/v1/sessions/context` | POST | 模型上下文（SV-01，调试用） | `session_id`、`agent_id` 必填；代理不在 `AGENT_NOT_FOUND` |
+| `/v1/sessions/context-entries` | POST | 开发者上下文读面：同一授权快照里会话的完整活跃消息（SV-01、SV-14，供侧聊复制背景） | `session_id`、`agent_id` 必填；按模型上下文顺序返回活跃消息及可选 `source_anchor`，不含系统提示词，不读原始流水；与 `/v1/sessions/context` 一致，不应用 CF-30（仅保留已生效的 CF-29 工具返回脱敏），由产品自管开发者访问授权，引擎不增加角色概念或接口参数；代理不在 `AGENT_NOT_FOUND` |
 | `/v1/sessions/processes/directory` | POST | 后台进程目录首屏、分页和补档（DO-12） | `session_id` 必填，`before` 与 `observation_cursor` 任选其一或省略 |
 | `/v1/sessions/processes/directory/updates` | POST | 后台进程目录增量事件流（DO-12） | `session_id` 和 `observation_cursor` 必填 |
 | `/v1/sessions/processes/stop` | POST | 停设备上的进程（BP-06） | `session_id`、`agent_id`、`process_id` 必填 |
@@ -58,7 +59,9 @@
 | `/v1/journal` | POST | Debug 原始流水分页展示（J-01、J-02、SV-01 独立例外） | `session_id`、`agent_id` 必填；按产品归属校验，目标不在 `AGENT_NOT_FOUND`；`limit` 正整数缺省100上限500、`before_seq` 可选正整数，否则 `INVALID_ARGUMENT`；SQL限量读取，普通读面不使用 |
 | `/sessions/search` | POST | 按清单查找公开对话正文（SV-02） | `session_ids` 和 `query` 必填，返回命中片段和原文位置。 |
 | `/sessions/timeline/read` | POST | 首屏、按执行分页与执行详情（SV-01、SV-02） | `session_id` 必填，`agent_id` 缺省时选择主代理。带原 `before` 翻页，带 `run_id` 读取完整执行。 |
-| `/v1/stream` | POST | 事件流 SSE：文档变化 `docs` 与实时进展 `live`（SV-03、SV-07、SV-09..SV-13） | `session_id`、`agent_id` 必填，`rev` 选填；续读用请求头 `Last-Event-ID`（头不在 URI 里，不受 SK-12 约束）；代理不在按 JSON 400 拒（`AGENT_NOT_FOUND`），不变成事件流 |
+| `/sessions/subagents/read` | POST | 分页读取会话的直属子代理目录（SV-10、V-26） | `session_id` 必填；`after` 从首屏的 `subagents_after` 续读，`limit` 缺省 64、上限 100；游标绑定产品、会话、主代理和历史代次，回退或归档恢复后重读第一页 |
+| `/sessions/updates/subscribe` | POST | 会话观察事件流 SSE：`update` 快照与改动条目，以及 `live` 实时进展（SV-03、SV-07、SV-09..SV-13） | `session_id` 与目标首屏的 `observation_cursor` 必填，`agent_id` 选填（省略选主代理）；响应是事件流（`update`、`live_snapshot`、`live`、`live_remove`、`reset`、`closed`）；重连在请求体里传回同一目标最后确认的游标；代理不在按 JSON 400 拒（`AGENT_NOT_FOUND`），不变成事件流 |
+| `/sessions/status/read` | POST | 侧栏用的批量会话状态（SV-01） | `session_ids` 必填，最多 200 项，去重保序，空数组合法；每项返回 `ok` 或 `not_found`，不可访问的会话返回 `not_found`；活跃会话的 `summary` 与主代理首屏和订阅使用同一观察版本 |
 | `/v1/products` | POST | 产品注册（CF-16） | 仅 `auth.allow_product_registration=true` 明确开放，监听地址与真实 transport peer 均须回环；默认关闭返回 404。新编号创建产品；丢响应后可用原编号再注册，只轮换 key/revision，保留产品名称、status/auth 及历史，disabled 不被启用；返回本次生成的私钥（SK-09、DI-04） |
 | `/v1/products/rotate-key` | POST | 轮换产品密钥对（CF-16） | 必须带产品 JWT（旧私钥签的）；旧私钥立即失效 |
 | `/v1/transport-key` | GET | 传输公钥（CF-17） | 匿名；产品用它加密配置里的敏感值（`$enc`） |

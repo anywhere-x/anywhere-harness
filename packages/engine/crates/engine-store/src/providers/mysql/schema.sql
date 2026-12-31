@@ -156,6 +156,7 @@ CREATE TABLE IF NOT EXISTS view_agent (
     definition_name LONGTEXT,
     -- BL-30: display-only, never compared, so it takes the text collation.
     agent_name LONGTEXT COLLATE utf8mb4_0900_ai_ci,
+    model_metrics LONGTEXT COLLATE utf8mb4_0900_ai_ci,
     task_title LONGTEXT COLLATE utf8mb4_0900_ai_ci,
     creation_state VARCHAR(190) NOT NULL,
     status VARCHAR(190) NOT NULL,
@@ -715,4 +716,4 @@ CREATE TABLE IF NOT EXISTS engine_schema (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
     version INTEGER NOT NULL CHECK (version > 0)
 );
-INSERT INTO engine_schema (singleton, version) VALUES (1, 3);
+INSERT INTO engine_schema (singleton, version) VALUES (1, 5);

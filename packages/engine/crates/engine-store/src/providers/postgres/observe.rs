@@ -282,7 +282,7 @@ impl InlineCards {
             let fact = TimelineFact {
                 session_id: &request.session_id, agent_id: &request.agent_id,
                 seq: row.seq, rev: plan.version.revision, run_id: Some(&request.run_id),
-                step: row.step, kind: row.draft.kind.name(), content: &row.draft.serialized,
+                step: row.step, kind: row.draft.kind.name(), content: row.projected_content(),
                 occurred_at,
             };
             facts.push((fact, masking.for_fact(fact.kind)?));
@@ -1988,7 +1988,7 @@ const PENDING_CHILDREN: &str = "EXISTS (SELECT 1 FROM view_agent c WHERE c.produ
 macro_rules! agent_details {
     ($config:literal) => { concat!("a.product_id, a.agent_id, a.creation_state, a.status, a.rev, a.agent_rev, a.inbox_rev,
     a.run_id, a.last_title, a.last_outcome, a.started_at, a.finished_at, a.last_completed, a.metadata,
-    a.step, a.open_tools, a.config_request_id, ", $config, "a.timeline_reset_rev, a.context_used,
+    a.step, a.open_tools, a.config_request_id, ", $config, "a.timeline_reset_rev, a.context_used, a.model_metrics,
     a.blocks IS NOT NULL AS suspended, a.tool_sources, a.config_seq, a.context_archive_seq,
     a.parent_agent_id IS NULL AS is_main, a.folded_through,
     a.inherited_subagents, greatest(a.started_at, a.last_input_at) AS last_activity_at
@@ -2222,6 +2222,7 @@ fn agent_document(
     }
     dispatched.sort_unstable_by_key(|(seq, _)| *seq);
     Ok(AgentSnapshot {
+        model_metrics: crate::store::model_metrics::ModelMetrics::read(field(row, "model_metrics")?)?,
         agent_id: field(row, "agent_id")?,
         last_activity_at: field(row, "last_activity_at")?,
         summary,

@@ -178,8 +178,9 @@ test("verifyEngineExecutable refuses a path that is not the one the platform pac
   const elsewhere = join(world.root, "elsewhere", "anywhere-engine");
   mkdirSync(dirname(elsewhere), { recursive: true });
   writeFileSync(elsewhere, executableBytes, { mode: 0o755 });
+  // The refusal spells the path the host's way: `bin\anywhere-engine` on Windows.
   await assert.rejects(verifyEngineExecutable(elsewhere, current),
-    { code: "ERR_ENGINE_PLATFORM_PACKAGE_INVALID", message: /names .*bin\/anywhere-engine, not/u });
+    { code: "ERR_ENGINE_PLATFORM_PACKAGE_INVALID", message: /names .*bin[\\/]anywhere-engine, not/u });
   // The same bytes at the right path still verify: it is the location, not the content, that was refused.
   assert.equal(await verifyEngineExecutable(join(world.packageDirectory, "bin", "anywhere-engine"), current), join(world.packageDirectory, "bin", "anywhere-engine"));
 });

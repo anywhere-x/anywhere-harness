@@ -4,9 +4,9 @@
  * 本检查核对封闭错误码、设备出口错误码的反向包含、产品面路由覆盖，以及请求配置的类型、
  * 静态校验模块与发布资产是否从同一权威 schema 生成；只读检查不得顺手重生成过期产物。
  * options: { sdkDir: SDK 源码目录（相对仓库根）, spec: 规范名,
- *   deviceEgressFile: 引擎 /v1/devices/* 出口源码（相对仓库根） }
+ *   deviceEgressFile: 引擎 /v1/devices/* 出口源码（相对仓库根，或绝对路径） }
  */
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
@@ -167,8 +167,8 @@ export default function checkSdkContract({ root, sem, read, options, specs, fail
   if (!spec) return `规范「${specName}」不存在，跳过 SDK 契约检查`;
 
   const contract = JSON.parse(read(join(spec.dir, "contracts", "openapi.json")));
-  const errorsSrc = read(join(root, options.errorsFile ?? `${sdkDir}/errors.ts`));
-  const clientSrc = read(join(root, options.clientFile ?? `${sdkDir}/client.ts`));
+  const errorsSrc = read(resolve(root, options.errorsFile ?? `${sdkDir}/errors.ts`));
+  const clientSrc = read(resolve(root, options.clientFile ?? `${sdkDir}/client.ts`));
 
   /* 1. Read the declaration itself, not all uppercase strings in the module: comments and
    * unrelated error handling must neither prove a missing code nor hide an extra one. */
@@ -211,7 +211,7 @@ export default function checkSdkContract({ root, sem, read, options, specs, fail
   }
   // 只看内联测试模块（`#[cfg(test)]` + `mod … {`）之前的出口代码；文件头的 `#[cfg(test)] mod x;`
   // 只是外部测试模块的声明，不是边界。该出口上不是错误码的大写字面量在此登记并说明它是什么（现在没有）。
-  const egressSrc = readFileSync(join(root,
+  const egressSrc = readFileSync(resolve(root,
     options.deviceEgressFile ?? "packages/engine/crates/engine-server/src/product_device/mod.rs"), "utf8")
     .split(/#\[cfg\(test\)\]\s*\n\s*mod\s+\w+\s*\{/)[0];
   const egressCodes = new Set([...egressSrc.matchAll(/"([A-Z][A-Z0-9_]*)"/g)].map(m => m[1]));
@@ -264,7 +264,7 @@ export default function checkSdkContract({ root, sem, read, options, specs, fail
    * own declaration, so it is read as written and not inferred from what any emitter happens to send
    * today; its braces are paired by hand (see livePatchFields), so a field type containing `}` or a
    * second field on the same line is still read. */
-  const livePatchSrc = readFileSync(join(root,
+  const livePatchSrc = readFileSync(resolve(root,
     options.livePatchFile ?? "packages/engine/crates/engine-server/src/message_bus/live.rs"), "utf8");
   const engineFields = livePatchFields(livePatchSrc);
   const schemaPath = options.observationSchemaFile ?? "semantic/specs/05-sdk/contracts/next-design-schemas/sessions/observation.schema.json";
@@ -272,7 +272,7 @@ export default function checkSdkContract({ root, sem, read, options, specs, fail
     fail("live patch 白名单", "未在 live.rs 里找到 `pub(crate) struct LivePatch { … }` 的声明，无法据以比对");
   } else {
     if (!engineFields.length) fail("live patch 白名单", "LivePatch 没有可识别的字段（每个字段应写作 `pub(crate) <name>: <type>`）");
-    const setProperties = JSON.parse(readFileSync(join(root, schemaPath), "utf8")).$defs?.livePatch?.properties?.patch?.properties?.set?.properties ?? {};
+    const setProperties = JSON.parse(readFileSync(resolve(root, schemaPath), "utf8")).$defs?.livePatch?.properties?.patch?.properties?.set?.properties ?? {};
     const schemaFields = new Set(Object.keys(setProperties));
     const unlisted = engineFields.filter((field) => !schemaFields.has(field));
     if (unlisted.length) {

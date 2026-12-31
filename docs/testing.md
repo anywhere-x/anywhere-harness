@@ -74,11 +74,11 @@ Without it, the same mistakes come back every time: a test that ran zero cases i
 | Purpose | Command (from the repository root) |
 |---|---|
 | Environment check | `npm run doctor` |
-| Standard full run | `npm run test:env`, `npm run check`, `npm test` |
+| Standard full run | `npm run test:env`, `npm run check -- --defer-windows` (`--defer-posix` on a Windows host), `npm test`. The flag on `check` is required because no single host can produce both the Windows-only and the POSIX-only evidence: without it the strict check fails every native gap that was not explicitly deferred; with it those scenarios are listed as deferred instead of blocking. Deferred is not passed: report them as "target platform not verified", with their constraint numbers (see the notes). `npm run check` runs the translation pairing gate itself (the `translation-pairing` extension), so `npm run check:i18n`, the standalone "Document pairing" entry of Appendix B, is not part of the standard run. |
 | One database tier | `npm test -- --with-cluster=pg` / `--with-cluster=mysql` |
 | Full cluster tier | `npm test -- --with-cluster` |
 | Targeted Rust test | `npm run cargo -- test -p <crate> --test <target> <name>` |
-| Consistency and affected area | `node .agents/skills/develop-harness/scripts/check.mjs --defer-windows`, `…/map.mjs --changed --defer-windows <paths>` |
+| Consistency and affected area | `node .agents/skills/develop-harness/scripts/check.mjs --defer-windows` (`--defer-posix` on a Windows host), `…/map.mjs --changed --defer-windows <paths>` (`--defer-posix` likewise) |
 | Record a review | `…/map.mjs --review <ID> --by <name>` |
 
 ### Where things live
@@ -97,6 +97,8 @@ Without it, the same mistakes come back every time: a test that ran zero cases i
 - `doctor` reports all green as soon as the database tools are in place; it does not need the services to be running. The cluster tiers start isolated instances themselves. Do not start a database by hand for them and do not look for a `*_URL` to set.
 - A cluster tier takes several minutes. A full `--with-cluster` run is about 10 minutes (last measured: 10m18s) and reports its own wall-clock time in every hand-over; that figure, not this one, is the evidence.
 - Windows-only scenarios cannot run on another host. Report them as "target platform not verified" with their constraint numbers.
+- The mirror holds on a Windows host: the POSIX-only scenarios declared under `posix_native_evidence` in `semantic/config.json` (bash, sandbox-exec and macOS tests, and the complete cluster lane) cannot run there. `--defer-posix` lists them as deferred instead of blocking, and only on Windows; report them the same way.
+- A deferral covers a test that left no record on this host. A declared-native test that did run there and failed is a failure like any other: it is not deferred, and the consistency check names the scenario and the file with its lane.
 
 ## Appendix B — Product repository (anywhere-code)
 

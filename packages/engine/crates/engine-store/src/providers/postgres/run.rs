@@ -617,6 +617,7 @@ pub(super) struct AgentState {
     pub(super) mcp_config_source: Option<NonZeroU64>,
     pub(super) config: Option<String>,
     pub(super) context_used: Option<u64>,
+    pub(super) model_metrics: Option<String>,
     pub(super) open_model_seq: Option<u64>,
     pub(super) has_pending_blocks: bool,
     pub(super) pending_manual_compaction: bool,
@@ -696,7 +697,7 @@ async fn claimed_agent(
              SELECT COALESCE((SELECT expires_at FROM held) >
                  ", comparison_now!(), ", false) AS valid
          ), agent AS MATERIALIZED (
-             SELECT a.product_id, a.status, a.run_id, a.step, a.rev, a.folded_through, a.config_seq, a.context_used,
+             SELECT a.product_id, a.status, a.run_id, a.step, a.rev, a.folded_through, a.config_seq, a.context_used, a.model_metrics,
                     (a.config_sources ->> 'mcps')::bigint AS mcp_config_source,
                     a.open_model_seq, a.open_model_outcome, a.open_tools, a.last_step_end_seq,
                     a.environment_notice_step,
@@ -801,6 +802,7 @@ pub(super) fn agent_state(row: &PgRow) -> Result<AgentState, StoreError> {
         mcp_config_source: None,
         config: row.try_get("config").map_err(StoreError::backend)?,
         context_used: optional("context_used")?,
+        model_metrics: row.try_get("model_metrics").map_err(StoreError::backend)?,
         open_model_seq,
         has_pending_blocks: row
             .try_get("has_pending_blocks")
@@ -1130,7 +1132,7 @@ async fn read_claimed_snapshot(
         "SELECT product_id, status, run_id, step, rev, folded_through, config_seq, open_model_seq,
                 open_model_outcome, open_tools, last_step_end_seq, last_model_transport, config,
                 environment_notice_step,
-                context_used, parent_agent_id, last_outcome, blocks IS NOT NULL AS has_pending_blocks,
+                context_used, model_metrics, parent_agent_id, last_outcome, blocks IS NOT NULL AS has_pending_blocks,
                 COALESCE((SELECT main.journal_head FROM view_agent AS main
                            WHERE main.session_id = view_agent.session_id
                              AND main.product_id = view_agent.product_id

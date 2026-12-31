@@ -363,7 +363,7 @@ impl Checkpoint<'_> {
         )
     }
 
-    fn timeline_fact<'a>(&'a self, row: &FoldedRow<'a>) -> TimelineFact<'a> {
+    fn timeline_fact<'a>(&'a self, row: &'a FoldedRow<'a>) -> TimelineFact<'a> {
         TimelineFact {
             session_id: self.target.session_id,
             agent_id: self.target.agent_id,
@@ -372,7 +372,7 @@ impl Checkpoint<'_> {
             run_id: Some(self.run_id),
             step: row.step,
             kind: row.draft.kind.name(),
-            content: &row.draft.serialized,
+            content: row.projected_content(),
             occurred_at: self.batch.occurred_at,
         }
     }

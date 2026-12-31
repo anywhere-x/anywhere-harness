@@ -14,6 +14,8 @@ pub use catalog_config::{
     validate_shapes as validate_catalog_shapes,
 };
 pub(crate) mod commit;
+pub(crate) mod model_metrics;
+pub use model_metrics::average_output_rate;
 pub mod compaction;
 pub mod config_patch;
 pub use config_patch::{ByteEqual, SecretEquivalence};

@@ -279,7 +279,7 @@ async fn close_run(
         expected: state.version,
         rows: &rows,
     })?;
-    let plan = plan_commit_with_process_registry(
+    let mut plan = plan_commit_with_process_registry(
         state.version,
         // Same allocation position as a normal commit (S-05): the closing
         // batch is numbered from the session head, never from this subject's
@@ -291,6 +291,7 @@ async fn close_run(
         &batch.rows,
         false,
     )?;
+    plan.fold_metrics(state.model_metrics.as_deref(), &run_id)?;
     let written = write_batch(connection, target, &run_id, &state, &plan, masks).await?;
     release_valid_lease(connection, target, &token).await?;
     Ok(ClosedRun {

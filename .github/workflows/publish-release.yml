@@ -1,0 +1,69 @@
+name: Publish a release bundle
+
+# Resume, publish a candidate or promote from a successful release branch push.
+# Configure this workflow as a trusted publisher on every package before using it.
+# Promotion also requires npm dist-tag permission.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The release version; the bundle artifact is named release-<version>
+        required: true
+        type: string
+      run_id:
+        description: Successful release branch push run. Leave empty to match this checkout automatically.
+        required: false
+        type: string
+      exclude_new_packages:
+        description: Leave out packages the registry holds no document for
+        type: boolean
+        default: false
+      mode:
+        description: publish publishes the bundle (resuming a stopped publish, and moving latest where the version is already there with these bytes); promote moves a dist-tag to the bundle's versions and publishes nothing
+        type: choice
+        options: [publish, promote]
+        default: publish
+      dist_tag:
+        description: publish — the dist-tag to publish under (candidate); promote — the dist-tag to move to the bundle's versions (latest)
+        type: string
+        default: latest
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: 24
+  NPM_REGISTRY: https://registry.npmjs.org/
+
+jobs:
+  publish:
+    name: Publish release-${{ inputs.version }} from its bundle
+    runs-on: ubuntu-latest
+    concurrency:
+      group: npm-release
+      cancel-in-progress: false
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+      # id-token is what npm's trusted publishing exchanges for a short-lived publish token.
+      id-token: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          check-latest: true
+
+      - name: Verify the bundle and publish it
+        uses: ./.github/actions/publish-bundle
+        with:
+          version: ${{ inputs.version }}
+          run_id: ${{ inputs.run_id }}
+          registry: ${{ env.NPM_REGISTRY }}
+          exclude_new: ${{ inputs.exclude_new_packages }}
+          dist_tag: ${{ inputs.dist_tag }}
+          promote_to: ${{ inputs.mode == 'promote' && (inputs.dist_tag || 'latest') || '' }}

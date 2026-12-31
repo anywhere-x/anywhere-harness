@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { GLIBC_FLOOR, TARGETS, ZIG_DOWNLOAD_TIMEOUT_MS, ZIG_RELEASES, ZIG_VERSION, hostTargets, installZig, zigReleaseFor } from "./build-native.mjs";
+import { systemTool } from "./host-tools.mjs";
 import { GLIBC_FLOOR as STAGING_FLOOR } from "./stage-native-artifacts.mjs";
 
 // Every host a Linux target may be cross-built on has an official zig archive recorded with a
@@ -67,7 +68,7 @@ function fakeZigArchive(t, directoryName, version) {
   mkdirSync(inner);
   writeFileSync(join(inner, "zig"), `#!/bin/sh\necho "${version}"\n`, { mode: 0o755 });
   const archive = join(staging, "zig.tar.xz");
-  const packed = spawnSync("tar", ["-cJf", archive, "-C", staging, directoryName], { encoding: "utf8" });
+  const packed = spawnSync(systemTool("tar"), ["-cJf", archive, "-C", staging, directoryName], { encoding: "utf8" });
   assert.equal(packed.status, 0, packed.stderr);
   return readFileSync(archive);
 }
@@ -102,13 +103,18 @@ test("a cached zig of the pinned version is reused and nothing is downloaded", a
   t.after(() => rmSync(cache, { recursive: true, force: true }));
   const directory = join(cache, `zig-${ZIG_VERSION}-${ZIG_HOST}`, inner);
   mkdirSync(directory, { recursive: true });
-  writeFileSync(join(directory, "zig"), `#!/bin/sh\necho "${ZIG_VERSION}"\n`, { mode: 0o755 });
-  chmodSync(join(directory, "zig"), 0o755);
+  // The stand-in zig is a `#!/bin/sh` file on POSIX; Windows cannot run one, so there it is the
+  // bare `.exe` name installZig looks for and the test answers `zig version` for it.
+  const windows = process.platform === "win32";
+  const zig = join(directory, windows ? "zig.exe" : "zig");
+  writeFileSync(zig, windows ? "" : `#!/bin/sh\necho "${ZIG_VERSION}"\n`, { mode: 0o755 });
+  chmodSync(zig, 0o755);
   let downloads = 0;
-  const found = await installZig({ cache, key: ZIG_HOST, fetch: async () => { downloads += 1; return { ok: false, status: 500 }; } });
+  const found = await installZig({ cache, key: ZIG_HOST, fetch: async () => { downloads += 1; return { ok: false, status: 500 }; },
+    ...(windows && { versionOf: () => ZIG_VERSION }) });
   assert.equal(found.cached, true);
   assert.equal(downloads, 0);
-  assert.equal(found.zig, join(directory, "zig"));
+  assert.equal(found.zig, join(directory, windows ? "zig.exe" : "zig"));
 });
 
 test("a host with no recorded release is refused before any download", async () => {

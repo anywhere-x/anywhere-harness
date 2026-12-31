@@ -76,9 +76,18 @@ impl Policy {
             .writable
             .iter()
             .map(|path| {
+                // DV-41: `*` asks for the whole host to be writable. That is a
+                // policy refusal and not a malformed element, so the answer is
+                // the POSIX `profile`'s own — `PERMISSION_DENIED`, before launch
+                // — and the code is the same on every host because the request
+                // is the same: no backend grants host root write, and a caller
+                // must not have to read the OS to learn that. An element that
+                // is merely not a usable path stays `INVALID_ARGUMENT`, through
+                // `files::target` below.
                 if path == "*" {
-                    return Err(files::invalid(
-                        "Windows command sandbox requires explicit directory roots",
+                    return Err(Fault::rejected(
+                        "PERMISSION_DENIED",
+                        "A restricted command cannot grant the host root for writing",
                     ));
                 }
                 // A single dot names the declared root. Preserve the root's

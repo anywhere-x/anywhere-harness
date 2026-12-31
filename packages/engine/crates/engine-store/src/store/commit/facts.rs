@@ -186,7 +186,13 @@ pub(crate) fn run_batch_digest<'a>(
     let mut digest = Sha256::new();
     digest.update(b"anywhere:run-batch:v1\0");
     for (kind, source_key, canonical_content, delivery_digest) in rows {
-        for field in [kind, source_key, canonical_content] {
+        // Run totals are derived at commit, not part of the original request identity.
+        let original = (kind == "run.ended").then(|| {
+            let mut body = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(canonical_content).ok()?;
+            body.remove("usage")?;
+            Some(crate::store::journal::canonical_object(&body))
+        }).flatten();
+        for field in [kind, source_key, original.as_deref().unwrap_or(canonical_content)] {
             digest.update((field.len() as u64).to_be_bytes());
             digest.update(field.as_bytes());
         }

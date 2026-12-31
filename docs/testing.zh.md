@@ -96,11 +96,11 @@ carrier: markdown
 | 用途 | 命令（在仓库根目录） |
 |---|---|
 | 环境检查 | `npm run doctor` |
-| 标准整轮 | `npm run test:env`、`npm run check`、`npm test` |
+| 标准整轮 | `npm run test:env`、`npm run check -- --defer-windows`（Windows 主机用 `--defer-posix`）、`npm test`。`check` 必须带这个标志，因为任何单台主机都产生不了 Windows 专用和 POSIX 专有的两边证据：不带时严格检查会把每个没有明确推迟的原生缺口判为失败，带上后这些场景列为推迟而不是阻塞。推迟不等于通过：在报告里按“目标平台未验收”写明它们，并带上约束编号（见说明）。`npm run check` 自己就会跑双语配对门禁（`translation-pairing` 扩展），所以 `npm run check:i18n`——附录 B 的“文档配对”入口——不属于标准整轮。 |
 | 单库档 | `npm test -- --with-cluster=pg` / `--with-cluster=mysql` |
 | 完整集群档 | `npm test -- --with-cluster` |
 | 定向 Rust 测试 | `npm run cargo -- test -p <crate> --test <target> <name>` |
-| 一致性与影响区域 | `node .agents/skills/develop-harness/scripts/check.mjs --defer-windows`、`…/map.mjs --changed --defer-windows <paths>` |
+| 一致性与影响区域 | `node .agents/skills/develop-harness/scripts/check.mjs --defer-windows`（Windows 主机用 `--defer-posix`）、`…/map.mjs --changed --defer-windows <paths>`（同样可换 `--defer-posix`） |
 | 记录一次核对 | `…/map.mjs --review <ID> --by <name>` |
 
 <a id="where-things-live"></a>
@@ -123,6 +123,8 @@ carrier: markdown
 - 数据库工具就位后 `doctor` 就会全绿；它不需要服务在运行。集群档自己启动隔离实例。不要为它们手动起数据库，也不要去找 `*_URL` 来设。
 - 集群档要几分钟。完整 `--with-cluster` 一轮约 10 分钟（最近一次实测 10m18s），每次交接都写明它自己的墙钟时间；以那个数为准，不以这里为准。
 - Windows 专属场景无法在别的主机上运行。按"目标平台未验收"报告，并带上约束编号。
+- 镜像的一条在 Windows 主机上成立：`semantic/config.json` 里 `posix_native_evidence` 下声明的 POSIX 专属场景（bash、sandbox-exec、macOS 的测试以及完整集群档）在 Windows 上无法运行。`--defer-posix` 把它们列为推迟而不是阻塞，且只在 Windows 上有效；按同样的方式报告。
+- 推迟只覆盖在本主机上没有留下记录的测试。声明的原生测试若在本主机上跑过且失败了，它就是一次普通的失败：不会被推迟，一致性检查会点名场景和文件，并带上它的 lane。
 
 <a id="appendix-b--product-repository-anywhere-code"></a>
 

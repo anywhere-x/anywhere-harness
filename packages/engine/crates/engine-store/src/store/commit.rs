@@ -794,6 +794,9 @@ impl TryFrom<&RunCommitRow> for PreparedRow {
         if row.source_key.starts_with(SYNTHETIC_ROW_SOURCE) {
             return Err(StoreError::InvalidIdentity);
         }
+        if row.kind == RunRowKind::RunEnded && row.content.contains_key("usage") {
+            return Err(StoreError::RequestConflict);
+        }
         if row.kind == RunRowKind::WaitStarted && row.content.contains_key("lease_released") {
             // Only the typed parking entry may declare credential release.
             return Err(StoreError::RequestConflict);

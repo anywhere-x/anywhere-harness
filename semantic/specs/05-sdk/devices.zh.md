@@ -114,7 +114,7 @@ HTTP 设备请求统一使用 `POST /v1/device`；身份发现使用 `GET /v1/de
 
 ## 接口清单
 
-机器契约同样在 [`contracts/openapi.json`](./contracts/openapi.json)，与路由实现一一对应（`semantic/checks/openapi.mjs` 守护）。
+机器契约同样在 [`contracts/openapi.json`](./contracts/openapi.json)，与路由实现一一对应：`semantic/checks/openapi.mjs` 比对目录与 SDK 的表、规范路由表与 `openapi.json`，Rust 路由及其抛出的码由引擎自己的测试钉住。
 
 | 路由 | 方法 | 做什么 | 关键参数与拒绝条件 |
 |---|---|---|---|

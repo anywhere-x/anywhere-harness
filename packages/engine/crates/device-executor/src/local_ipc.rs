@@ -135,9 +135,9 @@ mod windows_exec;
 // The Windows background process owner: what `exec` promotes and
 // what a foreground `exec` becomes when its budget runs out, over the Job
 // crate's launch. Like the terminal registry it exists only after the real
-// DV-07 probe passed on this host — a tree was started in a Job, read to its
-// own exit and found gone — so a host where any step fails declares no
-// process operation.
+// DV-07 probe passed on this host — a tree was started in a Job and read to
+// its own exit — so a host where any step fails declares no process
+// operation.
 #[cfg(target_os = "windows")]
 mod windows_process;
 // The Windows terminal registry: the owner of what `open_terminal` starts,
@@ -145,8 +145,11 @@ mod windows_process;
 // `observation.close` over the private Local binding. Like the POSIX registry it
 // exists only after the real DV-11 probe passed on this host — a terminal was
 // really created, fed, read, resized and closed — so a host where any step
-// fails declares no terminal operation. Background processes and their
-// observations are not implemented on Windows and are not declared.
+// fails declares no terminal operation. Background processes are not this
+// registry's: on Windows they are owned by `windows_process` above and served
+// through the process-observation lane (`Commands::process_observation`) once
+// the DV-07 probe passed, so a host that passed DV-11 alone declares
+// terminals and no process operation.
 #[cfg(target_os = "windows")]
 mod windows_terminal;
 // The Windows command session's owner assembly: the crate-visible face the

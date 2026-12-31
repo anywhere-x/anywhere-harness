@@ -1141,7 +1141,7 @@ const AGENT_SUMMARY: &str = "a.agent_id COLLATE utf8mb4_0900_ai_ci AS agent_id,
     a.last_outcome COLLATE utf8mb4_0900_ai_ci AS last_outcome,
     a.started_at, a.finished_at, a.last_completed, a.metadata, a.blocks IS NOT NULL AS suspended";
 const AGENT_EXTRA: &str = "a.product_id COLLATE utf8mb4_0900_ai_ci AS catalogue_product,
-    a.inbox_rev, a.step, a.open_tools, a.timeline_reset_rev, a.context_used,
+    a.inbox_rev, a.step, a.open_tools, a.timeline_reset_rev, a.context_used, a.model_metrics,
     (a.context_archive_seq <> 0 OR EXISTS (
         SELECT 1 FROM view_timeline c FORCE INDEX (view_timeline_compaction)
         WHERE c.product_id = a.product_id AND c.session_id = a.session_id
@@ -1468,6 +1468,7 @@ fn summary(row: &MySqlRow) -> Result<AgentSummary, ObserveError> {
 /// read fills it from one authorized row; a committing transaction fills it from
 /// the fence and its own plan, so both produce the document the same way.
 pub(super) struct AgentParts<'a> {
+    pub(super) model_metrics: Option<&'a str>,
     pub(super) agent_id: &'a str,
     pub(super) summary: AgentSummary,
     pub(super) last_input_at: Option<f64>,
@@ -1510,6 +1511,7 @@ pub(super) fn agent_document(parts: AgentParts<'_>) -> Result<AgentSnapshot, Obs
         });
     let context_usage = ContextUsageSummary::from_config(&config, catalog.as_ref(), parts.context_used);
     Ok(AgentSnapshot {
+        model_metrics: crate::store::model_metrics::ModelMetrics::read(parts.model_metrics)?,
         agent_id: parts.agent_id.to_owned(),
         last_activity_at: parts.summary.started_at.into_iter().chain(parts.last_input_at).reduce(f64::max),
         summary: parts.summary,
@@ -1527,6 +1529,7 @@ pub(super) fn agent_document(parts: AgentParts<'_>) -> Result<AgentSnapshot, Obs
 
 fn snapshot_head(session: &str, row: &MySqlRow) -> Result<(AgentSnapshot, Option<ContextWireInput>), ObserveError> {
     let agent = agent_document(AgentParts {
+        model_metrics: field(row, "model_metrics")?,
         agent_id: field(row, "agent_id")?,
         summary: summary(row)?,
         last_input_at: field(row, "last_input_at")?,

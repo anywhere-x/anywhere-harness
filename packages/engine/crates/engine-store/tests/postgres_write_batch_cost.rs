@@ -433,7 +433,7 @@ impl Parameters {
     fn list(&mut self, kind: Kind, values: impl IntoIterator<Item = Value>) {
         self.bound.push(Bound::List(kind, values.into_iter().collect()));
     }
-    /// `$1`..`$59`, in statement order.
+    /// `$1`..`$60`, in statement order.
     fn bind<'q>(
         &self,
         statement: sqlx_core::query::Query<'q, Postgres, sqlx_postgres::PgArguments>,
@@ -509,7 +509,7 @@ impl Member {
     }
 }
 
-/// Derive the statement's 59 parameters from what the real path committed.
+/// Derive the statement's 60 parameters from what the real path committed.
 ///
 /// The per-member head is the difference between the agent row before and
 /// after the real commit: the statement's `revised` CTE writes exactly the
@@ -592,7 +592,8 @@ fn derive(members: &[Member]) -> Parameters {
     p.list(Kind::Boolean, each(members, |_| json!(false)));
     p.list(Kind::Text, nulls(count));
     p.list(Kind::Bigint, nulls(count));
-    assert_eq!(p.bound.len(), 59, "the statement has 59 parameters");
+    p.list(Kind::Text, each(members, |m| json!(m.after.text("model_metrics"))));
+    assert_eq!(p.bound.len(), 60, "the statement has 60 parameters");
     p
 }
 
@@ -1152,7 +1153,7 @@ async fn assert_baseline(inspect: &mut PgConnection, baseline: &[(String, String
         .fetch_one(inspect)
         .await
         .unwrap();
-    assert_eq!(version, 3, "the probe never migrates");
+    assert_eq!(version, 5, "the probe never migrates");
 }
 
 async fn set_trigger(inspect: &mut PgConnection, enabled: bool) {
@@ -1585,7 +1586,7 @@ impl Parameters {
 }
 
 /// The split at every member count. The provider's span covers `fetch_all`
-/// alone (commit.rs, `measure(Phase::JournalBatch, …)`); the 59 `bind` calls
+/// alone (commit.rs, `measure(Phase::JournalBatch, …)`); the 60 `bind` calls
 /// that collect and encode the arrays run before it.
 async fn split(inspect: &mut PgConnection, worker: &PostgresProvider) {
     let xs: Vec<f64> = MEMBER_COUNTS.iter().map(|n| *n as f64).collect();
@@ -1622,10 +1623,10 @@ fn the_replayed_statement_is_the_providers_statement() {
         "support/write_batch_statement.sql drifted from the provider's WRITE_BATCH"
     );
     // Every parameter the probe binds is one the statement names, and no other.
-    for parameter in 1..=59 {
+    for parameter in 1..=60 {
         assert!(WRITE_BATCH.contains(&format!("${parameter}")), "missing ${parameter}");
     }
-    assert!(!WRITE_BATCH.contains("$60"), "the probe binds 59 parameters");
+    assert!(!WRITE_BATCH.contains("$61"), "the probe binds 60 parameters");
     // Negative control: one changed byte is a drift this check reports.
     assert_ne!(
         WRITE_BATCH.trim_end(),

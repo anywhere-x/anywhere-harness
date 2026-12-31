@@ -345,6 +345,22 @@ impl Session {
         self.sink.text()
     }
 
+    /// Ask until `marker` is in the output: at most `attempts` sends, each
+    /// waited for `gap`. For a fact the console host applies asynchronously
+    /// of the input pipe — a resize reaches the client through it, so a line
+    /// typed at the moment of the resize can be answered before the client
+    /// sees the new size. The answer is the client's own measurement, so a
+    /// marker can only appear once the client really reports it.
+    fn ask_until(&mut self, line: &str, marker: &str, attempts: usize, gap: Duration) -> bool {
+        for _ in 0..attempts {
+            self.send(line);
+            if self.sink.wait(gap, |data| contains(data, marker.as_bytes())) {
+                return true;
+            }
+        }
+        false
+    }
+
     fn shutdown(mut self) {
         let _ = self.terminal.close(LIMIT);
         self.finish();
@@ -460,12 +476,21 @@ fn resize_changes_the_size_the_client_reports() {
     let _ = session.ask("size", "resp=size:120x40");
     session.terminal.resize(60, 20).expect("resize on a live pseudoconsole");
     assert_eq!(session.terminal.size(), (60, 20));
-    let out = session.ask("size", "resp=size:60x20");
-    assert!(out.contains("resp=size:60x20"), "the client did not see the resize: {out:?}");
+    // The console host applies the resize asynchronously of the input pipe. Under a full parallel
+    // run a line typed at the moment of the resize was answered with the old size, 120x40, and the
+    // repaint at 60x20 followed; so the client is asked until it reports the new size, within a bound.
+    assert!(
+        session.ask_until("size", "resp=size:60x20", 20, Duration::from_millis(500)),
+        "the client did not see the resize: {:?}",
+        session.sink.text()
+    );
     // And back again: a single one-way change would also pass the check above.
     session.terminal.resize(100, 30).expect("resize back");
-    let out = session.ask("size", "resp=size:100x30");
-    assert!(out.contains("resp=size:100x30"), "the client did not see the second resize: {out:?}");
+    assert!(
+        session.ask_until("size", "resp=size:100x30", 20, Duration::from_millis(500)),
+        "the client did not see the second resize: {:?}",
+        session.sink.text()
+    );
     session.shutdown();
 }
 

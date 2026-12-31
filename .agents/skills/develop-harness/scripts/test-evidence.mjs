@@ -21,7 +21,6 @@ const reporter = import.meta.url;
  * every test lives and gates nothing. Brace counting finds a module's end; fns
  * nested deeper inside keep the gate by construction. */
 const gatedFnsOf = (() => {
-  const cache = new Map();
   // One `#[cfg(…)]` attribute at the start of a line. Its condition may nest
   // parentheses (`all(test, feature = "…")`), so the close is found by balance.
   const attribute = /^\s*#\[cfg\(/;
@@ -38,48 +37,34 @@ const gatedFnsOf = (() => {
     }
     return null;
   };
-  // Only a configuration gate counts: a condition on a Cargo feature says the
-  // case does not exist in a build without that feature, which is the standard
-  // build. A platform condition (`unix`, `not(windows)`, `target_os`, `test`) says
-  // no such thing: on a host where it holds the case compiled and ran, and on
-  // one where it does not, nothing from this file is produced here at all.
-  // Reading a platform condition as a gate emptied `required` and made the
-  // collector skip files whose tests had in fact run.
-  //
-  // The condition is evaluated, not read for the presence of a feature word: a
-  // gate is a condition that is false in the standard build, and only that.
-  // Under `not(feature = "…")`, `any(test, feature = "…")` or
-  // `all(not(feature = "a"), not(feature = "b"))` the case exists there, so
-  // none of them is a gate — and requiring the case is what catches a harness
-  // that never reported it. Asking whether a feature is merely mentioned took
-  // all three for gates and let such a harness pass the file.
-  //
-  // Evaluated under the standard build: `test` is on, every feature is off.
-  // Three-valued, so that nothing has to be guessed: a platform condition
-  // (`unix`, `target_os`, …) and any predicate this does not know is `unknown`,
-  // which is not `false` and therefore never a gate — the rule that reading a
-  // platform condition as a gate once cost seventeen files their record.
-  // `all` is false when any member is false, `any` is true when any member is
-  // true, and only an `unknown` left at the top stays unknown.
-  const standard = (text) => {
+  // A condition can excuse an absent test only when known false. Standard
+  // builds enable test and disable optional features. Platform facts come
+  // from the compiler for this invocation. Unknown predicates stay required,
+  // even under negation, unless another term decides the whole expression.
+  const standard = (text, targetCfg) => {
     const trimmed = text.replace(/\s+/g, '');
     let inner;
     if ((inner = /^all\((.*)\)$/.exec(trimmed))) {
-      const values = inner[1] === '' ? [true] : splitArguments(inner[1]).map(standard);
+      const values = inner[1] === '' ? [true] : splitArguments(inner[1]).map(term => standard(term, targetCfg));
       // A member that is false makes the whole `all` false whatever the others
       // are; otherwise an unknown member leaves it unknown.
       return values.includes(false) ? false : values.includes(null) ? null : true;
     }
     if ((inner = /^any\((.*)\)$/.exec(trimmed))) {
-      const values = inner[1] === '' ? [false] : splitArguments(inner[1]).map(standard);
+      const values = inner[1] === '' ? [false] : splitArguments(inner[1]).map(term => standard(term, targetCfg));
       // Likewise a member that is true makes the whole `any` true.
       return values.includes(true) ? true : values.includes(null) ? null : false;
     }
     if ((inner = /^not\((.*)\)$/.exec(trimmed))) {
-      const value = standard(inner[1]);
+      const value = standard(inner[1], targetCfg);
       return value === null ? null : !value;
     }
     if (trimmed === 'test') return true;
+    if (targetCfg && (targetCfg.has('unix') || targetCfg.has('windows'))) {
+      if (trimmed === 'unix' || trimmed === 'windows') return targetCfg.has(trimmed);
+      const target = /^(target_os|target_family)="[^"]+"$/.exec(trimmed);
+      if (target && [...targetCfg].some(line => line.startsWith(target[1] + '='))) return targetCfg.has(trimmed);
+    }
     if (/^feature="[^"]*"$/.test(trimmed)) return false;
     return null;
   };
@@ -99,65 +84,33 @@ const gatedFnsOf = (() => {
     parts.push(text.slice(start));
     return parts;
   };
-  const gates = (condition) => {
-    return standard(condition) === false;
-  };
-  const isTestFn = (lines, index) => {
-    // Anchored at the line start so a comment or a string that merely mentions
-    // `fn name` is never read as a function; `prefix` holds what stands before it.
-    const fn = /^(\s*(?:(?:#\[[^\]]*\]|\/\/[^\n]*)\s*)*)(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?(?:extern\s+"[^"]*"\s+)?fn\s+(\w+)/.exec(lines[index]);
-    if (!fn) return null;
-    // `#[test] fn case() {}` on one line: the attribute precedes the fn here.
-    if (/#\[(?:tokio::)?test/.test(fn[1])) return fn[2];
-    // Only a #[test] attribute makes it a test this parser requires; a helper
-    // compiled with the gate is never required. The attributes and comments of
-    // one item sit directly above it, however long its doc comment is: the scan
-    // ends at the first line of code, not after a fixed number of lines.
-    for (let k = index - 1; k >= 0; k--) {
-      const line = lines[k].trim();
-      if (/^#\[(?:tokio::)?test/.test(line)) return fn[2];
-      if (line && !line.startsWith('#[') && !line.startsWith('//')) break;
-    }
-    return null;
-  };
-  return (source, read = readFileSync) => {
-    // A caller that supplies its own reader (a test's fixture text) bypasses the
-    // per-path cache: the same path may stand for different text in one process.
-    if (read === readFileSync && cache.has(source)) return cache.get(source);
+  // Match declarations by the end offset of their function name. Two
+  // modules can declare the same name under different conditions.
+  return (text, targetCfg) => {
     const gated = new Set();
-    let text;
-    try { text = read(source, 'utf8'); } catch { cache.set(source, gated); return gated; }
     const lines = text.split('\n');
+    let offset = 0;
+    const starts = lines.map(line => {
+      const start = offset;
+      offset += line.length + 1;
+      return start;
+    });
+    const item = line => line.replace(/^(?:\s*#\[[^\]]*\])*\s*/, '');
+    const mark = k => {
+      const code = item(lines[k]);
+      const fn = /^(?:pub\s+)?(?:async\s+)?fn\s+\w+/.exec(code);
+      if (fn) gated.add(starts[k] + lines[k].length - code.length + fn[0].length);
+    };
     for (let i = 0; i < lines.length; i++) {
-      const gatedAttribute = conditionOf(lines[i]);
-      if (!gatedAttribute || !gates(gatedAttribute.condition)) continue;
-      // What the attribute applies to: on this line after the attribute, or on
-      // the next line when the attribute stands alone.
-      const inline = /^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/.test(gatedAttribute.tail);
-      // A gate that stands alone may be followed by its module's own attributes and
-      // doc comment; skip those, and stop at the first line of code.
-      let after = i + 1;
-      while (after < lines.length) {
-        const next = lines[after].trim();
-        if (!next || next.startsWith('//') || next.startsWith('#[')) { after += 1; continue; }
-        break;
-      }
-      const alone = gatedAttribute.tail.trim() === ''
-        && /^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/.test(lines[after] || '');
-      if (!inline && !alone) {
-        // Not a module: the attribute gates the item that follows it, possibly
-        // after further attributes (`#[cfg(…)] #[tokio::test] async fn …`).
-        // The item the attribute applies to follows its own attributes and doc
-        // comment; a line of code in between means the gate is not this test's.
-        for (let k = i + 1; k < lines.length; k++) {
-          const name = isTestFn(lines, k);
-          if (name) { gated.add(name); break; }
-          const line = lines[k].trim();
-          if (line && !line.startsWith('#[') && !line.startsWith('//')) break;
-        }
+      const attr = conditionOf(lines[i]);
+      if (!attr || standard(attr.condition, targetCfg) !== false) continue;
+      // Stop at the first item, including an import or helper on the cfg line.
+      let code = item(attr.tail);
+      while ((!code || code.startsWith('//')) && i + 1 < lines.length) code = item(lines[++i]);
+      if (!/^(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/.test(code)) {
+        mark(i);
         continue;
       }
-      if (alone) i = after;
       // Find the module's opening brace, then its matching close.
       const opensAt = lines[i].lastIndexOf('{');
       let depth = 0, end = i;
@@ -165,19 +118,15 @@ const gatedFnsOf = (() => {
         for (const ch of lines[end]) { if (ch === '{') depth++; else if (ch === '}') depth--; }
         if (end === i ? depth === 0 && opensAt >= 0 : depth <= 0) { if (end > i || opensAt >= 0) break; }
       }
-      for (let k = i; k <= end && k < lines.length; k++) {
-        const name = isTestFn(lines, k);
-        if (name) gated.add(name);
-      }
+      for (let k = i; k <= end && k < lines.length; k++) mark(k);
       i = end;
     }
-    if (read === readFileSync) cache.set(source, gated);
     return gated;
   };
 })();
 
 export function collectRustEvidence({ root, cwd, output, exitCode, watched,
-  allowFiltered = false,
+  allowFiltered = false, targetCfg,
   readDependency = path => readFileSync(path, 'utf8'), readSource = path => readFileSync(path, 'utf8') }) {
   const artifacts = new Map();
   const harnesses = [];
@@ -263,18 +212,19 @@ export function collectRustEvidence({ root, cwd, output, exitCode, watched,
     for (const source of sources) {
       const file = relative(root, source).split(sep).join('/');
       if (!watched.has(file)) continue;
-      let declared;
-      try {
-        declared = [...readSource(source).matchAll(/#\[(?:tokio::)?test(?:\([^]*?\))?\]\s*(?:(?:#\[[^]*?\]|\/\/[^\r\n]*)\s*)*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)/g)]
-          .map(match => match[1]);
-      } catch { continue; }
+      let text;
+      try { text = readSource(source); } catch { continue; }
+      const declarations = [...text.matchAll(/#\[(?:tokio::)?test(?:\([^]*?\))?\]\s*(?:(?:#\[[^]*?\]|\/\/[^\r\n]*)\s*)*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)/g)];
+      if (!declarations.length) continue;
+      const declared = declarations.map(match => match[1]);
       // A compiled helper or a cfg-disabled test module does not prove execution.
       // Attribute only source files whose declared tests all appeared in libtest.
       // A test fn inside a `#[cfg(...)]` module is the producer's own statement that
       // the fn is absent from builds without that configuration; requiring it here
       // would silently drop every file sharing source with a gated module, so the
       // requirement covers the tests this build actually declares as always-present.
-      const required = declared.filter(name => !gatedFnsOf(source, readSource).has(name));
+      const gated = gatedFnsOf(text, targetCfg);
+      const required = declarations.filter(match => !gated.has(match.index + match[0].length)).map(match => match[1]);
       if (!required.length || !required.every(name => harness.tests.some(test =>
         test.name === name || test.name.endsWith('::' + name)))) continue;
       const record = { status, counts, executable: harness.executable, tests: harness.tests.filter(test =>
@@ -458,13 +408,31 @@ function displayRustOutput(output, diagnostics = new Set()) {
   }
 }
 
+// Use the Rust toolchain environment supplied to Cargo. A multi-target
+// invocation or an unavailable compiler cannot establish one set of facts.
+function rustTargetCfg(cargoArgs, { cwd, env = process.env }) {
+  const targets = [];
+  for (let i = 0; i < cargoArgs.length && cargoArgs[i] !== '--'; i++) {
+    if (cargoArgs[i] === '--target') targets.push(cargoArgs[++i]);
+    else if (cargoArgs[i].startsWith('--target=')) targets.push(cargoArgs[i].slice('--target='.length));
+  }
+  if (targets.length > 1) return undefined;
+  const target = targets[0] ?? env.CARGO_BUILD_TARGET;
+  const result = spawnSync(env.RUSTC || env.CARGO_BUILD_RUSTC || 'rustc',
+    ['--print', 'cfg', ...(target ? ['--target', target] : [])],
+    { cwd, env, encoding: 'utf8', timeout: 10000 });
+  if (result.status !== 0) return undefined;
+  return new Set(result.stdout.split(/\r?\n/).filter(line => /^(unix$|windows$|target_(os|family)=)/.test(line)));
+}
+
 /** Use Cargo's artifact, test case and harness receipts in either schedule. */
 export function runRustTests({ root, watched, cargo, cargoArgs, spawnOptions, jobs = 1, assertUnchanged, timingPath, allowFiltered, docPackages, slots, onReady }) {
   if (!Number.isSafeInteger(jobs) || jobs < 1) throw new Error('Rust target jobs must be a positive integer');
   if (jobs > 1 && process.platform === 'win32') throw new Error('Rust target jobs require POSIX process groups');
   const directory = mkdtempSync(resolve(tmpdir(), 'anywhere-rust-tests-'));
   const cleanup = () => rmSync(directory, { recursive: true, force: true });
-  const collect = (output, exitCode) => collectRustEvidence({ root, cwd: spawnOptions.cwd, output, exitCode, watched, allowFiltered });
+  const targetCfg = rustTargetCfg(cargoArgs, spawnOptions);
+  const collect = (output, exitCode) => collectRustEvidence({ root, cwd: spawnOptions.cwd, output, exitCode, watched, allowFiltered, targetCfg });
   if (jobs > 1) {
     const diagnostics = new Set();
     // An explicit performance history outlives the result file that a suite
@@ -962,20 +930,35 @@ export async function recordNodeEvidence({ root, config, files, scope }) {
  *     host. Off Windows it blocks like any other gap unless the caller
  *     explicitly chose to defer Windows evidence (`deferWindows`); on Windows
  *     itself it is always a real gap.
+ *   - `posix`: the mirror image. Every file in the gap is declared POSIX-native
+ *     under `posix_native_evidence`, anchored the same way: a test that exists
+ *     only for bash, sandbox-exec or macOS hosts. The evidence is produced only
+ *     off Windows. On Windows it blocks like any other gap unless the caller
+ *     explicitly chose to defer POSIX evidence (`deferPosix`); off Windows it is
+ *     always a real gap. A file declared both Windows- and POSIX-native counts
+ *     as Windows-native here; the check refuses such a declaration.
  *   - `lane`: the files run in a named lane of this repository. The lane is read
  *     from the configuration, never from a second list: `cluster_commands` for a
  *     declared PostgreSQL or MySQL file, the complete cluster lane for a
  *     `shared` file, and the standard suite for anything else.
  *
  * Also returned: `undeclared`, the declared Windows-native files that no
- * scenario in the same declaration binds. `tests` is a list of paths, so on
- * its own it can exempt any file whatever; anchoring it to `scenarios` closes
- * that. Such an entry exempts nothing and is reported for the caller to block.
+ * scenario in the same declaration binds, and `undeclaredPosix`, the same for
+ * `posix_native_evidence.tests`. `tests` is a list of paths, so on its own it
+ * can exempt any file whatever; anchoring it to `scenarios` closes that. Such
+ * an entry exempts nothing and is reported for the caller to block.
  *
  * Pure: no files are read, so a test can hand in its own bindings and results.
- * `deferred` only says this gap is the kind `--defer-windows` may put off.
+ * `deferred` only says this gap is the kind `--defer-windows` or `--defer-posix`
+ * may put off, on the one host each is allowed on.
+ *
+ * A deferral is for a record this host cannot write. A `fail` record is one it
+ * did write: the test ran here and failed, so no declaration may put that off.
+ * Such files are listed in `failed`, with their lanes in `failedLanes` (a subset
+ * of `lanes`), and a gap with any of them is never `deferred`; `kind` then only
+ * says where the declaration expected the records to come from.
  */
-export function scenarioEvidenceGaps({ held, results, config, platform = process.platform, deferWindows = false }) {
+export function scenarioEvidenceGaps({ held, results, config, platform = process.platform, deferWindows = false, deferPosix = false }) {
   const declared = config.evidence?.cluster_files ?? {};
   const databaseOf = file => ['postgres', 'mysql', 'shared'].find(name => (declared[name] ?? []).includes(file)) ?? null;
   const declaredCommands = config.evidence?.cluster_commands;
@@ -1001,27 +984,35 @@ export function scenarioEvidenceGaps({ held, results, config, platform = process
     if (database) return commands[database] ?? `npm test -- --with-cluster=${database === 'postgres' ? 'pg' : database}`;
     return 'npm test';
   };
-  // The exemption is anchored: a declared file counts as Windows-native only
-  // when a scenario named by the same declaration binds it.
-  const native = config.windows_native_evidence ?? {};
-  const nativeScenarios = new Set(native.scenarios ?? []);
-  const nativeFiles = new Set(native.tests ?? []);
-  const boundByNativeScenario = new Set(
-    [...nativeScenarios].flatMap(scenario => held.get(scenario) ?? []));
-  const windowsOnly = new Set([...nativeFiles].filter(file => boundByNativeScenario.has(file)));
-  const undeclared = [...nativeFiles].filter(file => !boundByNativeScenario.has(file));
+  // The exemption is anchored: a declared file counts as native only when a
+  // scenario named by the same declaration binds it. Windows-native and
+  // POSIX-native are declared apart, each with its own anchored set.
+  const anchored = key => {
+    const native = config[key] ?? {};
+    const bound = new Set([...(native.scenarios ?? [])].flatMap(scenario => held.get(scenario) ?? []));
+    const tests = [...(native.tests ?? [])];
+    return { only: new Set(tests.filter(file => bound.has(file))), undeclared: tests.filter(file => !bound.has(file)) };
+  };
+  const windows = anchored('windows_native_evidence');
+  const posix = anchored('posix_native_evidence');
   const gaps = [];
   for (const [scenario, files] of held) {
     if (!files.length) continue;
     const missing = files.filter(file => results[`test:${file}`] !== 'pass');
     if (!missing.length) continue;
-    const kind = missing.every(file => windowsOnly.has(file)) ? 'windows' : 'lane';
+    const every = set => missing.every(file => set.has(file));
+    const failed = missing.filter(file => results[`test:${file}`] === 'fail');
+    const kind = every(windows.only) ? 'windows' : every(posix.only) ? 'posix' : 'lane';
     gaps.push({
-      scenario, kind, files: missing,
-      // The deferral is the caller's explicit choice, never the host's alone.
-      deferred: kind === 'windows' && platform !== 'win32' && deferWindows,
+      scenario, kind, files: missing, failed,
+      // Each deferral is the caller's explicit choice, never the host's alone, and
+      // only on the host that cannot produce the evidence. A record that says the
+      // test ran here and failed is that host's own verdict: it is not put off.
+      deferred: !failed.length && ((kind === 'windows' && platform !== 'win32' && deferWindows)
+        || (kind === 'posix' && platform === 'win32' && deferPosix)),
       lanes: [...new Set(missing.map(laneOf))].sort(),
+      failedLanes: [...new Set(failed.map(laneOf))].sort(),
     });
   }
-  return { gaps, undeclared };
+  return { gaps, undeclared: windows.undeclared, undeclaredPosix: posix.undeclared };
 }

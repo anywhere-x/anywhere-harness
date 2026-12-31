@@ -1197,6 +1197,8 @@ fn valid_agent(agent: &Value) -> bool {
             "workspace",
             "context_usage",
             "last_call",
+            "run_usage",
+            "session_usage",
             "last_activity_at",
         ],
     ) && agent["rev"].as_i64().is_some()
@@ -1213,9 +1215,18 @@ fn valid_agent(agent: &Value) -> bool {
         && ["started_at", "finished_at", "last_activity_at"]
             .into_iter()
             .all(|key| agent[key].is_null() || agent[key].is_number())
-        && ["pending_config", "last_call"]
-            .into_iter()
-            .all(|key| agent[key].is_null())
+        && agent["pending_config"].is_null()
+        && ["run_usage", "session_usage"].iter().all(|key| {
+            let u = &agent[*key];
+            u.is_null() || (only_keys(u, &["prompt_tokens", "completion_tokens", "cached_tokens", "cache_hit_rate"])
+                && ["prompt_tokens","completion_tokens","cached_tokens"].iter().all(|k| u[*k].is_null() || u[*k].is_u64())
+                && (u["cache_hit_rate"].is_null() || u["cache_hit_rate"].as_f64().is_some_and(|v| (0.0..=1.0).contains(&v))))
+        })
+        && (agent["last_call"].is_null() || (only_keys(&agent["last_call"], &[
+            "prompt_tokens", "completion_tokens", "cached_tokens", "cache_creation_tokens", "first_token_ms",
+            "text_first_ms", "duration_ms", "tokens_per_s"])
+            && agent["last_call"]["duration_ms"].is_number()
+            && agent["last_call"].as_object().is_some_and(|obj| obj.values().all(|v| v.is_null() || v.as_f64().is_some_and(|x| x >= 0.)))))
         && valid_workspace(&agent["workspace"])
         && super::super::rewind_fork::InheritedSubagent::valid_list(&agent["inherited_subagents"])
         && super::ToolSourceSummary::valid_list(&agent["tool_sources"])

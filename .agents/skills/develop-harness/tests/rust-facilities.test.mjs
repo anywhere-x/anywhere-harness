@@ -49,8 +49,9 @@ test("patrol cannot update the view directly", () => {
 });
 
 test("a lease port cannot accept the caller's current time", () => {
+  // The match allows either line ending: a Windows checkout carries CRLF.
   const actual = failures(store + "store/lease.rs", source =>
-    source.replace("fn renew_lease(\n        &self,", "fn renew_lease(\n        &self,\n        now: f64,"));
+    source.replace(/fn renew_lease\(\r?\n        &self,/, "fn renew_lease(\n        &self,\n        now: f64,"));
   assert.deepEqual(actual.map(error => error.id), ["N-04"]);
 });
 
@@ -68,7 +69,7 @@ test("a business path cannot send hints around the message bus port", () => {
 
 test("a wake hint must declare the product", () => {
   const actual = failures(server + "message_bus/mod.rs", source =>
-    source.replace("Wake {\n        product_id: String,", "Wake {"));
+    source.replace(/Wake \{\r?\n        product_id: String,/, "Wake {"));
   assert.deepEqual(actual.map(error => error.id), ["MB-01"]);
 });
 

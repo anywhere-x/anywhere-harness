@@ -73,7 +73,8 @@ function captureStartupDiagnostic(stderr: NonNullable<ChildProcess["stderr"]>) {
 
 export interface StartEngineOptions {
   /** 引擎可执行文件路径（RT-03 两个来源之一：宿主指定）。省略时解析当前平台的 npm 平台包
-   * `@anywhere-x/engine-<os>-<cpu>` 里的可执行文件。相对路径按宿主工作目录解析。 */
+   * `@anywhere-x/engine-<os>-<cpu>` 里的可执行文件。相对路径按宿主工作目录解析。
+   * 给了但为空或仅含空白时拒绝启动，不当作省略。 */
   executablePath?: string;
   /** 引擎数据根（RT-07）：引擎实例的地盘——SQLite 库（配置里相对路径按它解析）、
    * 锁文件、临时配置都落在它下面。不给则用临时目录，停止时清理。
@@ -322,10 +323,18 @@ export async function stopEngine(engine: EngineProcess): Promise<StopResult> {
  * 引擎可执行文件恰好来自两个来源之一，顺序固定（RT-03）：宿主以 executablePath 参数指定
  * （相对路径按宿主工作目录解析），否则当前平台的 npm 平台包。没有任何环境变量指名引擎可执行文件。
  * 不搜索 PATH，不在文件系统上按约定位置查找，不使用同级的源码或构建目录。
+ * 只有省略（undefined；JSON 选项对象里表示缺省的 null 也一样）才算未指定：给了但为空或仅含空白，是指定却
+ * 没指名任何文件，在创建数据根和子进程之前拒绝，指名两个来源并说明给的是空白，不退回平台包。
+ * 宿主的路径变量没配上时，不能悄悄启动平台包里的另一个引擎。
  */
 async function engineExecutable(options: Pick<StartEngineOptions, "executablePath">): Promise<string> {
   const designated = options.executablePath;
-  if (designated?.trim()) {
+  // `null` is outside the declared type, but it is what a JSON options object carries for an absent value,
+  // and it reads as omitted, as it always has. Any other non-string throws the TypeError it always threw.
+  // The blank designation is refused here, before the entry package is loaded, so that nothing is
+  // imported, created or started for it.
+  if (designated != null && !designated.trim()) throw new Error(blankDesignation());
+  if (designated != null) {
     // Resolve against the host cwd before starting the child in its data directory.
     return resolve(designated);
   }
@@ -354,6 +363,14 @@ function noEngineSource(): string {
   return "未指定引擎可执行文件路径，当前平台也未安装可用的引擎平台包。"
     + "请设置 StartEngineOptions.executablePath，"
     + "或安装当前平台的 @anywhere-x/engine-<os>-<cpu>。";
+}
+
+// Its own message, not `noEngineSource()`: the platform package may well be installed here, and a host
+// told to install it would install it and be refused again. What was wrong is the blank designation.
+function blankDesignation(): string {
+  return "StartEngineOptions.executablePath 给了但为空或仅含空白，未指名任何引擎可执行文件，不退回平台包。"
+    + "请设置非空的 StartEngineOptions.executablePath，"
+    + "或省略它并安装当前平台的 @anywhere-x/engine-<os>-<cpu>。";
 }
 
 /** RT-10: explicit offline operation. Never infer a remote store from the host environment. */

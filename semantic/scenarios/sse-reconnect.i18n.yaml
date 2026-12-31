@@ -2,18 +2,18 @@
 # a hash of its English and Chinese prose outside code blocks.
 # After editing either side, bring the other along and re-record with:
 #   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/sse-reconnect.md
-/event-stream-reconnect-continuing-from-the-pipe-catching-up-by-revision-after-truncation-heartbeat-as-the-backstop-for-lost-pushes-and-redis-in-the-cluster:
+/event-stream-reconnect-the-cursor-goes-back-in-the-body-and-resumes-from-the-committed-state-a-rewind-resets-it-a-revoked-key-closes-it:
   en: 6f96855a30580ade
   zh: 36929901234bd4fa
-/event-stream-reconnect-continuing-from-the-pipe-catching-up-by-revision-after-truncation-heartbeat-as-the-backstop-for-lost-pushes-and-redis-in-the-cluster/given:
-  en: 0847d39f101f5df5
-  zh: d284f83edfa7d023
-/event-stream-reconnect-continuing-from-the-pipe-catching-up-by-revision-after-truncation-heartbeat-as-the-backstop-for-lost-pushes-and-redis-in-the-cluster/when:
-  en: dbe449c6992f1cea
-  zh: 6c1a3bc8f363b6cf
-/event-stream-reconnect-continuing-from-the-pipe-catching-up-by-revision-after-truncation-heartbeat-as-the-backstop-for-lost-pushes-and-redis-in-the-cluster/then:
-  en: 11e5f518bd4c5114
-  zh: 7ee7fb062084984a
-/event-stream-reconnect-continuing-from-the-pipe-catching-up-by-revision-after-truncation-heartbeat-as-the-backstop-for-lost-pushes-and-redis-in-the-cluster/glossary:
-  en: dc6b2751b1a9450c
-  zh: e4c0eeb12bef2eb0
+/event-stream-reconnect-the-cursor-goes-back-in-the-body-and-resumes-from-the-committed-state-a-rewind-resets-it-a-revoked-key-closes-it/given:
+  en: 65e3803470461449
+  zh: c5125f1ccfa739da
+/event-stream-reconnect-the-cursor-goes-back-in-the-body-and-resumes-from-the-committed-state-a-rewind-resets-it-a-revoked-key-closes-it/when:
+  en: 574249576c5debed
+  zh: 241668f8328cf5bc
+/event-stream-reconnect-the-cursor-goes-back-in-the-body-and-resumes-from-the-committed-state-a-rewind-resets-it-a-revoked-key-closes-it/then:
+  en: 3dd0b0098e4c56aa
+  zh: 3e1bd6613860b73a
+/event-stream-reconnect-the-cursor-goes-back-in-the-body-and-resumes-from-the-committed-state-a-rewind-resets-it-a-revoked-key-closes-it/glossary:
+  en: cb6e7a5c57bcd195
+  zh: e107fff5f22eecce

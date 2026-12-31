@@ -8,14 +8,14 @@ WITH clock AS MATERIALIZED (
         $18::text[], $19::bigint[], $20::boolean[], $21::text[], $22::double precision[],
         $23::boolean[], $24::bigint[], $25::text[], $26::text[], $27::boolean[],
         $28::text[], $29::bigint[], $30::boolean[], $31::bigint[], $32::boolean[],
-        $33::bigint[], $56::text[], $57::boolean[], $58::bytea[], $59::bigint[]
+        $33::bigint[], $56::text[], $57::boolean[], $58::bytea[], $59::bigint[], $60::text[]
     ) WITH ORDINALITY AS input(
         sid, aid, rid, first_seq, last_seq, revision,
         next_step, model_seq, model_outcome, tools, last_end, changed,
         outcome, reason, set_transport, transport, meter, set_blocks,
         pending_blocks, deadline, inbox_wait, overflow, dispatch_key, dispatch_digest,
         processes, catalogue, notice, retire, previous_head, is_main,
-        archive_seq, parent_to_raise, set_answer, answer_body, answer_locator, slot
+        archive_seq, parent_to_raise, set_answer, answer_body, answer_locator, metrics, slot
     )
 ), draft AS MATERIALIZED (
     SELECT * FROM unnest(
@@ -73,7 +73,7 @@ WITH clock AS MATERIALIZED (
           ELSE dispatch_run END,
       last_completed = CASE WHEN h.outcome = 'completed' THEN clock.now ELSE last_completed END,
       last_model_transport = CASE WHEN h.set_transport THEN h.transport ELSE last_model_transport END,
-      context_used = h.meter, context_archive_seq = COALESCE(h.archive_seq::bigint, context_archive_seq),
+      model_metrics = COALESCE(h.metrics, model_metrics), context_used = h.meter, context_archive_seq = COALESCE(h.archive_seq::bigint, context_archive_seq),
       blocks = CASE WHEN h.set_blocks THEN h.pending_blocks ELSE blocks END,
       block_deadline = CASE WHEN h.set_blocks THEN h.deadline ELSE block_deadline END,
       block_inbox_wait = CASE WHEN h.set_blocks THEN h.inbox_wait ELSE block_inbox_wait END,

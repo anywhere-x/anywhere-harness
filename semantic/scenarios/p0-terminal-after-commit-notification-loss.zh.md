@@ -2,6 +2,7 @@
 id: p0-terminal-after-commit-notification-loss
 title: 结案已提交但通知丢失，仍能读到唯一的正式终态
 proves: [C-01, C-02, C-03, T-10, S-07, L-05, MB-02]
+edge: [服务接口：提交后、推送前提交方节点崩溃, 服务接口：SSE 连接长时间没有事件]
 ---
 
 # 结案已提交但通知丢失，仍能读到唯一的正式终态

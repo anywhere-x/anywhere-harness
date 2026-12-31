@@ -133,9 +133,13 @@ async function runProtectedCommand() {
       ...process.env,
       CARGO_LOG: [process.env.CARGO_LOG, fingerprintLog + "=debug"].filter(Boolean).join(","),
     } : process.env;
+    // A script in Cargo's place is run by Node: macOS executes a `.mjs` with a shebang straight
+    // from its path, Windows answers EFTYPE. (The cluster tier hands the driver its Cargo proxy.)
+    const script = process.platform === "win32" && /\.(?:m?js)$/i.test(executable);
     const child = merged
       ? spawn("/bin/sh", ["-c", 'exec "$@" 2>&1', "cargo", executable, ...args], { stdio: [0, "pipe", 2], env })
-      : spawn(executable, args, { stdio: track ? [0, "pipe", "pipe"] : "inherit", env });
+      : spawn(script ? process.execPath : executable, script ? [executable, ...args] : args,
+        { stdio: track ? [0, "pipe", "pipe"] : "inherit", env });
     const signals = ["SIGINT", "SIGTERM"];
     const listeners = signals.map(signal => {
       const forward = () => child.kill(signal);
@@ -214,12 +218,30 @@ async function forwardCargoOutput(input, output, directory, units) {
     if (event.reason === "compiler-artifact" && Array.isArray(event.filenames)) {
       recordPaths(event.filenames, directory, units);
       // On Windows Cargo emits a bin's dep-info beside the extensionless
-      // target name, while compiler-artifact reports the `.exe` path. Protect
-      // that companion output with the executable's cache-use receipt too.
+      // target name, while compiler-artifact reports the `.exe` path, and it
+      // writes a bin's outputs unhashed beside the hashed ones in `deps/`
+      // (`<crate>.exe`, `<crate>.d`, ...). The event names none of them; each
+      // is protected with the executable's cache-use receipt.
       if (process.platform === "win32" && typeof event.executable === "string") {
-        const depInfo = event.executable.replace(/\.exe$/iu, "") + ".d";
-        const inside = relative(directory, depInfo);
-        if (inside && inside.split(sep)[0] !== ".." && !isAbsolute(inside)) units.add("file:" + depInfo);
+        const executable = event.executable;
+        const companions = [executable.replace(/\.exe$/iu, "") + ".d"];
+        const parts = relative(directory, executable).split(sep);
+        const deps = parts.lastIndexOf("deps");
+        // The executable is reported either uplifted under the profile or in its `deps/`.
+        const profile = join(directory, ...(deps >= 0 ? parts.slice(0, deps) : parts.slice(0, -1)));
+        if (typeof event.target?.name === "string") {
+          const crate = event.target.name.replaceAll("-", "_");
+          const hashed = join(profile, "deps");
+          try {
+            for (const entry of readdirSync(hashed, { withFileTypes: true })) {
+              if (entry.isFile() && entry.name.startsWith(`${crate}.`)) companions.push(join(hashed, entry.name));
+            }
+          } catch { /* no deps directory: nothing to protect */ }
+        }
+        for (const companion of companions) {
+          const inside = relative(directory, companion);
+          if (inside && inside.split(sep)[0] !== ".." && !isAbsolute(inside)) units.add("file:" + companion);
+        }
       }
     } else if (event.reason === "build-script-executed") {
       recordPaths([event.out_dir], directory, units);

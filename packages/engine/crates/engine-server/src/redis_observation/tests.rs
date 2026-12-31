@@ -1,9 +1,13 @@
 use std::{
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Child, Command, ExitStatus, Stdio},
     time::Duration,
 };
+
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+#[cfg(not(unix))]
+use tokio::io::AsyncWriteExt;
 
 use rusqlite::{Connection as Sql, params};
 use tempfile::TempDir;
@@ -25,6 +29,59 @@ const OTHER: Target<'_> = Target {
     agent_id: "other",
 };
 const DEADLINE: Duration = Duration::from_secs(5);
+// How many ports a Windows server is started on before one whose bind keeps being refused is
+// reported. Each start takes a fresh reservation, so a run of losses this long is a port held
+// for good, not a parallel fixture letting one go.
+#[cfg(not(unix))]
+const START_ATTEMPTS: u8 = 5;
+
+/// What a server that exited before it answered PING said, on either stream.
+struct Exited {
+    status: ExitStatus,
+    said: String,
+}
+
+impl Exited {
+    /// The failure it always was: the server's own words, so one that exits at once says why.
+    fn report(self, binary: &Path) -> ! {
+        panic!(
+            "isolated Redis at {} exited {} before PING{}{}",
+            binary.display(),
+            self.status,
+            if self.said.is_empty() { "" } else { ":\n" },
+            self.said
+        );
+    }
+}
+
+/// Whether what an exited server said is the system refusing it its port because another
+/// process took it: `EADDRINUSE` as the Cygwin build prints it, or `WSAEADDRINUSE` in Winsock's
+/// own words.
+#[cfg(not(unix))]
+fn port_taken(said: &str) -> bool {
+    let said = said.to_ascii_lowercase();
+    said.contains("address already in use") || said.contains("only one usage of each socket address")
+}
+
+/// A loopback port that was free a moment ago.
+#[cfg(not(unix))]
+fn reserve_port() -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.local_addr().unwrap().port()
+}
+
+/// The Redis the tests are told to run, by absolute path.
+fn redis_server() -> PathBuf {
+    let binary = PathBuf::from(
+        std::env::var_os("ENGINE_TEST_REDIS_SERVER")
+            .expect("set ENGINE_TEST_REDIS_SERVER or run these tests through npm test"),
+    );
+    assert!(
+        binary.is_absolute(),
+        "Redis test binary must be an absolute path"
+    );
+    binary
+}
 
 pub(crate) struct IsolatedRedis {
     process: Child,
@@ -38,67 +95,105 @@ impl IsolatedRedis {
     }
 
     async fn start_with_probe() -> (Self, RedisObservation) {
-        let binary = PathBuf::from(
-            std::env::var_os("ENGINE_TEST_REDIS_SERVER")
-                .expect("set ENGINE_TEST_REDIS_SERVER or run these tests through npm test"),
-        );
-        assert!(
-            binary.is_absolute(),
-            "Redis test binary must be an absolute path"
-        );
+        let binary = redis_server();
         // macOS has a short Unix socket path limit. The random directory is mode 0700.
-        let data = tempfile::Builder::new()
-            .prefix("engine-observe-")
-            .permissions(std::fs::Permissions::from_mode(0o700))
-            .tempdir_in("/tmp")
-            .unwrap();
-        assert_eq!(
-            data.path().metadata().unwrap().permissions().mode() & 0o077,
-            0
-        );
-        let socket = data.path().join("redis.sock");
-        let process = Command::new(&binary)
+        #[cfg(unix)]
+        {
+            let mut server = Self::command(&binary);
+            let (data, address) = {
+                let data = tempfile::Builder::new()
+                    .prefix("engine-observe-")
+                    .permissions(std::fs::Permissions::from_mode(0o700))
+                    .tempdir_in("/tmp")
+                    .unwrap();
+                assert_eq!(
+                    data.path().metadata().unwrap().permissions().mode() & 0o077,
+                    0
+                );
+                let socket = data.path().join("redis.sock");
+                server
+                    .current_dir(data.path())
+                    .args(["--port", "0", "--unixsocket"])
+                    .arg(&socket)
+                    .args(["--unixsocketperm", "700"]);
+                (data, redis::ConnectionAddr::Unix(socket))
+            };
+            let mut fixture = Self::spawned(&binary, data, address, server.spawn());
+            match fixture.accepts_ping(Instant::now() + DEADLINE).await {
+                Ok(ping) => (fixture, ping),
+                Err(exit) => exit.report(&binary),
+            }
+        }
+        // Windows has no Unix socket: the server listens on a loopback port instead, reserved
+        // by binding it and letting go. That leaves the port free to be taken before this server
+        // binds it, and under the parallel suite, where every fixture binds port 0, one is: the
+        // server exits at once with the system's "address already in use". Such an exit, and no
+        // other, starts the server again on a fresh reservation, at most START_ATTEMPTS times and
+        // within the one deadline. The working directory holds nothing (no snapshot, no
+        // append-only file); Winsock reads the system directory out of SystemRoot. What it prints
+        // is kept, so a server that exits says why; warnings and worse only, because nobody reads
+        // the pipe while it runs.
+        #[cfg(not(unix))]
+        {
+            Self::start_on_a_loopback_port(&binary, reserve_port).await
+        }
+    }
+
+    /// The server's command before the address it listens on.
+    fn command(binary: &Path) -> Command {
+        let mut server = Command::new(binary);
+        server
             .env_clear()
-            .current_dir(data.path())
-            .args(["--port", "0", "--unixsocket"])
-            .arg(&socket)
-            .args([
-                "--unixsocketperm",
-                "700",
-                "--save",
-                "",
-                "--appendonly",
-                "no",
-            ])
+            .args(["--save", "", "--appendonly", "no"])
             .args(["--protected-mode", "yes", "--daemonize", "no"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .spawn()
-            .unwrap_or_else(|error| {
-                panic!(
-                    "could not start isolated Redis at {}: {error}",
-                    binary.display()
-                )
-            });
+            .stderr(Stdio::null());
+        server
+    }
+
+    /// The fixture for a server `spawned` to listen on `address`, working in `data`.
+    fn spawned(
+        binary: &Path,
+        data: TempDir,
+        address: redis::ConnectionAddr,
+        spawned: std::io::Result<Child>,
+    ) -> Self {
+        let process = spawned.unwrap_or_else(|error| {
+            panic!(
+                "could not start isolated Redis at {}: {error}",
+                binary.display()
+            )
+        });
         let info = redis::ConnectionInfo {
-            addr: redis::ConnectionAddr::Unix(socket),
+            addr: address,
             redis: redis::RedisConnectionInfo::default(),
         };
-        let mut fixture = Self {
+        Self {
             process,
             _data: data,
             client: redis::Client::open(info).unwrap(),
-        };
-        let deadline = Instant::now() + DEADLINE;
-        let ping = fixture.bus();
+        }
+    }
+
+    /// The probe, once the server has answered PING; `Err` is what a server that exited first
+    /// said, read to the end of both pipes.
+    async fn accepts_ping(&mut self, deadline: Instant) -> Result<RedisObservation, Exited> {
+        let ping = self.bus();
         loop {
-            assert_eq!(
-                fixture.process.try_wait().unwrap(),
-                None,
-                "isolated Redis exited before PING"
-            );
+            if let Some(status) = self.process.try_wait().unwrap() {
+                use std::io::Read;
+                let mut said = String::new();
+                if let Some(printed) = self.process.stdout.as_mut() {
+                    let _ = printed.read_to_string(&mut said);
+                }
+                if let Some(printed) = self.process.stderr.as_mut() {
+                    let _ = printed.read_to_string(&mut said);
+                }
+                return Err(Exited { status, said });
+            }
             if ping.ready().await.unwrap() {
-                return (fixture, ping);
+                return Ok(ping);
             }
             assert!(
                 Instant::now() < deadline,
@@ -108,11 +203,45 @@ impl IsolatedRedis {
         }
     }
 
+    /// Starts the server on a port from each call of `reserve` until one is its own, as the
+    /// Windows branch of [`Self::start_with_probe`] says.
+    #[cfg(not(unix))]
+    async fn start_on_a_loopback_port(
+        binary: &Path,
+        mut reserve: impl FnMut() -> u16,
+    ) -> (Self, RedisObservation) {
+        let deadline = Instant::now() + DEADLINE;
+        for attempt in 1..=START_ATTEMPTS {
+            let data = tempfile::Builder::new()
+                .prefix("engine-observe-")
+                .tempdir()
+                .unwrap();
+            let port = reserve();
+            let mut server = Self::command(binary);
+            server
+                .current_dir(data.path())
+                .env("SystemRoot", std::env::var_os("SystemRoot").unwrap_or_default())
+                .args(["--port", &port.to_string()])
+                .args(["--bind", "127.0.0.1"])
+                .args(["--loglevel", "warning"])
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+            let address = redis::ConnectionAddr::Tcp("127.0.0.1".to_owned(), port);
+            let mut fixture = Self::spawned(binary, data, address, server.spawn());
+            match fixture.accepts_ping(deadline).await {
+                Ok(ping) => return (fixture, ping),
+                Err(exit) if attempt < START_ATTEMPTS && port_taken(&exit.said) => continue,
+                Err(exit) => exit.report(binary),
+            }
+        }
+        unreachable!("the last start either returns or reports")
+    }
+
     pub(crate) fn bus(&self) -> RedisObservation {
         self.bus_at(0, "test-deployment")
     }
 
-    fn bus_at(&self, db: i64, namespace: &str) -> RedisObservation {
+    pub(crate) fn bus_at(&self, db: i64, namespace: &str) -> RedisObservation {
         let mut info = self.client.get_connection_info().clone();
         info.redis.db = db;
         RedisObservation::new(redis::Client::open(info).unwrap(), namespace).unwrap()
@@ -187,6 +316,35 @@ async fn expect_docs(reader: &mut dyn ObservationReader, after: &Cursor, expecte
         }
         _ => panic!("expected a docs event"),
     }
+}
+
+// A port another process holds, as one that took it between its reservation and the server's
+// bind holds it, costs a start and nothing else: the next reservation is asked for, and the
+// fixture that comes up is the server on that port.
+#[cfg(not(unix))]
+#[tokio::test]
+async fn a_taken_port_costs_a_start_and_the_server_comes_up_on_the_next_reservation() {
+    let taker = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let taken = taker.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        // Answered as a server that is not the fixture's, so the probe is not kept waiting.
+        while let Ok((mut socket, _)) = taker.accept().await {
+            let _ = socket.write_all(b"-ERR another server\r\n").await;
+        }
+    });
+    let mut starts = 0;
+    let (fixture, ping) = IsolatedRedis::start_on_a_loopback_port(&redis_server(), || {
+        starts += 1;
+        if starts <= 2 { taken } else { reserve_port() }
+    })
+    .await;
+    // Three when nothing else takes the fresh port; one more start for each time something does.
+    assert!((3..=i32::from(START_ATTEMPTS)).contains(&starts), "starts: {starts}");
+    assert!(ping.ready().await.unwrap());
+    assert_ne!(
+        fixture.client.get_connection_info().addr,
+        redis::ConnectionAddr::Tcp("127.0.0.1".to_owned(), taken)
+    );
 }
 
 // @scenario redis-resource-capacity-budget@7788a7fa588d832a

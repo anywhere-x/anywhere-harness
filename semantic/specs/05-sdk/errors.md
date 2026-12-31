@@ -58,8 +58,8 @@ Responding to an item that is already closed or does not exist returns `BLOCK_NO
 
 | 场景 | 结果 | 约束 |
 |---|---|---|
-| 实现抛出一个不在目录里的码 | 契约检查失败（openapi.mjs 比对目录与实现） | 本章 |
-| 目录里的码在实现里不存在 | 契约检查失败（同一个比对，多或少都失败） | 本章 |
+| 实现抛出一个不在目录里的码 | 引擎自己的测试失败（Rust 路由及其抛出的码由它们钉住）；SDK 的表或规范路由表与目录不一致时 openapi.mjs 失败 | 本章 |
+| 目录里的码在实现里不存在 | 同一组引擎测试失败（目录双向闭合，多或少都失败） | 本章 |
 
 ## Key trade-offs
 

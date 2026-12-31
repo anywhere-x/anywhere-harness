@@ -16,7 +16,7 @@ use anywhere_engine_runtime::{
 };
 use anywhere_engine_store::store::{
     CompactionScope, LeaseReadPurpose, LeaseStatus, LeaseStore, LeaseToken, RunVersion,
-    lease_read_scope,
+    average_output_rate, lease_read_scope,
     observe::docs::CommittedDocsStore,
 };
 use tokio::{
@@ -241,7 +241,7 @@ enum Progress {
     /// CF-30: the attempt opens with the Run's model-output replacer. Every text,
     /// thinking and tool-argument fragment of this attempt is redacted before it
     /// reaches the live document; `None` keeps the pre-CF-30 pass-through.
-    Started(Option<Arc<OutputRedactor>>),
+    Started(Instant, Option<Arc<OutputRedactor>>),
     Delta(Fragment, String),
     ToolCall {
         index: u64,
@@ -552,8 +552,10 @@ impl<S: LeaseStore + CommittedDocsStore + Clone + 'static> RunLive<S> {
             RunProgressKind::AttemptStarted => {
                 // CF-30: hand this attempt the Run's replacer. The control slot
                 // carries it ahead of every queued fragment of the attempt.
+                // Capture dispatch before the publication queue can delay the first fragment.
+                let started = Instant::now();
                 let redactor = self.model_redactor.lock().unwrap().clone();
-                self.enqueue_progress(run, step, Some(attempt), true, || Progress::Started(redactor));
+                self.enqueue_progress(run, step, Some(attempt), true, || Progress::Started(started, redactor));
             }
             RunProgressKind::TextDelta(text) if !text.is_empty() => {
                 self.enqueue_split(run, step, attempt, text, |piece| {
@@ -1247,7 +1249,7 @@ impl<S: LeaseStore + CommittedDocsStore> Consumer<'_, S> {
             event => {
                 self.flush().await;
                 match event {
-                    Progress::Started(redactor) => self.start_attempt(step, number, redactor).await,
+                    Progress::Started(started, redactor) => self.start_attempt(step, number, started, redactor).await,
                     Progress::Retry(wait) if self.is_current(step, number) => {
                         self.start_retry(step, number, wait).await
                     }
@@ -1258,7 +1260,7 @@ impl<S: LeaseStore + CommittedDocsStore> Consumer<'_, S> {
         }
     }
 
-    async fn start_attempt(&mut self, step: u64, number: u64, redactor: Option<Arc<OutputRedactor>>) {
+    async fn start_attempt(&mut self, step: u64, number: u64, started: Instant, redactor: Option<Arc<OutputRedactor>>) {
         if self
             .attempt
             .as_ref()
@@ -1284,12 +1286,12 @@ impl<S: LeaseStore + CommittedDocsStore> Consumer<'_, S> {
         if let Some(previous) = self.attempt.take().filter(|attempt| attempt.step == step) {
             keys.extend(previous.tool_calls.into_values().filter_map(|preview| preview.key));
         }
-        let started_at = epoch_seconds();
+        let started_at = epoch_seconds() - started.elapsed().as_secs_f64();
         self.attempt = Some(Attempt {
             step,
             number,
             started_at,
-            started: Instant::now(),
+            started,
             first_token_ms: None,
             marker_retirement_started: false,
             text: FragmentState::default(),
@@ -1442,21 +1444,19 @@ impl<S: LeaseStore + CommittedDocsStore> Consumer<'_, S> {
         } = delta;
         let current = self.attempt.as_mut().expect("active attempt");
         let first = current.first_token_ms.is_none();
-        let first_token_ms = *current
-            .first_token_ms
-            .get_or_insert_with(|| current.started.elapsed().as_millis() as u64);
+        let elapsed = current.started.elapsed();
+        let first_token_ms = *current.first_token_ms.get_or_insert(elapsed.as_millis() as u64);
         let end_thinking = matches!(fragment, Fragment::Text)
             && current.thinking.chars > 0
             && !current.thinking_ended;
         current.thinking_ended |= end_thinking;
         let started_at = current.started_at;
-        let elapsed = current.started.elapsed().as_secs_f64();
         let state = current.fragment_mut(fragment);
         let offset = state.chars;
         state.chars += text.chars().count() as u64;
         state.bytes += text.len() as u64;
-        let output_tokens = state.bytes.div_ceil(4);
-        let tokens_per_s = (elapsed > 0.0).then(|| output_tokens as f64 / elapsed);
+        let output_tokens = (current.thinking.bytes + current.text.bytes).div_ceil(4);
+        let tokens_per_s = average_output_rate(output_tokens, elapsed.as_secs_f64() * 1000.);
         let stats = LiveStats {
             first_token_ms: Some(first_token_ms),
             output_tokens,

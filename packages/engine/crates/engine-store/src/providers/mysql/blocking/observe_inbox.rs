@@ -137,7 +137,7 @@ async fn lock_waiting_agent(
                  AND a.blocks IS NOT NULL) IS TRUE AS has_agent,
                 a.status COLLATE utf8mb4_0900_ai_ci AS status,
                 a.run_id COLLATE utf8mb4_0900_ai_ci AS run_id,
-                a.step, a.rev, a.folded_through, a.config_seq, a.context_used, a.context_archive_seq, a.open_model_seq,
+                a.step, a.rev, a.folded_through, a.config_seq, a.context_used, a.model_metrics, a.context_archive_seq, a.open_model_seq,
                 a.last_step_end_seq, a.environment_notice_step, IF(a.block_inbox_wait, a.step_recovery, NULL) AS step_recovery,
                 JSON_VALUE(a.config_sources, '$.mcps' RETURNING SIGNED ERROR ON ERROR) AS mcp_config_source,
                 a.parent_agent_id COLLATE utf8mb4_0900_ai_ci AS parent_agent_id,

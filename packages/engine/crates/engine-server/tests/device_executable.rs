@@ -18,6 +18,9 @@
 mod fixture_transport_key;
 #[path = "engine_fixture_support/device_binary.rs"]
 mod fixture_device_binary;
+#[path = "engine_fixture_support/environment.rs"]
+#[allow(dead_code)]
+mod fixture_environment;
 
 use std::{
     fs,
@@ -67,7 +70,9 @@ struct Layout {
 impl Layout {
     fn new() -> Self {
         let temp = tempfile::tempdir().unwrap();
-        let root = fs::canonicalize(temp.path()).unwrap();
+        // On Windows the root keeps ordinary drive spelling: a verbatim `\\?\` root handed to the
+        // Device is one PowerShell cannot enter, and the local Device never becomes ready there.
+        let root = fixture_environment::fixture_root(temp.path());
         let engine_directory = root.join("engine-alone");
         fs::create_dir(&engine_directory).unwrap();
         let engine = engine_directory.join(executable_name("anywhere-engine"));
@@ -239,6 +244,10 @@ struct Exit {
     stderr: String,
 }
 
+/// Whether a process runs from exactly `executable`. POSIX reads the command lines; Windows has no
+/// `ps`, so the system PowerShell lists the image path of every process of that name, which is the
+/// file the Engine was told to run and not a name it could share with another.
+#[cfg(not(windows))]
 fn process_runs(executable: &Path) -> bool {
     let Ok(listing) = std::process::Command::new("ps").args(["-axo", "command="]).output() else {
         return false;
@@ -246,6 +255,26 @@ fn process_runs(executable: &Path) -> bool {
     let listing = String::from_utf8_lossy(&listing.stdout);
     let executable = executable.as_os_str().to_string_lossy().to_string();
     listing.lines().any(|line| line.trim_start().starts_with(&executable))
+}
+
+#[cfg(windows)]
+fn process_runs(executable: &Path) -> bool {
+    let Some(name) = executable.file_stem().and_then(|stem| stem.to_str()) else {
+        return false;
+    };
+    let powershell = Path::new(&std::env::var_os("SystemRoot").unwrap_or_default())
+        .join("System32").join("WindowsPowerShell").join("v1.0").join("powershell.exe");
+    let script = format!("Get-Process -Name '{name}' -ErrorAction SilentlyContinue | ForEach-Object {{ $_.Path }}");
+    let Ok(listing) = std::process::Command::new(powershell)
+        .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", &script])
+        .output()
+    else {
+        return false;
+    };
+    let executable = executable.as_os_str().to_string_lossy().to_string();
+    String::from_utf8_lossy(&listing.stdout)
+        .lines()
+        .any(|line| line.trim().eq_ignore_ascii_case(&executable))
 }
 
 /// One refused start, checked the way the story states it: the Engine never

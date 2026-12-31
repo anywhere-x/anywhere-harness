@@ -116,6 +116,22 @@ impl Profile {
             "credential_record": credential.record(device_id),
             "admission_clock": clock,
         });
+        // This binding must never advertise shared system TEMP as {tmp} (DV-41):
+        // the engine expands a directory fact into path grants, and the system
+        // TEMP is every account's scratch space. Only the command host's private
+        // directory stands for the name. A lane with no command host, or a host
+        // whose private temp could not be made, reports the name missing — the
+        // rule the local Ready frame applies — instead of the `available` path
+        // the start-up snapshot found. Placed before the host's replacement
+        // below, so a private tmp still takes the name; the two maps then agree,
+        // since a path is named exactly where the status says `available`.
+        #[cfg(target_os = "windows")]
+        {
+            if let Some(directories) = facts["directories"].as_object_mut() {
+                directories.remove("tmp");
+            }
+            facts["directory_status"]["tmp"] = json!("missing");
+        }
         if let Some((shell, syntax, (sandbox, sandbox_reason), pty)) = run {
             #[cfg(target_os = "windows")]
             if let Some(tmp) = private_tmp {

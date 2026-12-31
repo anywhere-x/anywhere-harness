@@ -191,6 +191,7 @@ pub(crate) fn selected_fields(raw: &RawFields<'_>, keys: &[&str]) -> Fields {
                         "total_tokens",
                         "cached_tokens",
                         "cache_creation_tokens",
+                        "cache_hit_rate",
                     ],
                 ),
                 "origin" if value.get().starts_with('{') => raw_record(value, ORIGIN_KEYS),
@@ -443,7 +444,7 @@ pub(crate) fn public_fact_source(kind: &str, raw: &RawFields<'_>) -> Fields {
         "session.archived" => &["cleanup_after"],
         "session.restored" => &["archived_seq"],
         "run.started" => &["purpose", "title", "trigger", "trigger_input_seq"],
-        "run.ended" => &["outcome", "stop_reason", "message"],
+        "run.ended" => &["outcome", "stop_reason", "message", "usage"],
         "input.received" => INPUT_KEYS,
         "model.call" => &[
             "outcome",
@@ -503,7 +504,7 @@ pub(crate) fn journal_source(kind: &str, raw: &RawFields<'_>) -> Fields {
         "session.archived" => &["request_id", "cleanup_after"],
         "session.restored" => &["request_id", "archived_seq"],
         "run.started" => &["title", "purpose", "trigger", "trigger_input_seq"],
-        "run.ended" => &["outcome", "stop_reason", "message"],
+        "run.ended" => &["outcome", "stop_reason", "message", "usage"],
         "input.received" => &[
             "kind",
             "source",
@@ -759,7 +760,7 @@ fn mcp_source_failures(raw: &RawFields<'_>) -> Fields {
 
 pub(crate) fn timeline_fact_source(kind: &str, raw: &RawFields<'_>) -> Fields {
     match kind {
-        "run.ended" => selected_fields(raw, &["outcome", "stop_reason"]),
+        "run.ended" => selected_fields(raw, &["outcome", "stop_reason", "usage"]),
         "input.received" => {
             let mut fields = public_fact_source(kind, raw);
             if fields.get("kind").and_then(Value::as_str) == Some("user_message")
@@ -819,7 +820,7 @@ pub(crate) fn stored_card_source(kind: TimelineKind, raw: &RawFields<'_>) -> Fie
             "ended_at",
             "rewind_to_seq",
             "fork_to_seq",
-            "stop_reason",
+            "stop_reason", "usage",
         ],
         UserInput => INPUT_KEYS,
         InboxMessage => &[
@@ -833,7 +834,7 @@ pub(crate) fn stored_card_source(kind: TimelineKind, raw: &RawFields<'_>) -> Fie
         ],
         // Reached only by the dedicated decode above; listed so the match stays exhaustive.
         InputRejected => &[],
-        ModelContent | ModelReasoning => &["content", "reasoning", "timing", "stopped_by"],
+        ModelContent | ModelReasoning => &["content", "reasoning", "timing", "stopped_by", "usage", "ttft_ms", "throughput_tps"],
         ToolProposal | ToolDispatch | ToolEnd | ApprovalStart | ApprovalEnd | WaitStart
         | WaitEnd => TOOL_KEYS,
         Compaction => &[

@@ -293,6 +293,9 @@ impl Device {
         let mut child = command
             .env_clear()
             .envs(fixture_environment::system_environment())
+            .envs(fixture_environment::profile(root))
+            .envs(fixture_environment::temp(root))
+            .envs(fixture_environment::path())
             .current_dir(root)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

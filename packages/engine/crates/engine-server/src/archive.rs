@@ -14,7 +14,7 @@ use serde_json::json;
 
 use crate::{
     AppState, engine_store::EngineStore, http::routes::json_response,
-    identity::authenticate_product, maintenance::background_process::BackgroundProcessCancellation,
+    maintenance::background_process::BackgroundProcessCancellation,
     message_bus::Hint,
 };
 
@@ -29,16 +29,12 @@ pub(crate) async fn handle<S: EngineStore + ArchiveStore>(
     policy: ArchivePolicy,
     request: Request<Incoming>,
 ) -> Response<Full<Bytes>> {
-    if *state.shutdown.borrow() {
-        return crate::sessions::create_error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "DEVICE_UNAVAILABLE",
-            "Engine is draining",
-        );
-    }
-    let principal = match authenticate_product(&state.store, request.headers()).await {
+    // errors.md (`ENGINE_UNAVAILABLE`): refused for a drain only after product
+    // authentication, like every ordinary product route, so bad credentials still
+    // hear UNAUTHORIZED and the refusal names the Engine, never the Device (N-12, N-15).
+    let principal = match crate::http::routes::admit_product(&state.store, request.headers(), &state.shutdown).await {
         Ok(principal) => principal,
-        Err(error) => return error.into_response(),
+        Err(refusal) => return refusal,
     };
     let product = principal.product_source();
     let (parts, body) = request.into_parts();

@@ -402,7 +402,11 @@ impl PostgresProvider {
                 if action == Action::Status { return Ok(Some(version)); }
                 if action == Action::Upgrade {
                     for step in migration::pending(version, migration::STEPS)? {
-                        (&mut *connection).execute(step.postgres).await.map_err(StoreError::backend)?;
+                        if step.from == 4 {
+                            backfill_metrics(&mut *connection, step.postgres).await?;
+                        } else {
+                            (&mut *connection).execute(step.postgres).await.map_err(StoreError::backend)?;
+                        }
                         let changed = query("UPDATE engine_schema SET version = $1 WHERE singleton = 1 AND version = $2")
                             .bind(step.from + 1).bind(step.from).execute(&mut *connection).await.map_err(StoreError::backend)?;
                         if changed.rows_affected() != 1 { return Err(StoreError::UnsupportedDatabase); }
@@ -458,6 +462,10 @@ impl PostgresProvider {
                      )
                      AND pg_catalog.to_regclass('view_process_directory') IS NOT NULL
                      -- BL-30: the agent name column, nullable for every row written before it.
+                     AND EXISTS (SELECT 1 FROM pg_catalog.pg_attribute
+                         WHERE attrelid = pg_catalog.to_regclass('view_agent')
+                           AND attname = 'model_metrics' AND NOT attisdropped
+                           AND atttypid = 'pg_catalog.text'::regtype AND NOT attnotnull)
                      AND EXISTS (SELECT 1 FROM pg_catalog.pg_attribute
                          WHERE attrelid = pg_catalog.to_regclass('view_agent')
                            AND attname = 'agent_name' AND NOT attisdropped
@@ -1604,4 +1612,37 @@ fn classify_driver(error: sqlx_core::error::Error, committing: bool) -> StoreErr
         }
         error => StoreError::backend(error),
     }
+}
+
+async fn backfill_metrics(conn: &mut sqlx_postgres::PgConnection, update_card: &str) -> Result<(), StoreError> {
+    use sqlx_core::{query::query, query_as::query_as};
+    let agents = query_as::<_, (String, String, String)>(
+        "SELECT product_id, session_id, agent_id FROM view_agent",
+    ).fetch_all(&mut *conn).await.map_err(StoreError::backend)?;
+    for (product, session, agent) in agents {
+        let mut history_metrics = crate::store::model_metrics::MetricHistory::default();
+        let mut seq = 0_i64;
+        loop {
+            let calls = query_as::<_, (i64, String, String)>(
+                "SELECT seq, run_id, content FROM journal
+                 WHERE product_id=$1 AND session_id=$2 AND agent_id=$3 AND seq > $4
+                 AND type='model.call' AND NOT imported AND run_id IS NOT NULL ORDER BY seq LIMIT 16",
+            ).bind(&product).bind(&session).bind(&agent).bind(seq)
+                .fetch_all(&mut *conn).await.map_err(StoreError::backend)?;
+            let done = calls.len() < 16;
+            for (next, run, content) in calls {
+                history_metrics.replay(&run, &content)?;
+                seq = next;
+            }
+            if done { break; }
+        }
+        for (run, usage) in history_metrics.runs {
+            query(update_card).bind(usage.to_string()).bind(&product).bind(&session).bind(&agent).bind(run)
+                .execute(&mut *conn).await.map_err(StoreError::backend)?;
+        }
+        query("UPDATE view_agent SET model_metrics=$1 WHERE product_id=$2 AND session_id=$3 AND agent_id=$4")
+            .bind(history_metrics.metrics.encode()?).bind(product).bind(session).bind(agent)
+            .execute(&mut *conn).await.map_err(StoreError::backend)?;
+    }
+    Ok(())
 }

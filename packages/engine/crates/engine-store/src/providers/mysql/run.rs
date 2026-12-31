@@ -669,7 +669,7 @@ async fn read_claim_guard(
                 a.agent_id IS NOT NULL AS has_agent,
                 a.status COLLATE utf8mb4_0900_ai_ci AS status,
                 a.run_id COLLATE utf8mb4_0900_ai_ci AS run_id,
-                a.step, a.rev, a.folded_through, a.config_seq, a.context_used, a.context_archive_seq, a.open_model_seq,
+                a.step, a.rev, a.folded_through, a.config_seq, a.context_used, a.model_metrics, a.context_archive_seq, a.open_model_seq,
                 a.last_step_end_seq, a.environment_notice_step,
                 CASE WHEN a.status = 'running' AND a.blocks IS NULL THEN a.step_recovery END AS step_recovery,
                 JSON_VALUE(a.config_sources, '$.mcps' RETURNING SIGNED ERROR ON ERROR) AS mcp_config_source,

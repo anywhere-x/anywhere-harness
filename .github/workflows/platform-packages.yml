@@ -1,70 +1,84 @@
 name: Platform packages
 
-# Build, check and publish the nineteen npm packages of a release: the twelve platform packages (the
-# engine and the device for six platforms) and the seven library packages the product imports. Every
-# package is built here and nowhere else, and one release is one version: the entry packages name the
-# platform packages by exact version, so the seven and the twelve move together or not at all.
-#
-# Why it is shaped this way. Three jobs build, one publishes. Each build job runs on the OS it
-# packages for, because a darwin or win32 binary is linked by that OS's own toolchain; the Linux
-# job cross-builds both architectures through zig against a glibc floor. Every binary goes through
-# scripts/stage-native-artifacts.mjs before it is packed, and that script's glibc guard (RT-11)
-# refuses a Linux executable that needs more than the floor — the 0.2.0 incident, where a binary
-# linked on a newer host needed GLIBC_2.34 against a promised 2.28, cannot be packaged again.
-#
-# The publish job waits for all three build jobs, builds and packs the seven library packages on its
-# own Linux runner (they are plain JavaScript and need no cross-build), and publishes only when all
-# nineteen tarballs are present, so a half-built release is never pushed. It runs on a tag or by hand
-# from main; a push to main builds and checks and publishes nothing.
-#
-# No dependency on the previous release: each job installs only the admin console's own
-# dependencies, never the root workspace, so building a platform's packages never requires that
-# platform's earlier packages to exist on the registry. That is what lets win32 publish for the
-# first time, and what removes the chicken-and-egg from every later release.
-#
-# The library packages are built without the root `npm ci`: a root install resolves the entry packages'
-# platform dependencies against the registry and so downloads the previous release's binaries, and a
-# build that must first download the previous release cannot publish the next one.
-# scripts/pack-library-packages.mjs installs each package's own dependencies instead and builds them in
-# dependency order.
-#
-# Credentials: none are stored. Publishing uses npm trusted publishing (OIDC): the workflow
-# requests an id-token, and npm exchanges it for a short-lived token for a package whose trusted
-# publisher names this repository and this workflow file. Until that is configured on npm for
-# each of the nineteen packages, the publish step fails with a clear refusal and nothing is published.
-
+# The release branch push owns the build. Its PR and main check the same bytes.
+# Tags and manual dispatches publish them. Unrelated PRs rehearse the full build
+# but their bundles can never be selected for publishing (RT-12).
 on:
   push:
-    branches: [main]
+    branches: [develop, main, "release/**"]
     tags: ["v*"]
   pull_request:
+    paths-ignore: ["**/*.md", "**/*.i18n.yaml", "docs/**", "semantic/**"]
   workflow_dispatch:
     inputs:
-      # Trusted publishing cannot create a package the registry has never held: npm refuses the first such
-      # name with ENEEDAUTH and the run stops there. Set this to publish the rest and create the new names
-      # apart, once, with a login. Off by default: a release publishes all nineteen.
       exclude_new_packages:
         description: Leave out packages the registry holds no document for
         type: boolean
         default: false
+      dist_tag:
+        description: Publish under this dist-tag (candidate, then promote)
+        type: string
+        default: latest
 
-# One run per ref: a new push cancels that branch's run still in progress.
+# Never let a dispatch cancel the build supplying its bundle or an active publish.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && github.ref_type != 'tag' }}
 
 permissions:
   contents: read
 
 env:
-  # The repository's own floor for Node (scripts/machine.mjs, nodeMinimum).
   NODE_VERSION: 24
-  # Cargo finds the toolchain packages/engine/rust-toolchain.toml pins through rustup.
   RUSTUP_AUTO_INSTALL: "0"
+  NPM_REGISTRY: https://registry.npmjs.org/
 
 jobs:
+  route:
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.route.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - id: route
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: node scripts/release-source.mjs route
+
+  libraries:
+    name: Test publishing and rehearse all seven library packages
+    needs: route
+    if: needs.route.outputs.mode == 'build' || needs.route.outputs.mode == 'libraries'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - uses: ./.github/actions/release-npm
+      - name: Exercise the real npm CLI against the test registry
+        run: npm_execpath="$RELEASE_NPM" node --test scripts/{pack-library-packages,release-bundle,publish-packages,publish-registry}.test.mjs
+      - name: Build and plan before the native builds finish
+        run: |
+          node scripts/pack-library-packages.mjs --npm "$RELEASE_NPM" --out-dir "$RUNNER_TEMP/libraries"
+          node scripts/publish-packages.mjs --npm "$RELEASE_NPM" --registry "$NPM_REGISTRY" --plan "$RUNNER_TEMP"/libraries/*.tgz
+      - uses: actions/upload-artifact@v4
+        if: needs.route.outputs.mode == 'build'
+        with:
+          name: packages-libraries
+          path: ${{ runner.temp }}/libraries/*.tgz
+          if-no-files-found: error
+          retention-days: 14
+
   # The Linux pair, cross-built on one x86_64 runner through zig against the glibc floor.
   linux:
+    needs: route
+    if: needs.route.outputs.mode == 'build'
     name: Build linux x64 + arm64
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -101,16 +115,32 @@ jobs:
           rustup target add --toolchain "$(sed -n 's/^channel = "\(.*\)"/\1/p' packages/engine/rust-toolchain.toml)" \
             x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
 
+      # What a build of the same lock file can start from: the crates `cargo fetch --locked` downloads and
+      # Cargo's own artefacts for them, restored per runner OS and target. The lock file, the toolchain pin
+      # and the build entry are the key, so a dependency change starts a fresh entry and nothing stale is
+      # linked; a source change keeps every crate that did not change. The Linux job's zig download, checked
+      # against the digest in scripts/build-native.mjs, rides in the same entry.
+      - name: Cache the Cargo home and the target directory
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/cargo-target
+            ${{ runner.temp }}/zig
+          key: ${{ runner.os }}-${{ matrix.target }}-cargo-${{ hashFiles('packages/engine/Cargo.lock', 'packages/engine/rust-toolchain.toml', 'scripts/build-native.mjs') }}
+          restore-keys: ${{ runner.os }}-${{ matrix.target }}-cargo-
+
+
       # build-native builds with `--locked --offline` so that what is built is exactly what
       # Cargo.lock states. That flag forbids any download during the build, so the crates have to
       # be in the cache BEFORE it: on a fresh runner the cache is empty, and the build fails with
       # "no matching package named `getrandom` found ... location searched: crates.io index".
       # `cargo fetch --locked` downloads exactly the versions the lock file pins, for every target
-      # this job builds, and changes nothing in the lock file.
+      # this job builds, and changes nothing in the lock file; the cache restored above already holds them on a warm run.
       - name: Fetch the crates Cargo.lock pins
         run: cargo fetch --locked
         working-directory: packages/engine
-
 
       # Only the admin console's own dependencies (Vue, Vite): they are what builds the three
       # assets the engine embeds. NOT the root `npm ci`, which would also resolve the entry packages'
@@ -128,7 +158,7 @@ jobs:
       # No zig on PATH is used: the entry downloads the official archive for this host, checks
       # its sha256 against the digest recorded in scripts/build-native.mjs, and only then unpacks.
       - name: Cross-build the engine and the device against the glibc floor
-        run: node scripts/build-native.mjs --out-dir "$RUNNER_TEMP/native" --target ${{ matrix.target }} --zig-cache "$RUNNER_TEMP/zig"
+        run: node scripts/build-native.mjs --out-dir "$RUNNER_TEMP/native" --target ${{ matrix.target }} --zig-cache "$RUNNER_TEMP/zig" --target-dir "$RUNNER_TEMP/cargo-target"
 
       - name: Stage, check and pack the two packages
         run: npm run release:platforms -- --target ${{ matrix.target }} --native-dir "$RUNNER_TEMP/native" --out-dir "$RUNNER_TEMP/packages"
@@ -139,10 +169,12 @@ jobs:
           name: packages-${{ matrix.target }}
           path: ${{ runner.temp }}/packages/**/*.tgz
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
 
   # The darwin pair: arm64 is the runner's native target, x64 through --target.
   darwin:
+    needs: route
+    if: needs.route.outputs.mode == 'build'
     name: Build darwin arm64 + x64
     runs-on: macos-latest
     timeout-minutes: 60
@@ -175,16 +207,30 @@ jobs:
           rustup target add --toolchain "$(sed -n 's/^channel = "\(.*\)"/\1/p' packages/engine/rust-toolchain.toml)" \
             aarch64-apple-darwin x86_64-apple-darwin
 
+      # What a build of the same lock file can start from: the crates `cargo fetch --locked` downloads and
+      # Cargo's own artefacts for them, restored per runner OS. The lock file, the toolchain pin and the build
+      # entry are the key, so a dependency change starts a fresh entry and nothing stale is linked; a source
+      # change keeps every crate that did not change.
+      - name: Cache the Cargo home and the target directory
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/cargo-target
+          key: ${{ runner.os }}-darwin-cargo-${{ hashFiles('packages/engine/Cargo.lock', 'packages/engine/rust-toolchain.toml', 'scripts/build-native.mjs') }}
+          restore-keys: ${{ runner.os }}-darwin-cargo-
+
+
       # build-native builds with `--locked --offline` so that what is built is exactly what
       # Cargo.lock states. That flag forbids any download during the build, so the crates have to
       # be in the cache BEFORE it: on a fresh runner the cache is empty, and the build fails with
       # "no matching package named `getrandom` found ... location searched: crates.io index".
       # `cargo fetch --locked` downloads exactly the versions the lock file pins, for every target
-      # this job builds, and changes nothing in the lock file.
+      # this job builds, and changes nothing in the lock file; the cache restored above already holds them on a warm run.
       - name: Fetch the crates Cargo.lock pins
         run: cargo fetch --locked
         working-directory: packages/engine
-
 
       # Only the admin console's own dependencies (Vue, Vite): they are what builds the three
       # assets the engine embeds. NOT the root `npm ci`, which would also resolve the entry packages'
@@ -198,7 +244,7 @@ jobs:
         run: npm run build:admin
 
       - name: Build the engine and the device
-        run: node scripts/build-native.mjs --out-dir "$RUNNER_TEMP/native" --target aarch64-apple-darwin --target x86_64-apple-darwin
+        run: node scripts/build-native.mjs --out-dir "$RUNNER_TEMP/native" --target aarch64-apple-darwin --target x86_64-apple-darwin --target-dir "$RUNNER_TEMP/cargo-target"
 
       - name: Stage, check and pack the four packages
         run: npm run release:platforms -- --target aarch64-apple-darwin --target x86_64-apple-darwin --native-dir "$RUNNER_TEMP/native" --out-dir "$RUNNER_TEMP/packages"
@@ -209,12 +255,14 @@ jobs:
           name: packages-darwin
           path: ${{ runner.temp }}/packages/**/*.tgz
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
 
   # The win32 pair: x64 is the runner's native target, arm64 through --target. windows-latest is
   # a Windows host, so it forms real Windows evidence; win32-arm64 has no hardware and is marked
   # "target platform not verified" for execution even though it is built and header-checked here.
   win32:
+    needs: route
+    if: needs.route.outputs.mode == 'build'
     name: Build win32 x64 + arm64
     runs-on: windows-latest
     timeout-minutes: 60
@@ -254,17 +302,30 @@ jobs:
             x86_64-pc-windows-msvc aarch64-pc-windows-msvc
         shell: bash
 
+      # What a build of the same lock file can start from: the crates `cargo fetch --locked` downloads and
+      # Cargo's own artefacts for them, restored per runner OS. The lock file, the toolchain pin and the build
+      # entry are the key, so a dependency change starts a fresh entry and nothing stale is linked; a source
+      # change keeps every crate that did not change.
+      - name: Cache the Cargo home and the target directory
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/cargo-target
+          key: ${{ runner.os }}-win32-cargo-${{ hashFiles('packages/engine/Cargo.lock', 'packages/engine/rust-toolchain.toml', 'scripts/build-native.mjs') }}
+          restore-keys: ${{ runner.os }}-win32-cargo-
+
       # build-native builds with `--locked --offline` so that what is built is exactly what
       # Cargo.lock states. That flag forbids any download during the build, so the crates have to
       # be in the cache BEFORE it: on a fresh runner the cache is empty, and the build fails with
       # "no matching package named `getrandom` found ... location searched: crates.io index".
       # `cargo fetch --locked` downloads exactly the versions the lock file pins, for every target
-      # this job builds, and changes nothing in the lock file.
+      # this job builds, and changes nothing in the lock file; the cache restored above already holds them on a warm run.
       - name: Fetch the crates Cargo.lock pins
         run: cargo fetch --locked
         working-directory: packages/engine
         shell: bash
-
 
       # Only the admin console's own dependencies (Vue, Vite): they are what builds the three
       # assets the engine embeds. NOT the root `npm ci`, which would also resolve the entry packages'
@@ -278,7 +339,7 @@ jobs:
         run: npm run build:admin
 
       - name: Build the engine and the device
-        run: node scripts/build-native.mjs --out-dir "$RUNNER_TEMP/native" --target x86_64-pc-windows-msvc --target aarch64-pc-windows-msvc
+        run: node scripts/build-native.mjs --out-dir "$RUNNER_TEMP/native" --target x86_64-pc-windows-msvc --target aarch64-pc-windows-msvc --target-dir "$RUNNER_TEMP/cargo-target"
 
       - name: Stage, check and pack the four packages
         run: npm run release:platforms -- --target x86_64-pc-windows-msvc --target aarch64-pc-windows-msvc --native-dir "$RUNNER_TEMP/native" --out-dir "$RUNNER_TEMP/packages"
@@ -289,85 +350,79 @@ jobs:
           name: packages-win32
           path: ${{ runner.temp }}/packages/**/*.tgz
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
 
-  # Everything is built and checked. Publish, but only from a tag or by hand, and only when all
-  # twelve packages are present: the one place the registry is written to.
-  publish:
-    name: Publish the nineteen packages
-    needs: [linux, darwin, win32]
-    # A push to main or a pull request builds and checks and publishes nothing.
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+  bundle:
+    name: Assemble and verify the release bundle
+    needs: [libraries, linux, darwin, win32]
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # id-token is what npm's trusted publishing exchanges for a short-lived publish token.
-    permissions:
-      contents: read
-      id-token: write
     steps:
-      - name: Check out
-        uses: actions/checkout@v7
-
-      - name: Set up Node
-        uses: actions/setup-node@v7
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          check-latest: true
-
-      # The seven library packages, built and packed on this runner. NOT the root `npm ci`, which
-      # would also fetch the previous release's platform packages from the registry; the pack script
-      # installs each package's own dependencies instead.
-      - name: Build and pack the seven library packages
-        run: |
-          npm run pack:libraries -- --out-dir "$RUNNER_TEMP/libraries"
-          ls "$RUNNER_TEMP/libraries"
-
-      - name: Collect the twelve platform packages
-        uses: actions/download-artifact@v4
+      - uses: ./.github/actions/release-npm
+      - uses: actions/download-artifact@v4
         with:
           pattern: packages-*
-          path: packages
-          merge-multiple: true
-
-      # Exactly nineteen, and exactly the nineteen: no package is silently missing, and no stray
-      # tarball is published. A missing platform package means a build job did not produce it.
-      # release-platform-packages writes one directory per target, with the tarball in a `package/` folder
-      # inside it, and upload-artifact keeps that structure below the `**`. Lay every tarball out flat in
-      # one directory, so the count and the per-package check below read it.
-      - name: Lay every tarball out in one directory
+          path: ${{ runner.temp }}/parts
+      - name: Record the checkout and run
+        id: source
+        run: node scripts/release-source.mjs record > "$RUNNER_TEMP/build-source.json"
+      - name: Assemble and plan the full release
+        env:
+          VERSION: ${{ steps.source.outputs.version }}
         run: |
-          find packages -name '*.tgz' -exec mv -n {} packages/ \;
-          find packages -mindepth 1 -type d -empty -delete
-          mv "$RUNNER_TEMP"/libraries/*.tgz packages/
-          ls packages
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/packages"
+          find "$RUNNER_TEMP/parts" -type f -name '*.tgz' -exec mv -t "$RUNNER_TEMP/packages" {} +
+          node scripts/release-bundle.mjs assemble --source "$RUNNER_TEMP/build-source.json" \
+            --packages "$RUNNER_TEMP/packages" --out-dir "$RUNNER_TEMP/release-$VERSION" \
+            --registry "$NPM_REGISTRY" --npm "$RELEASE_NPM"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ steps.source.outputs.version }}
+          path: ${{ runner.temp }}/release-${{ steps.source.outputs.version }}
+          if-no-files-found: error
+          retention-days: 90
 
-      # Exactly nineteen, and exactly the nineteen. Then one version: a tarball's name carries its
-      # version after the last dash (`anywhere-x-engine-darwin-arm64-0.3.0.tgz`), and a release whose
-      # tarballs disagree is not published, because the entry packages name the platform packages by
-      # exact version and a mismatch would install a binary that is not this release's.
-      - name: Require all nineteen packages, at one version
-        run: |
-          set -eu
-          expected="engine device engine-runtime engine-sdk device-protocol conversation-data conversation-skeleton"
-          for role in engine device; do
-            for platform in darwin-arm64 darwin-x64 linux-x64 linux-arm64 win32-x64 win32-arm64; do
-              expected="$expected ${role}-${platform}"
-            done
-          done
-          for name in $expected; do
-            ls "packages/anywhere-x-${name}-"*.tgz >/dev/null 2>&1 || { echo "::error::no package for ${name}"; exit 1; }
-          done
-          count=$(ls packages/*.tgz | wc -l)
-          if [ "$count" -ne 19 ]; then
-            echo "::error::expected 19 packages and found $count"; ls packages/*.tgz; exit 1
-          fi
-          versions=$(ls packages/*.tgz | sed -E 's/.*-([0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.]+)*)\.tgz$/\1/' | sort -u)
-          if [ "$(printf '%s\n' "$versions" | wc -l)" -ne 1 ]; then
-            echo "::error::the tarballs carry more than one version:"; printf '  %s\n' "$versions"; exit 1
-          fi
-          echo "release version: $versions"
-          ls packages/*.tgz | xargs -n1 basename
+  verify:
+    name: Verify the release branch bundle against the merge
+    needs: route
+    if: needs.route.outputs.mode == 'verify'
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: ./.github/actions/load-bundle
 
-      # Provenance links each package on the registry to the workflow run and commit that built it.
-      - name: Publish
-        run: node scripts/publish-packages.mjs --registry https://registry.npmjs.org/ --npm "$(npm exec -c 'echo $npm_execpath')"${{ inputs.exclude_new_packages == true && ' --exclude-new' || '' }} packages/*.tgz
+  publish:
+    name: Publish the nineteen packages
+    needs: route
+    if: needs.route.outputs.mode == 'publish' && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+    concurrency:
+      group: npm-release
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: ./.github/actions/publish-bundle
+        with:
+          registry: ${{ env.NPM_REGISTRY }}
+          exclude_new: ${{ inputs.exclude_new_packages }}
+          dist_tag: ${{ inputs.dist_tag }}

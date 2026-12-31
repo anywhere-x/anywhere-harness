@@ -628,7 +628,7 @@ async fn opening_catches_a_commit_between_admission_and_attachment() {
 }
 
 #[tokio::test]
-// @scenario observation-queue-recovery@303b62d9a76f43a9
+// @scenario observation-queue-recovery@b98aa4d3de460a61
 async fn periodic_watermark_repairs_a_lost_final_hint_without_skipping_the_position() {
     let fixture = Fixture::new().await;
     let mut stream = fixture.stream(&headers(60.0), None).await;
@@ -723,8 +723,8 @@ async fn session_stream_recovers_a_committed_terminal_batch_without_its_notifica
 }
 
 #[tokio::test]
-// @scenario continuous-live-docs-recovery@8a8f01cbdd6b800a
-// @scenario observation-queue-recovery@303b62d9a76f43a9
+// @scenario continuous-live-docs-recovery@021ffb3127eae5aa
+// @scenario observation-queue-recovery@b98aa4d3de460a61
 async fn continuous_live_traffic_preserves_independent_revisions_and_lost_docs_recovery() {
     let fixture = Fixture::new().await;
     let mut stream = fixture.stream(&headers(60.0), None).await;
@@ -882,7 +882,6 @@ async fn a_ready_batch_cannot_outlive_the_subscribers_authorization() {
 }
 
 // @proves SV-03 SV-13 MB-08
-#[cfg(unix)]
 #[tokio::test]
 async fn one_authorized_write_retains_both_ready_events_but_cannot_authorize_the_next_write() {
     use anywhere_engine_store::store::observe::docs::CommittedDocsStore;
@@ -1007,7 +1006,6 @@ impl SameWrite {
 // it must refuse the buffered second event at once, not deliver it and not
 // wait for the idle timer.
 // @proves SV-03 SV-13
-#[cfg(unix)]
 #[tokio::test]
 async fn a_buffered_second_event_is_refused_by_its_own_fresh_check_not_a_timer() {
     let mut same = SameWrite::new().await;
@@ -1039,7 +1037,6 @@ async fn a_buffered_second_event_is_refused_by_its_own_fresh_check_not_a_timer()
 // Only a Put or a Remove may share one authorized write. Anything else keeps
 // its own authorization read and its own cursor decision.
 // @proves SV-03 SV-13
-#[cfg(unix)]
 #[tokio::test]
 async fn an_append_a_patch_and_a_document_never_share_the_write_of_another_event() {
     let mut same = SameWrite::new().await;
@@ -1097,7 +1094,6 @@ async fn an_append_a_patch_and_a_document_never_share_the_write_of_another_event
 // pins both facts on the real Redis path, so the bound never splits a pair
 // that the page did offer together, and a pair never nears the frame budget.
 // @proves SV-03 SV-13
-#[cfg(unix)]
 #[tokio::test]
 async fn the_largest_single_live_record_travels_alone_and_stays_far_below_the_pair_bound() {
     use crate::message_bus::live::MAX_LIVE_DOCUMENT_BYTES;

@@ -38,6 +38,17 @@ const exeSuffix = process.platform === 'win32' ? '.exe' : '';
  * fixture gap. `test-engine.mjs` is the first entry. */
 const driverScripts = ['scripts/test-engine.mjs', 'scripts/with-cargo.mjs', 'scripts/test-engine-select.mjs',
   'scripts/machine.mjs', 'scripts/rust-test-scheduling.mjs', 'scripts/rust-target-cache.mjs', 'scripts/lockfile-platforms.mjs'];
+/* What a driver script reads as it loads, beside the scripts: lockfile-platforms.mjs derives its platform
+ * list from the entry packages' manifests when it is imported, resolved from its own location, so a fixture
+ * that copies the driver without these two files fails to load it (ENOENT on packages/engine/package.json). */
+const driverInputs = ['packages/engine/package.json', 'packages/device/package.json'];
+function copyDriver(root, extra = []) {
+  for (const path of [...driverScripts, ...extra, ...driverInputs]) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    cpSync(new URL(`../../../../${path}`, import.meta.url), join(root, path));
+  }
+  cpSync(new URL('../scripts', import.meta.url), join(root, '.agents/skills/develop-harness/scripts'), { recursive: true });
+}
 
 function rustOutput(summary, { artifact = true } = {}) {
   const source = '/fixture/packages/engine/crates/example/tests/contract.rs';
@@ -159,8 +170,8 @@ test('compilation alone does not prove a Rust helper or a cfg-disabled test modu
  * configuration. A build without that configuration honestly lacks the gated
  * cases, so the file is attributed on its always-present tests alone; an ungated
  * case that did not run still withholds the file. */
-function mixedSource(gate, { ran, wrapper = '' }) {
-  const result = collectRustEvidence({ root: '/fixture', cwd: '/fixture/packages/engine',
+function mixedSource(gate, { ran, wrapper = '', targetCfg }) {
+  const result = collectRustEvidence({ targetCfg, root: '/fixture', cwd: '/fixture/packages/engine',
     output: rustOutput(`test result: ok. ${ran.length} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;`)
       .replace('running 2 tests', `running ${ran.length} tests`)
       .replace(/test root_case \.\.\. ok\ntest support::module_case \.\.\. ok/, ran.map(name => `test ${name} ... ok`).join('\n')),
@@ -220,13 +231,7 @@ test('a cfg-gated module block keeps withholding only the fns declared inside it
   assert.equal(mixedSource('', { ran: ['always_present'], wrapper: inline }), undefined);
 });
 
-test('a platform condition is not a gate: its tests ran here and the file is still attributed', () => {
-  // Only a feature gate says "this case does not exist in the standard build".
-  // A platform condition (`unix`, `not(windows)`, `target_os`) is either true on
-  // this host, so the case compiled and ran, or false, so nothing from this file
-  // is produced here at all. Treating it as a gate emptied `required` and made
-  // the collector skip the whole file: 17 files that had a passing record lost it,
-  // among them device_approval.rs, which binds 15 scenarios.
+test('without compiler target facts, a platform test must still be reported', () => {
   const platformGates = [
     '#[cfg(not(windows))]\n',
     '#[cfg(unix)]\n',
@@ -255,6 +260,33 @@ test('a platform condition is not a gate: its tests ran here and the file is sti
   const block = '#[cfg(all(test, unix))]\nmod tests {\n    #[test] fn gated_helper_case() {}\n}\n';
   assert.equal(mixedSource('#[cfg(feature = "database-contract-tests")]\n',
     { ran: ['always_present', 'gated_helper_case', 'second_always_present'], wrapper: block })?.status, 'pass');
+});
+
+test('a mixed Rust file requires every case enabled on the reported target, including the Redis port test', () => {
+  const unix = new Set(['unix', 'target_family="unix"', 'target_os="macos"']);
+  const windows = new Set(['windows', 'target_family="windows"', 'target_os="windows"']);
+  const ran = ['always_present', 'second_always_present'];
+  for (const [condition, active, inactive] of [
+    ['not(unix)', windows, unix], ['windows', windows, unix], ['unix', unix, windows],
+    ['target_os = "macos"', unix, windows], ['target_family = "windows"', windows, unix],
+    ['all(test, not(windows))', unix, windows], ['any(windows, feature = "extra")', windows, unix],
+  ]) {
+    const gate = `#[cfg(${condition})]\n`;
+    assert.deepEqual(mixedSource(gate, { ran, targetCfg: inactive })?.tests.map(t => t.name), ran, condition);
+    assert.equal(mixedSource(gate, { ran, targetCfg: active }), undefined, condition);
+    assert.equal(mixedSource(gate, { ran: [...ran, 'behind_the_feature'], targetCfg: active })?.status, 'pass');
+    assert.equal(mixedSource(gate, { ran: ['always_present'], targetCfg: inactive }), undefined);
+  }
+  for (const gate of ['#[cfg(miri)]\n', '#[cfg(any(windows, custom))]\n',
+    '#[cfg(not(unix))] use std::io;\n', '#[cfg(not(unix))] fn helper() {}\n']) {
+    assert.equal(mixedSource(gate, { ran, targetCfg: unix }), undefined, gate);
+  }
+  const wrapper = '#[cfg(not(unix))]\nmod remote {\n    #[test] fn port() {}\n}\n';
+  const all = [...ran, 'behind_the_feature'];
+  assert.equal(mixedSource('', { ran: all, targetCfg: unix, wrapper })?.status, 'pass');
+  assert.equal(mixedSource('', { ran: all, targetCfg: windows, wrapper }), undefined);
+  // An inactive module cannot excuse a missing active case with the same short name.
+  assert.equal(mixedSource('', { ran, targetCfg: unix, wrapper: wrapper.replace('port', 'behind_the_feature') }), undefined);
 });
 
 test('a condition that holds in the standard build is no gate, whatever shape it is written in', () => {
@@ -304,9 +336,15 @@ test('a condition that holds in the standard build is no gate, whatever shape it
 
 /* The regression this guards against was found on real files, so it is locked on
  * real files: each anchor is read from this checkout and attributed from a
- * harness that ran exactly the functions the standard lane ran for it. */
+ * harness that ran exactly the functions the standard lane ran for it. The
+ * anchors mix always-present cases with platform-gated ones, and only the
+ * compiler's facts for the host tell the collector which of the two a
+ * declaration is: the gate-anchors fixture holds a macOS run, the mixed anchors
+ * below a Windows one, so each names the facts of the host its run came from. */
 const CRATES = 'packages/engine/crates/';
-function attributeFromCheckout(file, names) {
+const MACOS = new Set(['unix', 'target_family="unix"', 'target_os="macos"', 'target_arch="aarch64"', 'target_pointer_width="64"']);
+const WINDOWS = new Set(['windows', 'target_family="windows"', 'target_os="windows"', 'target_arch="x86_64"', 'target_pointer_width="64"']);
+function attributeFromCheckout(file, names, targetCfg = MACOS) {
   const source = join(rootOfCheckout, CRATES, file);
   const executable = '/fixture/target/anchor';
   const output = [
@@ -316,7 +354,7 @@ function attributeFromCheckout(file, names) {
     `test result: ok. ${names.length} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;`,
   ].join('\n');
   const result = collectRustEvidence({ root: rootOfCheckout, cwd: join(rootOfCheckout, 'packages/engine'), output, exitCode: 0,
-    watched: new Set([CRATES + file]), readDependency: () => '' });
+    watched: new Set([CRATES + file]), readDependency: () => '', targetCfg });
   return result.files[CRATES + file];
 }
 const rootOfCheckout = resolve(import.meta.dirname, '../../../..');
@@ -326,10 +364,56 @@ test('every anchor file is attributed from the tests the standard lane really ra
   // read as a feature gate; four carry a single feature-gated test and had no
   // record at all before the gate rule. Both must come out as a pass.
   for (const [file, names] of GATE_ANCHORS) {
-    const record = attributeFromCheckout(file, names);
+    const record = attributeFromCheckout(file, names, MACOS);
     assert.equal(record?.status, 'pass', `${file}: ${record ? record.status : 'not attributed'}`);
     assert.deepEqual(record.tests.map(({ name }) => name).sort(),
       names.map(name => `anchor::${name}`).sort(), `${file}: exactly the cases that ran are attributed`);
+  }
+});
+
+/* The two real files the mixed-file regression was found on, read from this
+ * checkout. Each mixes always-present cases with a `#[cfg(unix)]` case; the
+ * transcript is the one a Windows host produces — the former ran, the latter was
+ * never compiled. The names are read from the file, so a case added later is
+ * covered without editing this test; the shape each file must keep is the
+ * `#[cfg(unix)]` line directly above the test attribute of the case it gates. */
+const MIXED_ANCHORS = ['engine-server/src/device_tools/local/resource_lifecycle.rs',
+  'engine-server/src/redis_observation/connection/tests.rs'];
+function unixGatedCases(lines) {
+  const gated = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*#\[cfg\(unix\)\]\s*$/.test(lines[i])) continue;
+    // The item the gate applies to: its attributes, then the fn.
+    let test = false, name;
+    for (let k = i + 1; k < lines.length && !name; k++) {
+      const line = lines[k].trim();
+      if (/^#\[(?:tokio::)?test/.test(line)) test = true;
+      else if (line.startsWith('#[') || !line || line.startsWith('//')) continue;
+      else if (test) name = /^(?:pub\s+)?(?:async\s+)?fn\s+(\w+)/.exec(line)?.[1];
+      else break;
+    }
+    if (name) gated.push(name);
+  }
+  return gated;
+}
+test('a real mixed file gets its record on a host that does not compile its #[cfg(unix)] case', () => {
+  for (const file of MIXED_ANCHORS) {
+    const text = readFileSync(join(rootOfCheckout, CRATES, file), 'utf8');
+    const declared = [...text.matchAll(/#\[(?:tokio::)?test(?:\([^]*?\))?\]\s*(?:(?:#\[[^]*?\]|\/\/[^\r\n]*)\s*)*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)/g)]
+      .map(match => match[1]);
+    const gated = unixGatedCases(text.split(/\r?\n/));
+    assert.ok(gated.length > 0, `${file}: no #[cfg(unix)] case directly above a test attribute any more; re-point this anchor`);
+    assert.ok(declared.some(name => !gated.includes(name)), `${file}: no always-present case left`);
+    const windows = declared.filter(name => !gated.includes(name));
+    const record = attributeFromCheckout(file, windows, WINDOWS);
+    assert.equal(record?.status, 'pass', `${file}: ${record ? record.status : 'not attributed'}`);
+    assert.deepEqual(record.tests.map(({ name }) => name).sort(), windows.map(name => `anchor::${name}`).sort(),
+      `${file}: exactly the cases a Windows harness ran are attributed`);
+    // An always-present case the harness did not report still withholds the file.
+    assert.equal(attributeFromCheckout(file, windows.slice(1), WINDOWS), undefined, `${file}: a missing always-present case`);
+    // Without the compiler's target facts the unix case is not known to be absent,
+    // so it stays required and the same transcript withholds the file.
+    assert.equal(attributeFromCheckout(file, windows, null), undefined, `${file}: no target facts, the unix case required`);
   }
 });
 
@@ -796,6 +880,19 @@ test('a scenario is a gap only when a bound file has no passing record, and the 
   ]);
   // Only the files that did not pass are listed, so the message says what to run.
   assert.deepEqual(gaps.find(({ scenario }) => scenario === 'mysql-gap').files, ['store/src/providers/mysql/run.rs']);
+  // The files whose record failed are told apart from the ones with no record,
+  // with the lanes that produced them, so a deferral can be refused for them.
+  const mysqlGap = gaps.find(({ scenario }) => scenario === 'mysql-gap');
+  assert.deepEqual([mysqlGap.failed, mysqlGap.failedLanes], [['store/src/providers/mysql/run.rs'], ['npm test -- --with-cluster=mysql']]);
+  // Only the failed file's lane is named for it: the regular file of the
+  // two-lane gap has no record, which is not a failure.
+  const twoLanes = gaps.find(({ scenario }) => scenario === 'two-lanes');
+  assert.deepEqual([twoLanes.failed, twoLanes.failedLanes, twoLanes.lanes], [
+    ['store/src/providers/mysql/run.rs'], ['npm test -- --with-cluster=mysql'],
+    ['npm test -- --with-cluster', 'npm test -- --with-cluster=mysql'],
+  ]);
+  // A gap with no failed record says so with an empty list, rather than leaving the field out.
+  assert.deepEqual(gaps.find(({ scenario }) => scenario === 'standard-gap').failed, []);
   // A failed record is a gap like a missing one; it is never read as a pass.
   assert.equal(gaps.some(({ scenario }) => scenario === 'settled'), false);
   // Nothing bound is nothing to prove.
@@ -833,6 +930,137 @@ test('a scenario whose whole gap is declared Windows-native blocks off Windows u
     { scenario: 'windows-only', deferred: false },
     { scenario: 'windows-plus-regular', deferred: false },
     { scenario: 'windows-plus-regular-gap', deferred: false },
+  ]);
+});
+
+test('a scenario whose whole gap is declared POSIX-native blocks on Windows unless their evidence is deferred', () => {
+  // The mirror of the Windows declaration: bash, sandbox-exec and macOS tests, plus a file of the
+  // complete cluster lane, which only a macOS host runs.
+  const posixConfig = {
+    ...gapConfig,
+    posix_native_evidence: {
+      scenarios: ['posix-only', 'posix-plus-regular', 'posix-plus-regular-gap'],
+      tests: ['engine/tests/bash_device_process.rs', 'server/tests/cluster_process.rs'],
+    },
+  };
+  const held = new Map([
+    ['posix-only', ['engine/tests/bash_device_process.rs', 'server/tests/cluster_process.rs']],
+    ['posix-plus-regular', ['engine/src/policy.rs', 'engine/tests/bash_device_process.rs']],
+    // A regular file is missing too, so the POSIX declaration covers only part.
+    ['posix-plus-regular-gap', ['engine/src/missing.rs', 'engine/tests/bash_device_process.rs']],
+  ]);
+  const results = { 'test:engine/src/policy.rs': 'pass' };
+  // On Windows and without --defer-posix these are gaps like any other: the
+  // declarations say where the evidence comes from, not that it may be absent.
+  const { gaps: on, undeclaredPosix } = scenarioEvidenceGaps({ held, results, config: posixConfig, platform: 'win32' });
+  assert.deepEqual(undeclaredPosix, []);
+  assert.deepEqual(on.map(({ scenario, kind, deferred }) => ({ scenario, kind, deferred })), [
+    { scenario: 'posix-only', kind: 'posix', deferred: false },
+    { scenario: 'posix-plus-regular', kind: 'posix', deferred: false },
+    { scenario: 'posix-plus-regular-gap', kind: 'lane', deferred: false },
+  ]);
+  // With the deferral chosen, only the whole-POSIX gaps are put off, and each
+  // names the lanes its files run in, the complete cluster lane among them.
+  const { gaps: putOff } = scenarioEvidenceGaps({ held, results, config: posixConfig, platform: 'win32', deferPosix: true });
+  assert.deepEqual(putOff.map(({ scenario, kind, deferred, lanes }) => ({ scenario, kind, deferred, lanes })), [
+    { scenario: 'posix-only', kind: 'posix', deferred: true, lanes: ['npm test', 'npm test -- --with-cluster'] },
+    { scenario: 'posix-plus-regular', kind: 'posix', deferred: true, lanes: ['npm test'] },
+    { scenario: 'posix-plus-regular-gap', kind: 'lane', deferred: false, lanes: ['npm test'] },
+  ]);
+  // The same records off Windows: the declared evidence must exist there, so
+  // --defer-posix defers nothing, asked or not.
+  const { gaps: off } = scenarioEvidenceGaps({ held, results, config: posixConfig, platform: 'darwin', deferPosix: true });
+  assert.deepEqual(off.map(({ scenario, kind, deferred }) => ({ scenario, kind, deferred })), [
+    { scenario: 'posix-only', kind: 'posix', deferred: false },
+    { scenario: 'posix-plus-regular', kind: 'posix', deferred: false },
+    { scenario: 'posix-plus-regular-gap', kind: 'lane', deferred: false },
+  ]);
+  // A gap that is whole-Windows stays Windows to the gaps even if a Windows
+  // declaration and a POSIX one both name its file; the check refuses that
+  // declaration, and nothing here reads it as deferrable on Windows.
+  const both = {
+    ...posixConfig,
+    windows_native_evidence: { scenarios: ['posix-only'], tests: ['engine/tests/bash_device_process.rs', 'server/tests/cluster_process.rs'] },
+  };
+  const { gaps: mixed } = scenarioEvidenceGaps({ held, results, config: both, platform: 'win32', deferPosix: true });
+  assert.deepEqual(mixed.map(({ scenario, kind, deferred }) => ({ scenario, kind, deferred })), [
+    { scenario: 'posix-only', kind: 'windows', deferred: false },
+    // The bash file is declared both ways, so the gap it leaves whole is Windows's, not deferrable here.
+    { scenario: 'posix-plus-regular', kind: 'windows', deferred: false },
+    { scenario: 'posix-plus-regular-gap', kind: 'lane', deferred: false },
+  ]);
+  // A declared POSIX-native file that no declared POSIX scenario binds exempts
+  // nothing and is reported on its own, the way a dead Windows entry is.
+  const dead = { ...posixConfig, posix_native_evidence: { scenarios: ['posix-plus-regular'], tests: ['engine/tests/bash_device_process.rs', 'engine/tests/nowhere_bound.rs'] } };
+  assert.deepEqual(scenarioEvidenceGaps({ held, results: {}, config: dead, platform: 'win32', deferPosix: true }).undeclaredPosix,
+    ['engine/tests/nowhere_bound.rs']);
+  // And the POSIX-only scenario is then a lane gap again: its cluster file is no longer declared.
+  const { gaps: narrowed } = scenarioEvidenceGaps({ held, results, config: dead, platform: 'win32', deferPosix: true });
+  assert.deepEqual(narrowed.map(({ scenario, kind, deferred }) => ({ scenario, kind, deferred })), [
+    { scenario: 'posix-only', kind: 'lane', deferred: false },
+    { scenario: 'posix-plus-regular', kind: 'posix', deferred: true },
+    { scenario: 'posix-plus-regular-gap', kind: 'lane', deferred: false },
+  ]);
+  // A declared POSIX scenario that does not exist as a bound scenario exempts nothing.
+  const ghost = { ...posixConfig, posix_native_evidence: { scenarios: ['no-such-scenario'], tests: ['engine/tests/bash_device_process.rs'] } };
+  assert.deepEqual(scenarioEvidenceGaps({ held, results: {}, config: ghost, platform: 'win32' }).undeclaredPosix, ['engine/tests/bash_device_process.rs']);
+});
+
+test('a declared-native file whose record failed is never deferred, whichever host runs and whichever deferral was chosen', () => {
+  // A deferral is for a record this host cannot write. A `fail` record is one it
+  // did write: the test ran here and failed. The declaration says nothing about
+  // that, so --defer-windows and --defer-posix must not hide it.
+  const shape = ({ scenario, kind, files, failed, failedLanes, deferred, lanes }) => ({ scenario, kind, files, failed, failedLanes, deferred, lanes });
+  // The Windows kind, off Windows with --defer-windows chosen: one declared file
+  // failed, the other has no record; the regular file passed.
+  const windowsHeld = new Map([
+    ['windows-only', ['device/tests/windows_http_run.rs', 'device-job/src/sandbox_token.rs']],
+    ['windows-regular', ['engine/src/policy.rs', 'device/tests/windows_http_run.rs']],
+  ]);
+  const windowsFailed = scenarioEvidenceGaps({ held: windowsHeld, results: {
+    'test:engine/src/policy.rs': 'pass', 'test:device/tests/windows_http_run.rs': 'fail',
+  }, config: gapConfig, platform: 'darwin', deferWindows: true });
+  assert.deepEqual(windowsFailed.gaps.map(shape), [
+    // The kind stays, to say where the declaration expected the record; the
+    // deferral does not. Only the failed file's lane is named for it.
+    { scenario: 'windows-only', kind: 'windows', files: ['device/tests/windows_http_run.rs', 'device-job/src/sandbox_token.rs'],
+      failed: ['device/tests/windows_http_run.rs'], failedLanes: ['npm test'], deferred: false, lanes: ['npm test'] },
+    { scenario: 'windows-regular', kind: 'windows', files: ['device/tests/windows_http_run.rs'],
+      failed: ['device/tests/windows_http_run.rs'], failedLanes: ['npm test'], deferred: false, lanes: ['npm test'] },
+  ]);
+  // The control: with the same record merely missing, these gaps are the ones the deferral covers.
+  const windowsMissing = scenarioEvidenceGaps({ held: windowsHeld, results: { 'test:engine/src/policy.rs': 'pass' },
+    config: gapConfig, platform: 'darwin', deferWindows: true });
+  assert.deepEqual(windowsMissing.gaps.map(({ scenario, failed, failedLanes, deferred }) => ({ scenario, failed, failedLanes, deferred })), [
+    { scenario: 'windows-only', failed: [], failedLanes: [], deferred: true },
+    { scenario: 'windows-regular', failed: [], failedLanes: [], deferred: true },
+  ]);
+  // The POSIX kind, on Windows with --defer-posix chosen: the cluster file of a
+  // two-lane gap failed, the bash file has no record.
+  const posixConfig = { ...gapConfig, posix_native_evidence: {
+    scenarios: ['posix-only', 'posix-regular'], tests: ['engine/tests/bash_device_process.rs', 'server/tests/cluster_process.rs'],
+  } };
+  const posixHeld = new Map([
+    ['posix-only', ['engine/tests/bash_device_process.rs', 'server/tests/cluster_process.rs']],
+    ['posix-regular', ['engine/src/policy.rs', 'engine/tests/bash_device_process.rs']],
+  ]);
+  const posixFailed = scenarioEvidenceGaps({ held: posixHeld, results: {
+    'test:engine/src/policy.rs': 'pass', 'test:server/tests/cluster_process.rs': 'fail',
+  }, config: posixConfig, platform: 'win32', deferPosix: true });
+  assert.deepEqual(posixFailed.gaps.map(shape), [
+    { scenario: 'posix-only', kind: 'posix', files: ['engine/tests/bash_device_process.rs', 'server/tests/cluster_process.rs'],
+      failed: ['server/tests/cluster_process.rs'], failedLanes: ['npm test -- --with-cluster'], deferred: false,
+      lanes: ['npm test', 'npm test -- --with-cluster'] },
+    // The same deferral still covers the gap that has no failed record.
+    { scenario: 'posix-regular', kind: 'posix', files: ['engine/tests/bash_device_process.rs'],
+      failed: [], failedLanes: [], deferred: true, lanes: ['npm test'] },
+  ]);
+  // On the host native to the declaration nothing is deferred anyway, failed or not.
+  const onNative = scenarioEvidenceGaps({ held: windowsHeld, results: { 'test:device/tests/windows_http_run.rs': 'fail' },
+    config: gapConfig, platform: 'win32', deferWindows: true });
+  assert.deepEqual(onNative.gaps.map(({ scenario, failed, deferred }) => ({ scenario, failed, deferred })), [
+    { scenario: 'windows-only', failed: ['device/tests/windows_http_run.rs'], deferred: false },
+    { scenario: 'windows-regular', failed: ['device/tests/windows_http_run.rs'], deferred: false },
   ]);
 });
 
@@ -1001,6 +1229,24 @@ function runCargoSuite(project, jobs, after = () => ({ exit_code: 0 })) {
     { name: 'subsequent standard stage', run: after },
   ] });
 }
+
+test('a real Cargo run attributes a mixed Unix and non-Unix file to the cases it compiled', async t => {
+  const project = cargoFixture(t);
+  project.put('alpha/tests/overlap_a.rs', project.rustMark + `
+    #[test] fn shared() {}
+    #[cfg(unix)]
+    #[test] fn unix_case() {}
+    #[cfg(not(unix))]
+    #[test] fn other_case() {}
+  `);
+  project.cargoArgs = ['test', '--locked', '--offline', '--message-format=json-render-diagnostics', '-p', 'alpha', '--test', 'overlap_a'];
+  const { evidence, exitCode } = await runCargoSuite(project, 1);
+  assert.equal(exitCode, 0);
+  const record = evidence.stages[0].files['alpha/tests/overlap_a.rs'];
+  assert.equal(record?.status, 'pass');
+  assert.deepEqual(record.tests.map(t => t.name).sort(), ['shared', process.platform === 'win32' ? 'other_case' : 'unix_case'].sort());
+  assert.equal(evidence.results[scenario], 'pass');
+});
 
 if (process.platform !== 'win32') {
   test('Cargo target pool keeps stderr out of the libtest case receipts', async t => {
@@ -1416,7 +1662,7 @@ const stageInputFiles = [
       // refuses the stage with `No files match`. The conversation lane and the publish script
       // test were added to the driver without being added to this list.
       'packages/conversation-data/tests/observation.test.mjs', 'packages/conversation-skeleton/tests/classic.test.mjs',
-      'scripts/publish-packages.test.mjs',
+      'scripts/publish-packages.test.mjs', 'scripts/release-bundle.test.mjs', 'scripts/publish-registry.test.mjs',
       // The library pack script and the lockfile audit ride in the same stage.
       'scripts/pack-library-packages.test.mjs', 'scripts/lockfile-platforms.test.mjs',
       // The standalone Device package's tests join the product-Device stage.
@@ -1441,10 +1687,7 @@ test('the formal driver builds a fresh SDK once before Rust reverse tests load i
     }
     const driver = 'scripts/test-engine.mjs';
     mkdirSync(join(root, 'scripts'));
-    for (const path of [...driverScripts, 'scripts/rust-test-scheduling.test.mjs']) {
-      cpSync(new URL(`../../../../${path}`, import.meta.url), join(root, path));
-    }
-    cpSync(new URL('../scripts', import.meta.url), join(root, '.agents/skills/develop-harness/scripts'), { recursive: true });
+    copyDriver(root, ['scripts/rust-test-scheduling.test.mjs']);
     const productDeviceFile = 'packages/engine/crates/engine-server/src/product_device/ws_smoke.mjs';
     const nativeProduct = ['darwin', 'linux', 'win32'].includes(process.platform);
     put('semantic/config.json', JSON.stringify({ ...config, tests: ['packages/*/tests/**', dirname(productDeviceFile), 'scripts/rust-test-scheduling.test.mjs'] }));
@@ -1576,10 +1819,7 @@ test('Rust test entry reuses and reclaims only its own cache', t => {
   const { root } = fixture(t, { pass });
   mkdirSync(join(root, 'scripts'));
   mkdirSync(join(root, 'packages/engine'), { recursive: true });
-  for (const path of driverScripts) {
-    cpSync(new URL(`../../../../${path}`, import.meta.url), join(root, path));
-  }
-  cpSync(new URL('../scripts', import.meta.url), join(root, '.agents/skills/develop-harness/scripts'), { recursive: true });
+  copyDriver(root);
   writeFileSync(join(root, 'fake-cargo.mjs'), `
     import childProcess from 'node:child_process';
     import { mkdirSync, truncateSync, writeFileSync, writeSync } from 'node:fs';
@@ -1681,10 +1921,7 @@ test('the cluster suite records the complete macOS SQLite target before starting
   const targetDir = join(root, 'shared-target');
   mkdirSync(join(root, 'scripts'));
   mkdirSync(join(root, 'packages/engine'), { recursive: true });
-  for (const path of driverScripts) {
-    cpSync(new URL(`../../../../${path}`, import.meta.url), join(root, path));
-  }
-  cpSync(new URL('../scripts', import.meta.url), join(root, '.agents/skills/develop-harness/scripts'), { recursive: true });
+  copyDriver(root);
   writeFileSync(join(root, sqliteFile), '#[test] fn sqlite_case() {}\n');
   writeFileSync(join(root, 'fake-cargo.mjs'), `
     import assert from 'node:assert/strict';
@@ -1840,9 +2077,17 @@ alpha = { path = "../alpha", features = ["fixture-opt-in"] }
   const runtimeBuild = build(false);
   assert.equal(runtimeBuild.binary.executable, testBuild.binary.executable);
   assert.deepEqual(runtimeBuild.binary.profile, testBuild.binary.profile);
-  generate();
+  // On an MSVC target cargo gives a path package's executable one artifact slot (the PDB path is
+  // embedded in it, so its name carries no metadata hash), and both feature graphs share gamma's
+  // fingerprint there: each switch of graph rebuilds gamma for its dependency's sake alone,
+  // identical contracts or not. Elsewhere the slot is hashed per graph and each stays fresh. Cargo
+  // is asked which holds, and a freshness is then measured only after a build of the same graph.
+  const sharedSlot = !build(true).binary.fresh;
+  // Builds `workspace` once more where the graphs share gamma's slot, applies `change`, and
+  // returns the build that follows: what it reports was caused by `change` and nothing before it.
+  const changed = (workspace, change) => { if (sharedSlot) build(workspace); change(); return build(workspace); };
   for (const workspace of [true, false]) {
-    const { binary, stderr } = build(workspace);
+    const { binary, stderr } = changed(workspace, generate);
     assert.equal(binary.fresh, true, stderr);
   }
   generate();
@@ -1854,27 +2099,39 @@ alpha = { path = "../alpha", features = ["fixture-opt-in"] }
   // The manifest carries version facts only, because pairing is decided by the version alone
   // (DV-26): a wording change reaches the schema, not the manifest, so the binary that embeds the
   // manifest stays fresh and a wording change cannot pass for a protocol change.
-  project.put(contracts[0], JSON.stringify({ ...authority, description: 'changed in regression fixture' }));
-  generate();
-  assert.notDeepEqual(readFileSync(outputs[0]), initial[0].bytes);
-  assert.deepEqual(readFileSync(join(project.root, manifest)), initial[5].bytes,
-    'a wording change must not change the manifest');
+  const wordingOnly = JSON.stringify({ ...authority, description: 'changed in regression fixture' });
+  project.put(contracts[0], wordingOnly);
   for (const workspace of [true, false]) {
-    const { binary } = build(workspace);
+    const { binary } = changed(workspace, generate);
+    assert.notDeepEqual(readFileSync(outputs[0]), initial[0].bytes);
+    assert.deepEqual(readFileSync(join(project.root, manifest)), initial[5].bytes,
+      'a wording change must not change the manifest');
     assert.equal(binary.fresh, true, 'a wording change does not reach the embedded manifest');
   }
   // The operation list is a version fact: one more operation changes the manifest the binary
-  // embeds, so both feature graphs rebuild.
+  // embeds, so both feature graphs rebuild. On a shared slot the first build after that is not
+  // the measurement (the switch of graph rebuilds gamma there whatever the manifest says), so
+  // each graph is settled on the new manifest and the previous manifest is then put back under it.
   const beforeOperations = JSON.parse(readFileSync(join(project.root, manifest), 'utf8'));
-  project.put(contracts[0], JSON.stringify({ ...authority, description: 'changed in regression fixture',
+  const withProbe = JSON.stringify({ ...authority, description: 'changed in regression fixture',
     $defs: { ...authority.$defs, operation: { ...authority.$defs.operation,
-      enum: [...authority.$defs.operation.enum, 'fixture.probe'] } } }));
-  generate();
-  assert.deepEqual(JSON.parse(readFileSync(join(project.root, manifest), 'utf8')),
-    { ...beforeOperations, operation_count: beforeOperations.operation_count + 1 });
+      enum: [...authority.$defs.operation.enum, 'fixture.probe'] } } });
+  const extended = { ...beforeOperations, operation_count: beforeOperations.operation_count + 1 };
+  const authorities = [[wordingOnly, beforeOperations], [withProbe, extended]];
+  const manifestNow = () => JSON.parse(readFileSync(join(project.root, manifest), 'utf8'));
   for (const workspace of [true, false]) {
-    const { binary } = build(workspace);
-    assert.equal(binary.fresh, false, 'Cargo must rebuild when the operation list changes');
+    project.put(contracts[0], withProbe);
+    generate();
+    assert.deepEqual(manifestNow(), extended);
+    assert.equal(build(workspace).binary.fresh, false, 'Cargo must rebuild when the operation list changes');
+    const settled = build(workspace);
+    assert.equal(settled.binary.fresh, true, settled.stderr);
+    for (const [source, expected] of authorities) {
+      project.put(contracts[0], source);
+      generate();
+      assert.deepEqual(manifestNow(), expected);
+      assert.equal(build(workspace).binary.fresh, false, 'Cargo must rebuild when the operation list changes');
+    }
   }
   rmSync(outputs[1]);
   generate();

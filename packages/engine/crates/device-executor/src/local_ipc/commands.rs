@@ -274,8 +274,11 @@ impl Commands {
                     operation, params, &device.runtime_instance_id, cancelled,
                 );
             }
-            // No process observations exist on this host, so anything else
-            // falls through to the refusal below.
+            // Two cases reach the refusal below, and it answers both: a
+            // process operation on a host where the DV-07 probe did not pass
+            // (no owner was built, so the host declares no process
+            // operation), and an operation that is not served here at all —
+            // which says nothing about what the host can observe.
         }
         let _ = (caller, device, request_id, operation, params, cancelled);
         Err(files::unsupported(

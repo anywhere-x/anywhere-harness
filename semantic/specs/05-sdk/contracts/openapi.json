@@ -871,6 +871,7 @@
         "response": {
           "session_id": "会话编号",
           "agent_id": "代理编号",
+          "mounts": "可用时，同一代理和版本的生效挂载清单。含 agent_name、agent_label、is_main、builtins、mcps（传输类型、状态、失败原因和已发布工具原始输入与可选输出 Schema）、skills、subagents、permission，不含连接配置与审批模型。",
           "projection_status": {
             "type": "string",
             "enum": ["available", "no_effective_config", "projection_unavailable"],

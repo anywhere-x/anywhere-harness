@@ -1,0 +1,51 @@
+name: Verify a release bundle and publish it
+description: Load the checked release build, then publish or promote its exact files.
+inputs:
+  version:
+    description: Optional version expected in this checkout.
+    default: ""
+  run_id:
+    description: Optional release push run.
+    default: ""
+  registry:
+    description: The npm registry to publish to.
+    required: false
+    default: https://registry.npmjs.org/
+  exclude_new:
+    description: Leave out packages the registry holds no document for (they are created apart, once, by a login).
+    required: false
+    default: "false"
+  dist_tag:
+    description: Publish under this dist-tag instead of latest (for example candidate); promote it later.
+    required: false
+    default: latest
+  promote_to:
+    description: Move this dist-tag to the bundle's versions instead of publishing. Empty publishes.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/load-bundle
+      with:
+        version: ${{ inputs.version }}
+        run_id: ${{ inputs.run_id }}
+    - uses: ./.github/actions/release-npm
+
+    - name: Publish exactly what was verified
+      shell: bash
+      env:
+        NPM_REGISTRY_URL: ${{ inputs.registry }}
+        DIST_TAG: ${{ inputs.dist_tag }}
+        PROMOTE_TO: ${{ inputs.promote_to }}
+        EXCLUDE_NEW: ${{ inputs.exclude_new }}
+      run: |
+        set -euo pipefail
+        mapfile -t tarballs < "$RUNNER_TEMP/verified-tarballs.txt"
+        # A tag push leaves the tag empty; the publisher's default is latest.
+        tag="$DIST_TAG"; [ -n "$tag" ] || tag=latest
+        mode=()
+        if [ -n "$PROMOTE_TO" ]; then mode=(--promote "$PROMOTE_TO"); elif [ "$tag" != latest ]; then mode=(--tag "$tag"); fi
+        if [ "$EXCLUDE_NEW" = true ]; then mode+=(--exclude-new); fi
+        node scripts/publish-packages.mjs --registry "$NPM_REGISTRY_URL" --npm "$RELEASE_NPM" "${mode[@]}" "${tarballs[@]}"

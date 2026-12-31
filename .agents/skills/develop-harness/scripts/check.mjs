@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Structural consistency check: config ↔ specs ↔ constraint registry ↔ scenario stories ↔ issues ↔ test marks,
  * plus the project extension checks, and confirm the semantic map matches schemas/semantic-map.schema.json.
- * Usage: run from the repo root: node .agents/skills/develop-harness/scripts/check.mjs [--json] [--defer-windows] [--lang zh-CN|en]
+ * Usage: run from the repo root: node .agents/skills/develop-harness/scripts/check.mjs [--json] [--defer-windows] [--defer-posix] [--lang zh-CN|en]
  * Every inconsistency is listed, and the process exits non-zero.
  *
  * Values compared against the semantic data (section headings, status values, constraint markers) stay in the
@@ -19,6 +19,17 @@ const args = withoutLangFlag(argv);
 const deferWindows = args.includes("--defer-windows");
 if (deferWindows && (process.platform === "win32" || !config.windows_native_evidence)) {
   console.error("--defer-windows requires declared Windows evidence and a non-Windows host");
+  process.exit(2);
+}
+// The mirror image: POSIX-only evidence (bash, sandbox-exec, macOS) put off on the one host that cannot
+// produce it. Both flags at once name a contradiction, so neither is accepted beside the other.
+const deferPosix = args.includes("--defer-posix");
+if (deferPosix && (process.platform !== "win32" || !config.posix_native_evidence)) {
+  console.error("--defer-posix requires declared POSIX evidence and a Windows host");
+  process.exit(2);
+}
+if (deferWindows && deferPosix) {
+  console.error("--defer-windows and --defer-posix are each for the other's host; give one");
   process.exit(2);
 }
 const deferred = [];
@@ -136,6 +147,20 @@ for (const id of config.windows_native_evidence?.issues || []) {
     fail("Windows native evidence", `issue ${id} must be open and cite a declared Windows-native scenario`);
   }
 }
+// POSIX-native evidence is declared the same way, for the host that cannot produce it. A file cannot be
+// native to both: the gap kinds would then disagree with each other about where its evidence comes from.
+const posixScenarios = new Set(config.posix_native_evidence?.scenarios);
+for (const id of config.posix_native_evidence?.issues || []) {
+  const issue = issues.find(issue => issue.hasFrontMatter && issue.meta.id === id);
+  if (issue?.meta.status !== "未解决" || !posixScenarios.has(issue.meta.scenario)) {
+    fail("POSIX native evidence", `issue ${id} must be open and cite a declared POSIX-native scenario`);
+  }
+}
+for (const file of config.posix_native_evidence?.tests || []) {
+  if ((config.windows_native_evidence?.tests || []).includes(file)) {
+    fail("POSIX native evidence", `${file} is declared both Windows-native and POSIX-native; a test is native to one host or the other`);
+  }
+}
 
 /* ---------- test marks ---------- */
 const marks = loadMarks(root, config);
@@ -158,7 +183,7 @@ for (const { path, options, mod } of await loadExtensions(sem, config)) {
   try {
     const summary = await mod.default({
       root, sem, read, options: options || {}, specs, defined, fail,
-      deferWindows, defer: (where, msg) => deferred.push(`[${where}] ${msg}`),
+      deferWindows, deferPosix, defer: (where, msg) => deferred.push(`[${where}] ${msg}`),
     });
     if (summary) summaries.push(summary);
   } catch (error) {
@@ -183,7 +208,7 @@ async function report() {
     return;
   }
   if (deferred.length) {
-    console.log(`${t.windowsDeferred}\n${deferred.map(item => "- " + item).join("\n")}`);
+    console.log(`${deferPosix ? t.posixDeferred : t.windowsDeferred}\n${deferred.map(item => "- " + item).join("\n")}`);
   }
   if (errors.length) {
     const diagnostics = `${errors.join("\n")}\n\n${errors.length} ${t.inconsistenciesInTotal}\n`;

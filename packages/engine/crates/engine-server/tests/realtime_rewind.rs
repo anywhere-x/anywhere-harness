@@ -1,5 +1,5 @@
 // @scenario rewind-to-seq@84f1afe69e83cf7d
-// @scenario sse-reconnect@30261d34bc81bf75
+// @scenario sse-reconnect@66d20672505e5f1d
 // @proves SK-09 RW-01 RW-03 SV-03 SV-13 MB-06
 #[path = "engine_fixture_support/transport_key.rs"]
 mod fixture_transport_key;

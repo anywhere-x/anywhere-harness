@@ -17,7 +17,7 @@ edge: [服务接口：模型请求失败、退避等待重试, 服务接口：�
 
 会话 `s-as` 的主代理 `m` 空闲，请求配置里声明两台设备 `d1`、`d2`，并把
 `workspaces.active` 指向引用 `d1` 的 `ws-1`——设备只来自请求配置，部署配置里没有设备清单
-（CF-13、DV-01）。产品的对话界面打开事件流 `POST /v1/stream`（body 带
+（CF-13、DV-01）。产品的对话界面打开事件流 `POST /sessions/updates/subscribe`（body 带
 `session_id`、`agent_id`）；界面上的“正在重试”
 “正在整理上下文”、当前模型与权限、当前设备、上下文占用、调用速度与任务清单都只取 `agent` 快照，不从时间线
 工具卡、自己发过的请求或别的字段推算。
@@ -37,7 +37,7 @@ edge: [服务接口：模型请求失败、退避等待重试, 服务接口：�
    `remaining_s` 递减、`label` 跟着变，第二次尝试开始前收到 `ended`；`stage` 一直是
    `null`。等待期间断线重连：下一秒的 `update` 到达后倒计时接着显示。第一次尝试已推过
    的半截 `text` 片段带 `attempt: 1`；第二次尝试的片段带 `attempt: 2`，产品丢掉
-   旧组。每个片段都带 `stats`（`estimated: true`，第一个片段的 `tokens_per_s` 为 `null`），
+   旧组。每个片段都带 `stats`（`estimated: true`，从第一个片段起，速度就包含请求发出后的初始等待时间），
    不另发事件。成功后流水只有一行 `model.call`：`outcome: completed`、`attempts: 2`，
    `retries` 一项带原因码与 `retry_after_ms: 3000`；时间线只有第二次尝试的正文卡，`last_call` 带 `first_token_ms`、
    `duration_ms`、准确的 `completion_tokens` 与 `tokens_per_s`；`context_usage` 为
@@ -46,8 +46,8 @@ edge: [服务接口：模型请求失败、退避等待重试, 服务接口：�
 5. 产品在模型请求期间提交配置，选择 `ws-2`。读入前 `agent` 快照仍显示 `ws-1`。下一步读入配置后，`workspace` 给出 `ws-2` 和它的当前工作目录，`config_request_id` 指向这次产品请求。
 6. 产品带 `r-2` 发一条换了模型并重新声明 `ws-1` 的消息：读入之前 `config_request_id` 仍是 `r-1`；
    读入那一步起变为 `r-2`，`model` 换成新模型，`workspace` 切回 `ws-1`，`context_usage` 的窗口与阈值按新配置算。
-   mock 模型一次交回全部内容、不流式：`last_call.first_token_ms` 与 `tokens_per_s` 为
-   `null`，`duration_ms` 照常给出。
+   mock 模型一次交回全部内容、不流式，`last_call.first_token_ms` 为 `null`。5 秒交回 100 个输出 token 时，
+   `tokens_per_s` 为 20，与等待 4.9 秒才收到首片段、总耗时同为 5 秒的流式调用一致。
 7. 产品在代理空闲时发一条带压缩意图的消息（主动压缩，CP-10）。压缩进行中 `stage` 为 `null`。
    这次执行以 `compaction_done` 结束，无普通模型调用。成功压缩后的首个 `docs.agent` 快照与重开读取
    均给出 `basis: estimate` 的 `context_usage.used`，取当前请求里的系统前缀、工具定义、摘要、保留原文和压缩点提醒。
@@ -75,6 +75,8 @@ edge: [服务接口：模型请求失败、退避等待重试, 服务接口：�
 - 任一字段变化的提交产生观察提示；快照来自发布或连接补齐时的只读状态，不保证回放每一个短暂中间阶段。正在执行时能观察到准确调用编号；延迟发布时快照收敛到最新状态，时间线事实仍完整保留。字段都没变的提交不推（SV-09、SV-03）。
 - 上下文总量保留供应商给出的完整输入与输出用量，包括实际送入的系统提示词、工具定义和图片；缓存命中量不从输入量扣除。成功调用之后新增的用户输入、工具结果、提醒和停止产生的半截输出按消息估算累加，成功回答本身与步结束不重复累计；缺失 usage 不补零，真实零仍是实测值。成功压缩、替换渲染输入的配置或改变工具定义时，旧基线失效。缺少有效基线时用当前请求投影估算，同一版本的通知和重开读取返回同一估算。投影不可用时 `used: null`、`basis: estimate`、`complete: false`。新的完整 usage 重新校准。
 - 从流水重算代理状态视图，`stage`、`last_call`、`context_used` 与增量折叠结果一致（V-19）。
+
+- 完成有用量的调用后重开，最近一次调用及两级累计与记录一致。纯压缩执行保留会话累计，本次无模型用量。升级或恢复旧记录时，为每个有计量的已结束执行补齐用量，原始记录不变。
 
 <a id="glossary"></a>
 

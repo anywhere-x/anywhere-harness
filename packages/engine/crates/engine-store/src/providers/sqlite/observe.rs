@@ -1131,6 +1131,7 @@ pub(super) fn direct_commit_docs(
     version: RunVersion,
     config_seq: u64,
     context_used: Option<u64>,
+    model_metrics: Option<&str>,
     step: u64,
     occurred_at: f64,
     parent: Option<&str>,
@@ -1202,6 +1203,7 @@ pub(super) fn direct_commit_docs(
             is_main: true,
             inherited_subagents: source.inherited_subagents.clone(),
             last_input_at: source.last_input_at,
+            model_metrics: model_metrics.map(str::to_owned),
         };
         // The completed Run the reader's lookup names is the Run this batch
         // ended: its card's end is the `last_completed` this batch wrote.
@@ -1246,9 +1248,10 @@ const AGENT_COLUMNS: &str = "a.agent_id, a.creation_state, a.status, a.rev, a.ag
     a.last_title, a.last_outcome, a.started_at, a.finished_at, a.last_completed, a.metadata, a.step,
     a.open_tools, a.config_request_id, a.config, a.inbox_rev, a.timeline_reset_rev,
     a.blocks IS NOT NULL, a.context_used, a.tool_sources, a.config_seq, a.parent_agent_id IS NULL,
-    a.inherited_subagents, a.last_input_at";
+    a.inherited_subagents, a.last_input_at, a.model_metrics";
 
 struct AgentRow {
+    model_metrics: Option<String>,
     agent_id: String,
     creation_state: String,
     status: String,
@@ -1308,6 +1311,7 @@ impl AgentRow {
             is_main: row.get(offset + 22)?,
             inherited_subagents: row.get(offset + 23)?,
             last_input_at: row.get(offset + 24)?,
+            model_metrics: row.get(offset + 25)?,
         })
     }
 
@@ -1629,6 +1633,7 @@ fn agent_document(row: &AgentRow, summary: AgentSummary) -> Result<AgentSnapshot
     dispatched.sort_unstable_by_key(|(seq, _)| *seq);
     let tool_call_ids = dispatched.into_iter().map(|(_, id)| id).collect();
     Ok(AgentSnapshot {
+        model_metrics: crate::store::model_metrics::ModelMetrics::read(row.model_metrics.as_deref())?,
         agent_id: row.agent_id.clone(),
         last_activity_at: row.started_at.into_iter().chain(row.last_input_at).reduce(f64::max),
         summary,

@@ -359,7 +359,7 @@ async fn lock_blocked_agent(
     query(
         "SELECT product_id, status, run_id, step, rev, folded_through, config_seq,
                 open_model_seq, open_model_outcome, open_tools, last_step_end_seq, environment_notice_step,
-                context_used, blocks, TRUE AS has_pending_blocks, parent_agent_id, last_outcome,
+                context_used, model_metrics, blocks, TRUE AS has_pending_blocks, parent_agent_id, last_outcome,
                 NULL::text AS config, NULL::text AS last_model_transport,
                 COALESCE((SELECT main.journal_head FROM view_agent AS main
                            WHERE main.session_id = view_agent.session_id

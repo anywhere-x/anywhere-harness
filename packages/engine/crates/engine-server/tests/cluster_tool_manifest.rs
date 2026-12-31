@@ -1,6 +1,6 @@
 #![cfg(feature = "database-contract-tests")]
 // @proves SV-15
-// @scenario tool-assembly-manifest@3b2e6046e0f0b9e4
+// @scenario tool-assembly-manifest@4b22332aa2963301
 // @scenario long-session-reads-committed-views@df889659c0422ed0
 
 //! SV-15 normal-path takeover on real PostgreSQL/MySQL and Redis. Node A commits

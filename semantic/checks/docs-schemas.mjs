@@ -16,7 +16,7 @@
  *      只看顶层：`next-design-schemas/` 的各份按目录逐一登记在 PAIRS，新增时由副本那一侧带进来。
  */
 import { existsSync, readdirSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, sep } from "node:path";
 
 export const proves = [];
 
@@ -185,7 +185,8 @@ export default function checkDocsSchemas({ root, sem, read, fail }) {
   walk(join(sem, "specs"));
   for (const name of DOCS_ONLY.keys()) {
     const sameName = specContracts.filter((file) => basename(file) === name);
-    if (sameName.length) fail(where, `${DOCS_DIR}/${name} 登记为手册独有，但规范侧已有同名契约 ${sameName.map((f) => f.slice(root.length + 1)).join("、")}：请改为 PAIRS 并核对结构`);
+    // The path is spelled the way every other finding here spells it, with `/`, whatever the host's separator.
+    if (sameName.length) fail(where, `${DOCS_DIR}/${name} 登记为手册独有，但规范侧已有同名契约 ${sameName.map((f) => f.slice(root.length + 1).split(sep).join("/")).join("、")}：请改为 PAIRS 并核对结构`);
   }
 
   /* 规范顶层新增契约时没有人决定要不要发布副本：这里要求副本或登记二选一，不让它悄悄留在规范里。 */

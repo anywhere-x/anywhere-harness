@@ -19,7 +19,10 @@
 //! These checks happen when the Device is about to start, never while the
 //! configuration is loaded (RS-02): loading reads the string only.
 
-use std::{fs, os::unix::fs::symlink, path::Path};
+use std::{fs, path::Path};
+
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
 
 use super::{DeviceExecutableRefusal, host_device_executable};
 
@@ -109,6 +112,9 @@ fn refuses_a_directory() {
     );
 }
 
+// RT-03's edge row refuses a symbolic link on every host, and `host_device_executable`
+// decides it on Windows too. A POSIX host needs no privilege to create one, so the proof
+// is unconditional here; Windows needs one, see its twin below.
 #[cfg(unix)]
 #[test]
 fn refuses_a_symbolic_link_even_when_its_target_is_a_good_executable() {
@@ -138,6 +144,56 @@ fn refuses_a_symbolic_link_even_when_its_target_is_a_good_executable() {
     // A link to a directory is a link too.
     let to_directory = temp.path().join("directory-device");
     symlink(temp.path(), &to_directory).unwrap();
+    assert_eq!(
+        host_device_executable(&to_directory),
+        Err(DeviceExecutableRefusal::SymbolicLink)
+    );
+}
+
+// Windows twin of the proof above. Creating a symbolic link there needs Developer Mode
+// or the symlink privilege (SeCreateSymbolicLinkPrivilege); when the host has neither,
+// the OS refuses the fixture itself, which says nothing about the check. The test then
+// passes vacuously and says so here, so a privileged host (CI) asserts the same refusal
+// as the POSIX test instead of the refusal going unproved on every Windows machine.
+#[cfg(windows)]
+#[test]
+fn refuses_a_symbolic_link_even_when_its_target_is_a_good_executable() {
+    use std::os::windows::fs::{symlink_dir, symlink_file};
+
+    let temp = tempfile::tempdir().unwrap();
+    let real = temp.path().join("real-device");
+    executable_file(&real);
+    let link = temp.path().join("anywhere-device");
+    // ERROR_PRIVILEGE_NOT_HELD (1314), or the access denial some hosts answer instead:
+    // this host lacks the privilege, so the link cannot be created to be refused.
+    if let Err(error) = symlink_file(&real, &link) {
+        if error.raw_os_error() == Some(1314) || error.kind() == std::io::ErrorKind::PermissionDenied {
+            eprintln!("host lacks the symlink privilege ({error}); the symbolic-link refusal is not proved here");
+            return;
+        }
+        panic!("creating the file symbolic link: {error}");
+    }
+    // A good target, so the refusal is about the link and nothing else.
+    assert_eq!(host_device_executable(&real), Ok(real.clone()));
+    // The link resolves and its target is a regular file: following it would
+    // accept. The check must not follow it.
+    assert!(fs::metadata(&link).unwrap().is_file());
+    assert_eq!(
+        host_device_executable(&link),
+        Err(DeviceExecutableRefusal::SymbolicLink),
+        "a symbolic link must carry its own reason"
+    );
+    // A link whose target does not exist is still a link, not "missing": the
+    // host named a link, and that is what the report should say.
+    let dangling = temp.path().join("dangling-device");
+    symlink_file(temp.path().join("not-built"), &dangling).unwrap();
+    assert_eq!(
+        host_device_executable(&dangling),
+        Err(DeviceExecutableRefusal::SymbolicLink)
+    );
+    // A link to a directory is a link too.
+    let to_directory = temp.path().join("directory-device");
+    symlink_dir(temp.path(), &to_directory).unwrap();
     assert_eq!(
         host_device_executable(&to_directory),
         Err(DeviceExecutableRefusal::SymbolicLink)

@@ -162,7 +162,7 @@ Each of the three databases' `schema.sql` defines columns, indexes and constrain
 
 | File | Content |
 |---|---|
-| [`contracts/journal-types.json`](./contracts/journal-types.json) | Type registry: the common fields of rows; each of the 20 types' group, level, owning scope, commit timing, write right, pairing, content fields and related constraints |
+| [`contracts/journal-types.json`](./contracts/journal-types.json) | Type registry: the common fields of rows; each of the 21 types' group, level, owning scope, commit timing, write right, pairing, content fields and related constraints |
 | [`contracts/invariants.json`](./contracts/invariants.json) | Invariant list: each constraint's owning module, check method (test / gate / registry / manual) and status; the constraint text lives only in this spec's chapters |
 | [`../../checks/journal-types.mjs`](../../checks/journal-types.mjs) | Consistency check of the type registry: the registry is self-consistent; this spec's type catalogue, C-03 and C-09 agree with the registry; the ids the registry references are all defined; the type names written in this spec are all in the registry |
 
@@ -171,7 +171,7 @@ Each of the three databases' `schema.sql` defines columns, indexes and constrain
 ## Acceptance criteria
 
 1. Every constraint id corresponds to a test, gate or type-registry entry; a constraint without one MUST state the reason.
-2. The type registry covers the group, level, commit timing, pairing rules and content format of the 20 types, consistent with the "Journal types" chapter of this spec.
+2. The type registry covers the group, level, commit timing, pairing rules and content format of the 21 types, consistent with the "Journal types" chapter of this spec.
 3. Every view has an "incremental ≡ recomputed" test, covering rewind, compaction, fork and background-injection scenarios.
 
 ## Candidate deliverables

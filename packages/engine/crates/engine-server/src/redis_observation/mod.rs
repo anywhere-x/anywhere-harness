@@ -1001,5 +1001,5 @@ fn docs_revision(value: i64) -> Option<i64> {
     (0..=MAX_DOCS_REVISION).contains(&value).then_some(value)
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 pub(crate) mod tests;

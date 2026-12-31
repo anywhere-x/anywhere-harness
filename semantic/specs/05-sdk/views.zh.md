@@ -58,7 +58,7 @@ HK-06 的同步钩子诊断由执行回调的进程维护。`single` 部署通�
 - **SV-07** `docs` 事件里的 `inbox`（及会话快照中的 `queued_inputs`）是这个代理的收件箱快照：`{rev, items}`。`items` 是还没读入的收件箱条目，按到达顺序排列；每项带消息类别（`kind`）、标题、正文、附件、压缩意图与到达序号（`arrival`），以及可选的首次服务端入箱时间（`received_at`，epoch 秒，IB-02；历史缺失表示 unknown；不得从序号、消费时间或当前时钟补造），以及已声明的消息元数据 `metadata`（地基 IB-12，原样提供，由产品解释，不进入模型）；机器投递还保留生产方的来源信封 `origin`（D-02），每项带请求编号（`request_id`），用于请求回执和撤回。按地基 CF-30、V-23（脱敏按代理各管各的时间线），父代理公开收件箱快照（`docs.inbox` 与 `queued_inputs`）中，`subagent_message`（中途汇报）与 `subagent_result`（本轮结果）都保留全部信封元数据并**原样发布投递的标题与正文**（正文整段发布、不设长度上限，地基 V-13）——它们是子代理交给父代理的消息，不是父代理的模型输出，不施加任何一方的 `model_output_redaction`；`subagent_result` 的 `title` 是父代理派遣时给的本轮任务标题；`background_process` 保持经 CF-29 脱敏后的标题与正文。父模型内部读入接收的正是同一份原文，用户从子代理目录 `result_preview` 与子代理详情查看的是子代理时间线上已脱敏的输出。产品请求编号可在读入或撤回后复用（SK-03），未读卡使用到达序号区分；`system_notice` 类别不出现，所以不存在无身份的行。`system_notice` 类别不出现（与时间线一致，DC-05）。收件箱写入或删除（读入、撤回）的事务推高它的版本号（地基 V-20）。一条消息被读入时，删收件箱行与写输入卡在同一事务里（IB-04），所以新的收件箱与新的输入卡在同一个 `docs` 事件里到达：产品在一次界面更新里把未读条目换成已读的输入卡，位置不跳。执行进行中到达的消息未读时显示在执行卡的底部，下一个步边界读入后成为执行卡里最后一张输入卡，位置同样不跳。收件箱没有单独的读接口：连接开头的 `docs` 与之后的推送就是全部来源。
 - **SV-08** 时间线上的输入卡有两种条目类别，来自 `input.received` 的消息类别（地基 V-23）：`kind=user_message` 是**用户消息卡**（条目类别 `input.received`，载荷带 `messages`），**总带**请求编号 `request_id`——产品请求用产品发消息时给的那一个，跨代理投递来的（主代理发给子代理的任务与续发）用投递编号（IB-02）；`subagent_result`、`subagent_message`、`background_process` 是**收件箱消息卡**（条目类别 `inbox.message`，载荷 `{kind, source, title, content, request_id, origin?}`，`origin` 原样保留 D-02 的来源信封，身份缺席时就不带对应字段），**同样带** `request_id`——机器投递在空闲态也能唤醒一轮，唤起身份不能只给用户消息留位置；这封信该不该画成用户气泡由**条目类别**定，与有没有身份无关。按地基 CF-30、V-23（脱敏按代理各管各的时间线），父代理时间线上的 `subagent_message` 与 `subagent_result` 收件箱消息卡都保留信封元数据，其 `title` 与 `content` 是投递的标题与正文原样——它们是子代理交给父代理的消息，不是父代理的模型输出，不施加任何一方的 `model_output_redaction`，与未读快照（SV-07）里同一条投递的文字一致；`subagent_result` 的 `title` 是父代理派遣时给的本轮任务标题；`background_process` 保留经 CF-29 脱敏的正文与标题。视图重建（归档恢复、回退、分叉）按这条 `input.received` 行里已存的文字重建出相同的卡。父模型内部上下文仍接收完整原文不变，用户从子代理目录 `result_preview` 与子代理详情查看子代理时间线上已脱敏的输出。两类卡上都必须在载荷外层原样提供已声明的消息元数据 `metadata`（地基 IB-12）；字段含义与展示由产品决定，不进入模型消息。两类卡上都不带配置 `config`——配置只在流水与模型上下文里有用，时间线给界面渲染。机器投递不得被渲染成用户气泡：产品按条目类别分派渲染，不看载荷里有没有 `messages`、也不按正文猜发送者。正式用户消息卡始终使用引擎条目键定位和操作。引擎在读入用户消息时记录原收件箱到达序号，正式卡用 `inbox_arrival` 保留它，产品按该值在原位交接对应未读卡。缺该值时由当前收件箱快照决定未读显示。用户消息卡的 `messages[].timestamp` 保留首次入箱时间，与此前 `inbox.received_at` 同值；历史有效值原样保留，缺失或 0 表示 unknown，不使用流水消费时间补造。产品使用执行卡声明的 `trigger_entry_key` 确定唤醒输入及其编辑回退目标。
   历史、展开和 SSE 的用户消息卡以 `input.received` 声明的 `compaction_intent` 表示压缩请求（CP-11）。提交方将已声明的布尔值折叠到用户消息卡。对应输入没有声明时省略该字段。压缩结果卡不生成用户消息卡。
-- **SV-09** `docs` 事件里的 `agent` 是这个代理的状态快照：`{rev, status, run_id, last_title, last_outcome, suspended, step, stage, tool_sources, config_request_id, pending_config, model, permission, workspace, context_usage, last_call}`。前六个字段与代理状态视图的同名字段相同；其余字段都由引擎从流水折叠或按生效配置算出，产品只按字段显示，不从时间线、自己发过的请求或别的字段推算：
+- **SV-09** `docs` 事件里的 `agent` 是这个代理的状态快照：`{rev, status, run_id, last_title, last_outcome, suspended, step, stage, tool_sources, config_request_id, pending_config, model, permission, workspace, context_usage, last_call, run_usage, session_usage}`。前六个字段与代理状态视图的同名字段相同；其余字段都由引擎从流水折叠或按生效配置算出，产品只按字段显示，不从时间线、自己发过的请求或别的字段推算：
   - `pending_config` 为 `null` 或安全待生效配置摘要 `{request_id, model, permission, workspace, context:{window,compact_at}}`。引擎在同一个只读快照中从已生效配置和工作空间事实出发，按 `arrival` 顺序应用全部未读 Inbox 配置，使用实际读入的完整体替换、增量合并及工作空间规则，不受批量 32 条限制；没有携带配置的未读消息时为 `null`。`request_id` 是最后一条携带配置的消息身份；摘要只列模型身份与名称、权限开关与显示元数据、工作空间、上下文窗口和阈值，沿用下述白名单，不含配置正文、密钥、连接地址、权限路径规则或模型调用参数。它只供展示，不改变执行配置或消费确认；原 `config_request_id` 仍只代表已读入配置。产品回显优先使用此摘要，已观测的上下文用量仍取 `context_usage.used`。Inbox 变化在同一事务推进 `agent` 文档版本，撤回后摘要按剩余消息重算；消费后，已生效字段与剩余队列摘要在同一个提交中更新，不出现回闪。
 
   - `step`：当前步号（地基 V-19），与时间线条目、`live` 的 `step` 同一个数；
@@ -71,7 +71,8 @@ HK-06 的同步钩子诊断由执行回调的进程维护。`single` 部署通�
   - `permission`：生效配置的权限摘要 `{preset, name, presence, attitude}`。`preset` 保留配置声明的权限预设引用，没有引用为 `null`；`name` 原样回显产品提供的权限显示名，没有显示名为 `null`（工具与权限规范 PM-26、PM-28）。两字段可以共存，不从有效范围反推、互相替代或猜测另一个字段；`presence`、`attitude` 是实际生效的开关，不带 `paths`、`rules` 正文。还没有生效配置时整个摘要为 `null`；
   - `workspace`：当前活跃工作空间、工作目录与产品声明的空间清单 `{id, cwd, list}`，由消息配置和已提交的历史工具空间声明折叠；`id` 与当前有效配置的 `workspaces.active` 一致，工具切换不改变产品配置请求来源；没有可用空间为 `null`。`list` 是**此刻**这个代理能切过去的全部空间，每项 `{id, cwd, device?, name?}`：`id`/`cwd` 取自这份折叠状态，`device` 与 `name` 按编号从生效配置的 `workspaces.list` 查——状态列只留 `id` 与 `cwd`，不把配置细节带进流水；配置换过、引用悬空时这两个字段缺省，读方按"不知道"处理，不拿自己存的历史快照顶替（DV-08）；
   - `context_usage`：模型上下文占用 `{used, window, compact_at, basis?, complete?}`。`used` 优先取最后一次提供完整 usage 的成功模型调用的 `prompt_tokens + completion_tokens`，加上之后真正新增上下文消息的估算（含允许输入的图片，附件生产方声明尺寸估算；未知不能补零）。成功调用自己的回答已包含在 completion 中，不重复累计；步结束不再次估算。新的完整 usage 重新校准，残缺 usage 的输入或输出保留 `null`，不能补零后校准，真实 0 合法。成功压缩或系统提示词、技能、工具清单、模型协议等渲染输入发生实际替换时，旧内部基线失效；无基线时 `used` 立即返回当前 Provider 实际请求投影的原始估算，与 context 明细和自动压缩预判同源。投影使用持久化附件估算，不读取设备，不按流式 token 重算。可选 `basis` 为 `usage` 或 `estimate`，可选 `complete` 声明计量完整性；未知图片只计已知部分并标为 `false`。投影不可用时 `used=null`、`basis=estimate`、`complete=false`，可选 `reason=projection_unavailable`，代理文档仍可读取且不含异常正文。五项分布按标准总量缩放且整数合计严格一致。`window` 是生效配置 `context` 段的 `window`，`compact_at` 是生效配置的预判压缩阈值（CF-10 的 `window × trigger_ratio`，向下取整）；圆环的用量与窗口均取这份生效快照，不能混用 `pending_config.context`；还没有生效配置时整个字段为 `null`；
-  - `last_call`：最后一次成功模型调用的速度 `{first_token_ms, duration_ms, completion_tokens, tokens_per_s}`，取自那一行 `model.call` 的 `timing` 与 `usage`。`first_token_ms` 是请求发出到第一个流式片段，没有流式片段为 `null`；输出 usage 缺失时 `completion_tokens` 与 `tokens_per_s` 都为 `null`，不能补为真实零；`tokens_per_s` 是 `completion_tokens` 除以从第一个片段到调用结束的秒数，保留一位小数，`first_token_ms` 为 `null` 或这段时间为 0 时为 `null`。压缩不改它。还没有成功调用为 `null`；
+  - 每个代理仅累计自身已提交的 model.call 用量，`run_usage` 与 `session_usage` 包含 prompt_tokens、completion_tokens、cached_tokens 和 cache_hit_rate（总命中除以正的总输入，否则为 null）。无观测值为 null。估算、导入背景及子代理调用不计入，压缩保留累计值。所有结局的执行将已记录的用量写入 `run.ended.usage` 和执行卡。离线升级和归档恢复按该代理已提交的调用补齐旧执行卡缺失的用量，保留原始流水。
+  - `last_call`：最后一次成功模型调用的速度 `{first_token_ms, duration_ms, completion_tokens, tokens_per_s}`，取自那一行 `model.call` 的 `timing` 与 `usage`。`first_token_ms` 是请求发出到第一个流式片段，没有流式片段为 `null`；输出 usage 缺失时 `completion_tokens` 与 `tokens_per_s` 都为 `null`，不能补为真实零；`tokens_per_s` 是 `completion_tokens` 除以本次请求从发出到结束的总秒数，包含首 token 等待时间，保留一位小数。总耗时缺失或不为正时为 `null`。非流式调用也按此计算。压缩不改它。还没有成功调用为 `null`；
 
   上面任一字段有变化的事务推高这份快照的版本号，随 `docs` 事件推出；字段都没变的提交不推它。界面的“运行中”“已挂起”“正在执行工具”、当前模型与权限、当前空间、上下文占用、调用速度与任务清单都只取这份快照，不由发送、停止等操作在本地推断，也不从时间线工具卡里翻找。
 每次派遣或续发时，生产方按本次声明的权限片段生成 `permission_policy: inherit|custom` 与 `permission_fragment: null|object`，随配置快照进入用户消息 metadata；首次另写入 `session.created.metadata`。代理在带配置用户消息读入时更新这两个来源键，代理快照与子代理目录回显最新已读 `permission_policy`，旧事实缺声明为 null。null 片段明确表示继承，缺键表示未知；它们不从有效权限摘要、父代理名字或最新定义推断，不改变首次 parent_call_id 与 dispatch_run。定义移除时使用最后已读片段按 PM-25 重算，未知 custom 片段拒绝续发。
@@ -83,7 +84,7 @@ HK-06 的同步钩子诊断由执行回调的进程维护。`single` 部署通�
 
   实时发布的执行权核验可复用 Store 的成功提交回执，但必须是当前绑定的产品、会话、代理、执行与凭证，且这次提交没有释放租约。样本使用提交调用发起前的单调计时，最多复用 1 秒，同时保留原发布安全余量；排队、转发与收到结果都不得重置起点。旧版本、重放回执、终态及其他凭证不提供新的执行权样本。样本过期或不可用时仍按原路径读库核验；停止与失权标记优先，任何回执都不能解除静音或复活旧执行。此规则只省重复读，不改变 Runtime 派发与提交的租约规则（L-03、L-04）。
 
-  - `text` / `thinking`：`attempt, text, stats, ended_at?`——这次尝试的正文/思考还在输出，按当前步生效配置经 CF-30 逐段脱敏（跨段持留尾部窗口，正常结束未命中完整词的前缀原样补发）；`stats` 是到这个片段为止的估算速度 `{first_token_ms, output_tokens, tokens_per_s, estimated: true}`（准确值在 `agent` 快照的 `last_call`，SV-09）；`ended_at` 只有 `thinking` 会被设置：本步第一个 `text` 或 `tool_call` 片段到达时（"正在构思"由引擎决定何时结束）；
+  - `text` / `thinking`：`attempt, text, stats, ended_at?`——这次尝试的正文/思考还在输出，按当前步生效配置经 CF-30 逐段脱敏（跨段持留尾部窗口，正常结束未命中完整词的前缀原样补发）；`stats` 用到这个片段为止的累计估算输出量，除以本次尝试从请求发出至今的总秒数，包含首个片段的等待时间，得到估算速度 `{first_token_ms, output_tokens, tokens_per_s, estimated: true}`（准确值在 `agent` 快照的 `last_call`，SV-09）；`ended_at` 只有 `thinking` 会被设置：本步第一个 `text` 或 `tool_call` 片段到达时（"正在构思"由引擎决定何时结束）；
   - `tool_call`：`call_id, name, index, arguments, title?`。收到非空调用编号与工具名后立即发布，带上同一调用已收到的参数前缀，后续片段按该条目追加。`title` 取本步工具声明中的非空标题，与 `model.call` 持久调用和历史工具卡同源。展示字段按当前步生效配置经 CF-30 先遮后发布；一次尝试里至多 16 个工具调用有实时预览，参数预览在脱敏后保留前 64 KiB（以完整 UTF-8 字符为界）——这是易失、可能丢失的 live 文档的上限（MB-06），不是时间线卡片的上限。完整参数以已提交的工具卡为准。
   - `tool_progress`：`call_id, percent, label?`——一个前台工具正在执行且能报出进度。`percent` 是 0 到 100 的整数，表示这次调用已完成的比例，不含单位也不说明在计量什么；`label` 是可选的展示文字。工具自己决定比例怎么算，产品不得从参数、输出或已过时间推算进度，也不得把 `percent` 换算成字节或剩余时间。工具调用结束（完成、失败或被停止）时引擎 `remove` 该条目；工具卡由已提交流水取代后不再显示进度，流水与工具卡不保存进度。进度只用于展示，不进入任何持久视图。修订落不到条目上不算展示通道的失败：只带 `percent` 或 `label` 的 `patch` 打到文档里不存在的条目，不改变文档，也不视为发布失败（不涨 `rev`、不发事件，也不会凭空建出条目）；带其他字段（`ended_at`、`remaining_s`）的 `patch` 打到不存在的条目仍被拒绝；打到存在但超出本次操作所绑 step 的条目，同样被拒绝。
   - `tool_output`：`call_id, text, dropped`——前台工具正在输出；`text` 保留到此刻收到的全部码点、不截尾，`dropped` 恒为 `0`（字段保留，是为了让消费方的偏移校验 `offset = dropped + 长度` 仍只有一条规则）；本节的字符长度与追加 `offset` 以 Unicode 码点计数，组合字符分别计数，不使用 UTF-8 字节数或 UTF16 存储单元。一份 live 文档合计至多 128 个条目、2 MiB 的 UTF-8 JSON；会让文档越过任一上限的操作按超限被拒、不改变文档，任何条目都不会为了装得下而被截短——因此超出剩余空间的 `tool_output` 整条被拒，工具结束后工具卡仍是读取完整结果的地方；
@@ -127,7 +128,8 @@ Debug 的 `payload` 逐行展示已提交的声明字段，保留正文、结构
 
 - **SV-15** 恢复和当前模型工具按同一份已提交工具源清单、当前静态声明及 TL-05 的装载限制派生。历史详情按所选历史记录返回原声明，保留当时的实验性工具名（地基 TS-03、TS-05、TS-06）。
   - 阻塞答复、审批续跑和故障接手必须从原执行的已提交快照恢复。动态清单按同一会话、代理、执行和 `run.started.seq < seq <= folded_through` 范围内的 `tools.resolved` 折叠。审批继续用持久动作快照，工具目录来自持久工具源清单。成功和失败的源均不重新发现。读取或校验已提交清单失败时必须明确失败，不得把失败当成尚未发现。普通推进使用已提交的内存视图。有效配置在合法步边界变更时才调整目录，仅为同一执行尚未记录的新来源补发现，已移除的来源退出当前目录。
-  - `POST /v1/sessions/context` 必须在同一授权快照内，用生效配置与代理角色选择静态声明，用该执行范围及水位内已提交的精确工具清单投影补入仍启用的动态工具，再走真实模型请求的同一组装、Provider 转换及已声明覆盖（地基 CF-20）。`wire.request.tools` 表示当前最终模型声明。无执行范围时不得借用其他执行清单。`view_agent.tool_sources` 摘要可校验一致性，不得据它重建工具。读面不得执行发现或调用，并且仅交付已公开的模型字段。`projection_status=available` 带 `wire`，`no_effective_config` 表示无生效配置，`projection_unavailable` 表示所需的同执行清单缺失、不一致、读取失败或超过清单补全上限。后两种仍交回同一快照的 `entries` 和 `background_messages`，且省略 `wire`。完整响应和一般投影资源超限仍按 SV-14 整次拒绝。
+  - `POST /v1/sessions/context` 必须在同一授权快照内，用生效配置与代理角色选择静态声明，用该执行范围及水位内已提交的精确工具清单投影补入仍启用的动态工具，再走真实模型请求的同一组装、Provider 转换及已声明覆盖（地基 CF-20）。`wire.request.tools` 表示当前最终模型声明。无执行范围时不得借用其他执行清单。`view_agent.tool_sources` 摘要可校验一致性，不得据它重建工具。读面不得执行发现或调用，原生请求仅交付已公开的模型字段。`projection_status=available` 带 `wire`，`no_effective_config` 表示无生效配置，`projection_unavailable` 表示所需的同执行清单缺失、不一致、读取失败或超过清单补全上限。后两种仍交回同一快照的 `entries` 和 `background_messages`，且省略 `wire`。完整响应和一般投影资源超限仍按 SV-14 整次拒绝。
+  - 授权的 Context 还在同一版本提供当前代理的生效挂载清单 mounts，列出内置工具、MCP 传输类型和已提交状态、已装载工具的原始输入和可选输出 Schema、技能位置、子代理说明、权限路径和规则。不包含连接配置、私有元数据和审批模型配置。output_schema 缺失表示旧记录未采集，null 表示未声明输出结构。
   - `POST /v1/journal` 的 `tools.resolved` 行直接在 `payload.sources` 返回当次发现的完整公开工具声明。来源按行内顺序返回 `name`、`kind`、`status` 和 `tools`。工具按持久顺序返回全名 `name`、`title`、`description`、`read_only` 和完整的持久输入 JSON Schema `input_schema`。失败来源的 `tools` 为空。来源私有 `detail`、原始标注、适配器字段、配置和密钥留在内部。
   - Debug 流水分页校验当前产品身份、会话归属、代理身份和已提交行版本与摘要，包含仍可分页看见的回退死区行。任意行的持久 UTF-8 正文超过 1 MiB 时，数据库仅取坐标，`payload` 为 `{ "status": "too_large" }`。限额内保持完整声明。损坏或非法记录按 `STORAGE_CORRUPTED`，不支持的流水格式按 `JOURNAL_FORMAT_UNSUPPORTED`。本页已读正文合计上限为 4 MiB。下一条超过本页预算时以最后已返回的行作分页游标。产品用通用 JSON 查看器展示 `payload`。形状以[机器契约](./contracts/openapi.json)为准。
   - `input.received` 的 `payload.config` 公开该行持久的首份请求配置或 CF-21 差分，供开发者直接核对当次输入。没有配置的行省略该字段。保留公开配置的 JSON 结构与值，递归移除密钥信封、凭证字段、透传请求头、环境变量、MCP 私有 `meta` 与模型扩展载荷。配置中的 URL 隐藏用户信息、查询串和片段。普通状态、时间线和通知保留各自的公开结构。
@@ -138,7 +140,7 @@ Debug 的 `payload` 逐行展示已提交的声明字段，保留正文、结构
 |---|---|---|
 | 同一执行跨挂起续跑，随后展开旧工具装配 | 续跑和当前 Context 使用已提交清单及此刻生效的静态声明。历史详情仅从所选行提供有界公开声明。目录损坏或详情超限明确声明失败。越权和非目标行不可读 | SV-15 |
 | 产品导出当前背景后初始化新会话 | 与读取版本一致，保留完整工具对及事实提醒；去环境位、私有推理与源摘要坐标，无配置仍可读取；不读入收件箱、不产生额外流水 | SV-14、地基 F-09 |
-| 客户端断线重连 | 使用目标代理最后确认的观察游标续读。连接交付实时预览和有界的提交补档，历史代号变化或超出范围时要求读当前首屏 | SV-03、MB-06 |
+| 客户端断线重连 | 使用目标代理最后确认的观察游标续读：连接先交付 `live_snapshot`，再交付有界的提交补档 `update`（带 `id`）。历史代号变化或超出范围时发 `reset`（`history_changed` 或 `history_gap`）后结束，要求读当前首屏 | SV-03、MB-06 |
 | 在指定会话中搜索正文 | 空清单、空查询拒绝。未知或其他产品的会话不返回命中。命中可按执行和条目编号定位 | SV-02 |
 | 打开一段很长的对话 | 历史接口只给最近 20 次执行，已结束的只给唤醒消息与回答；向前翻页带 `before`，展开执行卡带 `run_id` | SV-02、V-16 |
 | 长历史中只读一页执行或一个版本范围 | 只读入该页的执行卡窗口、应显示条目与坐标范围内的无所属执行条目，或版本范围内的变化。翻页、展开和右侧继续提交时，各次读取内部保持快照一致 | SV-01、SV-02、SV-03 |
@@ -147,9 +149,9 @@ Debug 的 `payload` 逐行展示已提交的声明字段，保留正文、结构
 | hook 连续失败 | 当场重试，仍失败就丢弃；可靠状态以时间线为准 | SV-04、SV-05、H-06 |
 | 审批答复和停止同时到 | 先提交的生效，后到的收到“已经结束” | SV-06、D-05 |
 | `reviewer` 为 `ai` 的审批打到产品答复入口 | 按 `INVALID_ARGUMENT` 拒绝，说明 AI 审批不接受人工答复，不写行 | SV-06 |
-| 代理正在执行时产品又发了一条消息 | 提交后推一个 `docs`，`inbox` 里有这条带 `request_id` 的消息，产品显示在执行卡底部；下一个步边界读入后再推一个 `docs`，同时带不含它的 `inbox` 与声明其到达序号的输入卡，位置不跳 | SV-07、SV-03 |
-| 收件箱写入所在的事务回滚 | 版本号随事务回滚，不推 `docs` | SV-07、V-20 |
-| 同一个请求编号重发、内容一致 | 按已送到返回，收件箱不变，不推 `docs` | SV-07 |
+| 代理正在执行时产品又发了一条消息 | 提交后推一个带 `id` 的 `update`，其快照的 `queued_inputs` 里有这条带 `request_id` 的消息，产品显示在执行卡底部；下一个步边界读入后再推一个 `update`，`queued_inputs` 不含它，`upsert_items` 里有声明其到达序号的输入卡，位置不跳 | SV-07、SV-03 |
+| 收件箱写入所在的事务回滚 | 版本号随事务回滚，不推 `update` | SV-07、V-20 |
+| 同一个请求编号重发、内容一致 | 按已送到返回，收件箱不变，不推 `update` | SV-07 |
 | 两个节点先后提交同一个代理，推送乱序到达 | 连接按完整覆盖交付，已覆盖的旧批次只消费位置。遇到版本缺口或已知冲突时，从安全版本补档 | SV-03、V-20 |
 | 连接记下管道末尾之后、读库之前又有提交 | 该提交可由授权快照或后续管道记录交付，已覆盖的版本只消耗管道位置 | SV-03 |
 | 外部工具源连不上 | 准备期间 live 文档有 `mcp_prepare` 条目、结束 `remove`；`tools.resolved` 提交后推一条 `agent` 快照，`tool_sources` 里这个源 `status: failed` 并带原因；消息时间线保留一张带失败源名称和原因码的通知卡；执行照常继续 | SV-13、SV-09 |
@@ -160,8 +162,8 @@ Debug 的 `payload` 逐行展示已提交的声明字段，保留正文、结构
 | 工具已持续报进度，但它的进度条目已被移除（随步封存或随调用关闭），后续上报才到 | 只带 `percent` 或 `label` 的修订不改变文档、不涨 `rev`、不发事件、不建条目，也不视为发布失败，本次执行的实时写入方继续发布随后的模型正文与思考 | SV-13 |
 | 修订打到不存在的条目，但带的是别的条目种类的字段（`ended_at`、`remaining_s`）；或打到存在但属于另一步的条目 | 仍按协议错误拒绝，文档不变；放宽只针对「条目缺失且字段属于进度条目」这一种组合 | SV-13 |
 | 产品收到不认识 `percent` 的旧工具卡数据 | 照常显示工具卡，不显示进度 | SV-13 |
-| 模型逐字输出很多，断线期间管道已截掉旧事件 | 重连走开屏：五份快照、live 快照与缺的条目都补回，不受截掉影响 | SV-03 |
-| 执行开始、结束或挂起 | 提交后推一个 `docs`，带新的 `agent` 快照；执行开始时另带新的执行卡与唤醒消息的输入卡，结束时带并进结局与结束时间的执行卡 | SV-09、SV-01 |
+| 模型逐字输出很多，断线期间管道已截掉旧事件 | 实时输出把保留窗口滚过连接位置时，同一连接以 `live_snapshot` 整份补回当前预览并重新锚定，安全版本不变、已提交的不丢；随后的提交照常以 `update` 交付，实时输出继续到达，不受截掉影响 | SV-03 |
+| 执行开始、结束或挂起 | 提交后推一个带 `id` 的 `update`，快照带新的 `agent`；执行开始时另带新的执行卡与唤醒消息的输入卡，结束时 `upsert_items` 里带并进结局与结束时间的执行卡，与正文同一个 `update` | SV-09、SV-01 |
 | 模型请求失败、退避等待重试 | 流水不写行；模型插口决定重试时对 live 文档 `put` `model_retry_wait` 条目，等待期间每秒 `patch`（`label` 与 `remaining_s`），下一次尝试开始前 `remove`；`agent` 快照的 `stage` 保持 `null` | SV-13、SV-09 |
 | 退避等待中断线重连 | 下一秒的 `update` 到达后倒计时接着显示，不需要先收到 `started` | SV-13 |
 | 退避等待中产品停止执行 | 执行结束删除该执行全部 live 条目；`agent` 快照变为空闲 | SV-13 |
@@ -171,20 +173,20 @@ Debug 的 `payload` 逐行展示已提交的声明字段，保留正文、结构
 | 压缩上下文 | 进行中 `stage` 为 `null`；成功结束后清除旧 usage 基线，`context_usage.used` 立即给出新请求估算（`basis=estimate`），下一次完整 usage 后重新校准 | SV-09 |
 | 产品发了一条带新模型、新权限的消息 | 读入前 `config_request_id`、`model`、`permission` 保持已生效值，`pending_config` 立即给出全部未读配置合成的安全摘要；撤回后按剩余队列回退。读入那一步起，生效字段更新，摘要变为剩余队列结果或 null，窗口与阈值按对应配置算 | SV-09、CF-03 |
 | 模型正在逐字输出 | `append` 操作带 `stats`（估算的累计数与速度，`estimated: true`），应用时整体替换条目上的 `stats`；调用成功后 `agent` 快照的 `last_call` 给出按准确用量算的速度 | SV-13、SV-09 |
-| 模型不流式、一次交回全部内容 | 没有片段与 `stats`；`last_call.first_token_ms` 与 `tokens_per_s` 为 `null`，`duration_ms` 照常给出 | SV-09 |
+| 模型不流式、一次交回全部内容 | 没有片段与 `stats`，首 token 延迟为空。输出量已知且总耗时为正时给出平均速度 | SV-09 |
 | 产品的工作空间配置生效 | `agent` 快照的 `workspace` 反映新位置，当前有效配置的 active 同步更新。已提交的历史 `tool.ended.workspaces` 仍按 DV-08 重放 | SV-09、DV-08 |
 | 多个工具并行执行 | `stage.call_ids` 按派发顺序列出还没结束的调用，每结束一个推一次，全部结束后为 `null` | SV-09 |
-| 子代理开始或结束一次执行 | 主代理的事件流推一条 `subagents` 快照；子代理的逐字输出不进主代理的事件流 | SV-10 |
+| 子代理开始或结束一次执行 | 子代理派遣、登记、开始的每个提交都到达主代理已打开的连接：一个 `update`，`subagent_changes.upsert` 带该子代理的目录行（`dispatched`、`running`、`idle`），主代理自己的 `upsert_items` 为空；子代理的逐字输出不进主代理的事件流 | SV-10 |
 | 后台进程结局判出 | 删登记行的提交后，登记它的代理的事件流推一条不含它的 `processes` 快照 | SV-11 |
-| 工具要人审批，或产品工具挂起等答复 | 开始行提交后推一条含它的 `pending` 快照；答复、超时或停止写结束行后推一条不含它的 | SV-12 |
+| 工具要人审批，或产品工具挂起等答复 | 开始行提交后推一个 `update`，其快照的 `pending_blocks` 含它；答复、超时或停止写结束行后再推一个 `pending_blocks` 不含它的 | SV-12 |
 | 子代理等待人工审批或产品工具答复 | 主聊天首屏及订阅交付子代理的待答复事项。答复按原阻塞编号送回该子代理，答复或停止提交后从待答复列表移除 | SV-12 |
 | AI 审查员审批、收件箱等待 | 不进 `pending`；代理快照照常 `suspended`，时间线工具卡照常显示 | SV-12、SV-09 |
 | 事件流或历史接口缺 `session_id` | 返回 `INVALID_ARGUMENT`。省略 `agent_id` 时选真实主代理 | SV-02、SV-03 |
-| 一次提交写了多行流水 | 这个代理只推一个 `docs`，带这次变了的全部条目与快照，`rev` 是这次提交后的版本号 | SV-03 |
+| 一次提交写了多行流水 | 这个代理只推一个带 `id` 的 `update`：`upsert_items` 带这次变了的全部条目，`snapshot` 带快照，代理的 `rev` 是这次提交后的版本号 | SV-03 |
 | 客户端读得太慢，连接积压超过上限 | 服务端发送 `reset/history_gap`，客户端重读该代理首屏。网络写入超时则直接断开 | SV-03、MB-06 |
 | 提交后、推送前提交方节点崩溃 | 按独立单调时间核对数据库，连续两次落后后补齐完整快照；持续 live 不推迟核对，不跳过原管道位置 | SV-03、V-20 |
 | 文档通知丢失但实时输出持续到达 | 每 15 秒独立核对一次，连续两次落后后补齐，不按 live 批次数增加数据库查询 | SV-03、MB-02 |
-| 观察提示丢失后执行已经结束 | 同一观察发布者按数据库终局事实有界补偿，先发 docs 再删除该执行 live；重启与后续巡检可继续发现 | SV-03、MB-06 |
+| 观察提示丢失后执行已经结束 | 同一观察发布者按数据库终局事实有界补偿，先发 `update` 再删除该执行 live；重启与后续巡检可继续发现 | SV-03、MB-06 |
 | 集群里 Redis 断开 | 执行继续。订阅发送 `closed/stream_unavailable` 后结束，客户端从最后确认的游标重试 | SV-03、MB-08 |
 | Redis 脚本缓存丢失但 live 文档仍在 | 按明确错误类型重载脚本并更新本地缓存，后续 live 操作成功且文档与事件仍原子一致 | SV-13、DC-01 |
 | Redis 接受连接后不再响应 | 普通命令有限等待、不隐式多次重试，live 写入失败只计数；事件管道报告不可用，阻塞读取只增加有限网络余量 | MB-02、MB-08、SV-03 |

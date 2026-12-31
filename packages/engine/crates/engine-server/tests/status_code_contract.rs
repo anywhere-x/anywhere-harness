@@ -8,15 +8,18 @@
 //! safety detail — 404 stays reserved for "no such route" and 503 for the
 //! availability codes the catalog lists explicitly.
 //!
-//! This file pins the status column per provoked code. The bidirectional code
-//! closure (every code provokable, no unregistered code) lives in
-//! `service_surface.rs`; the codes that file provokes and this one does not
-//! keep their status pinned there: `CONTEXT_TOO_LARGE`, `PAYLOAD_TOO_LARGE`,
-//! `RESULT_UNKNOWN`, `DEVICE_UNSUPPORTED`, `NOT_A_DIRECTORY` (per-item row
-//! inside a 200 response), `SESSION_NOT_ARCHIVED` (needs the
-//! archive-delete-enabled deployment), plus the two codes neither harness
-//! can provoke (`DEVICE_TLS_VERIFICATION_FAILED`,
-//! `ENGINE_UNAVAILABLE`).
+//! This file pins the status column per provoked code over the whole catalog
+//! (37 codes, `x-errors.catalog`). The bidirectional code closure (every code
+//! provokable, no unregistered code) lives in `service_surface.rs`; the codes
+//! that file provokes and this one does not keep their status pinned there:
+//! `CONTEXT_TOO_LARGE`, `PAYLOAD_TOO_LARGE`, `RESULT_UNKNOWN`,
+//! `DEVICE_UNSUPPORTED`, `NOT_A_DIRECTORY` (per-item row inside a 200
+//! response), `SESSION_NOT_ARCHIVED` (needs the archive-delete-enabled
+//! deployment), plus the three codes no harness can provoke:
+//! `DEVICE_TLS_VERIFICATION_FAILED` and `ENGINE_UNAVAILABLE` for the reasons
+//! `service_surface.rs` gives, and `MODEL_CONFIG_REQUIRED`, which no Engine
+//! code path raises (a message without configuration is rejected at the
+//! execution point as `INVALID_CONFIG`).
 
 #[path = "engine_fixture_support/transport_key.rs"]
 mod fixture_transport_key;
@@ -73,10 +76,11 @@ const MAIN: &str = "m";
 
 /// The catalog's (code, HTTP status) column, from
 /// `semantic/specs/05-sdk/contracts/openapi.json` `x-errors.catalog`.
-const CATALOG: [(&str, u16); 33] = [
+const CATALOG: [(&str, u16); 37] = [
     ("FORBIDDEN", 403),
     ("UNAUTHORIZED", 401),
     ("INVALID_ARGUMENT", 400),
+    ("INVALID_BACKGROUND", 400),
     ("INVALID_CONFIG", 400),
     ("AGENT_NOT_FOUND", 400),
     ("STORAGE_CORRUPTED", 500),
@@ -84,6 +88,7 @@ const CATALOG: [(&str, u16); 33] = [
     ("RUN_NOT_FOUND", 400),
     ("SESSION_NOT_FOUND", 400),
     ("REQUEST_CONFLICT", 400),
+    ("BLOCK_NOT_FOUND", 400),
     ("INPUT_NOT_FOUND", 400),
     ("AGENT_BUSY", 400),
     ("NOT_A_SUBAGENT", 400),
@@ -107,10 +112,12 @@ const CATALOG: [(&str, u16); 33] = [
     ("PROCESS_LOG_UNAVAILABLE", 400),
     ("DEVICE_UNREACHABLE", 400),
     ("DEVICE_TLS_VERIFICATION_FAILED", 400),
+    ("MODEL_CONFIG_REQUIRED", 400),
+    ("SESSION_ARCHIVED", 400),
 ];
 
 /// Catalog codes whose status this file does not pin; see the module comment.
-const REMAINDER: [&str; 8] = [
+const REMAINDER: [&str; 9] = [
     "CONTEXT_TOO_LARGE",
     "PAYLOAD_TOO_LARGE",
     "RESULT_UNKNOWN",
@@ -119,6 +126,7 @@ const REMAINDER: [&str; 8] = [
     "SESSION_NOT_ARCHIVED",
     "DEVICE_TLS_VERIFICATION_FAILED",
     "ENGINE_UNAVAILABLE",
+    "MODEL_CONFIG_REQUIRED",
 ];
 
 fn contract_status(code: &str) -> u16 {
@@ -599,6 +607,13 @@ async fn error_statuses_match_the_catalog() {
         .await;
     let session = created["session_id"].as_str().unwrap().to_owned();
 
+    // ---- The creation background: anything but a list of messages (SK-01).
+    engine
+        .probe(&mut seen, OWNER, "/sessions/create",
+            json!({"request_id":"status-bad-background","background_messages":{"role":"user"}}),
+            "INVALID_BACKGROUND")
+        .await;
+
     // ---- Argument and config requirements.
     engine
         .probe(&mut seen, OWNER, "/sessions/timeline/read",
@@ -680,6 +695,14 @@ async fn error_statuses_match_the_catalog() {
         .probe(&mut seen, OWNER, "/v1/sessions/subagents/stop",
             json!({"session_id":&session,"agent_id":MAIN}),
             "NOT_A_SUBAGENT")
+        .await;
+
+    // ---- SK-08: an open block that never existed cannot be answered.
+    engine
+        .probe(&mut seen, OWNER, "/sessions/blocks/respond",
+            json!({"session_id":&session,"block_id":"no-such-block",
+                "response":{"kind":"approval","decision":"approved"}}),
+            "BLOCK_NOT_FOUND")
         .await;
 
     // ---- INPUT_NOT_FOUND: withdraw an input a finished run has read in.
@@ -931,6 +954,23 @@ async fn error_statuses_match_the_catalog() {
                 "device":http_device(&format!("http://127.0.0.1:{dead_port}"), sealed)},
                 "path":"whatever.txt"}),
             "DEVICE_UNREACHABLE")
+        .await;
+
+    // ---- SESSION_ARCHIVED: once archived, a hot-session operation such as
+    // sending a message is refused before any fact is written (SK-07, AR-01).
+    let created = engine
+        .post_ok("/sessions/create", json!({"request_id":"status-archived"}))
+        .await;
+    let archived_session = created["session_id"].as_str().unwrap().to_owned();
+    let archived = engine
+        .post_ok("/sessions/archive", json!({"session_id":&archived_session,"request_id":"archive-idle"}))
+        .await;
+    assert_eq!(archived["status"], "archived");
+    engine
+        .probe(&mut seen, OWNER, "/sessions/inputs/submit", json!({
+            "session_id":&archived_session,"request_id":"send-to-archived",
+            "input":{"kind":"message","text":"to an archived session"},"config":plain(),
+        }), "SESSION_ARCHIVED")
         .await;
 
     engine.shutdown().await;

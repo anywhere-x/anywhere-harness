@@ -6,7 +6,7 @@
  *   map.mjs --all                   list every constraint
  *   map.mjs <id…>                   look at just these constraints
  *   map.mjs --index                 spec index: one line per file, section and constraint
- *   map.mjs --changed [--base ref] [--defer-windows] <file…>   affected area and blockers; exit code 1 when blocked
+ *   map.mjs --changed [--base ref] [--defer-windows | --defer-posix] <file…>   affected area and blockers; exit code 1 when blocked
  *   map.mjs --digest                current code digest
  *   map.mjs --scenario-results     final digest and scenario verdicts from per-file results on stdin
  *   map.mjs --digest <scenario id>  the current binding digest of that scenario
@@ -30,6 +30,7 @@ import { messages, resolveLang, withoutLangFlag } from "./i18n.mjs";
 const GATE = {
   openIssue: "open issue",
   windowsPending: "Windows native evidence pending",
+  posixPending: "POSIX native evidence pending",
   edgeWithoutScenario: "edge scenario has no scenario proving it: ",
   consistencyCheckFailed: "consistency check failed; affected-area approval is unavailable",
   noModulesInvolved: "none",
@@ -109,6 +110,12 @@ const deferWindows = flag("--defer-windows");
 if (deferWindows && (!flag("--changed") || process.platform === "win32" || !config.windows_native_evidence)) {
   fail1("--defer-windows requires --changed, declared Windows evidence and a non-Windows host");
 }
+// The mirror image, for a Windows host: POSIX-only evidence put off explicitly, never by the host alone.
+const deferPosix = flag("--defer-posix");
+if (deferPosix && (!flag("--changed") || process.platform !== "win32" || !config.posix_native_evidence)) {
+  fail1("--defer-posix requires --changed, declared POSIX evidence and a Windows host");
+}
+if (deferWindows && deferPosix) fail1("--defer-windows and --defer-posix are each for the other's host; give one");
 
 let gates = "未运行";
 let extensionResults;
@@ -116,6 +123,7 @@ let deferred = [];
 if (!flag("--index")) {
   const checkArgs = [join(import.meta.dirname, "check.mjs"), "--json"];
   if (deferWindows) checkArgs.push("--defer-windows");
+  if (deferPosix) checkArgs.push("--defer-posix");
   const result = spawnSync(process.execPath, checkArgs, { cwd: root, encoding: "utf8" });
   gates = "fail";
   try {
@@ -180,33 +188,34 @@ if (flag("--changed")) {
   const blocking = [];
   const reminders = [];
   const release = flag("--release");
-  const windows = deferWindows ? config.windows_native_evidence : {};
-  const windowsTests = new Set(windows.tests);
-  const windowsScenarios = new Set(windows.scenarios);
-  const windowsConstraints = new Set(windows.constraints);
-  const windowsIssues = new Set(windows.issues);
+  // The declaration of the deferral that was chosen, whichever it is: its tests are the ones no record
+  // is expected on this host. Windows-native off Windows, POSIX-native on Windows.
+  const declaration = deferWindows ? config.windows_native_evidence : deferPosix ? config.posix_native_evidence : {};
+  const pendingLine = deferPosix ? GATE.posixPending : GATE.windowsPending;
+  const deferredHeader = deferPosix ? t.posixDeferred : t.windowsDeferred;
   const scenarioById = new Map(map.scenarios.map(scenario => [scenario.id, scenario]));
   const loaded = loadResults(root, config);
   const evidenceOnHost = (evidence) => {
     const { source, ref, result } = evidence;
     if (result !== "未运行" && result !== "缺测试") return evidence;
-    if (source === "test") return windowsTests.has(ref) ? null : evidence;
-    if (source !== "scenario" || !windowsScenarios.has(ref)) return evidence;
+    const nativeTests = new Set(declaration.tests ?? []);
+    if (source === "test") return nativeTests.has(ref) ? null : evidence;
+    if (source !== "scenario" || !(declaration.scenarios ?? []).includes(ref)) return evidence;
     const tests = scenarioById.get(ref)?.tests || [];
-    const missingNative = tests.filter(file => windowsTests.has(file)
+    const missingNative = tests.filter(file => nativeTests.has(file)
       && loaded.results?.[`test:${file}`] === undefined);
     if (!missingNative.length) return tests.length ? evidence : null;
     const remaining = tests.filter(file => !missingNative.includes(file));
     if (!remaining.length) return null;
     // A mixed scenario still needs current, successful results for every
-    // shared test. Only the missing Windows-native portion is deferred.
+    // shared test. Only the missing declared-native portion is deferred.
     return remaining.every(file => loaded.results?.[`test:${file}`] === "pass")
       ? { ...evidence, result: "pass" } : evidence;
   };
   if (gates !== "pass") blocking.push(GATE.consistencyCheckFailed);
   for (const issue of openIssues.filter(i => i.refs.some(id => areaIds.has(id)))) {
     const message = `${GATE.openIssue} ${issue.id} (${issue.kind}): ${issue.file}`;
-    if (windowsIssues.has(issue.id)) deferred.push(message);
+    if ((declaration.issues ?? []).includes(issue.id)) deferred.push(message);
     else blocking.push(message);
   }
   area.filter((c) => started(c.owner) && c.state !== "闭环").forEach((c) => {
@@ -214,10 +223,18 @@ if (flag("--changed")) {
     const retained = scoped.filter(Boolean);
     const deferredForConstraint = scoped.some((evidence, index) => evidence !== c.evidence[index]);
     const state = deferredForConstraint ? stateOf(c.checks, retained) : c.state;
-    const missingWindowsOnly = windowsConstraints.has(c.id) && c.checks.length === 1
-      && c.checks[0] === "test" && retained.length === 0;
-    if (deferredForConstraint) deferred.push(`${c.id} (${c.owner}) ${GATE.windowsPending}`);
-    if (state === "闭环" || (deferredForConstraint && missingWindowsOnly)) return;
+    // Put off whole: the declaration lists the id, and everything kept here passes — for every check
+    // other than `test` that means at least one passing evidence, so a review that was never
+    // recorded, or is due again, still blocks on every host, and a failing gate too. What is left
+    // missing is then only the native test evidence deferred above. The rule used to require `test`
+    // to be the only check, so N-02 (review + test, proven by POSIX-native files alone) was listed as
+    // deferred and blocked at the same time on Windows.
+    const passes = (evidence) => evidence.result === "pass";
+    const missingNativeOnly = (declaration.constraints ?? []).includes(c.id)
+      && retained.every(passes)
+      && c.checks.every((kind) => kind === "test" || retained.some((evidence) => evidence.check === kind && passes(evidence)));
+    if (deferredForConstraint) deferred.push(`${c.id} (${c.owner}) ${pendingLine}`);
+    if (state === "闭环" || (deferredForConstraint && missingNativeOnly)) return;
     if (state === "待集群验证" && !release) reminders.push(`${c.id} (${c.owner}) ${t.clusterPending}`);
     else blocking.push(`${c.id} (${c.owner}) ${state}`);
   });
@@ -227,7 +244,7 @@ if (flag("--changed")) {
   for (const block of exclusiveClusterBlocks(config, positional, loaded.records || {})) blocking.push(block);
   console.log(GATE.affectedArea.replace("${direct}", direct.size).replace("${modules}", [...modules].join(", ") || GATE.noModulesInvolved).replace("${total}", area.length));
   if (deferred.length) {
-    console.log(`${t.windowsDeferred}`);
+    console.log(deferredHeader);
     deferred.forEach(item => console.log(`- ${item}`));
   }
   if (reminders.length) {

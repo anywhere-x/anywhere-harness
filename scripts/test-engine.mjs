@@ -7,7 +7,7 @@ import {
   cacheChildEnvironment, driverTargetDir, prepareSharedTarget, reclaimLeastRecentlyUsed,
   spawnCacheCargo, spawnCacheCargoSync, spawnCacheChild, spawnCacheChildSync, withCacheUse, workspaceCargoPaths,
 } from "./rust-target-cache.mjs";
-import { databasePath, databaseTools, databaseVersion, readMachine } from "./machine.mjs";
+import { databasePath, databaseTools, databaseVersion, posixShellInstall, posixShellPath, readMachine } from "./machine.mjs";
 import { checkLockfilePlatforms, describeFailures, unpublishedPlatforms } from "./lockfile-platforms.mjs";
 import { matchAny, targetInputFiles, withDigestMemo } from "../.agents/skills/develop-harness/scripts/lib.mjs";
 import { changedPaths, globalDevelopmentChange, rustDevelopmentSelection } from "./test-engine-select.mjs";
@@ -170,6 +170,15 @@ function runCargo(cargo, spawnOptions) {
     const build = buildNativeBinary(cargo, spawnOptions, integration);
     if (build.status !== 0) return build;
     if (!build.executablePath) return { status: 1 };
+    // The companions the suite hands these tests (the Device beside the Engine, for a test that
+    // starts a local one) are handed here too, so a stage run alone sees what the suite gives it.
+    const env = { ...spawnOptions.env, [integration.variable]: build.executablePath };
+    for (const companion of integration.companions ?? []) {
+      const beside = buildNativeBinary(cargo, spawnOptions, companion);
+      if (beside.status !== 0) return beside;
+      if (!beside.executablePath) return { status: 1 };
+      env[companion.variable] = beside.executablePath;
+    }
     const { cwd, tests } = integration;
     const files = globSync(tests, { cwd }).sort();
     if (files.length === 0) {
@@ -179,7 +188,7 @@ function runCargo(cargo, spawnOptions) {
     return spawnCacheChildSync(process.execPath, ["--test", ...files], {
       cwd,
       stdio: "inherit",
-      env: { ...spawnOptions.env, [integration.variable]: build.executablePath },
+      env,
     });
   }
   return cargoMetadata(cargo, spawnOptions, "ignore");
@@ -935,6 +944,7 @@ async function suiteMain(devPaths) {
     "scripts/with-cargo.test.mjs", "scripts/rust-target-cache.test.mjs",
     "scripts/test-engine-env.test.mjs",
     "scripts/pack-device-platform.test.mjs", "scripts/pack-engine-platform.test.mjs", "scripts/publish-packages.test.mjs",
+    "scripts/release-bundle.test.mjs", "scripts/publish-registry.test.mjs",
   "scripts/pack-library-packages.test.mjs",
   "scripts/lockfile-platforms.test.mjs",
     "scripts/benchmark-engine.test.mjs",
@@ -1163,12 +1173,23 @@ try {
     console.log("[test:dev] 无改动，未运行任何目标");
     process.exit(0);
   }
-  if (process.platform !== "win32" && ["suite", "dev", "test", "rust-fast"].includes(mode)) {
+  // Every mode that runs the Rust tests, `cargo test` included, sees the same fixtures. A `cargo
+  // build` or `cargo check` asks for none of them.
+  const runsRustTests = ["suite", "dev", "test", "rust-fast"].includes(mode) || (mode === "cargo" && subcommand === "test");
+  if (runsRustTests) {
     const redis = options.env.ENGINE_TEST_REDIS_SERVER || databasePath("redis", readMachine());
     if (!isAbsolute(redis) || !databaseVersion("redis", redis)) {
       throw new Error(`Redis test fixture missing. ${databaseTools.redis.repair}`);
     }
     options.env.ENGINE_TEST_REDIS_SERVER = redis;
+  }
+  // On Windows an engine test stands a remote Device's `/bin/sh` in with a POSIX shell the test
+  // reads the name of (machine.mjs says where it comes from). Every mode that runs the Rust tests
+  // hands it down; a Windows host with none is refused here, before anything is built.
+  if (process.platform === "win32" && runsRustTests) {
+    const shell = posixShellPath();
+    if (!shell) throw new Error(`POSIX shell missing for the Rust tests. ${posixShellInstall}`);
+    options.env.ANYWHERE_TEST_POSIX_SHELL = shell;
   }
   // `env` resolves the locked graph offline and compiles nothing, so it adds no
   // artifact to the shared target: it must not open that cache, whose entry and

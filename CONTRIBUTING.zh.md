@@ -38,7 +38,7 @@
 
 这三个数据库要你自己装，仓库里没有任何命令会下载或编译它们。`npm run setup` 只记录它们在哪，唯一的例外是把在 `/tmp` 下找到的 PostgreSQL 挪出去。把各自放在 `~/tools` 下（`~/tools/pg/bin`、`~/tools/mysql`、`~/tools/redis/bin/redis-server`），或者把报错里点名的环境变量指到它实际所在的位置。有哪一样缺失或不合格时，`npm run setup` 会停下，逐样说明它需要什么、通常怎么装、该设哪个变量。
 
-三个数据库都**不需要作为常驻服务运行**。`npm run doctor` 全绿就说明集群档可以跑了：`npm test -- --with-cluster[=pg|=mysql]` 用记录下来的二进制自己启动隔离实例、自己回收，也不需要设置 `ANYWHERE_TEST_POSTGRES_URL` / `ANYWHERE_TEST_MYSQL_URL`。只有绕开驱动直接运行某个真库契约测试时才用这两个变量，那时未设置的测试会静默跑 0 例。
+三个数据库都**不需要作为常驻服务运行**。`npm run doctor` 全绿就说明集群档可以跑了：`npm test -- --with-cluster[=pg|=mysql]` 用记录下来的二进制自己启动隔离实例、自己回收，也不需要设置 `ANYWHERE_TEST_POSTGRES_URL` / `ANYWHERE_TEST_MYSQL_URL`。在 Windows 上这句话要打折：那里只有 Store 各条 lane 会启动（`--with-cluster=pg`、`--with-cluster=mysql` 也在其中），因为驱动 Rust Device 的各条 lane 需要 macOS 的 `sandbox-exec`，在别的系统上一律拒绝启动，而 Store 契约的 PostgreSQL 证书需要 `PATH` 上有 OpenSSL，这一项 `npm run doctor` 并不检查；[AGENTS.zh.md](AGENTS.zh.md)“环境与定向验证”一节里讲 Windows 的那段写明了那里哪些 lane 会运行。只有绕开驱动直接运行某个真库契约测试时才用这两个变量，那时未设置的测试会静默跑 0 例。
 
 不要把 PostgreSQL 放在 `/tmp` 下。编出来的二进制文件记着它构建时依赖的绝对路径，而 macOS 重启会清空 `/tmp`，之后 `initdb` 会直接中止，`npm test -- --with-cluster=pg` 失败且 `harnesses: []`。先查这一条：构建本身放在别处、却仍期待 `/tmp` 下的路径时，修法是把它点名的符号链接恢复回去，然后再去别处找原因。`npm run setup` 自己会把在 `/tmp` 下找到的 PostgreSQL 复制到 `~/tools/pg`（`bin`、`lib`、`share` 三份，复制后实际运行一次核对），并改记这个位置；`~/tools/pg` 已被占用时它会拒绝，请把 `ANYWHERE_TEST_POSTGRES_BIN` 指到 `/tmp` 之外的一份安装再跑。
 
@@ -84,13 +84,13 @@ pre-commit 钩子会拒绝两类提交：带着项目禁止出现的文字的提
 ### 一次发布
 
 1. 从 `develop` 切出 `release/<版本>`。它的**第一个提交**是版本提升：所有包一起动，钉住它们的 `@anywhere-x` 依赖声明、Rust 工作区版本，以及两份锁文件（`cargo update --workspace` 和 `npm install --package-lock-only`，因此没有依赖被移动）。从这里起，这条分支上的 `test:env` 把平台包报告为*尚未发布*，并通过。
-2. 跑门禁。然后开 pull request **合入 `main`** 并合并：`main` 现在携带该版本，它的构建与检查工作流在那里运行。
-3. 给那个提交打 `v<版本>` tag 并推送 tag。工作流构建十二个平台包，构建并打包七个库包，要求恰好十九个 tarball 且同一版本，然后经 npm trusted publishing 发布。任何地方都不存凭据；每个包的 trusted publisher 指名本仓库和该工作流文件。
-4. 某个平台首次发布之后（win32 的四个是第一批），在 npm 上为它配置 trusted publisher；在那之前工作流的发布步骤会因它被拒，什么都不会发布。
-5. 删除发布分支。对已发布版本的修复是一次新的发布：从 tag 切分支，修复，提升补丁版本号，走同样的步骤。
-   一个版本只有在 npm 开始提供它之后才算发布。如果 tag 的运行一个包都没有发出去，这个版本就没有发布过：在发布分支上修复、合并，然后把 tag 移到新的提交。先核对 registry 上实际有什么再判断属于哪种情况；只看发布作业失败，说明不了它进行到了哪一步。
+2. 推送发布分支并跑门禁。该次推送构建一次十九个包。发布 PR 等待分支头提交的构建，再检查预合并的 Git 源码树是否一致。若不同，先在发布分支整合改动，再推送。
+3. 如需验收候选版，在发布分支手动触发 `Platform packages`，设置 `dist_tag: candidate`。在宿主上按精确版本安装并验收。随后在同一分支触发 `publish-release.yml`，设置 `mode: promote` 和 `dist_tag: latest`。每个包都需为两个工作流配置 trusted publisher 并允许移动 dist-tag。
+4. 合入 `main`，给合并提交打 `v<version>` 标签并推送。两次运行都校验原发布包目录。跳过候选版时，标签直接发布这份产物。已经提升的版本无需再次上传。
+5. 部分包发布后中断，先核对 registry，再重试失败作业，或在 `publish-release.yml` 指定原**发布分支推送**的运行编号。失败的发布作业属于另一次运行。发布器跳过内容一致的包。新增包名要先安排首次发布并配置 trusted publisher，之后才能自动发布。
+6. 验收完再删除发布分支。修复如果改变已发布包的内容，需要使用新版本号。
 
-推送到 `main` 或 pull request 只构建和检查，不发布。发布只在 `v*` tag 上或手动运行。
+只有标签或手动触发才能发布。自动查找检查发布分支最近 100 次推送运行。手填编号可指定某次构建，校验规则相同。产物缺失或过期、版本不符、源码树不同都会阻止发布。旧产物缺少来源信息时也不能使用。
 
 <a id="what-a-release-is"></a>
 
@@ -151,14 +151,14 @@ node .agents/skills/develop-harness/scripts/map.mjs --changed <the files you cha
 
 ```sh
 npm run test:env
-npm run check
+npm run check -- --defer-windows   # on a Windows host: npm run check -- --defer-posix
 npm test
 ```
 
-三项都必须真实退出 0。然后确认你改动的影响区域内没有阻塞项：
+三项都必须真实退出 0。`check` 带的标志就是 [docs/testing.zh.md](docs/testing.zh.md) 规定的那个：一旦 Windows 专用场景和 POSIX 专用场景都留下了证据，任何单台主机都产生不了两边，严格检查会把每个没有明确推迟的原生缺口判为失败。非 Windows 主机上的 `--defer-windows` 和 Windows 主机上的 `--defer-posix` 把这些场景列为推迟而不是阻塞。推迟不等于通过：在报告里按“目标平台未验收”写明它们，并带上约束编号。然后确认你改动的影响区域内没有阻塞项，`map.mjs` 带同样的标志：
 
 ```sh
-node .agents/skills/develop-harness/scripts/map.mjs --changed <every file you changed…>
+node .agents/skills/develop-harness/scripts/map.mjs --changed --defer-windows <every file you changed…>   # --defer-posix on a Windows host
 ```
 
 输出里出现 `no blockers` 才算过。
@@ -187,7 +187,7 @@ npm run check:i18n
 | `npm run setup` | 安装工具和依赖 |
 | `npm run doctor` | 检查本机是否就绪 |
 | `npm run test:env` | 核对锁定的 Rust 依赖，以及 `npm ci` 能否在每个平台上离线规划 |
-| `npm run check` | 规范与场景一致性 |
+| `npm run check -- --defer-windows` | 规范与场景一致性（Windows 主机用 `--defer-posix`）；本主机跑不了的场景列为推迟，在报告里按“目标平台未验收”报告 |
 | `npm test` | 完整测试：Rust 工作区，然后各 Node 包 |
 | `npm run test:dev` | 开发时的定向测试入口 |
 | `npm run build` | 同步契约并构建 SDK 和管理台 |
@@ -211,7 +211,7 @@ Linux 一对经 zig 0.17.1 交叉编译，**glibc 锁 2.28**，即产品安装�
 
 每个可执行文件随后经 `scripts/stage-native-artifacts.mjs` 暂存，它的 glibc 守卫（RT-11）从二进制自身读取最高的 `GLIBC_` 符号版本，拒绝需要高于 2.28 的 Linux 可执行文件，并指名文件和版本。守卫让下限成为字节本身的性质，而不是跑构建的那台机器的性质；`npm run release:platforms` 把构建产物送过守卫，按角色和目标各打一个 tarball。
 
-`/.github/workflows/platform-packages.yml` 在每次 push 时跑这套：三个构建作业（每个系统一个）和一个只在打 tag 或手动触发时跑的发布作业，发布作业等三个构建全部完成，少于全部十二个包就拒绝发布。每个作业只装 admin console 自己的依赖，从不装根 workspace，所以一次构建从不需要上一个版本已在 registry 上。发布用 npm trusted publishing，不存任何凭证。
+`/.github/workflows/platform-packages.yml` 在平台构建的同时运行发布测试、打包七个库包并预演发布。推送到 `develop` 只跑这一组库包检查。普通 PR 预演全量构建。只有 `release/<version>` 推送成功构建的包目录可用于发布。包目录包含恰好十九个同版本 tarball、`manifest.json`、`checksums.sha512` 和校验报告，GitHub 保留 90 天。清单记录仓库、构建提交、Git 源码树和运行编号。两个发布工作流在把路径交给 npm 之前，都对照 GitHub 和当前检出的代码核对来源。合并可以改变提交号，完整源码树必须一致。发布分支的写权限应限于受信任的维护者。
 
 
 平台包由一个先编好的可执行文件打成，同一个可执行文件打出来的字节相同。`npm run pack:engine` 和 `npm run pack:device` 各要三个变量：`BINARY_DIR`，放着 `anywhere-engine` 或 `anywhere-device` 的目录；`TARGET`，Cargo 三元组，例如 `aarch64-apple-darwin`；`STAGING_DIR` 和 `OUT_DIR`，两个空目录。写进包里的版本号读自 Cargo 工作区，所以要装好 Rust 工具链；命令会在 `npm run doctor` 找它的同一个地方找到它。三个目录都不能经过符号链接，因为包里只能装来自这个目录的东西、别的都不行：macOS 上 `/tmp` 和 `/var` 是指向 `/private` 的链接，所以 `mktemp -d` 会被拒绝，该用主目录下的目录。
@@ -227,7 +227,7 @@ BINARY_DIR=~/pack/in TARGET=aarch64-apple-darwin STAGING_DIR=~/pack/stage OUT_DI
 
 ### 发布
 
-`npm run publish:packages -- --registry <url> <tarball>…` 先核对所有不碰仓库就能核对的事，再问 npm 它是谁，然后才逐个包地删除、发布并读回摘要。发布身份取自 npm 自己的配置（`NPM_CONFIG_USERCONFIG` 或默认文件），脚本不读也不打印它。先加 `--plan` 看它会做什么；仓库上已有同名版本且内容不同时，只有带 `--replace` 才替换——禁止覆盖的仓库需要它，公网仓库不需要。
+`npm run publish:packages -- --registry <url> <tarball>…` 先核对所有不碰仓库就能核对的事，再逐个包地发布并读回摘要。普通发布不需要脚本提供身份：trusted publishing 下身份只存在于每次 `npm publish` 内部，脚本不读也不打印它。只有当 `--replace` 将要删除一个版本时——删除是脚本自己发出的调用，不带身份——它才先问 npm 它是谁（`npm whoami`，读 npm 保存在 `NPM_CONFIG_USERCONFIG` 或默认文件里的登录），npm 答不上来就停，并在那一行打印账号名。先加 `--plan` 看它会做什么；仓库上已有同名版本且内容不同时，只有带 `--replace` 才替换——禁止覆盖的仓库需要它，公网仓库不需要。
 
 <a id="a-few-rules-to-know"></a>
 

@@ -2,6 +2,7 @@
 id: live-snapshot-failure-signaling
 title: A failed live snapshot read cannot pass itself off as a normal empty document
 proves: [N-13, MB-08, SV-03, SV-13]
+edge: [服务接口：集群里 Redis 断开]
 ---
 
 # A failed live snapshot read cannot pass itself off as a normal empty document

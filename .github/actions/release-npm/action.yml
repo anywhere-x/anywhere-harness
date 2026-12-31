@@ -1,0 +1,10 @@
+name: Set up the release npm CLI
+description: Use the same npm for rehearsals and publishing, including trusted dist-tag changes.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        npm install --prefix "$RUNNER_TEMP/release-npm" --ignore-scripts --no-audit --no-fund --no-package-lock npm@11.21.0
+        echo "RELEASE_NPM=$RUNNER_TEMP/release-npm/node_modules/npm/bin/npm-cli.js" >> "$GITHUB_ENV"

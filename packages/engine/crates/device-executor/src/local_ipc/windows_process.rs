@@ -52,6 +52,12 @@
 //! * **A descendant that keeps writing after the leader exits** does not hold
 //!   the result: the output is closed `DRAIN` after the leader's exit, and
 //!   the reader thread is detached. POSIX drains the same way.
+//! * **A managed tree whose leader left a descendant ends `lost`**, with no
+//!   exit code. POSIX ends it `exited` with the leader's code and only marks
+//!   the group unverified for shutdown, its record carrying that mark apart
+//!   from the end; here the end is the one fact a record has, so the mark is
+//!   the end. Both hosts report the shutdown cleanup as unverified, and
+//!   neither kills the descendant.
 //!
 //! No `unsafe` here: everything is the Job crate's public safe API.
 
@@ -497,9 +503,11 @@ fn unavailable() -> Fault {
 impl Processes {
     /// Establish that this host can run a background process through the
     /// whole chain (DV-07 on Windows): start a tree in a Job, read its output,
-    /// see it exit with its own code, and find the Job empty afterwards. Every
-    /// step is a real call; a host where any one fails serves no process
-    /// operation. The probe's command ends at once and leaves nothing behind.
+    /// and see it exit with its own code. Every step is a real call; a host
+    /// where any one fails serves no process operation. The probe's command
+    /// ends at once and leaves nothing behind, and its record is unmanaged,
+    /// so the Job is not asked to be empty: that question is the managed
+    /// record's (`drive`), and the probe's tree holds nothing to find.
     pub(super) fn probe(
         selected: &Selected,
         cancelled: &dyn Fn() -> bool,
@@ -512,8 +520,10 @@ impl Processes {
         let Ok(started) = launch(selected, &request, Scope::Bare, LOCAL_RECHECK, cancelled) else {
             return false;
         };
-        // The probe's own `Tree` is what answers "is the Job empty"; the
-        // record the owner keeps holds no handle, by design.
+        // The `Tree` goes to the worker with the record and is read nowhere
+        // else: the record the owner keeps holds no handle, by design, so the
+        // probe reads the end — the leader's exit and its code, which is all
+        // the worker asks of an unmanaged tree — from the record.
         let probe_gone = Arc::new(AtomicBool::new(false));
         let processes = Processes::default();
         let Ok(id) = processes.enroll(started, false, &probe_gone, None) else {
@@ -539,11 +549,13 @@ impl Processes {
             }
             thread::sleep(TICK);
         };
-        // An ended unmanaged tree is released by `finish`; the Job the probe
-        // asked about is the worker's own, so the fact it observed is the
-        // worker's ending: `Exited` is published only after `tree_gone` was
-        // not contradicted, and a Job that still held a process would have
-        // kept the leader's exit from being the whole story.
+        // An ended unmanaged tree is released by `finish`, which confirms
+        // nothing about it, so `cleaned` holds by construction here. The
+        // probe's record is bare and unmanaged: its worker published `Exited`
+        // on the leader's exit alone and never asked the Job, which only a
+        // managed record does (`drive`). The probe's command starts nothing,
+        // so the leader's exit is its tree's end; the Job-empty question for
+        // a managed tree is covered by the on-host tests instead.
         let cleaned = processes.finish();
         state == EndState::Exited
             && code == Some(0)
@@ -877,7 +889,15 @@ impl Processes {
                 thread::sleep(TICK);
             }
             let ended = record.lock().end;
-            if ended.is_none_or(|end| end.state != EndState::Stopped) || handle.join().is_err() {
+            // A managed tree is confirmed gone when its worker published an
+            // end it saw: `Stopped` by the stop above, or `Exited`, which
+            // `drive` publishes for a managed record only after the Job
+            // answered that it is empty. Only a `Lost` end — one the worker
+            // could not confirm, a descendant the leader left included — or a
+            // worker that never returned leaves the group unverified, as on
+            // POSIX, where a managed group that is not absent after the reap
+            // counts the same way.
+            if ended.is_none_or(|end| !matches!(end.state, EndState::Stopped | EndState::Exited)) || handle.join().is_err() {
                 verified = false;
             }
         }
@@ -1038,8 +1058,12 @@ fn spawn_worker(
 /// * a stop was asked — `terminate` the whole tree; a confirmed stop is
 ///   `Stopped`, an unconfirmed one is `Lost`, never a stop;
 /// * the leader exited — wait `DRAIN` for buffered output, then `Exited`
-///   with the leader's own code; descendants the leader left are not killed,
-///   exactly as POSIX leaves them;
+///   with the leader's own code, but for a managed record only after the Job
+///   answered that it is empty: an unmanaged bare tree takes the leader's
+///   exit for the answer and asks nothing, and a restricted launch already
+///   waited for the whole tree. A managed tree the Job still holds ends
+///   `Lost`, which shutdown counts as unverified; the descendants the leader
+///   left are not killed on this path, exactly as POSIX leaves them;
 /// * the host closed an unmanaged tree — release it (DV-07) and end without
 ///   publishing an exit the caller never learns;
 /// * the host closed a managed tree — that is a stop, and `Stopped` is the
@@ -1111,15 +1135,24 @@ fn drive(tree: job::Tree, output: Output, record: Arc<Record>) {
             }
         }
         if exited_at.is_some_and(|(_, clock)| clock.elapsed() >= DRAIN) {
-            // The leader ended on its own. Descendants it left are not killed,
-            // exactly as POSIX leaves them, but the Job is asked whether it
-            // is empty so a descendant that still holds it is reported as what
-            // it is: the leader's exit alone is not the whole story.
-            record.finish(
-                EndState::Exited,
-                shown_code(tree.exit_code()),
-                exited_at,
-            );
+            // The leader ended on its own and the buffered output had its
+            // `DRAIN`. What that proves about the TREE is the record's to say.
+            // A managed tree is one shutdown must account for, so the Job is
+            // asked whether it is empty before `Exited` is published: a
+            // descendant the leader left — or a Job that cannot be asked —
+            // keeps the answer `Lost`, which `finish` counts as unverified,
+            // as POSIX counts a managed group that is not absent after the
+            // reap. Nothing is killed here: a natural exit leaves the leader's
+            // descendants on POSIX too. An unmanaged bare tree publishes on
+            // the leader's exit alone; a restricted launch already waited for
+            // the whole tree at detection (`requires_tree_completion`).
+            let confirmed = !record.managed || tree_gone(&tree);
+            let (state, code) = if confirmed {
+                (EndState::Exited, shown_code(tree.exit_code()))
+            } else {
+                (EndState::Lost, None)
+            };
+            record.finish(state, code, exited_at);
             return;
         }
         thread::sleep(TICK);
@@ -1470,6 +1503,62 @@ mod tests {
             ),
             Some(("INVALID_ARGUMENT", "Sandbox policy requires apply_sandbox"))
         );
+    }
+
+    /// A `writable` scope of `*` asks for the whole host to be writable. That
+    /// is a policy the Device refuses before launch, not a malformed element,
+    /// so the code is the POSIX `profile`'s own — `PERMISSION_DENIED`, the
+    /// same answer on every host (DV-41) — and the admission here is the one
+    /// a verified sandbox hands out, because an unverified one answers
+    /// `DEVICE_UNSUPPORTED` before the scope is read (the test above). An
+    /// element that is merely not a usable path stays `INVALID_ARGUMENT`, so
+    /// the two refusals never blur into one code.
+    ///
+    /// @proves DV-41
+    #[test]
+    fn a_writable_star_is_refused_with_the_posix_code_and_a_bad_element_stays_invalid() {
+        let policy = |writable: &str| {
+            serde_json::from_str::<Policy>(&format!(
+                r#"{{"apply_sandbox":true,"outside_sandbox":false,"sandbox_paths":{{"writable":{writable}}}}}"#
+            ))
+            .expect("a well-formed policy")
+        };
+        let refused = |writable: &str| {
+            policy(writable)
+                .windows_scope(r"C:\", true)
+                .err()
+                .map(|fault| fault.code_and_detail())
+        };
+        // The POSIX shape (`tests/local_ipc/processes.rs`): one table of
+        // scope and answer.
+        for (writable, expected) in [
+            (r#"["*"]"#, "PERMISSION_DENIED"),
+            // The star is found wherever it sits among real roots.
+            (r#"[".","*"]"#, "PERMISSION_DENIED"),
+            (r#"["*","."]"#, "PERMISSION_DENIED"),
+            // Not a usable path: malformed, as before.
+            (r#"[""]"#, "INVALID_ARGUMENT"),
+            (r#"["/"]"#, "INVALID_ARGUMENT"),
+        ] {
+            assert_eq!(
+                refused(writable).map(|(code, _)| code),
+                Some(expected),
+                "{writable}"
+            );
+        }
+        assert_eq!(
+            refused(r#"["*"]"#),
+            Some((
+                "PERMISSION_DENIED",
+                "A restricted command cannot grant the host root for writing",
+            ))
+        );
+        // The same admission still accepts an explicit root: the star, not
+        // the scope, is what is refused.
+        assert!(matches!(
+            policy(r#"["."]"#).windows_scope(r"C:\", true),
+            Ok(Scope::Restricted(_))
+        ));
     }
 
     /// The exit code a process reports is read through the shared
@@ -1918,5 +2007,115 @@ mod on_host {
         ));
         assert!(registry.finish(), "finish must confirm the managed tree is gone");
         assert!(id.starts_with("lp-"));
+    }
+
+    /// Shutdown finds a managed tree that already ended on its own — a
+    /// background process that finished its work before the host closed — and
+    /// confirms it gone: the worker watched the exit and published it, which is
+    /// the confirmation, exactly as a finished worker is on POSIX.
+    ///
+    /// @proves DV-07
+    #[test]
+    fn shutdown_confirms_a_managed_tree_that_already_exited() {
+        let closed = Arc::new(AtomicBool::new(false));
+        let host = host();
+        let request = StartRequest {
+            cwd: cwd(),
+            command: "Write-Output 'resp=done'; exit 0".to_owned(),
+            environment: Vec::new(),
+        };
+        let started = ok(launch(host.selected(), &request, Scope::Bare, LOCAL_RECHECK, &|| false));
+        let mut registry = Processes::default();
+        let id = ok(registry.enroll(
+            Started {
+                tree: started.tree,
+                output: started.output,
+                prefix: started.prefix,
+                wall_start: started.wall_start,
+                monotonic_start: started.monotonic_start,
+            },
+            true,
+            &closed,
+            None,
+        ));
+        let ended = wait_end(&mut registry, &id);
+        assert_eq!(ended["state"], "exited", "the tree ended on its own before the shutdown");
+        assert_eq!(ended["exit_code"], 0);
+        assert!(registry.finish(), "finish must confirm the cleanup of a tree that already exited");
+    }
+
+    /// The other half of `shutdown_confirms_a_managed_tree_that_already_exited`:
+    /// the leader of a managed tree exited on its own but left a descendant in
+    /// the Job. The leader's exit is then not the tree's end: the ending is
+    /// `lost`, never `exited` with the leader's code, and shutdown reports the
+    /// tree unverified instead of `complete`, as POSIX counts a managed group
+    /// that is not absent after the reap. The descendant is not killed by that
+    /// fact — a natural exit leaves the leader's descendants on both hosts —
+    /// so the fixture sleeps only long enough to be found when asked.
+    ///
+    /// @proves DV-07
+    #[test]
+    fn shutdown_reports_a_managed_tree_whose_leader_left_a_descendant_unverified() {
+        let closed = Arc::new(AtomicBool::new(false));
+        let host = host();
+        // A PowerShell single-quoted literal: the only escape is a doubled
+        // quote, so no path can end the literal early.
+        let literal = |text: &str| format!("'{}'", text.replace('\'', "''"));
+        // The descendant runs the interpreter DV-21 selected on this host and
+        // announces itself, from inside the Job, by a file the leader never
+        // touches. The leader starts it and exits at once.
+        let fixture = tempfile::tempdir().expect("fixture directory");
+        let stamp = fixture.path().join("descendant-alive.txt");
+        let script = fixture.path().join("descendant.ps1");
+        let stamp_text = stamp.to_string_lossy().into_owned();
+        let script_text = script.to_string_lossy().into_owned();
+        std::fs::write(
+            &script,
+            format!(
+                "$null = [System.IO.File]::WriteAllText({}, 'alive'); Start-Sleep -Seconds 20",
+                literal(&stamp_text)
+            ),
+        )
+        .expect("fixture script");
+        let request = StartRequest {
+            cwd: cwd(),
+            command: format!(
+                "Start-Process -FilePath {} -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',{} -WindowStyle Hidden; exit 0",
+                literal(host.selected().program.as_str()),
+                literal(&script_text)
+            ),
+            environment: Vec::new(),
+        };
+        let started = ok(launch(host.selected(), &request, Scope::Bare, LOCAL_RECHECK, &|| false));
+        // The descendant exists before the record is enrolled, so the worker
+        // cannot reach its question ahead of the fixture.
+        let deadline = Instant::now() + PROMPT;
+        while !stamp.is_file() {
+            assert!(Instant::now() < deadline, "the descendant never started");
+            thread::sleep(Duration::from_millis(20));
+        }
+        let mut registry = Processes::default();
+        // Managed is what a foreground `exec` hands over past its budget: the
+        // same enrollment `promote` ends in.
+        let id = ok(registry.enroll(
+            Started {
+                tree: started.tree,
+                output: started.output,
+                prefix: started.prefix,
+                wall_start: started.wall_start,
+                monotonic_start: started.monotonic_start,
+            },
+            true,
+            &closed,
+            None,
+        ));
+        let ended = wait_end(&mut registry, &id);
+        assert_eq!(ended["state"], "lost", "the leader exited, but the Job still holds its descendant");
+        assert_eq!(ended["exit_code"], Value::Null, "a lost ending carries no code");
+        assert_eq!(ended["terminated"], false, "nothing stopped it");
+        assert!(
+            !registry.finish(),
+            "finish must report a tree the Job still holds as unverified, never as complete"
+        );
     }
 }

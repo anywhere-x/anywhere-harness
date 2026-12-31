@@ -22,6 +22,9 @@ const engineVersion = "4.2.1";
 const deviceVersion = "5.0.0-beta.1";
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
+// Cargo is named with its `.exe` on Windows, exactly as the staging script resolves it.
+const CARGO = process.platform === "win32" ? "cargo.exe" : "cargo";
+
 function mockCargo(t, beforeReturn = () => {}) {
   const packages = [
     { id: "device", version: deviceVersion, targets: [{ kind: ["bin"], name: "anywhere-device" }] },
@@ -29,7 +32,7 @@ function mockCargo(t, beforeReturn = () => {}) {
   ];
   t.mock.method(childProcess, "spawnSync", (command, args) => {
     if (isCargoVersionProbe(args)) return { status: 0, stdout: cargoVersionReply(repoRoot) };
-    assert.equal(command, "cargo");
+    assert.equal(command, CARGO);
     assert.deepEqual(args, ["metadata", "--no-deps", "--locked", "--offline", "--format-version=1"]);
     beforeReturn();
     return { status: 0, stdout: JSON.stringify({ packages, workspace_members: ["device", "engine"] }) };
@@ -295,7 +298,7 @@ function otherRoot(t, { protocol: contract = protocol, version = deviceVersion }
 function mockCargoPerRoot(t, versions) {
   t.mock.method(childProcess, "spawnSync", (command, args, options) => {
     if (isCargoVersionProbe(args)) return { status: 0, stdout: cargoVersionReply(repoRoot) };
-    assert.equal(command, "cargo");
+    assert.equal(command, CARGO);
     assert.deepEqual(args, ["metadata", "--no-deps", "--locked", "--offline", "--format-version=1"]);
     const version = versions.get(realpathSync(options.cwd)) ?? versions.get(options.cwd);
     assert.ok(version, `cargo metadata was asked about an unexpected workspace: ${options.cwd}`);
@@ -533,7 +536,7 @@ for (const missing of versionFields) {
 function mockEngineOnlyCargo(t, version = engineVersion) {
   t.mock.method(childProcess, "spawnSync", (command, args) => {
     if (isCargoVersionProbe(args)) return { status: 0, stdout: cargoVersionReply(repoRoot) };
-    assert.equal(command, "cargo");
+    assert.equal(command, CARGO);
     assert.deepEqual(args, ["metadata", "--no-deps", "--locked", "--offline", "--format-version=1"]);
     return { status: 0, stdout: JSON.stringify({
       packages: [{ id: "engine", version, targets: [{ kind: ["bin"], name: "anywhere-engine" }] }],
@@ -629,7 +632,7 @@ for (const field of versionFields) {
     const same = otherRoot(t);
     t.mock.method(childProcess, "spawnSync", (command, args, options) => {
       if (isCargoVersionProbe(args)) return { status: 0, stdout: cargoVersionReply(repoRoot) };
-      assert.equal(command, "cargo");
+      assert.equal(command, CARGO);
       const version = realpathSync(options.cwd) === realpathSync(join(same.source, "packages", "engine")) ? "9.8.7-hotfix.1" : engineVersion;
       return { status: 0, stdout: JSON.stringify({
         packages: [{ id: "engine", version, targets: [{ kind: ["bin"], name: "anywhere-engine" }] }], workspace_members: ["engine"] }) };

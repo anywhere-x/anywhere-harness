@@ -855,15 +855,18 @@ mod tests {
             "TERMINAL_NOT_FOUND"
         );
         // Another instance: the original handle is unrecoverable, and that
-        // is stated as a fact naming the original identities.
+        // is stated as a fact naming the original identities. `Fault` carries
+        // no `Debug`, so the fact is matched rather than unwrapped.
+        let answered = operate(
+            &mut registry,
+            "terminal.status",
+            &format!(r#"{base},"original_runtime_instance_id":"run-2"}}"#),
+        );
         assert_eq!(
-            operate(
-                &mut registry,
-                "terminal.status",
-                &format!(r#"{base},"original_runtime_instance_id":"run-2"}}"#)
-            )
-            .unwrap(),
-            json!({"terminal_id":"term-unknown","runtime_instance_id":"run-2","state":"lost","reason":"runtime_ended"})
+            answered.as_ref().ok(),
+            Some(&json!({"terminal_id":"term-unknown","runtime_instance_id":"run-2","state":"lost","reason":"runtime_ended"})),
+            "another instance's original handle is answered with the runtime_ended fact: {}",
+            answered.as_ref().err().map(|fault| fault.code_and_detail().0).unwrap_or("<no fault>")
         );
         // One member without the other is malformed.
         assert_eq!(

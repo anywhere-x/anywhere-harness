@@ -1,7 +1,7 @@
 // @proves SK-09 SK-13 SV-03 MB-08
 // @scenario product-timeline-mix@102a2efb81150971
-// @scenario sse-reconnect@30261d34bc81bf75
-// @scenario realtime-live-delivery@59ffb09a96226b57
+// @scenario sse-reconnect@66d20672505e5f1d
+// @scenario realtime-live-delivery@c09decc246e64ba8
 // @scenario same-device-workspaces@b2661d62b1ec65a2
 #[path = "engine_fixture_support/transport_key.rs"]
 mod fixture_transport_key;

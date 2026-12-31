@@ -1,7 +1,6 @@
 use std::{
     future::Future,
-    process::Command,
-    task::{Context, Poll, Waker},
+    task::{Context, Waker},
 };
 
 use tokio::{
@@ -13,8 +12,12 @@ use tokio::{
 use super::*;
 use crate::message_bus::MessageBus;
 use crate::redis_observation::RedisObservation;
-use crate::redis_observation::dns::lookup_command;
 use crate::redis_observation::tests::IsolatedRedis;
+// The resolver child below is a POSIX process tree, and the resolver itself is macOS/Linux only.
+#[cfg(unix)]
+use std::{process::Command, task::Poll};
+#[cfg(unix)]
+use crate::redis_observation::dns::lookup_command;
 
 const TEST_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -56,6 +59,9 @@ async fn read_setinfo(stream: &mut TcpStream) {
 }
 
 // @scenario redis-resource-capacity-budget@7788a7fa588d832a
+// The resolver child is a POSIX process tree (`/bin/sh` into `sleep`, reaped and checked with
+// `/bin/kill`), and the resolver itself is macOS/Linux only; see `dns::lookup`.
+#[cfg(unix)]
 #[tokio::test]
 async fn close_cancels_dns_before_any_redis_socket_is_opened() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
