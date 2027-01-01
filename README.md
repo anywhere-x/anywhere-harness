@@ -237,8 +237,8 @@ bundled into the engine, `mock-model` and `sdk-java` are used from the repositor
 
 This repository keeps no changelog. Public members that were removed are noted here instead, by the package they belonged to:
 
-- `@anywhere-x/engine-sdk`: `AgentTodo`, the `todos` field of `AgentSnapshot` and `TimelineResponse` no longer exist. The product repository's `projection.ts` still picks `"todos"` out of `AgentSnapshot`; after upgrading the SDK its `vue-tsc` fails on that one line, and dropping `"todos"` from the pick fixes it. There is no runtime effect: the engine never emitted that field.
-- `@anywhere-x/conversation-data`: `ingestPage`, `ingestRun`, `docs`, `setLive` and `setInbox` of `TimelineSync` no longer exist. 10 files under the product repository's `frontend/tests` still call them; they move to `setSessionState`, `reset` or `reproject`.
+- `@anywhere-x/engine-sdk`: `TimelineResponse` has been removed.
+- `@anywhere-x/conversation-data`: `ingestPage`, `ingestRun`, `docs`, `setLive` and `setInbox` of `TimelineSync` no longer exist. Use `setSessionState`, `reset` or `reproject` instead.
 
 ## Specification layers
 

@@ -15,7 +15,7 @@ The main agent owns a subagent that is working. The committed work record exceed
 
 1. The main agent reads the first page of that run's history. After the subagent appends a work record, the main agent first continues the original cursor, then reads the history again.
 2. The subagent completes the run. The main agent reads this run's summary and history, and reads the long report to the end in segments by record id.
-3. The subagent receives a follow-up and completes a new run, updating the Todo at the same time. The main agent reads the latest history, then continues checking by the old cursor, the old record id and the old run id respectively.
+3. The subagent receives a follow-up and completes a new run. The main agent reads the latest history, then continues checking by the old cursor, the old record id and the old run id respectively.
 
 ## Then
 
@@ -23,7 +23,7 @@ The main agent owns a subagent that is working. The committed work record exceed
 - The report segments join up by character position, and once connected can be parsed as complete safe JSON.
 - The latest history echoes the new run id and the previous run id. The old cursor reads to the end of the original run, the order is stable, and the records' run id is consistent.
 - When the run id is omitted, the old record still locates its original run by its own id. When a mismatched run id is given explicitly, `item_not_found` is returned.
-- When the summary is read by the old run id, the run information belongs to the old run, and the Todo count comes from the current status.
+- When the summary is read by the old run id, the run information belongs to the old run, and `current_run_id` identifies the new run.
 
 ## Glossary
 

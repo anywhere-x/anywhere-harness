@@ -29,4 +29,4 @@ The agent's tool manifest contains built-in tools and MCP tools published by a s
 ## Glossary
 
 - **Argument schema** means the JSON Schema a tool declares, whose rules describe the structure and values the arguments allow.
-- **Argument path** means the field where the error is and its position in the object and array, for example `todos[0].status`.
+- **Argument path** means the field where the error is and its position in the object and array, for example `items[0].status`.

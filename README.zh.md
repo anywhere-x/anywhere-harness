@@ -254,8 +254,8 @@ deploy/                           cloud image build, Compose and the configurati
 
 本仓库不设变更日志。被删除的公共成员改在这里按所属包登记：
 
-- `@anywhere-x/engine-sdk`：`AgentTodo`、`AgentSnapshot` 的 `todos` 字段与 `TimelineResponse` 已不存在。产品仓的 `projection.ts` 仍从 `AgentSnapshot` 里 Pick `"todos"`；升级 SDK 后它的 `vue-tsc` 会在那一行报错，从 Pick 里去掉 `"todos"` 即可。运行时无影响：引擎从未输出过该字段。
-- `@anywhere-x/conversation-data`：`TimelineSync` 的 `ingestPage`、`ingestRun`、`docs`、`setLive`、`setInbox` 已不存在。产品仓 `frontend/tests` 下仍有 10 个文件调用它们，改用 `setSessionState`、`reset` 或 `reproject`。
+- `@anywhere-x/engine-sdk`：已移除 `TimelineResponse`。
+- `@anywhere-x/conversation-data`：`TimelineSync` 的 `ingestPage`、`ingestRun`、`docs`、`setLive`、`setInbox` 已不存在。请改用 `setSessionState`、`reset` 或 `reproject`。
 
 <a id="specification-layers"></a>
 

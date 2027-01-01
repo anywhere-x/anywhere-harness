@@ -354,8 +354,6 @@ pub(super) fn environment_notice(
     fact(run, step, RunRowKind::BoundaryNotice, content)
 }
 
-/// TL-14 (the todo reminder boundary notice) was abolished and removed.
-
 fn call_id(content: &Value) -> Result<&str, IntakeError> {
     content
         .get("call_id")
