@@ -251,6 +251,20 @@ test("--plan reads the registry and names what a run would do, and publishes not
   assert.deepEqual(puts(reg), []);
 });
 
+test("a semver prerelease can be planned and published as candidate without changing latest", async (t) => {
+  const reg = await startRegistry();
+  t.after(() => reg.close());
+  const previous = pack("simulated-rc", "stable", "0.3.2");
+  const rc = pack("simulated-rc", "candidate", "0.3.3-rc.0");
+  assert.equal((await publish(reg.address, [previous])).status, 0);
+  const plan = await publish(reg.address, [rc], "--plan");
+  assert.equal(plan.status, 0, plan.stdout + plan.stderr);
+  assert.equal(reg.held(rc), undefined);
+  const published = await publish(reg.address, [rc], "--tag", "candidate");
+  assert.equal(published.status, 0, published.stdout + published.stderr);
+  assert.deepEqual(reg.tags(rc.name), { latest: previous.version, candidate: rc.version });
+});
+
 test("a candidate release: --tag puts the version under that dist-tag, the exact version installs while a plain install still gets the previous release, then --promote makes it latest, and a plain publish after it changes nothing", async (t) => {
   const reg = await startRegistry();
   t.after(() => reg.close());
