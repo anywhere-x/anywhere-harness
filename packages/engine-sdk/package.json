@@ -1,6 +1,6 @@
 {
   "name": "@anywhere-x/engine-sdk",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -44,7 +44,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@anywhere-x/device-protocol": "0.3.2",
+    "@anywhere-x/device-protocol": "0.3.3",
     "ajv": "^8.17.1",
     "ajv-formats": "^3.0.1"
   },
