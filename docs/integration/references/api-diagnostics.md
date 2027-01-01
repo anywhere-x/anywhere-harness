@@ -26,6 +26,23 @@
 
 **用途**：授权开发者检查此刻将如何构造模型输入、读取可复用背景或查看用量构成。不是某一次历史模型请求的原文。请求 `{"session_id":"s_123","agent_id":"m"}`，均必填。
 
+需要回灌时可选 `background_only: true`，只返回 `session_id`、`agent_id`、`rev` 和 `background_messages`，跳过模型请求组装。SDK 提供同一入口。
+
+```ts
+const { background_messages } = await client.exportBackground({
+  session_id, agent_id, incomplete_tools: "complete",
+});
+await client.createSessionNext({ request_id, background_messages });
+```
+
+| `incomplete_tools` | 当前快照中没有已提交结果的调用 |
+|---|---|
+| `complete`（默认） | 每项补一个 `outcome: "unknown"` 的结果，表明导出时尚不知道结局 |
+| `omit` | 仅移除这些调用，保留同批已闭合的调用及结果 |
+| `preserve` | 保持原始闭合状态。返回未闭合批次时直接回灌会收到 `INVALID_BACKGROUND` |
+
+前两种策略按调用声明排序并验证回灌格式。无法配对的真实结果保留为历史事实。以上处理只改导出副本，不改来源、不执行工具，不影响 `entries` 和 `wire`。使用 `inherit_context` 可直接在引擎内完成同样的操作。
+
 **返回**：核对 `session_id / agent_id / rev`；`entries` 为活跃上下文条目，`system_messages` 为系统部分，`background_messages` 是可用于新建会话的有序背景格式。不要复制整个响应作为创建参数。
 
 | `projection_status` | 如何处理 |

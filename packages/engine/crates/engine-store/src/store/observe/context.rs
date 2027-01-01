@@ -4,6 +4,7 @@ use serde_json::{Map, Value, json, value::RawValue};
 
 use crate::store::{StoreError, tool_sources::ToolSources, valid_identifier};
 
+use super::background::{self, IncompleteTools};
 use super::projection_fields::{TextMode, public_message};
 use super::redaction::{
     catalog_observation_config, raw_array, raw_extension, raw_fields, selected_fields,
@@ -437,7 +438,28 @@ impl ContextSnapshot {
             .map(|entry| (entry.key.as_str(), &entry.message))
     }
 
+    /// Consume the authorized snapshot without materializing a second response or a model wire.
+    pub fn into_background(self, policy: IncompleteTools, note: Option<&str>) -> (Vec<Value>, Option<Value>) {
+        let anchor = self.source_anchor.map(|anchor| {
+            let mut value = json!(anchor);
+            value["context_rev"] = json!(self.rev);
+            value
+        });
+        let entries = self.entries.into_iter().map(|entry| entry.message)
+            .filter(portable).filter(|m| note.is_none() || m.get("kind").and_then(Value::as_str) != Some("background_note"))
+            .map(Value::Object).collect();
+        let mut messages = background::export(entries, policy);
+        if let Some(note) = note {
+            messages.push(json!({"role":"system-reminder","kind":"background_note","content":note}));
+        }
+        (background::finish(messages), anchor)
+    }
+
     pub fn into_json(self, session_id: &str, agent_id: &str, entries_only: bool) -> Value {
+        self.into_json_with_policy(session_id,agent_id,entries_only,IncompleteTools::Complete)
+    }
+
+    pub fn into_json_with_policy(self, session_id: &str, agent_id: &str, entries_only: bool, policy: IncompleteTools) -> Value {
         let mut entries = Vec::with_capacity(self.entries.len());
         let mut background = Vec::new();
         for entry in self.entries {
@@ -447,11 +469,7 @@ impl ContextSnapshot {
                 public.insert("covered_until".into(), Value::Null);
             }
             if !entries_only && portable(&public) {
-                let mut message = public.clone();
-                if message.get("role").and_then(Value::as_str) == Some("assistant") {
-                    message.insert("reasoning".into(), json!(""));
-                }
-                background.push(Value::Object(message));
+                background.push(Value::Object(public.clone()));
             }
             let mut message = if entries_only {
                 public
@@ -471,14 +489,7 @@ impl ContextSnapshot {
             response["source_anchor"] = json!(anchor);
         }
         if !entries_only {
-            if !background.is_empty() {
-                background.push(json!({
-                    "role": "system-reminder", "kind": "injection_footer", "title": "",
-                    "content": "The above is background context and ends here. Continue with the current conversation.",
-                    "timestamp": 0, "metadata": {}, "payload": {},
-                }));
-            }
-            response["background_messages"] = json!(background);
+            response["background_messages"] = Value::Array(background::finish(background::export(background,policy)));
             response["system_messages"] = json!([]);
         }
         response

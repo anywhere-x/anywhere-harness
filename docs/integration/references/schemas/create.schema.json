@@ -8,6 +8,22 @@
       "$ref": "background-messages.schema.json",
       "description": "与上下文读面共用背景消息形状。跨条目规则见 background-messages.md。"
     },
+    "message": {
+      "type": "object", "additionalProperties": false, "required": ["role", "content"],
+      "properties": {
+        "role": {"enum": ["user", "assistant", "tool"]},
+        "content": {"type": "string"},
+        "attachments": {"type": "array", "items": {"$ref": "background-messages.schema.json#/$defs/attachment"}}
+      }
+    },
+    "inheritContext": {
+      "type": "object", "additionalProperties": false, "required": ["session_id", "agent_id"],
+      "properties": {
+        "session_id": {"$ref": "#/$defs/nonBlank"}, "agent_id": {"$ref": "#/$defs/nonBlank"},
+        "incomplete_tools": {"enum":["complete","omit","preserve"],"default":"complete"},
+        "reference_id": {"$ref": "#/$defs/nonBlank"}, "note": {"type": "string"}
+      }
+    },
     "request": {
       "type": "object",
       "additionalProperties": false,
@@ -16,8 +32,15 @@
         "request_id": {"$ref": "#/$defs/nonBlank"},
         "main_agent_id": {"$ref": "#/$defs/nonBlank", "default": "m"},
         "metadata": {"type": ["object", "null"]},
-        "background_messages": {"$ref": "#/$defs/backgroundMessages"}
-      }
+        "background_messages": {"$ref": "#/$defs/backgroundMessages"},
+        "messages": {"type": "array", "items": {"$ref": "#/$defs/message"}},
+        "inherit_context": {"$ref": "#/$defs/inheritContext"}
+      },
+      "not": {"anyOf": [
+        {"required":["messages","inherit_context"]},
+        {"required":["background_messages","messages"],"properties":{"background_messages":{"type":"array"}}},
+        {"required":["background_messages","inherit_context"],"properties":{"background_messages":{"type":"array"}}}
+      ]}
     },
     "response": {
       "type": "object",

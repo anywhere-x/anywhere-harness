@@ -93,7 +93,10 @@ impl CreationFact {
 
     /// Equality of creation requests, independent of product key rotation.
     pub(crate) fn request_digest(&self, agent_id: &str, metadata: Option<&str>) -> [u8; 32] {
-        let request = serde_json::to_vec(&(agent_id, metadata, self.messages()))
+        let request = match &self.background.inheritance {
+            Some(declaration) => serde_json::to_vec(&("inherit_context", agent_id, declaration)),
+            None => serde_json::to_vec(&(agent_id, metadata, self.messages())),
+        }
             .expect("validated creation request contains JSON");
         Sha256::digest(request).into()
     }

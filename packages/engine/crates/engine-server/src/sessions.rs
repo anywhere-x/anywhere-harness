@@ -4,6 +4,7 @@ mod blocking;
 #[cfg(test)]
 mod stop_buffer_tests;
 mod creation_background;
+mod semantic_background;
 mod history;
 pub(crate) use history::{fork_from_checkpoint, rewind_from_checkpoint};
 mod media;
@@ -69,6 +70,10 @@ struct CreateCurrent {
     metadata: Option<Map<String, Value>>,
     #[serde(default)]
     background_messages: Value,
+    #[serde(default, deserialize_with = "semantic_background::present")]
+    messages: Option<Vec<semantic_background::Message>>,
+    #[serde(default, deserialize_with = "semantic_background::present")]
+    inherit_context: Option<semantic_background::Source>,
 }
 
 pub(crate) async fn create_current(
@@ -82,7 +87,7 @@ pub(crate) async fn create_current(
             return json_response(status, &json!({"error": {"code": code, "message": message}}));
         }
     };
-    let request: CreateCurrent = match read_json(request.into_body()).await {
+    let mut request: CreateCurrent = match read_json(request.into_body()).await {
         Ok(request) => request,
         Err(_) => return create_error(StatusCode::BAD_REQUEST, "INVALID_ARGUMENT", "Invalid request JSON shape"),
     };
@@ -91,11 +96,18 @@ pub(crate) async fn create_current(
     {
         return create_error(StatusCode::BAD_REQUEST, "INVALID_ARGUMENT", "Invalid request or main agent identifier");
     }
-    let background = match creation_background::normalize(request.background_messages) {
-        Ok(background) => background,
-        Err(details) => return json_response(StatusCode::BAD_REQUEST, &json!({
-            "error": {"code": "INVALID_BACKGROUND", "message": "Invalid background messages", "details": details}
-        })),
+    let background = if request.inherit_context.is_some() || request.messages.is_some() {
+        match semantic_background::prepare(store, principal.product_source(), &mut request).await {
+            Ok(background) => background,
+            Err(response) => return response,
+        }
+    } else {
+        match creation_background::normalize(request.background_messages) {
+            Ok(background) => background,
+            Err(details) => return json_response(StatusCode::BAD_REQUEST, &json!({
+                "error": {"code": "INVALID_BACKGROUND", "message": "Invalid background messages", "details": details}
+            })),
+        }
     };
     let session_id = match store.create_session_current(NewSession {
         product: principal.product_source(),

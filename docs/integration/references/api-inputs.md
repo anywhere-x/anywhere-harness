@@ -17,7 +17,19 @@
 | `request_id` | 必填非空字符串，发出前保存。恢复用原编号、原内容和同一产品与引擎绑定，可重新建立 HTTP 连接 |
 | `main_agent_id` | 可选，省略取 `m`，后续始终保存响应中的实际值 |
 | `metadata` | 可选 JSON 对象，创建后从 `snapshot.metadata` 读取。不是会话名称、授权或模型输入 |
+| `messages` | 可选普通历史消息数组。每条仅含 `role`（user、assistant 或 tool）、`content` 和可选附件引用 `attachments`。工具内容作为历史文字处理 |
+| `inherit_context` | 可选来源对象。必填同一产品的 `session_id`、`agent_id`。可附 `note` 说明本次用途，`reference_id` 用于在定位信息里标识产品会话，不参与授权 |
 | `background_messages` | 可选有序背景，见[背景结构](schemas/background-messages.schema.json)。已有工具调用和结果要配对；不会作为新任务执行 |
+
+三种背景输入只能选一种。使用 `inherit_context` 时由引擎按同一快照读取已提交的活跃上下文和对应卡片位置。若存在位置，引擎写入 `metadata.source_anchor`，调用方不得传入这个键。重试用最初的来源声明，来源必须仍可访问。保留原始工具调用、参数和结果，按[背景导出策略](api-diagnostics.md)处理未闭合调用。默认 `complete`，可在 `inherit_context` 内声明 `incomplete_tools`。不会重新执行工具、复制附件文件或继承权限、环境和私有推理。
+
+```json
+{"request_id":"create-002","messages":[{"role":"user","content":"项目使用 Java 17"},{"role":"tool","content":"上次构建失败"}]}
+```
+
+```json
+{"request_id":"create-003","inherit_context":{"session_id":"s_123","agent_id":"m","note":"仅供独立讨论参考。"}}
+```
 
 **成功**：`{"request_id":"create-001","session_id":"s_123","main_agent_id":"m","status":"created"}`。先把产品会话、访问关系与此回执一起保存，再向用户返回。创建成功但产品写库失败时，按[创建意图与崩溃恢复](http-api.md#创建空会话)找回同一会话。
 

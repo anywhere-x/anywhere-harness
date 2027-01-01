@@ -35,7 +35,7 @@ const AGENT: &str = "m";
 const PRIVATE_SENTINEL: &str = "fixture-private-field";
 
 #[tokio::test]
-// @scenario initialize-background-messages@3dfda39c6ada9208
+// @scenario initialize-background-messages@5cd82d03c85dd7c7
 async fn sqlite_creation_background_and_archive_restore() {
     let temp = tempfile::tempdir().unwrap();
     let database = temp.path().join("isolated.db");
@@ -247,8 +247,10 @@ where
     assert_eq!(exported[1]["attachments"][0]["device_id"], "source-device");
     assert!(exported[2].get("continuation").is_none());
     assert_eq!(exported[2]["reasoning"], "");
-    assert_eq!(exported[3]["outcome"], "invalid_params");
-    assert_eq!(exported[4]["tool_call_id"], "a");
+    // Portable export restores declaration order even if the stored batch was reversed.
+    assert_eq!(exported[3]["tool_call_id"], "a");
+    assert_eq!(exported[4]["tool_call_id"], "b");
+    assert_eq!(exported[4]["outcome"], "invalid_params");
     assert_eq!(exported.last().unwrap()["kind"], "injection_footer");
     assert_eq!(
         exported

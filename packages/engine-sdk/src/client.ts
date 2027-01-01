@@ -25,6 +25,9 @@ import type {
   AbandonProcessesRequest,
   AbandonProcessesResponse,
   ContextEntriesResponse,
+  ExportBackgroundRequest,
+  ExportBackgroundResponse,
+  IncompleteTools,
   ContextResponse,
   CreateSessionNextRequest,
   CreateSessionNextResponse,
@@ -104,6 +107,13 @@ function jsonObject<T extends MessageMetadata | null | undefined>(value: T, fiel
     throw new TypeError(`${field} must be a JSON object or null`);
   }
   return copy(value) as T;
+}
+
+function toolPolicy(value: IncompleteTools = "complete"): IncompleteTools {
+  if (value !== "complete" && value !== "omit" && value !== "preserve") {
+    throw new TypeError("incomplete_tools must be complete, omit or preserve");
+  }
+  return value;
 }
 
 function creationBackground<T>(background: T): T {
@@ -195,9 +205,16 @@ export class AnywhereClient {
 
   // [operation: createSessionNext]
   async createSessionNext(request: CreateSessionNextRequest): Promise<CreateSessionNextResponse> {
+    const { messages, inherit_context, background_messages } = request;
+    if (inherit_context) toolPolicy(inherit_context.incomplete_tools);
+    if ([messages, inherit_context, background_messages].filter(input => input != null).length > 1) {
+      throw new TypeError("Choose only one background input");
+    }
     return this.http.json("POST", "/sessions/create", {
       ...request,
-      background_messages: creationBackground(request.background_messages),
+      messages: messages === undefined ? undefined : jsonObject({ messages }, "messages").messages,
+      inherit_context: inherit_context === undefined ? undefined : jsonObject({ inherit_context }, "inherit_context").inherit_context,
+      background_messages: creationBackground(background_messages),
       metadata: jsonObject(request.metadata),
     });
   }
@@ -380,6 +397,16 @@ export class AnywhereClient {
       "/v1/sessions/context",
       { session_id: sessionId, agent_id: agentId },
     );
+  }
+
+  /** Export from the active snapshot without building the model request or reading the journal. */
+  async exportBackground(request: ExportBackgroundRequest): Promise<ExportBackgroundResponse> {
+    return this.http.json("POST", "/v1/sessions/context", {
+      session_id: request.session_id,
+      agent_id: request.agent_id,
+      incomplete_tools: toolPolicy(request.incomplete_tools),
+      background_only: true,
+    });
   }
 
   /** Active model-context messages only: no system prompt, wire projection, or product background metadata. */
