@@ -6,6 +6,8 @@ mod session_timeline;
 mod subagent_directory;
 mod subagent_status;
 
+use crate::store::observe::card::{Card, CardFields, card_from_write, decode_card};
+use crate::store::observe::agent::{AgentParts, open_tool_ids};
 use std::{
     collections::BTreeMap,
     future::Future,
@@ -27,18 +29,17 @@ use crate::store::{
     journal::checked_fields,
     observe::{
         SubagentPage, SubagentPageCursor, AgentSnapshot, AgentStatus, AgentSummary, CompletedRun, ContextEntry, ContextSnapshot, ContextSourceCard,
-        ContextUsageSummary, DebugJournalStore, InboxItem, InboxSnapshot, JournalPage, JournalRow,
-        JournalWindow, MAX_TIMELINE_CHANGES, ModelSummary, ObserveAuthorization, ObserveError,
-        ObserveStore, ObserveTarget, PermissionSummary, RevisionFloor, SessionStatusItem,
+        DebugJournalStore, InboxItem, InboxSnapshot, JournalPage, JournalRow,
+        JournalWindow, MAX_TIMELINE_CHANGES, ObserveAuthorization, ObserveError,
+        ObserveStore, ObserveTarget, RevisionFloor, SessionStatusItem,
         SessionHistoryCursor, SessionHistoryRead, SessionObservationTarget, ObservationWatermark,
         Timeline, TimelineChanges, TimelineCoordinate, TimelineEntry, TimelineGroup, TimelineKind,
         TimelineSelection, completed_run_id, decode_public_metadata, journal_fields,
-        inbox_content_preview, inbox_title_preview, journal_source, preview,
+        inbox_content, journal_source,
         projection::{CardWrite, PriorCard, TerminalCoordinates, TextTerminal, timeline_patches, tool_group::MemberWrites},
-        decode_timeline_card, raw_fields, selected_fields, timeline_fields, validate_tool_card,
+        raw_fields,
         validated_sessions,
     },
-    rewind_fork::InheritedSubagent,
     valid_identifier,
 };
 
@@ -325,6 +326,11 @@ impl InlineCards {
     }
 }
 
+// Probe the last directory change and outstanding child waits on separate indexes.
+const DIRECT_DIRECTORY: &str = "(SELECT c.subagent_change_rev FROM view_agent c
+    WHERE c.product_id = a.product_id AND c.session_id = a.session_id AND c.parent_agent_id = a.agent_id
+    ORDER BY c.subagent_change_rev DESC LIMIT 1) AS last_child_change";
+
 pub(super) fn direct_agent_fields(config: DirectConfig) -> String {
     let details = match config {
         DirectConfig::Returned => AGENT_DETAILS,
@@ -332,9 +338,7 @@ pub(super) fn direct_agent_fields(config: DirectConfig) -> String {
     };
     format!("{details}, {COMPLETED_ID},
         EXISTS (SELECT 1 FROM products p WHERE p.id = a.product_id AND p.status = 'enabled') AS owner_enabled,
-        EXISTS (SELECT 1 FROM view_agent c WHERE c.product_id = a.product_id
-            AND c.session_id = a.session_id AND c.parent_agent_id = a.agent_id
-            AND c.creation_state IN ('dispatched', 'created')) AS has_children")
+        {DIRECT_DIRECTORY}, {PENDING_CHILDREN} AS pending_children")
 }
 
 /// Project a non-terminal commit's timeline facts in one prior-card read and
@@ -384,10 +388,10 @@ pub(super) async fn project_cards_batch(
     projected.agent = write_cards_returning(
         conn,
         product_id,
-        vec![MemberWrites { session_id: scope_session.to_owned(), agent_id: scope_agent.to_owned(), cards }],
-        return_agent.then_some((scope_session, scope_agent)),
+        &[MemberWrites { session_id: scope_session.to_owned(), agent_id: scope_agent.to_owned(), cards }],
+        return_agent.then_some(DirectConfig::Returned),
         expected,
-    ).await?.map(|row| (row, DirectConfig::Returned));
+    ).await?.pop().map(|row| (row, DirectConfig::Returned));
     Ok(projected)
 }
 
@@ -395,7 +399,8 @@ pub(super) async fn project_tool_group(
     conn: &mut PgConnection,
     product_id: &str,
     group: crate::store::observe::projection::tool_group::ToolCardGroup,
-) -> Result<(), StoreError> {
+    returning: Option<DirectConfig>,
+) -> Result<Vec<Projected>, StoreError> {
     let keys = group.keys();
     let prior = if keys.is_empty() {
         Vec::new()
@@ -417,7 +422,14 @@ pub(super) async fn project_tool_group(
             ordinal, PriorCard { seq, idx, run_id, last_seq, kind, payload, rewind_to_seq: None },
         )).collect()
     };
-    write_cards(conn, product_id, group.resolve(product_id, prior)?).await
+    let members = group.resolve(product_id, prior)?;
+    let rows = write_cards_returning(conn, product_id, &members, returning, None).await?;
+    let Some(config) = returning else { return Ok(Vec::new()) };
+    members.into_iter().zip(rows).map(|(member, row)| {
+        let cards = member.cards.inserts.iter().chain(&member.cards.updates)
+            .map(card_from_write).collect::<Result<_, _>>()?;
+        Ok(Projected { cards, agent: Some((row, config)), active_tool: None })
+    }).collect()
 }
 
 pub(super) async fn write_cards(
@@ -425,16 +437,16 @@ pub(super) async fn write_cards(
     product_id: &str,
     members: Vec<MemberWrites>,
 ) -> Result<(), StoreError> {
-    write_cards_returning(conn, product_id, members, None, None).await.map(|_| ())
+    write_cards_returning(conn, product_id, &members, None, None).await.map(|_| ())
 }
 
 async fn write_cards_returning(
     conn: &mut PgConnection,
     product_id: &str,
-    members: Vec<MemberWrites>,
-    agent: Option<(&str, &str)>,
+    members: &[MemberWrites],
+    returning: Option<DirectConfig>,
     expected_payload: Option<&str>,
-) -> Result<Option<PgRow>, StoreError> {
+) -> Result<Vec<PgRow>, StoreError> {
     #[derive(serde::Serialize)]
     struct Scoped<'a> {
         session_id: &'a str,
@@ -448,7 +460,7 @@ async fn write_cards_returning(
     }
     let mut cards = Vec::new();
     let mut updates = 0;
-    for member in &members {
+    for member in members {
         updates += member.cards.updates.len();
         for card in member.cards.inserts.iter().chain(&member.cards.updates) {
             cards.push(Scoped {
@@ -458,7 +470,7 @@ async fn write_cards_returning(
         }
     }
     if cards.is_empty() {
-        return Ok(None);
+        return Ok(Vec::new());
     }
     // Each key occurs once in the resolved plan. Insert and update sets are
     // disjoint, so neither CTE needs to see the other one's changes. Keep
@@ -495,7 +507,7 @@ async fn write_cards_returning(
         // payload check protects even a corrupt row at the same coordinate.
         if expected_payload.is_some() {
             sql.push_str(" AND t.seq = p.seq AND t.idx = p.idx");
-            sql.push_str(if agent.is_some() { " AND t.payload = $5" } else { " AND t.payload = $3" });
+            sql.push_str(if returning.is_some() { " AND t.payload = $5" } else { " AND t.payload = $3" });
         }
         sql.push_str(" RETURNING 1)");
     }
@@ -505,45 +517,66 @@ async fn write_cards_returning(
     // Only non-terminal writes request an agent here. Terminals obtain it
     // with the prior Run read and supply the new completed id from the plan.
     let payload = serde_json::to_string(&cards).map_err(|_| StoreError::InconsistentState)?;
-    if agent.is_some() {
-        sql.push_str(&format!(", {} FROM view_agent a
-             WHERE a.product_id = $1 AND a.session_id = $3 AND a.agent_id = $4",
-            direct_agent_fields(DirectConfig::Returned)));
+    if let Some(config) = returning {
+        // Keep the session and agent paired. A call id alone is not unique
+        // across group members. Never match a partial result by array index.
+        sql.push_str(&format!(", k.pos, a.session_id AS receipt_session, {}
+             FROM unnest($3::text[], $4::text[]) WITH ORDINALITY AS k(sid, aid, pos)
+             JOIN view_agent a ON a.product_id = $1 AND a.session_id = k.sid AND a.agent_id = k.aid
+             ORDER BY k.pos", direct_agent_fields(config)));
     }
     let mut write = query(&sql).bind(product_id).bind(payload);
-    if let Some((session, agent)) = agent {
-        write = write.bind(session).bind(agent);
+    if returning.is_some() {
+        write = write.bind(members.iter().map(|m| m.session_id.as_str()).collect::<Vec<_>>())
+            .bind(members.iter().map(|m| m.agent_id.as_str()).collect::<Vec<_>>());
     }
     if let Some(expected) = expected_payload {
         write = write.bind(expected);
     }
-    let row = write.fetch_one(conn).await.map_err(query_error)?;
-    if field::<i64>(&row, "added_count")? != inserts as i64
-        || field::<i64>(&row, "changed_count")? != updates as i64
+    let rows = write.fetch_all(conn).await.map_err(query_error)?;
+    let row = rows.first().ok_or(StoreError::InconsistentState)?;
+    if field::<i64>(row, "added_count")? != inserts as i64
+        || field::<i64>(row, "changed_count")? != updates as i64
     {
         return Err(StoreError::InconsistentState);
     }
-    Ok(agent.map(|_| row))
+    if returning.is_none() {
+        return Ok(Vec::new());
+    }
+    if rows.len() != members.len() {
+        return Err(StoreError::InconsistentState);
+    }
+    for (i, (row, member)) in rows.iter().zip(members).enumerate() {
+        if field::<i64>(row, "pos")? != i as i64 + 1
+            || field::<&str>(row, "receipt_session")? != member.session_id
+            || field::<&str>(row, "agent_id")? != member.agent_id
+        {
+            return Err(StoreError::InconsistentState);
+        }
+    }
+    Ok(rows)
 }
 
 /// Each terminal touches one existing Run and disjoint new cards. The read
-/// follows the journal/agent write, so a single direct receipt can carry the
-/// same agent snapshot as before. Groups publish via the authorized reader.
+/// follows the journal and agent writes. Keep the prior Run and the
+/// post-commit agent together for each slot, even for repeated Run ids.
 pub(super) async fn project_text_terminals(
     conn: &mut PgConnection,
     product_id: &str,
     members: Vec<TextTerminal>,
-    direct: bool,
-) -> Result<Projected, StoreError> {
-    if members.is_empty() || (direct && members.len() != 1) {
+    returning: Option<DirectConfig>,
+) -> Result<Vec<Projected>, StoreError> {
+    if members.is_empty() {
         return Err(StoreError::InconsistentState);
     }
-    let extra = if direct {
-        format!(", card.step AS card_step, {AGENT_DETAILS},
+    let extra = if let Some(config) = returning {
+        let details = match config {
+            DirectConfig::Returned => AGENT_DETAILS,
+            DirectConfig::Locked => AGENT_DETAILS_WITHOUT_CONFIG,
+        };
+        format!(", card.step AS card_step, a.session_id AS receipt_session, {details},
             EXISTS (SELECT 1 FROM products p WHERE p.id = a.product_id AND p.status = 'enabled') AS owner_enabled,
-            EXISTS (SELECT 1 FROM view_agent c WHERE c.product_id = a.product_id
-                    AND c.session_id = a.session_id AND c.parent_agent_id = a.agent_id
-                    AND c.creation_state IN ('dispatched', 'created')) AS has_children")
+            {DIRECT_DIRECTORY}, {PENDING_CHILDREN} AS pending_children")
     } else {
         String::new()
     };
@@ -573,7 +606,7 @@ pub(super) async fn project_text_terminals(
         return Err(StoreError::InconsistentState);
     }
 
-    let mut projected = Projected::default();
+    let mut projections = Vec::new();
     let mut resolved = Vec::with_capacity(members.len());
     for (i, (member, row)) in members.into_iter().zip(rows).enumerate() {
         if field::<i64>(&row, "pos")? != i as i64 + 1 {
@@ -588,19 +621,24 @@ pub(super) async fn project_text_terminals(
             payload: field(&row, "card_payload")?,
             rewind_to_seq: field(&row, "rewind_to_seq")?,
         })?;
-        if direct {
+        if let Some(config) = returning {
+            if field::<&str>(&row, "receipt_session")? != writes.session_id
+                || field::<&str>(&row, "agent_id")? != writes.agent_id
+            {
+                return Err(StoreError::InconsistentState);
+            }
             // Updates preserve the original step, including a NULL step.
             for card in &mut writes.cards.updates {
                 card.step = field(&row, "card_step")?;
             }
-            projected.cards = writes.cards.inserts.iter().chain(&writes.cards.updates)
+            let cards = writes.cards.inserts.iter().chain(&writes.cards.updates)
                 .map(card_from_write).collect::<Result<_, _>>()?;
-            projected.agent = Some((row, DirectConfig::Returned));
+            projections.push(Projected { cards, agent: Some((row, config)), active_tool: None });
         }
         resolved.push(writes);
     }
     write_cards(conn, product_id, resolved).await?;
-    Ok(projected)
+    Ok(projections)
 }
 
 pub(super) async fn project_cards(
@@ -1186,13 +1224,8 @@ impl ObserveStore for PostgresProvider {
                 &target.session, &target.agent,
             )? {
                 let available = wire.bind_resolved_tools(field(&row, "tool_sources")?).is_some();
-                if available {
-                    let run_id = if field::<&str>(&row, "status")? == "running" {
-                        field::<Option<&str>>(&row, "run_id")?
-                    } else {
-                        None
-                    };
-                    wire.compaction_archives = super::compaction::compaction_archives(conn, &target.product, &target.session, &target.agent, run_id, crate::store::compaction::archive_limit(wire.prompt_config())).await?;
+                if available && !field::<bool>(&row, "no_archives")? {
+                    wire.compaction_archives = super::compaction::compaction_archives(conn, &target.product, &target.session, &target.agent, crate::store::compaction::archive_limit(wire.prompt_config())).await?;
                 }
                 snapshot.set_wire_result(available.then_some(wire));
             }
@@ -1252,9 +1285,8 @@ impl ObserveStore for PostgresProvider {
                     let directory = field::<bool>(&row, "directory_rows")?;
                     let active_at_floor = field::<bool>(&row, "active_at_floor")?;
                     let waits = wait_head(&row)?.plan()?;
-                    let no_archives = field(&row, "no_archives")?;
                     let config: Option<String> = if directory || active_at_floor { field(&row, "config")? } else { None };
-                    let agent = snapshot_with_archive_check(conn, &target.session, row, no_archives).await?;
+                    let agent = snapshot(conn, &target.session, row).await?;
                     let mut cards = Vec::new();
                     if let Some(lower) = lower.filter(|&after| after < rev) {
                         let sql = format!("SELECT {CARD_FIELDS} FROM view_timeline
@@ -1469,10 +1501,7 @@ async fn publication_heads(
                 bounded.has_inbox, bounded.children_changed,
                 {PENDING_CHILDREN} AS pending_children,
                 CASE WHEN octet_length(a.blocks) <= {INLINE_BLOCK_BYTES} THEN a.blocks END AS inline_blocks,
-                estimate.entries::text AS context_entries,
-                a.context_archive_seq = 0 AND NOT EXISTS (
-                    SELECT 1 FROM view_timeline c WHERE c.product_id=a.product_id
-                    AND c.session_id=a.session_id AND c.kind='context.compaction') AS no_archives
+                estimate.entries::text AS context_entries
          FROM unnest($1::text[], $2::text[], $3::text[], $4::bigint[]) WITH ORDINALITY
               AS r(sid, aid, owner, floor_rev, slot)
          JOIN view_agent a ON a.session_id=r.sid AND a.agent_id=r.aid AND a.product_id=r.owner
@@ -1498,7 +1527,7 @@ async fn publication_heads(
             ) sizes
          ) bounded
          LEFT JOIN LATERAL (
-             SELECT jsonb_agg(jsonb_build_array(c.entry_key,c.seq,c.message) ORDER BY c.seq,c.idx) AS entries FROM (
+             SELECT jsonb_agg(jsonb_build_array(c.entry_key,c.seq,c.idx,c.message)) AS entries FROM (
                  SELECT entry_key,seq,idx,CASE WHEN octet_length(message)<={PUBLICATION_CONTEXT_MESSAGE_BYTES} THEN message END AS message
                  FROM view_context WHERE product_id=a.product_id AND session_id=a.session_id AND agent_id=a.agent_id
                    AND state='active' AND a.context_used IS NULL AND a.agent_rev > r.floor_rev
@@ -1566,28 +1595,6 @@ impl PostgresProvider {
 }
 
 
-fn decode_inline_context(
-    raw: Option<&str>,
-) -> Result<Option<Vec<ContextEntry>>, ObserveError> {
-    let rows: Vec<(String, i64, Option<String>)> = raw.map(serde_json::from_str)
-        .transpose().map_err(|_| StoreError::InconsistentState)?.unwrap_or_default();
-    if rows.len() > PUBLICATION_CONTEXT_ROWS || rows.iter().any(|(_, _, message)| message.is_none()) {
-        return Ok(None);
-    }
-    let mut summaries = Vec::new();
-    let mut messages = Vec::new();
-    for (key, seq, message) in rows {
-        match ContextEntry::from_stored(key, seq, message.as_deref()) {
-            Ok(Some(entry)) if str_field(&entry.message, "role") == Some("summary-info") => summaries.push(entry),
-            Ok(Some(entry)) => messages.push(entry),
-            Ok(None) => {}
-            Err(_) => return Ok(None),
-        }
-    }
-    summaries.extend(messages);
-    Ok(Some(summaries))
-}
-
 fn inline_publication(
     request: &PublicationRead, row: &PgRow, budget: &mut usize,
 ) -> Result<Option<DocsBatch>, ObserveError> {
@@ -1598,21 +1605,12 @@ fn inline_publication(
         needs_archive_directory: !field::<bool>(row, "no_archives")?,
         pending: wait_head(row)?,
     };
-    // A refused slot will be read in a fresh snapshot, so it must not consume
-    // the remaining budget for an otherwise complete sibling on this pass.
-    let mut remaining = *budget;
-    let Some(page) = PublicationPage::prepare(request, head, &mut remaining, field(row, "tool_sources")?,
-        || snapshot_head(&request.1, row))? else { return Ok(None); };
-    let context = if page.estimate.is_some() {
-        decode_inline_context(field(row, "context_entries")?)?
-            .map(|entries| ContextSnapshot::new(page.coverage.to_rev, entries))
-    } else { None };
-    let Some(cards) = interval_cards(row, page.count)? else { return Ok(None); };
-    let target = Target { product: request.0.clone(), session: request.1.clone(), agent: request.2.clone() };
-    let entries = public_entries(&target, cards, page.coverage.to_rev)?;
-    let answer = page.finish(entries, context)?;
-    if answer.is_some() { *budget = remaining; }
-    Ok(answer)
+    PublicationPage::inline(
+        request, head, budget, field(row, "tool_sources")?,
+        || snapshot_head(&request.1, row),
+        field(row, "context_entries")?,
+        |count| interval_cards(row, count),
+    )
 }
 
 async fn read_publications(
@@ -1669,8 +1667,7 @@ async fn project_committed_docs(
         return Err(ObserveError::ChangeLimitExceeded);
     }
     let agent = if plan.agent {
-        let no_archives = field(&row, "no_archives")?;
-        Some(snapshot_with_archive_check(conn, &target.session, row, no_archives).await?)
+        Some(snapshot(conn, &target.session, row).await?)
     } else { None };
     let inbox = if !plan.inbox {
         None
@@ -1856,9 +1853,7 @@ fn decode_subagents(
             run_id,
             last_title: field::<Option<Vec<u8>>>(row, "last_title")?
                 .map(utf8)
-                .transpose()?
-                .as_deref()
-                .map(preview),
+                .transpose()?,
             last_outcome,
             started_at: field(row, "started_at")?,
             finished_at: field(row, "finished_at")?,
@@ -1899,36 +1894,21 @@ pub(super) fn direct_commit_docs(
     projected: &Projected,
     locked_config: Option<&str>,
 ) -> Option<std::sync::Arc<crate::store::observe::docs::DocsBatch>> {
-    use crate::store::observe::docs::{CommitDocs, DocsScope};
-    macro_rules! reject { ($reason:literal) => {{ let _ = $reason; return None; }} }
-    let (row, config_source) = match projected.agent.as_ref() { Some(agent) => agent, None => { reject!("agent_missing") } };
-    let owner: String = match field(row, "product_id") { Ok(value) => value, Err(_) => { reject!("owner_field") } };
-    // The reader only finds an agent whose product is enabled.
-    if !field::<bool>(row, "owner_enabled").unwrap_or(false) {
-        reject!("owner_disabled");
-    }
-    // A non-empty subagent directory is versioned by the parent revision.
-    // Keep it on the authorized reader path rather than publishing a partial
-    // directory from this transaction.
-    if field::<bool>(row, "has_children").unwrap_or(true) {
-        reject!("children");
-    }
-    let (rev, agent_rev, inbox_rev): (i64, i64, i64) = match (
-        field(row, "rev"), field(row, "agent_rev"), field(row, "inbox_rev"),
-    ) {
-        (Ok(rev), Ok(agent_rev), Ok(inbox_rev)) => (rev, agent_rev, inbox_rev),
-        _ => { reject!("revision_fields") }
-    };
-    if rev != version || ![agent_rev, inbox_rev].into_iter().all(|doc_rev| (0..=rev).contains(&doc_rev)) {
-        reject!("revision_range");
-    }
-    // The mailbox moved inside the interval: only the reader has its rows.
-    if inbox_rev > previous {
-        reject!("inbox_changed");
-    }
-
-    if field::<i64>(row, "context_archive_seq").ok()? != 0 {
-        reject!("archive");
+    use crate::store::observe::docs::{CommitDocs, CommitHead, DocsScope};
+    let (row, config_source) = projected.agent.as_ref()?;
+    let owner: String = field(row, "product_id").ok()?;
+    let plan = CommitHead {
+        owner_enabled: field(row, "owner_enabled").ok()?,
+        main: field(row, "is_main").ok()?,
+        suspended: field(row, "suspended").ok()?,
+        rev: field(row, "rev").ok()?,
+        agent_rev: field(row, "agent_rev").ok()?,
+        inbox_rev: field(row, "inbox_rev").ok()?,
+        last_child_change: field(row, "last_child_change").ok()?,
+        pending_children: field(row, "pending_children").ok()?,
+    }.direct_plan(previous, version)?;
+    if !field::<bool>(row, "no_archives").ok()? {
+        return None;
     }
     let scope = DocsScope::new(ObserveTarget { session_id: session, agent_id: agent }, &owner);
     let docs = CommitDocs::capture(scope, previous, version, projected.cards.len(), || {
@@ -1945,13 +1925,13 @@ pub(super) fn direct_commit_docs(
         .and_then(|card| (card.payload.get("outcome").and_then(Value::as_str) == Some("completed"))
             .then(|| card.run_id.clone()).flatten())
         .or_else(|| field::<Option<String>>(row, "completed_id").ok().flatten());
-    let document = if agent_rev > previous {
+    let document = if plan.agent {
         let config = match config_source {
             DirectConfig::Returned => field::<Option<&str>>(row, "config").ok()?,
             DirectConfig::Locked => Some(locked_config?),
         };
-        let summary = match summary_at(row, completed) { Ok(summary) => summary, Err(_) => { reject!("summary") } };
-        let snapshot = match agent_document(row, summary, config) { Ok(snapshot) => snapshot, Err(_) => { reject!("agent_document") } };
+        let summary = summary_at(row, completed).ok()?;
+        let snapshot = agent_document(row, summary, config).ok()?;
         // The meter is an estimate of the context, which is read from `view_context`.
         if snapshot
             .context_projection_source(
@@ -1962,7 +1942,7 @@ pub(super) fn direct_commit_docs(
             )
             .is_some()
         {
-            reject!("context_estimate");
+            return None;
         }
         Some(snapshot)
     } else {
@@ -1989,9 +1969,10 @@ macro_rules! agent_details {
     ($config:literal) => { concat!("a.product_id, a.agent_id, a.creation_state, a.status, a.rev, a.agent_rev, a.inbox_rev,
     a.run_id, a.last_title, a.last_outcome, a.started_at, a.finished_at, a.last_completed, a.metadata,
     a.step, a.open_tools, a.config_request_id, ", $config, "a.timeline_reset_rev, a.context_used, a.model_metrics,
-    a.blocks IS NOT NULL AS suspended, a.tool_sources, a.config_seq, a.context_archive_seq,
+    a.blocks IS NOT NULL AS suspended, a.tool_sources, a.config_seq,
+    (a.context_archive_seq = 0 AND a.compaction_archives IS NULL) AS no_archives,
     a.parent_agent_id IS NULL AS is_main, a.folded_through,
-    a.inherited_subagents, greatest(a.started_at, a.last_input_at) AS last_activity_at
+    a.inherited_subagents, a.last_input_at
 ") };
 }
 const AGENT_DETAILS: &str = agent_details!("a.config, ");
@@ -2056,10 +2037,7 @@ async fn authorized_agent_row(
                     AND c.subagent_change_rev <= $7
                     AND (c.creation_state='dispatched' OR c.status='running' OR c.last_outcome IS NULL)) AS active_at_floor,
                 {PENDING_CHILDREN} AS pending_children,
-                CASE WHEN octet_length(a.blocks) <= {INLINE_BLOCK_BYTES} THEN a.blocks END AS inline_blocks,
-                a.context_archive_seq = 0 AND NOT EXISTS (SELECT 1 FROM view_timeline t
-                    WHERE t.product_id=a.product_id AND t.session_id=a.session_id
-                      AND t.kind='context.compaction') AS no_archives
+                CASE WHEN octet_length(a.blocks) <= {INLINE_BLOCK_BYTES} THEN a.blocks END AS inline_blocks
          FROM authorized_product
          LEFT JOIN view_agent main ON authorized_product.authorized
             AND main.session_id = $1
@@ -2150,9 +2128,7 @@ fn summary_at(row: &PgRow, completed_id: Option<String>) -> Result<AgentSummary,
         suspended: field(row, "suspended")?,
         last_title: field::<Option<Vec<u8>>>(row, "last_title")?
             .map(utf8)
-            .transpose()?
-            .as_deref()
-            .map(preview),
+            .transpose()?,
         last_outcome: field(row, "last_outcome")?,
         started_at: field(row, "started_at")?,
         finished_at: field(row, "finished_at")?,
@@ -2173,69 +2149,20 @@ fn agent_document(
     summary: AgentSummary,
     effective_config: Option<&str>,
 ) -> Result<AgentSnapshot, ObserveError> {
-    let config = effective_config
-        .map(raw_fields)
-        .transpose()?
-        .unwrap_or_default();
-    let config_section = |key, keys: &[&str]| {
-        config
-            .get(key)
-            .and_then(|value| raw_fields(value.get()).ok())
-            .map(|fields| selected_fields(&fields, keys))
-    };
-    let catalog = crate::store::observe::catalog_observation_config(&config)?;
-    let model = match catalog.as_ref() {
-        Some(config) => config.get("model").and_then(Value::as_object).and_then(model_summary),
-        None => config_section("model", &["id", "name", "provider", "thinking_level"]).and_then(|model| {
-            model_summary(&model)
-        }),
-    };
-    let permission = config_section("permission", &["preset", "name", "presence", "attitude"])
-        .and_then(|p| {
-            Some(PermissionSummary {
-                preset: str_field(&p, "preset").map(preview),
-                name: str_field(&p, "name").map(preview),
-                presence: preview(str_field(&p, "presence")?),
-                attitude: preview(str_field(&p, "attitude")?),
-            })
-        });
-    let used = field::<Option<i64>>(row, "context_used")?
-        .map(u64::try_from)
-        .transpose()
-        .map_err(|_| StoreError::InconsistentState)?;
-    let context_usage = ContextUsageSummary::from_config(&config, catalog.as_ref(), used);
-    let mut dispatched = Vec::new();
-    if let Some(open_tools) = field::<Option<&str>>(row, "open_tools")? {
-        let tools: Vec<Value> =
-            serde_json::from_str(open_tools).map_err(|_| StoreError::InconsistentState)?;
-        for tool in tools {
-            if let Some(seq) = tool.get("dispatched").and_then(Value::as_u64)
-                && tool.get("ended").is_some_and(Value::is_null)
-            {
-                let call = tool
-                    .get("call_id")
-                    .and_then(Value::as_str)
-                    .ok_or(StoreError::InconsistentState)?;
-                dispatched.push((seq, call.to_owned()));
-            }
-        }
-    }
-    dispatched.sort_unstable_by_key(|(seq, _)| *seq);
-    Ok(AgentSnapshot {
-        model_metrics: crate::store::model_metrics::ModelMetrics::read(field(row, "model_metrics")?)?,
+    AgentParts {
+        model_metrics: field(row, "model_metrics")?,
         agent_id: field(row, "agent_id")?,
-        last_activity_at: field(row, "last_activity_at")?,
+        last_input_at: field(row, "last_input_at")?,
         summary,
         step: field(row, "step")?,
-        tool_call_ids: dispatched.into_iter().map(|(_, id)| id).collect(),
-        tool_sources: crate::store::tool_sources::ToolSourceSummaries::decode(field(row, "tool_sources")?)?.into_list(),
-        inherited_subagents: InheritedSubagent::decode(field(row, "inherited_subagents")?)?,
+        tool_call_ids: open_tool_ids(field(row, "open_tools")?)?,
+        tool_sources: field(row, "tool_sources")?,
+        inherited_subagents: field(row, "inherited_subagents")?,
         config_request_id: field(row, "config_request_id")?,
-        model,
-        permission,
-        workspace: crate::store::observe::WorkspaceSummary::from_config(&config),
-        context_usage,
-    })
+        config: effective_config,
+        context_used: field::<Option<i64>>(row, "context_used")?.map(u64::try_from)
+            .transpose().map_err(|_| StoreError::InconsistentState)?,
+    }.document()
 }
 
 fn snapshot_head(
@@ -2254,20 +2181,12 @@ fn snapshot_head(
 }
 
 async fn snapshot(conn: &mut PgConnection, session: &str, row: PgRow) -> Result<AgentSnapshot, ObserveError> {
-    snapshot_with_archive_check(conn, session, row, false).await
-}
-
-async fn snapshot_with_archive_check(
-    conn: &mut PgConnection, session: &str, row: PgRow, no_archives: bool,
-) -> Result<AgentSnapshot, ObserveError> {
     let (mut agent, wire) = snapshot_head(session, &row)?;
     if let Some(mut wire) = wire {
         let target = Target { product: field(&row, "product_id")?, session: session.to_owned(), agent: agent.agent_id.clone() };
-        let run_id = (agent.summary.status == AgentStatus::Running)
-            .then_some(agent.summary.run_id.as_deref()).flatten();
-        if !no_archives {
+        if !field::<bool>(&row, "no_archives")? {
             wire.compaction_archives = super::compaction::compaction_archives(
-                conn, &target.product, session, &agent.agent_id, run_id,
+                conn, &target.product, session, &agent.agent_id,
                 crate::store::compaction::archive_limit(wire.prompt_config()),
             ).await?;
         }
@@ -2279,7 +2198,7 @@ async fn snapshot_with_archive_check(
         }
         if wire.bind_resolved_tools(field(&row, "tool_sources")?).is_some() {
             let inline = row.try_get::<Option<&str>, _>("context_entries").ok().flatten();
-            if let Some(entries) = decode_inline_context(inline)? {
+            if let Some(entries) = crate::store::observe::docs::decode_inline_context(inline)? {
                 let mut context = ContextSnapshot::new(field(&row, "rev")?, entries);
                 context.wire = Some(wire);
                 agent.context_usage.as_mut().expect("projection requires usage").projection = Some(Box::new(context));
@@ -2338,8 +2257,8 @@ async fn inbox_snapshot(
             };
             let compaction_intent = field(row, "compaction_intent")?;
             let compact = crate::store::admission::is_pending_compaction(field(row, "input_format")?, compaction_intent);
-            let public_title = inbox_title_preview(&kind, &utf8(field(row, "title")?)?);
-            let public_content = inbox_content_preview(&utf8(field(row, "body")?)?, &kind, compact);
+            let public_title = utf8(field(row, "title")?)?;
+            let public_content = inbox_content(&utf8(field(row, "body")?)?, compact);
             Ok(InboxItem {
                 arrival: field(row, "arrival")?,
                 received_at: field(row, "received_at")?,
@@ -2362,35 +2281,6 @@ async fn inbox_snapshot(
 
 const CARD_FIELDS: &str = "seq, idx, entry_key, last_seq, rev, run_id, step, kind, payload";
 
-#[derive(Clone)]
-struct Card {
-    coordinate: TimelineCoordinate,
-    key: String,
-    last_seq: i64,
-    rev: i64,
-    run_id: Option<String>,
-    step: Option<i64>,
-    kind: TimelineKind,
-    payload: serde_json::Map<String, Value>,
-}
-
-fn card_from_write(write: &crate::store::observe::projection::CardWrite) -> Result<Card, StoreError> {
-    Ok(Card {
-        coordinate: TimelineCoordinate { seq: write.seq, idx: write.idx },
-        key: write.entry_key.clone(),
-        last_seq: write.last_seq,
-        rev: write.rev,
-        run_id: write.run_id.clone(),
-        step: write.step,
-        kind: write.kind,
-        payload: decode_timeline_card(write.kind, write.run_id.as_deref(), &write.entry_key, &write.payload)?,
-    })
-}
-
-// Same order as CARD_FIELDS. Payloads stay text all the way to Store's
-// decoder: PostgreSQL JSON conversion must not rewrite escaped zeroes or numbers.
-type CardFields<S> = (i64, i64, String, i64, i64, Option<String>, Option<i64>, S, S);
-
 fn interval_cards(row: &PgRow, count: i64) -> Result<Option<Vec<Card>>, ObserveError> {
     if count == 0 { return Ok(Some(Vec::new())); }
     let Some(records) = field::<Option<Vec<CardFields<String>>>>(row, "interval_cards")? else {
@@ -2408,13 +2298,6 @@ fn decode_cards(rows: Vec<PgRow>) -> Result<Vec<Card>, ObserveError> {
         field(row, "rev")?, field(row, "run_id")?, field(row, "step")?,
         field::<&str>(row, "kind")?, field::<&str>(row, "payload")?,
     ))).collect()
-}
-
-fn decode_card(fields: CardFields<impl AsRef<str>>) -> Result<Card, ObserveError> {
-    let (seq, idx, key, last_seq, rev, run_id, step, kind, raw) = fields;
-    let kind = TimelineKind::parse(kind.as_ref())?;
-    let payload = decode_timeline_card(kind, run_id.as_deref(), &key, raw.as_ref())?;
-    Ok(Card { coordinate: TimelineCoordinate { seq, idx }, key, last_seq, rev, run_id, step, kind, payload })
 }
 
 async fn timeline_page(
@@ -2696,36 +2579,8 @@ fn public_entries(
     cards.into_iter().map(|card| public_entry(target, card, rev)).collect()
 }
 
-fn public_entry(
-    target: &Target,
-    mut card: Card,
-    rev: i64,
-) -> Result<TimelineEntry, ObserveError> {
-    if card.rev < 0
-        || card.rev > rev
-        || (card.kind == TimelineKind::Run && card.run_id.as_deref() != Some(&card.key))
-    {
-        return Err(StoreError::InconsistentState.into());
-    }
-    let replaces = card
-        .payload
-        .remove("replaces")
-        .map(|value| serde_json::from_value(value).map_err(|_| StoreError::InconsistentState))
-        .transpose()?
-        .unwrap_or_default();
-    validate_tool_card(card.kind, card.run_id.as_deref(), &card.key, card.last_seq, &mut card.payload)?;
-    Ok(TimelineEntry {
-        agent_id: target.agent.clone(),
-        coordinate: card.coordinate,
-        entry_key: card.key,
-        last_seq: card.last_seq,
-        rev: card.rev,
-        run_id: card.run_id,
-        step: card.step,
-        kind: card.kind,
-        replaces,
-        payload: timeline_fields(card.kind, &card.payload),
-    })
+fn public_entry(target: &Target, card: Card, rev: i64) -> Result<TimelineEntry, ObserveError> {
+    crate::store::observe::card::public_entry(&target.agent, card, rev)
 }
 
 async fn journal_page(
@@ -2918,18 +2773,6 @@ fn decode_context(rows: Vec<PgRow>, rev: i64) -> Result<ContextSnapshot, Observe
 
 fn str_field<'a>(fields: &'a serde_json::Map<String, Value>, name: &str) -> Option<&'a str> {
     fields.get(name).and_then(Value::as_str)
-}
-
-/// The public model summary of one catalogue entry (or a legacy flat `model`):
-/// identity, display name and protocol only. Nothing else of the entry — and
-/// in particular no credential — travels.
-fn model_summary(model: &serde_json::Map<String, Value>) -> Option<ModelSummary> {
-    Some(ModelSummary {
-        id: str_field(model, "id").map(str::to_owned),
-        name: preview(str_field(model, "name")?),
-        provider: preview(str_field(model, "provider")?),
-        thinking_level: str_field(model, "thinking_level").map(preview),
-    })
 }
 
 #[cfg(all(test, feature = "database-contract-tests"))]

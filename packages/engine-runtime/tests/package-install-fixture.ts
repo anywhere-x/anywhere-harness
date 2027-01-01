@@ -56,9 +56,11 @@ export function packRuntime(root: string): { filename: string; files: { path: st
 export function extractRuntime(root: string, filename: string): string {
   const installed = join(root, "node_modules", "@anywhere-x", "engine-runtime");
   mkdirSync(installed, { recursive: true });
-  const extracted = spawnSync(tar, ["-xzf", join(root, "packed", filename), "--strip-components=1", "-C", installed],
-    { encoding: "utf8", timeout: 15_000 });
+  // System tar can misread non-ASCII command-line paths on Windows. Pass
+  // the Unicode temporary root to the OS as cwd and use relative operands.
+  const extracted = spawnSync(tar, ["-xzf", join("packed", filename), "--strip-components=1", "-C", relative(root, installed)],
+    { cwd: root, encoding: "utf8", timeout: 15_000 });
   assert.ifError(extracted.error);
-  assert.equal(extracted.status, 0, "local npm archive extraction failed");
+  assert.equal(extracted.status, 0, extracted.stderr || "local npm archive extraction failed");
   return installed;
 }

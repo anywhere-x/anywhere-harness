@@ -2,7 +2,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::store::{
     RunnableCursor, RunnablePage, StoreError, WakeLookup, WakeStore, WakeTarget, valid_identifier,
-    wake::{MAX_RUNNABLE_AGENTS, wake_keys},
+    wake::{MAX_RUNNABLE_AGENTS, RunnableScan, RunnableSeek, wake_keys},
 };
 
 use super::{SqliteProvider, SqliteStore, delivery_intake::idle_wake_input};
@@ -223,14 +223,16 @@ impl SqliteStore {
         limit: usize,
         after: Option<&RunnableCursor>,
     ) -> Result<RunnablePage, StoreError> {
-        if limit == 0 {
+        let Some(RunnableScan { limit, seek }) = RunnableScan::plan(limit, after) else {
             return Ok(RunnablePage::default());
-        }
-        let limit = limit.min(MAX_RUNNABLE_AGENTS);
+        };
         let transaction = self.connection()?.unchecked_transaction()?;
-        let expired = match after {
-            Some(cursor) if cursor.expires_at.is_none() => Vec::new(),
-            _ => expired_page(&transaction, limit as i64, after)?,
+        let (expired, unleased_after) = match &seek {
+            RunnableSeek::Unleased(cursor) => (Vec::new(), Some(cursor)),
+            RunnableSeek::Expired(cursor, _) => {
+                (expired_page(&transaction, limit as i64, Some(cursor))?, None)
+            }
+            RunnableSeek::First => (expired_page(&transaction, limit as i64, None)?, None),
         };
         let remaining = limit - expired.len();
         let unleased = if remaining == 0 {
@@ -239,7 +241,7 @@ impl SqliteStore {
             unleased_page(
                 &transaction,
                 remaining as i64,
-                after.filter(|cursor| cursor.expires_at.is_none()),
+                unleased_after,
             )?
         };
         transaction.commit()?;

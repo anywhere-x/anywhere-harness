@@ -12,14 +12,13 @@
 //! (37 codes, `x-errors.catalog`). The bidirectional code closure (every code
 //! provokable, no unregistered code) lives in `service_surface.rs`; the codes
 //! that file provokes and this one does not keep their status pinned there:
-//! `CONTEXT_TOO_LARGE`, `PAYLOAD_TOO_LARGE`, `RESULT_UNKNOWN`,
+//! `CONTEXT_TOO_LARGE`, `PAYLOAD_TOO_LARGE`, `RESOURCE_EXHAUSTED`, `RESULT_UNKNOWN`,
 //! `DEVICE_UNSUPPORTED`, `NOT_A_DIRECTORY` (per-item row inside a 200
 //! response), `SESSION_NOT_ARCHIVED` (needs the archive-delete-enabled
-//! deployment), plus the three codes no harness can provoke:
-//! `DEVICE_TLS_VERIFICATION_FAILED` and `ENGINE_UNAVAILABLE` for the reasons
-//! `service_surface.rs` gives, and `MODEL_CONFIG_REQUIRED`, which no Engine
-//! code path raises (a message without configuration is rejected at the
-//! execution point as `INVALID_CONFIG`).
+//! deployment), plus `DEVICE_TLS_VERIFICATION_FAILED` for the reason
+//! `service_surface.rs` gives. `ENGINE_UNAVAILABLE` is provoked here by a real Store
+//! fault under the device entry (the `products` table renamed), so its 503
+//! is pinned on the response.
 
 #[path = "engine_fixture_support/transport_key.rs"]
 mod fixture_transport_key;
@@ -97,6 +96,7 @@ const CATALOG: [(&str, u16); 37] = [
     ("ARCHIVE_BLOCKED", 400),
     ("CONTEXT_TOO_LARGE", 400),
     ("PAYLOAD_TOO_LARGE", 413),
+    ("RESOURCE_EXHAUSTED", 503),
     ("NOT_FOUND", 404),
     ("ENGINE_UNAVAILABLE", 503),
     ("RESULT_UNKNOWN", 503),
@@ -112,21 +112,19 @@ const CATALOG: [(&str, u16); 37] = [
     ("PROCESS_LOG_UNAVAILABLE", 400),
     ("DEVICE_UNREACHABLE", 400),
     ("DEVICE_TLS_VERIFICATION_FAILED", 400),
-    ("MODEL_CONFIG_REQUIRED", 400),
     ("SESSION_ARCHIVED", 400),
 ];
 
 /// Catalog codes whose status this file does not pin; see the module comment.
-const REMAINDER: [&str; 9] = [
+const REMAINDER: [&str; 8] = [
     "CONTEXT_TOO_LARGE",
     "PAYLOAD_TOO_LARGE",
+    "RESOURCE_EXHAUSTED",
     "RESULT_UNKNOWN",
     "DEVICE_UNSUPPORTED",
     "NOT_A_DIRECTORY",
     "SESSION_NOT_ARCHIVED",
     "DEVICE_TLS_VERIFICATION_FAILED",
-    "ENGINE_UNAVAILABLE",
-    "MODEL_CONFIG_REQUIRED",
 ];
 
 fn contract_status(code: &str) -> u16 {
@@ -955,6 +953,29 @@ async fn error_statuses_match_the_catalog() {
                 "path":"whatever.txt"}),
             "DEVICE_UNREACHABLE")
         .await;
+
+    // ---- ENGINE_UNAVAILABLE: a real Store fault under the device entry is
+    // the Engine's own 503, not a Device the product should go and check
+    // (A13/A14). With the `products` table renamed, the product authorization
+    // snapshot fails before any Device work; the table is put back at once.
+    engine
+        .writable_database()
+        .execute("ALTER TABLE products RENAME TO products_broken", [])
+        .unwrap();
+    let (status, unavailable) = engine
+        .post_as(OWNER, "/v1/devices/files/read",
+            json!({"authorization_context_id":"status-context","workspace":local_workspace(&root),"path":"hello.txt"}))
+        .await;
+    engine
+        .writable_database()
+        .execute("ALTER TABLE products_broken RENAME TO products", [])
+        .unwrap();
+    assert_eq!(unavailable["error"], "ENGINE_UNAVAILABLE", "{status} {unavailable}");
+    assert_ne!(unavailable["error"], "DEVICE_UNAVAILABLE", "a Store fault involves no Device");
+    let detail = unavailable["detail"].as_str().unwrap();
+    assert!(detail.contains("authorization storage"), "{unavailable}");
+    seen.insert("ENGINE_UNAVAILABLE");
+    assert_eq!(status, StatusCode::from_u16(contract_status("ENGINE_UNAVAILABLE")).unwrap());
 
     // ---- SESSION_ARCHIVED: once archived, a hot-session operation such as
     // sending a message is refused before any fact is written (SK-07, AR-01).

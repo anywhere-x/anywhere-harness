@@ -1,4 +1,5 @@
 {
+  "packages/engine/crates/engine-store/src/providers/migration.rs": {"module":"migration.rs","writes":{"update view_agent":1}},
   "packages/engine/crates/engine-store/src/providers/mysql/admission.rs": {"module":"mysql","writes":{"insert journal":1,"insert view_agent":1,"insert view_context":1,"update view_agent":1}},
   "packages/engine/crates/engine-store/src/providers/mysql/archive.rs": {"module":"mysql","writes":{"delete compaction_receipt":1,"delete hook_boundary_position":1,"delete journal":1,"delete run_identity":1,"delete view_agent":1,"delete view_context":1,"delete view_timeline":1,"delete view_tool_state":1,"insert journal":1,"insert run_identity":1,"insert view_agent":1,"insert view_context":1,"insert view_process_directory":1,"update view_agent":1,"update view_process_directory":1}},
   "packages/engine/crates/engine-store/src/providers/mysql/background_process.rs": {"module":"mysql","writes":{"insert view_process_directory":1,"update view_agent":3,"update view_process_directory":2}},
@@ -26,6 +27,7 @@
   "packages/engine/crates/engine-store/src/providers/mysql/schema.sql": {"module":"mysql","writes":{"delete run_source_identity":1,"delete tool_result_identity":1,"insert hook_boundary_position":1,"insert run_source_identity":1,"insert tool_result_identity":1}},
   "packages/engine/crates/engine-store/src/providers/mysql/tool_state.rs": {"module":"mysql","writes":{"delete view_tool_state":2,"insert view_tool_state":1}},
   "packages/engine/crates/engine-store/src/providers/mysql/v4_to_v5.sql": {"module":"mysql","writes":{"update view_timeline":1}},
+  "packages/engine/crates/engine-store/src/providers/mysql/v6_to_v7.sql": {"module":"mysql","writes":{"update view_agent":1}},
   "packages/engine/crates/engine-store/src/providers/postgres/admission.rs": {"module":"postgres","writes":{"insert journal":1,"insert view_agent":1,"insert view_context":1,"update view_agent":3}},
   "packages/engine/crates/engine-store/src/providers/postgres/archive.rs": {"module":"postgres","writes":{"delete hook_boundary_position":1,"delete journal":1,"delete run_identity":1,"delete view_agent":1,"delete view_context":1,"delete view_timeline":1,"delete view_tool_state":1,"insert journal":1,"insert run_identity":1,"insert view_agent":1,"insert view_context":1,"insert view_process_directory":1,"update view_agent":2,"update view_process_directory":1}},
   "packages/engine/crates/engine-store/src/providers/postgres/background_process.rs": {"module":"postgres","writes":{"insert view_process_directory":1,"update view_agent":3,"update view_process_directory":2}},
@@ -47,6 +49,7 @@
   "packages/engine/crates/engine-store/src/providers/postgres/schema.sql": {"module":"postgres","writes":{"delete run_source_identity":1,"delete tool_result_identity":1,"insert hook_boundary_position":1,"insert run_source_identity":1,"insert tool_result_identity":1}},
   "packages/engine/crates/engine-store/src/providers/postgres/tool_state.rs": {"module":"postgres","writes":{"delete view_tool_state":2,"insert view_tool_state":1}},
   "packages/engine/crates/engine-store/src/providers/postgres/v4_to_v5.sql": {"module":"postgres","writes":{"update view_timeline":1}},
+  "packages/engine/crates/engine-store/src/providers/postgres/v6_to_v7.sql": {"module":"postgres","writes":{"update view_agent":1}},
   "packages/engine/crates/engine-store/src/providers/postgres/withdraw.rs": {"module":"postgres","writes":{"update view_agent":1}},
   "packages/engine/crates/engine-store/src/providers/sqlite/admission.rs": {"module":"sqlite","writes":{"insert journal":1,"insert view_agent":1,"insert view_context":1,"update view_agent":2}},
   "packages/engine/crates/engine-store/src/providers/sqlite/archive.rs": {"module":"sqlite","writes":{"delete hook_boundary_position":1,"delete journal":1,"delete run_identity":1,"delete view_agent":1,"delete view_context":1,"delete view_timeline":1,"delete view_tool_state":1,"insert journal":1,"update view_agent":1}},
@@ -57,7 +60,7 @@
   "packages/engine/crates/engine-store/src/providers/sqlite/commit/replay.rs": {"module":"sqlite","writes":{"update run_source_identity":1}},
   "packages/engine/crates/engine-store/src/providers/sqlite/compaction.rs": {"module":"sqlite","writes":{"insert compaction_receipt":1,"insert journal":1,"insert view_compaction_input":1,"update view_agent":2}},
   "packages/engine/crates/engine-store/src/providers/sqlite/compaction_sql.rs": {"module":"sqlite","writes":{"insert view_context":1,"update view_context":1}},
-  "packages/engine/crates/engine-store/src/providers/sqlite/database.rs": {"module":"sqlite","writes":{"update view_agent":1}},
+  "packages/engine/crates/engine-store/src/providers/sqlite/database.rs": {"module":"sqlite","writes":{"update view_agent":2}},
   "packages/engine/crates/engine-store/src/providers/sqlite/delivery_facts.rs": {"module":"sqlite","writes":{"insert journal":1,"insert view_agent":1,"insert view_context":1,"update run_source_identity":1,"update view_agent":2}},
   "packages/engine/crates/engine-store/src/providers/sqlite/input_result.rs": {"module":"sqlite","writes":{"insert view_input_result":1}},
   "packages/engine/crates/engine-store/src/providers/sqlite/internal_inbox.rs": {"module":"sqlite","writes":{"update view_agent":1}},
@@ -68,5 +71,6 @@
   "packages/engine/crates/engine-store/src/providers/sqlite/schema.sql": {"module":"sqlite","writes":{"delete completed_tool_call_identity":1,"delete run_source_identity":1,"insert completed_tool_call_identity":1,"insert hook_boundary_position":1,"insert run_source_identity":1}},
   "packages/engine/crates/engine-store/src/providers/sqlite/session_sequence.rs": {"module":"sqlite","writes":{"update view_agent":1}},
   "packages/engine/crates/engine-store/src/providers/sqlite/tool_state.rs": {"module":"sqlite","writes":{"delete view_tool_state":2,"insert view_tool_state":1}},
-  "packages/engine/crates/engine-store/src/providers/sqlite/v4_to_v5.sql": {"module":"sqlite","writes":{"update view_timeline":1}}
+  "packages/engine/crates/engine-store/src/providers/sqlite/v4_to_v5.sql": {"module":"sqlite","writes":{"update view_timeline":1}},
+  "packages/engine/crates/engine-store/src/providers/sqlite/v6_to_v7.sql": {"module":"sqlite","writes":{"update view_agent":1}}
 }

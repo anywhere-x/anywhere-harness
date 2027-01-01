@@ -968,6 +968,7 @@ fn archive_directory_bounds_distinct_devices_and_matches_incremental_projection(
     let conn = test.store.connection().unwrap();
     let mut incremental = CompactionArchiveDirectory::default();
     let limit = 7;
+    let mut stored = CompactionArchiveDirectory::default();
     for seq in 100..130u64 {
         let device = if seq % 5 == 0 { seq - 1 } else { seq };
         let entry = crate::store::compaction::CompactionArchiveEntry {
@@ -975,17 +976,14 @@ fn archive_directory_bounds_distinct_devices_and_matches_incremental_projection(
             archive_uri: format!("file://Device{device}/data/.anywhere/compaction/{seq}.md"),
             occurred_at: seq as f64,
         };
-        conn.execute(
-            "INSERT INTO view_timeline (product_id, session_id, agent_id, seq, idx, entry_key, last_seq, rev, kind, payload)
-             VALUES (?1, ?2, ?3, ?4, 0, ?5, ?4, 1, 'context.compaction', ?6)",
-            params![PRODUCT.product_id, test.session, if seq % 2 == 0 { AGENT } else { "child" }, seq as i64,
-                format!("entry-{seq}"), json!({
-                    "archive_name": entry.archive_name, "archive_uri": entry.archive_uri, "occurred_at": entry.occurred_at
-                }).to_string()],
-        ).unwrap();
+        stored.record(seq, entry.clone()).unwrap();
         incremental.append(seq, entry, limit);
     }
-    let directory = compaction_archives(conn, PRODUCT.product_id, &test.session, AGENT, None, limit).unwrap();
+    // A v7 directory read is independent of the timeline. The agent view
+    // carries the maximum window even though this request asks for only seven.
+    conn.execute("UPDATE view_agent SET compaction_archives = ? WHERE product_id = ? AND session_id = ? AND agent_id = ?",
+        params![stored.encode().unwrap(), PRODUCT.product_id, test.session, AGENT]).unwrap();
+    let directory = compaction_archives(conn, PRODUCT.product_id, &test.session, AGENT, limit).unwrap();
     assert_eq!(directory, incremental);
     assert_eq!(directory.omitted, 23);
     assert_eq!(directory.directories.len(), 16);
@@ -993,6 +991,6 @@ fn archive_directory_bounds_distinct_devices_and_matches_incremental_projection(
     assert!(!directory.baseline_matches());
     conn.execute("UPDATE view_agent SET context_archive_seq = 129 WHERE session_id = ?1 AND agent_id = ?2",
         params![test.session, AGENT]).unwrap();
-    assert!(compaction_archives(conn, PRODUCT.product_id, &test.session, AGENT, None, limit).unwrap().baseline_matches());
-    assert!(compaction_archives(conn, PRODUCT.product_id, &test.session, AGENT, Some(RUN), limit).unwrap().entries.is_empty());
+    assert!(compaction_archives(conn, PRODUCT.product_id, &test.session, AGENT, limit).unwrap().baseline_matches());
+    assert_eq!(compaction_archives(conn, PRODUCT.product_id, &test.session, AGENT, 50).unwrap().entries, stored.entries);
 }

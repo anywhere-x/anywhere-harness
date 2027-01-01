@@ -118,6 +118,7 @@ impl OutputRedactor {
     /// A replacer that masks every non-empty text. For a caller that could not
     /// read or resolve the configuration a mask is built from: nothing can be
     /// proven undeclared, so no model output is shown (fail closed).
+    #[cfg(test)]
     pub(crate) fn blocked() -> Self {
         Self { forms: Vec::new(), blocked: true }
     }
@@ -209,6 +210,7 @@ impl OutputRedactor {
     /// Advance a byte offset past any declared secret that straddles it: the smallest offset
     /// `>= offset` that is not inside any secret occurrence. Used for the tail of a bounded log
     /// preview, where the bytes before the offset are look-behind. Advanced to a UTF-8 boundary.
+    #[cfg(test)]
     pub(crate) fn cut_forward(&self, bytes: &[u8], offset: usize) -> usize {
         let mut offset = self.advance(bytes, offset.min(bytes.len()));
         while offset < bytes.len() && !is_char_boundary(bytes, offset) {
@@ -248,6 +250,7 @@ impl OutputRedactor {
         }
     }
 
+    #[cfg(test)]
     fn advance(&self, bytes: &[u8], mut offset: usize) -> usize {
         loop {
             let before = offset;
@@ -330,6 +333,7 @@ impl OutputRedactor {
     /// Redact a window of text whose edges may cut through a secret. `left_open`/`right_open`
     /// mark edges where the surrounding bytes are unavailable, so a partial secret at that edge
     /// is masked conservatively; a closed edge is a true text boundary and is left alone.
+    #[cfg(test)]
     pub(crate) fn text_window(&self, text: &str, left_open: bool, right_open: bool) -> String {
         let ranges = self.masked_ranges(text, left_open, right_open);
         if ranges.is_empty() {
@@ -350,6 +354,7 @@ impl OutputRedactor {
     /// secret and no trailing partial that could become one. With `left_open`, a leading partial
     /// (a secret that began before this window) is held back too. The returned cut is on a UTF-8
     /// boundary; the caller emits `[..cut]` and holds the rest for the next fragment.
+    #[cfg(test)]
     pub(crate) fn safe_prefix_window(&self, text: &str, left_open: bool) -> usize {
         if self.blocked {
             return 0;

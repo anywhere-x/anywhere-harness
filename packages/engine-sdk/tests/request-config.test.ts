@@ -385,3 +385,45 @@ test('skill catalogs send device-absolute paths unchanged for the main agent and
     assert.throws(() => assertValidRequestConfig(declaration(path)), RequestConfigValidationError);
   }
 });
+
+// @scenario sdk-request-config-validation@1ebed793479ad1c6
+// @proves SK-14
+test('submission errors name the static field position, the same masking as standalone validation', async () => {
+  const { client, requests } = fixture();
+  const permission = { preset: 'product-selected-preset', name: 'Product mode' };
+  const enc2 = { $enc: 'test-envelope' };
+  const rejected = async (request: unknown, ...paths: string[]) => {
+    await assert.rejects(client.submitSessionInput(request as never), error => {
+      assert.ok(error instanceof RequestConfigValidationError);
+      for (const path of paths) assert.ok(error.issues.some(issue => issue.path === path), `${path} in ${JSON.stringify(error.issues)}`);
+      return true;
+    });
+  };
+  await rejected({ ...submission, config: { models: [{ id: 'm', name: 'n', base_url: 'ftp://model.invalid' }], permission } },
+    'config/models/0/base_url');
+  await rejected({ ...submission, config: { models: [{ id: 'm', name: 'n', base_url: 'https://model.invalid', api_key: 'test-plaintext' }], permission } },
+    'config/models/0/api_key');
+  await rejected({ ...submission, config: { subagents: [{ name: 'review', description: 'Review', budget: { max_steps: -1 } }], permission } },
+    'config/subagents/0/budget/max_steps');
+  await rejected({ ...submission, config: { subagents: [{ name: 'review', description: 'Review', model_policy: { model_id: 'm' }, budget: { max_wall_s: 0 } }], permission } },
+    'config/subagents/0/budget/max_wall_s');
+  await rejected({ ...submission, config_patch: { subagents: [{ name: 'a', description: 'A' }, { name: 'b', description: 'B', budget: { max_steps: 0 } }] } },
+    'config_patch/subagents/1/budget/max_steps');
+  await rejected({ ...submission, input: { kind: 'bogus', text: 'hello' } }, 'input/kind');
+  // A cross-document reference still yields the declared position, and dynamic keys stay masked.
+  await rejected({ ...submission, config: { permission: { ...permission, attitude: 'ai_review', reviewer: { model: { name: 'reviewer', base_url: 'https://reviewer.invalid', api_key: 'test-plaintext' }, timeout_s: 10 } } } },
+    'config/permission/reviewer/model/api_key');
+  await rejected({ ...submission, config: { devices: { list: [{ id: 'device', type: 'http', root: '/data', base_url: 'https://device.invalid', token: 'test-plaintext' }] }, permission } },
+    'config/devices/list/0/token');
+  await rejected({ ...submission, config: { devices: { list: [{ id: 'device', type: 'local', root: '/data', exec: { env: { 'test-dynamic-secret': 1 } } }] }, permission } },
+    'config/devices/list/0/exec/env/*');
+  assert.equal(requests.length, 0);
+  // The accepted shape of every position above still passes unchanged.
+  const valid = {
+    models: [{ id: 'm', name: 'n', base_url: 'https://model.invalid', api_key: enc2 }],
+    subagents: [{ name: 'review', description: 'Review', model_policy: { model_id: 'm' }, budget: { max_steps: 5 } }],
+    permission,
+  };
+  await client.submitSessionInput({ ...submission, config: valid });
+  assert.deepEqual(requests[0].config, valid);
+});

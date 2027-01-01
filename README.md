@@ -180,7 +180,7 @@ Development in this repository follows one fixed line: **specification → scena
 npm ci
 npm run setup      # installs the toolchain and dependencies
 npm run doctor     # confirms the machine is ready
-npm run check      # specification–scenario consistency
+npm run check -- --defer-windows   # specification–scenario consistency (on a Windows host: --defer-posix)
 ```
 
 ## Layout
@@ -213,7 +213,7 @@ deploy/                           cloud image build, Compose and the configurati
 
 ## Packages
 
-Seven npm packages are published from this repository, and six more are built from it rather than
+Seven npm packages are published from this repository, and twelve more are built from it rather than
 kept in a directory: the platform packages. Install the one that matches what you are building;
 each pulls in what it needs.
 
@@ -234,6 +234,11 @@ pack:engine` and `npm run pack:device` build them from binaries that were built 
 
 The packages under `packages/` that are not in the table are not published: `admin-console` is
 bundled into the engine, `mock-model` and `sdk-java` are used from the repository.
+
+This repository keeps no changelog. Public members that were removed are noted here instead, by the package they belonged to:
+
+- `@anywhere-x/engine-sdk`: `AgentTodo`, the `todos` field of `AgentSnapshot` and `TimelineResponse` no longer exist. The product repository's `projection.ts` still picks `"todos"` out of `AgentSnapshot`; after upgrading the SDK its `vue-tsc` fails on that one line, and dropping `"todos"` from the pick fixes it. There is no runtime effect: the engine never emitted that field.
+- `@anywhere-x/conversation-data`: `ingestPage`, `ingestRun`, `docs`, `setLive` and `setInbox` of `TimelineSync` no longer exist. 10 files under the product repository's `frontend/tests` still call them; they move to `setSessionState`, `reset` or `reproject`.
 
 ## Specification layers
 

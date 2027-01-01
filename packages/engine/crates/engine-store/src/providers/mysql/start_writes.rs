@@ -18,7 +18,7 @@ pub(super) async fn persist(
     let result_batch = first.result_step.is_some();
     let child_batch = first.receipt.parent_revision.is_some();
     let mut sessions = HashSet::new();
-    if plans.len() > 8
+    if plans.len() > crate::store::start_queue::MAX_GROUP_SIZE
         || plans.iter().any(|plan| {
             plan.product_id != product_id
                 || plan.result_step.is_some() != result_batch

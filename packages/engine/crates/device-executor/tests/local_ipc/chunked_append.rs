@@ -693,7 +693,7 @@ fn an_append_in_progress_is_not_residue_however_old_its_file_is() {
 // @proves DV-52
 #[test]
 fn the_append_table_is_bounded_and_a_full_table_refuses_without_residue() {
-    use anywhere_device_executor::local_ipc::{MAX_APPEND_ENTRIES, MAX_FILE_WRITE_BYTES};
+    use anywhere_device_executor::local_ipc::MAX_APPEND_ENTRIES;
 
     let directory = tempfile::tempdir().unwrap();
     let root = canonical(directory.path());

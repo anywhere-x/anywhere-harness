@@ -18,7 +18,7 @@ use crate::store::{
     },
     commit::{RowDeclaration, projection::stamp_context_message},
     compaction::{
-        facts::COMPACTION_KIND,
+        CompactionArchiveDirectory, CompactionArchiveEntry, facts::COMPACTION_KIND,
         projection::{CutEntry, Publication, retained_at},
     },
     internal_inbox::{BackgroundProcessOrigin, InboxOrigin, InternalInboxKind},
@@ -121,6 +121,7 @@ fn process_settlement(raw: &str, wake: bool) -> Result<BackgroundProcessOrigin, 
 
 pub(crate) struct RestoredAgent<'a> {
     pub(crate) model_metrics: String,
+    pub(crate) compaction_archives: CompactionArchiveDirectory,
     pub(crate) parent_agent_id: Option<String>,
     pub(crate) parent_call_id: Option<String>,
     pub(crate) definition_name: Option<String>,
@@ -296,6 +297,7 @@ impl<'a> ArchiveProjection<'a> {
         let mut projection = Self {
             agent: RestoredAgent {
                 model_metrics: history.metrics.encode()?,
+                compaction_archives: CompactionArchiveDirectory::default(),
                 parent_agent_id,
                 parent_call_id,
                 definition_name,
@@ -871,6 +873,9 @@ impl<'a> ArchiveProjection<'a> {
             return Ok(());
         };
         let seq = u64::try_from(fact.seq).map_err(|_| StoreError::InconsistentState)?;
+        if let Some(entry) = CompactionArchiveEntry::from_fact(&content, fact.occurred_at) {
+            self.agent.compaction_archives.record(seq, entry)?;
+        }
         let mut model_order = Vec::new();
         let mut originals = Vec::new();
         for entry in &self.context {

@@ -137,6 +137,7 @@ const mysqlCounters = [
   'Bytes_received', 'Bytes_sent', 'Com_commit', 'Com_rollback', 'Com_select', 'Com_insert', 'Com_update',
   'Com_delete', 'Questions', 'Connections', 'Innodb_rows_read', 'Innodb_rows_inserted',
   'Innodb_rows_updated', 'Innodb_rows_deleted', 'Innodb_row_lock_waits', 'Innodb_row_lock_time', 'Uptime',
+  'Innodb_buffer_pool_reads', 'Innodb_buffer_pool_read_requests', 'Innodb_buffer_pool_wait_free', 'Innodb_log_waits',
   'Com_stmt_prepare', 'Com_stmt_close', 'Com_stmt_execute', 'Com_stmt_reprepare', 'Prepared_stmt_count',
 ];
 
@@ -250,6 +251,8 @@ export function externalFixtures(settings, root, { minPoolSize, poolSize, sample
   const redis = (...args) => command('redis-cli', ['--raw', '-h', '127.0.0.1', '-p', settings.redis.port,
     '-n', settings.redis.pathname.slice(1), ...args], root, { REDISCLI_AUTH: decode(settings.redis.password) || undefined });
   let owned = false;
+  // All nodes in the same private deployment must accept the same encrypted configuration.
+  const keys = { transport: pair().privateKey, master: randomBytes(32).toString('base64') };
   let publications;
   let hasPublicationProbe = false;
 
@@ -260,7 +263,7 @@ export function externalFixtures(settings, root, { minPoolSize, poolSize, sample
   }
 
   return {
-    sqlDsn: privateDsn.href,
+    sqlDsn: privateDsn.href, keys,
     onCounterLine(line) {
       const prefix = 'ENGINE_BENCH_PUBLICATIONS_V1 ';
       if (!line.startsWith(prefix)) return;
@@ -301,6 +304,22 @@ export function externalFixtures(settings, root, { minPoolSize, poolSize, sample
       const rows = await sql(`SELECT session_id FROM ${namespace}.journal
         WHERE ${filterSessions(ids)} AND type='run.ended'`, sampleSqlPool || sampleMysqlStatements);
       return rows.trim() ? rows.trim().split('\n') : [];
+    },
+    async executionHolders(ids, counts = false) {
+      // Observe active main agents only, in a single statement snapshot.
+      // Never export credentials or include probes in the engine's digests.
+      const now = postgres ? 'EXTRACT(EPOCH FROM statement_timestamp())' : 'UNIX_TIMESTAMP(CURRENT_TIMESTAMP(6))';
+      const rows = await sql(`SELECT l.holder, COUNT(*) FROM ${namespace}.lease l
+        WHERE ${filterSessions(ids)} AND l.expires_at > ${now}
+          AND EXISTS (SELECT 1 FROM ${namespace}.view_agent a
+            WHERE a.product_id=l.product_id AND a.session_id=l.session_id
+              AND a.agent_id=l.agent_id AND a.status='running' AND a.parent_agent_id IS NULL)
+        GROUP BY l.holder ORDER BY l.holder`, true);
+      const result = rows.trim() ? rows.trim().split('\n').map(line => {
+        const [id, count] = line.split(postgres ? '|' : '\t');
+        return { id, count: safeCounter(count) };
+      }) : [];
+      return counts ? result : result.map(row => row.id);
     },
     async stepFacts(ids) {
       const rows = [];
@@ -355,6 +374,12 @@ export function externalFixtures(settings, root, { minPoolSize, poolSize, sample
       return counters;
     },
     async facts(ids, allAgents = false) {
+      // Keep each CLI response below its byte budget even for 400 complete workflows.
+      if (ids.length > 32) {
+        const facts = [];
+        for (let i = 0; i < ids.length; i += 32) facts.push(...await this.facts(ids.slice(i, i + 32), allAgents));
+        return facts;
+      }
       const json = postgres ? 'json_build_array' : 'JSON_ARRAY';
       // Read only the private fixture. Its fact bodies are never included in the report.
       const rows = await sql(`SELECT ${json}(session_id,agent_id,seq,type,run_id,step,occurred_at,content) FROM ${namespace}.journal
@@ -488,10 +513,10 @@ export async function startEngine(binary, fixtures, root, { sampleStorePhases = 
   const child = spawn(binary, ['--config', config, '--parent-control'], {
     cwd: root, stdio: ['pipe', 'pipe', 'pipe'], env: cleanEnv({
       BENCH_SQL_DSN: fixtures.sqlDsn, BENCH_REDIS_PASSWORD: fixtures.redisPassword,
-      BENCH_TRANSPORT_KEY: pair().privateKey, BENCH_MASTER_KEY: randomBytes(32).toString('base64'),
+      BENCH_TRANSPORT_KEY: fixtures.keys?.transport ?? pair().privateKey, BENCH_MASTER_KEY: fixtures.keys?.master ?? randomBytes(32).toString('base64'),
       ANYWHERE_ENGINE_BENCH_TRACE: '1',
       ...(fixtures.mode === 'single' ? { ANYWHERE_TEST_SQLITE_STEP_COUNTS: '1' } : {}),
-      ...(workload === 'workflow' ? { ANYWHERE_ENGINE_BENCH_WORKFLOW: '1' } : {}),
+      ...(workload === 'workflow' || workload === 'coordination' ? { ANYWHERE_ENGINE_BENCH_WORKFLOW: '1' } : {}),
       ...(sampleStorePhases ? { ANYWHERE_ENGINE_BENCH_STORE_TIMING: '1' } : {}),
     }),
   });

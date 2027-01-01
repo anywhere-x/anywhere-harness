@@ -346,20 +346,24 @@ function cargoVersions(sourceRoot, wanted) {
 
 function deviceProtocol(sourceRoot) {
   // local_ipc.rs embeds this same generated file and reports its digests verbatim. The private
-  // stdio frame carries its own identity beside the HTTP one; both are read from the generated
-  // contract, never restated as a literal here, so a schema bump flows through unchanged.
+  // stdio frame and the private reverse host IPC each carry their own identity beside the HTTP
+  // one; all three are read from the generated contract, never restated as a literal here, so a
+  // schema bump flows through unchanged.
   const { protocolManifest } = sourcePaths(sourceRoot);
-  // Pairing is decided by the two versions alone (DV-26). The manifest states them and a count;
-  // a digest in it would be a second authority for one decision, so one is refused here rather
-  // than carried into a package that a peer would then compare.
+  // Pairing is decided by the versions alone (DV-26). The manifest states three and a count; a
+  // digest in it would be a second authority for one decision, so one is refused here rather than
+  // carried into a package that a peer would then compare. Each version is required and validated
+  // the same way, so a manifest missing one is refused here and not by the Rust build later.
   const manifest = JSON.parse(readFileSync(protocolManifest, "utf8"));
   const version = (value) => Number.isInteger(value) && value > 0 && value <= 0xffffffff;
-  const { protocol_version, local_ipc_version } = manifest;
-  requireCondition(version(protocol_version), "Invalid device-protocol contract manifest: protocol_version");
-  requireCondition(version(local_ipc_version), "Invalid device-protocol contract manifest: local_ipc_version");
-  requireCondition(Object.keys(manifest).every((key) => ["protocol_version", "local_ipc_version", "operation_count"].includes(key)),
+  const protocol = {};
+  for (const key of ["protocol_version", "local_ipc_version", "reverse_ipc_version"]) {
+    requireCondition(version(manifest[key]), `Invalid device-protocol contract manifest: ${key}`);
+    protocol[key] = manifest[key];
+  }
+  requireCondition(Object.keys(manifest).every((key) => ["protocol_version", "local_ipc_version", "operation_count", "reverse_ipc_version"].includes(key)),
     "device-protocol contract manifest states more than its versions and operation count: pairing is by version");
-  return { protocol_version, local_ipc_version };
+  return protocol;
 }
 
 function copyArtifact(artifact, outputFd) {

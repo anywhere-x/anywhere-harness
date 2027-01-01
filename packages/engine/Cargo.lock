@@ -64,7 +64,7 @@ checksum = "940b3a0ca603d1eade50a4846a2afffd5ef57a9feac2c0e2ec2e14f9ead76000"
 
 [[package]]
 name = "anywhere-device-executor"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "anywhere-device-job-windows",
  "base64 0.22.1",
@@ -93,7 +93,7 @@ dependencies = [
 
 [[package]]
 name = "anywhere-device-job-windows"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -104,11 +104,11 @@ dependencies = [
 
 [[package]]
 name = "anywhere-engine-core"
-version = "0.3.2"
+version = "0.3.3"
 
 [[package]]
 name = "anywhere-engine-runtime"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "anywhere-device-executor",
  "anywhere-engine-core",
@@ -128,7 +128,7 @@ dependencies = [
 
 [[package]]
 name = "anywhere-engine-server"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "anywhere-engine-core",
  "anywhere-engine-runtime",
@@ -167,7 +167,7 @@ dependencies = [
 
 [[package]]
 name = "anywhere-engine-store"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "flate2",
  "getrandom 0.4.3",

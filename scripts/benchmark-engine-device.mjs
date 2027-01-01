@@ -9,7 +9,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { BenchmarkError } from './benchmark-engine-fixture.mjs';
 
-const maxDeviceCount = 120;
+import manifest from '../packages/device-protocol/contracts/manifest.json' with { type: 'json' };
+
+const maxDeviceCount = 400;
 const workspaceId = 'benchmark';
 const transportMagic = Buffer.from('AH2\0');
 const loopback = /^127\.0\.0\.1:([1-9]\d{0,4})$/;
@@ -148,7 +150,7 @@ async function launchDevice(binary, directory, index, transport, children) {
   }
   const baseUrl = `http://${announcement.address}`;
   const identity = await getJson(baseUrl, '/v1/device/identity', 'benchmark device identity discovery failed');
-  if (identity?.device_id !== deviceId || identity.protocol_version !== 11) {
+  if (identity?.device_id !== deviceId || identity.protocol_version !== manifest.protocol_version) {
     throw new BenchmarkError('benchmark device did not declare the expected identity and protocol');
   }
   return { child, deviceId, baseUrl, sealed };

@@ -277,6 +277,7 @@ skills:
 `max_cost_usd`）：单次调用的输出上限用模型段的 `model.max_tokens`（随请求
 下发给适配器）；执行级的用量事实照常记录（各次 `model.call` 的 `usage`
 之和，M-05），只是不设判停。本规范没有成本控制机制。要不要重新引入是一个尚未裁决的问题：需要新键，以及部署配置里的单价表。
+模型段自身的选项按公共契约（`request-config.schema.json` 的 `ModelConfig`）对各项的 null 许可执行，Runtime 统一落实：`timeout_s` 与 `temperature`、`max_tokens`、`input_types`、`extra_body` 一样是可空数字，显式 `null` 表示该选项未设置、取引擎默认（`timeout_s` 为 120 秒，PV-11），绝不是错误。`max_retries` 与 `output_idle_timeout_s` 在契约里不接受 `null`，这是 schema 的裁决。Runtime 对每个模型成员一视同仁：`null` 成员视同未声明。intake 校验器按此读取，store 为 Runtime 派生的配置也会略去它，因此首次使用该模型的步骤看到的是该选项缺失、取引擎默认（`max_retries` 10、`output_idle_timeout_s` 180 秒，PV-11、R-02）。加载期与调用前都不拒绝，模型 socket 按这些默认值拨号；契约对 `null` 的拒绝是产品侧的义务，不是 Runtime 错误。
 移除它的裁决与可重审的分析记在问题登记 Q-0015。
 
 ## 异常和边界场景

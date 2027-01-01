@@ -186,7 +186,10 @@ struct HookDiagnosticsRequest {
     agent_id: String,
 }
 
+// SK-09: a read carries exactly its declared fields. An unknown key is a wrong request,
+// not a silently ignored one, the same as the input-receipt and hook-diagnostic reads.
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct TargetRequest {
     session_id: String,
     agent_id: String,
@@ -201,7 +204,12 @@ impl TargetRequest {
     }
 }
 
+// The window is a separate struct flattened over the target. serde's flatten
+// routes every unmatched key into the flattened struct and does not consult the
+// inner struct's `deny_unknown_fields`, so the refusal has to sit here, on the
+// outer struct, where the remaining unknown keys are still visible.
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct JournalRequest {
     #[serde(flatten)]
     target: TargetRequest,
@@ -253,9 +261,11 @@ fn error(error: ObserveError) -> Response<Full<Bytes>> {
             "JOURNAL_FORMAT_UNSUPPORTED",
             "Stored journal format is unsupported",
         ),
+        // The fallback is a Store or engine fault on a read that never touches a Device,
+        // so it names the engine (the same class the realtime stream fallback uses).
         _ => (
             StatusCode::SERVICE_UNAVAILABLE,
-            "DEVICE_UNAVAILABLE",
+            "ENGINE_UNAVAILABLE",
             "History storage is unavailable",
         ),
     };
@@ -274,4 +284,257 @@ fn json_response(status: StatusCode, body: Bytes) -> Response<Full<Bytes>> {
         .header(header::CACHE_CONTROL, "no-store")
         .body(Full::new(body))
         .expect("observation response uses static HTTP headers")
+}
+
+/// Which product history reads a request can reach each `ObserveError` on.
+/// Exhaustive over the enum: a new variant is a compile error here, and
+/// `identity::error::route_codes` derives every route's code set from this
+/// table through the real `error()`, so a code changed in `error` cannot land
+/// without the OpenAPI `errors` array following it.
+///
+/// `error` matches the `Store` variant by its payload, not as one class: a
+/// `Store(InvalidIdentity)` is an `INVALID_ARGUMENT`, a `Store(AgentNotFound)` an
+/// `AGENT_NOT_FOUND`, `Store(InconsistentState)` a `STORAGE_CORRUPTED` and
+/// `Store(UnsupportedJournalFormat)` a `JOURNAL_FORMAT_UNSUPPORTED`, while every
+/// other `StoreError` falls through to `ENGINE_UNAVAILABLE`. The table therefore
+/// names those payloads one by one (`StoreClass`) instead of attributing `Store`
+/// to a route as a whole; `StoreClass::Other` stands for the fallthrough.
+///
+/// Written from each handler's control flow (`handle`, `Operation::read`,
+/// `context::read`, `session_search::read`, `session_status::read`,
+/// `session_timeline::read`, `session_subagents::read`, `debug_journal`) and
+/// the Store reads they call, on all three providers. What every route shares
+/// and is not repeated per row: the query refusal, body collection and `parse`
+/// (`InvalidArgument`), and the observation queue's `reserve()` and a SQL fault
+/// (`Store(AtCapacity)` / `Store(Backend)`, both `StoreClass::Other`).
+#[cfg(test)]
+pub(crate) mod route_codes {
+    use super::error;
+    use anywhere_engine_store::store::observe::ObserveError;
+    use anywhere_engine_store::store::StoreError;
+    use http_body_util::BodyExt as _;
+    use serde_json::Value;
+
+    /// The eight product history reads behind `observe::handle` and the debug
+    /// journal behind `observe::debug_journal`, spelled as the OpenAPI paths;
+    /// all nine render their failures through `error`.
+    pub(crate) const SEARCH: &str = "/sessions/search";
+    pub(crate) const STATUS: &str = "/sessions/status/read";
+    pub(crate) const HOOK_DIAGNOSTICS: &str = "/sessions/hooks/diagnostics/read";
+    pub(crate) const TIMELINE: &str = "/sessions/timeline/read";
+    pub(crate) const SUBAGENTS: &str = "/sessions/subagents/read";
+    pub(crate) const INPUTS: &str = "/sessions/inputs/read";
+    pub(crate) const CONTEXT: &str = "/v1/sessions/context";
+    pub(crate) const CONTEXT_ENTRIES: &str = "/v1/sessions/context-entries";
+    pub(crate) const JOURNAL: &str = "/v1/journal";
+
+    pub(crate) const OBSERVE_PATHS: [&str; 9] = [
+        SEARCH,
+        STATUS,
+        HOOK_DIAGNOSTICS,
+        TIMELINE,
+        SUBAGENTS,
+        INPUTS,
+        CONTEXT,
+        CONTEXT_ENTRIES,
+        JOURNAL,
+    ];
+
+    /// The `StoreError` payloads `error` tells apart, one per arm it names.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(crate) enum StoreClass {
+        InvalidIdentity,
+        UnverifiedProduct,
+        /// `AgentNotFound`, `Forbidden` and `SessionArchived` share one arm.
+        Unavailable,
+        InconsistentState,
+        UnsupportedJournalFormat,
+        /// Everything else: the `ENGINE_UNAVAILABLE` fallthrough.
+        Other,
+    }
+
+    /// One constructible stand-in per `StoreClass`; `error` reads nothing from
+    /// the payload beyond its variant.
+    pub(crate) fn store_stand_in(class: StoreClass) -> StoreError {
+        match class {
+            StoreClass::InvalidIdentity => StoreError::InvalidIdentity,
+            StoreClass::UnverifiedProduct => StoreError::UnverifiedProduct,
+            StoreClass::Unavailable => StoreError::AgentNotFound,
+            StoreClass::InconsistentState => StoreError::InconsistentState,
+            StoreClass::UnsupportedJournalFormat => StoreError::UnsupportedJournalFormat,
+            StoreClass::Other => StoreError::AtCapacity,
+        }
+    }
+
+    /// Which reads a request can reach each failure on. Exhaustive over
+    /// `ObserveError`, and over `StoreClass` inside `Store`.
+    pub(crate) fn routes_reaching(error: &ObserveError) -> &'static [&'static str] {
+        const ALL: &[&str] = &OBSERVE_PATHS;
+        match error {
+            // `handle` (query, body), `parse`, the identifier and window checks
+            // (`TargetRequest`, `SessionObservationTarget::validate`,
+            // `TimelineSelection::validate`, `SubagentPageCursor::validate_page`,
+            // `input_result::validate`, `validated_sessions`, `JournalWindow::bounded`),
+            // the search request's own bounds, the timeline cursor
+            // (`HistoryCursor::parse`, `SessionHistoryCursor::is_current`) and
+            // the subagent cursor.
+            ObserveError::InvalidArgument => ALL,
+            // `timeline_run`: the Run card is absent (`run_id` on the timeline read).
+            ObserveError::RunNotFound => &[TIMELINE],
+            // `timeline_changes` and `DirectoryPlan::accept` only: the SSE
+            // observation stream, never an HTTP history read.
+            ObserveError::ChangeLimitExceeded => &[],
+            // `docs::committed_docs` only: the SSE observation stream.
+            ObserveError::FrameTooLarge => &[],
+            // `context::read`: the projection, or the encoded success body,
+            // exceeds the response budget.
+            ObserveError::ContextTooLarge => &[CONTEXT],
+            ObserveError::Store(store) => match store_class(store) {
+                // `ReadIdentity::try_from` on a non-finite expiry; the
+                // identifier checks above already cover the usual refusals.
+                StoreClass::InvalidIdentity => ALL,
+                // `read_snapshot`, `session_observation_scope` and
+                // `read_observation_watermark`: the product is not current.
+                StoreClass::UnverifiedProduct => ALL,
+                // The scope finds no created main agent or target
+                // (`session_observation_scope`, `scope`, `agent_row`,
+                // `watermark`), which every read resolves first. Search and
+                // status swallow it (`session_search::read` truncates the hits;
+                // `session_status_read_hot` falls through to the archive).
+                StoreClass::Unavailable => &[
+                    HOOK_DIAGNOSTICS, TIMELINE, SUBAGENTS, INPUTS, CONTEXT, CONTEXT_ENTRIES, JOURNAL,
+                ],
+                // The watermark check (`ObservationWatermark::checked`,
+                // `authorized_watermark`), a stored card that fails its
+                // integrity check (`public_entry`, `validate_tool_card`) or an
+                // unknown kind (`TimelineKind::parse`), an agent row in no
+                // known state, an input-result row naming another request, a
+                // context row that does not decode (`ContextEntry::from_stored`)
+                // or a projection the stored entries cannot support, and the
+                // archive marker disagreeing with the hot directory.
+                StoreClass::InconsistentState => ALL,
+                // A stored row of a newer format: `decode_timeline_card` on a
+                // work card — the timeline rows (timeline, search), the answer
+                // card of a completed child (subagents) and the cards a pending
+                // block names (`external_waits`, reached by status and timeline
+                // opening) — and `checked_fields` on a journal row above the
+                // readable format version (journal). The hook-diagnostic read,
+                // the input receipt and the context reads decode no card.
+                StoreClass::UnsupportedJournalFormat => &[SEARCH, STATUS, TIMELINE, SUBAGENTS, JOURNAL],
+                // The observation queue (`reserve`, the connection budget), a
+                // SQL fault, a dropped blocking task (`context::read`) and the
+                // missing `HookDiagnostics` (`UnsupportedDatabase`, cluster
+                // deployments).
+                StoreClass::Other => ALL,
+            },
+        }
+    }
+
+    /// The class `error` sorts a `StoreError` into; mirrors its arms exactly.
+    pub(crate) fn store_class(error: &StoreError) -> StoreClass {
+        match error {
+            StoreError::InvalidIdentity => StoreClass::InvalidIdentity,
+            StoreError::UnverifiedProduct => StoreClass::UnverifiedProduct,
+            StoreError::AgentNotFound | StoreError::Forbidden | StoreError::SessionArchived => {
+                StoreClass::Unavailable
+            }
+            StoreError::InconsistentState => StoreClass::InconsistentState,
+            StoreError::UnsupportedJournalFormat => StoreClass::UnsupportedJournalFormat,
+            _ => StoreClass::Other,
+        }
+    }
+
+    /// Every failure the table can name, one stand-in per leaf: the five
+    /// payload-free variants and one `Store` per `StoreClass`.
+    pub(crate) fn all_variants() -> Vec<ObserveError> {
+        let mut variants = vec![
+            ObserveError::InvalidArgument,
+            ObserveError::RunNotFound,
+            ObserveError::ChangeLimitExceeded,
+            ObserveError::FrameTooLarge,
+            ObserveError::ContextTooLarge,
+        ];
+        for class in [
+            StoreClass::InvalidIdentity,
+            StoreClass::UnverifiedProduct,
+            StoreClass::Unavailable,
+            StoreClass::InconsistentState,
+            StoreClass::UnsupportedJournalFormat,
+            StoreClass::Other,
+        ] {
+            variants.push(ObserveError::Store(store_stand_in(class)));
+        }
+        variants
+    }
+
+    /// The code `error` renders, read from the real response body.
+    pub(crate) async fn render_code(failure: ObserveError) -> String {
+        let response = error(failure);
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        body["error"].as_str().unwrap().to_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn body(response: Response<Full<Bytes>>) -> (StatusCode, serde_json::Value) {
+        let status = response.status();
+        let bytes = response.into_body().collect().await.expect("a full body").to_bytes();
+        (status, serde_json::from_slice(&bytes).expect("observation errors are JSON"))
+    }
+
+    // A history read never touches a Device, so its fallback names the engine: the
+    // same 503 / `ENGINE_UNAVAILABLE` the realtime stream fallback uses. A plain
+    // Store fault is the one path that reaches the arm.
+    // @proves SK-09
+    #[tokio::test]
+    async fn a_store_fault_on_a_history_read_is_engine_unavailable() {
+        for fault in [
+            StoreError::AtCapacity,
+            StoreError::ConnectionLost,
+            StoreError::UnsupportedDatabase,
+        ] {
+            let (status, reply) = body(error(ObserveError::Store(fault))).await;
+            assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(reply["error"], "ENGINE_UNAVAILABLE", "{reply}");
+            assert_eq!(reply["detail"], "History storage is unavailable");
+            assert_ne!(reply["error"], "DEVICE_UNAVAILABLE", "the read involves no Device");
+        }
+    }
+
+    // The named classes keep their own codes; only the unnamed Store faults fall back.
+    #[tokio::test]
+    async fn named_observation_failures_keep_their_own_codes() {
+        let (status, reply) = body(error(ObserveError::InvalidArgument)).await;
+        assert_eq!((status, reply["error"].as_str().unwrap()), (StatusCode::BAD_REQUEST, "INVALID_ARGUMENT"));
+        let (status, reply) = body(error(ObserveError::RunNotFound)).await;
+        assert_eq!((status, reply["error"].as_str().unwrap()), (StatusCode::BAD_REQUEST, "RUN_NOT_FOUND"));
+        let (status, reply) = body(error(ObserveError::ContextTooLarge)).await;
+        assert_eq!((status, reply["error"].as_str().unwrap()), (StatusCode::BAD_REQUEST, "CONTEXT_TOO_LARGE"));
+        let (status, reply) = body(error(ObserveError::Store(StoreError::InconsistentState))).await;
+        assert_eq!((status, reply["error"].as_str().unwrap()), (StatusCode::INTERNAL_SERVER_ERROR, "STORAGE_CORRUPTED"));
+    }
+
+    // SK-09: the two context reads reject an unknown key at decode time, like the
+    // input-receipt and hook-diagnostic reads already do.
+    #[test]
+    fn the_context_reads_reject_an_unknown_key_at_decode() {
+        for body in [
+            r#"{"session_id":"s","agent_id":"m","unexpected":1}"#,
+            r#"{"session_id":"s","agent":"m"}"#,
+        ] {
+            assert!(parse::<TargetRequest>(body.as_bytes()).is_err(), "{body}");
+        }
+        assert!(parse::<TargetRequest>(br#"{"session_id":"s","agent_id":"m"}"#).is_ok());
+        // The journal read flattens the same target. The flattened struct's own
+        // refusal is not consulted (serde routes unmatched keys into it first), so
+        // the outer struct refuses instead; an unknown key is still a 400 beside
+        // its own window fields.
+        assert!(parse::<JournalRequest>(br#"{"session_id":"s","agent_id":"m","limit":1,"unexpected":1}"#).is_err());
+        assert!(parse::<JournalRequest>(br#"{"session_id":"s","agent_id":"m","limit":1}"#).is_ok());
+        assert!(parse::<JournalRequest>(br#"{"session_id":"s","agent_id":"m"}"#).is_ok(), "limit defaults");
+    }
 }

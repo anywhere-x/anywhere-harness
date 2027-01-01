@@ -1,4 +1,5 @@
 use serde_json::Value;
+#[cfg(test)]
 use subtle::ConstantTimeEq;
 
 use super::{
@@ -12,6 +13,8 @@ const ENV_PATH: &[&str] = &["devices", "list", "exec", "env"];
 #[derive(Clone, Copy)]
 pub(super) enum Source {
     Wire,
+    /// Only `SecretCodec::reuse_sealed_values` walks with this source.
+    #[cfg(test)]
     Received,
 }
 
@@ -61,9 +64,11 @@ pub(super) fn walk<'a>(
                     validate_plaintext(plaintext, required.is_some(), is_env).map_err(error)?;
                     ring.seal_string(plaintext).map_err(error)
                 }
+                #[cfg(test)]
                 Source::Received if !secret => {
                     Err(error("unexpected transport envelope in received config"))
                 }
+                #[cfg(test)]
                 Source::Received => {
                     let current = codec.open_scoped_string(field, value)?;
                     validate_plaintext(&current, required.is_some(), is_env).map_err(error)?;

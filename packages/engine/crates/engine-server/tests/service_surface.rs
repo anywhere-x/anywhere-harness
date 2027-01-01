@@ -1,5 +1,5 @@
 // @proves SK-10
-// @scenario sdk-error-catalog@2603ba1c3961ee49
+// @scenario sdk-error-catalog@0eebb9cd6ef4c372
 // @scenario device-entry-addressing@fedec4b15af31add
 // @scenario sdk-entry@04efaec07c7e23c7
 // @scenario sdk-request-idempotent@cfe6e3c54b2034f7
@@ -15,17 +15,14 @@
 //! `semantic/specs/05-sdk/contracts/openapi.json` (`x-errors.catalog`, 37
 //! codes); edit both sides together.
 //!
-//! Three catalog codes have no HTTP provocation in this harness and are
-//! pinned on an explicit remainder list instead (each with its reason):
-//! - `DEVICE_TLS_VERIFICATION_FAILED`: provoking it needs a TLS server that
-//!   presents an untrusted certificate; no such fixture exists in this crate;
-//! - `ENGINE_UNAVAILABLE`: the drain window between the shutdown flag and the
-//!   listener close cannot be entered deterministically over HTTP, and the
-//!   deployment-guard variant needs the full cluster harness.
-//! - `MODEL_CONFIG_REQUIRED`: no Engine path raises it. A message submitted
-//!   without any configuration is accepted and then rejected at the execution
-//!   point as `INVALID_CONFIG` (the journal probe asserts that), so there is
-//!   no response to provoke until the catalogue row and the implementation agree.
+//! Provoking `DEVICE_TLS_VERIFICATION_FAILED` needs a TLS server presenting
+//! an untrusted certificate, so that code is pinned in the remainder list.
+//!
+//! `ENGINE_UNAVAILABLE` is provoked over HTTP by a real Store fault: with the
+//! `products` table renamed out of the way, `product_auth_snapshot` fails and
+//! the Engine answers the device entry with its own unavailability (A13/A14),
+//! never the Device's. The drain window itself still cannot be entered
+//! deterministically over HTTP.
 //!
 //! Known implementation deviations from the catalog's status column (codes
 //! asserted without their status, reported separately): `AGENT_NOT_FOUND`,
@@ -109,6 +106,7 @@ const CATALOG: [(&str, u16); 37] = [
     ("ARCHIVE_BLOCKED", 400),
     ("CONTEXT_TOO_LARGE", 400),
     ("PAYLOAD_TOO_LARGE", 413),
+    ("RESOURCE_EXHAUSTED", 503),
     ("NOT_FOUND", 404),
     ("ENGINE_UNAVAILABLE", 503),
     ("RESULT_UNKNOWN", 503),
@@ -124,15 +122,13 @@ const CATALOG: [(&str, u16); 37] = [
     ("PROCESS_LOG_UNAVAILABLE", 400),
     ("DEVICE_UNREACHABLE", 400),
     ("DEVICE_TLS_VERIFICATION_FAILED", 400),
-    ("MODEL_CONFIG_REQUIRED", 400),
     ("SESSION_ARCHIVED", 400),
 ];
 
 /// Catalog codes without an HTTP provocation in this harness; see the module
 /// comment. The list itself is pinned: removing a code from the catalog or
 /// adding one must touch this test.
-const REMAINDER: [&str; 3] =
-    ["DEVICE_TLS_VERIFICATION_FAILED", "ENGINE_UNAVAILABLE", "MODEL_CONFIG_REQUIRED"];
+const REMAINDER: [&str; 1] = ["DEVICE_TLS_VERIFICATION_FAILED"];
 
 fn config(base_url: &str, name: &str) -> Value {
     json!({
@@ -903,6 +899,23 @@ async fn upload_withholding_the_tail(
     (status, value)
 }
 
+/// Send `body` minus its last KiB and return the socket still mid-request.
+/// The Engine has admitted the upload and is waiting for the rest, which is
+/// what keeps an ingress slot reserved for the RESOURCE_EXHAUSTED probe.
+async fn upload_withholding(url: &str, token: &str, content_type: &str, body: &[u8]) -> TcpStream {
+    const TAIL: usize = 1024;
+    assert!(body.len() > TAIL, "upload must withhold a tail");
+    let address = url.trim_start_matches("http://");
+    let mut socket = TcpStream::connect(address).await.expect("held upload socket");
+    let head = format!(
+        "POST /v1/devices/files/write HTTP/1.1\r\nHost: {address}\r\nAuthorization: Bearer {token}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len(),
+    );
+    socket.write_all(head.as_bytes()).await.expect("held upload headers");
+    socket.write_all(&body[..body.len() - TAIL]).await.expect("held upload prefix");
+    socket
+}
+
 fn multipart(boundary: &str, meta: &Value, content: &[u8]) -> Vec<u8> {
     let mut payload = Vec::new();
     payload.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
@@ -1331,6 +1344,80 @@ async fn error_catalog_is_closed_in_both_directions() {
     assert_eq!(actual_status, StatusCode::PAYLOAD_TOO_LARGE, "/v1/devices/files/write: PAYLOAD_TOO_LARGE status");
     seen.insert("PAYLOAD_TOO_LARGE");
     drop(oversized);
+
+    // ---- RESOURCE_EXHAUSTED: the four upload slots the Engine reserves for
+    // multipart ingress (DO-07). Each held upload is admitted and then parked
+    // mid-body, so it keeps its slot; the fifth write finds none and is refused
+    // before anything reaches the Device. A read is served meanwhile, so the
+    // refusal is capacity for this one operation, not an outage.
+    let held_boundary = "surface-held-4242";
+    let held_type = format!("multipart/form-data; boundary={held_boundary}");
+    let held_body = multipart(held_boundary,
+        &json!({"authorization_context_id":"surface-context",
+            "workspace":local_workspace(&root),"path":"held.bin","request_id":"surface-held"}),
+        &vec![7u8; 256 * 1024]);
+    let token = engine.token(OWNER);
+    let mut held = Vec::new();
+    for _ in 0..4 {
+        held.push(upload_withholding(&engine.url, &token, &held_type, &held_body).await);
+        sleep(Duration::from_millis(150)).await;
+    }
+    engine
+        .probe(&mut seen, OWNER, "/v1/devices/files/read",
+            json!({"authorization_context_id":"surface-context","workspace":local_workspace(&root),"path":"missing.txt"}),
+            "PATH_NOT_FOUND", Some(StatusCode::BAD_REQUEST))
+        .await;
+    let response = engine
+        .client
+        .post(format!("{}/v1/devices/files/write", engine.url))
+        .bearer_auth(&token)
+        .header("content-type", &held_type)
+        .body(multipart(held_boundary,
+            &json!({"authorization_context_id":"surface-context",
+                "workspace":local_workspace(&root),"path":"held.bin","request_id":"surface-fifth"}),
+            b"tiny"))
+        .send()
+        .await
+        .unwrap();
+    let status_exhausted = response.status();
+    let exhausted: Value = response.json().await.unwrap();
+    assert_eq!(exhausted["error"], "RESOURCE_EXHAUSTED", "{status_exhausted} {exhausted}");
+    assert_eq!(status_exhausted, StatusCode::SERVICE_UNAVAILABLE, "RESOURCE_EXHAUSTED status");
+    // A write is a side effect, so the refusal states it never left the Engine.
+    assert_eq!(exhausted["dispatch_stage"], "not_sent", "{exhausted}");
+    assert_eq!(exhausted["result_certainty"], "not_executed", "{exhausted}");
+    seen.insert("RESOURCE_EXHAUSTED");
+    for mut socket in held {
+        let _ = socket.write_all(&held_body[held_body.len() - 1024..]).await;
+        let _ = read_http_response(&mut socket).await;
+    }
+
+    // ---- ENGINE_UNAVAILABLE: a real Store fault under the device entry. With
+    // the `products` table renamed, `product_auth_snapshot` fails, and the
+    // Engine must name itself (A13/A14): no Device was contacted, so the
+    // SDK's `check_device` recovery for `DEVICE_UNAVAILABLE` would be wrong.
+    // Pinned on the status too, since the catalog lists it as 503.
+    engine
+        .writable_database()
+        .execute("ALTER TABLE products RENAME TO products_broken", [])
+        .unwrap();
+    let (status, unavailable) = engine
+        .post_as(OWNER, "/v1/devices/files/read",
+            json!({"authorization_context_id":"surface-context","workspace":local_workspace(&root),"path":"hello.txt"}))
+        .await;
+    engine
+        .writable_database()
+        .execute("ALTER TABLE products_broken RENAME TO products", [])
+        .unwrap();
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{unavailable}");
+    assert_eq!(unavailable["error"], "ENGINE_UNAVAILABLE", "{unavailable}");
+    assert_ne!(unavailable["error"], "DEVICE_UNAVAILABLE", "a Store fault involves no Device");
+    // The detail names the Engine's own authorization storage, which is the
+    // `authority_unavailable` path (`admit_product` or `CurrentProduct::check`),
+    // not the drain refusal ("Engine is draining") nor a Device detail.
+    let detail = unavailable["detail"].as_str().unwrap();
+    assert!(detail.contains("authorization storage"), "{unavailable}");
+    seen.insert("ENGINE_UNAVAILABLE");
 
     // ---- An HTTP device that refuses the connection is unreachable.
     let dead = TcpListener::bind("127.0.0.1:0").await.unwrap();

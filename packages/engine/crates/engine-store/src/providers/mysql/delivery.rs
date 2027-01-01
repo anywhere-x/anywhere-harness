@@ -154,15 +154,22 @@ impl CrossAgentDeliveryStore for MysqlProvider {
     async fn delivery_scan_boundary(&self) -> Result<DeliveryScanBoundary, StoreError> {
         self.bounded(async {
             let mut conn = self.checkout().await?;
-            let rows: Vec<(f64, i64)> = query_as(concat!(
-                "SELECT ", comparison_now!(), ", recorded_through FROM delivery_order ORDER BY id"
+            // Read the first due-index entry once, alongside all 32 committed
+            // positions. No locking reads or transaction on an idle tick.
+            let rows: Vec<(f64, i64, Option<f64>)> = query_as(concat!(
+                "SELECT ", comparison_now!(), ", recorded_through,
+                    CASE WHEN id = 1 THEN (
+                        SELECT next_attempt_at FROM delivery_outbox FORCE INDEX (delivery_due)
+                        ORDER BY next_attempt_at, recorded_seq LIMIT 1
+                    ) END
+                 FROM delivery_order ORDER BY id"
             )).fetch_all(&mut *conn).await.map_err(backend)?;
             conn.finish_autocommit_read().await?;
-            let rows: [(_, _); 32] = rows.try_into().map_err(|_| StoreError::InconsistentState)?;
-            let now = rows[0].0;
-            let counters = rows.map(|(_, position)| position);
+            let rows: [(_, _, _); 32] = rows.try_into().map_err(|_| StoreError::InconsistentState)?;
+            let (now, _, earliest) = rows[0];
+            let counters = rows.map(|(_, position, _)| position);
             let recorded_through = counters.into_iter().max().unwrap_or(0);
-            Ok(DeliveryScanBoundary { now, recorded_through, counters: Some(counters) })
+            DeliveryScanBoundary::sampled(now, recorded_through, Some(counters), earliest)
         }).await
     }
 
@@ -328,15 +335,6 @@ impl CrossAgentDeliveryStore for MysqlProvider {
                 delivery_id, kind: decode_kind(&kind)?, attempts,
                 last_failure: last_failure.as_deref().map(DeliveryFailure::from_code).transpose()?, waiting_seconds,
             })).collect()
-        }).await
-    }
-
-    async fn has_waitable_delivery(&self, session_id: &str, agent_id: &str) -> Result<bool, StoreError> {
-        self.bounded(async {
-            let mut conn = self.checkout().await?;
-            let pending = has_waitable_delivery(&mut conn, Target { session_id, agent_id }).await?;
-            conn.finish_autocommit_read().await?;
-            Ok(pending)
         }).await
     }
 }
@@ -536,15 +534,6 @@ async fn lock_delivery_row(
         Some(row) if row.product_id == product && row.session_id == session && row.delivery_id == id => Ok(Some((conn, row))),
         Some(_) => Err(StoreError::InconsistentState),
     }
-}
-
-pub(super) async fn has_waitable_delivery(conn: &mut MySqlConnection, target: Target<'_>) -> Result<bool, StoreError> {
-    query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM delivery_outbox WHERE session_id = ? AND target_agent = ?
-                         AND kind IN ('resume', 'subagent_message', 'return_result'))
-             OR EXISTS (SELECT 1 FROM delivery_outbox WHERE session_id = ? AND source_agent = ? AND kind = 'create_subagent')",
-    ).bind(target.session_id).bind(target.agent_id).bind(target.session_id).bind(target.agent_id)
-        .fetch_one(conn).await.map_err(backend)
 }
 
 fn validate_claim(claim: &DeliveryClaim) -> Result<(), StoreError> {

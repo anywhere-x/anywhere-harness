@@ -8,11 +8,11 @@ English | [中文](live-tool-output-not-trimmed.zh.md)
 
 ## Given
 
-A foreground tool keeps writing output while it executes, and the product is subscribed to this agent's event stream. The output will grow past 65,536 characters.
+A foreground tool keeps writing output while it executes, and the product is subscribed to this agent's event stream. The output will grow past 65536 characters.
 
 ## When
 
-1. The tool writes output past 65,536 characters; the product applies each `live` frame in order.
+1. The tool writes output past 65536 characters; the product applies each `live` frame in order.
 2. The product disconnects and reconnects while the tool is still running.
 3. The tool ends and its result is committed.
 

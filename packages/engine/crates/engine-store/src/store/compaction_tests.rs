@@ -434,3 +434,30 @@ fn only_successful_compaction_clears_the_calibrated_meter() {
         None
     );
 }
+
+// @scenario compaction-archive-directory@6f498b67eb099e9d
+// @proves CP-20
+#[test]
+fn stored_archive_projection_matches_replay_at_every_limit() {
+    for count in [0, 1, 4, 50, 255, 256, 257, 280, 600] {
+        let mut stored = CompactionArchiveDirectory::default();
+        let entry = |seq: u64| CompactionArchiveEntry {
+            archive_name: format!("Topic {seq}"),
+            archive_uri: format!("file://d{}/compaction/{seq}.md", (seq / 3) % 19),
+            occurred_at: seq as f64,
+        };
+        for seq in 1..=count {
+            stored.record(seq, entry(seq)).unwrap();
+        }
+        let raw = stored.encode().unwrap();
+        assert_eq!(raw.is_none(), count == 0);
+        for limit in 1..=MAX_ARCHIVE_LIMIT {
+            let mut expected = CompactionArchiveDirectory::default();
+            for seq in 1..=count {
+                expected.append(seq, entry(seq), limit);
+            }
+            let actual = CompactionArchiveDirectory::read(raw.as_deref(), 0, limit).unwrap();
+            assert_eq!(actual, expected, "count={count}, limit={limit}");
+        }
+    }
+}

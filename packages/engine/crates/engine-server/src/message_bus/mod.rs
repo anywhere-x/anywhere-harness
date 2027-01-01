@@ -193,16 +193,6 @@ pub(crate) enum Hint {
     },
 }
 
-impl Hint {
-    /// The scheduler key this hint addresses.
-    pub(crate) fn key(&self) -> (&str, &str, &str) {
-        match self {
-            Hint::Wake { product_id, session_id, agent_id }
-            | Hint::Stopped { product_id, session_id, agent_id, .. } => (product_id, session_id, agent_id),
-        }
-    }
-}
-
 pub(crate) trait HintReader: Send {
     fn next(&mut self) -> BusFuture<'_, Option<Hint>>;
 }
@@ -297,6 +287,10 @@ pub(crate) trait MessageBus: Send + Sync {
         Box::pin(std::future::ready(Err(BusError::LiveUnavailable)))
     }
 
+    /// Test-only: read the binding a live writer currently holds. No production
+    /// path asks a bus for it (the stop path reads the snapshot instead); the
+    /// live-retirement and stream fixtures use it to assert a binding is gone.
+    #[cfg(test)]
     fn live_binding<'a>(&'a self, _target: Target<'a>) -> BusFuture<'a, Option<LiveBinding>> {
         Box::pin(std::future::ready(Err(BusError::LiveUnavailable)))
     }
@@ -346,6 +340,16 @@ pub(crate) trait MessageBus: Send + Sync {
     fn try_publish_step<'a>(
         &'a self, _target: Target<'a>, _binding: &'a LiveBinding, _run_id: &'a str, _step: u64,
         _preview: &'a ConfirmedPreview, _docs: &'a DocsBatch,
+    ) -> BusFuture<'a, bool> {
+        Box::pin(std::future::ready(Ok(false)))
+    }
+
+    /// An exact terminal preview may retire together with its writer.
+    /// Without a document this is allowed only if the same operation
+    /// establishes that nobody is watching. False means no mutation.
+    fn try_finish_preview<'a>(
+        &'a self, _target: Target<'a>, _binding: &'a LiveBinding, _run_id: &'a str,
+        _preview: &'a ConfirmedPreview, _docs: Option<&'a DocsBatch>,
     ) -> BusFuture<'a, bool> {
         Box::pin(std::future::ready(Ok(false)))
     }

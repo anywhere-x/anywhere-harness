@@ -21,6 +21,8 @@ use crate::{
 };
 
 const INPUT_BYTES: usize = 8 * 1024 * 1024;
+/// Inclusive upper bound on native request entries, system messages included.
+/// Exactly `MAX_SOURCES` is accepted; one more is `TooLarge`.
 const MAX_SOURCES: usize = 4096;
 const MAX_NATIVE_ENTRIES: usize = 4096;
 const TOKEN_NOTE: &str = "Estimated model input footprint. Provider-reported usage is separate.";
@@ -116,7 +118,7 @@ pub fn project(
         return Ok(None);
     };
     let sources = snapshot.wire_entries();
-    if sources.len() >= MAX_SOURCES || tools.definitions.len() > MAX_SOURCES {
+    if sources.len() > MAX_SOURCES || tools.definitions.len() > MAX_SOURCES {
         return Err(ContextProjectionError::TooLarge);
     }
     let mut budget = Budget::new(INPUT_BYTES);
@@ -918,7 +920,7 @@ mod tests {
         }
     }
 
-    // @scenario compaction-archive-directory@af0f69fe3649e393
+    // @scenario compaction-archive-directory@6f498b67eb099e9d
     // @proves CP-20
     // The read-time synthesized directory reminder has no committed context entry, so the wire
     // projection must deliver its own source record: every card source_ids reference resolves in
@@ -1171,6 +1173,159 @@ mod tests {
         let [short_arguments, short_output] = with_business_fields(8);
         let [long_arguments, long_output] = with_business_fields(256);
         assert!(long_arguments > short_arguments && long_output > short_output);
+    }
+
+    // @proves SV-01 SV-14
+    // `MAX_SOURCES` is an inclusive bound on native request entries: a request
+    // totalling exactly 4096 (system chapters + committed sources) is projected,
+    // and one more is `TooLarge`. The public estimator (`estimate_snapshot`)
+    // judges the same input identically so the two read paths never disagree.
+    // The tool family is bounded by the per-family gate alone, which is pinned
+    // by its verdict: 4096 tools pass that gate, 4097 are `TooLarge`.
+    #[tokio::test]
+    async fn source_limit_is_inclusive_for_both_the_preview_and_the_estimator() {
+        use std::num::NonZeroU16;
+
+        use anywhere_engine_store::{
+            providers::sqlite::SqliteProvider,
+            store::{
+                ProductSource, ProductStore,
+                observe::{ObserveStore, ObserveTarget},
+            },
+        };
+        use rusqlite::{Connection, params};
+
+        const OWNER: ProductSource<'static> = ProductSource {
+            product_id: "fixture-boundary-owner",
+            product_auth_version: 1,
+            product_key_version: 1,
+            expires_at: f64::MAX,
+        };
+        const KEY: &str = "-----BEGIN PUBLIC KEY-----\nZml4dHVyZQ==\n-----END PUBLIC KEY-----\n";
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("boundary.db");
+        let store = SqliteProvider::open(&path, NonZeroU16::MIN).await.unwrap();
+        store.product_put(OWNER.product_id, "Fixture", KEY).await.unwrap();
+        let config = json!({
+            "model": {"provider":"openai-responses", "name":"fixture"},
+            "system_prompt": "fixture",
+        });
+        {
+            let db = Connection::open(&path).unwrap();
+            db.execute(
+                "INSERT INTO view_agent (session_id, agent_id, product_id, parent_agent_id,
+                    creation_state, status, config, config_seq, folded_through, rev, agent_rev, inbox_rev)
+                 VALUES ('fixture-boundary', 'm', ?1, NULL, 'created', 'idle', ?2, 4, 7, 7, 7, 0)",
+                params![OWNER.product_id, config.to_string()],
+            ).unwrap();
+        }
+        let target = ObserveTarget { session_id: "fixture-boundary", agent_id: "m" };
+        let snapshot = |count: usize| {
+            let store = &store;
+            let path = &path;
+            let target = target;
+            async move {
+                let db = Connection::open(path).unwrap();
+                db.execute("DELETE FROM view_context WHERE session_id = 'fixture-boundary'", []).unwrap();
+                let mut insert = db.prepare(
+                    "INSERT INTO view_context (product_id, session_id, agent_id, seq, idx, entry_key, last_seq, message)
+                     VALUES (?1, 'fixture-boundary', 'm', ?2, 0, ?3, ?2, ?4)",
+                ).unwrap();
+                for seq in 0..count {
+                    let key = format!("boundary-{seq}");
+                    insert.execute(params![OWNER.product_id, seq as i64 + 1, key,
+                        json!({"role":"user","content":"entry","timestamp":0,"metadata":{},"attachments":[],"origin":"user"}).to_string()]).unwrap();
+                }
+                drop(insert);
+                drop(db);
+                store.context_with_wire(OWNER, target).await.unwrap()
+            }
+        };
+
+        let assert_wire_count = |snapshot: &anywhere_engine_store::store::observe::ContextSnapshot, expected: usize| {
+            assert_eq!(snapshot.wire_entries().len(), expected, "fixture must seed the intended source count");
+        };
+
+        // Empty: accepted by both paths.
+        let empty = snapshot(0).await;
+        assert_wire_count(&empty, 0);
+        assert!(project(&empty, ProjectionTools::default()).unwrap().is_some());
+        assert!(estimate_snapshot(&empty, &[]).is_some());
+
+        // System chapters occupy the same MAX_SOURCES budget as committed sources
+        // (the bound is on total native entries). Measure the chapter count rather
+        // than hard-code it, then place the boundary on the combined total.
+        let bare = snapshot(0).await;
+        let system_count = project(&bare, ProjectionTools::default())
+            .expect("no sources is accepted")
+            .expect("the fixture declares a model, so a wire source exists")
+            .wire["cards"].as_array().unwrap().iter()
+            .filter(|card| card["id"].as_str().is_some_and(|id| id.starts_with("system:")))
+            .count();
+        assert!(system_count > 0, "fixture must emit at least one system chapter");
+        let max_sources = MAX_SOURCES - system_count;
+
+        // Exactly MAX_SOURCES total entries: accepted by both paths, and every
+        // source is projected.
+        let at_limit = snapshot(max_sources).await;
+        assert_wire_count(&at_limit, max_sources);
+        let preview = project(&at_limit, ProjectionTools::default())
+            .expect("exactly MAX_SOURCES total entries must not be TooLarge")
+            .expect("the fixture declares a model, so a wire source exists");
+        let context_cards = preview.wire["cards"].as_array().unwrap().iter()
+            .filter(|card| card["id"].as_str().is_some_and(|id| id.starts_with("context:")))
+            .count();
+        assert_eq!(context_cards, max_sources);
+        let estimate = estimate_snapshot(&at_limit, &[])
+            .expect("exactly MAX_SOURCES total entries must not be refused by the estimator");
+        assert!(estimate.used > 0);
+
+        // One over the total: refused by both paths.
+        let over = snapshot(max_sources + 1).await;
+        assert_wire_count(&over, max_sources + 1);
+        assert!(matches!(
+            project(&over, ProjectionTools::default()),
+            Err(ContextProjectionError::TooLarge)
+        ));
+        assert!(estimate_snapshot(&over, &[]).is_none());
+
+        // The tool family is bounded only by the per-family gate (tools add no
+        // system chapters), so exactly MAX_SOURCES tools isolate that gate: the
+        // old `>` here was already right, and this pins it against regression.
+        let tool = || ResponsesTool {
+            custom_grammar: None,
+            name: "Fixture".into(),
+            description: String::new(),
+            parameters: json!({"type":"object"}),
+            side_effect: false,
+            inbox_wait_only: false,
+            title: None,
+        };
+        // Isolate the per-family gate by its verdict, not by success: a request
+        // with exactly MAX_SOURCES tools passes that gate (so the old `>` is
+        // confirmed inclusive) and may still be refused downstream by the
+        // native-entry budget, which reports `InvalidInput`, never `TooLarge`.
+        let at_limit = snapshot(0).await;
+        let tools: Vec<_> = (0..MAX_SOURCES).map(|_| tool()).collect();
+        let origins = vec![None; MAX_SOURCES];
+        let verdict = project(&at_limit, ProjectionTools {
+            definitions: &tools,
+            origins: &origins,
+        }).map(|_| ());
+        assert!(
+            !matches!(verdict, Err(ContextProjectionError::TooLarge)),
+            "exactly MAX_SOURCES tools must pass the per-family gate"
+        );
+        // One more tool is refused by that same gate.
+        let origins = vec![None; MAX_SOURCES + 1];
+        let tools: Vec<_> = (0..MAX_SOURCES + 1).map(|_| tool()).collect();
+        assert!(matches!(
+            project(&at_limit, ProjectionTools {
+                definitions: &tools,
+                origins: &origins,
+            }),
+            Err(ContextProjectionError::TooLarge)
+        ));
     }
 
     // @proves M-06 SV-01

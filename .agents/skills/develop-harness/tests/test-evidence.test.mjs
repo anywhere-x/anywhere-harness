@@ -3,9 +3,9 @@ import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { chmodSync, cpSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
-import { parseFrontMatter, scenarioBindingDigest, sha, verificationInputDigest } from '../scripts/lib.mjs';
+import { globToRegex, parseFrontMatter, scenarioBindingDigest, sha, verificationInputDigest } from '../scripts/lib.mjs';
 import { resolveCargo } from '../../../../scripts/with-cargo.mjs';
 import {
   collectRustEvidence, recordNodeEvidence, recordRustEvidence, recordSuiteEvidence, runNodeTests, runRustTests,
@@ -1669,6 +1669,9 @@ const stageInputFiles = [
       'packages/device/tests/device.test.mjs',
       // The harness's own tests and the extension checks' tests ride in this lane too.
       '.agents/skills/develop-harness/tests/fixture.test.mjs', 'semantic/checks/fixture.test.mjs',
+      // The Engine image build script test and the bilingual documentation pairing gate
+      // (`npm run test:i18n`) ride in the same lane.
+      'scripts/build-engine-image.test.mjs', '.agents/skills/bilingual-docs/tests/fixture.test.mjs',
       // The cluster tier selects the cross-platform install case from this one file by name.
       '.agents/skills/develop-harness/tests/workspace-platforms.test.mjs',
 ];
@@ -1676,6 +1679,73 @@ const passingNodeTest = 'import { test } from "node:test";\ntest("executed", () 
 function seedStageInputs(put) {
   for (const testPath of stageInputFiles) put(testPath, testPath.endsWith('.rs') ? '#[test] fn diagnostic_case() {}\n' : passingNodeTest);
 }
+
+/* Every Node stage the real driver selects must be covered by `stageInputFiles`.
+ * The list is hand-written and has now been left behind twice (the conversation
+ * lane and the publish script test; then the Engine image test and the bilingual
+ * pairing gate), and each time the whole `npm test` went red on "No files match"
+ * in some unrelated fixture-driven test. So the list is checked against the
+ * driver itself, the way `runNodeTests` selects: each pattern expanded on its
+ * own against the stage's directory, refusing any that matches nothing. */
+function driverNodeStages(source) {
+  // `tests("name", "directory", ...patterns)` and `cases(tests(...), option, pattern)`
+  // both; arguments are string literals, possibly across lines. Line comments go
+  // first: an apostrophe in one ("the harness's own tests") would otherwise be read
+  // as the opening quote of a pattern.
+  const uncommented = source.replace(/^\s*\/\/.*$/gm, '');
+  const stages = [];
+  const call = /\btests\(\s*(["'])(.*?)\1\s*,\s*(["'])(.*?)\3\s*,([\s\S]*?)\)\s*[;,)]/g;
+  for (const match of uncommented.matchAll(call)) {
+    const literals = [...match[5].matchAll(/(["'])(.*?)\1/g)].map(([, , text]) => text);
+    stages.push({ name: match[2], directory: match[4], patterns: literals });
+  }
+  return stages;
+}
+
+/* The driver stage patterns that no file of `seeded` satisfies. `seeded` lists
+ * repository-relative files the fixture writes; a stage runs with its directory
+ * as `cwd`, so a pattern is satisfied when it matches some seeded file taken as a
+ * path from that directory. This is a pure string match, deliberately: the seeded
+ * files exist only in the fixture's temporary root, so the real tree must not be
+ * consulted (a name that exists in the fixture and not in the repository is the
+ * normal case here). */
+function unseededDriverPatterns(stages, seeded) {
+  const missing = [];
+  for (const { name, directory, patterns } of stages) {
+    for (const pattern of patterns) {
+      const matcher = globToRegex(pattern);
+      const satisfied = seeded.some((file) => matcher.test(relative(directory, file)));
+      if (!satisfied) missing.push(`${name}: ${pattern}`);
+    }
+  }
+  return missing;
+}
+
+test('every Node stage pattern the real driver selects is seeded by stageInputFiles', t => {
+  const repo = resolve(import.meta.dirname, '../../../..');
+  const source = readFileSync(join(repo, 'scripts/test-engine.mjs'), 'utf8');
+  const stages = driverNodeStages(source);
+  // The parser found the stages, not nothing: a silent zero would pass vacuously.
+  // The pattern total is pinned too, not only the stage count: a stage whose
+  // patterns arrive through a variable, a template string, a spread or a
+  // concatenation yields no literals, so it would drop out of the total while
+  // the stage count still cleared its bound. Both numbers are what the driver
+  // selects today; when a change to the driver moves them, move them here.
+  assert.ok(stages.length >= 4, `found ${stages.length} tests() calls in the driver`);
+  const patternCount = stages.reduce((sum, stage) => sum + stage.patterns.length, 0);
+  assert.ok(patternCount >= 35, `parsed ${patternCount} stage patterns in the driver`);
+  for (const stage of stages) {
+    assert.ok(stage.patterns.length > 0, `${stage.name}: no patterns parsed`);
+    // A real pattern never carries whitespace; a fragment scraped out of prose
+    // would. Patterns are repository paths or relative to the stage's directory.
+    for (const pattern of stage.patterns) {
+      assert.doesNotMatch(pattern, /\s/,
+        `${stage.name}: "${pattern}" is not a file pattern; the parser mis-split a literal`);
+    }
+  }
+  const missing = unseededDriverPatterns(stages, stageInputFiles);
+  assert.deepEqual(missing, [], `stageInputFiles does not seed a file for these driver patterns:\n${missing.join('\n')}`);
+});
 
 test('the formal driver builds a fresh SDK once before Rust reverse tests load it', async t => {
   for (const stale of [false, true]) await t.test(stale ? 'stale SDK dist' : 'no SDK dist', t => {
@@ -2024,6 +2094,7 @@ test('regenerating identical Device contracts keeps both Cargo feature graphs fr
     'semantic/specs/05-sdk/contracts/deployment-identity.schema.json',
     'semantic/specs/05-sdk/contracts/device-endpoints.schema.json',
     'semantic/specs/04-device/contracts/device-local-frame.schema.json',
+    'semantic/specs/04-device/contracts/reverse-host-ipc.schema.json',
   ];
   for (const file of [generator, ...contracts]) project.put(file, readFileSync(join(repo, file)));
   const manifest = 'packages/device-protocol/contracts/manifest.json';
@@ -2062,8 +2133,12 @@ alpha = { path = "../alpha", features = ["fixture-opt-in"] }
     assert.equal(output, `${workspace} ${readFileSync(join(project.root, manifest), 'utf8').trim()}\n`);
     return { binary, stderr: child.stderr };
   }
+  // `reverse-host-ipc.schema.json` is slotted after `manifest.json` on purpose: the assertions
+  // below read the manifest as `outputs[5]`/`initial[5]` and the generated module as
+  // `outputs.at(-1)`, and both keep their meaning with the new file placed there.
   const outputs = ['device-operations.schema.json', 'device-authorization.schema.json',
-    'deployment-identity.schema.json', 'device-endpoints.schema.json', 'device-local-frame.schema.json', 'manifest.json']
+    'deployment-identity.schema.json', 'device-endpoints.schema.json', 'device-local-frame.schema.json', 'manifest.json',
+    'reverse-host-ipc.schema.json']
     .map(file => join(project.root, 'packages/device-protocol/contracts', file));
   outputs.push(join(project.root, 'packages/device-protocol/src/generated.ts'));
   mkdirSync(dirname(outputs.at(-1)), { recursive: true });

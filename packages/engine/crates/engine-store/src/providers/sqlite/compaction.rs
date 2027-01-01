@@ -1,4 +1,4 @@
-use crate::store::compaction::{CompactionArchiveDirectory, archive_directory_sql};
+use crate::store::compaction::{CompactionArchiveDirectory, CompactionArchiveEntry};
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -64,16 +64,13 @@ pub(super) fn project_imported_archives(
 
 pub(super) fn compaction_archives(
     connection: &rusqlite::Connection,
-    product_id: &str, session_id: &str, agent_id: &str, run_id: Option<&str>, limit: usize,
+    product_id: &str, session_id: &str, agent_id: &str, limit: usize,
 ) -> Result<CompactionArchiveDirectory, StoreError> {
-    let mut statement = connection.prepare_cached(archive_directory_sql!(
-        "?1", "?2", "?3", "?4", "?5",
-        "json_extract(c.payload, '$.archive_name')", "json_extract(c.payload, '$.archive_uri')",
-        "json_extract(c.payload, '$.occurred_at')",
-        "rtrim(uri, replace(uri, '/', ''))", "json_object", "INTEGER"
-    ))?;
-    let rows = statement.query_map(params![product_id, session_id, agent_id, run_id, limit as i64], |row| row.get::<_, String>(0))?;
-    CompactionArchiveDirectory::decode(rows.map(|row| row.map_err(StoreError::from)))
+    let (raw, usage): (Option<String>, i64) = connection.prepare_cached(
+        "SELECT compaction_archives, context_archive_seq FROM view_agent
+         WHERE product_id = ?1 AND session_id = ?2 AND agent_id = ?3",
+    )?.query_row(params![product_id, session_id, agent_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    CompactionArchiveDirectory::read(raw.as_deref(), usage, limit)
 }
 
 impl CompactionStore for SqliteProvider {
@@ -82,15 +79,15 @@ impl CompactionStore for SqliteProvider {
         product_id: &str,
         session_id: &str,
         agent_id: &str,
-        run_id: &str,
+        _run_id: &str,
         limit: usize,
     ) -> Result<CompactionArchiveDirectory, StoreError> {
         let reservation = self.observations.reserve()?;
-        let (product, session, agent, run) = (
-            product_id.to_owned(), session_id.to_owned(), agent_id.to_owned(), run_id.to_owned(),
+        let (product, session, agent) = (
+            product_id.to_owned(), session_id.to_owned(), agent_id.to_owned(),
         );
         self.observations.run(reservation, move |store| {
-            compaction_archives(store.connection()?, &product, &session, &agent, Some(&run), limit)
+            compaction_archives(store.connection()?, &product, &session, &agent, limit)
         }).await
     }
 
@@ -319,7 +316,7 @@ impl SqliteStore {
                 tx, target, &agent.product_id, &fact.source_key, previous.journal_seq,
                 version.revision, &fact.receipt_content(),
             )?;
-            write_recovery(tx, target, &agent.product_id, previous, version, state, true)?;
+            write_recovery(tx, target, &agent.product_id, previous, version, state, true, fact.archive_entry(occurred_at))?;
             set_registration(tx, target, &scope.lease, None)?;
             Ok(CompactionReceipt {
                 previous,
@@ -757,14 +754,24 @@ fn write_recovery(
     version: RunVersion,
     state: CompactionState,
     publish_revision: bool,
+    archive: Option<CompactionArchiveEntry>,
 ) -> Result<(), StoreError> {
+    let archives = if let Some(entry) = archive {
+        let raw: Option<String> = tx.prepare_cached(
+            "SELECT compaction_archives FROM view_agent WHERE product_id = ?1 AND session_id = ?2 AND agent_id = ?3",
+        )?.query_row(params![product_id, target.session_id, target.agent_id], |row| row.get(0))?;
+        CompactionArchiveDirectory::extend_stored(raw.as_deref(), version.journal_seq, entry)?
+    } else {
+        None
+    };
     let (overflow_step, reactive) = state.reactive.columns();
     let updated = tx
         .prepare_cached(
             "UPDATE view_agent SET compaction_count = ?3, compaction_intent_seq = ?4,
                 reactive_overflow_step = ?5, reactive_compaction_outcome = ?6, folded_through = ?7,
                 rev = CASE WHEN ?8 THEN ?9 ELSE rev END,
-                agent_rev = CASE WHEN ?8 THEN ?9 ELSE agent_rev END, context_used = ?12
+                agent_rev = CASE WHEN ?8 THEN ?9 ELSE agent_rev END, context_used = ?12,
+                compaction_archives = COALESCE(?14, compaction_archives)
          WHERE session_id = ?1 AND agent_id = ?2 AND folded_through = ?10 AND rev = ?11
            AND product_id = ?13",
         )?
@@ -781,7 +788,7 @@ fn write_recovery(
             sql_sequence(previous.journal_seq)?,
             sql_sequence(previous.revision)?,
             state.context_used.map(sql_sequence).transpose()?,
-            product_id,
+            product_id, archives,
         ])?;
     if updated != 1 {
         return Err(StoreError::InconsistentState);
@@ -831,7 +838,7 @@ pub(super) fn interrupt_compaction_for_stop(
         &fact,
         None,
     )?;
-    write_recovery(tx, target, &agent.product_id, previous, version, state, false)?;
+    write_recovery(tx, target, &agent.product_id, previous, version, state, false, None)?;
     set_registration(tx, target, lease, None)?;
     Ok(true)
 }

@@ -313,6 +313,7 @@ impl MessageBus for LocalObservation {
         })))
     }
 
+    #[cfg(test)]
     fn live_binding<'a>(&'a self, target: Target<'a>) -> BusFuture<'a, Option<LiveBinding>> {
         Box::pin(ready(self.with_open(|state| {
             Ok(state

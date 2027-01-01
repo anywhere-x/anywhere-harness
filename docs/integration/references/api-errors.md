@@ -21,7 +21,6 @@
 |---|---|
 | `INVALID_ARGUMENT` / `INVALID_CONFIG` | 参数形状或配置非法。按接口检查字段、组合、模型引用和权限，不吞掉拒绝的字段 |
 | `INVALID_BACKGROUND` | 背景消息非法。检查 `error.details.path`、`reason` 和可能的 `missing_tool_call_ids`，修复调用与结果配对 |
-| `MODEL_CONFIG_REQUIRED` | 执行时无可用模型。核查是否有已经读入的有效配置 |
 | `CONTEXT_TOO_LARGE` / `PAYLOAD_TOO_LARGE` | 完整上下文读取超限，或上传超限（413）。改用所需的受限读面；不要把多次覆盖当成分块写 |
 | `REQUEST_CONFLICT` | 同号意图冲突。创建、分叉、回退、归档可返回 409。核对原内容和模式，不私自生成新编号 |
 | `SESSION_NOT_FOUND` / `AGENT_NOT_FOUND` / `RUN_NOT_FOUND` | 未找到指定目标或目标不在授权范围；检查原绑定和历史代次，不向他人暴露对象是否存在 |

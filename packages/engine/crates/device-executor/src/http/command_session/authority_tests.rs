@@ -99,6 +99,13 @@ fn partial_or_absent_policy_is_not_a_request_for_the_sandbox() {
     }
     // The fully stated policy passes the host on either host.
     for authority in [ALLOWED, RESTRICTED] {
+        for operation in ["exec", "terminal.open"] {
+            assert_eq!(
+                verdict(authority.authorize_launch(operation, &sandboxed())),
+                Verdict::Allowed,
+                "{operation} with a fully stated sandbox policy must pass the host"
+            );
+        }
     }
 }
 

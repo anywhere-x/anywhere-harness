@@ -510,7 +510,7 @@ pub(crate) fn apply_operation(
     operation: LiveOperation,
 ) -> Result<Option<LiveOperation>, LiveError> {
     match operation {
-        LiveOperation::Put { mut item } => {
+        LiveOperation::Put { item } => {
             let internal = matches!(item.details, LiveKind::ModelToolEvidence { .. });
             if !scope(&item)
                 || item.key.is_empty()

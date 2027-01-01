@@ -427,9 +427,20 @@ fn revision(version: RunVersion) -> i64 {
     i64::try_from(version.revision).unwrap()
 }
 
-/// Let a returned pool connection finish its cleanup so its counters settle.
-async fn settle() {
-    tokio::time::sleep(Duration::from_millis(60)).await;
+/// The connection a checkout returns runs `after_release` (RELEASE_ALL_LOCKS,
+/// or a rollback first) as a spawned background task, and that statement lands
+/// in the same per-thread counters `statements()` reads. Poll both pools until
+/// every connection is back and its cleanup has run; a fixed sleep both
+/// fluttered on a slow machine and waited when nothing was pending. Same
+/// signal as `mysql_claim_round_trips.rs::wait_for_returns`.
+async fn settle(fixture: &Fixture) {
+    tokio::time::timeout(BUDGET, async {
+        while !fixture.worker.test_pool_is_idle() || !fixture.peer.test_pool_is_idle() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("all fixture checkouts returned to their pools");
 }
 
 // The plain text-only final batch of a main agent carries its public documents
@@ -533,12 +544,12 @@ async fn mysql_publication_avoids_redundant_snapshot_and_unchanged_directory_rea
         let lookup = difference(fixture.pinned_statements(threads).await, &after);
         assert_eq!(lookup, BTreeMap::from([("statement/com/Execute".to_string(), 1)]), "docs {docs:?}");
         println!("committed publication statements: {docs:?}");
-        assert_eq!(docs["statement/com/Execute"], 2, "the authorized budget and bounded cards need two statements: {docs:?}");
+        assert_eq!(docs, BTreeMap::from([("statement/com/Execute".to_string(), 1)]), "one authorized snapshot");
         let before = fixture.pinned_statements(threads).await;
         let full = fixture.read_docs(0, revision(commit.version)).await;
         let cost = difference(fixture.pinned_statements(threads).await, &before);
         assert_eq!(frame(&full, 0)["inbox"]["items"], json!([]));
-        assert_eq!(cost["statement/com/Execute"], 2, "empty inbox required extra reads: {cost:?}");
+        assert_eq!(cost, docs, "empty inbox required extra reads");
     }).await;
 }
 
@@ -886,21 +897,21 @@ async fn mysql_text_close_sends_no_statement_for_the_projection() {
         // complete usage (the documents are left to the read path) and once with
         // it (the documents travel with the commit). Both must cost the same.
         let (lease, opened) = fixture.start("plain-run", "open").await;
-        settle().await;
+        settle(&fixture).await;
         let before = fixture.statements().await;
         let plain = committed(
             fixture.commit("plain-run", &lease, opened.version, &text_close_batch("plain", REPLY)).await.unwrap(),
         );
-        settle().await;
+        settle(&fixture).await;
         let plain_cost = difference(fixture.statements().await, &before);
         println!("terminal commit statements: {plain_cost:?}");
         assert!(plain.observation.is_none(), "no usage baseline: the read path publishes");
 
         let (lease, opened) = fixture.start(RUN, "again").await;
-        settle().await;
+        settle(&fixture).await;
         let before = fixture.statements().await;
         let direct = committed(fixture.commit(RUN, &lease, opened.version, &text_close("direct")).await.unwrap());
-        settle().await;
+        settle(&fixture).await;
         let direct_cost = difference(fixture.statements().await, &before);
         println!("direct commit statements:   {direct_cost:?}");
         assert!(direct.observation.is_some(), "a complete usage: the documents travel with the commit");
@@ -938,10 +949,10 @@ async fn mysql_text_close_with_an_unchanged_active_child_publishes_directly() {
         fixture.insert_dispatched_child(alone.version).await;
 
         let (lease, opened) = fixture.start("parent-run", "next").await;
-        settle().await;
+        settle(&fixture).await;
         let before = fixture.statements().await;
         let parent = committed(fixture.commit("parent-run", &lease, opened.version, &text_close("parent")).await.unwrap());
-        settle().await;
+        settle(&fixture).await;
         let cost = difference(fixture.statements().await, &before);
         assert_eq!(cost, TERMINAL_COMMIT_STATEMENTS.iter().map(|(name, count)| (name.to_string(), *count)).collect());
         let from = revision(parent.previous);
@@ -1171,8 +1182,8 @@ async fn mailbox_publications_share_the_authorized_snapshot_without_reopening_wa
             let full = fixture.peer.committed_docs(PRODUCT.product_id, target(session), *from, *to).await.unwrap();
             assert_eq!(published, frame(&full, *from));
         }
-        assert_eq!(cost["statement/sql/commit"], 1, "both publications share a snapshot: {cost:?}");
-        assert_eq!(cost["statement/com/Execute"], 2, "only heads and cards are required");
+        assert_eq!(cost.get("statement/sql/commit"), None);
+        assert_eq!(cost["statement/com/Execute"], 1, "both publications share one statement");
     }).await;
 }
 
@@ -1208,8 +1219,8 @@ async fn initial_publications_share_bounded_context_without_mixing_sessions() {
             assert!(context.wire_entries().eq(expected.wire_entries()));
         }
         eprintln!("initial publications: {cost:?}");
-        assert_eq!(cost["statement/sql/commit"], 1);
-        assert_eq!(cost["statement/com/Execute"], 3);
+        assert_eq!(cost.get("statement/sql/commit"), None);
+        assert_eq!(cost["statement/com/Execute"], 1);
     }).await;
 }
 
@@ -1235,7 +1246,7 @@ async fn initial_publications_retry_only_the_large_context_with_a_fresh_snapshot
             worker.committed_docs(PRODUCT.product_id, target(&b), from, to),
         );
         let cost = difference(fixture.statements().await, &before);
-        assert_eq!(cost["statement/sql/commit"], 2, "only the large context retries");
+        assert_eq!(cost["statement/sql/commit"], 1, "only the large context retries");
         for (session, batch) in [(&a, small), (&b, large)] {
             let context = batch.unwrap().take_context_projection().unwrap();
             let reference = fixture.peer.committed_docs(PRODUCT.product_id, target(session), from, to)
@@ -1278,7 +1289,7 @@ async fn initial_publications_isolate_unavailable_context_from_metered_and_denie
 
 // @proves SV-03 SV-10 MB-01
 #[tokio::test]
-async fn concurrent_publications_share_two_bounded_reads_without_crossing_scopes() {
+async fn concurrent_publications_share_one_bounded_read_without_crossing_scopes() {
     isolated(|mut fixture| async move {
         let (lease, opened) = fixture.start(RUN, "open").await;
         let first = committed(fixture.commit(RUN, &lease, opened.version, &text_close("first")).await.unwrap());
@@ -1307,8 +1318,8 @@ async fn concurrent_publications_share_two_bounded_reads_without_crossing_scopes
         assert_eq!(frame(&two.unwrap(), second_from), frame(second.observation.as_ref().unwrap(), second_from));
         assert!(matches!(denied, Err(ObserveError::Store(StoreError::AgentNotFound))));
         assert!(matches!(stale, Err(ObserveError::Store(StoreError::InconsistentState))));
-        assert_eq!(cost["statement/com/Execute"], 2, "one head and one bounded card query: {cost:?}");
-        assert_eq!(cost["statement/sql/commit"], 1);
+        assert_eq!(cost["statement/com/Execute"], 1, "bounded heads and cards: {cost:?}");
+        assert_eq!(cost.get("statement/sql/commit"), None);
     }).await;
 }
 
@@ -1347,11 +1358,18 @@ async fn overlapping_publications_preserve_each_cursor_and_fallback_independentl
 async fn losing_the_card_read_does_not_replace_a_denied_publication() {
     use std::net::{Ipv4Addr, SocketAddr};
     use tokio::net::TcpListener;
-    isolated(|fixture| async move {
+    isolated(|mut fixture| async move {
         let (lease, opened) = fixture.start(RUN, "open").await;
         let commit = committed(fixture.commit(RUN, &lease, opened.version, &text_close("lost")).await.unwrap());
         let from = revision(commit.previous);
         let to = revision(commit.version);
+        // Keep this a fault in the second statement of a snapshot. A small
+        // complete interval now needs only one autocommit statement.
+        let padded = query("UPDATE view_timeline SET payload=CONCAT(payload,REPEAT(' ',524288))
+            WHERE product_id=? AND session_id=? AND agent_id=? AND rev>?")
+            .bind(PRODUCT.product_id).bind(&fixture.session).bind(AGENT).bind(from)
+            .execute(&mut fixture.inspect).await.unwrap();
+        assert!(padded.rows_affected() > 0);
         let options = env::var("ANYWHERE_TEST_MYSQL_URL").unwrap()
             .parse::<MySqlConnectOptions>().unwrap().database(&fixture.database).disable_statement_logging();
         let upstream = SocketAddr::new(options.get_host().parse().unwrap(), options.get_port());
@@ -1587,6 +1605,7 @@ async fn independent_text_terminals_keep_a_pending_manual_compaction_open() {
         ).await.unwrap();
         assert!(matches!(admitted.admission, MessageAdmission::Delivered(_)));
         let worker = &fixture.worker;
+        worker.hold_next_commit_group(2);
         let (rejected, healthy) = tokio::join!(worker.commit_run(pending), worker.commit_run(valid));
         assert!(matches!(rejected, Err(StoreError::PendingManualCompaction)), "{rejected:?}");
         assert_text_terminal(&mut fixture, valid, healthy.unwrap()).await;
@@ -1607,6 +1626,7 @@ async fn independent_text_terminals_reject_only_the_member_that_lost_its_lease()
         let valid = close_request(&sessions[1]);
         expire_dispatch_lease(&mut fixture.inspect, lost.session_id).await;
         let worker = &fixture.worker;
+        worker.hold_next_commit_group(2);
         let (rejected, healthy) = tokio::join!(biased; worker.commit_run(lost), worker.commit_run(valid));
         assert!(matches!(rejected, Err(StoreError::LeaseDenied)), "{rejected:?}");
         assert_text_terminal(&mut fixture, valid, healthy.unwrap()).await;
@@ -1753,6 +1773,7 @@ async fn mixed_batch_preserves_a_valid_result_when_the_dispatch_lease_expires() 
         let dispatch = close_request(&sessions[1]);
         expire_dispatch_lease(&mut fixture.inspect, dispatch.session_id).await;
         let worker = &fixture.worker;
+        worker.hold_next_commit_group(2);
         let (denied, saved) = tokio::join!(biased; worker.commit_run(dispatch), worker.commit_run(result));
         assert!(matches!(denied, Err(StoreError::LeaseDenied)));
         assert!(fixture.peer.confirm_run_commit(dispatch).await.unwrap().is_none());
@@ -1832,6 +1853,7 @@ async fn dispatch_groups_reuse_one_journal_statement_across_batch_sizes() {
         let send = |i: usize| worker.commit_run(close_request(&sessions[i]));
         let mut results = Vec::new();
         for group in [0..2, 2..5, 5..9] {
+            worker.hold_next_commit_group(group.len());
             results.extend(poll_commit_group(group.map(send).collect()).await);
         }
         let after = journal_meter(&mut fixture.inspect).await;
@@ -1881,6 +1903,7 @@ async fn one_escape_heavy_member_keeps_its_peer_in_the_transaction() {
             .fetch_one(&mut fixture.inspect).await.unwrap();
         let before = fixture.statements().await;
         let worker = fixture.worker.clone();
+        worker.hold_next_commit_group(sessions.len());
         let results = poll_commit_group(sessions.iter()
             .map(|session| worker.commit_run(close_request(session))).collect()).await;
         let cost = difference(fixture.statements().await, &before);
@@ -1937,6 +1960,7 @@ async fn independent_tool_dispatches_share_a_transaction_and_recover() {
         let request = |i: usize| close_request(&sessions[i]);
         let before = fixture.statements().await;
         let worker = &fixture.worker;
+        worker.hold_next_commit_group(2);
         let (first, second) = tokio::join!(worker.commit_run(request(0)), worker.commit_run(request(1)));
         let writes = difference(fixture.statements().await, &before);
         let worker = &fixture.worker;
@@ -2001,6 +2025,7 @@ async fn independent_tool_dispatches_check_prior_results_even_without_a_card() {
             .bind(PRODUCT.product_id).bind(duplicate.session_id).bind(AGENT).bind(DISPATCH_CALL)
             .execute(&mut fixture.inspect).await.unwrap();
         let worker = &fixture.worker;
+        worker.hold_next_commit_group(2);
         let (ok, rejected) = tokio::join!(worker.commit_run(valid), worker.commit_run(duplicate));
         assert!(matches!(rejected, Err(StoreError::RequestConflict)));
         assert_eq!(committed(ok.unwrap()).version.journal_seq, valid.expected.journal_seq + 3);
@@ -2321,6 +2346,7 @@ async fn independent_tool_dispatches_reject_only_the_member_that_lost_its_lease(
         let lost = close_request(&sessions[1]);
         expire_dispatch_lease(&mut fixture.inspect, lost.session_id).await;
         let worker = &fixture.worker;
+        worker.hold_next_commit_group(2);
         let (healthy, rejected) = tokio::join!(worker.commit_run(valid), worker.commit_run(lost));
         let dispatch = committed(healthy.unwrap());
         assert_eq!(dispatch.version.journal_seq, valid.expected.journal_seq + 3);
@@ -2347,6 +2373,7 @@ async fn concurrent_row_backed_and_inline_steps_clear_their_own_recovery_rows() 
             .fetch_one(&mut fixture.inspect).await.unwrap();
         assert_eq!(initial, 2);
         let worker = &fixture.worker;
+        worker.hold_next_commit_group(2);
         let (big, small) = tokio::join!(worker.commit_run(close_request(&sessions[0])),
                                         worker.commit_run(close_request(&sessions[1])));
         for (session, result) in sessions.iter().zip([big, small]) {
@@ -2383,10 +2410,12 @@ async fn an_ineligible_close_cannot_cancel_or_commit_a_peer() {
         assert!(matches!(denied, Err(StoreError::WriteCancelled)));
         assert!(worker.confirm_run_commit(request(1)).await.unwrap().is_none());
         assert!(fixture.peer.release_lease(&sessions[2].0, AGENT, &sessions[2].1).await.unwrap());
+        worker.hold_next_commit_group(2);
         let (lost, valid) = tokio::join!(worker.commit_run(request(2)), worker.commit_run(request(1)));
         assert!(matches!(lost, Err(StoreError::LeaseDenied)));
         assert!(matches!(valid, Ok(RunCommitOutcome::Committed { .. })));
         assert!(worker.confirm_run_commit(request(2)).await.unwrap().is_none());
+        worker.hold_next_commit_group(2);
         let (again, other) = tokio::join!(worker.commit_run(request(1)), worker.commit_run(request(3)));
         assert!(matches!(again, Ok(RunCommitOutcome::AlreadyCommitted { .. })));
         assert!(matches!(other, Ok(RunCommitOutcome::Committed { .. })));
@@ -2405,6 +2434,7 @@ async fn a_rejected_projection_rolls_back_the_group_before_per_session_retry() {
         use sqlx_core::{executor::Executor, raw_sql::raw_sql};
         fixture.inspect.execute(raw_sql(&format!("CREATE TRIGGER reject_one BEFORE INSERT ON view_context FOR EACH ROW
             BEGIN IF NEW.session_id = '{}' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'fixture'; END IF; END", broken.0))).await.unwrap();
+        worker.hold_next_commit_group(2);
         let (healthy, rejected) = tokio::join!(biased; worker.commit_run(close_request(&sessions[0])),
             worker.commit_run(close_request(broken)));
         assert!(matches!(healthy, Ok(RunCommitOutcome::Committed { .. })));
@@ -2438,6 +2468,7 @@ async fn lost_group_commit_response_requires_confirmation_for_every_member() {
             .ssl_mode(sqlx_mysql::MySqlSslMode::Disabled);
         let relay = tokio::spawn(timeout(BUDGET, mysql_commit_reply::lose_commit_reply(listener, upstream)));
         let writer = MysqlProvider::connect(options, NonZeroU32::MIN, BUDGET).await.unwrap();
+        writer.hold_next_commit_group(2);
         let (leader, follower) = tokio::join!(biased; writer.commit_run(close_request(&pending[0])),
             writer.commit_run(close_request(&pending[1])));
         relay.await.unwrap().unwrap().unwrap();
@@ -2467,6 +2498,7 @@ async fn grouped_closes_check_the_child_directory_per_member() {
             .execute(&mut fixture.inspect).await.unwrap();
         let worker = fixture.worker.clone();
         let before = fixture.statements().await;
+        worker.hold_next_commit_group(2);
         let (covered, pending) = tokio::join!(
             worker.commit_run(close_request(&sessions[0])),
             worker.commit_run(close_request(&sessions[1])),
@@ -2505,6 +2537,7 @@ async fn tool_catalogues_and_environment_state_share_a_write_across_main_session
         let worker = fixture.worker.clone();
         let submit = |i:usize| worker.commit_run(close_request(&cases[i]));
         let before = fixture.statements().await;
+        worker.hold_next_commit_group(cases.len());
         let (a,b,c,d)=tokio::join!(submit(0),submit(1),submit(2),submit(3));
         let writes = difference(fixture.statements().await,&before);
         for (i,result) in [a,b,c,d].into_iter().enumerate() {
@@ -2720,6 +2753,7 @@ async fn mixed_child_and_main_checkpoints_publish_each_parent_revision_once() {
             }
             let parent_before=worker.parent_revision(PRODUCT.product_id,&child_session,&child).await.unwrap().unwrap();
             let before=fixture.statements().await;
+            worker.hold_next_commit_group(2);
             let (a,b)=tokio::join!(worker.commit_run(first),worker.commit_run(second));
             let cost=difference(fixture.statements().await,&before);
             let RunCommitOutcome::Committed { version, parent_revision: Some(parent),.. }=a.unwrap() else {panic!("child revision")};
@@ -2851,6 +2885,7 @@ async fn a_damaged_prior_step_refuses_only_its_own_grouped_boundary() {
             .bind(PRODUCT.product_id).bind(&bad.0).bind(AGENT)
             .execute(&mut fixture.inspect).await.unwrap().rows_affected(), 1);
         assert!(matches!(worker.commit_run(close_request(bad)).await, Err(StoreError::InconsistentState)));
+        worker.hold_next_commit_group(2);
         let (failed, accepted) = tokio::join!(worker.commit_run(close_request(bad)), worker.commit_run(close_request(good)));
         assert!(matches!(failed, Err(StoreError::InconsistentState)), "damaged snapshot was admitted in a group");
         let receipt = committed(accepted.unwrap());
@@ -2881,6 +2916,7 @@ async fn row_backed_recovery_wait_does_not_block_an_inline_peer() {
         .bind(PRODUCT.product_id).bind(&blocked.0).bind(AGENT)
         .fetch_all(&mut *blocker).await.unwrap();
         assert_eq!(locked.len(), 2);
+        worker.hold_next_commit_group(2);
         let (blocked_result, healthy_result) = tokio::join!(biased;
             worker.commit_run(close_request(blocked)),
             async {
@@ -2926,6 +2962,7 @@ async fn lost_rollback_reply_preserves_the_leaders_lease_denial() {
             signal.notify_one();
             Err(StoreError::LeaseDenied)
         });
+        writer.hold_next_commit_group(2);
         let (leader, ()) = tokio::join!(biased;
             writer.commit_run_guarded(close_request(&pending[0]), guard),
             async {

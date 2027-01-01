@@ -1571,12 +1571,13 @@ async fn product_stop_and_parent_stop_are_ordered_and_revoke_the_original_lease(
     ] {
         assert!(!provider.has_pending_stop(mismatch).await.unwrap());
     }
-    assert!(
-        !provider
-            .has_waitable_delivery(&f.session, &child)
-            .await
-            .unwrap()
-    );
+    // A-07: a queued stop is durable but is never a waitable source.
+    assert!(!has_waitable_delivery(
+        f.peer().connection().unwrap(),
+        Target { session_id: &f.session, agent_id: &child },
+        PRODUCT.product_id,
+    )
+    .unwrap());
     let parent_version = f.commit(
         MAIN,
         FIRST,

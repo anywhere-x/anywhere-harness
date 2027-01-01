@@ -103,7 +103,8 @@ impl SqliteStore {
                  -- BL-30: the agent name column, nullable for every row written before it.
                  AND EXISTS (SELECT 1 FROM pragma_table_info('view_agent')
                              WHERE name = 'agent_name' AND type = 'TEXT' AND \"notnull\" = 0)
-                 AND EXISTS (SELECT 1 FROM pragma_table_info('view_agent') WHERE name = 'model_metrics' AND type = 'TEXT')
+                 AND (SELECT count(*) = 2 FROM pragma_table_info('view_agent')
+                      WHERE name IN ('model_metrics', 'compaction_archives') AND type = 'TEXT' AND \"notnull\" = 0)
                  AND EXISTS (SELECT 1 FROM pragma_table_info('view_agent') WHERE name = 'inherited_subagents')
                  AND EXISTS (SELECT 1 FROM pragma_table_info('view_agent') WHERE name = 'config_sources')
                  AND EXISTS (SELECT 1 FROM pragma_table_info('view_agent') WHERE name = 'last_input_at' AND type = 'REAL')
@@ -128,6 +129,12 @@ impl SqliteStore {
                              WHERE name = 'subagent_change_rev' AND type = 'INTEGER')
                  AND EXISTS (SELECT 1 FROM pragma_index_list('view_agent')
                              WHERE name = 'view_agent_child_changes')
+                 -- The lease claim's owner read looks the agent up by (session_id, agent_id)
+                 -- with no product to narrow on. Name the index so a database without it is
+                 -- refused instead of degrading every claim into a scan of view_agent.
+                 AND EXISTS (SELECT 1 FROM pragma_index_list('view_agent') AS idx
+                             WHERE idx.name = 'view_agent_local_identity' AND idx.partial = 0
+                               AND (SELECT group_concat(name, ',') FROM pragma_index_info(idx.name)) = 'session_id,agent_id')
                  AND (SELECT count(*) = 2 FROM pragma_index_list('view_agent')
                       WHERE name IN ('view_agent_child_active', 'view_agent_child_pending') AND partial = 1)
                  AND (SELECT COUNT(*) = 2 FROM pragma_table_info('view_run_step')
@@ -512,6 +519,27 @@ fn upgrade_sqlite(path: &Path, source: &Connection, steps: &[migration::Step], t
         } else {
             tx.execute_batch(step.sqlite)?;
         }
+        if step.from == 6 {
+            let mut owners = tx.prepare(migration::ARCHIVE_AGENTS)?;
+            let mut cards = tx.prepare(
+                "SELECT seq, payload FROM view_timeline WHERE product_id=? AND session_id=? AND agent_id=?
+                 AND kind='context.compaction' ORDER BY seq",
+            )?;
+            let mut agents = owners.query([])?;
+            while let Some(row) = agents.next()? {
+                let ids: [String; 3] = [row.get(0)?, row.get(1)?, row.get(2)?];
+                let mut directory = crate::store::compaction::CompactionArchiveDirectory::default();
+                let mut history = cards.query(ids.each_ref())?;
+                while let Some(card) = history.next()? {
+                    directory.import_card(card.get(0)?, &card.get::<_, String>(1)?)?;
+                }
+                tx.execute(
+                    "UPDATE view_agent SET compaction_archives=? WHERE product_id=? AND session_id=? AND agent_id=?",
+                    rusqlite::params![directory.encode()?, ids[0], ids[1], ids[2]],
+                )?;
+            }
+            tx.execute_batch(migration::DROP_ARCHIVE_INDEX)?;
+        }
         tx.pragma_update(None, "user_version", step.from + 1)?;
     }
     SqliteStore::validate_schema(&tx, target)?;
@@ -554,8 +582,8 @@ mod migration_tests {
         drop(db);
         assert!(SqliteStore::open(&path).is_err());
         assert_eq!(offline_database(&path, false).unwrap(), Some(1));
-        assert_eq!(offline_database(&path, true).unwrap(), Some(5));
-        assert_eq!(offline_database(&path, true).unwrap(), Some(5));
+        assert_eq!(offline_database(&path, true).unwrap(), Some(7));
+        assert_eq!(offline_database(&path, true).unwrap(), Some(7));
         let db = Connection::open(&path).unwrap();
         let kind: String = db.query_row("SELECT binding_kind FROM device_endpoint_bindings
             WHERE endpoint='dep_v1' AND product_id='registered' AND device_id='v1-device' AND reconnect_digest IS NULL",
@@ -591,13 +619,47 @@ mod migration_tests {
         let path = dir.path().join("engine.db");
         drop(SqliteStore::open(&path).unwrap());
         let db = Connection::open(&path).unwrap();
-        db.execute_batch("ALTER TABLE view_agent DROP COLUMN model_metrics; ALTER TABLE view_agent DROP COLUMN agent_name; PRAGMA user_version = 2").unwrap();
+        db.execute_batch("ALTER TABLE view_agent DROP COLUMN compaction_archives; ALTER TABLE view_agent DROP COLUMN model_metrics; ALTER TABLE view_agent DROP COLUMN agent_name; PRAGMA user_version = 2").unwrap();
         // The identity check names the column: a database at the right number but
         // without it is refused rather than failing on the first child write.
         assert!(SqliteStore::open(&path).is_err());
         assert_eq!(offline_database(&path, false).unwrap(), Some(2));
-        assert_eq!(offline_database(&path, true).unwrap(), Some(5));
+        assert_eq!(offline_database(&path, true).unwrap(), Some(7));
         assert!(SqliteStore::open(&path).is_ok());
+    }
+
+    // @scenario compaction-archive-directory@6f498b67eb099e9d
+    // @proves DB-04 CP-20
+    #[test]
+    fn upgrading_v6_rebuilds_only_the_owners_archives_and_invalidates_shared_usage() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("engine.db");
+        drop(SqliteStore::open(&path).unwrap());
+        let db = Connection::open(&path).unwrap();
+        db.execute_batch(r#"
+            ALTER TABLE view_agent DROP COLUMN compaction_archives;
+            PRAGMA user_version = 6;
+            CREATE INDEX view_timeline_compaction ON view_timeline (product_id,session_id,seq)
+                WHERE kind='context.compaction';
+        "#).unwrap();
+        db.execute_batch(include_str!("../../../tests/support/legacy_compaction_cards.sql")).unwrap();
+        drop(db);
+        assert!(SqliteStore::open(&path).is_err());
+        assert_eq!(offline_database(&path, true).unwrap(), Some(7));
+        let db = Connection::open(&path).unwrap();
+        assert!(!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='view_timeline_compaction'")
+            .unwrap().exists([]).unwrap());
+        let state = |agent| db.query_row(
+            "SELECT compaction_archives,context_used,context_archive_seq FROM view_agent WHERE agent_id=?",
+            [agent], |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, i64>(2)?)),
+        ).unwrap();
+        assert_eq!(state("main"), (None, None, 0));
+        assert_eq!(state("other"), (None, Some(102), 0));
+        let (raw, used, seq) = state("child");
+        assert_eq!((used, seq), (None, 0));
+        let local = crate::store::compaction::CompactionArchiveDirectory::read(raw.as_deref(), seq, 50).unwrap();
+        assert_eq!(local.latest_seq, 7);
+        assert_eq!(local.entries[0].archive_name, "Child");
     }
 
     #[test]

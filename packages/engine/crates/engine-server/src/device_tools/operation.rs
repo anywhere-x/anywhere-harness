@@ -55,7 +55,6 @@ impl CopyLocation {
 
 pub(super) struct ResolvedCopyEnd {
     pub(super) device: FileBinding,
-    pub(super) requested: String,
     pub(super) path: String,
     pub(super) places: BTreeMap<String, String>,
     pub(super) workspaces: Vec<String>,

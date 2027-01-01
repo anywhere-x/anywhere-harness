@@ -57,7 +57,6 @@ export type {
   AgentWorkspaceEntry,
   ContextUsage,
   LastCall,
-  AgentTodo,
   AgentSnapshot,
   InheritedSubagent,
   PendingAgentConfig,

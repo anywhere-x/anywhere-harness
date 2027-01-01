@@ -1153,7 +1153,7 @@ async fn assert_baseline(inspect: &mut PgConnection, baseline: &[(String, String
         .fetch_one(inspect)
         .await
         .unwrap();
-    assert_eq!(version, 5, "the probe never migrates");
+    assert_eq!(version, 7, "the probe never migrates");
 }
 
 async fn set_trigger(inspect: &mut PgConnection, enabled: bool) {

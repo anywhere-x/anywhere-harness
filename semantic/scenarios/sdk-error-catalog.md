@@ -11,12 +11,12 @@ English | [中文](sdk-error-catalog.zh.md)
 
 ## Given
 
-The external interface carries a closed error-code catalogue in the machine contract `openapi.json` (`x-errors.catalog`). Two things guard it: the engine's own surface test holds the same table — all 37 catalogue codes in catalogue order — and provokes every code but three on the real engine over HTTP, pinning those three by name with their reasons, and the consistency check's `semantic/checks/openapi.mjs` compares the catalogue with the SDK's tables and the spec's route tables with `openapi.json`. A product JSON body has no byte limit, and a paging cap above its ceiling is the catalogue's own `INVALID_ARGUMENT` (SK-10).
+The external interface carries a closed error-code catalogue in the machine contract `openapi.json` (`x-errors.catalog`). Two things guard it: the engine's own surface test holds the same table — all 37 catalogue codes in catalogue order — and provokes every code but one on the real engine over HTTP, pinning the exception by name, and the consistency check's `semantic/checks/openapi.mjs` compares the catalogue with the SDK's tables and the spec's route tables with `openapi.json`. A product JSON body has no byte limit, and a paging cap above its ceiling is the catalogue's own `INVALID_ARGUMENT` (SK-10).
 
 ## When
 
 1. The implementation emits a code that is not in the catalogue: the surface test fails, naming the emitted code outside the catalogue — a new code used without being registered does not pass.
-2. A code in the catalogue is provoked by no probe and is not on the test's pinned remainder list (three codes, each with its reason: `DEVICE_TLS_VERIFICATION_FAILED` needs a TLS server presenting an untrusted certificate, `ENGINE_UNAVAILABLE`'s drain window cannot be entered deterministically over HTTP, and `MODEL_CONFIG_REQUIRED` is raised by no Engine code path — a message submitted without any configuration is accepted and then rejected at the execution point as `INVALID_CONFIG`): the same test fails, naming the catalogue code without a provocation — a code lying in the catalogue that nothing raises likewise does not pass.
+2. A catalogue code without an HTTP probe fails the surface test, except for the one explicitly pinned exception. `DEVICE_TLS_VERIFICATION_FAILED` needs a TLS fixture presenting an untrusted certificate.
 3. The SDK's error tables or a route table of the spec disagree with `openapi.json`: the consistency check's `openapi.mjs` fails.
 
 ## Then

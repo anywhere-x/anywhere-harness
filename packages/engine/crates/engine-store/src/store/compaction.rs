@@ -1,4 +1,4 @@
-//! CP-01–CP-19. Durable maintenance for one active, leased Run.
+//! CP-01–CP-20. Durable maintenance for one active, leased Run.
 
 use std::future::Future;
 
@@ -298,7 +298,7 @@ pub struct CompactionReceipt {
     pub tool_state: Vec<super::ToolStateChange>,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct CompactionArchiveEntry {
     pub archive_name: String,
     pub archive_uri: String,
@@ -329,13 +329,15 @@ pub fn archive_limit(config: &Map<String, Value>) -> usize {
         })
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct CompactionArchiveDirectory {
     pub entries: Vec<CompactionArchiveEntry>,
     pub omitted: u64,
     pub directories: Vec<String>,
     pub more_directories: bool,
     pub latest_seq: u64,
+    /// The model-call baseline lives independently in view_agent.context_archive_seq.
+    #[serde(skip)]
     pub usage_archive_seq: u64,
 }
 
@@ -350,114 +352,107 @@ impl CompactionArchiveDirectory {
         if self.entries.len() == limit {
             let removed = self.entries.remove(limit / 5);
             self.omitted += 1;
-            if let Some((parent, _)) = removed.archive_uri.rsplit_once('/') {
-                let directory = format!("{parent}/");
-                if !self.directories.contains(&directory) {
-                    if self.directories.len() < OMITTED_DIRECTORY_LIMIT {
-                        self.directories.push(directory);
-                    } else {
-                        self.more_directories = true;
-                    }
-                }
-            }
+            self.omit(&removed);
         }
         self.entries.push(entry);
     }
 
-    pub(crate) fn decode(
-        rows: impl IntoIterator<Item = Result<String, StoreError>>,
-    ) -> Result<Self, StoreError> {
-        #[derive(Deserialize)]
-        struct Row<'a> {
-            kind: &'a str,
+    fn omit(&mut self, entry: &CompactionArchiveEntry) {
+        if let Some((parent, _)) = entry.archive_uri.rsplit_once('/') {
+            self.remember_directory(format!("{parent}/"));
         }
+    }
 
-        #[derive(Deserialize)]
-        struct Counts {
-            omitted: u64,
-            latest_seq: u64,
-            usage_archive_seq: u64,
-        }
-
-        let invalid = |_| StoreError::InconsistentState;
-        let mut result = Self::default();
-        for row in rows {
-            let raw = row?;
-            match serde_json::from_str::<Row<'_>>(&raw).map_err(invalid)?.kind {
-                "entry" => result
-                    .entries
-                    .push(serde_json::from_str(&raw).map_err(invalid)?),
-                "directory" => {
-                    #[derive(Deserialize)]
-                    struct Directory {
-                        uri: String,
-                    }
-                    let directory: Directory = serde_json::from_str(&raw).map_err(invalid)?;
-                    if result.directories.len() == OMITTED_DIRECTORY_LIMIT {
-                        result.more_directories = true;
-                    } else {
-                        result.directories.push(directory.uri);
-                    }
-                }
-                "counts" => {
-                    let counts: Counts = serde_json::from_str(&raw).map_err(invalid)?;
-                    result.omitted = counts.omitted;
-                    result.latest_seq = counts.latest_seq;
-                    result.usage_archive_seq = counts.usage_archive_seq;
-                }
-                _ => return Err(StoreError::InconsistentState),
+    fn remember_directory(&mut self, directory: String) {
+        if !self.directories.contains(&directory) {
+            if self.directories.len() < OMITTED_DIRECTORY_LIMIT {
+                self.directories.push(directory);
+            } else {
+                self.more_directories = true;
             }
         }
-        Ok(result)
+    }
+
+    /// CP-20. Keep enough head and tail entries to support every permitted
+    /// request limit, even if the next Run raises its limit after compaction.
+    pub(crate) fn record(&mut self, seq: u64, entry: CompactionArchiveEntry) -> Result<(), StoreError> {
+        if seq <= self.latest_seq {
+            return Err(StoreError::InconsistentState);
+        }
+        self.append(seq, entry, MAX_ARCHIVE_LIMIT);
+        Ok(())
+    }
+
+    pub(crate) fn encode(&self) -> Result<Option<String>, StoreError> {
+        if self.entries.is_empty() {
+            return Ok(None);
+        }
+        serde_json::to_string(self).map(Some).map_err(StoreError::backend)
+    }
+
+    pub(crate) fn read(raw: Option<&str>, usage_seq: i64, limit: usize) -> Result<Self, StoreError> {
+        if !(1..=MAX_ARCHIVE_LIMIT).contains(&limit) {
+            return Err(StoreError::InconsistentState);
+        }
+        let mut value: Self = match raw {
+            None => Self::default(),
+            Some(raw) => {
+                let parsed: Self = serde_json::from_str(raw).map_err(|_| StoreError::InconsistentState)?;
+                if parsed.latest_seq == 0 || parsed.entries.is_empty()
+                    || parsed.entries.len() > MAX_ARCHIVE_LIMIT
+                    || parsed.directories.len() > OMITTED_DIRECTORY_LIMIT
+                    || (parsed.omitted > 0 && parsed.entries.len() != MAX_ARCHIVE_LIMIT)
+                {
+                    return Err(StoreError::InconsistentState);
+                }
+                parsed
+            }
+        };
+        value.usage_archive_seq = u64::try_from(usage_seq).map_err(|_| StoreError::InconsistentState)?;
+        if value.entries.len() > limit {
+            let head = limit / 5;
+            let end = value.entries.len() - (limit - head);
+            // The original omitted interval sits between the extra head and
+            // tail. Merge its directory names there to keep first-use order.
+            let omitted = std::mem::take(&mut value.directories);
+            let removed: Vec<_> = value.entries.drain(head..end).collect();
+            let split = (MAX_ARCHIVE_LIMIT / 5 - head).min(removed.len());
+            for entry in &removed[..split] {
+                value.omit(entry);
+            }
+            for directory in omitted {
+                value.remember_directory(directory);
+            }
+            for entry in &removed[split..] {
+                value.omit(entry);
+            }
+            value.omitted = value.omitted.checked_add(removed.len() as u64)
+                .ok_or(StoreError::InconsistentState)?;
+        }
+        Ok(value)
+    }
+
+    pub(crate) fn extend_stored(
+        raw: Option<&str>, seq: u64, entry: CompactionArchiveEntry,
+    ) -> Result<Option<String>, StoreError> {
+        let mut directory = Self::read(raw, 0, MAX_ARCHIVE_LIMIT)?;
+        directory.record(seq, entry)?;
+        directory.encode()
+    }
+
+    /// Only the offline upgrade reads the already rewind-filtered v6 cards.
+    pub(crate) fn import_card(&mut self, seq: i64, payload: &str) -> Result<(), StoreError> {
+        let card: Value = serde_json::from_str(payload).map_err(|_| StoreError::InconsistentState)?;
+        if card.get("archive_name").is_some() {
+            let entry = serde_json::from_value(card).map_err(|_| StoreError::InconsistentState)?;
+            self.record(u64::try_from(seq).map_err(|_| StoreError::InconsistentState)?, entry)?;
+        }
+        Ok(())
     }
 }
 
-macro_rules! archive_directory_sql {
-    ($product:literal, $session:literal, $agent:literal, $run:literal, $limit:literal,
-     $name:literal, $uri:literal, $time:literal, $parent:literal, $json:literal, $cast:literal) => {
-        concat!(
-            "WITH args AS (SELECT ", $product, " AS product_id, ", $session,
-            " AS session_id, ", $agent, " AS agent_id, ", $run, " AS run_id, ", $limit, " AS max_entries),
-             visible AS (
-                SELECT c.seq, c.payload FROM args p
-                JOIN view_timeline c ON c.product_id = p.product_id AND c.session_id = p.session_id
-                LEFT JOIN view_timeline r ON r.product_id = p.product_id AND r.session_id = p.session_id
-                    AND r.agent_id = p.agent_id AND r.entry_key = p.run_id AND r.kind = 'run'
-                WHERE c.kind = 'context.compaction' AND ", $name, " IS NOT NULL
-                  AND (r.seq IS NULL OR c.seq < r.seq OR (c.agent_id = r.agent_id AND c.run_id = r.run_id))
-             ), ranked AS (
-                SELECT seq, payload, ROW_NUMBER() OVER (ORDER BY seq) AS position,
-                       COUNT(*) OVER () AS total
-                FROM visible
-             ), middle AS (
-                SELECT ", $uri, " AS uri, seq FROM ranked c CROSS JOIN args p
-                WHERE total > p.max_entries AND position > CAST((p.max_entries - (p.max_entries % 5)) / 5 AS ",
-                $cast, ")
-                  AND (total - position) >= p.max_entries - CAST((p.max_entries - (p.max_entries % 5)) / 5 AS ",
-                $cast, ")
-             ), directory_rows AS (
-                SELECT ", $parent, " AS directory, MIN(seq) AS first_seq
-                FROM middle GROUP BY ", $parent, " ORDER BY first_seq LIMIT 17
-             )
-             SELECT payload, section, ordering FROM (
-                SELECT 0 AS section, c.seq AS ordering, ", $json, "('kind', 'entry', 'archive_name', ",
-                    $name, ", 'archive_uri', ", $uri, ", 'occurred_at', ", $time, ") AS payload
-                FROM ranked c WHERE NOT EXISTS (SELECT 1 FROM middle m WHERE m.seq = c.seq)
-                UNION ALL
-                SELECT 1, first_seq, ", $json, "('kind', 'directory', 'uri', directory) FROM directory_rows
-                UNION ALL
-                SELECT 2, 0, ", $json, "('kind', 'counts', 'omitted', (SELECT COUNT(*) FROM middle),
-                    'latest_seq', COALESCE((SELECT MAX(seq) FROM ranked), 0),
-                    'usage_archive_seq', COALESCE((SELECT a.context_archive_seq FROM view_agent a CROSS JOIN args p
-                        WHERE a.product_id = p.product_id AND a.session_id = p.session_id AND a.agent_id = p.agent_id), 0))
-             ) AS result ORDER BY section, ordering"
-        )
-    };
-}
-pub(crate) use archive_directory_sql;
-
 pub trait CompactionStore: Send + Sync {
-    /// The session history visible at this Run's start, plus this Run's compactions.
+    /// The current agent's own bounded archive directory.
     fn read_compaction_archives(
         &self,
         product_id: &str,

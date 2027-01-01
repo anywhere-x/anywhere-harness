@@ -17,6 +17,7 @@ use crate::store::{
     RunVersion, RunWriteGuard, StoreError,
     commit::{
         ObservationCapture, ObservationHead, PreparedRow, PreparedRunCommit,
+        observation::{Publication, direct_observation},
         projection::{
             CommitPlan, FoldedRow, OpenPointers,
             plan_commit_with_process_registry,
@@ -26,10 +27,7 @@ use crate::store::{
     compaction::{facts::reactive_checkpoint, usage::RunUsage},
     delivery::PreparedToolDelivery,
     journal::JOURNAL_FORMAT_VERSION,
-    observe::{
-        AgentStatus, AgentSummary, CompletedRun, TimelineEntry, decode_public_metadata, preview,
-        docs::{CommitDocs, DocsBatch, DocsScope},
-    },
+    observe::{ObserveTarget, TimelineEntry, docs::PublicationScope},
 };
 
 use self::commit_projection::Checkpoint;
@@ -39,7 +37,6 @@ use super::{
     delivery::PendingDelivery,
     delivery_facts::{ChildResultSource, DispatchSource, prepare_dispatch, prepare_result},
     lease::release_current,
-    observe::{AgentParts, agent_document},
     parent_revision::{ParentAdvance, raise_for_product},
     replay::begin_read_snapshot,
     run_facts::{
@@ -116,16 +113,16 @@ impl MysqlProvider {
             let target = Target { session_id: &request.session_id, agent_id: &request.agent_id };
             let mut conn = match started {
                 Some(conn) => conn,
-                None => self.begin_write().await?,
+                None => close::begin_write(self).await?,
             };
             // This caller now executes its own transaction. It is the leader of a
             // single-member batch, whether it queued alone or a group released it.
                         crate::bench_sql::note_solo_batch(crate::bench_sql::BatchQueue::Commit);
             // The guard and the writes are one large state machine. Boxing them
             // keeps that state off the caller's stack.
-            let outcome = Box::pin(commit_fresh_guarded(
+            let outcome = commit_fresh_guarded(
                 &mut conn, target, &request, guard, delivery.as_deref(), ParentAdvance::First, &self.masks,
-            )).await?;
+            ).await?;
             // A replay changes nothing. Losing its COMMIT is not an unknown write.
             if matches!(outcome, RunCommitOutcome::AlreadyCommitted { .. }) {
                 conn.commit().await?;
@@ -177,13 +174,28 @@ pub(super) async fn commit_fresh_advancing(
     advance: ParentAdvance,
     masks: &crate::store::step_mask::MaskState,
 ) -> Result<RunCommitOutcome, StoreError> {
-    Box::pin(commit_fresh_guarded(
+    commit_fresh_guarded(
         conn, target, request, &RunWriteGuard::unrestricted(), None, advance, masks,
-    )).await
+    ).await
+}
+
+// Build the large async state in a separate call so constructing the box
+// does not reserve that state on every poll of the caller.
+#[allow(clippy::too_many_arguments)]
+fn commit_fresh_guarded<'a>(
+    conn: &'a mut MySqlConnection,
+    target: Target<'a>,
+    request: &'a PreparedRunCommit,
+    guard: &'a RunWriteGuard,
+    delivery: Option<&'a PreparedToolDelivery>,
+    advance: ParentAdvance,
+    masks: &'a crate::store::step_mask::MaskState,
+) -> std::pin::Pin<Box<impl std::future::Future<Output = Result<RunCommitOutcome, StoreError>> + 'a>> {
+    Box::pin(commit_fresh_inner(conn, target, request, guard, delivery, advance, masks))
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn commit_fresh_guarded(
+async fn commit_fresh_inner(
     conn: &mut MySqlConnection,
     target: Target<'_>,
     request: &PreparedRunCommit,
@@ -298,23 +310,6 @@ struct CommitHead<'a> {
     publication: Option<Option<Publication>>,
 }
 
-/// R-06. The session owner and the agent columns the commit leaves unchanged,
-/// read by the fence of a main agent's checkpoint. Together with the
-/// plan they give the agent document its committed value without another read.
-struct Publication {
-    product_id: String,
-    /// The stored tool source summaries. A text-only final batch discovers no
-    /// source, so this is the committed list.
-    tool_sources: Option<String>,
-    inherited_subagents: Option<String>,
-    config: Option<String>,
-    config_request_id: Option<String>,
-    metadata: Option<String>,
-    last_title: Option<String>,
-    started_at: Option<f64>,
-    last_input_at: Option<f64>,
-}
-
 enum Guarded<'a> {
     Replay(ReplayReceipt),
     Fresh(CommitHead<'a>),
@@ -390,7 +385,7 @@ async fn read_commit_guard<'a>(
                 CASE WHEN ? THEN a.last_input_at END AS last_input_at,
                 a.blocks IS NOT NULL AS has_blocks,
                 a.last_completed IS NOT NULL AS has_previous_completion,
-                a.context_archive_seq,
+                (a.context_archive_seq <> 0 OR a.compaction_archives IS NOT NULL) AS has_archives,
                 CAST(@@SESSION.max_allowed_packet AS SIGNED) AS max_packet
          FROM (SELECT EXISTS (SELECT 1 FROM archive_block WHERE product_id = ? AND session_id = ?) AS archived) AS arch
          LEFT JOIN view_agent AS m FORCE INDEX (view_agent_session_fence)
@@ -549,7 +544,7 @@ fn decode_commit_head<'a>(
             has_blocks: row.try_get("has_blocks").map_err(backend)?,
             has_previous_completion: row.try_get("has_previous_completion").map_err(backend)?,
             context_used,
-            context_archive_seq: row.try_get("context_archive_seq").map_err(backend)?,
+            has_archives: row.try_get("has_archives").map_err(backend)?,
         }) {
             return Ok(None);
         }
@@ -737,7 +732,7 @@ async fn write_facts_with_delivery(
     let mut last_running_agent = false;
     let mut retire_notices = None;
     if let Some(post) = clock.post_lock {
-        let withheld = post.publication_withheld;
+        let withheld = !post.publication_scope.current();
         let running = post.last_running_agent;
         if let Some(request) = replay_of {
             // Archive and an exact replay both leave this transaction with no
@@ -936,12 +931,10 @@ async fn write_facts_with_delivery(
     // transaction already knows. Nothing below reads.
     plan.delta.observation = direct_observation(
         publication.as_ref(),
-        target,
+        ObserveTarget { session_id: target.session_id, agent_id: target.agent_id },
         run_id,
         previous,
         &plan,
-        occurred_at,
-        plan.terminal.as_ref().map(|terminal| terminal.outcome),
         entries,
     );
     Ok(RunCommitOutcome::Committed {
@@ -954,94 +947,6 @@ async fn write_facts_with_delivery(
         // never adds a query for them.
         product_auth: None,
     })
-}
-
-/// R-06. Direct publication is limited to complete, unblocked main-agent
-/// checkpoints. The locked row supplies the stable fields, the plan supplies
-/// all changes. The worker still checks watch interest and interval coverage.
-#[allow(clippy::too_many_arguments)]
-fn direct_observation(
-    publication: Option<&Option<Publication>>,
-    target: Target<'_>,
-    run_id: &str,
-    previous: RunVersion,
-    plan: &CommitPlan<'_>,
-    occurred_at: f64,
-    outcome: Option<&str>,
-    entries: Option<Vec<TimelineEntry>>,
-) -> Option<std::sync::Arc<DocsBatch>> {
-    let publication = publication?.as_ref()?;
-    // A usage the batch did not complete leaves the context usage to the read
-    // path, which alone can estimate it.
-    let context_used = plan.delta.context_used?;
-    let (from_rev, to_rev) = (
-        i64::try_from(previous.revision).ok()?,
-        i64::try_from(plan.version.revision).ok()?,
-    );
-    if plan.delta.workspaces.is_some()
-        || plan.delta.context_archive_seq.unwrap_or(0) != 0
-        || plan.rows.iter().any(|row| row.background_process.is_some())
-    {
-        return None;
-    }
-    let scope = DocsScope::new(
-        crate::store::observe::ObserveTarget { session_id: target.session_id, agent_id: target.agent_id },
-        &publication.product_id,
-    );
-    let entries = entries?;
-    let docs = CommitDocs::capture(scope, from_rev, to_rev, entries.len(), || Some(entries))?;
-    let (status, last_completed, tool_call_ids) = match outcome {
-        Some("completed") => (AgentStatus::Idle, Some(CompletedRun {
-            run_id: run_id.to_owned(), outcome: "completed".to_owned(), ended_at: occurred_at,
-        }), Vec::new()),
-        None => {
-            let mut active = Vec::new();
-            for tool in plan.open.iter().flat_map(|open| &open.tools) {
-                if tool.block.is_some() { return None; }
-                if let Some(seq) = tool.dispatched && tool.ended.is_none() {
-                    active.push((seq, tool.call_id.clone()));
-                }
-            }
-            active.sort_unstable_by_key(|(seq, _)| *seq);
-            (AgentStatus::Running, None, active.into_iter().map(|(_, id)| id).collect())
-        }
-        _ => return None,
-    };
-    let step = i64::try_from(plan.step).ok()?;
-    // The committed read refuses a metadata it cannot decode, and reads an
-    // absent one as none; so does this.
-    let metadata = match publication.metadata.as_deref() {
-        Some(raw) => decode_public_metadata(raw).ok()?,
-        None => None,
-    };
-    let agent = agent_document(AgentParts {
-        model_metrics: plan.model_metrics.as_deref(),
-        agent_id: target.agent_id,
-        last_input_at: publication.last_input_at,
-        summary: AgentSummary {
-            // The agent document is versioned by the agent revision, which this
-            // batch moved to the session revision.
-            rev: to_rev,
-            status,
-            run_id: Some(run_id.to_owned()),
-            suspended: false,
-            last_title: publication.last_title.as_deref().map(preview),
-            last_outcome: outcome.map(str::to_owned),
-            started_at: publication.started_at,
-            finished_at: outcome.map(|_| occurred_at),
-            last_completed,
-            metadata,
-        },
-        step,
-        tool_call_ids,
-        tool_sources: publication.tool_sources.as_deref(),
-        inherited_subagents: publication.inherited_subagents.as_deref(),
-        config_request_id: publication.config_request_id.as_deref(),
-        config: publication.config.as_deref(),
-        context_used: Some(context_used),
-    })
-    .ok()?;
-    docs.finish(Some(agent))
 }
 
 // SA-03. A direct call opens and closes its tool card inside one commit.
@@ -1200,7 +1105,7 @@ struct ClockGate {
 /// Reads the guard's snapshot cannot see once it has waited (MySQL READ COMMITTED).
 struct PostLock {
     replay: run_source::SourceReplay,
-    publication_withheld: bool,
+    publication_scope: PublicationScope,
     last_running_agent: bool,
     has_hook_notices: bool,
 }
@@ -1217,7 +1122,11 @@ fn post_lock_of(row: &sqlx_mysql::MySqlRow) -> Result<PostLock, StoreError> {
             preceding: row.try_get("replay_preceding").map_err(backend)?,
             digest: row.try_get("replay_digest").map_err(backend)?,
         },
-        publication_withheld: row.try_get("publication_withheld").map_err(backend)?,
+        publication_scope: PublicationScope {
+            owner_enabled: row.try_get("owner_enabled").map_err(backend)?,
+            children_changed: row.try_get("children_changed").map_err(backend)?,
+            pending_children: row.try_get("pending_children").map_err(backend)?,
+        },
         last_running_agent: row.try_get("last_running_agent").map_err(backend)?,
         has_hook_notices: row.try_get("has_hook_notices").map_err(backend)?,
     })
@@ -1238,21 +1147,22 @@ const POST_LOCK_READ: &str = concat!(
     " anchor.run_id COLLATE utf8mb4_0900_ai_ci AS replay_run_id, anchor.seq AS replay_seq,",
     " anchor.first_seq AS replay_first_seq, anchor.revision AS replay_revision,",
     " anchor.preceding_seq AS replay_preceding, anchor.batch_digest AS replay_digest,",
-    " CASE WHEN req.publication_floor IS NOT NULL THEN (",
-    "   EXISTS (SELECT 1 FROM products AS p WHERE p.id = req.product_id AND p.status != 'enabled')",
-    "   OR EXISTS (SELECT 1 FROM view_timeline AS a FORCE INDEX (view_timeline_compaction)",
-    "              WHERE a.product_id = req.product_id AND a.session_id = req.session_id",
-    "                AND a.kind = 'context.compaction')",
+    " CASE WHEN req.publication_floor IS NOT NULL THEN",
+    "   EXISTS (SELECT 1 FROM products AS p WHERE p.id = req.product_id AND p.status = 'enabled')",
+    " ELSE TRUE END AS owner_enabled,",
     // SV-10. The parent-only receipt covers the interval after its locked
     // revision. Only child changes in that interval need directory rows.
-    "   OR EXISTS (SELECT 1 FROM view_agent AS c FORCE INDEX (view_agent_subagent_changes)",
+    " CASE WHEN req.publication_floor IS NOT NULL THEN",
+    "   EXISTS (SELECT 1 FROM view_agent AS c FORCE INDEX (view_agent_subagent_changes)",
     "              WHERE c.session_id = req.session_id AND c.parent_agent_id = req.agent_id",
     "                AND c.product_id = req.product_id",
     "                AND c.subagent_change_rev > req.publication_floor)",
-    "   OR EXISTS (SELECT 1 FROM view_agent AS c FORCE INDEX (view_agent_child_pending)",
+    " ELSE FALSE END AS children_changed,",
+    " CASE WHEN req.publication_floor IS NOT NULL THEN",
+    "   EXISTS (SELECT 1 FROM view_agent AS c FORCE INDEX (view_agent_child_pending)",
     "              WHERE c.product_id = req.product_id AND c.session_id = req.session_id",
     "                AND c.parent_agent_id = req.agent_id AND c.child_directory_pending = TRUE)",
-    " ) ELSE FALSE END AS publication_withheld,",
+    " ELSE FALSE END AS pending_children,",
     " CASE WHEN ? THEN NOT EXISTS (",
     "   SELECT 1 FROM view_agent AS active",
     "   WHERE active.product_id = req.product_id AND active.session_id = req.session_id",

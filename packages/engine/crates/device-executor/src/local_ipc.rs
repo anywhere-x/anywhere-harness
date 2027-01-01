@@ -340,6 +340,11 @@ pub struct LocalDevice {
 /// let a future manifest through and have this build report a frame it cannot read, so a
 /// producer would pair successfully against the wrong frame. It is a separate function so
 /// the rule can be exercised with a modified manifest instead of editing the generated file.
+///
+/// The manifest states exactly the versions the contract declares and nothing more, so every
+/// key it carries is named here: a key this build does not know is refused as unknown, which
+/// is what makes a manifest from another contract fail to start this build rather than run
+/// against it half-understood.
 fn manifest_speaks_this_build(text: &str) -> Result<(), SessionError> {
     // Nothing but the two versions may be stated: a manifest that carries more, a digest
     // above all, is not the manifest this build was compiled against.
@@ -353,6 +358,12 @@ fn manifest_speaks_this_build(text: &str) -> Result<(), SessionError> {
         // generator's business, and the only pairing question here is whether the versions agree.
         #[allow(dead_code)]
         operation_count: u32,
+        // The same, for the private reverse host IPC: the reverse binding (`http::reverse_ipc`)
+        // pairs on it against the number it read from this manifest at compile time, and the
+        // Local frame does not pair on it at all. Named so that this build's manifest is the one
+        // it was compiled against, and for nothing else.
+        #[allow(dead_code)]
+        reverse_ipc_version: u32,
     }
     let manifest: Manifest =
         serde_json::from_str(text).map_err(|_| SessionError::StartupUnavailable)?;
@@ -1239,10 +1250,12 @@ mod frame_tests {
             manifest.get("shell_syntax_max").is_none(),
             "the ceiling belongs in the schema, not the manifest"
         );
+        let mut keys: Vec<&str> = manifest.as_object().unwrap().keys().map(String::as_str).collect();
+        keys.sort_unstable();
         assert_eq!(
-            manifest.as_object().unwrap().len(),
-            3,
-            "protocol_version, operation_count, local_ipc_version -- two versions and a count, and no digest"
+            keys,
+            ["local_ipc_version", "operation_count", "protocol_version", "reverse_ipc_version"],
+            "protocol_version, local_ipc_version, reverse_ipc_version, operation_count -- three versions and a count, and no digest"
         );
         assert_eq!(manifest["local_ipc_version"], IPC_VERSION, "the frame matches the current version");
         assert_eq!(manifest["protocol_version"], PROTOCOL_VERSION, "and both are this build's own numbers");
@@ -1309,6 +1322,36 @@ mod frame_tests {
         let manifest: serde_json::Value = serde_json::from_str(MANIFEST_CURRENT).unwrap();
         assert_eq!(manifest["protocol_version"], PROTOCOL_VERSION);
         assert_eq!(manifest["local_ipc_version"], IPC_VERSION);
+    }
+
+    /// Every key the shipped manifest carries is a key this build names, so the shipped manifest
+    /// starts this build. The check is by removal as well: a manifest missing a key the contract
+    /// states, or carrying one more than it does, is refused. This is what keeps a version added
+    /// to the manifest (`reverse_ipc_version` was) from starting every Runtime silently refused
+    /// until the struct that reads the manifest names it too.
+    ///
+    /// @proves DV-26
+    #[test]
+    fn every_key_of_the_shipped_manifest_is_one_this_build_names() {
+        let shipped: serde_json::Value = serde_json::from_str(MANIFEST_CURRENT).unwrap();
+        let mut keys: Vec<String> = shipped.as_object().unwrap().keys().cloned().collect();
+        keys.sort_unstable();
+        assert_eq!(keys, ["local_ipc_version", "operation_count", "protocol_version", "reverse_ipc_version"]);
+        for missing in &keys {
+            let mut without = shipped.clone();
+            without.as_object_mut().unwrap().remove(missing);
+            assert!(
+                manifest_speaks_this_build(&without.to_string()).is_err(),
+                "a manifest without {missing} was accepted"
+            );
+        }
+        // A key the contract does not state is not this build's manifest, whatever it says.
+        let mut extra = shipped.clone();
+        extra["reverse_ipc_version_next"] = serde_json::Value::from(4);
+        assert!(manifest_speaks_this_build(&extra.to_string()).is_err());
+        // And the reverse binding's number is the manifest's, read once: the Local frame does not
+        // pair on it, but the reverse binding's constant is this same key.
+        assert_eq!(shipped["reverse_ipc_version"], crate::contract::REVERSE_IPC_VERSION);
     }
 
     /// Pairing is the version and nothing else, so a manifest that speaks another

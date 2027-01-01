@@ -9,6 +9,10 @@ use crate::store::{
 
 use super::{PostgresProvider, database::comparison_now};
 
+#[cfg(all(test, feature = "database-contract-tests"))]
+#[path = "../../../tests/support/pg_statement_counts.rs"]
+mod pg_statement_counts;
+
 /// The product-checked claim statement. The lock order is archive,
 /// then the lease upsert, with the agent's owner read in the same statement and
 /// guarding the INSERT's source: a mismatch inserts zero rows.
@@ -302,3 +306,7 @@ pub(super) async fn read_statuses(conn: &mut PgConnection, checks: Vec<LeaseChec
     .fetch_all(conn).await.map_err(StoreError::backend)?;
     Ok(rows.into_iter().map(LeaseStatus::from_positive_remaining).collect())
 }
+
+#[cfg(all(test, feature = "database-contract-tests"))]
+#[path = "lease_tests.rs"]
+mod tests;

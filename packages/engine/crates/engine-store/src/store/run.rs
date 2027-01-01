@@ -498,8 +498,8 @@ pub struct RunSnapshot {
     /// Real active entry coordinates in the same model order as `context`.
     pub context_coordinates: Vec<ContextCoordinate>,
     pub compaction: CompactionState,
-    /// CP-20. The same snapshot proves the entire session has no compaction
-    /// cards and this agent's usage has no archive baseline.
+    /// CP-20. The same snapshot proves this agent has neither an archive
+    /// directory nor a model usage baseline bound to one.
     pub archive_directory_known_empty: bool,
     pub config: Map<String, Value>,
     pub config_seq: u64,
@@ -578,14 +578,11 @@ impl RunSnapshotViews {
     }
 }
 
-// A sibling's earlier archive also belongs in the directory. Only the absence
-// of any session compaction proves an empty directory for every visibility cut.
+// The archive index is owned by this agent. No timeline scan or sibling
+// visibility fence is needed to prove that the index has no entries.
 macro_rules! empty_archive_directory_sql {
     () => {
-        "(a.context_archive_seq = 0 AND NOT EXISTS (
-            SELECT 1 FROM view_timeline AS archive_card
-            WHERE archive_card.product_id = a.product_id AND archive_card.session_id = a.session_id
-              AND archive_card.kind = 'context.compaction'))"
+        "(a.context_archive_seq = 0 AND a.compaction_archives IS NULL)"
     };
 }
 pub(crate) use empty_archive_directory_sql;

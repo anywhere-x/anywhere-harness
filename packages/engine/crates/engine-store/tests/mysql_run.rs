@@ -182,7 +182,7 @@ impl Fixture {
                 let visible = self.count(count_sessions).await;
                 assert!(visible <= expected, "unexpected fixture connections: {visible}");
                 if visible == expected { return; }
-                tokio::time::sleep(Duration::from_millis(10)).await;
+                tokio::time::sleep(Duration::from_millis(50)).await;
             }
         }).await.unwrap_or_else(|_| panic!("expected {expected} visible fixture connections"));
     }
@@ -3308,7 +3308,7 @@ async fn wait_for_our_view_agent_record_lock(observer: &mut MySqlConnection) {
             if parked {
                 return;
             }
-            tokio::time::sleep(Duration::from_millis(10)).await;
+            tokio::time::sleep(Duration::from_millis(50)).await;
         }
     })
     .await

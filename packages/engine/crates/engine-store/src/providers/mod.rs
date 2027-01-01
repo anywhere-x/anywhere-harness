@@ -1,5 +1,6 @@
 //! Storage adapters selected at composition.
 
+mod directory_sql;
 pub mod migration;
 pub mod mysql;
 pub mod postgres;

@@ -445,6 +445,16 @@ mod network {
         result.unwrap();
     }
 
+    async fn patrol_cost(inspect: &mut MySqlConnection) -> (i64, i64) {
+        sqlx_core::query_as::query_as(
+            "SELECT CAST(t.THREAD_ID AS SIGNED), CAST(s.VARIABLE_VALUE AS SIGNED)
+             FROM performance_schema.status_by_thread s
+             JOIN performance_schema.threads t ON t.THREAD_ID = s.THREAD_ID
+             WHERE t.PROCESSLIST_DB = DATABASE() AND t.PROCESSLIST_ID <> CONNECTION_ID()
+               AND s.VARIABLE_NAME = 'Questions'",
+        ).fetch_one(inspect).await.unwrap()
+    }
+
     #[tokio::test]
     async fn mysql_patrol_advances_past_failed_batches_and_wraps() {
         let options: MySqlConnectOptions = env::var("ANYWHERE_TEST_MYSQL_URL")
@@ -463,7 +473,18 @@ mod network {
                 .await
                 .unwrap();
             store.initialize_schema().await.unwrap();
+            use anywhere_engine_store::store::WakeStore;
             let mut fixture = MySqlConnection::connect_with(&scoped).await.unwrap();
+            // Warm the single connection's statement cache. Query the server
+            // from a separate connection so the probe never counts itself.
+            assert_eq!(store.runnable_page(100, None).await.unwrap(), Default::default());
+            let before = patrol_cost(&mut fixture).await;
+            assert_eq!(store.runnable_page(0, None).await.unwrap(), Default::default());
+            assert_eq!(patrol_cost(&mut fixture).await, before);
+            assert_eq!(store.runnable_page(100, None).await.unwrap(), Default::default());
+            let after = patrol_cost(&mut fixture).await;
+            assert_eq!(after.0, before.0, "same MySQL connection");
+            assert_eq!(after.1 - before.1, 1, "one snapshot including transaction control");
             let (sql, expected) = prepare();
             fixture.execute(raw_sql(&sql)).await.unwrap();
             contract(&store, expected).await;

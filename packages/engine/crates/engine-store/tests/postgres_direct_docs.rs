@@ -9,9 +9,9 @@
 //! batch the authorized reader would have read for `(previous.revision,
 //! version.revision]`, byte for byte. Whatever the commit cannot rebuild from
 //! what it already read and wrote is `None`, and the reader stays the source.
-//! That includes a main agent whose subagent directory is not empty: every
-//! one of its batches carries the whole directory (SV-10), which the commit
-//! does not move into its write transaction.
+//! An unchanged directory needs no upserts. Pending child wait documents
+//! and changes after the captured floor still require the authorized reader.
+
 #[path = "support/pg_statement_counts.rs"]
 mod pg_statement_counts;
 
@@ -666,23 +666,15 @@ async fn postgres_text_close_carries_the_public_batch_out_of_the_commit() {
 
 // @proves C-03 SV-10
 #[tokio::test]
-async fn postgres_text_close_leaves_the_reader_the_batch_when_the_directory_is_not_empty() {
+async fn postgres_text_close_publishes_only_the_interval_after_a_child_dispatch() {
     isolated(|fixture| async move {
         let (lease, version) = fixture.start(None).await;
-        // The Run first dispatches one subagent. The directory is then no longer
-        // empty and is versioned by every later revision of the main agent, so
-        // each of its batches carries the whole directory. Moving those rows
-        // into the committing transaction would grow with the directory; the
-        // commit says so with one indexed lookup and the reader stays the source.
+        // The dispatch is outside the new interval. It must not force a reload.
         let version = fixture.dispatch_child(&lease, version).await;
         let closed = fixture
             .committed(&lease, version, &metered_close("fast", "the final answer", None))
             .await;
-        assert!(
-            closed.observation.is_none(),
-            "a main agent with a public subagent directory publishes through the reader"
-        );
-        let docs: Value = serde_json::from_slice(&fixture.read_back(&closed).await).unwrap();
+        let docs = assert_same_as_reader(&fixture, &closed).await;
         assert!(docs["docs"].get("subagents").is_none());
         assert_eq!(docs["docs"]["agent"]["status"], "idle");
     })

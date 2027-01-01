@@ -30,7 +30,8 @@
 //!
 //! The Device owns reclamation for commands handed off when their budget
 //! expires or an inbox message requests a yield (DV-07). The startup probe
-//! also enrolls its own short-lived test command to verify this registry.
+//! records its own short-lived command as unmanaged and explicitly stops it
+//! if the probe is cancelled or times out.
 //!
 //! # What differs from POSIX, stated plainly
 //!
@@ -57,7 +58,7 @@
 //!   the group unverified for shutdown, its record carrying that mark apart
 //!   from the end; here the end is the one fact a record has, so the mark is
 //!   the end. Both hosts report the shutdown cleanup as unverified, and
-//!   neither kills the descendant.
+//!   Windows also initiates reclamation when the last Job handle closes.
 //!
 //! No `unsafe` here: everything is the Job crate's public safe API.
 
@@ -249,6 +250,7 @@ const EVENT_BYTES: usize = 16 * 1024;
 #[derive(Default)]
 pub(super) struct Processes {
     registry: Mutex<Registry>,
+    shutdown: Mutex<()>,
     /// Every observation cursor opened on this owner's processes. Held here,
     /// beside the records, so a cursor outlives the registry's own reference
     /// to its record and is cleared with the owner.
@@ -258,7 +260,8 @@ pub(super) struct Processes {
 #[derive(Default)]
 struct Registry {
     records: HashMap<String, Arc<Record>>,
-    /// Managed trees whose reclamation shutdown could not confirm.
+    /// Managed trees whose reclamation could not be confirmed, including
+    /// trees whose public receipts have expired.
     unverified: u64,
     closed: bool,
 }
@@ -537,30 +540,25 @@ impl Processes {
             return false;
         };
         let deadline = Instant::now() + PROBE_LIMIT;
-        let (state, code, bytes) = loop {
-            let end = record.lock().end;
-            if let Some(end) = end {
-                let view = record.lock();
-                break (end.state, end.code, view.bytes.clone());
-            }
+        loop {
             if Instant::now() >= deadline || cancelled() {
-                let _ = processes.finish();
+                record.stop.store(true, Ordering::Release);
+                if !confirm_worker_end(&record, Instant::now() + SHUTDOWN_LIMIT) {
+                    let mut registry = processes.lock();
+                    registry.unverified = registry.unverified.saturating_add(1);
+                }
                 return false;
             }
+            {
+                let view = record.lock();
+                if let Some(end) = view.end {
+                    return end.state == EndState::Exited
+                        && end.code == Some(0)
+                        && String::from_utf8_lossy(&view.bytes).contains("anywhere-process-probe");
+                }
+            }
             thread::sleep(TICK);
-        };
-        // An ended unmanaged tree is released by `finish`, which confirms
-        // nothing about it, so `cleaned` holds by construction here. The
-        // probe's record is bare and unmanaged: its worker published `Exited`
-        // on the leader's exit alone and never asked the Job, which only a
-        // managed record does (`drive`). The probe's command starts nothing,
-        // so the leader's exit is its tree's end; the Job-empty question for
-        // a managed tree is covered by the on-host tests instead.
-        let cleaned = processes.finish();
-        state == EndState::Exited
-            && code == Some(0)
-            && String::from_utf8_lossy(&bytes).contains("anywhere-process-probe")
-            && cleaned
+        }
     }
 
     /// Open one background process on the host's fixed interpreter. `shell`
@@ -646,22 +644,19 @@ impl Processes {
         subject: Option<&str>,
     ) -> Result<String, Fault> {
         let Started {
-            tree,
+            mut tree,
             output,
             prefix,
             wall_start,
             monotonic_start,
         } = started;
-        {
-            let mut registry = self.lock();
-            registry.prune();
-            if registry.closed {
-                drop(registry);
-                return Err(reclaim_fault(&tree));
-            }
+        if managed && tree.enroll().is_err() {
+            return Err(reclaim_fault(&tree));
         }
         let mut nonce = [0; 16];
-        getrandom::fill(&mut nonce).map_err(|_| launch_failed())?;
+        if getrandom::fill(&mut nonce).is_err() {
+            return Err(reclaim_fault(&tree));
+        }
         let id = format!("lp-{:032x}", u128::from_be_bytes(nonce));
         let record = Arc::new(Record {
             view: Mutex::new(View {
@@ -679,9 +674,16 @@ impl Processes {
             worker: Mutex::new(None),
             subject: subject.map(Box::from),
         });
+        // Publish the worker and its record before finish can close admission.
+        let mut registry = self.lock();
+        if registry.closed {
+            drop(registry);
+            return Err(reclaim_fault(&tree));
+        }
+        registry.prune();
         let worker = spawn_worker(tree, output, Arc::clone(&record))?;
         *record.worker() = Some(worker);
-        self.lock().records.insert(id.clone(), record);
+        registry.records.insert(id.clone(), record);
         Ok(id)
     }
 
@@ -857,61 +859,34 @@ impl Processes {
     /// un-enrolled `Tree`, and leaves the process running (DV-07). Returns
     /// whether every managed tree was confirmed gone.
     pub(super) fn finish(&self) -> bool {
-        // Every observation cursor goes with the owner; a cursor's own drop
-        // takes its waiter out of the record's set.
+        let _shutdown = self.shutdown.lock().unwrap_or_else(|error| error.into_inner());
         self.streams.clear();
-        let records: Vec<Arc<Record>> = {
+        let (records, mut unverified) = {
             let mut registry = self.lock();
-            registry.closed = true;
-            registry.records.values().cloned().collect()
-        };
-        for record in &records {
-            if record.managed {
-                record.stop.store(true, Ordering::Release);
+            if registry.closed {
+                return registry.unverified == 0;
             }
+            registry.closed = true;
+            (std::mem::take(&mut registry.records), registry.unverified)
+        };
+        for record in records.values().filter(|record| record.managed) {
+            record.stop.store(true, Ordering::Release);
         }
         let deadline = Instant::now() + SHUTDOWN_LIMIT;
-        let mut verified = true;
-        for record in &records {
-            if !record.managed {
-                continue;
-            }
-            let mut worker = record.worker();
-            let Some(handle) = worker.take() else {
-                continue;
-            };
-            // The worker publishes the end, then returns; the publication is
-            // what is bounded here, and the join after it is prompt.
-            loop {
-                if record.lock().end.is_some() || Instant::now() >= deadline {
-                    break;
-                }
-                thread::sleep(TICK);
-            }
-            let ended = record.lock().end;
-            // A managed tree is confirmed gone when its worker published an
-            // end it saw: `Stopped` by the stop above, or `Exited`, which
-            // `drive` publishes for a managed record only after the Job
-            // answered that it is empty. Only a `Lost` end — one the worker
-            // could not confirm, a descendant the leader left included — or a
-            // worker that never returned leaves the group unverified, as on
-            // POSIX, where a managed group that is not absent after the reap
-            // counts the same way.
-            if ended.is_none_or(|end| !matches!(end.state, EndState::Stopped | EndState::Exited)) || handle.join().is_err() {
-                verified = false;
+        for record in records.values().filter(|record| record.managed) {
+            if !confirm_worker_end(record, deadline) {
+                unverified = unverified.saturating_add(1);
             }
         }
-        let mut registry = self.lock();
-        registry.records.clear();
-        if verified {
+        self.lock().unverified = unverified;
+        if unverified == 0 {
             return true;
         }
-        registry.unverified = registry.unverified.saturating_add(1);
         let report = json!({
             "kind":"runtime_cleanup",
             "cleanup_status":"cleanup_unverified",
             "reason":"group_ownership_unverifiable",
-            "unverified_groups":registry.unverified,
+            "unverified_groups":unverified,
             "signals_sent":0,
         });
         let _ = writeln!(std::io::stderr().lock(), "{report}");
@@ -919,13 +894,36 @@ impl Processes {
     }
 }
 
+/// Wait for the worker and its confirmed terminal fact within the caller's
+/// deadline. Closing the Job handle alone does not confirm reclamation.
+fn confirm_worker_end(record: &Record, deadline: Instant) -> bool {
+    let Some(worker) = record.worker().take() else { return false };
+    while !worker.is_finished() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return false;
+        }
+        thread::sleep(TICK.min(remaining));
+    }
+    worker.join().is_ok()
+        && record.lock().end.is_some_and(|end| matches!(end.state, EndState::Stopped | EndState::Exited))
+}
+
 impl Registry {
     /// Drop ended records once their retention has passed. The ended record
     /// a waiter still holds stays readable through its `Arc`; only the
     /// registry's own reference goes.
     fn prune(&mut self) {
+        let unverified = &mut self.unverified;
         self.records.retain(|_, record| {
-            record.lock().end.is_none_or(|end| end.retired.elapsed() < RETIRE_AFTER)
+            let Some(end) = record.lock().end else { return true };
+            if end.retired.elapsed() < RETIRE_AFTER {
+                return true;
+            }
+            if record.managed && end.state == EndState::Lost {
+                *unverified = unverified.saturating_add(1);
+            }
+            false
         });
     }
 }
@@ -1014,8 +1012,8 @@ fn launch(
 /// tree is taken back before the error is returned, through the `Tree` itself,
 /// so nothing unrecorded is left running.
 ///
-/// A `Tree` has no `Drop`, so a spawn failure that moved it into the closure
-/// would leave the tree owned by nobody and still running. The tree is
+/// Dropping a `Tree` cannot confirm reclamation and leaves an unenrolled
+/// tree running. The tree is
 /// therefore handed over through a one-slot buffer the worker drains first;
 /// on a failed spawn it is still in the buffer, and is reclaimed here.
 fn spawn_worker(
@@ -1062,8 +1060,8 @@ fn spawn_worker(
 ///   answered that it is empty: an unmanaged bare tree takes the leader's
 ///   exit for the answer and asks nothing, and a restricted launch already
 ///   waited for the whole tree. A managed tree the Job still holds ends
-///   `Lost`, which shutdown counts as unverified; the descendants the leader
-///   left are not killed on this path, exactly as POSIX leaves them;
+///   `Lost`, which shutdown counts as unverified. The Job handle closes
+///   when the worker exits, starting kernel reclamation;
 /// * the host closed an unmanaged tree — release it (DV-07) and end without
 ///   publishing an exit the caller never learns;
 /// * the host closed a managed tree — that is a stop, and `Stopped` is the
@@ -1142,8 +1140,8 @@ fn drive(tree: job::Tree, output: Output, record: Arc<Record>) {
             // descendant the leader left — or a Job that cannot be asked —
             // keeps the answer `Lost`, which `finish` counts as unverified,
             // as POSIX counts a managed group that is not absent after the
-            // reap. Nothing is killed here: a natural exit leaves the leader's
-            // descendants on POSIX too. An unmanaged bare tree publishes on
+            // reap. Dropping an enrolled Job then starts kernel reclamation.
+            // An unmanaged bare tree publishes on
             // the leader's exit alone; a restricted launch already waited for
             // the whole tree at detection (`requires_tree_completion`).
             let confirmed = !record.managed || tree_gone(&tree);
@@ -1206,9 +1204,8 @@ fn tree_gone(tree: &job::Tree) -> bool {
     tree.tree_gone().unwrap_or(false)
 }
 
-/// Terminate a tree that was started but cannot be recorded, and report what
-/// was actually observed: a confirmed reclamation is a refusal with certainty
-/// "not executed", an unconfirmed one an unknown result.
+/// Terminate a tree that was started but cannot be recorded. Even if it is
+/// confirmed gone, the command may already have produced side effects.
 ///
 /// `tree` is the value that holds the right to terminate; nothing else does,
 /// so the reclamation is addressed to it and to nothing standing in for it.
@@ -1218,7 +1215,7 @@ fn reclaim(tree: &job::Tree) -> bool {
 
 fn reclaim_fault(tree: &job::Tree) -> Fault {
     if reclaim(tree) {
-        Fault::rejected("DEVICE_UNAVAILABLE", "Device process capacity is exhausted")
+        unconfirmed("Local process enrollment failed after launch, and the tree was reclaimed")
     } else {
         unconfirmed("Local process enrollment or cleanup is unconfirmed")
     }
@@ -2048,10 +2045,8 @@ mod on_host {
     /// the leader of a managed tree exited on its own but left a descendant in
     /// the Job. The leader's exit is then not the tree's end: the ending is
     /// `lost`, never `exited` with the leader's code, and shutdown reports the
-    /// tree unverified instead of `complete`, as POSIX counts a managed group
-    /// that is not absent after the reap. The descendant is not killed by that
-    /// fact — a natural exit leaves the leader's descendants on both hosts —
-    /// so the fixture sleeps only long enough to be found when asked.
+    /// tree unverified instead of `complete`. The Job starts reclamation
+    /// on close, but the worker did not observe the tree go empty.
     ///
     /// @proves DV-07
     #[test]
@@ -2112,10 +2107,14 @@ mod on_host {
         let ended = wait_end(&mut registry, &id);
         assert_eq!(ended["state"], "lost", "the leader exited, but the Job still holds its descendant");
         assert_eq!(ended["exit_code"], Value::Null, "a lost ending carries no code");
-        assert_eq!(ended["terminated"], false, "nothing stopped it");
+        assert_eq!(ended["terminated"], false, "there was no confirmed explicit stop");
+        let record = ok(registry.lookup(&id, None));
+        record.lock().end.as_mut().unwrap().retired = Instant::now() - RETIRE_AFTER;
+        registry.lock().prune();
+        assert!(registry.lookup(&id, None).is_err(), "the receipt must expire");
         assert!(
             !registry.finish(),
-            "finish must report a tree the Job still holds as unverified, never as complete"
+            "expiry must preserve the unconfirmed cleanup of this tree"
         );
     }
 }

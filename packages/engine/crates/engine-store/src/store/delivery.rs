@@ -896,6 +896,9 @@ pub struct DeliveryScanBoundary {
     pub recorded_through: i64,
     /// An independent ceiling for each interleaved sequence, sampled together.
     pub(crate) counters: Option<[i64; 32]>,
+    // Only evidence for the current scan. Explicit cursor reads retain the
+    // public sequence boundary even if its original snapshot was empty.
+    no_due_work: bool,
 }
 
 pub(crate) const MAX_DELIVERIES: usize = 100;
@@ -922,7 +925,29 @@ impl DeliveryScanBoundary {
             now,
             recorded_through,
             counters: None,
+            no_due_work: recorded_through == 0,
         }
+    }
+
+    /// O-05. A nonzero sequence survives drains and rollbacks. Only the
+    /// earliest indexed deadline in this very snapshot can prove no page
+    /// is due. A held head may precede other eligible deliveries, so the
+    /// probe never uses the head's claim as proof of an empty queue.
+    pub(crate) fn sampled(
+        now: f64,
+        recorded_through: i64,
+        counters: Option<[i64; 32]>,
+        earliest: Option<f64>,
+    ) -> Result<Self, StoreError> {
+        if !now.is_finite() || recorded_through < 0 || earliest.is_some_and(|at| !at.is_finite()) {
+            return Err(StoreError::InvalidIdentity);
+        }
+        Ok(Self {
+            now,
+            recorded_through,
+            counters,
+            no_due_work: recorded_through == 0 || earliest.is_none_or(|at| at > now),
+        })
     }
 }
 
@@ -1115,9 +1140,9 @@ pub trait CrossAgentDeliveryStore: Send + Sync {
     /// A single writer (SQLite) cannot overlap claims from different sessions.
     const PARALLEL_SESSIONS: bool = false;
     /// Maximum independent sessions the pump may drive within its reservation
-    /// window. Let three independent commit groups make progress in parallel,
-    /// leaving one group available for prefetch in a 32-row reservation page.
-    const DELIVERY_PARALLELISM: usize = 3 * super::start_queue::MAX_GROUP_SIZE;
+    /// window. Keep eight prefetch slots in a 32-row reservation page even
+    /// when the Store coalesces more members into a single checkout.
+    const DELIVERY_PARALLELISM: usize = 24;
 
     fn enqueue_subagent_stop(
         &self,
@@ -1133,7 +1158,7 @@ pub trait CrossAgentDeliveryStore: Send + Sync {
     ) -> impl Future<Output = Result<Option<DeliveryScanBoundary>, StoreError>> + Send {
         async move {
             let boundary = self.delivery_scan_boundary().await?;
-            Ok((boundary.recorded_through != 0).then_some(boundary))
+            Ok((!boundary.no_due_work).then_some(boundary))
         }
     }
     fn due_deliveries(
@@ -1192,11 +1217,6 @@ pub trait CrossAgentDeliveryStore: Send + Sync {
         &self,
         limit: usize,
     ) -> impl Future<Output = Result<Vec<DeliveryFault>, StoreError>> + Send;
-    fn has_waitable_delivery(
-        &self,
-        session_id: &str,
-        agent_id: &str,
-    ) -> impl Future<Output = Result<bool, StoreError>> + Send;
 }
 
 #[cfg(test)]
@@ -1254,8 +1274,6 @@ mod tests {
     // @proves BL-30 SA-02
     #[test]
     fn child_creation_fact_carries_the_declared_agent_name_verbatim() {
-        use serde_json::json;
-
         let dispatch = |agent_name: Option<&str>| ChildDispatch {
             definition_name: "explore".into(),
             agent_name: agent_name.map(str::to_owned),

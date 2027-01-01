@@ -669,7 +669,7 @@ async fn small_manual_compaction_is_reported_in_live_and_reopened_timeline() {
     }).await.unwrap();
 }
 
-// @scenario hook-compaction-and-stop@bfb48b75d4691ca3
+// @scenario hook-compaction-and-stop@8a8a0a7263b68770
 #[tokio::test]
 async fn signed_compaction_request_reaches_the_product_hook_and_persists_its_notes() {
     timeout(WAIT, async {
@@ -1720,7 +1720,7 @@ async fn duplicate_handler_ids_reject_at_load_and_injection_text_respects_the_de
     }).await.expect("injection bound fixture completed within budget");
 }
 
-// @scenario hook-compaction-and-stop@bfb48b75d4691ca3
+// @scenario hook-compaction-and-stop@8a8a0a7263b68770
 // @scenario hook-terminal-ownership@80c8a15f9b6460cf
 // @proves HK-02 HK-14
 #[tokio::test]

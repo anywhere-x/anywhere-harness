@@ -11,7 +11,7 @@ Anywhere Harness is an open-source agent execution engine: products connect over
 The first time you enter this repository, build your understanding in this order:
 
 1. Read the root [README.md](README.md) (Chinese `README.zh.md`): what it is, what it can do, what it is not, and why it is designed this way.
-2. Read the [specification overview](semantic/specs/README.md), then the [global principles](semantic/specs/01-foundation/principles.md) — the basis for every trade-off that follows.
+2. Read the [specification overview](semantic/specs/README.md) (Chinese), then the [global principles](semantic/specs/01-foundation/principles.md) — the basis for every trade-off that follows.
 3. To change something, follow the `develop-harness` skill's workflow: specification → scenario → test → implementation → verification; the commands are in the root [CONTRIBUTING.md](CONTRIBUTING.md).
 
 The engine has only three layers — interface, orchestration, facts — plus the kernel and the ports; dependencies point downward only. `packages/engine` is the Rust workspace; `packages/engine-sdk` and the other Node packages sit outside the engine and depend only on the interface contracts.
@@ -70,7 +70,7 @@ Self-check before sending: reading only the first line and the last line, can th
 
 ## Rust engine rewrite rules
 
-This section applies to engine design, implementation, review and acceptance. Each module's constraints and test anchors are in the [Rust engine rewrite delivery requirements](semantic/rust-engine-rewrite.md). When an existing machine contract conflicts with a confirmed requirement, revise the corresponding specification, machine contract, scenarios and call chain together.
+This section applies to engine design, implementation, review and acceptance. Its behavioural-consistency requirements, code responsibilities, Device and cluster targets, and glossary are collected by theme in the [Rust engine rewrite delivery requirements](semantic/rust-engine-rewrite.md) (Chinese); per-constraint evidence lives in the scenarios, not there. When an existing machine contract conflicts with a confirmed requirement, revise the corresponding specification, machine contract, scenarios and call chain together.
 
 ### Delivery scope and code responsibilities
 
@@ -96,7 +96,7 @@ This section applies to engine design, implementation, review and acceptance. Ea
 
 ### Journal, public read surface and Redis
 
-- The internal journal keeps the complete execution facts. Rust applies typed filtering and transformation uniformly at the public read exit; history, disconnected catch-up and SSE share one field allow-list. Large fields get a bounded preview. A detail whose viewing is approved is checked, through a separate entry point, for session ownership and current authorisation; delivery stops once the observation permission is revoked. The SDK and the product consume the declared public structures.
+- The internal journal keeps the complete execution facts. Rust applies typed filtering and transformation uniformly at the public read exit; history, disconnected catch-up and SSE share one field allow-list. The tool card on the timeline is published in full (foundation V-13), with no length limit and no ellipsis. A detail whose viewing is approved is checked, through a separate entry point, for session ownership and current authorisation; delivery stops once the observation permission is revoked. The SDK and the product consume the declared public structures.
 - Keep a lightweight index that supports history paging and recovery. Publication is based on successful commits, continues incrementally by version, and normal real-time pushes avoid reading the view table back frame by frame. A first subscription joins the increments from a consistent snapshot; an old version MUST NOT make progress go backwards; version gaps and a lost last notification are filled in boundedly. Scenarios verify that real-time increments agree with a rebuilt journal.
 - **When no valid subscription exists for an observation scope in the cluster, the number of `docs` and `live` observation publications to Redis is zero.** Publication stops after the last subscriber disconnects or crashes. Run wake-ups, stops and delivery notices are sent on demand; SQL facts and patrol guarantee correctness. Bounded temporary progress serves the first subscription and an explicit stop; terminal state is cleaned up by execution identity.
 

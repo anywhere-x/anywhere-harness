@@ -1,5 +1,6 @@
 //! Use the Engine's framed local channel against an isolated in-memory Device peer.
 
+use std::collections::BTreeSet;
 use tokio::io::{duplex, split};
 
 use crate::device_endpoint::{Certainty, DispatchStage};

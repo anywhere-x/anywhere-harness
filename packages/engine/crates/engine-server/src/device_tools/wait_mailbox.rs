@@ -8,7 +8,7 @@ use anywhere_engine_runtime::{
     model_http::ResponsesTool,
     run_state::EffectiveConfig,
 };
-use serde_json::{Map, Value, json};
+use serde_json::{Map, json};
 
 use super::{
     Failure,
@@ -32,7 +32,9 @@ pub(super) fn declaration(config: &EffectiveConfig) -> Option<ResponsesTool> {
     enabled(config).then(|| ResponsesTool {
         custom_grammar: None,
         name: NAME.into(),
-        description: "Wait for inbox mail, not a fixed delay. Unread mail returns immediately. \
+        description: "Wait for inbox mail after dispatching a subagent or while awaiting its result. \
+            Unread mail returns immediately. The wait suspends only while a subagent is active, \
+            a message is in transit, or a background process exists. Otherwise it returns skipped. \
             The message read in right after a resolved result is the message that ended the wait, \
             whatever its kind. Do not repeat a skipped or timed-out wait blindly.".into(),
         side_effect: false,

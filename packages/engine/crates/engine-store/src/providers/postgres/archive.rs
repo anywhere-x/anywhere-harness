@@ -877,11 +877,11 @@ async fn rebuild(
              last_completed, config, config_seq, config_request_id, config_occurred_at, source_principal,
              parent_call_id, definition_name, task_title, processes_rev, tool_sources, creation_request_id,
              inherited_subagents, config_sources, subagent_result, last_input_at, rewind_seq, creation_content_digest,
-             dispatch_run, first_round_started_at, first_round_finished_at, answer_seq, agent_name, model_metrics)
+             dispatch_run, first_round_started_at, first_round_finished_at, answer_seq, agent_name, model_metrics, compaction_archives)
          VALUES ($1, $2, $3, $4, 'created', 'idle', $5, $6,
                  CASE WHEN $4::text IS NULL THEN $6 ELSE 0 END,
                  $7, $7, $7, $7, $8, $9, $10, $11,
-                 $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $7, $25, $26, $27, $28::text::jsonb, $29, $30, $31, $32, $33::text::jsonb, $34, $35, $36, $37, $38)",
+                 $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $7, $25, $26, $27, $28::text::jsonb, $29, $30, $31, $32, $33::text::jsonb, $34, $35, $36, $37, $38, $39)",
     )
     .bind(target.session_id)
     .bind(target.agent_id)
@@ -922,7 +922,7 @@ async fn rebuild(
     .bind(state.first_round_finished_at)
     .bind(state.answer_seq)
     // BL-30: the agent name comes back from `session.created`, NULL on an older row.
-    .bind(state.agent_name).bind(state.model_metrics)
+    .bind(state.agent_name).bind(state.model_metrics).bind(state.compaction_archives.encode()?)
     .execute(&mut *connection)
     .await
     .map_err(query_error)?;

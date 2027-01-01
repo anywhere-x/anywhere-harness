@@ -368,7 +368,7 @@ mod tests {
             has_blocks: false,
             has_previous_completion: false,
             context_used: Some(0),
-            context_archive_seq: 0,
+            has_archives: false,
         };
         let boundary = boundary(1, json!({})).observation_capture(false).unwrap();
         let tools = dispatch().observation_capture(false).unwrap();
@@ -387,7 +387,7 @@ mod tests {
                 ..head
             }));
             assert!(!capture.complete(ObservationHead {
-                context_archive_seq: 7,
+                has_archives: true,
                 ..head
             }));
         }
@@ -408,7 +408,7 @@ mod tests {
             ..head
         }));
         assert!(!completed.complete(ObservationHead {
-            context_archive_seq: 7,
+            has_archives: true,
             ..head
         }));
         close.rows[2] = row(RunRowKind::RunEnded, json!({"outcome":"failed"}));

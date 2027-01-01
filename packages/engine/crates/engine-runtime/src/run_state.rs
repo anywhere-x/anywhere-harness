@@ -114,6 +114,14 @@ pub fn tool_result_char_limit(config: &EffectiveConfig, position: Option<(usize,
     let context = config.value.get("context").and_then(Value::as_object);
     let window = effective_context_window(&config.value);
     let tokens = |key| {
+        // A declared value that is neither a non-negative integer nor `"N%"`
+        // (`"abc"`, `-1`, `1.5`, `true`) yields `None` here and is left out of
+        // the minimum below, so the quota falls back to the other limit — which
+        // defaults to `DEFAULT_TOOL_PREVIEW_PERCENT` when its key is absent.
+        // Invalid declarations are already rejected by the admission layer (the
+        // request-config contract); this path is defensive only and never runs
+        // for an admitted configuration. An absent key is the legitimate case
+        // and takes the default directly.
         let percent = match context.and_then(|context| context.get(key)) {
             Some(value) => {
                 if let Some(tokens) = value.as_u64() {
@@ -169,6 +177,51 @@ mod tool_result_budget_tests {
             assert_eq!(tool_result_char_limit(&batch, Some((index, 4))), expected);
         }
         assert_eq!(tool_result_char_limit(&batch, None), 8);
+    }
+
+    // @proves CF-11 TL-19
+    // Defensive fallback for an undeclarable value. The invalid limit is left
+    // out of the minimum; the quota then comes from the other limit, which —
+    // when its key is absent — is the default percent. So an undeclarable value
+    // never yields "unlimited" on its own: the default still bounds the result.
+    #[test]
+    fn undeclarable_limit_values_fall_back_to_the_default_percent() {
+        // Absent key: the default percent applies (10% of 100 tokens = 40 chars).
+        assert_eq!(tool_result_char_limit(&with_context(json!({"window": 100})), None), 40);
+
+        // Only tool_result_limit is declared and it is undeclarable: it is
+        // dropped, and the absent batch limit contributes the default percent.
+        // The result equals the default (40), not the no-budget sentinel.
+        for invalid in [json!("abc"), json!(-1), json!(1.5), json!(true)] {
+            let context = json!({"window": 100, "tool_result_limit": invalid.clone()});
+            assert_eq!(
+                tool_result_char_limit(&with_context(context), None),
+                40,
+                "{invalid} must be replaced by the default percent"
+            );
+        }
+
+        // The same undeclarable value on the batch limit leaves the declared
+        // single limit as the only bound (5 tokens = 20 chars).
+        for invalid in [json!("abc"), json!(-1), json!(1.5), json!(true)] {
+            let context = json!({"window": 100, "tool_result_limit": 5, "tool_result_batch_limit": invalid});
+            assert_eq!(tool_result_char_limit(&with_context(context), None), 20);
+        }
+
+        // An undeclarable value never wins over a legal declaration: the
+        // smaller legal limit still binds when the other is invalid.
+        let invalid = with_context(json!({"window": 100, "tool_result_limit": 3, "tool_result_batch_limit": "x"}));
+        assert_eq!(tool_result_char_limit(&invalid, None), 12);
+
+        // The contract (`ContextTextLimit`: integer with `minimum: 1`, or `"N%"`)
+        // already rejects an explicit zero, so this is the existing behaviour of
+        // the defensive path, not a declaration the contract permits. An
+        // integer is returned as declared before the one-token floor applies,
+        // so zero yields a zero quota.
+        let zero = with_context(json!({"window": 100, "tool_result_limit": 0}));
+        assert_eq!(tool_result_char_limit(&zero, None), 0);
+        let both = with_context(json!({"window": 100, "tool_result_limit": 7, "tool_result_batch_limit": 3}));
+        assert_eq!(tool_result_char_limit(&both, None), 12);
     }
 }
 

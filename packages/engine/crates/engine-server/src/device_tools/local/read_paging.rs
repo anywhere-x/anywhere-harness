@@ -9,7 +9,7 @@
 //!
 //! @scenario read-page-unicode-continuation@0c7c129c1ff2d99d
 
-use std::{collections::BTreeSet, num::NonZeroU64, path::PathBuf, sync::Arc};
+use std::{num::NonZeroU64, path::PathBuf, sync::Arc};
 
 use anywhere_engine_core::{PortFuture, SystemReminder, ToolCall, ToolMessage, ToolStatus, Value as Arg};
 use anywhere_engine_runtime::{

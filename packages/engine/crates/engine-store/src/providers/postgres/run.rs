@@ -434,7 +434,7 @@ impl PostgresProvider {
                 // very task. Say so before joining the group: a caller that
                 // then waits for the group's driver ran SQL, so it is not a
                 // peer. The caller declares; the queue never infers from phases.
-                let mut ticket = self.results.enqueue(request, Some(std::time::Duration::from_millis(1)));
+                let mut ticket = self.results.coalesce(request);
                 if notice.is_some() && let Some(ticket) = ticket.as_mut() {
                     ticket.ran_own_sql();
                 }

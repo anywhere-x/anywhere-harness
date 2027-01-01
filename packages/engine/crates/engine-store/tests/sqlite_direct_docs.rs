@@ -8,8 +8,8 @@
 //! version.revision]`, byte for byte. Whatever the commit cannot rebuild from
 //! what it already read and wrote is `None`, and the reader stays the source.
 //!
-//! On SQLite a main agent that has a subagent directory is one of those cases:
-//! the directory needs every child row, which this commit does not read.
+//! An unchanged directory needs no upserts. Pending child wait documents
+//! and changes after the captured floor still require the authorized reader.
 
 #[path = "support/text_close_compaction.rs"]
 mod batch;
@@ -518,21 +518,16 @@ async fn a_later_text_close_names_the_run_before_it() {
 
 // @proves C-03 SV-10
 #[tokio::test]
-async fn sqlite_text_close_with_a_subagent_directory_leaves_the_reader_the_batch() {
+async fn sqlite_text_close_publishes_only_the_interval_after_a_child_dispatch() {
     let fixture = Fixture::new().await;
     let (lease, version) = fixture.start(None).await;
-    // The Run first dispatches one subagent, so the directory is no longer
-    // empty and is versioned by every later revision of the main agent.
+    // The dispatch is outside the new interval. It must not force a reload.
     let version = fixture.dispatch_child(&lease, version).await;
     // The final answer is the next step, a text-only final batch.
     let closed = fixture
         .committed(&lease, version, &metered_close("fast", "the final answer", None))
         .await;
-    assert!(
-        closed.observation.is_none(),
-        "the subagent directory is read by the authorized reader on SQLite"
-    );
-    let docs: Value = serde_json::from_slice(&fixture.read_back(&closed).await).unwrap();
+    let docs = assert_same_as_reader(&fixture, &closed).await;
     assert!(docs["docs"].get("subagents").is_none());
     assert!(docs["docs"].get("inbox").is_none(), "{docs}");
 }

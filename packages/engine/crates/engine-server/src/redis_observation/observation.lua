@@ -90,8 +90,9 @@ if op == 'live_load_items' then
 end
 
 if op == 'live_fence' then
-    local state = redis.call('HMGET', progress, 'etag', 'incarnation', 'version', 'owner')
-    if not state[1] or state[4] == '' or redis.call('HEXISTS', progress, 'r:' .. ARGV[2]) == 0 then return {} end
+    local state = redis.call('HMGET', progress, 'etag', 'incarnation', 'version', 'owner', 'r:' .. ARGV[2])
+    if not state[1] or state[4] == '' or not state[5] then return {} end
+    state[5] = nil
     return state
 end
 
@@ -274,43 +275,65 @@ local function publish_live(version, nonce, retained, max_bytes, event, trimmed)
     return result
 end
 
-local function publish_model_events(events, retained, max_bytes, on_prefix)
-    local first, second = unpack(events)
-    -- Preserve the command ordering when Redis cannot confirm access to
-    -- the writes that would otherwise be deferred past the second append.
-    if not second or not redis.acl_check_cmd
-        or not redis.acl_check_cmd('HSET', versions, 'stream_bytes', 0, 'live', first[1])
-        or not redis.acl_check_cmd('PEXPIREAT', versions, deadline) then
-        local result = publish_live(first[1], first[2], retained, max_bytes, first[3])
-        if second then
-            local trimmed = {}
-            local ok, published = pcall(publish_live, second[1], second[2], retained, max_bytes, second[3], trimmed)
-            if not ok then
-                if trimmed.bytes then redis.call('HSET', versions, 'stream_bytes', trimmed.bytes) end
-                if on_prefix then on_prefix() end
-                error(published, 0)
-            end
-            result[3] = published[2]
+local function publish_events(first_kind, first, second, retained, max_bytes, on_prefix)
+    local docs = first_kind == 'docs_batch'
+    local function failed_second(first_bytes, reason)
+        if docs then
+            -- The docs record is already in the ring. Keep the preview for
+            -- repair and report exactly the prefix that subscribers can see.
+            notify()
+            return {'docs_only', first_bytes}
         end
-        return result
+        if on_prefix then on_prefix() end
+        error(reason, 0)
+    end
+
+    if not second then
+        return publish_live(first[1], first[2], retained, max_bytes, first[3])
+    end
+    -- Preserve command order if Redis cannot check access to the metadata
+    -- writes that would otherwise be deferred past the second append.
+    if not redis.acl_check_cmd
+        or not redis.acl_check_cmd('HSET', versions, 'stream_bytes', 0, 'live', second[1])
+        or not redis.acl_check_cmd('PEXPIREAT', versions, deadline) then
+        local trimmed = {}
+        local ok, prefix = pcall(append, first_kind, first[1], first[2], retained, max_bytes, first[3], trimmed)
+        if not ok then
+            if trimmed.bytes then redis.call('HSET', versions, 'stream_bytes', trimmed.bytes) end
+            error(prefix, 0)
+        end
+        expire_versions()
+        trimmed = {}
+        local appended, live = pcall(publish_live, second[1], second[2], retained, max_bytes, second[3], trimmed)
+        if not appended then
+            if trimmed.bytes then redis.call('HSET', versions, 'stream_bytes', trimmed.bytes) end
+            return failed_second(prefix[2], live)
+        end
+        return {docs and 'retired' or 'published', prefix[2], live[2]}
     end
 
     local count, total = stream_usage(retained)
-    local first_bytes, next_count, next_total =
-        append_record('live', first[1], first[2], retained, max_bytes, first[3], count, total)
-    local trimmed = {bytes = next_total}
+    local trimmed = {}
+    local written, first_bytes, next_count, next_total =
+        pcall(append_record, first_kind, first[1], first[2], retained, max_bytes, first[3], count, total, trimmed)
+    if not written then
+        if trimmed.bytes then redis.call('HSET', versions, 'stream_bytes', trimmed.bytes) end
+        error(first_bytes, 0)
+    end
+    trimmed.bytes = next_total
     local ok, second_bytes, _, final_total =
         pcall(append_record, 'live', second[1], second[2], retained, max_bytes, second[3], next_count, next_total, trimmed)
-    -- Redis does not roll back a failed script. If the second append fails,
-    -- keep the metadata the first append would already have committed.
-    redis.call('HSET', versions, 'stream_bytes', ok and final_total or trimmed.bytes,
-        'live', ok and second[1] or first[1])
-    expire_versions()
-    if not ok then
-        if on_prefix then on_prefix() end
-        error(second_bytes, 0)
+    -- Redis does not roll back a failed script. An accepted docs_batch does
+    -- not advance the live watermark until the live removal also succeeds.
+    if not ok and docs then
+        redis.call('HSET', versions, 'stream_bytes', trimmed.bytes)
+    else
+        redis.call('HSET', versions, 'stream_bytes', ok and final_total or trimmed.bytes,
+            'live', ok and second[1] or first[1])
     end
-    return {'published', first_bytes, second_bytes}
+    expire_versions()
+    if not ok then return failed_second(first_bytes, second_bytes) end
+    return {docs and 'retired' or 'published', first_bytes, second_bytes}
 end
 
 local function unsigned(value)
@@ -478,7 +501,7 @@ if op == 'live_model_transition' then
             local removal = events[2]
             result = publish_live(removal[1], removal[2], retained, max_bytes, removal[3])
         else
-            result = publish_model_events(events, retained, max_bytes, tool_start and store_prefix or nil)
+            result = publish_events('live', events[1], events[2], retained, max_bytes, tool_start and store_prefix or nil)
         end
     end
     if #removed > 0 then redis.call('HDEL', progress, unpack(removed)) end
@@ -506,8 +529,14 @@ if op == 'live_items_commit' or op == 'live_remove_unwatched' or op == 'live_rea
     -- A new reader requires a docs cue before removal. The unwatched
     -- operation has no stream keys and must never take a publishing path.
     local ready = op == 'live_ready_step'
-    local capture = (op == 'live_remove_unwatched' or ready) and change == 'capture'
+    local terminal = (op == 'live_remove_unwatched' or ready) and change == 'terminal'
+    local capture = terminal or ((op == 'live_remove_unwatched' or ready) and change == 'capture')
     local first_removal = ready and 21 or (capture and 18 or 16)
+    local next_version, expiry
+    if terminal then
+        next_version, expiry = ARGV[first_removal], ARGV[first_removal + 1]
+        first_removal = first_removal + 2
+    end
     if ready and not capture then return {'conflict'} end
     if op == 'live_remove_unwatched' and not capture and (active > 0 or change ~= 'remove') then
         return {'conflict'}
@@ -579,23 +608,9 @@ if op == 'live_items_commit' or op == 'live_remove_unwatched' or op == 'live_rea
 
     local result = {'skipped'}
     if active > 0 and ready then
-        -- Commit the ordered stream prefix before changing any preview.
-        -- A failure on either append can leave the ring trimmed.
-        local trimmed = {}
-        local ok, docs = pcall(append, 'docs_batch', ARGV[18], ARGV[19], retained, max_bytes, ARGV[20], trimmed)
-        if not ok then
-            if trimmed.bytes then redis.call('HSET', versions, 'stream_bytes', trimmed.bytes) end
-            error(docs, 0)
-        end
-        expire_versions()
-        trimmed = {}
-        local appended, live = pcall(publish_live, revision, nonce, retained, max_bytes, event, trimmed)
-        if not appended then
-            if trimmed.bytes then redis.call('HSET', versions, 'stream_bytes', trimmed.bytes) end
-            notify()
-            return {'docs_only', docs[2]}
-        end
-        result = {'retired', docs[2], live[2]}
+        result = publish_events('docs_batch', {ARGV[18], ARGV[19], ARGV[20]},
+            {revision, nonce, event}, retained, max_bytes)
+        if result[1] == 'docs_only' then return result end
     elseif active > 0 then
         result = publish_live(revision, nonce, retained, max_bytes, event)
     end
@@ -616,8 +631,16 @@ if op == 'live_items_commit' or op == 'live_remove_unwatched' or op == 'live_rea
         fields[#fields + 1] = next_run_count
         if run_count == 0 then redis.call('ZADD', directory, 0, member) end
     end
+    if terminal then
+        -- Rotate the binding only after both records were accepted. No
+        -- delayed progress under the old writer can resurrect the Run.
+        fields[#fields + 1] = 'version'
+        fields[#fields + 1] = next_version
+        fields[#fields + 1] = 'owner'
+        fields[#fields + 1] = ''
+    end
     redis.call('HSET', progress, unpack(fields))
-    -- Activation made this writer's hash persistent; HSET preserves it.
+    if terminal then redis.call('PEXPIRE', progress, expiry) end
     if active > 0 then notify() end
     if inserting and ARGV[21] == 'preview' then
         return {'inserted', revision, tostring(count), tostring(bytes), unpack(result)}

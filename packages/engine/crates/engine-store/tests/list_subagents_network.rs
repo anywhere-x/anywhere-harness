@@ -189,6 +189,15 @@ async fn assert_directory(
     assert_eq!(page.total, 11);
     assert_eq!(page.upper.as_deref(), Some("c-10"));
     assert_eq!(page.agents.len(), 11); // Includes the one-row lookahead.
+    // Empty pages still carry caller authority and the original upper bound;
+    // the outer join must not manufacture an agent from the proof row.
+    for (ceiling, expected_total) in [("c-10", 11), ("a", 0)] {
+        let end = DirectoryWindow { after: Some(ceiling.into()), upper: Some(ceiling.into()) };
+        let empty = store.subagent_directory(CALLER, token, end).await.unwrap();
+        assert_eq!(empty.upper.as_deref(), Some(ceiling));
+        assert_eq!(empty.total, expected_total);
+        assert!(empty.agents.is_empty());
+    }
     assert_eq!(page.agents[0].title.as_deref(), Some("task 0"));
     assert_eq!(page.agents[0].state, "dispatched");
     assert!(page.agents[0].work.is_none());

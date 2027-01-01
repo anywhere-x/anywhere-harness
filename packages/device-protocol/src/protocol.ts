@@ -6,7 +6,7 @@ import { canonicalize } from 'json-canonicalize';
 import { visit } from 'jsonc-parser';
 import type { DeviceRequest, DeviceResponse, DeviceRequestFingerprintProjection, DeviceAdmissionClockSample, DeviceFacts as ContractFacts, DeviceIdentityHandshake, DeviceSandboxPolicy, DeviceExecParams, EndpointFrame } from './generated.js';
 import type { DeviceExecOptions, ExecPolicy } from './index.js';
-import { DEVICE_CLIENT_DEFAULTS } from './generated.js';
+import { DEVICE_CLIENT_DEFAULTS, DEVICE_REVERSE_IPC_VERSION } from './generated.js';
 export type * from './generated.js';
 export type { DeviceAuthorizationContext, DeviceContextOptions, TrustedHostContextOptions, TerminalResizeOptions } from './device.js';
 export { DEVICE_HTTP_BINDING, DEVICE_CLIENT_DEFAULTS, DEVICE_ENDPOINT_LIMITS, DEVICE_ENDPOINT_ROUTES, DEVICE_ENDPOINT_CLOSE_CODES } from './generated.js';
@@ -21,6 +21,14 @@ const manifest=asset('manifest.json');
 // The one place the protocol's version is stated. It is read from the manifest the contract
 // build produces, so a schema and its runtime can never disagree about it.
 export const DEVICE_PROTOCOL_VERSION:number=manifest.protocol_version;
+// The private reverse host IPC (the trusted Node host and its Rust child) pairs on this version
+// alone, by the rule the Local frame pairs on above. Its type is the literal the contract build
+// generated from reverse-host-ipc.schema.json, so a host built for another version does not
+// type-check; the manifest must state that same number, or the two authorities have drifted.
+if (manifest.reverse_ipc_version !== DEVICE_REVERSE_IPC_VERSION) throw new Error('manifest.json reverse_ipc_version disagrees with the generated reverse host IPC version');
+// Re-exported by name: the package's `export *` carries this module's own declarations, and an
+// imported binding is not one. The host reads the version from here, as it reads the protocol's.
+export { DEVICE_REVERSE_IPC_VERSION };
 export const DEVICE_OPERATIONS:readonly string[]=Object.freeze([...operations.$defs.operation.enum]);
 export const DEVICE_OPERATION_GRANTS: readonly string[] = Object.freeze([...DEVICE_OPERATIONS, ...operations.$defs.file_mutation_grant.enum]);
 // The contract's grouped base64 regexp exhausts V8's stack on valid 16 MiB

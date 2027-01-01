@@ -611,7 +611,7 @@ async fn install_projection(
             timeline_reset_rev = COALESCE($21, timeline_reset_rev), tool_sources = $22, inherited_subagents = $23,
             config_sources = $24::text::jsonb, rewind_seq = $25,
             open_model_seq = NULL, open_model_outcome = NULL, open_tools = NULL, last_model_transport = NULL,
-            context_used = NULL, context_archive_seq = 0
+            context_used = NULL, context_archive_seq = 0, compaction_archives = $26
          WHERE session_id = $1 AND agent_id = $2 AND product_id = $3 AND parent_agent_id IS NULL",
     )
     .bind(target.session_id).bind(target.agent_id).bind(owner).bind(state.metadata).bind(head).bind(revision)
@@ -621,6 +621,7 @@ async fn install_projection(
     .bind(reset_revision).bind(state.tool_sources.encode()?).bind(inherited_subagents)
     .bind(config_sources)
     .bind(state.rewind_seq)
+    .bind(state.compaction_archives.encode()?)
     .execute(&mut *connection).await.map_err(query_error)?;
     if changed.rows_affected() != 1 {
         return Err(StoreError::InconsistentState);

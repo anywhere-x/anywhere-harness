@@ -45,45 +45,29 @@ pub(crate) fn compact_instruction(input: &str) -> Option<String> {
     )
 }
 
-/// The public `content` preview of one queued inbox item (SV-07/SV-08 `inbox_snapshot`,
-/// `docs.inbox`). The kind decides how far the body is published:
+/// The public `content` of one queued inbox item (SV-07/SV-08 `inbox_snapshot`,
+/// `docs.inbox`). Every kind publishes its body as committed (V-13: no clip,
+/// no ellipsis) except a pending compaction, which publishes its instruction
+/// only. A subagent's message (`subagent_message`) and a subagent's result
+/// (`subagent_result`) publish their body too (SA-13, SA-04): both are
+/// deliveries the child **handed to its parent**, not model output on the
+/// parent's timeline. Each agent masks model output on its own timeline; a
+/// delivered message is shown as delivered, which is the text the parent model
+/// reads. The child's own timeline still masks its answer under the child's
+/// step configuration, and the subagent directory's `result_preview` is still
+/// read from that masked answer card.
 ///
-/// - a pending compaction publishes its instruction only;
-/// - a user message and a background-process notice publish their body;
-/// - a subagent's message (`subagent_message`) and a subagent's result
-///   (`subagent_result`) publish their body too (SA-13, SA-04): both are
-///   deliveries the child **handed to its parent**, not model output on the
-///   parent's timeline. Each agent masks model output on its own timeline; a
-///   delivered message is shown as delivered, which is the text the parent
-///   model reads. The child's own timeline still masks its answer under the
-///   child's step configuration, and the subagent directory's `result_preview`
-///   is still read from that masked answer card.
-///
-/// `kind` is the stored inbox kind as the provider read it, before a pending
-/// compaction is relabelled `compact`.
-pub(crate) fn inbox_content_preview(body: &str, _kind: &str, compact: bool) -> String {
+/// The title of every kind is the title it was written with — a subagent's
+/// progress message the title it was sent with, a subagent *result* the title
+/// the parent's dispatch gave it, and a user message, system notice or process
+/// notice its own — so the providers publish `title` as read and only route
+/// `content` through here.
+pub(crate) fn inbox_content(body: &str, compact: bool) -> String {
     if compact {
-        preview(&compact_instruction(body).unwrap_or_default())
+        compact_instruction(body).unwrap_or_default()
     } else {
-        preview(body)
+        body.to_owned()
     }
-}
-
-/// The public `title` of one queued inbox item. Every kind keeps the title it
-/// was written with: a subagent's progress message the title it was sent with
-/// (SA-13, see `inbox_content_preview`), a subagent *result* the title the
-/// parent's dispatch gave it, and a user message, system notice or process
-/// notice its own. `_kind` is the stored kind `inbox_content_preview` decides
-/// on; the title does not depend on it.
-pub(crate) fn inbox_title_preview(_kind: &str, title: &str) -> String {
-    preview(title)
-}
-
-/// V-13: the public projection publishes a text as long as it was committed. The former byte
-/// clip (4096, and 40960 for a compaction card) is gone — how long a field can be is decided
-/// only by facts already in the journal, never by the projection.
-pub(crate) fn preview(text: &str) -> String {
-    text.to_owned()
 }
 
 pub(crate) fn secret_field(key: &str) -> bool {

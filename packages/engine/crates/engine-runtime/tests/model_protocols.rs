@@ -64,6 +64,9 @@ struct Reply {
     status: &'static str,
     headers: &'static str,
     body: String,
+    /// Timing-controlled alternative to `body`: each part waits, then writes its bytes.
+    /// Used to separate the first-token wait from the generation duration (M-05).
+    timed: Option<Vec<(Duration, String)>>,
 }
 
 impl Reply {
@@ -72,6 +75,17 @@ impl Reply {
             status: "200 OK",
             headers,
             body,
+            timed: None,
+        }
+    }
+
+    /// An SSE reply written in timed parts: `(wait before this part, part bytes)`.
+    fn timed_sse(parts: Vec<(Duration, String)>) -> Self {
+        Self {
+            status: "200 OK",
+            headers: "Content-Type: text/event-stream\r\n",
+            body: String::new(),
+            timed: Some(parts),
         }
     }
 
@@ -82,17 +96,29 @@ impl Reply {
             self.status, self.headers
         )
         .unwrap();
+        if let Some(parts) = self.timed {
+            for (wait, part) in parts {
+                thread::sleep(wait);
+                if write_chunk(stream, part.as_bytes()).is_err() {
+                    return; // The client may cancel the body after an explicit terminal frame.
+                }
+            }
+            let _ = stream.write_all(b"0\r\n\r\n");
+            return;
+        }
         for chunk in self.body.as_bytes().chunks(13) {
-            if write!(stream, "{:x}\r\n", chunk.len())
-                .and_then(|()| stream.write_all(chunk))
-                .and_then(|()| stream.write_all(b"\r\n"))
-                .is_err()
-            {
+            if write_chunk(stream, chunk).is_err() {
                 return; // The client may cancel the body after an explicit terminal frame.
             }
         }
         let _ = stream.write_all(b"0\r\n\r\n");
     }
+}
+
+fn write_chunk(stream: &mut TcpStream, data: &[u8]) -> io::Result<()> {
+    write!(stream, "{:x}\r\n", data.len())?;
+    stream.write_all(data)?;
+    stream.write_all(b"\r\n")
 }
 
 impl Mock {
@@ -165,6 +191,17 @@ fn data(value: Json) -> String {
 
 fn event(kind: &str, value: Json) -> String {
     format!("event: {kind}\r\n{}", data(value))
+}
+
+/// A Responses frame carrying `type` in its data, as the protocol sends it.
+fn frame(kind: &str, fields: Json) -> String {
+    let mut payload = fields.as_object().unwrap().clone();
+    payload.insert("type".into(), json!(kind));
+    event(kind, Json::Object(payload))
+}
+
+fn terminal(fields: Json) -> String {
+    frame("response.completed", json!({"response": fields}))
 }
 
 fn chat_delta(delta: Json, finish: Json) -> String {
@@ -256,6 +293,7 @@ async fn both_real_http_protocols_retry_limits_and_send_tool_results_on_the_next
                 status: "429 Too Many Requests",
                 headers: "Retry-After: 0\r\nX-Next: after-limit\r\nX-Unlisted: omit-me\r\n",
                 body: String::new(),
+                timed: None,
             },
             Reply::sse(
                 tool_stream,
@@ -707,6 +745,7 @@ async fn chat_accepts_a_complete_json_response_from_a_compatible_endpoint() {
             "choices":[{"index":0,"message":{"role":"assistant","content":"bounded"},"finish_reason":"length"}],
             "usage":{"prompt_tokens":10,"completion_tokens":2,"total_tokens":12}
         }).to_string(),
+        timed: None,
     }]);
     let effective = EffectiveModel::parse(&json!({
         "provider":CHAT, "base_url":mock.base, "name":"fixture-model", "max_tokens":2, "max_retries":0
@@ -753,6 +792,7 @@ async fn protocol_error_fields_classify_overflow_and_in_stream_limits() {
                 status: "400 Bad Request",
                 headers: "Content-Type: application/json\r\n",
                 body: http_error.into(),
+                timed: None,
             },
             Reply::sse(
                 event("error", stream_error),
@@ -961,6 +1001,181 @@ async fn a_declared_tool_title_reaches_live_and_finished_calls_but_never_the_pro
         assert_eq!(decoded.tool_calls[0].title.as_deref(), Some(TITLE), "{protocol}");
         assert_eq!(decoded.tool_calls[1].title, None, "{protocol}");
     }
+}
+
+// @proves M-05
+#[tokio::test]
+async fn throughput_excludes_the_first_token_wait_on_all_three_protocols() {
+    // Each protocol: pause (ttft), text delta, pause (generation), terminal with
+    // 4 completion tokens. The two pauses are equal, so the first-token wait is
+    // about half of the whole call: tokens/elapsed is half tokens/generation.
+    //
+    // The pauses are real wall-clock time (the fixture sleeps on an OS thread,
+    // so a paused Tokio clock cannot stand in for them), so `PAUSE` is kept
+    // small and the margin against a scheduling stall is bought by the
+    // *distinctness* gap below instead. With equal pauses, the correct rate
+    // exceeds tokens/elapsed by the ratio (2·P + j)/(P + j), where j is the
+    // overhead on the generation pause (overhead on the first pause cancels:
+    // it is in both `elapsed` and `ttft`). Staying distinct means that ratio
+    // above 1 + gap, which solves to j < P·(1 − gap)/gap. A gap of 0.25 is
+    // j < 3·P, so at P = 150 ms the correct rate stays distinct through a
+    // 450 ms stall — wider than the 400 ms pause with a 0.5 gap allowed
+    // (j < P, 400 ms; the two bounds coincide at gap 0.5, which is why that
+    // pair never showed whether the formula was right) —
+    // while each protocol waits 0.3 s instead of 0.8 s. The old rate,
+    // tokens/elapsed, fails the gap at every j because it equals the very
+    // quantity the gap measures against.
+    const PAUSE: Duration = Duration::from_millis(150);
+    const TOKENS: u64 = 4;
+    for (protocol, first, last) in [
+        (
+            "openai-responses",
+            frame("response.output_text.delta", json!({"output_index":0,"delta":"a"})),
+            terminal(json!({"status":"completed","usage":{"input_tokens":1,"output_tokens":TOKENS}})),
+        ),
+        (
+            CHAT,
+            chat_delta(json!({"content":"a"}), Json::Null),
+            chat_delta(json!({}), json!("stop"))
+                + &data(json!({"choices":[],"usage":{"prompt_tokens":1,"completion_tokens":TOKENS}}))
+                + "data: [DONE]\r\n\r\n",
+        ),
+        (
+            MESSAGES,
+            event("message_start", json!({"message":{"usage":{"input_tokens":1,"output_tokens":0}}}))
+                + &event("content_block_start", json!({"index":0,"content_block":{"type":"text","text":""}}))
+                + &event("content_block_delta", json!({"index":0,"delta":{"type":"text_delta","text":"a"}})),
+            event("content_block_stop", json!({"index":0}))
+                + &event("message_delta", json!({"delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":TOKENS}}))
+                + &event("message_stop", json!({})),
+        ),
+    ] {
+        let mock = Mock::start(vec![Reply::timed_sse(vec![
+            (PAUSE, first),
+            (PAUSE, last),
+        ])]);
+        let model = EffectiveModel::parse(&json!({
+            "provider":protocol, "base_url":mock.base, "name":"fixture-model", "max_retries":0
+        }))
+        .unwrap();
+        let reply = ModelPolicy::new(ResponsesClient::new().unwrap())
+            .call(&model, &scope(), &[], &[], None, None, |_| {})
+            .await
+            .outcome
+            .unwrap_or_else(|failure| panic!("{protocol}: {failure}"));
+        assert_eq!(reply.content, "a", "{protocol}");
+        let elapsed = Duration::from_secs_f64(reply.latency_ms / 1000.0);
+        let ttft = Duration::from_secs_f64(reply.ttft_ms / 1000.0);
+        // The fixture's timing reached the message intact.
+        assert!(ttft >= PAUSE, "{protocol}: ttft {ttft:?} < {PAUSE:?}");
+        assert!(
+            elapsed >= ttft + PAUSE,
+            "{protocol}: elapsed {elapsed:?} lacks the generation pause"
+        );
+        let whole = TOKENS as f64 / elapsed.as_secs_f64();
+        let after_first = TOKENS as f64 / (elapsed - ttft).as_secs_f64();
+        let tps = reply.throughput_tps;
+        // M-05: the denominator is the generation duration, not the whole call.
+        // The 25% band never binds (tps and after_first come from the same two
+        // fields); the gap is the assertion that separates the two algorithms.
+        assert!(
+            (tps - after_first).abs() < after_first * 0.25,
+            "{protocol}: tps {tps} is not ~tokens/(elapsed-ttft) {after_first}"
+        );
+        assert!(
+            (tps - whole).abs() > whole * 0.25,
+            "{protocol}: tps {tps} wrongly matches tokens/elapsed {whole}"
+        );
+        mock.requests();
+    }
+}
+
+// @proves M-05
+#[tokio::test]
+async fn a_single_delta_terminal_records_no_throughput() {
+    // The first delta is also the last: the generation duration is ~0, which
+    // M-05 records as 0 rather than a diverging rate.
+    let mock = Mock::start(vec![Reply::timed_sse(vec![
+        (Duration::from_millis(300), frame("response.output_text.delta", json!({"output_index":0,"delta":"x"}))),
+        (Duration::ZERO, terminal(json!({"status":"completed","usage":{"output_tokens":1}}))),
+    ])]);
+    let model = EffectiveModel::parse(&json!({
+        "provider":"openai-responses", "base_url":mock.base, "name":"fixture-model", "max_retries":0
+    }))
+    .unwrap();
+    let reply = ModelPolicy::new(ResponsesClient::new().unwrap())
+        .call(&model, &scope(), &[], &[], None, None, |_| {})
+        .await
+        .outcome
+        .unwrap();
+    assert_eq!(reply.content, "x");
+    assert!(reply.ttft_ms >= 300.0, "ttft {:?}", reply.ttft_ms);
+    assert_eq!(reply.throughput_tps, 0.0);
+    mock.requests();
+}
+
+// @proves PV-03 R-02
+#[tokio::test]
+async fn an_empty_terminal_output_is_retried_not_returned_as_an_empty_success() {
+    // `response.completed` carries `output: []`, which discards the text that
+    // arrived before it. The turn has no content and no tool call, so the
+    // adapter must not return an empty success; R-02 retries it as a missing
+    // terminal and, after the budget, reports the failure.
+    let empty_terminal = frame("response.output_text.delta", json!({"output_index":0,"delta":"discarded"}))
+        + &terminal(json!({"status":"completed","output":[]}));
+    // max_retries=1 makes two attempts; each one sees the same empty terminal.
+    let mock = Mock::start(vec![Reply::sse(
+        empty_terminal.clone(),
+        "Content-Type: text/event-stream\r\n",
+    ), Reply::sse(
+        empty_terminal,
+        "Content-Type: text/event-stream\r\n",
+    )]);
+    let model = EffectiveModel::parse(&json!({
+        "provider":"openai-responses", "base_url":mock.base, "name":"fixture-model", "max_retries":1
+    }))
+    .unwrap();
+    let result = ModelPolicy::new(ResponsesClient::new().unwrap())
+        .call(&model, &scope(), &[], &[], None, None, |_| {})
+        .await;
+    let failure = result
+        .outcome
+        .err()
+        .unwrap_or_else(|| panic!("an empty output must not be a success"));
+    assert_eq!(failure.category, FailureCategory::Retryable);
+    assert_eq!(failure.reason, FailureReason::Transport(FailureKind::MissingTerminal));
+    // One retry under the budget: both attempts saw the same empty terminal.
+    assert_eq!(result.attempts, 2);
+    assert_eq!(result.retries.len(), 1);
+    assert_eq!(result.retries[0].failure.reason, failure.reason);
+    assert_eq!(mock.requests().len(), 2);
+}
+
+// @proves S-05
+#[tokio::test]
+async fn a_model_that_answers_nothing_is_a_legitimate_empty_success_not_a_retry() {
+    // The model emits an empty text delta and a terminal with no `output` field.
+    // Nothing was discarded: this is the contract's "empty body" answer (the stop
+    // hook receives `last_assistant_text: null`), so it is returned once, not retried.
+    let empty_answer = frame("response.output_text.delta", json!({"output_index":0,"delta":""}))
+        + &terminal(json!({"status":"completed","usage":{"output_tokens":1}}));
+    let mock = Mock::start(vec![Reply::sse(
+        empty_answer,
+        "Content-Type: text/event-stream\r\n",
+    )]);
+    let model = EffectiveModel::parse(&json!({
+        "provider":"openai-responses", "base_url":mock.base, "name":"fixture-model", "max_retries":3
+    }))
+    .unwrap();
+    let result = ModelPolicy::new(ResponsesClient::new().unwrap())
+        .call(&model, &scope(), &[], &[], None, None, |_| {})
+        .await;
+    let reply = result.outcome.unwrap();
+    assert_eq!(reply.content, "");
+    assert!(reply.tool_calls.is_empty());
+    assert_eq!(reply.finished_reason, "stop");
+    assert_eq!((result.attempts, result.retries.len()), (1, 0));
+    assert_eq!(mock.requests().len(), 1);
 }
 
 use pending_fixture_config::pending_config;

@@ -372,10 +372,6 @@ pub(super) struct Stat {
     pub(super) kind: Option<EntryType>,
     pub(super) size: Option<u64>,
     pub(super) modified_at: Option<String>,
-    /// Present when the Device supports `file.stat` digests and the request
-    /// asked for one (DV-36).
-    #[serde(rename = "content_hash")]
-    pub(super) content_hash: Option<String>,
 }
 
 #[derive(Clone, Copy, Deserialize, Eq, PartialEq)]
@@ -1194,56 +1190,6 @@ impl Connected {
         self.stat_fenced(scope, id, path, None, || std::future::ready(Ok(()))).await
     }
 
-    /// A stat with the Device-declared SHA-256 of a regular file (DV-36). A
-    /// Device that answers without the digest did not declare support for it.
-    pub(super) async fn stat_hashed(
-        &self,
-        scope: &Scope<'_>,
-        id: &str,
-        path: &str,
-    ) -> Result<Stat, DeviceError> {
-        let mut stat: Stat = self
-            .call_fenced(
-                scope,
-                id,
-                "file.stat",
-                path,
-                json!({"with_hash": true}),
-                None,
-                || std::future::ready(Ok(())),
-            )
-            .await?;
-        if stat.exists
-            && (stat.kind.is_none()
-                || stat.size.is_none_or(|n| n > MAX_SAFE_INTEGER)
-                || stat
-                    .modified_at
-                    .as_ref()
-                    .is_none_or(|value| !super::clock::valid_timestamp(value)))
-        {
-            return Err(DeviceError::invalid_receipt());
-        }
-        stat.resolved_path = self
-            .os
-            .absolute(&stat.resolved_path)
-            .ok_or_else(DeviceError::invalid_receipt)?;
-        if stat.exists
-            && stat.kind == Some(EntryType::File)
-            && !stat
-                .content_hash
-                .as_deref()
-                .is_some_and(|digest| {
-                    digest.len() == 64
-                        && digest
-                            .bytes()
-                            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-                })
-        {
-            return Err(DeviceError::before_send("DEVICE_UNSUPPORTED"));
-        }
-        Ok(stat)
-    }
-
     pub(super) async fn stat_fenced<F: Future<Output = Result<(), DeviceError>> + Send>(
         &self, scope: &Scope<'_>, id: &str, path: &str,
         deadline: Option<DispatchInstant>, authorize: impl Fn() -> F + Send + Sync,
@@ -1299,20 +1245,6 @@ impl Connected {
         params["path"] = json!(path);
         self.agent_operation(scope, id, operation, params, deadline, authorize)
             .await
-    }
-
-    /// A chunked-append step of `file.write` (DV-52): the params carry `mode`
-    /// and what that mode needs, and each mode has its own receipt shape, so
-    /// the caller names the type it expects. Gated like any other write.
-    pub(super) async fn append_gated<T: DeserializeOwned>(
-        &self,
-        scope: &Scope<'_>,
-        id: &str,
-        path: &str,
-        params: Value,
-        gate: Option<DeviceGate<'_>>,
-    ) -> Result<T, DeviceError> {
-        self.call_gated(scope, id, "file.write", path, params, gate).await
     }
 
     /// File operations carry their Run's durable dispatch authority as the

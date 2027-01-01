@@ -75,7 +75,53 @@ pub struct RunnablePage {
     tied: Vec<std::ops::Range<usize>>,
 }
 
+/// Pagination continues in exactly one of two ordered ranges. The database
+/// supplies the comparison clock, the Store selects the range and page budget.
+pub(crate) struct RunnableScan {
+    pub limit: usize,
+    pub seek: RunnableSeek,
+}
+
+pub(crate) enum RunnableSeek {
+    First,
+    Expired(RunnableCursor, f64),
+    Unleased(RunnableCursor),
+}
+
+impl RunnableScan {
+    pub(crate) fn plan(limit: usize, after: Option<&RunnableCursor>) -> Option<Self> {
+        if limit == 0 {
+            return None;
+        }
+        let seek = match after {
+            None => RunnableSeek::First,
+            Some(cursor) => match cursor.expires_at {
+                Some(at) => RunnableSeek::Expired(cursor.clone(), at),
+                None => RunnableSeek::Unleased(cursor.clone()),
+            },
+        };
+        Some(Self { limit: limit.min(MAX_RUNNABLE_AGENTS), seek })
+    }
+}
+
+/// Both cloud stores return one ordered statement snapshot. A non-null
+/// deadline precedes all unleased work. Neither result confers ownership.
+pub(crate) type RunnableRow = (String, String, String, Option<f64>);
+
 impl RunnablePage {
+    pub(crate) fn from_rows(limit: usize, rows: Vec<RunnableRow>) -> Self {
+        let mut expired = Vec::new();
+        let mut unleased = Vec::new();
+        for (session_id, agent_id, product_id, expiry) in rows {
+            let target = WakeTarget { session_id, agent_id, product_id };
+            match expiry {
+                Some(at) => expired.push((target, at)),
+                None => unleased.push(target),
+            }
+        }
+        Self::from_targets(limit, expired, unleased)
+    }
+
     /// Vary the local launch order only within a group of equally urgent
     /// candidates that cannot fit in one startup window. Pagination always
     /// continues from the original Store order, even after a failed claim.

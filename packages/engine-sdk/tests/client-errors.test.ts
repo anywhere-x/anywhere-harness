@@ -383,8 +383,6 @@ test("an unreachable engine preserves TransportError without promising safe rese
 const OPEN_DEVICE_CODES = [
   { code: "PERMISSION_DENIED", status: 403, category: "auth", recovery: "none",
     evidence: { dispatch_stage: "not_sent", result_certainty: "not_executed" } },
-  { code: "RESOURCE_EXHAUSTED", status: 503, category: "transient", recovery: "retry",
-    evidence: { dispatch_stage: "not_sent", result_certainty: "not_executed" } },
   { code: "DEVICE_PROTOCOL_VIOLATION", status: 502, category: "device", recovery: "check_device",
     evidence: { dispatch_stage: "sent", result_certainty: "unknown" } },
 ] as const;
@@ -431,6 +429,30 @@ for (const { code, status, category, recovery, evidence } of OPEN_DEVICE_CODES) 
       error.category === category && error.recovery === recovery);
   });
 }
+
+// RESOURCE_EXHAUSTED is a catalogue code (05-sdk/errors.md, 503): the engine itself answers it
+// when its upload slots are full, so it may not stay an open Device code. Moving it into the
+// catalogue must not change what the product reads off it: still `transient`, still `retry`.
+// Pinned through the real client path so the wire shape, not a helper, is what is asserted.
+test("RESOURCE_EXHAUSTED is a catalogue code and keeps its transient recovery", async () => {
+  assert.equal(ERROR_CODES.includes("RESOURCE_EXHAUSTED"), true);
+  const seen: { url: string; init?: RequestInit }[] = [];
+  const client = deviceRouteClient("/v1/devices/files/write",
+    { error: "RESOURCE_EXHAUSTED", detail: "Device upload capacity is temporarily busy",
+      dispatch_stage: "not_sent", result_certainty: "not_executed" }, 503, seen);
+  await assert.rejects(client.filesWrite(deviceWorkspace(), "a.txt", new Uint8Array([1]), { requestId: "req-1" }), (error: unknown) => {
+    assert.ok(error instanceof EngineError);
+    assert.equal(error.code, "RESOURCE_EXHAUSTED");
+    assert.equal(error.status, 503);
+    assert.equal(error.dispatch_stage, "not_sent");
+    assert.equal(error.result_certainty, "not_executed");
+    assert.equal(error.retryable, false, "the catalogue declares no safe resend");
+    assert.equal(error.category, "transient");
+    assert.equal(error.recovery, "retry");
+    return true;
+  });
+  assert.equal(seen.length, 1);
+});
 
 test("a Device producer code the SDK has never seen is not filed under a wrong category", async () => {
   const seen: { url: string; init?: RequestInit }[] = [];

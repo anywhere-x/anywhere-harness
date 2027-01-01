@@ -10,9 +10,8 @@ use crate::store::{
     commit::projection::FoldedRow,
     step_mask::CommitMask,
     observe::{
-        TimelineCoordinate, TimelineEntry, TimelineKind,
+        TimelineEntry, card::written_entries,
         projection::{CardWrite, PriorCard, TerminalCoordinates, TextTerminal, TimelineFact, timeline_patches},
-        decode_timeline_card, timeline_fields, validate_tool_card,
     },
 };
 
@@ -493,15 +492,13 @@ impl Checkpoint<'_> {
     }
 
     fn entries(&self, writes: &[CardWrite], updates: &[CardWrite]) -> Option<Vec<TimelineEntry>> {
-        if self.capture_public_entries
-            && writes.len() + updates.len() <= crate::store::observe::MAX_TIMELINE_CHANGES
-            && writes.iter().chain(updates).map(|card| card.payload.len()).sum::<usize>()
-                <= crate::store::observe::docs::MAX_DOCS_BATCH_BYTES
-        {
-            writes.iter().chain(updates).map(|card| self.entry(card)).collect()
-        } else {
-            None
+        if !self.capture_public_entries {
+            return None;
         }
+        written_entries(
+            self.target.agent_id, self.run_id, sql_sequence(self.batch.version.revision).ok()?,
+            writes, updates,
+        )
     }
 
     async fn prior_cards(
@@ -751,42 +748,5 @@ impl CardWrite {
     fn bytes(&self) -> usize {
         self.entry_key.len() + self.kind.name().len() + self.request_id.as_deref().map_or(0, str::len)
             + self.payload.len() + 200
-    }
-}
-
-impl Checkpoint<'_> {
-    /// R-06. The public entry of a card this checkpoint wrote, in the shape the
-    /// committed read gives it: the same allowlisted fields, the same revision,
-    /// and the stored coordinate an update kept.
-    ///
-    /// A user input still needs its compaction flag. Other cards go through
-    /// the same digest, result-coordinate and field checks as a reader. If the
-    /// public shape is unknown, leave this checkpoint to the read path.
-    fn entry(&self, card: &CardWrite) -> Option<TimelineEntry> {
-        if card.kind == TimelineKind::UserInput {
-            return None;
-        }
-        // The same two steps as the committed read: select what a stored card
-        // holds, take `replaces` out as the entry's own field, then keep only
-        // what the public projection of this kind shows.
-        let run = Some(self.run_id);
-        let mut stored = decode_timeline_card(card.kind, run, &card.entry_key, &card.payload).ok()?;
-        validate_tool_card(card.kind, run, &card.entry_key, card.last_seq, &mut stored).ok()?;
-        let replaces = match stored.remove("replaces") {
-            Some(value) => serde_json::from_value::<Vec<String>>(value).ok()?,
-            None => Vec::new(),
-        };
-        Some(TimelineEntry {
-            agent_id: self.target.agent_id.to_owned(),
-            coordinate: TimelineCoordinate { seq: card.seq, idx: card.idx },
-            entry_key: card.entry_key.clone(),
-            last_seq: card.last_seq,
-            rev: sql_sequence(self.batch.version.revision).ok()?,
-            run_id: Some(self.run_id.to_owned()),
-            step: card.step,
-            kind: card.kind,
-            replaces,
-            payload: timeline_fields(card.kind, &stored),
-        })
     }
 }

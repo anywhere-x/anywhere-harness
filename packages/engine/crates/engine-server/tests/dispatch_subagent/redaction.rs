@@ -82,6 +82,9 @@ fn contains_child_number(value: &Value) -> bool {
 #[test]
 fn child_number_matches_decoded_tokens_and_embedded_text() {
     assert!(!contains_child_number(&json!({"duration_ms": 2.1789073944091797})));
+    Private::new("child prose", "file name").check("opening", &json!({
+        "tool": {"duration_ms": 3.1261444091796875}
+    }));
     assert!(contains_child_number(&json!({"arguments": [{"length": 40917}]})));
     assert!(contains_child_number(&json!({"text": "length:40917"})));
 }
@@ -121,7 +124,6 @@ impl Private {
             raw: vec![
                 ("raw child step prose", step1_text.to_owned()),
                 ("raw child device file", secret_file.to_owned()),
-                ("child numeric term", CHILD_NUM_TERM.to_owned()),
             ],
         }
     }
@@ -133,6 +135,10 @@ impl Private {
 
     fn check(&self, surface: &str, value: &Value) {
         let serialized = value.to_string();
+        assert!(
+            !contains_child_number(value),
+            "{surface} leaked child numeric term `{CHILD_NUM_TERM}`: {serialized}"
+        );
         for (what, needle) in &self.raw {
             assert!(
                 !serialized.contains(needle.as_str()),

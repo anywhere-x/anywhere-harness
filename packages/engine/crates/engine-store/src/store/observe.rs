@@ -7,6 +7,7 @@ use serde_json::{Map, Value, value::RawValue};
 
 use super::StoreError;
 
+pub(crate) mod card;
 pub mod docs;
 pub(crate) mod input_result;
 pub(crate) mod projection;
@@ -42,6 +43,7 @@ type Fields = Map<String, Value>;
 pub(crate) type RawFields<'a> = BTreeMap<String, &'a RawValue>;
 const WORK_CARD_FORMAT_VERSION: i64 = 1;
 
+pub(crate) mod agent;
 mod context;
 pub mod output_mask;
 mod projection_fields;
@@ -57,10 +59,9 @@ pub use crate::store::step_mask::OutputMaskFactory;
 pub use context::ContextSnapshot;
 pub(crate) use context::{ContextEntry, ContextSourceCard, ContextWireInput};
 pub use output_mask::{OutputMask, runtime_shape};
-pub(crate) use projection_fields::inbox_title_preview;
 pub(crate) use projection_fields::{
-    PublicFields, expanded_journal_fields, inbox_content_preview, journal_fields,
-    oversized_journal_fields, preview, timeline_fields,
+    PublicFields, expanded_journal_fields, inbox_content, journal_fields,
+    oversized_journal_fields, timeline_fields,
 };
 pub(crate) use redaction::{
     ToolEndFact, catalog_observation_config, decode_public_metadata,

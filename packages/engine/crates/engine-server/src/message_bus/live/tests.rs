@@ -35,7 +35,7 @@ fn output(text: String) -> LiveOperation {
 }
 
 // @proves SV-13
-// @scenario live-tool-output-not-trimmed@9b202c34ab176a3d
+// @scenario live-tool-output-not-trimmed@3dae546b0ba03467
 #[test]
 fn keeps_tool_output_whole_and_counts_the_offset_in_code_points() {
     // Past the former 65536-code-point tail trim: nothing is dropped from the head.

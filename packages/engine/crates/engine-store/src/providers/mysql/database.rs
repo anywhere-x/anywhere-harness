@@ -106,6 +106,26 @@ impl MysqlProvider {
         self.pool.num_idle() == self.pool.size() as usize
     }
 
+    /// Contract tests can sample Performance Schema after MySQL has finished
+    /// recording each connection's last statement. COM_PING is outside the
+    /// SQL statement counts. Keep each checkout until all have been pinged
+    /// so a pool with multiple connections cannot hand us the same one twice.
+    #[cfg(feature = "database-contract-tests")]
+    #[doc(hidden)]
+    pub async fn test_flush_statement_counters(&self) -> Result<(), StoreError> {
+        self.bounded(async {
+            let count = self.pool.size();
+            let mut checked = Vec::with_capacity(count as usize);
+            for _ in 0..count {
+                let mut conn = self.checkout().await?;
+                conn.ping().await.map_err(backend)?;
+                conn.return_mode = ReturnMode::Clean;
+                checked.push(conn);
+            }
+            Ok(())
+        }).await
+    }
+
     /// Contract-test fixture only. The next commit group this provider opens
     /// stays open until `members` requests have joined it, so commits a test
     /// fires together form one physical batch on every host instead of only
@@ -362,6 +382,16 @@ impl MysqlProvider {
                     } else {
                         (&mut *conn).execute(raw_sql(step.mysql)).await.map_err(backend)?;
                     }
+                    if step.from == 6 {
+                        // SQLx decodes binary-collated identifiers as bytes. Keep
+                        // DISTINCT binary and convert only the final result columns.
+                        let owners = format!(
+                            "SELECT product_id COLLATE utf8mb4_0900_ai_ci, session_id COLLATE utf8mb4_0900_ai_ci,
+                                    agent_id COLLATE utf8mb4_0900_ai_ci FROM ({}) AS owners",
+                            migration::ARCHIVE_AGENTS,
+                        );
+                        migration::backfill_archives!(&mut *conn, &owners, "?", "?", "?", "?");
+                    }
                     let changed = sqlx_core::query::query("UPDATE engine_schema SET version = ? WHERE singleton = 1 AND version = ?")
                         .bind(step.from + 1).bind(step.from).execute(&mut *conn).await.map_err(backend)?;
                     if changed.rows_affected() != 1 { return Err(StoreError::UnsupportedDatabase); }
@@ -404,9 +434,9 @@ impl MysqlProvider {
                       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'archive_block'
                         AND COLUMN_NAME = 'is_main' AND DATA_TYPE = 'tinyint' AND IS_NULLABLE = 'NO')
                  -- BL-30: the agent name column, nullable for every row written before it.
-                 AND EXISTS (SELECT 1 FROM information_schema.COLUMNS
+                 AND (SELECT COUNT(*) = 2 FROM information_schema.COLUMNS
                       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'view_agent'
-                        AND COLUMN_NAME = 'model_metrics' AND DATA_TYPE = 'longtext' AND IS_NULLABLE = 'YES')
+                        AND COLUMN_NAME IN ('model_metrics','compaction_archives') AND DATA_TYPE = 'longtext' AND IS_NULLABLE = 'YES')
                      AND EXISTS (SELECT 1 FROM information_schema.COLUMNS
                       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'view_agent'
                         AND COLUMN_NAME = 'agent_name' AND DATA_TYPE = 'longtext' AND IS_NULLABLE = 'YES')
@@ -478,6 +508,17 @@ impl MysqlProvider {
                         AND MAX(CASE WHEN SEQ_IN_INDEX = 3 THEN COLUMN_NAME END) = 'parent_agent_id'
                         AND MAX(CASE WHEN SEQ_IN_INDEX = 4 THEN COLUMN_NAME END) = 'subagent_change_rev'
                         AND MAX(CASE WHEN SEQ_IN_INDEX = 5 THEN COLUMN_NAME END) = 'agent_id')
+                 -- The lease claim's owner read looks the agent up by (session_id, agent_id)
+                 -- with no product to narrow on. Name the exact key so an index rebuilt on
+                 -- another column order is refused instead of degrading every claim.
+                 AND EXISTS (SELECT 1 FROM information_schema.STATISTICS
+                     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'view_agent'
+                       AND INDEX_NAME = 'view_agent_local_identity'
+                     GROUP BY INDEX_NAME
+                     HAVING COUNT(*) = 3 AND COUNT(SUB_PART) = 0
+                        AND MAX(CASE WHEN SEQ_IN_INDEX = 1 THEN COLUMN_NAME END) = 'session_id'
+                        AND MAX(CASE WHEN SEQ_IN_INDEX = 2 THEN COLUMN_NAME END) = 'agent_id'
+                        AND MAX(CASE WHEN SEQ_IN_INDEX = 3 THEN COLUMN_NAME END) = 'product_id')
                  AND (SELECT COUNT(DISTINCT INDEX_NAME) = 2 FROM information_schema.STATISTICS
                      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'view_agent'
                        AND INDEX_NAME IN ('view_agent_child_active', 'view_agent_child_pending'))

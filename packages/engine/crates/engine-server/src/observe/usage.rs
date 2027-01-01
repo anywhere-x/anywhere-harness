@@ -84,7 +84,9 @@ tokio::task_local! {
 /// It is kept alive for that long and never read: dropping it is what returns
 /// the permit.
 enum Reservation {
-    Shared(SemaphorePermit<'static>),
+    Shared {
+        _permit: SemaphorePermit<'static>,
+    },
     #[cfg(test)]
     Private { _permit: OwnedSemaphorePermit },
 }
@@ -101,7 +103,7 @@ async fn estimate(context: Arc<ContextSnapshot>) -> Option<ContextUsageEstimate>
         let permit = pool.permits.acquire_owned().await.ok()?;
         return project(Reservation::Private { _permit: permit }, context).await;
     }
-    let reservation = Reservation::Shared(PROJECTIONS.acquire().await.ok()?);
+    let reservation = Reservation::Shared { _permit: PROJECTIONS.acquire().await.ok()? };
     project(reservation, context).await
 }
 

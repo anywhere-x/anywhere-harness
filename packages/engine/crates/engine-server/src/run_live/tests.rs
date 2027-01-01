@@ -874,6 +874,52 @@ async fn redis_first_identified_tool_delta_is_one_transition_with_an_appendable_
 
 // @proves SV-03 SV-13 MB-06 MB-08
 #[tokio::test]
+async fn a_complete_text_close_retires_the_preview_and_writer_in_one_request() {
+    use crate::redis_observation::tests::{IsolatedRedis, command_calls};
+    let redis = IsolatedRedis::start().await;
+    let writer = Arc::new(redis.bus());
+    let observer = redis.bus();
+    let mut fixture = Fixture::new().await;
+    fixture.bus = writer.clone();
+    let target = target(&fixture.run);
+    let mut watch = observer.subscribe(target).await.unwrap();
+    let mut cursor = watch.start.clone();
+    let live = fixture.attach();
+    live.progress(fixture.event(RunProgressKind::AttemptStarted));
+    live.progress(fixture.event(RunProgressKind::TextDelta("reply")));
+    assert!(matches!(next(&mut watch, &mut cursor).await, ObservationRecord::Docs { .. }));
+    for rev in [1, 2, 3] {
+        assert!(matches!(next(&mut watch, &mut cursor).await, ObservationRecord::Live(e) if e.rev == rev));
+    }
+    let version = fixture.commit(fixture.version, &[
+        row(RunRowKind::StepStarted, "step-1", json!({})),
+        row(RunRowKind::ModelCall, "model-1", json!({
+            "outcome":"completed", "attempts":1, "retries":[],
+            "usage":{"prompt_tokens":42,"completion_tokens":7},
+            "message":{"role":"assistant","content":"reply","tool_calls":[]},
+        })),
+        row(RunRowKind::StepEnded, "step-end", json!({"outcome":"completed"})),
+        ending(),
+    ]).await;
+    let docs = Arc::new(fixture.store.committed_docs(
+        target.product_id, ObserveTarget { session_id: target.session_id, agent_id: target.agent_id },
+        fixture.version.revision as i64, version.revision as i64,
+    ).await.unwrap());
+    let cue = CommitCue::from_receipt(fixture.version, version).unwrap().with_projection(Some(&docs));
+    let calls = command_calls(&writer, "evalsha").await;
+    live.committed_with_cue(&fixture.run, version, RunLiveCommit::Ended, Some(cue));
+    live.join().await;
+    assert_eq!(command_calls(&writer, "evalsha").await - calls, 1);
+    assert!(writer.stop_snapshot(target).await.unwrap().is_none());
+    let ObservationRecord::DocsBatch(batch) = next(&mut watch, &mut cursor).await else { panic!("docs first") };
+    assert_eq!(batch.encode().unwrap(), docs.encode().unwrap());
+    let ObservationRecord::Live(event) = next(&mut watch, &mut cursor).await else { panic!("missing removal") };
+    assert!(matches!(event.operation, LiveOperation::Remove { .. }));
+    watch.reader.close().await.unwrap();
+}
+
+// @proves SV-03 SV-13 MB-06 MB-08
+#[tokio::test]
 async fn ready_step_documents_and_confirmed_preview_retire_in_order_without_a_preflight() {
     use crate::redis_observation::tests::{IsolatedRedis, command_calls};
     for detach in [false, true] {

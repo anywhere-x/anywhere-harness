@@ -214,7 +214,7 @@ Linux 一对经 zig 0.17.1 交叉编译，**glibc 锁 2.28**，即产品安装�
 `/.github/workflows/platform-packages.yml` 在平台构建的同时运行发布测试、打包七个库包并预演发布。推送到 `develop` 只跑这一组库包检查。普通 PR 预演全量构建。只有 `release/<version>` 推送成功构建的包目录可用于发布。包目录包含恰好十九个同版本 tarball、`manifest.json`、`checksums.sha512` 和校验报告，GitHub 保留 90 天。清单记录仓库、构建提交、Git 源码树和运行编号。两个发布工作流在把路径交给 npm 之前，都对照 GitHub 和当前检出的代码核对来源。合并可以改变提交号，完整源码树必须一致。发布分支的写权限应限于受信任的维护者。
 
 
-平台包由一个先编好的可执行文件打成，同一个可执行文件打出来的字节相同。`npm run pack:engine` 和 `npm run pack:device` 各要三个变量：`BINARY_DIR`，放着 `anywhere-engine` 或 `anywhere-device` 的目录；`TARGET`，Cargo 三元组，例如 `aarch64-apple-darwin`；`STAGING_DIR` 和 `OUT_DIR`，两个空目录。写进包里的版本号读自 Cargo 工作区，所以要装好 Rust 工具链；命令会在 `npm run doctor` 找它的同一个地方找到它。三个目录都不能经过符号链接，因为包里只能装来自这个目录的东西、别的都不行：macOS 上 `/tmp` 和 `/var` 是指向 `/private` 的链接，所以 `mktemp -d` 会被拒绝，该用主目录下的目录。
+平台包由一个先编好的可执行文件打成，同一个可执行文件打出来的字节相同。`npm run pack:engine` 和 `npm run pack:device` 各要四个变量：`BINARY_DIR`，放着 `anywhere-engine` 或 `anywhere-device` 的目录；`TARGET`，Cargo 三元组，例如 `aarch64-apple-darwin`；`STAGING_DIR` 和 `OUT_DIR`，两个空目录。写进包里的版本号读自 Cargo 工作区，所以要装好 Rust 工具链；命令会在 `npm run doctor` 找它的同一个地方找到它。三个目录都不能经过符号链接，因为包里只能装来自这个目录的东西、别的都不行：macOS 上 `/tmp` 和 `/var` 是指向 `/private` 的链接，所以 `mktemp -d` 会被拒绝，该用主目录下的目录。
 
 后两个目录必须是空的：
 

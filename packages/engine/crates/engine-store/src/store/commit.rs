@@ -11,6 +11,7 @@ use super::{
 
 pub(crate) mod checkpoint;
 pub(crate) mod facts;
+pub(crate) mod observation;
 pub(crate) mod projection;
 pub(crate) mod queue;
 pub(crate) mod writes;
@@ -499,22 +500,21 @@ pub(crate) struct ObservationHead {
     pub(crate) has_blocks: bool,
     pub(crate) has_previous_completion: bool,
     pub(crate) context_used: Option<u64>,
-    pub(crate) context_archive_seq: i64,
+    pub(crate) has_archives: bool,
 }
 
 impl ObservationCapture {
     pub(crate) fn complete(self, head: ObservationHead) -> bool {
-        if head.is_child || head.has_blocks {
+        if head.is_child || head.has_blocks || head.has_archives {
             return false;
         }
         match self {
             Self::TextClose => true,
             Self::Tools { ends_run } => {
-                head.context_archive_seq == 0 && (ends_run || !head.has_previous_completion)
+                ends_run || !head.has_previous_completion
             }
             Self::Boundary => {
-                head.context_archive_seq == 0
-                    && !head.has_previous_completion
+                !head.has_previous_completion
                     && head.context_used.is_some()
             }
         }

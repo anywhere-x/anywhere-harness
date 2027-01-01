@@ -19,6 +19,9 @@ export const ERROR_CODES = [
   "ENGINE_UNAVAILABLE",
   "RESULT_UNKNOWN",
   "PAYLOAD_TOO_LARGE",
+  // Capacity the engine or a Device reserved for one operation is temporarily used up;
+  // the operation was not sent and a retry may succeed (05-sdk/errors.md).
+  "RESOURCE_EXHAUSTED",
   "CONTEXT_TOO_LARGE",
   "INVALID_ARGUMENT",
   "INVALID_BACKGROUND",
@@ -34,7 +37,6 @@ export const ERROR_CODES = [
   "REQUEST_CONFLICT",
   "INPUT_NOT_FOUND",
   "BLOCK_NOT_FOUND",
-  "MODEL_CONFIG_REQUIRED",
   "AGENT_BUSY",
   "ARCHIVE_BLOCKED",
   "ARCHIVE_DELETE_DISABLED",
@@ -186,7 +188,10 @@ export class ProtocolError extends Error {
  * category and a recovery so an unlisted code is never misreported as a `state` problem. */
 const DEVICE_AUTH_CODES = ["PERMISSION_DENIED", "AUTHORIZATION_REVOKED", "CREDENTIAL_INVALID", "CREDENTIAL_ROTATED"];
 const DEVICE_PROTOCOL_CODES = ["DEVICE_PROTOCOL_VIOLATION", "DEVICE_PROTOCOL_INCOMPATIBLE"];
-const TRANSIENT_CODES = ["RESOURCE_EXHAUSTED"];
+/* A code is either a catalogue entry (ERROR_CODES) or an open Device code here, never both.
+ * RESOURCE_EXHAUSTED moved into the catalogue (05-sdk/errors.md); its category and recovery
+ * are decided below as the catalogue codes are, with the same answers as before. */
+const TRANSIENT_CODES = [];
 
 function categoryOf(code: string): ErrorCategory {
   if (code === "UNAUTHORIZED" || code === "FORBIDDEN" || DEVICE_AUTH_CODES.includes(code)) return "auth";
@@ -194,7 +199,7 @@ function categoryOf(code: string): ErrorCategory {
       code === "NOT_A_FILE" || code === "NOT_A_DIRECTORY" || code === "PROCESS_NOT_FOUND" ||
       code === "PROCESS_LOG_UNAVAILABLE") return "device";
   if (code === "INVALID_ARGUMENT" || code === "INVALID_BACKGROUND" || code === "INVALID_CONFIG" || code === "PAYLOAD_TOO_LARGE") return "input";
-  if (TRANSIENT_CODES.includes(code)) return "transient";
+  if (code === "RESOURCE_EXHAUSTED") return "transient";
   if (!ERROR_CODES.includes(code as ErrorCode)) return "unknown";
   return "state";
 }
@@ -206,7 +211,7 @@ function recoveryOf(code: string): ErrorRecovery {
   if (code === "INVALID_ARGUMENT" || code === "INVALID_BACKGROUND" || code === "INVALID_CONFIG" || code === "PAYLOAD_TOO_LARGE") return "fix_input";
   // A protocol violation is the device's answer, not the request's: check the device before another try.
   if (DEVICE_PROTOCOL_CODES.includes(code)) return "check_device";
-  if (TRANSIENT_CODES.includes(code)) return "retry";
+  if (code === "RESOURCE_EXHAUSTED") return "retry";
   if (!ERROR_CODES.includes(code as ErrorCode)) return "unknown";
   return "none";
 }

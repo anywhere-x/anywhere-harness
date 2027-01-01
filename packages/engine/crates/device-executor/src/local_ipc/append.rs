@@ -301,6 +301,21 @@ fn too_large() -> Fault {
     Fault::rejected("RESOURCE_EXHAUSTED", "Chunk exceeds the Local write limit")
 }
 
+/// The most bytes one entry of `target` may accumulate. A `file.write` is
+/// bounded by its frame cap chunk by chunk and has no separate whole; an
+/// `asset.unpack` is bounded as one package, because its `commit` reads the
+/// whole staged file back to validate and publish it, exactly as the ordinary
+/// path decodes the whole `data_b64` (DV-52).
+fn whole_limit(target: Target) -> Option<u64> {
+    match target {
+        Target::Write => None,
+        // An unpack is bounded as one package, and a pack's snapshot is made
+        // whole at `begin` under `asset.pack`'s own bounds; neither takes a chunk.
+        Target::Unpack => Some(asset::ARCHIVE_BYTES as u64),
+        Target::Pack => None,
+    }
+}
+
 /// The target a mode names, before resolution: the path a write publishes to,
 /// or the safe relative name of the copy an unpack publishes.
 fn named(target: Target, root: &str, params: &ModeParams) -> Result<PathBuf, Fault> {
@@ -432,6 +447,16 @@ impl AppendRegistry {
         }
         let mut entries = self.lock()?;
         let append = self.locate(&mut entries, target, params)?;
+        // The whole is bounded before anything is written, so a refused chunk
+        // leaves the entry exactly as the last accepted chunk had it: same
+        // bytes, same length, same digest, still open to an `abort` or to a
+        // `commit` of what is already there (DV-52).
+        if let Some(limit) = whole_limit(target) {
+            let accumulated = append.size.saturating_add(chunk.len() as u64);
+            if accumulated > limit {
+                return Err(asset::archive_limit());
+            }
+        }
         append.idle_since = Instant::now();
         append.file.write_all(&chunk).map_err(files::file_error)?;
         append.hash.update(&chunk);
@@ -1091,5 +1116,144 @@ mod tests {
         assert_eq!(registry.live_temporaries(), vec![temporary(&registry, &fifth)], "only the new entry is left");
         assert!(!fresh_temp.exists() && !snapshot_temp.exists(), "every idle entry is released");
         assert!(fs::read_dir(&source).unwrap().count() == 1, "the source was not written into");
+    }
+
+    // @proves DV-52
+    //
+    // The segmented `asset.unpack` exists for a package larger than one
+    // frame, not for a package larger than `asset.unpack` accepts at all: the
+    // ordinary path refuses a package past `ARCHIVE_BYTES`, and a `commit`
+    // reads the whole staged file back into memory, so a chunk that would
+    // carry the staged package past the same length is refused. The refusal
+    // is `RESOURCE_EXHAUSTED`, and it lands before anything is written, so
+    // the entry is exactly as the last accepted chunk had it and still open.
+    //
+    // Three boundaries: one byte under the limit a two-byte chunk is refused;
+    // exactly the limit passes and publishes; one more byte is refused. The
+    // limit is the ordinary path's own number, so the two cannot drift apart.
+    #[test]
+    fn a_chunked_unpack_accumulates_no_more_than_the_ordinary_archive_limit() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        let code = |result: Result<Value, Fault>| result.map_err(|fault| fault.error.code.to_owned());
+        let registry = AppendRegistry::default();
+        let unpack = |mode, append_id: Option<&str>, data: Option<&[u8]>| ModeParams {
+            root: root.to_str().unwrap().to_owned(),
+            path: None,
+            name: Some("copy".to_owned()),
+            mode,
+            append_id: append_id.map(str::to_owned),
+            data_b64: data.map(|bytes| STANDARD.encode(bytes)),
+            size: None,
+            content_hash: None,
+            offset: None,
+            length: None,
+        };
+        let begin = || {
+            code(registry.begin(Target::Unpack, &unpack(Mode::Begin, None, None), &|| false))
+                .unwrap()["append_id"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        // The staged file and the table's own tally of it, by id.
+        let staged = |registry: &AppendRegistry, id: &str| {
+            let table = registry.entries.lock().unwrap();
+            let entry = table.get(id).unwrap();
+            (entry.temp.clone(), entry.size, entry.file.metadata().unwrap().len())
+        };
+        // A valid `directory-v1` package whose whole is exactly `whole`
+        // bytes: one regular file member whose content is padded to the
+        // length. The member's path stays short, as the format requires.
+        let package_of = |whole: usize| {
+            const LABEL: &[u8] = b"note";
+            let content_len = whole - asset::MAGIC.len() - asset::MEMBER_HEADER_BYTES - LABEL.len();
+            let mut package = asset::MAGIC.to_vec();
+            package.push(asset::KIND_FILE);
+            package.extend_from_slice(&0u16.to_le_bytes());
+            package.extend_from_slice(&(LABEL.len() as u32).to_le_bytes());
+            package.extend_from_slice(LABEL);
+            package.extend_from_slice(&(content_len as u64).to_le_bytes());
+            package.extend(std::iter::repeat_n(b'n', content_len));
+            assert_eq!(package.len(), whole);
+            package
+        };
+        let limit = asset::ARCHIVE_BYTES;
+        assert_eq!(limit, MAX_FILE_WRITE_BYTES, "the segmented path shares the ordinary path's limit");
+
+        // One byte under the limit, then a two-byte chunk: the whole would be
+        // one byte past it, so the chunk is refused and nothing is written.
+        let refused = begin();
+        let (temp, _, _) = staged(&registry, &refused);
+        let first = package_of(limit - 1);
+        let accepted = code(registry.append(Target::Unpack, &unpack(Mode::Append, Some(&refused), Some(&first)))).unwrap();
+        assert_eq!(accepted["size"], (limit - 1) as u64);
+        let (before_temp, before_size, before_len) = staged(&registry, &refused);
+        let over = registry.append(Target::Unpack, &unpack(Mode::Append, Some(&refused), Some(b"xy")));
+        let fault = match over {
+            Err(fault) => fault,
+            Ok(value) => panic!("a chunk past the archive limit was accepted: {value}"),
+        };
+        assert_eq!(fault.error.code, "RESOURCE_EXHAUSTED");
+        assert!(fault.rejected, "a refused chunk is known not to have executed");
+        let (after_temp, after_size, after_len) = staged(&registry, &refused);
+        assert_eq!((after_temp, after_size, after_len), (before_temp, before_size, before_len), "a refused chunk changes nothing");
+        assert_eq!(after_len, (limit - 1) as u64);
+        // The entry is still open: what is already there commits and publishes
+        // under its own declaration, exactly as if the refused chunk never came.
+        let declared = format!("{:x}", Sha256::digest(&first));
+        let committed = code(registry.commit(
+            Target::Unpack,
+            &ModeParams { size: Some((limit - 1) as u64), content_hash: Some(declared), ..unpack(Mode::Commit, Some(&refused), None) },
+            &|| false,
+        ))
+        .unwrap();
+        assert!(committed["path"].as_str().unwrap().ends_with("copy"), "{committed}");
+        assert!(!temp.exists(), "a committed unpack leaves no staged file");
+        assert!(registry.live_temporaries().is_empty(), "a committed unpack leaves no entry");
+
+        // Exactly the limit passes: one chunk to the limit, and the staged
+        // whole is what the caller declared.
+        let exact = begin();
+        let whole = package_of(limit);
+        let accepted = code(registry.append(Target::Unpack, &unpack(Mode::Append, Some(&exact), Some(&whole)))).unwrap();
+        assert_eq!(accepted["size"], limit as u64);
+        assert_eq!(staged(&registry, &exact).2, limit as u64);
+        // One more byte is refused, with the entry left at the limit.
+        let over = match registry.append(Target::Unpack, &unpack(Mode::Append, Some(&exact), Some(b"z"))) {
+            Err(fault) => fault.error.code,
+            Ok(value) => panic!("a byte past the archive limit was accepted: {value}"),
+        };
+        assert_eq!(over, "RESOURCE_EXHAUSTED");
+        assert_eq!(staged(&registry, &exact).2, limit as u64);
+        assert_eq!(code(registry.abort(Target::Unpack, &unpack(Mode::Abort, Some(&exact), None))).unwrap(), json!({"aborted": true}));
+
+        // The limit is the package's, not the frame's: a `file.write` past it
+        // in two chunks is accepted, because its `commit` publishes by rename
+        // and never reads the whole back. A chunk past the frame cap is still
+        // refused, on either primitive.
+        let write = |mode, append_id: Option<&str>, data: Option<&[u8]>| ModeParams {
+            root: root.to_str().unwrap().to_owned(),
+            path: Some("whole.bin".to_owned()),
+            name: None,
+            mode,
+            append_id: append_id.map(str::to_owned),
+            data_b64: data.map(|bytes| STANDARD.encode(bytes)),
+            size: None,
+            content_hash: None,
+            offset: None,
+            length: None,
+        };
+        let written = code(registry.begin(Target::Write, &write(Mode::Begin, None, None), &|| false)).unwrap()
+            ["append_id"].as_str().unwrap().to_owned();
+        let half = vec![0u8; MAX_FILE_WRITE_BYTES / 2 + 1];
+        code(registry.append(Target::Write, &write(Mode::Append, Some(&written), Some(&half)))).unwrap();
+        let tallied = code(registry.append(Target::Write, &write(Mode::Append, Some(&written), Some(&half)))).unwrap();
+        assert_eq!(tallied["size"], (MAX_FILE_WRITE_BYTES + 2) as u64);
+        let oversized = vec![0u8; MAX_FILE_WRITE_BYTES + 1];
+        assert_eq!(
+            code(registry.append(Target::Write, &write(Mode::Append, Some(&written), Some(&oversized)))),
+            Err("RESOURCE_EXHAUSTED".to_owned())
+        );
     }
 }

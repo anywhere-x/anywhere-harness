@@ -363,7 +363,7 @@ async fn stop_cancels_blocks_before_tool_step_and_run_end_then_fences_the_previo
 // @scenario product-callback-races@e202266f73a798f3
 // @proves D-05 S-05
 #[tokio::test]
-// @scenario approval-deny-timeout@cdb92f17990f8cfe
+// @scenario approval-deny-timeout@2fe3936acfa5d279
 // @scenario inbox-races@343c43aef07d87e4
 async fn simultaneous_approval_and_stop_commit_one_end_across_connections() {
     let fixture = Fixture::new().await;

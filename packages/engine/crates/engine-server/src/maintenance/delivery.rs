@@ -47,7 +47,8 @@ const PATROL_INTERVAL: Duration = Duration::from_secs(5);
 const FAULT_INTERVAL: Duration = Duration::from_secs(30);
 const FAULT_LIMIT: usize = 16;
 
-/// The two periods the pump runs on. Production uses [`PumpPeriods::DEFAULT`].
+/// The two periods the pump runs on. Production reads them through
+/// [`PumpPeriods::from_env`], which returns [`PumpPeriods::DEFAULT`] in a release build.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PumpPeriods {
     /// The repair tick: periodic rescans, and the only moments at which a
@@ -82,8 +83,8 @@ impl PumpPeriods {
                 period(std::env::var_os(name), default)
             };
             Self {
-                patrol: read(TEST_PATROL_VARIABLE, PATROL_INTERVAL),
-                fault: read(TEST_FAULT_VARIABLE, FAULT_INTERVAL),
+                patrol: read(TEST_PATROL_VARIABLE, Self::DEFAULT.patrol),
+                fault: read(TEST_FAULT_VARIABLE, Self::DEFAULT.fault),
             }
         }
         #[cfg(not(debug_assertions))]

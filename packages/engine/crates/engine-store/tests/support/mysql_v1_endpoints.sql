@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS device_endpoint_connections (
 INSERT INTO device_endpoint_bindings (endpoint,product_id,device_id,created_at)
 VALUES ('dep_v1','registered','v1-device',0);
 -- A v1 database never had the agent name column (added by v2 -> v3).
+CREATE INDEX view_timeline_compaction ON view_timeline (product_id, session_id, kind, seq);
+ALTER TABLE view_agent DROP COLUMN compaction_archives;
 ALTER TABLE view_agent DROP COLUMN model_metrics;
 ALTER TABLE view_agent DROP COLUMN agent_name;
 UPDATE engine_schema SET version = 1;

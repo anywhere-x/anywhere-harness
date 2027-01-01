@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/ai-review-criteria-three-questions.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/ai-review-criteria-three-questions.md
+/:
+  en: c7d5f604ee768bfc
+  zh: 0d2c197355760aff
+/given:
+  en: 4a3354fcbbe1263c
+  zh: b62e874af56d416e
+/when:
+  en: 015d3f03e1ace879
+  zh: bfebe2da0a1d8b02
+/then:
+  en: 8d8a29d369e87b67
+  zh: bfd284662272a3e7
+/glossary:
+  en: 0708f29ab32dbb3e
+  zh: e22b3c91a1d0103d

@@ -106,39 +106,10 @@ impl CrossAgentDeliveryStore for SqliteProvider {
             .run(reservation, move |store| store.delivery_faults(limit))
             .await
     }
-
-    async fn has_waitable_delivery(
-        &self,
-        session_id: &str,
-        agent_id: &str,
-    ) -> Result<bool, StoreError> {
-        let (session_id, agent_id) = (session_id.to_owned(), agent_id.to_owned());
-        let reservation = self.observations.reserve()?;
-        self.observations
-            .run(reservation, move |store| {
-                let connection = store.connection()?;
-                let mut owners = connection.prepare_cached(
-                    "SELECT product_id FROM view_agent WHERE session_id = ?1 AND agent_id = ?2 LIMIT 2",
-                )?;
-                let mut rows = owners.query(params![session_id, agent_id])?;
-                let Some(owner) = rows.next()? else { return Ok(false) };
-                let product_id: String = owner.get(0)?;
-                if rows.next()?.is_some() {
-                    return Err(StoreError::InvalidIdentity);
-                }
-                has_waitable_delivery(
-                    connection,
-                    Target {
-                        session_id: &session_id,
-                        agent_id: &agent_id,
-                    },
-                    &product_id,
-                )
-            })
-            .await
-    }
 }
 
+/// A-07: the in-flight half of the waitable-source decision. The product
+/// column is mandatory: both `delivery_outbox_wait_*` indexes lead with it.
 pub(super) fn has_waitable_delivery(
     connection: &Connection,
     target: Target<'_>,
@@ -216,9 +187,12 @@ impl SqliteStore {
     }
 
     pub fn delivery_scan_boundary(&self) -> Result<DeliveryScanBoundary, StoreError> {
-        Ok(self.connection()?.prepare_cached(
-            concat!("SELECT ", super::database::comparison_now!(), ", coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'delivery_outbox'), 0)"),
-        )?.query_row([], |r| Ok(DeliveryScanBoundary::single(r.get(0)?, r.get(1)?)))?)
+        let (now, through, earliest) = self.connection()?.prepare_cached(concat!(
+            "SELECT ", super::database::comparison_now!(), ",
+                coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'delivery_outbox'), 0),
+                (SELECT next_attempt_at FROM delivery_outbox ORDER BY next_attempt_at, recorded_seq LIMIT 1)"
+        ))?.query_row([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+        DeliveryScanBoundary::sampled(now, through, None, earliest)
     }
 
     pub fn due_deliveries(

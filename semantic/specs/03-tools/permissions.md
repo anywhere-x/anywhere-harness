@@ -154,14 +154,14 @@ Permission rules are an array under `permission.rules`: which calls are denied d
 
   | Who denied | Body |
   |---|---|
-  | Decision (rule, path, sandbox, tool) | "Permission denied: " + reason; when the rule has no `reason`, one plain sentence is given (such as "A rule forbids this call"), and an internal identifier is not used as the body |
+  | Decision (rule, path, sandbox, tool) | No prefix is added: each source gives one complete plain sentence of its own and that sentence is the body — a rule denies with "A permission rule denies this operation." (Bash: "A permission rule denies this Bash call."; a subagent tool carries the rule's own `reason` when it has one), a path rule with "A path rule denies a patch target. No files changed.", an unsandboxed local host with "The Local host denies unsandboxed Shell execution."; an internal identifier is not used as the body |
   | Person | Without a reason, `The user denied this operation.` With a reason, `The user denied this operation: ` + the original reason |
-  | AI reviewer | "AI review denied this operation: " + the reason given by the reviewer |
-  | AI reviewer unavailable | "AI review is unavailable, and this operation was denied: " + the failure reason |
-  | Person absent | "Unattended: this operation needs approval but nobody can approve it: " + the reason approval was originally needed |
-  | Hook | "A product hook denied this operation: " + the reason given by the hook |
-  | Hook call failed (denied per `on_failure`, HK-06) | "Hook handling failed (" + failure reason + "), denied by default"; the failure reason is timeout, cannot connect or invalid response |
-  | Approval timeout | "Approval timed out, and this operation was denied" + the reason approval was originally needed |
+  | AI reviewer | With a reason, "AI review denied this operation: " + the reason given by the reviewer; with no reason, `AI review denied this operation.` |
+  | AI reviewer unavailable | "AI review was unavailable. The operation was denied", followed by `: ` and the failure reason when there is one |
+  | Person absent | "Human approval is required and no approver is available." — the body is this sentence alone; the sentence that applies when approval is required but unavailable is the permission disposition's, with no prefix. WaitMailbox, when the person is absent under the `ai_review` attitude, gets "AI approval is required but unavailable. Do not proceed without approval." |
+  | Hook | "The product hook denied this operation: " + the reason given by the hook |
+  | Hook call failed (denied per `on_failure`, HK-06) | "The hook failed (" + failure reason + "). The operation was denied by default."; the failure reason is timeout, cannot connect or invalid response |
+  | Approval timeout | "Approval timed out. The operation was denied" + the reason approval was originally needed |
 
   The model must be able to tell apart "denied by a rule", "denied by a person" and "denied by the AI".
 

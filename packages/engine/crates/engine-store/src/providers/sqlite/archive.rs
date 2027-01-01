@@ -160,13 +160,16 @@ struct HotAgent {
     status: String,
     created: bool,
     run_id: Option<String>,
+    /// Committed upper bound of this subject's own facts at the time the
+    /// agents were read, before any Run closure in this transaction.
+    folded_through: i64,
     is_main: bool,
 }
 
 fn hot_agents(tx: &Transaction<'_>, product_id: &str, session: &str) -> Result<Vec<HotAgent>, StoreError> {
     Ok(tx
         .prepare_cached(
-            "SELECT agent_id, product_id, status, creation_state = 'created', run_id, parent_agent_id IS NULL
+            "SELECT agent_id, product_id, status, creation_state = 'created', run_id, folded_through, parent_agent_id IS NULL
              FROM view_agent WHERE session_id = ?1 AND product_id = ?2 ORDER BY agent_id",
         )?
         .query_map(params![session, product_id], |row| {
@@ -176,7 +179,8 @@ fn hot_agents(tx: &Transaction<'_>, product_id: &str, session: &str) -> Result<V
                 status: row.get(2)?,
                 created: row.get(3)?,
                 run_id: row.get(4)?,
-                is_main: row.get(5)?,
+                folded_through: row.get(5)?,
+                is_main: row.get(6)?,
             })
         })?
         .collect::<Result<_, _>>()?)
@@ -238,12 +242,13 @@ fn interrupted_runs(
     let mut terminal = tx.prepare_cached(
         "SELECT content, content_digest, format_version FROM journal
          WHERE session_id = ?1 AND agent_id = ?2 AND run_id = ?3 AND product_id = ?4 AND type = 'run.ended'
+         AND seq > ?5
          ORDER BY seq DESC LIMIT 1",
     )?;
     before.iter().filter(|agent| agent.status == "running").map(|agent| {
         let run_id = agent.run_id.as_deref().ok_or(StoreError::InconsistentState)?;
         let (content, digest, version): (String, String, i64) = terminal
-            .query_row(params![session, agent.agent_id, run_id, agent.owner], |row| {
+            .query_row(params![session, agent.agent_id, run_id, agent.owner, agent.folded_through], |row| {
                 Ok((row.get(0)?, row.get(1)?, row.get(2)?))
             }).optional()?.ok_or(StoreError::InconsistentState)?;
         let fields = checked_fields(&content, &digest, version)?;
@@ -397,7 +402,7 @@ fn pack_agent(
     let scope = params![target.session_id, target.agent_id, owner];
     let (head, revision, last_input_at, is_main): (i64, i64, Option<f64>, bool) = tx.prepare_cached(
         "SELECT folded_through, rev, last_input_at, parent_agent_id IS NULL FROM view_agent WHERE session_id = ?1 AND agent_id = ?2
-           AND product_id = ?3 AND status = 'idle'",
+           AND product_id = ?3 AND status = 'idle' AND open_model_seq IS NULL",
     )?.query_row(scope, |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))?;
     let preceding = u64::try_from(head).map_err(|_| StoreError::InconsistentState)?;
     let seq = super::session_sequence::reserve(tx, owner, target.session_id, preceding, 1)? + 1;
@@ -834,4 +839,172 @@ fn purge_page(
         }
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use rusqlite::params;
+
+    use super::*;
+    use crate::store::journal::{JOURNAL_FORMAT_VERSION, content_digest};
+
+    const PRODUCT: &str = "guard-fixture";
+    const SESSION: &str = "guard-session";
+    const AGENT: &str = "m";
+    const RUN: &str = "guard-run";
+
+    fn fact(
+        tx: &Transaction<'_>,
+        seq: i64,
+        kind: &str,
+        run_id: Option<&str>,
+        content: &str,
+    ) -> Result<(), StoreError> {
+        tx.execute(
+            "INSERT INTO journal (product_id, session_id, agent_id, seq, type, run_id, occurred_at,
+                                 format_version, content, content_digest)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ?7, ?8, ?9)",
+            params![
+                PRODUCT, SESSION, AGENT, seq, kind, run_id, JOURNAL_FORMAT_VERSION,
+                content, content_digest(content),
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// One created, idle main row whose own facts end at `folded_through`,
+    /// plus the Run end it already folded.
+    fn seeded(folded_through: i64, end: (i64, &str)) -> (tempfile::TempDir, SqliteStore) {
+        let directory = tempfile::tempdir().unwrap();
+        let mut store = SqliteStore::open(&directory.path().join("guard.db")).unwrap();
+        store
+            .write(|tx| {
+                tx.execute(
+                    "INSERT INTO view_agent (product_id, session_id, agent_id, creation_state, status, run_id,
+                                             folded_through, journal_head, rev, agent_rev, inbox_rev)
+                     VALUES (?1, ?2, ?3, 'created', 'running', ?4, ?5, ?5, 1, 1, 0)",
+                    params![PRODUCT, SESSION, AGENT, RUN, folded_through],
+                )?;
+                fact(tx, 1, "session.created", None, r#"{"product_id":"guard-fixture"}"#)?;
+                fact(tx, end.0, "run.ended", Some(RUN), &format!(r#"{{"outcome":"{}"}}"#, end.1))?;
+                Ok(())
+            })
+            .unwrap();
+        (directory, store)
+    }
+
+    fn running(folded_through: i64) -> HotAgent {
+        HotAgent {
+            agent_id: AGENT.to_owned(),
+            owner: PRODUCT.to_owned(),
+            status: "running".to_owned(),
+            created: true,
+            run_id: Some(RUN.to_owned()),
+            folded_through,
+            is_main: true,
+        }
+    }
+
+    fn stopped(folded_through: i64) -> Result<Vec<ArchivedRun>, StoreError> {
+        let (_directory, mut store) = seeded(folded_through, (folded_through, "interrupted"));
+        store.write(|tx| interrupted_runs(tx, SESSION, &[running(folded_through)]))
+    }
+
+    /// A Run end the agent already folded is part of its committed history, not
+    /// something this archive interrupted, so it must not be reported again.
+    /// The shared session sequence always places a closure past the folded
+    /// head, which is what keeps this guard out of every live path; the test
+    /// reaches it by folding the end under the head on purpose.
+    #[test]
+    fn interrupted_runs_ignores_a_run_end_at_or_below_the_folded_head() {
+        // The session's own creation fact holds seq 1, so the head is at least 2.
+        for folded_through in [2, 5] {
+            assert!(
+                matches!(stopped(folded_through), Err(StoreError::InconsistentState)),
+                "a folded run.ended (seq == folded_through == {folded_through}) must not be reported as stopped"
+            );
+        }
+    }
+
+    #[test]
+    fn interrupted_runs_reports_a_run_end_above_the_folded_head() {
+        let (_directory, mut store) = seeded(5, (7, "interrupted"));
+        assert_eq!(
+            store
+                .write(|tx| interrupted_runs(tx, SESSION, &[running(5)]))
+                .unwrap(),
+            [ArchivedRun { agent_id: AGENT.to_owned(), run_id: RUN.to_owned() }]
+        );
+    }
+
+    /// A row that is `idle` but still names an open step has not finished
+    /// closing; packing it would archive a half-closed Run. The guard turns
+    /// that row into a refusal instead of a block.
+    #[test]
+    fn pack_agent_refuses_an_idle_row_with_an_open_step() {
+        let (_directory, mut store) = seeded(5, (5, "interrupted"));
+        store
+            .write(|tx| {
+                tx.execute(
+                    "UPDATE view_agent SET status = 'idle', run_id = NULL, open_model_seq = 3
+                     WHERE product_id = ?1 AND session_id = ?2 AND agent_id = ?3",
+                    params![PRODUCT, SESSION, AGENT],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        let packed = store.write(|tx| {
+            pack_agent(
+                tx,
+                Target { session_id: SESSION, agent_id: AGENT },
+                PRODUCT,
+                1.0,
+                600.0,
+                false,
+                None,
+            )
+        });
+        assert!(
+            matches!(&packed, Err(StoreError::Backend(_))),
+            "an idle row with open_model_seq set must refuse to pack: {packed:?}"
+        );
+        let open: Option<i64> = store
+            .connection()
+            .unwrap()
+            .query_row(
+                "SELECT open_model_seq FROM view_agent WHERE product_id = ?1 AND session_id = ?2 AND agent_id = ?3",
+                params![PRODUCT, SESSION, AGENT],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(open, Some(3), "a refused pack leaves the row as it was");
+    }
+
+    #[test]
+    fn pack_agent_packs_an_idle_row_without_an_open_step() {
+        let (_directory, mut store) = seeded(5, (5, "interrupted"));
+        store
+            .write(|tx| {
+                tx.execute(
+                    "UPDATE view_agent SET status = 'idle', run_id = NULL WHERE product_id = ?1 AND session_id = ?2 AND agent_id = ?3",
+                    params![PRODUCT, SESSION, AGENT],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        let rows = store
+            .write(|tx| {
+                pack_agent(
+                    tx,
+                    Target { session_id: SESSION, agent_id: AGENT },
+                    PRODUCT,
+                    1.0,
+                    600.0,
+                    false,
+                    None,
+                )
+            })
+            .unwrap();
+        assert!(rows >= 2, "the folded run.ended and the archive marker are both packed: {rows}");
+    }
 }

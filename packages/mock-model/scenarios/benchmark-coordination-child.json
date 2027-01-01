@@ -1,0 +1,4 @@
+{
+  "purpose": "Return a review to the waiting parent without accessing device files.",
+  "turns": [{ "response": { "text": "benchmark review complete" } }]
+}

@@ -427,24 +427,27 @@ async fn stop_run(
         _ => SessionError::Unavailable,
     })?;
     let target = Target { product_id: product.product_id, session_id: &request.session_id, agent_id: &agent_id };
-    let prepared = partial_for_stop(state.bus.as_ref(), target, &request.run_id).await;
-    let outcome = state.store.stop_run_with_partial(StopAgent {
+    // The write itself is the one the stop-buffer tests drive (C-02/C-05): the product entry
+    // and a same-process stop share this path, so the real entry is covered by them.
+    let outcome = stop_loaded_run(
+        &state.store,
+        state.bus.as_ref(),
         product,
-        session_id: target.session_id,
-        agent_id: target.agent_id,
-        holder: state.scheduler.holder(),
-    }, &request.run_id, prepared.output.as_ref()).await.map_err(|error| match error {
+        target.session_id,
+        target.agent_id,
+        &request.run_id,
+        state.scheduler.holder(),
+    ).await.map_err(|error| match error {
         StoreError::AgentNotFound | StoreError::Forbidden | StoreError::SessionArchived => SessionError::SessionNotFound,
         error => SessionError::Store(error),
     })?;
-    prepared.release_after(&outcome);
     let status = if publish_stop(state, target, outcome) { "accepted" } else { "not_active" };
     Ok(json!({ "status": status, "run_id": request.run_id }))
 }
 
 /// Same-process ride-along buffer first (C-05), then live. The buffer rows stay
 /// until the stop transaction commits (C-02).
-struct PreparedStop {
+pub(crate) struct PreparedStop {
     output: Option<anywhere_engine_store::store::StopPartialOutput>,
     buffered: Option<anywhere_engine_runtime::execution::StopPartialRead>,
 }
@@ -478,7 +481,9 @@ pub(crate) async fn partial_for_stop(
     }
 }
 
-/// The stop write `stop_current_run` performs after it has resolved the agent.
+/// The stop write behind `stop_current_run` and the same-process stop: the ride-along
+/// buffer first (C-05), committed in one Store transaction whose success alone clears the
+/// buffer rows (C-02). The product entry and the stop-buffer tests share this one path.
 pub(crate) async fn stop_loaded_run(
     store: &impl EngineStore,
     bus: &dyn crate::message_bus::MessageBus,
@@ -628,7 +633,7 @@ async fn read_json_with_size<T: DeserializeOwned>(body: Incoming) -> Result<(T, 
 }
 
 #[derive(Debug)]
-enum SessionError {
+pub(crate) enum SessionError {
     InvalidInput(&'static str),
     SessionNotFound,
     InvalidConfig(String),
@@ -644,7 +649,7 @@ impl From<StoreError> for SessionError {
 }
 
 impl SessionError {
-    fn into_response(self) -> Response<Full<Bytes>> {
+    pub(crate) fn into_response(self) -> Response<Full<Bytes>> {
         let (status, code, detail) = match self {
             Self::InvalidInput(detail) => {
                 (StatusCode::BAD_REQUEST, "INVALID_ARGUMENT", detail.into())
@@ -703,14 +708,44 @@ impl SessionError {
                 "REQUEST_CONFLICT",
                 "The request identifier already has different content".into(),
             ),
+            // A Store fault or a saturated/absent engine slot is the Engine's
+            // own unavailability, never a Device the product should go check
+            // (errors.md reserves `DEVICE_UNAVAILABLE` for image
+            // materialisation and a Device operation that cannot connect). The
+            // `Media` arm above keeps that code; this one joins the sibling
+            // session routes that already answer `ENGINE_UNAVAILABLE`
+            // (A11-MINOR-2).
             Self::Store(_) | Self::Unavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
-                "DEVICE_UNAVAILABLE",
+                "ENGINE_UNAVAILABLE",
                 "Session storage or execution is unavailable".into(),
             ),
         };
         json_response(status, &json!({ "error": code, "detail": detail }))
     }
+
+    /// Every code `into_response` can answer for a session route, one line per
+    /// arm above. `route_error_codes_match_the_openapi_operations` (in
+    /// `identity::error`) holds each session route's OpenAPI `errors` against
+    /// the codes a request to it can pass through, so a code changed in
+    /// `into_response` cannot land without this list and the contract
+    /// following it; `session_error_codes` below pins the list to the real
+    /// responses.
+    #[cfg(test)]
+    pub(crate) const ALL_CODES: [&'static str; 12] = [
+        "INVALID_ARGUMENT",
+        "SESSION_NOT_FOUND",
+        "INVALID_CONFIG",
+        "FORBIDDEN",
+        "DEVICE_UNAVAILABLE",
+        "RESULT_UNKNOWN",
+        "NOT_A_SUBAGENT",
+        "UNAUTHORIZED",
+        "AGENT_NOT_FOUND",
+        "SESSION_ARCHIVED",
+        "REQUEST_CONFLICT",
+        "ENGINE_UNAVAILABLE",
+    ];
 }
 
 // Declared at the file-module level so `#[path]` resolves from `src/`, like the
@@ -1008,3 +1043,93 @@ mod preview_defaults {
 #[cfg(test)]
 #[path = "../../engine-runtime/tests/support/pending_fixture_config.rs"]
 mod pending_fixture_config;
+
+// A11-MINOR-2: a Store fault or an absent engine slot is the Engine's own
+// unavailability, not a Device the product should go and check (errors.md
+// reserves `DEVICE_UNAVAILABLE` for image materialisation and a Device
+// operation that cannot connect; its SDK recovery is `check_device`). The two
+// routes that surface `SessionError::into_response` — `POST
+// /v1/sessions/subagents/stop` and `POST /v1/sessions/processes/abandon` — used
+// to answer the device code for a storage failure, unlike their sibling
+// `create`, `withdraw`, `stop` and `blocks/respond` routes. Pinned on the
+// response builder directly: a storage failure cannot be provoked
+// deterministically over HTTP from the process harness.
+#[cfg(test)]
+mod session_error_codes {
+    use super::{MediaError, SessionError, StoreError};
+    use http_body_util::BodyExt as _;
+
+    async fn render(error: SessionError) -> (hyper::StatusCode, serde_json::Value) {
+        let response = error.into_response();
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    #[tokio::test]
+    async fn a_store_fault_or_absent_slot_is_engine_unavailable() {
+        for error in [
+            SessionError::Store(StoreError::AtCapacity),
+            SessionError::Store(StoreError::InconsistentState),
+            SessionError::Unavailable,
+        ] {
+            let (status, body) = render(error).await;
+            assert_eq!(status, hyper::StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(body["error"], "ENGINE_UNAVAILABLE", "{body}");
+            assert_ne!(body["error"], "DEVICE_UNAVAILABLE");
+        }
+    }
+
+    // The image arm is the one legitimate `DEVICE_UNAVAILABLE` on this surface
+    // and must not be swept along by the repair above.
+    #[tokio::test]
+    async fn an_image_that_no_device_could_materialize_stays_device_unavailable() {
+        let (status, body) = render(SessionError::Media(MediaError::Unavailable)).await;
+        assert_eq!(status, hyper::StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(body["error"], "DEVICE_UNAVAILABLE");
+        let (status, body) = render(SessionError::Media(MediaError::ResultUnknown)).await;
+        assert_eq!(status, hyper::StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(body["error"], "RESULT_UNKNOWN");
+    }
+
+    // `ALL_CODES` is the Rust side of the OpenAPI route comparison, so it must
+    // be exactly what `into_response` emits: one constructible error per arm
+    // covers every entry (no dead code listed), and nothing rendered is absent
+    // from it (no code slipped past the list). The payload-carrying `StoreError`
+    // variants share the one fallback arm with `AtCapacity`, which stands in.
+    #[tokio::test]
+    async fn all_codes_is_exactly_what_into_response_emits() {
+        let arms = [
+            SessionError::InvalidInput("x"),
+            SessionError::SessionNotFound,
+            SessionError::InvalidConfig("x".into()),
+            SessionError::Media(MediaError::Denied),
+            SessionError::Media(MediaError::Unavailable),
+            SessionError::Media(MediaError::ResultUnknown),
+            SessionError::Store(StoreError::InvalidIdentity),
+            SessionError::Store(StoreError::TargetIsSubagent),
+            SessionError::Store(StoreError::TargetIsMainAgent),
+            SessionError::Store(StoreError::UnverifiedProduct),
+            SessionError::Store(StoreError::Forbidden),
+            SessionError::Store(StoreError::AgentNotFound),
+            SessionError::Store(StoreError::SessionArchived),
+            SessionError::Store(StoreError::RequestConflict),
+            SessionError::Store(StoreError::AtCapacity),
+            SessionError::Unavailable,
+        ];
+        let mut emitted = std::collections::BTreeSet::new();
+        for error in arms {
+            let (_, body) = render(error).await;
+            let code = body["error"].as_str().unwrap().to_owned();
+            assert!(
+                SessionError::ALL_CODES.contains(&code.as_str()),
+                "{code} is rendered but missing from SessionError::ALL_CODES"
+            );
+            emitted.insert(code);
+        }
+        for code in SessionError::ALL_CODES {
+            assert!(emitted.contains(code), "{code} is listed in ALL_CODES but no arm renders it");
+        }
+        assert_eq!(emitted.len(), SessionError::ALL_CODES.len(), "ALL_CODES has a duplicate");
+    }
+}

@@ -518,7 +518,7 @@ async fn overflow(stream: tokio::net::TcpStream) {
     .await;
 }
 
-// @scenario compaction-archive-directory@af0f69fe3649e393
+// @scenario compaction-archive-directory@6f498b67eb099e9d
 #[tokio::test]
 async fn model_archive_directory_is_bounded_and_rebuilt_after_rewind() {
     timeout(LIMIT, async {

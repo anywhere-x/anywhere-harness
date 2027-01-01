@@ -63,6 +63,11 @@ impl Engine {
         #[cfg(target_os = "windows")]
         {
             command.env("SystemRoot", std::env::var_os("SystemRoot").unwrap());
+            // Preserve the installed shell search root that the embedded
+            // Device uses. Keep all writable profile locations in the fixture.
+            if let Some(program_files) = std::env::var_os("ProgramFiles") {
+                command.env("ProgramFiles", program_files);
+            }
             command.env("TEMP", directory).env("TMP", directory).env("USERPROFILE", directory);
         }
         command.current_dir(directory)

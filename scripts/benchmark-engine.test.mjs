@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import * as benchmark from './benchmark-engine.mjs';
+import { runClosedLoop, sustainedWindows } from './benchmark-engine-sustained.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { acceptParentSend, counterDelta, deliverParentMessage, fixtureSettings, mockErrorCode, parseMysqlDigests, parseTraceLine, pinBinary, REQUEST_HEADER, startMockWorker, traceKey } from './benchmark-engine-fixture.mjs';
@@ -89,7 +90,7 @@ function environmentFixture(model, withWorkspace = false, subagentModels, device
   const shell = posix ? '/bin/sh' : '';
   const syntax = posix ? 'Native /bin/sh syntax; command arguments are passed with -c.' : '';
   const permission = withWorkspace ? 'Allow file reads and writes in the benchmark workspace.'
-    : 'execute freely inside the workspace; outside needs confirmation';
+    : 'execute freely inside all configured workspace roots on the target device; writes outside them need confirmation';
   const workspace = withWorkspace ? [
     '### Device ID: `fixture-device`',
     `- OS: \`${os}\``, `- Shell: \`${shell || 'Unspecified'}\``, `- Shell syntax: \`${syntax || 'Unspecified'}\``,
@@ -101,12 +102,12 @@ function environmentFixture(model, withWorkspace = false, subagentModels, device
     '- Current Working Directory: Unspecified', '',
     'The primary workspace is unavailable; relative file and command tools have no default location. You can still reply.',
   ];
-  const modelInit = [`- Model: \`openai-responses/${model}\``, '- Input capability: text input'];
+  const modelInit = [`- Model: \`${model}\``, '- Input capability: text input'];
   if (subagentModels) modelInit.push(
     '', '### Available models for subagents', '',
-    "For automatic selection, use a listed `model:level` choice. A unique display name can replace the model ID.", '',
+    "For automatic selection, use a listed `model:level` choice.", '',
     ...subagentModels.flatMap(({ id, label }) => [
-      `- **\`${label}\`**`, `  - Model ID: \`${id}\``, '  - Model choices: none available for explicit selection',
+      `- **\`${label}\`**`, '  - Model choices: none available for explicit selection',
     ]),
   );
   const messages = [
@@ -118,9 +119,9 @@ function environmentFixture(model, withWorkspace = false, subagentModels, device
   return {
     kind: 'system_notice', source: 'environment', title: 'Environment Notice', messages,
     tool_state_update: { environment: {
-      version: 1, model: { identity: `openai-responses/${model}`, capability: 'text input',
+      version: 1, model: { identity: model, key: `id:${withWorkspace ? model.slice(0, -3) : model}`, capability: 'text input',
         catalogue_format: subagentModels ? 1 : 0,
-        ...(subagentModels && { subagent_models: subagentModels }) }, permission,
+        ...(subagentModels && { subagent_models: subagentModels.map(item => ({ ...item, reference: item.label })) }) }, permission,
       workspaces: withWorkspace ? { benchmark: { name: '', path: project.workspace, device_id: project.deviceId,
         device: { name: '', description: '', os: deviceOs, shell, shell_syntax: syntax } } } : {},
       location: withWorkspace ? { workspace_id: 'benchmark', device_id: project.deviceId, cwd: project.workspace, available: true }
@@ -474,6 +475,14 @@ const handoffSegments = [
   'wait_ended_receipt_to_parent_claim_ms',
   'parent_claim_to_p4_response_head_pending_ms',
 ];
+
+test('coordination accepts a model-only trace and rejects device spans', () => {
+  const { withChild, complete } = workflowTrace();
+  const modelOnly = { ...complete, external_waits: complete.external_waits.filter(s => s.kind === 'model') };
+  assert.equal(validateWorkflowTiming([modelOnly], withChild, false, false).reason, null);
+  assert.ok(validateWorkflowTiming([complete], withChild, false, false).reason);
+  assert.ok(validateWorkflowTiming([modelOnly], withChild).reason);
+});
 
 test('workflow timing joins the committed child and subtracts overlapping external waits only once', () => {
   const { withChild, complete } = workflowTrace();
@@ -1408,7 +1417,7 @@ test('the real loopback Responses Mock validates system sources, user input and 
     [engine, persona, user], [engine, persona, user, ...reminders.toReversed()],
     [...input, reminders[0]], [engine, persona, ...reminders, user],
     input.map(item => item === reminders[1] ? { ...item, role: 'system' } : item),
-    input.map(item => item === reminders[1] ? { ...item, content: item.content.replace('outside needs confirmation', 'outside denied') } : item),
+    input.map(item => item === reminders[1] ? { ...item, content: item.content.replace('writes outside them need confirmation', 'outside denied') } : item),
     input.map(item => item === reminders[1] ? { ...item, content: item.content.replace(environmentTime, 'unknown') } : item),
   ]) {
     assert.equal(validateMock([{ ...mock.calls[0], input: invalidInput }], identity.request_id), 'incorrect_model_http');
@@ -1581,6 +1590,10 @@ test('SQL fixture tuning tiers stay explicit and launch only matching backends',
   // The default tier passes no server arguments so reports stay comparable.
   assert.deepEqual(sqlTuningServerArgs('postgres', 'default'), []);
   assert.deepEqual(sqlTuningServerArgs('mysql', 'default'), []);
+  assert.deepEqual(sqlTuningServerArgs('mysql', 'cached'), ['--innodb_buffer_pool_size=1g']);
+  assert.deepEqual(parseSqlTuning('mysql', ['--mysql-cached']), { tier: { postgres: 'default', mysql: 'cached' }, args: [] });
+  assert.throws(() => parseSqlTuning('mysql', ['--mysql-cached', '--mysql-tuned']), /choose one MySQL fixture tier/);
+  assert.throws(() => parseSqlTuning('mysql', ['--mysql-tuned', '--mysql-cached']), /choose one MySQL fixture tier/);
   assert.deepEqual(sqlTuningServerArgs('postgres', 'tuned'), ['-c', 'shared_buffers=1GB', '-c', 'max_wal_size=4GB']);
   assert.deepEqual(sqlTuningServerArgs('mysql', 'tuned'), [
     '--innodb_flush_log_at_trx_commit=2',
@@ -1588,7 +1601,7 @@ test('SQL fixture tuning tiers stay explicit and launch only matching backends',
     '--innodb_redo_log_capacity=1g',
   ]);
   for (const [backend, tier] of [['sqlite', 'tuned'], ['mysql', 'turbo'], ['postgres', ''], ['mysql', undefined]]) {
-    assert.throws(() => sqlTuningServerArgs(backend, tier), /choose the default or tuned SQL fixture tier/);
+    assert.throws(() => sqlTuningServerArgs(backend, tier), /choose a supported SQL fixture tier/);
   }
   // Launcher flags are consumed before the benchmark driver sees the rest.
   assert.deepEqual(parseSqlTuning('both', ['--pg-tuned', '--mock-delay-ms', '5', '--mysql-tuned']),
@@ -1966,4 +1979,142 @@ test('batch_shape is published per group for every workload and an old engine le
   const mixed = [{ ...wave(2, false, 10), runs: [{ ...rows(() => [leader(1, 2), plain()])[0] }, rows(() => [peer(1, 2)])[0]] },
     wave(120, false, 10), wave(2, true, 10), wave(120, true, 10)];
   assert.equal(group(judge(mixed), 2).batch_shape.batch_unlabeled, 1);
+});
+
+test('scale-out requires all 400 workflows, actual three-node overlap and matching SSE terminals', () => {
+  const waves = [false, true].flatMap(sse => [1, 400].map(requested => ({
+    requested, sse, mock_peak_distinct: requested, workflow_chains_verified: requested,
+    statements: { total: requested === 1 ? 61 : 24000 }, redis: { delta: { total_commands_processed: 12 * requested } },
+    node_count: requested === 1 ? 1 : 3, observers: { ready: sse ? requested : 0, completed: sse ? requested : 0, broken: 0 },
+    lease_holders: requested === 1 ? ['0'] : ['0', '1', '2'],
+    runs: Array.from({ length: requested }, (_, i) => ({
+      completed_steps: 6, errors: [], sent_to_sql_observed_ms: requested === 1 ? 5000 : 6000,
+      timing: { node_id: String(i % 3) }, ...(sse && { sse_observation: { terminal_matched: true } }),
+    })),
+  })));
+  const judge = () => benchmark.judgeScaleOut(waves, { baselineWaves: 1, stressWaves: 1 });
+  assert.equal(judge().status, 'pass');
+  const { baseline, stress } = judge().comparisons[0];
+  assert.equal(baseline.cost.sql_status, 'fail');
+  assert.equal(stress.cost.sql_per_step, 10);
+  assert.equal(stress.cost.sql_status, 'pass');
+  assert.equal(stress.cost.redis_commands_per_step, 2);
+  waves[1].runs[0].completed_steps--;
+  assert.equal(judge().comparisons[0].stress.cost, null);
+  waves[1].runs[0].completed_steps++;
+  waves[1].runs.forEach(row => { row.sent_to_sql_observed_ms++; });
+  assert.equal(judge().status, 'fail');
+  waves[1].runs.forEach(row => { row.sent_to_sql_observed_ms--; });
+  waves[3].mock_peak_distinct--;
+  assert.equal(judge().status, 'incomplete');
+  waves[3].mock_peak_distinct++;
+  waves[3].runs[0].sse_observation.terminal_matched = false;
+  assert.equal(judge().status, 'incomplete');
+  waves[3].runs[0].sse_observation.terminal_matched = true;
+  // A normal release has no trace sink. Require a simultaneous lease sample
+  // from the wave, even if instrumentation is available.
+  waves.forEach(w => w.runs.forEach(row => { row.timing = null; }));
+  assert.equal(judge().status, 'pass');
+  waves[1].lease_holders = ['0', '1', '1'];
+  assert.equal(judge().status, 'incomplete');
+  waves[1].lease_holders = ['0', '1', '2'];
+  waves[1].runs[0].timing = { node_id: 'outside' };
+  assert.equal(judge().status, 'incomplete');
+  waves[1].runs.forEach((row, i) => { row.timing = { node_id: String(i % 3) }; });
+  delete waves[1].lease_holders;
+  assert.equal(judge().status, 'incomplete');
+});
+
+
+test('sustained slots replace only observed terminals and drain each accepted session', async () => {
+  let clock = 0;
+  const active = new Map(), retired = new Set(), unused = [];
+  const slot = i => ({ id: String(i), row: {} });
+  const load = await runClosedLoop({
+    slots: [slot(0), slot(1)], reserve: 2, seconds: 1, timeoutMs: 500, rampMs: 0, pollMs: 100,
+    now: () => clock, sleep: async ms => { clock += ms; },
+    async prepare(i) { return slot(i); },
+    async launch(item) {
+      assert.ok(clock < 1000);
+      assert.ok(!active.has(item.id) && !retired.has(item.id));
+      item.row.sent_ms = clock;
+      active.set(item.id, clock);
+      assert.ok(active.size <= 2);
+    },
+    async probe(ids) {
+      assert.deepEqual(ids, [...active.keys()]);
+      return ids.filter(id => clock - active.get(id) >= (id === '0' ? 100 : 300));
+    },
+    async sample() { return []; },
+    async retire(item) {
+      assert.ok(active.delete(item.id));
+      assert.ok(item.row.sent_to_sql_observed_ms >= 100);
+      retired.add(item.id);
+    },
+    async dispose(item) { unused.push(item.id); },
+  });
+  assert.equal(load.failure, undefined);
+  assert.equal(load.undrained, 0);
+  assert.equal(active.size, 0);
+  assert.ok(retired.size > 4);
+  assert.equal(load.extra_created + 2, retired.size + unused.length);
+  assert.ok(load.drain_ms > 0);
+});
+
+test('sustained windows count initial occupancy, late drains and only verified completions', () => {
+  const rows = [
+    { sent_ms: 0, sent_to_sql_observed_ms: 2000, errors: [] },
+    { sent_ms: 1000, sent_to_sql_observed_ms: 1000, errors: ['failed'] },
+    { sent_ms: 2000, sent_to_sql_observed_ms: 1500, errors: [] },
+  ];
+  const [first, second] = sustainedWindows(rows, { seconds: 2, start_ms: 1000, leases: [] }, percentiles, 1);
+  assert.equal(first.mean_in_flight, 2);
+  assert.equal(first.errors, 1);
+  assert.equal(first.completions, 0);
+  assert.equal(second.mean_in_flight, 1);
+  assert.equal(second.completions, 1);
+  assert.equal(second.latency_ms.p95, 1500);
+});
+
+test('sustained admission needs full occupancy, three holders per window and matching terminals', () => {
+  const waves = [false, true].flatMap(sse => [1, 400].map(capacity => {
+    const requested = capacity === 1 ? 1 : 2400;
+    return { sse, requested, workflow_chains_verified: requested, model_http_requests: 6 * requested,
+      node_count: capacity === 1 ? 1 : 3, lease_holders: capacity === 1 ? ['a'] : ['a', 'b', 'c'],
+      observers: { ready: sse ? requested : 0, completed: sse ? requested : 0, broken: 0 },
+      runs: Array.from({ length: requested }, (_, i) => ({
+        completed_steps: 6, sent_to_sql_observed_ms: 5000, offset_ms: i * 12, errors: [],
+        ...(sse && { sse_observation: { terminal_matched: true } }),
+      })),
+      ...(capacity === 400 && { sustained: { capacity, seconds: 30,
+        windows: [{ issued: requested, completions: requested, mean_in_flight: 400, three_node_samples: 30 }] } }),
+    };
+  }));
+  const judge = () => benchmark.judgeSustained(waves, { baselineWaves: 1, sustainSeconds: 30 });
+  assert.equal(judge().status, 'pass');
+  const window = waves[1].sustained.windows[0];
+  window.mean_in_flight = 280;
+  assert.equal(judge().status, 'incomplete');
+  window.mean_in_flight = 400;
+  window.three_node_samples = 0;
+  assert.equal(judge().status, 'incomplete');
+  window.three_node_samples = 30;
+  waves[3].runs[0].sse_observation.terminal_matched = false;
+  assert.equal(judge().status, 'incomplete');
+});
+
+test('a timeout drains the load without replacing a potentially live session', async () => {
+  let time = 0, launches = 0;
+  const row = { errors: [] };
+  const result = await runClosedLoop({
+    slots: [{ id: 'a', row }], reserve: 1, seconds: 1, timeoutMs: 120,
+    now: () => time, sleep: async ms => { time += ms; }, rampMs: 0, pollMs: 50,
+    async prepare() { return { id: 'b', row: {} }; },
+    async launch() { launches++; }, async retire() { throw new Error('unexpected terminal'); },
+    async probe() { return []; }, async sample() { return []; }, async dispose() {},
+  });
+  assert.equal(result.failure, 'terminal_timeout');
+  assert.equal(result.undrained, 1);
+  assert.equal(launches, 1);
+  assert.deepEqual(row.errors, ['durable_terminal_unobserved']);
 });

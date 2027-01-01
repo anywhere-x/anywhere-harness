@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};
-use sqlx_core::{from_row::FromRow, query::query, query_as::query_as, query_scalar::query_scalar, row::Row};
+use sqlx_core::{from_row::FromRow, query::query, query_as::query_as, row::Row};
 use sqlx_postgres::{PgConnection, Postgres};
 
 use crate::store::{
@@ -112,47 +112,18 @@ impl CrossAgentDeliveryStore for PostgresProvider {
     }
 
     async fn delivery_scan_boundary(&self) -> Result<DeliveryScanBoundary, StoreError> {
-        self.read(|connection| {
-            Box::pin(async move {
-                // An identity value is allocated once. Deletions cannot move the waterline backwards.
-                let (now, recorded_through) = query_as(
-                    concat!("SELECT ", comparison_now!("statement_timestamp"), ",
-                        CASE WHEN is_called THEN last_value ELSE 0 END
-                 FROM delivery_outbox_recorded_seq_seq"),
-                )
-                .fetch_one(connection)
-                .await
-                .map_err(query_error)?;
-                Ok(DeliveryScanBoundary::single(now, recorded_through))
-            })
-        })
-        .await
-    }
-
-    async fn begin_delivery_scan(&self) -> Result<Option<DeliveryScanBoundary>, StoreError> {
         self.read(|connection| Box::pin(async move {
-            // Sequence values survive deletes and rollbacks. The leading due
-            // index entry can rule out the whole page without reserving it.
-            // Do not filter on claim_until: a claimed prefix must neither
-            // hide a later eligible row nor force an unbounded index walk.
-            let (now, through, due): (f64, i64, bool) = query_as(concat!(
-                "WITH boundary AS MATERIALIZED (
-                    SELECT ", comparison_now!("statement_timestamp"), " AS now,
-                           CASE WHEN is_called THEN last_value ELSE 0 END AS ceiling
-                    FROM delivery_outbox_recorded_seq_seq
-                 )
-                 SELECT now, ceiling, ceiling <> 0 AND COALESCE((
-                     SELECT next_attempt_at FROM delivery_outbox
-                     ORDER BY next_attempt_at, recorded_seq LIMIT 1
-                 ) <= boundary.now, false) FROM boundary"
+            let (now, through, earliest): (f64, i64, Option<f64>) = query_as(concat!(
+                "SELECT ", comparison_now!("statement_timestamp"), ",
+                        CASE WHEN is_called THEN last_value ELSE 0 END,
+                        (SELECT next_attempt_at FROM delivery_outbox
+                         ORDER BY next_attempt_at, recorded_seq LIMIT 1)
+                 FROM delivery_outbox_recorded_seq_seq"
             ))
             .fetch_one(connection)
             .await
             .map_err(query_error)?;
-            if !now.is_finite() || through < 0 {
-                return Err(StoreError::InvalidIdentity);
-            }
-            Ok(due.then_some(DeliveryScanBoundary::single(now, through)))
+            DeliveryScanBoundary::sampled(now, through, None, earliest)
         })).await
     }
 
@@ -259,7 +230,7 @@ impl CrossAgentDeliveryStore for PostgresProvider {
         // reports nothing claimed when any of them no longer matches.
         let request = RoutedDelivery { route: claim.route.clone(), claim: claim.clone(), holder: holder.to_owned() };
         if groupable && request.bounded()
-            && let Some(ticket) = self.deliveries.enqueue(request.clone(), None)
+            && let Some(ticket) = self.deliveries.coalesce(request.clone())
             && let Some(effect) = Box::pin(self.write_group(ticket, deadline, move |conn, members| {
                 Box::pin(apply_group(conn, members))
             })).await?
@@ -330,25 +301,6 @@ impl CrossAgentDeliveryStore for PostgresProvider {
                 waiting_seconds,
             })).collect()
         })).await
-    }
-
-    async fn has_waitable_delivery(
-        &self,
-        session_id: &str,
-        agent_id: &str,
-    ) -> Result<bool, StoreError> {
-        let (session, agent) = (session_id.to_owned(), agent_id.to_owned());
-        self.read(move |connection| {
-            Box::pin(async move {
-                query_scalar(concat!("SELECT ", waitable_delivery!("$1", "$2")))
-                    .bind(session)
-                    .bind(agent)
-                    .fetch_one(connection)
-                    .await
-                    .map_err(query_error)
-            })
-        })
-        .await
     }
 }
 
@@ -582,20 +534,24 @@ macro_rules! reserve_sql {
 }
 use reserve_sql;
 
+/// A-07: the in-flight half of the waitable-source decision. The product
+/// column is mandatory: both `delivery_outbox_wait_*` indexes lead with it.
 macro_rules! waitable_delivery {
-    ($session:literal, $agent:literal $(, $product:literal)?) => {
+    ($session:literal, $agent:literal, $product:literal) => {
         concat!(
             "(EXISTS (SELECT 1 FROM delivery_outbox WHERE session_id = ",
             $session,
             " AND target_agent = ",
             $agent,
-            $(" AND product_id = ", $product,)?
+            " AND product_id = ",
+            $product,
             " AND kind IN ('resume', 'subagent_message', 'return_result'))
         OR EXISTS (SELECT 1 FROM delivery_outbox WHERE session_id = ",
             $session,
             " AND source_agent = ",
             $agent,
-            $(" AND product_id = ", $product,)?
+            " AND product_id = ",
+            $product,
             " AND kind = 'create_subagent'))",
         )
     };

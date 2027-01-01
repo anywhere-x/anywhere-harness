@@ -11,6 +11,14 @@
 //! dropped its private database. `REQUIRED_PG_STAT_STATEMENTS_MAX` is twice
 //! that peak, rounded up.
 
+// `#![allow(dead_code)]`: this module is mounted by `#[path]` from more than
+// forty test targets (and, under `database-contract-tests`, from inside `src/`),
+// and each target uses only the subset of helpers its own case needs — one
+// reads totals, another only isolates and drops a database — so every mount
+// would otherwise warn about the helpers it never calls. Same precedent as
+// `support/delivery_candidate_scenario.rs`.
+#![allow(dead_code)]
+
 use std::{sync::atomic::{AtomicBool, Ordering}, time::Duration};
 
 use sqlx_core::{connection::Connection, query::query, query_as::query_as, query_scalar::query_scalar};

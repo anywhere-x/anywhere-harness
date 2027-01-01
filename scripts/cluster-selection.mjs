@@ -11,12 +11,30 @@ const crates = new Map([
 const store = 'packages/engine/crates/engine-store/';
 const storeCrate = crates.get('engine-store');
 
-const libraryModules = new Map([
+// Key: the file that holds the gated module, relative to the Store crate. Value: the module
+// path prefix the lib harness runs it under. The file is what `cluster_files` names; the
+// prefix is what the lane filters on. Every `#[cfg(…database-contract-tests…)] mod …` under
+// `src/` must be here — `cluster-selection.test.mjs` holds this list to the source, because
+// a gated module no lane selects runs zero cases and nothing reports that.
+export const libraryModules = new Map([
   ['src/providers/postgres/database/tests.rs', 'providers::postgres::database::tests::'],
+  // `mod delivery_tests;` (not `mod tests;`), so the module is `delivery_tests`, not `delivery::tests`.
   ['src/providers/postgres/delivery_tests.rs', 'providers::postgres::delivery_tests::'],
   ['src/providers/postgres/observe/tests.rs', 'providers::postgres::observe::tests::'],
+  ['src/providers/postgres/commit/guard/tests.rs', 'providers::postgres::commit::guard::tests::'],
+  // Each is `#[cfg] #[path = "…_tests.rs"] mod tests;` in the file that names it, so the cases
+  // sit in an out-of-line file whose own `#[test]`s are ungated — the shape the evidence
+  // recorder attributes (a file whose every case is gated under its own `mod tests { … }`
+  // receives no receipt at all).
+  ['src/providers/postgres/lease_tests.rs', 'providers::postgres::lease::tests::'],
+  ['src/providers/postgres/wake_tests.rs', 'providers::postgres::wake::tests::'],
+  ['src/providers/postgres/tool_state_tests.rs', 'providers::postgres::tool_state::tests::'],
   ['src/providers/mysql/archive/tests.rs', 'providers::mysql::archive::tests::'],
   ['src/providers/mysql/delivery_tests.rs', 'providers::mysql::delivery::tests::'],
+  ['src/providers/mysql/database_return_tests.rs', 'providers::mysql::database::return_tests::'],
+  ['src/providers/mysql/delivery_facts_tests.rs', 'providers::mysql::delivery_facts::tests::'],
+  ['src/providers/mysql/tool_state_tests.rs', 'providers::mysql::tool_state::tests::'],
+  ['src/providers/mysql/lease_tests.rs', 'providers::mysql::lease::tests::'],
 ]);
 const integrationModules = new Map([
   ['tests/support/postgres_wake.rs', 'postgres_run'],

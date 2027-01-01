@@ -547,6 +547,15 @@ impl Batch {
         &self.members
     }
 
+    /// A grouped direct projection must account for every declared subject.
+    /// A child commit also advances the parent directory. A delivery can
+    /// change a different document, so both keep the authorized read path.
+    pub(crate) fn can_project_directly(&self, main: impl ExactSizeIterator<Item = bool>) -> bool {
+        main.len() == self.members.len() && self.members.iter().zip(main).all(|(member, is_main)| {
+            is_main && member.request.direct_observation_candidate(member.delivery.is_some())
+        })
+    }
+
     // A refusal belongs to exactly one caller. Deliver it synchronously,
     // before any rollback await can drop the leader and invite a retry.
     pub(crate) fn check_guards(&self) -> Result<(), StoreError> {

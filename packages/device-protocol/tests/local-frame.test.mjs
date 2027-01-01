@@ -19,11 +19,12 @@ const operations = read(path.join(authority, 'device-operations.schema.json'));
 const authorization = read(path.join(authority, 'device-authorization.schema.json'));
 const identity = read(path.join(root, 'semantic/specs/05-sdk/contracts/deployment-identity.schema.json'));
 const local = read(path.join(authority, 'device-local-frame.schema.json'));
+const reverse = read(path.join(authority, 'reverse-host-ipc.schema.json'));
 const manifest = read(path.join(shipped, 'manifest.json'));
 
 const outputs = [
   'device-operations.schema.json', 'device-authorization.schema.json', 'deployment-identity.schema.json',
-  'device-endpoints.schema.json', 'device-local-frame.schema.json', 'manifest.json',
+  'device-endpoints.schema.json', 'device-local-frame.schema.json', 'reverse-host-ipc.schema.json', 'manifest.json',
 ];
 const snapshot = () => Object.fromEntries([
   ...outputs.map((name) => [path.join(shipped, name), readFileSync(path.join(shipped, name))]),
@@ -43,11 +44,13 @@ test('the pairing versions are exactly the machine schema, not a parallel author
   assert.equal(local.$defs.local_ready.properties.protocol_version.const, manifest.protocol_version);
   assert.equal(local.$defs.local_request.properties.protocol_version.const, manifest.protocol_version);
   assert.equal(local.$defs.observation_request.properties.protocol_version.const, manifest.protocol_version);
+  // The private reverse host IPC pairs on its own version, read from its schema the same way.
+  assert.equal(manifest.reverse_ipc_version, reverse.$defs.initialize.properties.ipc_version.const);
   // The version is the whole of pairing, so it is a positive integer stated in the manifest and nowhere else.
-  for (const name of ['protocol_version', 'local_ipc_version']) {
+  for (const name of ['protocol_version', 'local_ipc_version', 'reverse_ipc_version']) {
     assert.ok(Number.isInteger(manifest[name]) && manifest[name] >= 1, `${name} must be a positive integer`);
   }
-  assert.deepEqual(Object.keys(manifest).sort(), ['local_ipc_version', 'operation_count', 'protocol_version']);
+  assert.deepEqual(Object.keys(manifest).sort(), ['local_ipc_version', 'operation_count', 'protocol_version', 'reverse_ipc_version']);
   // Pairing is by version: no digest of either contract is carried by the manifest or named by a schema.
   for (const name of ['contract_digest', 'local_frame_digest']) {
     assert.equal(name in manifest, false, `the manifest must not carry ${name}`);
@@ -181,8 +184,9 @@ test('regeneration is byte-idempotent and keeps the shipped contracts unchanged'
   for (const file of Object.keys(before)) assert.deepEqual(once[file], before[file], file);
   const summary = JSON.parse(first);
   assert.equal(summary.protocol_version, manifest.protocol_version);
-  assert.deepEqual(Object.keys(summary).sort(), ['local_ipc_version', 'operation_count', 'protocol_version', 'source']);
+  assert.deepEqual(Object.keys(summary).sort(), ['local_ipc_version', 'operation_count', 'protocol_version', 'reverse_ipc_version', 'source']);
   assert.equal(summary.local_ipc_version, manifest.local_ipc_version);
+  assert.equal(summary.reverse_ipc_version, manifest.reverse_ipc_version);
   // Nothing else is published into the contracts directory: no stray private schema copies.
   assert.deepEqual(readdirSync(shipped).sort(), outputs.slice().sort());
   t.diagnostic(`protocol_version=${summary.protocol_version} local_ipc_version=${summary.local_ipc_version}`);

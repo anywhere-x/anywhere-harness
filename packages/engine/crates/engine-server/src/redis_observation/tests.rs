@@ -1876,3 +1876,30 @@ async fn a_stream_tail_observed_with_an_event_needs_no_empty_follow_up_read() {
     timeout(DEADLINE, expect_docs(&mut reader, &cursor, 42)).await.unwrap();
     assert_eq!(command_calls(&writer, "xrange").await - before, 1);
 }
+
+#[tokio::test]
+async fn a_burst_after_the_tail_fetches_one_page_without_losing_the_wake_on_cancel() {
+    let fixture = IsolatedRedis::start().await;
+    let observer = fixture.bus();
+    let writer = fixture.bus();
+    let _hints = observer.subscribe_hints().await.unwrap();
+    let (mut reader, start) = observer.open(TARGET).await.unwrap();
+    assert_eq!(docs(&writer, TARGET, 1).await, PublishOutcome::Published);
+    timeout(DEADLINE, reader.wake.as_mut().unwrap().receiver.changed()).await.unwrap().unwrap();
+    let cursor = expect_docs(&mut reader, &start, 1).await;
+    let before = command_calls(&writer, "xrange").await;
+    assert_eq!(docs(&writer, TARGET, 2).await, PublishOutcome::Published);
+    timeout(DEADLINE, reader.wake.as_mut().unwrap().receiver.changed()).await.unwrap().unwrap();
+    // Freeze only the reader's collection window. No Redis request has been issued yet.
+    tokio::time::pause();
+    reader.note_tail(&cursor);
+    reader.read_needed = true;
+    {
+        let mut next = reader.next(&cursor);
+        assert!(next.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())).is_pending());
+    }
+    tokio::time::resume();
+    assert_eq!(docs(&writer, TARGET, 3).await, PublishOutcome::Published);
+    timeout(DEADLINE, expect_docs(&mut reader, &cursor, 3)).await.unwrap();
+    assert_eq!(command_calls(&writer, "xrange").await - before, 1);
+}

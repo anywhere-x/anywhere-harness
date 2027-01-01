@@ -745,7 +745,7 @@ fn observed(ledger: &[Observation]) -> Vec<&str> {
 
 // @proves PM-24 SV-06 D-06 T-23 L-04
 #[tokio::test]
-// @scenario approval-deny-timeout@cdb92f17990f8cfe
+// @scenario approval-deny-timeout@2fe3936acfa5d279
 // @scenario approval-before-dispatch@2464a66b9deab261
 // @scenario write-custom-patch@b3695c1100df2e0d
 // @scenario approved-rewrite-recovery@6e947a3d3737fb70

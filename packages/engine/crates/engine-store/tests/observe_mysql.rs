@@ -392,7 +392,7 @@ async fn observe_select_executions(control: &mut MySqlConnection, thread: u64) -
 
 // @proves CP-20 V-19
 #[tokio::test]
-async fn mysql_observation_reestimates_usage_for_visible_child_archive_only() {
+async fn mysql_observation_preserves_usage_when_another_agent_compacts() {
     with_mysql_observation_fixture(|options| async move {
         let store = MysqlProvider::connect(options.clone(), NonZeroU32::MIN, Duration::from_secs(10))
             .await.unwrap();
@@ -463,17 +463,14 @@ async fn mysql_observation_reestimates_usage_for_visible_child_archive_only() {
 
         let mut resumed = store.timeline_changes(auth, target, floor).await.unwrap();
         assert_eq!(resumed.rev, rev + 1);
-        assert_eq!(resumed.agent.context_usage.as_ref().unwrap().used, None);
-        let context = resumed.agent.take_context_projection().expect("prepare a fresh usage estimate");
-        let wire = context.wire_source().expect("the estimate has model request inputs");
-        assert_eq!(wire.usage_baseline(), None);
+        assert_eq!(resumed.agent.context_usage.as_ref().unwrap().used, Some(42));
+        assert!(resumed.agent.take_context_projection().is_none());
+        let context = store.context_with_wire(OWNER, target).await.unwrap();
+        let wire = context.wire_source().unwrap();
+        assert_eq!(wire.usage_baseline(), Some(42));
         assert_eq!(wire.compaction_archives.usage_archive_seq, 0);
-        assert_eq!(wire.compaction_archives.latest_seq, u64::try_from(head + 1).unwrap());
-        let [archive] = wire.compaction_archives.entries.as_slice() else {
-            panic!("expected exactly one archive in the usage estimate");
-        };
-        assert_eq!(archive.archive_name, "Owner archive");
-        assert_eq!(archive.archive_uri, own_uri);
+        assert_eq!(wire.compaction_archives.latest_seq, 0);
+        assert!(wire.compaction_archives.entries.is_empty());
     }).await;
 }
 

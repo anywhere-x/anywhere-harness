@@ -407,6 +407,10 @@ impl PostgresProvider {
                         } else {
                             (&mut *connection).execute(step.postgres).await.map_err(StoreError::backend)?;
                         }
+                        if step.from == 6 {
+                            migration::backfill_archives!(&mut *connection, migration::ARCHIVE_AGENTS, "$1", "$2", "$3", "$4");
+                            (&mut *connection).execute(migration::DROP_ARCHIVE_INDEX).await.map_err(StoreError::backend)?;
+                        }
                         let changed = query("UPDATE engine_schema SET version = $1 WHERE singleton = 1 AND version = $2")
                             .bind(step.from + 1).bind(step.from).execute(&mut *connection).await.map_err(StoreError::backend)?;
                         if changed.rows_affected() != 1 { return Err(StoreError::UnsupportedDatabase); }
@@ -462,9 +466,9 @@ impl PostgresProvider {
                      )
                      AND pg_catalog.to_regclass('view_process_directory') IS NOT NULL
                      -- BL-30: the agent name column, nullable for every row written before it.
-                     AND EXISTS (SELECT 1 FROM pg_catalog.pg_attribute
+                     AND (SELECT count(*) = 2 FROM pg_catalog.pg_attribute
                          WHERE attrelid = pg_catalog.to_regclass('view_agent')
-                           AND attname = 'model_metrics' AND NOT attisdropped
+                           AND attname IN ('model_metrics', 'compaction_archives') AND NOT attisdropped
                            AND atttypid = 'pg_catalog.text'::regtype AND NOT attnotnull)
                      AND EXISTS (SELECT 1 FROM pg_catalog.pg_attribute
                          WHERE attrelid = pg_catalog.to_regclass('view_agent')
@@ -514,6 +518,19 @@ impl PostgresProvider {
                            AND pg_catalog.pg_get_indexdef(indexrelid, 4, true) = 'subagent_change_rev'
                            AND pg_catalog.pg_get_indexdef(indexrelid, 5, true) = 'agent_id'
                            AND indcollation[4] = 'pg_catalog.\"C\"'::pg_catalog.regcollation
+                     )
+                     -- The lease claim's owner read looks the agent up by (session_id, agent_id)
+                     -- with no product to narrow on. Name the exact key so an index rebuilt on
+                     -- another column order is refused instead of degrading every claim into a
+                     -- sequential scan of view_agent.
+                     AND EXISTS (
+                         SELECT 1 FROM pg_catalog.pg_index
+                         WHERE indexrelid = pg_catalog.to_regclass('view_agent_local_identity')
+                           AND indrelid = pg_catalog.to_regclass('view_agent')
+                           AND indisvalid AND indisready AND indnkeyatts = 3 AND indpred IS NULL
+                           AND pg_catalog.pg_get_indexdef(indexrelid, 1, true) = 'session_id'
+                           AND pg_catalog.pg_get_indexdef(indexrelid, 2, true) = 'agent_id'
+                           AND pg_catalog.pg_get_indexdef(indexrelid, 3, true) = 'product_id'
                      )
                      AND (SELECT count(*) = 2 FROM pg_catalog.pg_index
                          WHERE indexrelid IN (pg_catalog.to_regclass('view_agent_child_active'),
@@ -1169,10 +1186,11 @@ const SCHEMA_RELATIONS: &[&str] = &[
     "hook_boundary_position", "tool_result_identity", "compaction_receipt", "view_agent",
     "view_agent_main", "view_agent_children", "view_agent_subagent_changes",
     "view_agent_child_active", "view_agent_child_pending", "view_agent_wake_running",
-    "view_agent_block_deadline", "view_agent_block_inbox_wait", "view_agent_creation_request",
+    "view_agent_local_identity", "view_agent_block_deadline", "view_agent_block_inbox_wait",
+    "view_agent_creation_request",
     "run_identity", "view_run_step", "view_timeline", "view_timeline_runs",
     "view_timeline_run_items", "view_timeline_mcp_warnings", "view_timeline_latest_work",
-    "view_timeline_run_input", "view_timeline_revision", "view_timeline_completed", "view_timeline_compaction",
+    "view_timeline_run_input", "view_timeline_revision", "view_timeline_completed",
     "view_compaction_input", "view_subagent_detail_source", "view_subagent_detail_arguments",
     "view_review_input", "view_input_result", "view_tool_state", "view_context", "inbox",
     "inbox_input_result_request", "inbox_run_intake", "inbox_hook_run",

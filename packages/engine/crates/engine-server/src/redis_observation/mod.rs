@@ -45,6 +45,9 @@ use self::{
 
 const LEASE_DURATION: Duration = Duration::from_secs(12);
 const FALLBACK_READ_INTERVAL: Duration = Duration::from_secs(3);
+// Only consecutive tail probes can wait. The previous page fixes the end
+// of the collection window, so continuous writes cannot postpone delivery.
+const TAIL_READ_INTERVAL: Duration = Duration::from_millis(8);
 const READ_BATCH: usize = 16;
 // Keep only one small page per subscription. Larger events travel alone.
 const READ_PAGE_BYTES: usize = 32 * 1024;
@@ -225,6 +228,7 @@ impl RedisObservation {
                     read_needed: true,
                     prefetched: None,
                     last_idle_position: None,
+                    next_tail_read: Instant::now(),
                     fallback_at: Instant::now() + FALLBACK_READ_INTERVAL,
                     wake: Some(wake),
                     stopping: self.0.stopping.subscribe(),
@@ -303,6 +307,10 @@ impl RedisObservation {
         }
     }
 
+    /// The publication counters. Read by the `publication_stats` bus method under
+    /// `database-contract-tests` (the process-level probe) and by the fixtures
+    /// directly; the plain bin has no reader.
+    #[cfg(any(test, feature = "database-contract-tests"))]
     pub(crate) fn stats(&self) -> PublicationStats {
         *self
             .0
@@ -398,6 +406,7 @@ impl MessageBus for RedisObservation {
         Box::pin(self.activate_progress(target, challenge, owner))
     }
 
+    #[cfg(test)]
     fn live_binding<'a>(&'a self, target: Target<'a>) -> BusFuture<'a, Option<LiveBinding>> {
         Box::pin(self.current_live_binding(target))
     }
@@ -526,7 +535,15 @@ impl MessageBus for RedisObservation {
         &'a self, target: Target<'a>, binding: &'a LiveBinding, run_id: &'a str, step: u64,
         preview: &'a crate::message_bus::ConfirmedPreview, docs: &'a anywhere_engine_store::store::observe::docs::DocsBatch,
     ) -> BusFuture<'a, bool> {
-        Box::pin(self.publish_ready_step(target, binding, run_id, step, preview, docs))
+        Box::pin(self.publish_ready_preview(target, binding, run_id, Some(step), preview, Some(docs)))
+    }
+
+    fn try_finish_preview<'a>(
+        &'a self, target: Target<'a>, binding: &'a LiveBinding, run_id: &'a str,
+        preview: &'a crate::message_bus::ConfirmedPreview,
+        docs: Option<&'a anywhere_engine_store::store::observe::docs::DocsBatch>,
+    ) -> BusFuture<'a, bool> {
+        Box::pin(self.publish_ready_preview(target, binding, run_id, None, preview, docs))
     }
 
     fn try_capture_step<'a>(
@@ -617,6 +634,7 @@ struct RedisReader {
     renew_at: Instant,
     read_needed: bool,
     last_idle_position: Option<Cursor>,
+    next_tail_read: Instant,
     fallback_at: Instant,
     wake: Option<hints::TargetWake>,
     stopping: watch::Receiver<bool>,
@@ -668,6 +686,16 @@ impl RedisReader {
             let needs_read = self.read_needed || self.last_idle_position.as_ref() != Some(after);
             if needs_read {
                 self.read_needed = true;
+                // Record the wake before waiting. A cancelled next() can be
+                // retried without another notification or cursor advance.
+                let until = self.next_tail_read.min(self.renew_at).min(self.fallback_at);
+                if self.last_idle_position.as_ref() == Some(after) && Instant::now() < until {
+                    tokio::select! {
+                        biased;
+                        _ = hints::closed(&mut self.stopping) => return Ok(ObservationRead::Closed),
+                        _ = sleep_until(until) => continue,
+                    }
+                }
                 self.wake.as_mut().expect("open observation lease").receiver.borrow_and_update();
                 match self.read_once(&position, renewal_due).await? {
                     ObservationRead::Idle => {
@@ -820,6 +848,7 @@ impl RedisReader {
     fn note_tail(&mut self, cursor: &Cursor) {
         self.read_needed = false;
         self.last_idle_position = Some(cursor.clone());
+        self.next_tail_read = Instant::now() + TAIL_READ_INTERVAL;
         self.fallback_at = Instant::now() + FALLBACK_READ_INTERVAL;
     }
 }

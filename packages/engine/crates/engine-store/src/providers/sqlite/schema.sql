@@ -149,6 +149,7 @@ CREATE TABLE view_agent (
     definition_name TEXT,
     agent_name TEXT,
     model_metrics TEXT,
+    compaction_archives TEXT,
     task_title TEXT,
     creation_state TEXT NOT NULL,
     status TEXT NOT NULL,
@@ -293,9 +294,6 @@ CREATE INDEX view_timeline_revision ON view_timeline (product_id, session_id, ag
 CREATE INDEX view_timeline_completed ON view_timeline
     (product_id, session_id, agent_id, json_extract(payload, '$.ended_at'), last_seq)
     WHERE kind = 'run' AND json_extract(payload, '$.outcome') = 'completed';
-
-CREATE INDEX view_timeline_compaction ON view_timeline (product_id, session_id, seq)
-    WHERE kind = 'context.compaction';
 
 CREATE TABLE view_compaction_input (
     product_id TEXT NOT NULL,
@@ -671,4 +669,4 @@ CREATE TABLE admin_audit (
 
 -- DB-04: the engine application mark (ANWH) and database structure version.
 PRAGMA application_id = 1095653192;
-PRAGMA user_version = 5;
+PRAGMA user_version = 7;

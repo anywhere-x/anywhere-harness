@@ -39,9 +39,9 @@ pub(super) fn rebuild(
              last_completed, config, config_seq, config_request_id, config_occurred_at, source_principal,
              parent_call_id, definition_name, task_title, processes_rev, tool_sources, creation_request_id,
              inherited_subagents, config_sources, subagent_result, last_input_at, rewind_seq, creation_content_digest,
-             dispatch_run, first_round_started_at, first_round_finished_at, answer_seq, agent_name, model_metrics)
+             dispatch_run, first_round_started_at, first_round_finished_at, answer_seq, agent_name, model_metrics, compaction_archives)
          VALUES (?1, ?2, ?3, ?4, 'created', 'idle', ?5, ?6, ?7, ?7, ?7, ?7, ?8, ?9, ?10, ?11,
-                 ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?7, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38)",
+                 ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?7, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38, ?39)",
     )?.execute(params![target.session_id, target.agent_id, owner, state.parent_agent_id, state.metadata,
         head, revision, state.run_id, state.step, state.last_step_end, state.title, state.started,
         state.finished, state.outcome, state.reason, state.completed, config, state.config_seq,
@@ -49,7 +49,8 @@ pub(super) fn rebuild(
         state.definition_name, state.task_title, state.tool_sources.encode()?, creation_request_id,
         state.encode_inherited_subagents()?, state.encode_config_sources(), state.subagent_result, last_input_at,
         state.rewind_seq, creation_content_digest, dispatch_run,
-        state.first_round_started_at, state.first_round_finished_at, state.answer_seq, state.agent_name, state.model_metrics])?;
+        state.first_round_started_at, state.first_round_finished_at, state.answer_seq, state.agent_name, state.model_metrics,
+        state.compaction_archives.encode()?])?;
     super::super::tool_state::install(tx, owner, target.session_id, target.agent_id, &plan.tool_state, false)?;
 
     let mut insert_context = tx.prepare_cached(

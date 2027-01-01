@@ -171,6 +171,58 @@ async fn rpc_applies_size_and_authorization_per_request() {
     }).await.expect("loopback fixture deadline");
 }
 
+// @proves DE-01 DE-05 DE-06
+#[tokio::test]
+async fn device_endpoint_drain_matches_the_http_and_websocket_contract() {
+    use tokio::io::AsyncReadExt;
+
+    let contract: Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../../semantic/specs/05-sdk/contracts/openapi.json"
+    ))).unwrap();
+    let upgrade = &contract["paths"][wire::CONNECT]["get"]["x-drain"];
+    let dispatch = &contract["paths"][wire::DISPATCH]["post"]["x-drain"];
+    timeout(BUDGET, async {
+        let mut fixture = RpcFixture::start().await;
+        let mut upload = fixture.expect_upload(wire::FRAME_BYTES).await;
+        assert_eq!(http_status(&mut upload).await, 100);
+        fixture.stop.send_replace(true);
+
+        let status = http_status(&mut upload).await;
+        let mut body = String::new();
+        upload.read_to_string(&mut body).await.unwrap();
+        let body: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(json!(status), dispatch["http_status"]);
+        assert_eq!(body, json!({"error": dispatch["error"]}));
+        assert_eq!(body["error"], "DEVICE_UNAVAILABLE");
+
+        let response = reqwest::Client::new()
+            .get(format!("http://{}{}", fixture.address, wire::CONNECT))
+            .header("Connection", "Upgrade")
+            .header("Upgrade", "websocket")
+            .header("Sec-WebSocket-Version", "13")
+            .header("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
+            .send().await.unwrap();
+        assert_eq!(json!(response.status().as_u16()), upgrade["http_status"]);
+        let body: Value = serde_json::from_str(&response.text().await.unwrap()).unwrap();
+        assert_eq!(body, json!({"error": upgrade["error"]}));
+        assert_eq!(body["error"], "DEVICE_UNAVAILABLE");
+
+        loop {
+            match fixture.socket.next().await.unwrap().unwrap() {
+                Message::Close(Some(frame)) => {
+                    assert_eq!(frame.code, CloseCode::Away);
+                    assert_eq!(json!(u16::from(frame.code)), upgrade["established_close_code"]);
+                    break;
+                }
+                Message::Ping(_) => continue,
+                other => panic!("unexpected frame during drain: {other:?}"),
+            }
+        }
+        fixture.owner.drain().await;
+    }).await.expect("loopback drain deadline");
+}
+
 // @proves DE-05 DE-06
 #[tokio::test]
 async fn rpc_shutdown_waits_for_reply_write_or_discard() {

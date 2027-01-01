@@ -207,25 +207,41 @@ async fn write(
     measure(Phase::TimelineProjection, super::super::observe::insert_subagent_details(
         connection, &members[0].request.product_id, &pending.details,
     )).await?;
-    if members[0].kind.uses_tool_card_group() {
+    let direct = batch.can_project_directly(heads.iter().map(|head| head.state.parent_agent_id.is_none()));
+    let returning = direct.then(|| {
+        if heads.iter().all(|h| h.state.config.is_some() || h.usage_config.is_some()) {
+            DirectConfig::Locked
+        } else {
+            DirectConfig::Returned
+        }
+    });
+    let product = &members[0].request.product_id;
+    let projections = if members[0].kind.uses_tool_card_group() {
         measure(
             Phase::TimelineProjection,
-            super::super::observe::project_tool_group(
-                connection,
-                &members[0].request.product_id,
-                pending.cards,
-            ),
-        )
-        .await?;
+            super::super::observe::project_tool_group(connection, product, pending.cards, returning),
+        ).await?
     } else {
         if pending.terminals.len() != members.len() {
             return Err(StoreError::InconsistentState);
         }
         measure(
             Phase::TimelineProjection,
-            project_text_terminals(connection, &members[0].request.product_id, pending.terminals, false),
-        )
-        .await?;
+            project_text_terminals(connection, product, pending.terminals, returning),
+        ).await?
+    };
+    if !projections.is_empty() && projections.len() != members.len() {
+        return Err(StoreError::InconsistentState);
+    }
+    for (((member, head), outcome), projected) in members.iter().zip(&heads).zip(&mut outcomes).zip(projections) {
+        let RunCommitOutcome::Committed { previous, version, delta, .. } = outcome else {
+            return Err(StoreError::InconsistentState);
+        };
+        delta.observation = direct_commit_docs(
+            &member.request.session_id, &member.request.agent_id,
+            signed(previous.revision)?, signed(version.revision)?, &projected,
+            head.state.config.as_deref().or(head.usage_config.as_deref()),
+        );
     }
     measure(
         Phase::FinalFence,

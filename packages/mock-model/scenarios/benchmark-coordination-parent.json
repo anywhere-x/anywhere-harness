@@ -1,0 +1,13 @@
+{
+  "purpose": "Exercise dispatch, mailbox resolution and the child directory without a Device.",
+  "turns": [
+    { "response": { "tool_calls": [{ "id": "bench-before", "name": "ListSubagents", "arguments": {} }] } },
+    { "response": { "tool_calls": [{ "id": "bench-dispatch", "name": "DispatchSubagent",
+      "arguments": { "template": "bench-review", "task_title": "Review text", "task": "Review the text supplied in this task and return the synthetic review result." } }] } },
+    { "response": { "tool_calls": [{ "id": "bench-wait", "name": "WaitMailbox",
+      "arguments": { "wait_for": "Await review", "timeout_ms": 15000 } }] } },
+    { "required_subagent_result": "benchmark review complete",
+      "response": { "tool_calls": [{ "id": "bench-after", "name": "ListSubagents", "arguments": {} }] } },
+    { "required_subagent_result": "benchmark review complete", "response": { "text": "benchmark workflow complete" } }
+  ]
+}

@@ -88,7 +88,7 @@ enum Fault {
 /// file, `append` extends it, `commit` checks the whole and renames it onto
 /// the target, `abort` discards it.
 struct Peer {
-    requests: Mutex<Vec<(String, bool, String)>>,
+    requests: Mutex<Vec<(String, String)>>,
     /// Every `append` in arrival order: (request id, bytes).
     appends: Mutex<Vec<(String, Vec<u8>)>>,
     /// The committed whole, when a `commit` succeeded.
@@ -140,10 +140,10 @@ impl Peer {
             .lock()
             .await
             .iter()
-            .map(|(operation, with_hash, path)| {
+            .map(|(operation, path)| {
                 let end = if path.starts_with(SOURCE) { "source" } else { "target" };
                 let operation = operation.replace(SOURCE, "source").replace(TARGET, "target");
-                format!("{operation}{} {end}", if *with_hash { "+hash" } else { "" })
+                format!("{operation} {end}")
             })
             .collect()
     }
@@ -172,7 +172,7 @@ impl Peer {
                 let read = self.body_read.load(std::sync::atomic::Ordering::Acquire);
                 let touched = self.modified_after_read.load(std::sync::atomic::Ordering::Acquire);
                 let grew = self.length_after_read.load(std::sync::atomic::Ordering::Acquire);
-                let mut stat = if source {
+                let stat = if source {
                     json!({
                         "exists": true, "resolved_path": path, "type": "file",
                         "size": if read && grew { self.source.len() + 1 } else { self.source.len() },
@@ -185,14 +185,6 @@ impl Peer {
                         "size": size, "modified_at": MODIFIED,
                     })
                 };
-                if params["with_hash"] == true {
-                    let digest = if source {
-                        Self::digest(&self.source)
-                    } else {
-                        Self::digest(&self.target.lock().await)
-                    };
-                    stat["content_hash"] = json!(digest);
-                }
                 Ok(stat)
             }
             "file.read" => {
@@ -433,7 +425,6 @@ async fn serve_peer(peer: Arc<Peer>, mut device: tokio::io::DuplexStream) {
         let step = params["mode"].as_str().map(|mode| format!("{operation}:{mode}")).unwrap_or_else(|| operation.clone());
         peer.requests.lock().await.push((
             step,
-            params["with_hash"].as_bool().unwrap_or(false),
             params["path"].as_str().unwrap().to_owned(),
         ));
         let reply = match peer.answer(request["request_id"].as_str().unwrap(), &operation, &params).await {

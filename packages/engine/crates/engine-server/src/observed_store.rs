@@ -294,8 +294,8 @@ impl<S: EngineStore> ObservedStore<'_, S> {
                 self.delivery_wake.trigger();
             }
             RunLiveCommit::Ended
-        } else if has_model_call && let Some(RunCommitStep::Open { number, .. }) = delta.and_then(|delta| delta.step.as_ref()) {
-            RunLiveCommit::Step(number.get())
+        } else if has_model_call && let Some(step) = committed_model_step(delta.and_then(|d| d.step.as_ref())) {
+            RunLiveCommit::Step(step)
         } else {
             if !queued_tool_end {
                 self.publish_documents(request.session_id, request.agent_id, version, cue);
@@ -308,6 +308,25 @@ impl<S: EngineStore> ObservedStore<'_, S> {
         };
         self.live.committed_with_cue(&run, version, retirement, cue);
     }
+}
+
+// A complete model + tool commit can already be between steps. Its
+// receipt identifies exactly the same preview as an open model commit.
+// Reserve the durable lookup for replays without the original delta.
+fn committed_model_step(step: Option<&RunCommitStep>) -> Option<u64> {
+    match step? {
+        RunCommitStep::Open { number, .. } => Some(number.get()),
+        RunCommitStep::Between { number } if *number > 0 => Some(*number),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_closed_step_retires_its_own_preview_and_replay_still_requires_lookup() {
+    assert_eq!(committed_model_step(Some(&RunCommitStep::Between { number: 4 })), Some(4));
+    assert_eq!(committed_model_step(Some(&RunCommitStep::Between { number: 0 })), None);
+    assert_eq!(committed_model_step(None), None);
 }
 
 fn identity(product_id: &str, session_id: &str, agent_id: &str, run_id: &str) -> RunIdentity {
