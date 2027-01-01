@@ -91,7 +91,7 @@ mod tests {
         let manifest: serde_json::Value = serde_json::from_str(MANIFEST).unwrap();
         let mut keys: Vec<&str> = manifest.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort_unstable();
-        assert_eq!(keys, ["local_ipc_version", "operation_count", "protocol_version"]);
+        assert_eq!(keys, ["local_ipc_version", "operation_count", "protocol_version", "reverse_ipc_version"]);
         for digest in ["contract_digest", "local_frame_digest"] {
             assert!(!MANIFEST.contains(digest), "the manifest names {digest}");
             assert!(!OPERATIONS.contains(digest), "the operations schema names {digest}");

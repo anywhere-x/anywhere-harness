@@ -55,7 +55,7 @@
 
 主代理专用（TL-03）。列出本会话现有的全部子代理和它们此刻的状态。
 
-- **BL-18** 参数：可选 `cursor`，从结果的 `next_cursor` 原样续读；结果包含 `agents`、`total`、`has_more`、`truncated` 与可空 `next_cursor`。每个子代理仅含身份、当前任务和状态、挂起与等待类别、最近结局和一条工作预览，不附完整进展和 Todo。稳定编号分页及字段边界必须遵守[子代理观测](./subagent-observation.zh.md) BL-23，预算与输入唯一来源为 [`contracts/subagent-progress.json`](./contracts/subagent-progress.json)。只读，不改写目标流水、不写投递、不阻塞。
+- **BL-18** 参数：可选 `cursor`，从结果的 `next_cursor` 原样续读；结果包含 `agents`、`total`、`has_more`、`truncated` 与可空 `next_cursor`。每个子代理仅含身份、当前任务和状态、挂起与等待类别、最近结局和一条工作预览，不附完整进展。稳定编号分页及字段边界必须遵守[子代理观测](./subagent-observation.zh.md) BL-23，预算与输入唯一来源为 [`contracts/subagent-progress.json`](./contracts/subagent-progress.json)。只读，不改写目标流水、不写投递、不阻塞。
 - **BL-19** 子代理行从视图算。状态和最后一次执行取 `view_agent`（地基 SA-06、V-05），执行标题取派给它的任务标题，定义名与代理名称取子代理的 `session.created`（地基 SA-02）。工具按读取时的已提交事实列出子代理，也包含尚未创建的已派遣身份（BL-27）。系统提示只放配置中的子代理定义（地基 SA-12）。
 
 <a id="viewing-subagent-progress-subagentstatus"></a>
@@ -64,7 +64,7 @@
 
 主代理专用（TL-03）。看一个子代理此刻在干什么、卡在哪。
 
-- **BL-20** 参数必须包含 `agent_id`；可选 `view` 明确选择 `summary`（缺省）、`history` 或 `item`，以及对应的 `run_id`、`item_id`、`cursor`。摘要返回状态、实际执行编号、最近三步工作、最新报告、Todo 完整计数和优先条目；工作条目带可展开的记录编号。历史分页及长记录分段按 BL-24 至 BL-28，禁止用摘要裁剪代替完整回查。所有人话先脱敏再裁剪，明确声明省略；不得推测尚未提交的活动。参数、错误码和预算唯一取 [`contracts/subagent-progress.json`](./contracts/subagent-progress.json)。
+- **BL-20** 参数必须包含 `agent_id`；可选 `view` 明确选择 `summary`（缺省）、`history` 或 `item`，以及对应的 `run_id`、`item_id`、`cursor`。摘要返回状态、实际执行编号、最近三步工作与最新报告；工作条目带可展开的记录编号。历史分页及长记录分段按 BL-24 至 BL-28，禁止用摘要裁剪代替完整回查。所有人话先脱敏再裁剪，明确声明省略；不得推测尚未提交的活动。参数、错误码和预算唯一取 [`contracts/subagent-progress.json`](./contracts/subagent-progress.json)。
 - **BL-21** 两个查看工具都只读：判定为可信（只读工具，PM-22），不写投递、不写流水、不改变目标代理的任何状态；`agent_id` 不存在按 `agent_not_found` 拒绝，派发之前拒绝。子代理没有这两个工具（TL-03）。
 
 <a id="inbox-wait-waitmailbox"></a>
@@ -78,7 +78,7 @@
 - **BL-12** 参数：`wait_for`（等什么，选填，一段简短描述，不超过 20 字；展示用，与 `Bash` 的 `intent` 同型——不参与执行、不参与判定，只给人看这次在等什么）、`timeout_ms`（截止时长，**必填**，取值 5 秒到 15 分钟，含两端；上下限固定，不配置）。属性顺序即生成顺序（TL-15）：`wait_for` 在 `timeout_ms` 之前。工具定义声明 `inbox_wait_only`：本工具只决定是否等待收件箱、没有外部副作用；这个声明不进入模型看到的参数。运行时只看这个声明，把 `tool.dispatched` 留到等待或跳过的同一次提交，不根据工具名推断。工具派发后、执行中写 `wait.started`（等什么 = 收件箱），代理挂起、释放执行权（地基 A-06、A-04、W-04）。等待机制本身允许无上限等待（地基 A-05，挂起的产品工具用自己的 `deadline_at` 决定带不带，工具与权限规范 TL-10）；`WaitMailbox` 是编排工具，必须封顶：它让主代理自己停下来，没有上限就可能永远挂起，归档和接手都没有着落。工具说明书（模型看到的那段）要写清两件事，否则模型不会用、或者用错：**有可等来源才挂起**（没有就直接是 `skipped` 结果，BL-22）；**`resolved` 结果之后紧接着读入的消息，就是让等待结束的那条消息，不论类别（BL-13）**；**刚派出子代理、或正等它的结果，用这个工具是对的**——子代理每次执行结束都会把结果投回自己的收件箱（地基 SA-04）。
 - **BL-13** 结果：`status = "resolved"`（收件箱有内容，结果只说明这一点，不带正文）、`status = "timed_out"`（截止时间到，地基 A-03），或 `status = "skipped"`（没有可等的消息来源，BL-22；这一种根本没写 `wait.started`）。三种都另带一句 `hint`：`resolved` 说明正文在下一个步边界读入，`skipped` 说明为什么没等、接下来该怎么走（BL-22）。`resolved` 只说一件事：收件箱更新了，接下来读入的消息就是新消息。它不点类别、不点发送者（地基 A-06：结果不带正文，引擎也不判断到的是什么）。这个对应关系按位置确定，由引擎保证：等待结果之后紧接着读入的消息，正是让等待结束的那些，不论类别。恢复按地基 W-02 恢复这一步，正文在下一个步边界照常读入（地基 IB-04）。观察方崩溃或提示丢失由巡检兜底（地基 W-06）。
 - **BL-14** 错误：`invalid_params`（`timeout_ms` 缺失、小于 5 秒或超过 15 分钟）。派发之前拒绝；等待本身的超时不是错误，是 `timed_out` 结果。
-- **BL-22** `WaitMailbox` 只声明“等收件箱”并给出截止时长；这个代理还有没有可能落到自己收件箱的东西、要不要真的挂起，由 Runtime 在开始等待之前判断（地基 A-07），工具不做这个检查、也不决定跳过——检查要读跨代理投递表、子代理状态和后台进程表，那是协调层的事实，工具不认识它们。跳过时结果是给模型看的一句结构化内容：`status = "skipped"`（outcome = completed）、`reason = "no_waitable_source"`、`hint`（说明“现在没有任何可能来消息的来源：没有在跑的子代理、没有在途的消息、也没有后台进程。不要重复调用，直接结束这一步或先去干别的”），不写 `wait.started`（地基 A-07）；等待开始之前收件箱里就已经有内容时，结果是 `status = "resolved"` 加一句 `hint`（BL-13）。**跳过必须带解释**：结果是模型唯一的依据，只回一个 `status` 它只能猜——实测它会猜成“消息已经到了”或“工具坏了”，然后去翻子代理清单、白绕几轮。
+- **BL-22** `WaitMailbox` 只声明“等收件箱”并给出截止时长；这个代理还有没有可能落到自己收件箱的东西、要不要真的挂起，由 Runtime 在开始等待之前判断（地基 A-07），工具不做这个检查、也不决定跳过——检查要读跨代理投递表、子代理状态和后台进程表，那是协调层的事实，工具不认识它们。跳过时结果是给模型看的一句结构化内容：`status = "skipped"`（outcome = completed）、`reason = "no_waitable_source"`、`hint`（说明 `"There are no active subagents, messages in transit, or background processes. You do not need to wait again. End this step or continue with other work."`），不写 `wait.started`（地基 A-07）；等待开始之前收件箱里就已经有内容时，结果是 `status = "resolved"` 加一句 `hint`（BL-13）。**跳过必须带解释**：结果是模型唯一的依据，只回一个 `status` 它只能猜——实测它会猜成“消息已经到了”或“工具坏了”，然后去翻子代理清单、白绕几轮。
 
 <a id="sending-a-message-to-the-main-agent-sendparentmessage"></a>
 

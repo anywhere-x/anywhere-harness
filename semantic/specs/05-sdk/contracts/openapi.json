@@ -97,7 +97,8 @@
           "/sessions/search",
           "/sessions/timeline/read",
           "/sessions/updates/subscribe",
-          "/v1/journal"
+          "/v1/journal",
+          "/v1/sessions/processes/stop"
         ]
       },
       {
@@ -123,7 +124,8 @@
           "/v1/sessions/{sid}/stop",
           "/sessions/timeline/read",
           "/sessions/updates/subscribe",
-          "/v1/journal"
+          "/v1/journal",
+          "/v1/sessions/processes/stop"
         ]
       },
       {
@@ -131,7 +133,10 @@
         "status": 500,
         "when": "时间线工具卡补全时引用的结束行缺失、摘要不符，或行类型/调用归属不符；整次读取失败，只返回固定安全说明，不输出原始正文、摘要、SQL或异常文本。",
         "routes": [
-          "/sessions/timeline/read"
+          "/sessions/timeline/read",
+          "/sessions/hooks/diagnostics/read",
+          "/v1/sessions/context",
+          "/v1/sessions/context-entries"
         ],
         "constraints": [
           "J-02",
@@ -268,6 +273,23 @@
         ]
       },
       {
+        "code": "RESOURCE_EXHAUSTED",
+        "status": 503,
+        "when": "引擎或设备为这次操作预留的容量（上传槽位、请求校验槽位、帧/文件字节预算、目录采集上限、终端输入上限等）暂时用尽，操作未发出、未执行；稍后重试可能成功，不等于请求本身超限（那是 PAYLOAD_TOO_LARGE 或 INVALID_ARGUMENT）。设备生产者按此码回答时引擎原样转发。",
+        "routes": [
+          "/v1/devices/probe",
+          "/v1/devices/files/list",
+          "/v1/devices/files/stat",
+          "/v1/devices/files/read",
+          "/v1/devices/files/write",
+          "/v1/devices/files/mkdir",
+          "/v1/devices/files/delete",
+          "/v1/devices/files/move",
+          "/v1/devices/exec",
+          "/v1/sessions/processes/stop"
+        ]
+      },
+      {
         "code": "NOT_FOUND",
         "status": 404,
         "when": "路径不是上面任何一条路由。",
@@ -278,7 +300,7 @@
       {
         "code": "ENGINE_UNAVAILABLE",
         "status": 503,
-        "when": "进程正在排空退出，或需要持有的部署 guard 未持有。已鉴权产品请求在解码正文、调用处理器或写入事实之前拒绝。默认关闭的本地产品注册仍按 NOT_FOUND 返回。状态码不声明自动重发安全。代理执行权仍由数据库租约裁定。",
+        "when": "引擎排空关闭、需要持有的部署 guard 未持有，或引擎自身存储/执行不可用时，在产品认证后、正文解码和路由处理之前拒绝新请求，不写事实或设备副作用；路由处理中（创建会话、撤回输入、停止、读历史、观察、产品身份、放弃进程、停止子代理、设备操作的产品授权存储）发现存储或执行不可用也按此报，此时尚未写入任何事实。不自动重发。已关闭的本地产品注册仍为 NOT_FOUND。代理执行权仍由数据库租约裁定。",
         "routes": [
           "（产品面的全部 POST 路由）"
         ],
@@ -298,7 +320,8 @@
           "/v1/devices/files/mkdir",
           "/v1/devices/files/delete",
           "/v1/devices/files/move",
-          "/v1/devices/exec"
+          "/v1/devices/exec",
+          "/v1/sessions/processes/stop"
         ]
       },
       {
@@ -315,7 +338,8 @@
           "/v1/devices/files/delete",
           "/v1/devices/files/move",
           "/v1/devices/exec",
-          "/v1/sessions/{sid}/processes/stop"
+          "/v1/sessions/{sid}/processes/stop",
+          "/v1/sessions/processes/stop"
         ]
       },
       {
@@ -331,7 +355,8 @@
           "/v1/devices/files/mkdir",
           "/v1/devices/files/delete",
           "/v1/devices/files/move",
-          "/v1/devices/exec"
+          "/v1/devices/exec",
+          "/v1/sessions/processes/stop"
         ]
       },
       {
@@ -340,7 +365,8 @@
         "when": "设备不具备所请求的能力，例如 Shell 或原子仅新建（DO-07、DO-09、DV-02）。",
         "routes": [
           "/v1/devices/files/write",
-          "/v1/devices/exec"
+          "/v1/devices/exec",
+          "/v1/sessions/processes/stop"
         ]
       },
       {
@@ -393,7 +419,8 @@
         "status": 400,
         "when": "该会话、代理既无活动登记，也无自己的后台启动声明（DO-13）。",
         "routes": [
-          "/v1/sessions/{sid}/agents/{aid}/processes/{pid}/log"
+          "/v1/sessions/{sid}/agents/{aid}/processes/{pid}/log",
+          "/v1/sessions/processes/stop"
         ]
       },
       {
@@ -409,7 +436,8 @@
         "status": 400,
         "when": "设备连接失败、超时或响应读取断线；仅返回固定安全说明（EX-04）。",
         "routes": [
-          "/v1/sessions/processes/log"
+          "/v1/sessions/processes/log",
+          "/v1/sessions/processes/stop"
         ]
       },
       {
@@ -554,7 +582,6 @@
         "operation": "productIdentity",
         "security": "productJwtOrIdentityProbe",
         "constraints": [
-          "DI-01",
           "DI-03",
           "DI-04",
           "CF-17"
@@ -577,8 +604,7 @@
         },
         "errors": [
           "UNAUTHORIZED",
-          "FORBIDDEN",
-          "DEVICE_UNAVAILABLE"
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },
@@ -621,7 +647,7 @@
         "summary": "在当前授权会话内按原编号读取产品输入的待处理、已读、拒绝或未知状态。",
         "request": {"$ref": "next-design-schemas/sessions/input-receipt.schema.json#/$defs/request"},
         "response": {"$ref": "next-design-schemas/sessions/input-receipt.schema.json#/$defs/response"},
-        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "STORAGE_CORRUPTED", "DEVICE_UNAVAILABLE"]
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "STORAGE_CORRUPTED", "ENGINE_UNAVAILABLE"]
       }
     },
     "/sessions/inputs/withdraw": {
@@ -723,7 +749,7 @@
         "summary": "在同一读事务中查询一批会话的生命周期，汇总各会话全部已登记代理的活动状态和待答复事项数量。",
         "request": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/statusReadRequest"},
         "response": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/statusReadResponse"},
-        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "STORAGE_CORRUPTED", "JOURNAL_FORMAT_UNSUPPORTED", "DEVICE_UNAVAILABLE"]
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "STORAGE_CORRUPTED", "JOURNAL_FORMAT_UNSUPPORTED", "ENGINE_UNAVAILABLE"]
       }
     },
     "/sessions/hooks/diagnostics/read": {
@@ -741,7 +767,7 @@
           "agent_id": "已授权的观察目标代理编号",
           "hook_diagnostics": "数组，每项为 {timing, id, call_count, failure_count, last_failure_reason}。pre_compact 项可以另带 last_reply_title，为最近一次有效答复的脱敏标题（至多 512 个 UTF-8 字节）。最近失败原因为 timeout、unreachable、invalid response、cannot unseal auth secret 或 null。没有保留记录时为 []。"
         },
-        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "DEVICE_UNAVAILABLE"]
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "STORAGE_CORRUPTED", "ENGINE_UNAVAILABLE"]
       }
     },
     "/sessions/search": {
@@ -752,7 +778,7 @@
         "summary": "仅搜索清单内主代理公开对话的正文。",
         "request": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/searchRequest"},
         "response": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/searchResponse"},
-        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "STORAGE_CORRUPTED", "DEVICE_UNAVAILABLE"]
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "STORAGE_CORRUPTED", "JOURNAL_FORMAT_UNSUPPORTED", "ENGINE_UNAVAILABLE"]
       }
     },
     "/sessions/timeline/read": {
@@ -768,7 +794,7 @@
           {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/historyReset"},
           {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/runDetail"}
         ]},
-        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "RUN_NOT_FOUND", "STORAGE_CORRUPTED", "JOURNAL_FORMAT_UNSUPPORTED", "DEVICE_UNAVAILABLE"]
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "RUN_NOT_FOUND", "STORAGE_CORRUPTED", "JOURNAL_FORMAT_UNSUPPORTED", "ENGINE_UNAVAILABLE"]
       }
     },
     "/sessions/subagents/read": {
@@ -782,7 +808,7 @@
           {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/subagentPage"},
           {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/historyReset"}
         ]},
-        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "STORAGE_CORRUPTED", "DEVICE_UNAVAILABLE"]
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "STORAGE_CORRUPTED", "JOURNAL_FORMAT_UNSUPPORTED", "ENGINE_UNAVAILABLE"]
       }
     },
     "/sessions/updates/subscribe": {
@@ -799,7 +825,7 @@
           "reset": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/reset"},
           "closed": {"$ref": "next-design-schemas/sessions/observation.schema.json#/$defs/closed"}
         }},
-        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "ENGINE_UNAVAILABLE", "DEVICE_UNAVAILABLE"],
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "AGENT_NOT_FOUND", "ENGINE_UNAVAILABLE"],
         "consumption": "仅 update 携带 SSE id。整帧应用后原样确认，重连时放入同一代理的请求体。reset 后重读该代理首屏。"
       }
     },
@@ -821,7 +847,11 @@
           "abandoned": "本次放弃的清单 [{agent_id, process_id}]"
         },
         "errors": [
-          "INVALID_ARGUMENT"
+          "INVALID_ARGUMENT",
+          "UNAUTHORIZED",
+          "AGENT_NOT_FOUND",
+          "SESSION_ARCHIVED",
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },
@@ -847,7 +877,10 @@
           "UNAUTHORIZED",
           "INVALID_ARGUMENT",
           "AGENT_NOT_FOUND",
-          "NOT_A_SUBAGENT"
+          "NOT_A_SUBAGENT",
+          "FORBIDDEN",
+          "SESSION_ARCHIVED",
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },
@@ -901,7 +934,9 @@
           "UNAUTHORIZED",
           "INVALID_ARGUMENT",
           "AGENT_NOT_FOUND",
-          "CONTEXT_TOO_LARGE"
+          "CONTEXT_TOO_LARGE",
+          "STORAGE_CORRUPTED",
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },
@@ -928,7 +963,9 @@
         "errors": [
           "UNAUTHORIZED",
           "INVALID_ARGUMENT",
-          "AGENT_NOT_FOUND"
+          "AGENT_NOT_FOUND",
+          "STORAGE_CORRUPTED",
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },
@@ -958,7 +995,9 @@
         "errors": [
           "UNAUTHORIZED",
           "INVALID_ARGUMENT",
-          "DEVICE_NOT_FOUND"
+          "DEVICE_NOT_FOUND",
+          "ENGINE_UNAVAILABLE",
+          "RESOURCE_EXHAUSTED"
         ]
       }
     },
@@ -982,7 +1021,9 @@
           "UNAUTHORIZED",
           "INVALID_ARGUMENT",
           "DEVICE_NOT_FOUND",
-          "DEVICE_UNAVAILABLE"
+          "DEVICE_UNAVAILABLE",
+          "ENGINE_UNAVAILABLE",
+          "RESOURCE_EXHAUSTED"
         ]
       }
     },
@@ -1007,7 +1048,9 @@
           "UNAUTHORIZED",
           "INVALID_ARGUMENT",
           "DEVICE_NOT_FOUND",
-          "DEVICE_UNAVAILABLE"
+          "DEVICE_UNAVAILABLE",
+          "ENGINE_UNAVAILABLE",
+          "RESOURCE_EXHAUSTED"
         ]
       }
     },
@@ -1033,7 +1076,9 @@
           "DEVICE_NOT_FOUND",
           "DEVICE_UNAVAILABLE",
           "PATH_NOT_FOUND",
-          "NOT_A_FILE"
+          "NOT_A_FILE",
+          "ENGINE_UNAVAILABLE",
+          "RESOURCE_EXHAUSTED"
         ]
       }
     },
@@ -1064,7 +1109,9 @@
           "DEVICE_NOT_FOUND",
           "DEVICE_UNAVAILABLE",
           "FILE_CONFLICT",
-          "RESULT_UNKNOWN"
+          "RESULT_UNKNOWN",
+          "RESOURCE_EXHAUSTED",
+          "ENGINE_UNAVAILABLE"
         ],
         "content_type": "multipart/form-data"
       }
@@ -1090,7 +1137,9 @@
           "INVALID_ARGUMENT",
           "DEVICE_NOT_FOUND",
           "DEVICE_UNAVAILABLE",
-          "PATH_EXISTS"
+          "PATH_EXISTS",
+          "ENGINE_UNAVAILABLE",
+          "RESOURCE_EXHAUSTED"
         ]
       }
     },
@@ -1114,7 +1163,9 @@
           "UNAUTHORIZED",
           "INVALID_ARGUMENT",
           "DEVICE_NOT_FOUND",
-          "DEVICE_UNAVAILABLE"
+          "DEVICE_UNAVAILABLE",
+          "ENGINE_UNAVAILABLE",
+          "RESOURCE_EXHAUSTED"
         ]
       }
     },
@@ -1144,7 +1195,9 @@
           "DEVICE_NOT_FOUND",
           "DEVICE_UNAVAILABLE",
           "PATH_NOT_FOUND",
-          "PATH_EXISTS"
+          "PATH_EXISTS",
+          "ENGINE_UNAVAILABLE",
+          "RESOURCE_EXHAUSTED"
         ]
       }
     },
@@ -1180,7 +1233,9 @@
           "INVALID_ARGUMENT",
           "DEVICE_NOT_FOUND",
           "DEVICE_UNAVAILABLE",
-          "DEVICE_UNSUPPORTED"
+          "DEVICE_UNSUPPORTED",
+          "ENGINE_UNAVAILABLE",
+          "RESOURCE_EXHAUSTED"
         ]
       }
     },
@@ -1208,7 +1263,8 @@
         "errors": [
           "INVALID_ARGUMENT",
           "UNAUTHORIZED",
-          "AGENT_NOT_FOUND"
+          "AGENT_NOT_FOUND",
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },
@@ -1223,7 +1279,7 @@
           "observation_cursor": "首屏或最近已应用批次的观察游标（必填）"
         },
         "response": "text/event-stream。changes 携带 {entries, observation_cursor}，reset 携带 {reason: directory_changed}，closed 携带 {reason: authorization_revoked | session_unavailable | engine_unavailable}。",
-        "errors": ["INVALID_ARGUMENT", "UNAUTHORIZED", "AGENT_NOT_FOUND"]
+        "errors": ["INVALID_ARGUMENT", "UNAUTHORIZED", "AGENT_NOT_FOUND", "ENGINE_UNAVAILABLE"]
       }
     },
     "/v1/sessions/processes/log": {
@@ -1247,10 +1303,11 @@
         "response": "text/event-stream：log 事件 {data, base_offset, next_offset, mode?}；新响应始终声明实际首字节 base_offset，大于请求 offset 明确表示原流缺口，next_offset 保持该坐标域的累计位置。原 process.log 使用原流坐标；首次从 offset=0 进入文件回退时声明 mode=file_snapshot，在单次观察内固定最多 2 MiB 的物理文件快照，不切回原流，普通文件读授权持续有效。新观察的非零 offset 无法解释为文件坐标，或快照超过 2 MiB 时，error 事件 {code: PROCESS_LOG_UNAVAILABLE, detail} 后关流；非零旧游标提示从 0 新开观察。不得解析截断说明推断映射。end 事件 {reason: exited | device_unreachable}；原流缺口不作为错误结束。",
         "errors": [
           "UNAUTHORIZED",
+          "INVALID_ARGUMENT",
           "PROCESS_NOT_FOUND",
           "PROCESS_LOG_UNAVAILABLE",
-          "DEVICE_UNREACHABLE",
-          "AGENT_NOT_FOUND"
+          "AGENT_NOT_FOUND",
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },
@@ -1278,7 +1335,14 @@
           "UNAUTHORIZED",
           "INVALID_ARGUMENT",
           "PROCESS_NOT_FOUND",
-          "DEVICE_UNAVAILABLE"
+          "AGENT_NOT_FOUND",
+          "RESULT_UNKNOWN",
+          "DEVICE_NOT_FOUND",
+          "DEVICE_UNAVAILABLE",
+          "DEVICE_UNREACHABLE",
+          "DEVICE_UNSUPPORTED",
+          "RESOURCE_EXHAUSTED",
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },
@@ -1334,8 +1398,9 @@
         "errors": [
           "NOT_FOUND",
           "INVALID_ARGUMENT",
+          "FORBIDDEN",
           "REQUEST_CONFLICT",
-          "DEVICE_UNAVAILABLE"
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },
@@ -1364,8 +1429,7 @@
           "UNAUTHORIZED",
           "ADMIN_INVALID_ARGUMENT",
           "ADMIN_REQUEST_CONFLICT",
-          "ADMIN_AUDIT_UNAVAILABLE",
-          "ADMIN_STORE_UNAVAILABLE"
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },
@@ -1388,7 +1452,7 @@
           "$ref": "deployment-identity.schema.json#/$defs/transport_discovery"
         },
         "errors": [
-          "DEVICE_UNAVAILABLE"
+          "ENGINE_UNAVAILABLE"
         ]
       }
     },
@@ -1424,7 +1488,8 @@
           "INVALID_ARGUMENT",
           "AGENT_NOT_FOUND",
           "STORAGE_CORRUPTED",
-          "JOURNAL_FORMAT_UNSUPPORTED"
+          "JOURNAL_FORMAT_UNSUPPORTED",
+          "ENGINE_UNAVAILABLE"
         ]
       }
     }

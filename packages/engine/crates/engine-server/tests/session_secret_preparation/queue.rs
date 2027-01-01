@@ -88,10 +88,12 @@ async fn assert_unavailable(result: Result<(), SessionError>, mut running: onesh
     let response = result.unwrap_err().into_response();
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     let body = response.into_body().collect().await.unwrap().to_bytes();
+    // A saturated, closing or expired preparation slot is the Engine being
+    // unavailable, never a Device to go and check (A11-MINOR-2).
     assert_eq!(
         serde_json::from_slice::<Value>(&body).unwrap(),
         json!({
-            "error": "DEVICE_UNAVAILABLE",
+            "error": "ENGINE_UNAVAILABLE",
             "detail": "Session storage or execution is unavailable"
         }),
     );

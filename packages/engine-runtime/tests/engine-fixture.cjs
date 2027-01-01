@@ -25,13 +25,15 @@ if (args[0] === "db") {
   if (mode === "exit-with-holder") {
     // A descendant that inherits this process's streams and outlives it, as a Device started by an
     // Engine that then fails does: the Engine exits, and its stdio stays open until this one is gone.
-    // It ends when the file named in RUNTIME_FIXTURE_HOLDER_STOP appears, or after 30s on its own.
+    // It ends when the file named in RUNTIME_FIXTURE_HOLDER_STOP appears, or after 30s on its own,
+    // and leaves a `${stop}.exited` marker so a test can wait for the fact instead of sleeping.
     const { spawn } = require("node:child_process");
     const holder = spawn(process.execPath, ["-e", `
       const fs = require("node:fs"); const stop = process.env.RUNTIME_FIXTURE_HOLDER_STOP;
       const started = Date.now();
       (function wait() {
-        if ((stop && fs.existsSync(stop)) || Date.now() - started > 30_000) process.exit(0); else setTimeout(wait, 50);
+        if ((stop && fs.existsSync(stop)) || Date.now() - started > 30_000) { if (stop) { try { fs.writeFileSync(stop + ".exited", ""); } catch {} } process.exit(0); }
+        else setTimeout(wait, 50);
       })();
     `], { stdio: ["ignore", "inherit", "inherit"], env: { ...process.env }, detached: false });
     holder.on("error", () => {});

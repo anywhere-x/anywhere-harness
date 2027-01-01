@@ -89,12 +89,6 @@ pub(crate) fn tool_arguments_violation(schema: &Value, call: &ToolCall) -> Resul
     http_mcp::schema::validate(schema, &Value::Object(arguments))
 }
 
-/// Whether the arguments satisfy the schema. Callers that report the refusal
-/// to the model read [`tool_arguments_violation`] instead, to name the property.
-pub(crate) fn validate_tool_arguments(schema: &Value, call: &ToolCall) -> bool {
-    tool_arguments_violation(schema, call).is_ok()
-}
-
 /// The two decision-chain timings bound to one Run (HK-03 / HK-05).
 struct DecisionHooks<'a> {
     http: &'a PreCompactHttp,
@@ -107,7 +101,6 @@ use copy::{
     CopyClock, CopyEnd, CopyIds, copy_between, finish_write_changed, plan_edit,
     prior_text_http, prior_text_local, read_whole_http, valid_publication,
 };
-use http::TransferClock;
 use file_change::Prior;
 use http::{DeviceError, DeviceGate, EntryType, HttpClient, ReadResult, Scope};
 use local::LocalDevice;
@@ -1396,7 +1389,7 @@ impl BoundDeviceTools<'_> {
         } else {
             Vec::new()
         };
-        Ok(ResolvedCopyEnd { device, requested, path: stat.path, places, workspaces })
+        Ok(ResolvedCopyEnd { device, path: stat.path, places, workspaces })
     }
 
     fn remember(&self, call: &ToolCall, plan: Prepared) -> Result<(), Failure> {
@@ -2522,6 +2515,8 @@ impl RunTools for BoundDeviceTools<'_> {
     /// and no I/O, so it is safe on the Run's own path.
     fn report_diagnostic(&self, diagnostic: Diagnostic) {
         if let Some(diagnostics) = self.run_diagnostics {
+            // DC-01: the reason is the typed class the engine filled where it raised the
+            // fault; `detail` is the engine's own text and is not read here.
             diagnostics.report(
                 match diagnostic.kind {
                     DiagnosticKind::StopGateFault => crate::pre_compact::RunDiagnosticKind::StopGateFault,
@@ -2529,7 +2524,7 @@ impl RunTools for BoundDeviceTools<'_> {
                         crate::pre_compact::RunDiagnosticKind::StopNoticeWriteFailed
                     }
                 },
-                &diagnostic.detail,
+                diagnostic.reason,
             );
         }
     }

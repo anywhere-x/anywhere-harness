@@ -27,7 +27,7 @@ use crate::store::{
     delivery::PreparedToolDelivery,
     journal::JOURNAL_FORMAT_VERSION,
     observe::{
-        AgentStatus, AgentSummary, CompletedRun, TimelineEntry, decode_public_metadata, preview,
+        AgentStatus, AgentSummary, CompletedRun, TimelineEntry, decode_public_metadata,
         docs::{CommitDocs, DocsBatch, DocsScope},
     },
 };
@@ -1025,7 +1025,7 @@ fn direct_observation(
             status,
             run_id: Some(run_id.to_owned()),
             suspended: false,
-            last_title: publication.last_title.as_deref().map(preview),
+            last_title: publication.last_title.as_deref().map(str::to_owned),
             last_outcome: outcome.map(str::to_owned),
             started_at: publication.started_at,
             finished_at: outcome.map(|_| occurred_at),

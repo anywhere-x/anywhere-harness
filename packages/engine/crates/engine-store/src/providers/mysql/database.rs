@@ -478,6 +478,17 @@ impl MysqlProvider {
                         AND MAX(CASE WHEN SEQ_IN_INDEX = 3 THEN COLUMN_NAME END) = 'parent_agent_id'
                         AND MAX(CASE WHEN SEQ_IN_INDEX = 4 THEN COLUMN_NAME END) = 'subagent_change_rev'
                         AND MAX(CASE WHEN SEQ_IN_INDEX = 5 THEN COLUMN_NAME END) = 'agent_id')
+                 -- The lease claim's owner read looks the agent up by (session_id, agent_id)
+                 -- with no product to narrow on. Name the exact key so an index rebuilt on
+                 -- another column order is refused instead of degrading every claim.
+                 AND EXISTS (SELECT 1 FROM information_schema.STATISTICS
+                     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'view_agent'
+                       AND INDEX_NAME = 'view_agent_local_identity'
+                     GROUP BY INDEX_NAME
+                     HAVING COUNT(*) = 3 AND COUNT(SUB_PART) = 0
+                        AND MAX(CASE WHEN SEQ_IN_INDEX = 1 THEN COLUMN_NAME END) = 'session_id'
+                        AND MAX(CASE WHEN SEQ_IN_INDEX = 2 THEN COLUMN_NAME END) = 'agent_id'
+                        AND MAX(CASE WHEN SEQ_IN_INDEX = 3 THEN COLUMN_NAME END) = 'product_id')
                  AND (SELECT COUNT(DISTINCT INDEX_NAME) = 2 FROM information_schema.STATISTICS
                      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'view_agent'
                        AND INDEX_NAME IN ('view_agent_child_active', 'view_agent_child_pending'))

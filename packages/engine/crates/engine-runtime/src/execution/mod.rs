@@ -602,8 +602,80 @@ pub struct Diagnostic {
     pub run: RunIdentity,
     /// What the diagnostic is about, stable for the assembly to route on.
     pub kind: DiagnosticKind,
-    /// The engine's own description, including the original error text.
+    /// The bounded reason class of the fault, fixed by the engine that raised it so an
+    /// assembly records a category without reading `detail` (DC-01: no consumer infers
+    /// from error text).
+    pub reason: DiagnosticReason,
+    /// The engine's own description, including the original error text. For the engine's
+    /// own logs; an assembly's durable record carries `reason`, never these words.
     pub detail: String,
+}
+
+/// Why a diagnostic was raised, in the fixed classes an assembly may count. The engine
+/// that raised the fault chooses the variant; the text beside it is not the contract.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DiagnosticReason {
+    /// The callback did not answer in time.
+    Timeout,
+    /// The callback was unreachable or answered outside its contract.
+    InvalidResponse,
+    /// A handler's declared failure that is neither of the two above.
+    HandlerFailed,
+    /// The Run no longer holds the execution right.
+    LeaseLost,
+    /// The Run is handing off on engine shutdown.
+    Shutdown,
+    /// The Store refused or could not complete the write.
+    StoreError,
+    /// Anything else the engine reported.
+    Other,
+}
+
+impl DiagnosticReason {
+    /// The typed class of a stop-gate fault. The kernel hands the gate's error back as
+    /// the port error it was; the classes are decided by the error's type, never its text.
+    pub fn of_stop_gate(error: &(dyn std::error::Error + 'static)) -> Self {
+        if error.is::<RunStateError>() {
+            return match error.downcast_ref::<RunStateError>() {
+                Some(RunStateError::LeaseLost) => Self::LeaseLost,
+                Some(RunStateError::RunEnded) => Self::LeaseLost,
+                _ => Self::Other,
+            };
+        }
+        if error.is::<StoreError>() {
+            return match error.downcast_ref::<StoreError>() {
+                Some(StoreError::LeaseDenied) => Self::LeaseLost,
+                Some(StoreError::WriteCancelled) => Self::Shutdown,
+                _ => Self::StoreError,
+            };
+        }
+        if let Some(failure) = error.downcast_ref::<StopGateFailure>() {
+            return Self::of_hook_failure(failure.kind);
+        }
+        if error.is::<std::io::Error>() {
+            return Self::Shutdown;
+        }
+        Self::Other
+    }
+
+    /// The typed class of a veto notice the Run could not write. Decided by the error's
+    /// type: the claim is gone, the Run is handing off, or the Store itself refused.
+    pub fn of_store_error(error: &StoreError) -> Self {
+        match error {
+            StoreError::LeaseDenied => Self::LeaseLost,
+            StoreError::WriteCancelled => Self::Shutdown,
+            _ => Self::StoreError,
+        }
+    }
+
+    /// The class of a synchronous hook's typed failure.
+    pub fn of_hook_failure(kind: PreCompactFailureKind) -> Self {
+        match kind {
+            PreCompactFailureKind::Timeout => Self::Timeout,
+            PreCompactFailureKind::Unreachable | PreCompactFailureKind::InvalidResponse => Self::InvalidResponse,
+            PreCompactFailureKind::AuthSecret => Self::HandlerFailed,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1189,6 +1261,7 @@ where
             tools.report_diagnostic(Diagnostic {
                 run,
                 kind: DiagnosticKind::StopGateFault,
+                reason: DiagnosticReason::of_stop_gate(error.as_ref()),
                 detail: error.to_string(),
             });
         }

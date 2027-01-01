@@ -63,6 +63,7 @@ pub(crate) mod withdraw;
 pub use admin::{
     AdminAccount, AdminAuditEvent, AdminLoginGate, AdminPasswordState, AdminProductFacts,
     AdminProductOutcome, AdminProductRow, AdminProductTarget, AdminReceipt, AdminSessionView, AdminStore,
+    mutation_digest,
 };
 pub use admission::{
     CreateSessionWithBackground,

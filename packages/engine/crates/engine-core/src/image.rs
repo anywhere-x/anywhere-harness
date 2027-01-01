@@ -43,6 +43,12 @@ fn jpeg_size(data: &[u8]) -> Option<(u32, u32)> {
             rest = &rest[1..];
             continue;
         }
+        if header[1] == 0xff {
+            // T.81 B.1.1.9: any marker may be preceded by any number of fill
+            // bytes 0xFF. Only the first non-0xFF byte after them is the marker.
+            rest = &rest[1..];
+            continue;
+        }
         let marker = header[1];
         if matches!(marker, 0x01 | 0xd0..=0xd8) {
             rest = &rest[2..];
@@ -171,6 +177,30 @@ mod tests {
         ] {
             assert_eq!(image_size(data, mime), None);
             assert_eq!(image_tokens(data, mime), None);
+        }
+    }
+
+    // @proves M-06
+    // T.81 B.1.1.9 fill bytes before a marker must not be mistaken for the
+    // marker itself: 0xFF 0xFF C0 <len> would otherwise read 0xFFC0 as the
+    // segment length and skip past the frame.
+    #[test]
+    fn jpeg_fill_bytes_before_a_marker_do_not_hide_the_frame_dimensions() {
+        for (width, height) in [(800_u16, 600_u16), (1, 1), (32, 33)] {
+            let plain = jpeg(width, height);
+            // One and two fill bytes before the SOF, and before the DHT.
+            let mut one_fill = plain.clone();
+            one_fill.splice(2..2, [0xff]);
+            one_fill.splice(9..9, [0xff]);
+            let mut two_fills = plain.clone();
+            two_fills.splice(2..2, [0xff, 0xff]);
+            two_fills.splice(9..9, [0xff, 0xff]);
+            for data in [&one_fill, &two_fills] {
+                assert_eq!(image_size(data, "image/jpeg"), image_size(&plain, "image/jpeg"));
+                assert_eq!(image_tokens(data, "image/jpeg"), image_tokens(&plain, "image/jpeg"));
+            }
+            assert_eq!(image_size(&plain, "image/jpeg"), Some((u32::from(width), u32::from(height))));
+            assert!(image_tokens(&one_fill, "image/jpeg").is_some());
         }
     }
 }

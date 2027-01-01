@@ -64,6 +64,9 @@ const PROBE_LIMIT: Duration = Duration::from_secs(3);
 /// An upper bound on how long a `read_ready` against a silent pipe may take.
 /// It is a guard against a regression to blocking I/O, not a timing target.
 const BOUNDED: Duration = Duration::from_millis(500);
+/// How long a child whose stdin is still open must keep waiting on it. The
+/// child is watched across the whole window, not looked at once at its end.
+const SILENCE: Duration = Duration::from_millis(300);
 
 struct Fixture(PathBuf);
 
@@ -214,6 +217,24 @@ fn wait_for(limit: Duration, mut condition: impl FnMut() -> bool) -> bool {
         std::thread::sleep(Duration::from_millis(20));
     }
     true
+}
+
+/// The negative of `wait_for`: the leader must still be running at every
+/// point of `window`. Polls `leader_exited` across the whole window rather
+/// than sleeping a fixed time and looking once, so a slow machine only
+/// widens the window during which an early exit would be caught. Returns the
+/// exit code if the leader left inside the window, `None` if it never did.
+fn stays_alive_for(window: Duration, mut leader_exited: impl FnMut() -> Option<u32>) -> Option<u32> {
+    let deadline = Instant::now() + window;
+    loop {
+        if let Some(code) = leader_exited() {
+            return Some(code);
+        }
+        if Instant::now() > deadline {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 /// Write one line to the child's stdin and flush it. The write is a plain
@@ -370,8 +391,10 @@ fn eof_is_the_callers_to_give() {
     // The reader loop must still be blocked on its first read: with stdin
     // open, the child has work to wait for.
     assert!(wait_for(PROMPT, || started.tree.active().unwrap() >= 1));
-    std::thread::sleep(Duration::from_millis(300));
-    assert!(!started.tree.leader_exited(), "the child saw EOF before the caller gave it");
+    assert!(
+        stays_alive_for(SILENCE, || started.tree.leader_exited().then(|| started.tree.exit_code()).flatten()).is_none(),
+        "the child saw EOF before the caller gave it"
+    );
     let mut buffer = [0u8; 1024];
     assert_eq!(started.io.read_ready(&mut buffer).unwrap(), 0, "the child printed before EOF");
     // Give it two lines, then EOF.
@@ -465,8 +488,10 @@ fn the_old_launch_keeps_its_stdin_eof_contract() {
     assert_eq!(String::from_utf8_lossy(&out).trim(), "read:True", "launch no longer gives EOF on stdin");
 
     let mut talking = launch_with_stdio(&program(&shell, fixture.path(), command)).unwrap();
-    std::thread::sleep(Duration::from_millis(300));
-    assert!(!talking.tree.leader_exited(), "launch_with_stdio gave EOF without the caller closing stdin");
+    assert!(
+        stays_alive_for(SILENCE, || talking.tree.leader_exited().then(|| talking.tree.exit_code()).flatten()).is_none(),
+        "launch_with_stdio gave EOF without the caller closing stdin"
+    );
     talking.io.close_stdin();
     assert!(wait_for(PROMPT, || talking.tree.leader_exited()), "launch_with_stdio: command blocked after EOF");
     assert_eq!(read_line(&mut talking.io, PROMPT).as_deref(), Some("read:True"));

@@ -427,9 +427,20 @@ fn revision(version: RunVersion) -> i64 {
     i64::try_from(version.revision).unwrap()
 }
 
-/// Let a returned pool connection finish its cleanup so its counters settle.
-async fn settle() {
-    tokio::time::sleep(Duration::from_millis(60)).await;
+/// The connection a checkout returns runs `after_release` (RELEASE_ALL_LOCKS,
+/// or a rollback first) as a spawned background task, and that statement lands
+/// in the same per-thread counters `statements()` reads. Poll both pools until
+/// every connection is back and its cleanup has run; a fixed sleep both
+/// fluttered on a slow machine and waited when nothing was pending. Same
+/// signal as `mysql_claim_round_trips.rs::wait_for_returns`.
+async fn settle(fixture: &Fixture) {
+    tokio::time::timeout(BUDGET, async {
+        while !fixture.worker.test_pool_is_idle() || !fixture.peer.test_pool_is_idle() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("all fixture checkouts returned to their pools");
 }
 
 // The plain text-only final batch of a main agent carries its public documents
@@ -886,21 +897,21 @@ async fn mysql_text_close_sends_no_statement_for_the_projection() {
         // complete usage (the documents are left to the read path) and once with
         // it (the documents travel with the commit). Both must cost the same.
         let (lease, opened) = fixture.start("plain-run", "open").await;
-        settle().await;
+        settle(&fixture).await;
         let before = fixture.statements().await;
         let plain = committed(
             fixture.commit("plain-run", &lease, opened.version, &text_close_batch("plain", REPLY)).await.unwrap(),
         );
-        settle().await;
+        settle(&fixture).await;
         let plain_cost = difference(fixture.statements().await, &before);
         println!("terminal commit statements: {plain_cost:?}");
         assert!(plain.observation.is_none(), "no usage baseline: the read path publishes");
 
         let (lease, opened) = fixture.start(RUN, "again").await;
-        settle().await;
+        settle(&fixture).await;
         let before = fixture.statements().await;
         let direct = committed(fixture.commit(RUN, &lease, opened.version, &text_close("direct")).await.unwrap());
-        settle().await;
+        settle(&fixture).await;
         let direct_cost = difference(fixture.statements().await, &before);
         println!("direct commit statements:   {direct_cost:?}");
         assert!(direct.observation.is_some(), "a complete usage: the documents travel with the commit");
@@ -938,10 +949,10 @@ async fn mysql_text_close_with_an_unchanged_active_child_publishes_directly() {
         fixture.insert_dispatched_child(alone.version).await;
 
         let (lease, opened) = fixture.start("parent-run", "next").await;
-        settle().await;
+        settle(&fixture).await;
         let before = fixture.statements().await;
         let parent = committed(fixture.commit("parent-run", &lease, opened.version, &text_close("parent")).await.unwrap());
-        settle().await;
+        settle(&fixture).await;
         let cost = difference(fixture.statements().await, &before);
         assert_eq!(cost, TERMINAL_COMMIT_STATEMENTS.iter().map(|(name, count)| (name.to_string(), *count)).collect());
         let from = revision(parent.previous);

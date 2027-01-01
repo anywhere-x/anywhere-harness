@@ -132,7 +132,7 @@ Viewing Context is to know the tools sent to the model by the current state. Exp
 
 ## 异常和边界场景
 
-> 本表为机器契约值（场景的 `edge:` 字段引用它），在 edge 契约迁入 `contracts/` 之前保持中文。表上方的章节与下方各节的正文是英文权威。
+> 本表为机器契约值（场景的 `edge:` 字段引用它），中英两侧逐行 byte-identical，语言随英文侧。表上方的章节与下方各节的正文是英文权威。
 
 | 场景 | 结果 | 约束 |
 |---|---|---|

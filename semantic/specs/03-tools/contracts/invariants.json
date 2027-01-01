@@ -18,8 +18,8 @@
       ],
       "status": "有效",
       "reviewed": {
-        "by": "Anywhere main agent (session s-d22a0db8e322eb74512fe7fd1e34d212), 2026-12-25: English translation reviewed against the Chinese original it derives from — modal strength one-to-one (不得/MUST NOT, 必须/MUST, 只能/only), machine tokens and constraint ids preserved; 13 strength errors found across the corpus and fixed before signing (5 negative-raising prohibitions, 1 prohibition weakened to a statement, 4 weakened obligations, 3 folded modals). Test evidence from the full npm test on the same input. Implementation itself not re-read.",
-        "digest": "6dac185316dd371e"
+        "by": "Codex (AI review, 2027-01-01): checked built-in and experimental names, external qualification and collision checks in submission and tool declarations.",
+        "digest": "ebebd3049855cc8c"
       }
     },
     {
@@ -203,8 +203,8 @@
       ],
       "status": "有效",
       "reviewed": {
-        "by": "JackQian",
-        "digest": "0a17312b2523ffe0"
+        "by": "Codex (AI review, 2027-01-01): compared wait_action, skipped and ready results, hint text and tests for absence of wait.started.",
+        "digest": "6007edd0ea440b6c"
       }
     },
     {
@@ -216,8 +216,8 @@
       ],
       "status": "有效",
       "reviewed": {
-        "by": "JackQian",
-        "digest": "51e502c1980b3ed9"
+        "by": "Codex (AI review, 2027-01-01): checked the tool schema, dispatch deferral, timeout bounds, waitable sources and updated model guidance.",
+        "digest": "5912f49bad2a63ec"
       }
     },
     {
@@ -517,8 +517,8 @@
       ],
       "status": "有效",
       "reviewed": {
-        "by": "Anywhere main agent (session s-d22a0db8e322eb74512fe7fd1e34d212), 2026-12-25: English translation reviewed against the Chinese original it derives from — modal strength one-to-one (不得/MUST NOT, 必须/MUST, 只能/only), machine tokens and constraint ids preserved; 13 strength errors found across the corpus and fixed before signing (5 negative-raising prohibitions, 1 prohibition weakened to a statement, 4 weakened obligations, 3 folded modals). Test evidence from the full npm test on the same input. Implementation itself not re-read.",
-        "digest": "71888f94b3be2efd"
+        "by": "Codex (AI review, 2027-01-01): checked callback schema, event identity, committed state projection, clipping and synchronous payloads.",
+        "digest": "a5375a9bd97bc77e"
       }
     },
     {

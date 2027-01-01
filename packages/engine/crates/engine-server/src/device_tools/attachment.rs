@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 use tokio::time::{Instant, timeout};
 
 use super::{
-    BoundDeviceTools, DevicePrincipal, EntryType, FileBinding, PAGE_BYTES, Pattern, ReadResult,
+    BoundDeviceTools, DevicePrincipal, EntryType, FileBinding, Pattern, ReadResult,
     config::{DeviceConfig, Permission},
     paths::{self, DeviceOs},
 };

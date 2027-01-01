@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 
 use crate::run_state::RunIdentity;
 
-use super::{HookApplied, HookStates};
+use super::{HookApplied, HookStates, PreCompactFailureKind};
 
 pub struct StopGateRequest<'a> {
     pub run: &'a RunIdentity,
@@ -55,6 +55,9 @@ pub type StopGateOutcome = Result<StopGateReply, StopGateFailure>;
 #[derive(Debug)]
 pub struct StopGateFailure {
     pub handler_id: String,
+    /// The typed failure class. It is the contract a consumer reads; `reason` is
+    /// its fixed Display word (DC-01: no consumer infers from error text).
+    pub kind: PreCompactFailureKind,
     pub reason: &'static str,
 }
 

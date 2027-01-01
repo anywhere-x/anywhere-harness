@@ -3,8 +3,12 @@ use super::stream::{canonical_name, declared_title, finish_tool};
 use super::{AttemptEvent, AttemptFailure};
 use anywhere_engine_core::{AssistantMessage, Usage};
 use std::collections::BTreeMap;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 use tokio::time::Instant;
+
+/// Below this the first and last delta are the same instant for M-05's purposes:
+/// a one-delta answer has no generation duration to divide by, so nothing is recorded.
+pub(super) const MIN_GENERATION: Duration = Duration::from_millis(1);
 
 #[derive(Clone, Copy)]
 pub(super) enum Segment {
@@ -141,10 +145,9 @@ impl Output {
         now: Instant,
     ) -> Result<AssistantMessage, AttemptFailure> {
         let elapsed = now.duration_since(self.start);
-        let throughput_tps = usage
-            .and_then(|usage| usage.completion_tokens)
-            .filter(|_| !elapsed.is_zero())
-            .map_or(0.0, |tokens| tokens as f64 / elapsed.as_secs_f64());
+        // M-05: generation duration excludes the wait for the first token. When
+        // the first delta is also the last, the duration is ~0 and nothing is recorded.
+        let throughput_tps = self.throughput_tps(now, usage);
         let [content_ms, reasoning_ms, tool_ms] = self.spans.map(|span| {
             span.map_or(0.0, |(first, last)| {
                 last.duration_since(first).as_secs_f64() * 1000.0
@@ -182,6 +185,17 @@ impl Output {
             tool_ms,
             ..Default::default()
         })
+    }
+
+    fn throughput_tps(&self, now: Instant, usage: Option<Usage>) -> f64 {
+        self.first
+            .map(|first| now.duration_since(first))
+            .filter(|generation| *generation >= MIN_GENERATION)
+            .map_or(0.0, |generation| {
+                usage
+                    .and_then(|usage| usage.completion_tokens)
+                    .map_or(0.0, |tokens| tokens as f64 / generation.as_secs_f64())
+            })
     }
 }
 

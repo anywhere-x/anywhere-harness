@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for semantic/scenarios/patch-add-marker.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/patch-add-marker.md
+/:
+  en: 56d7e38cb76e67f2
+  zh: a0f561ddbb6fcea1
+/given:
+  en: 36c6405ce3a43892
+  zh: 7c712443afd379a7
+/when:
+  en: 8d42a0960e6bbe98
+  zh: 8a1912b87b6ed326
+/then:
+  en: 83f3cd34384ce627
+  zh: 48bc480b5236c5d6
+/glossary:
+  en: cfbc964b48231b9b
+  zh: 2509e1cc8e77e255

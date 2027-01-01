@@ -6,7 +6,7 @@ mod tool_state;
 mod model_native_http;
 
 use std::future::{Future, pending, poll_fn};
-use std::io::{self, BufRead, BufReader};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::num::{NonZeroU16, NonZeroU64};
 use std::path::{Path, PathBuf};
 use std::pin::{Pin, pin};
@@ -4807,7 +4807,7 @@ async fn startup_hook_failure_rolls_back_start_if_terminal_write_fails() {
     assert_eq!(fixture.facts(), facts);
 }
 
-// @scenario hook-compaction-and-stop@bfb48b75d4691ca3
+// @scenario hook-compaction-and-stop@8a8a0a7263b68770
 // @proves HK-14 K-14
 #[derive(Default)]
 struct VetoStopTools {
@@ -6131,7 +6131,9 @@ async fn a_lost_lease_discards_the_buffered_model_answer() {
 
 // @scenario stop-before-model-persisted@f2500edbc242a58c
 #[tokio::test]
-async fn stop_on_another_node_writes_an_empty_interrupted_model_call() {
+// stop.md: when the stop node is not the buffer holder and the live document is
+// empty, no `model.call` is written (no empty `model.call(interrupted)`).
+async fn stop_on_another_node_with_no_live_output_writes_no_model_call() {
     let fixture = Fixture::start(&json!({"model": {"name": "fixture"}})).await;
     let gate = CommitGate::new(RunRowKind::ModelCall, GateAt::BeforeSql);
     let store = ProbeStore {
@@ -6174,6 +6176,87 @@ async fn stop_on_another_node_writes_an_empty_interrupted_model_call() {
         ),
         1
     );
+}
+
+// @proves CF-01 R-02 PV-11
+#[tokio::test]
+async fn a_null_retry_or_idle_timeout_option_is_dropped_at_intake_and_falls_back_to_the_default() {
+    // The store derives the Runtime configuration with `catalog_config::resolve`, whose
+    // model derivation copies a member only when it is not `null` — the same rule the
+    // intake validator's `declared()` applies. A `null` `max_retries` / `output_idle_timeout_s`
+    // therefore never reaches `EffectiveModel::parse`: the step sees the option as
+    // undeclared and uses the engine default. Nothing is rejected at load or before the
+    // call; the socket dials, and R-02 runs whichever budget is in effect.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+    // A TCP read can stop before the end of the headers or the JSON body.
+    // Closing with unread bytes can turn the intended 429 into a connection
+    // reset on Windows. Count only complete requests.
+    let (hits_tx, hits_rx) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().take(12) {
+            let mut stream = stream.unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+            let mut request = BufReader::new(&stream);
+            let mut length = None;
+            loop {
+                let mut line = String::new();
+                assert_ne!(request.read_line(&mut line).unwrap(), 0, "incomplete headers");
+                if line == "\r\n" {
+                    break;
+                }
+                if let Some((name, value)) = line.split_once(':')
+                    && name.eq_ignore_ascii_case("content-length")
+                {
+                    length = Some(value.trim().parse::<u64>().unwrap());
+                }
+            }
+            let length = length.expect("request body length");
+            assert_eq!(io::copy(&mut request.take(length), &mut io::sink()).unwrap(), length);
+            hits_tx.send(()).unwrap();
+            stream.write_all(
+                b"HTTP/1.1 429 Too Many Requests\r\nRetry-After: 0\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            ).unwrap();
+        }
+    });
+    // (key set to null, the other budget fields left declared, attempts the default budget runs)
+    for (key, attempts) in [("max_retries", 11), ("output_idle_timeout_s", 1)] {
+        let mut model_config = json!({
+            "name":"fixture-model", "provider":"openai-responses", "base_url": base_url,
+            "max_retries": 0, "timeout_s": 10, "output_idle_timeout_s": 10,
+        });
+        model_config[key] = Value::Null;
+        let fixture = Fixture::start(&json!({"model": model_config})).await;
+        let policy = ModelPolicy::new(ResponsesClient::new().unwrap());
+        let model = ResponsesRunModel::new(&policy, PRODUCT.product_id, None, |_: &EffectiveConfig| {
+            Ok(Vec::new())
+        });
+        let outcome = advance(&fixture.store, fixture.target(), &model, &ReceiptTool::default(), pending())
+            .await
+            .unwrap();
+        assert!(
+            matches!(outcome, AdvanceOutcome::Finished { terminal: Terminal::Failed, .. }),
+            "{key}"
+        );
+        let calls: Vec<Value> = fixture
+            .facts()
+            .into_iter()
+            .filter(|(kind, _, _)| kind == "model.call")
+            .map(|(_, _, content)| content)
+            .collect();
+        let [call] = calls.as_slice() else {
+            panic!("{key}: expected exactly one model.call")
+        };
+        // `max_retries: null` was dropped, so the default 10 ran instead of the declared 0.
+        // `output_idle_timeout_s: null` was dropped too; the declared `max_retries: 0` held.
+        assert_eq!(call["attempts"], attempts, "{key}: {call}");
+        assert_eq!(call["retries"].as_array().map(Vec::len), Some(attempts - 1), "{key}: {call}");
+        // The provider was dialled and answered; this is not a configuration rejection.
+        assert_eq!(call["failure_kind"], "retryable", "{key}: {call}");
+        assert!(call["reason"].as_str().is_some_and(|reason| reason.contains("429")), "{key}: {call}");
+    }
+    // Every attempt reached the provider: 11 + 1 requests, none refused before the call.
+    assert_eq!(hits_rx.try_iter().count(), 12);
 }
 
 struct DispatchDeliveryTool;

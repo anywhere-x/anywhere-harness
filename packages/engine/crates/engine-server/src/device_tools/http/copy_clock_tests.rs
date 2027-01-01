@@ -35,7 +35,7 @@ use super::super::{
     copy::{CopyClock, CopyEnd, CopyIds, COPY_CHUNK_BYTES, copy_between},
     reverse::ReverseDeviceClient,
 };
-use super::{Connected, TransferClock, fingerprint};
+use super::{Connected, fingerprint};
 use crate::device_endpoint::{
     self as endpoint, Failure, Generation, ProductGeneration, Reply, SendDeadline,
 };
@@ -326,7 +326,7 @@ impl ReverseDeviceClient for Fixture {
             // one: the request was rejected before anything was executed.
             if result.get("__refused").is_some() {
                 let code = result["__refused"].as_str().unwrap();
-                let mut reply = json!({
+                let reply = json!({
                     "device_id": DEVICE,
                     "runtime_instance_id": RUNTIME,
                     "request_id": wire["request_id"],

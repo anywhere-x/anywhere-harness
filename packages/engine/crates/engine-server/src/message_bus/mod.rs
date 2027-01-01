@@ -193,16 +193,6 @@ pub(crate) enum Hint {
     },
 }
 
-impl Hint {
-    /// The scheduler key this hint addresses.
-    pub(crate) fn key(&self) -> (&str, &str, &str) {
-        match self {
-            Hint::Wake { product_id, session_id, agent_id }
-            | Hint::Stopped { product_id, session_id, agent_id, .. } => (product_id, session_id, agent_id),
-        }
-    }
-}
-
 pub(crate) trait HintReader: Send {
     fn next(&mut self) -> BusFuture<'_, Option<Hint>>;
 }
@@ -297,6 +287,10 @@ pub(crate) trait MessageBus: Send + Sync {
         Box::pin(std::future::ready(Err(BusError::LiveUnavailable)))
     }
 
+    /// Test-only: read the binding a live writer currently holds. No production
+    /// path asks a bus for it (the stop path reads the snapshot instead); the
+    /// live-retirement and stream fixtures use it to assert a binding is gone.
+    #[cfg(test)]
     fn live_binding<'a>(&'a self, _target: Target<'a>) -> BusFuture<'a, Option<LiveBinding>> {
         Box::pin(std::future::ready(Err(BusError::LiveUnavailable)))
     }

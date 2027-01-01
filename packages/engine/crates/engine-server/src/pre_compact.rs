@@ -438,7 +438,7 @@ impl PreCompactHttp {
                 },
                 Err(reason) => {
                     if handler.on_failure == OnFailure::Fail {
-                        failure.get_or_insert(StopGateFailure { handler_id: handler.id.clone(), reason: reason.as_str() });
+                        failure.get_or_insert(StopGateFailure { handler_id: handler.id.clone(), kind: reason, reason: reason.as_str() });
                     }
                     // HK-06 `pass` releases the ending. The failure is already in
                     // this handler's diagnostic counter (`consult_handler_with`

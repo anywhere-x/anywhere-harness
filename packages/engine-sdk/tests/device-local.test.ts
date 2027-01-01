@@ -386,10 +386,15 @@ test('Rust exec applies a requested command sandbox and reports its own executio
   if (ready.sandbox === 'none') {
     await assert.rejects(local.exec('printf unused', { apply_sandbox: true }), unsupported);
   } else {
-    const wrote = await local.exec('printf forbidden > denied.txt', { apply_sandbox: true });
+    const policy = { apply_sandbox: true, sandbox_paths: { writable: ['writable'] } };
+    await mkdir(join(root, 'writable'));
+    if (process.platform === 'linux') {
+      await assert.rejects(local.exec('printf unused', { apply_sandbox: true }), { code: 'PERMISSION_DENIED' });
+    }
+    const wrote = await local.exec('printf forbidden > denied.txt', policy);
     assert.notEqual(wrote.exit_code, 0);
     await assert.rejects(readFile(join(root, 'denied.txt')), { code: 'ENOENT' });
-    assert.equal((await local.exec('printf sandboxed', { apply_sandbox: true })).output, 'sandboxed');
+    assert.equal((await local.exec('printf sandboxed', policy)).output, 'sandboxed');
   }
 });
 
@@ -423,11 +428,19 @@ test('Rust PTY uses one pinned Runtime for bounded output, input, resize and clo
   const local = await connectLocalDevice({ executablePath: binary, root, deviceId, authContext: context });
   t.after(() => local.close());
   const facts = await local.localCapabilities();
-  const options = { cols: 80, rows: 24, apply_sandbox: facts.sandbox !== 'none' };
+  // Linux supports restricted exec independently of PTYs. Check the refusal
+  // explicitly, then exercise the PTY lifecycle in the supported mode.
+  const linux = process.platform === 'linux';
+  const options = { cols: 80, rows: 24, apply_sandbox: !linux && facts.sandbox !== 'none' };
   if (!facts.terminal_follow) {
     await assert.rejects(local.terminalOpen('printf unused', options), unsupported);
     await assert.rejects(local.terminalOutput('unused').next(), unsupported);
     return;
+  }
+  if (linux) {
+    await assert.rejects(local.terminalOpen('printf unused', {
+      ...options, apply_sandbox: true, sandbox_paths: { writable: [root] },
+    }), unsupported);
   }
   for (const operation of ['terminal.status', 'terminal.resize', 'terminal.input', 'terminal.output', 'terminal.close'] as const) {
     assert(!Object.hasOwn(facts, 'operations'));
@@ -1295,9 +1308,9 @@ test('the SDK reads the syntax ceiling from the generated schema, which states i
   assert.equal(pairing.shell_syntax_max, 512);
   const manifest = JSON.parse(readFileSync(new URL(import.meta.resolve('@anywhere-x/device-protocol/contracts/manifest.json')), 'utf8')) as Record<string, unknown>;
   assert.equal('shell_syntax_max' in manifest, false, 'the manifest carries no duplicate ceiling');
-  // Pairing is by version: the manifest states its two versions and the operation count, and no digest.
+  // Pairing is by version: the manifest states its three versions and the operation count, and no digest.
   assert.deepEqual(Object.keys(manifest).sort(),
-    ['local_ipc_version', 'operation_count', 'protocol_version']);
+    ['local_ipc_version', 'operation_count', 'protocol_version', 'reverse_ipc_version']);
   for (const digest of ['contract_digest', 'local_frame_digest']) {
     assert.equal(Object.hasOwn(manifest, digest), false, `the manifest must not state ${digest}`);
   }

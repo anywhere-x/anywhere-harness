@@ -14,7 +14,7 @@ import { extractViewTable, renderViewTable } from "./view-table.mjs";
  * DC-02 的字段必填与缺省声明只认注册表（提交口与生产方都从它取）。
  * T-10..T-12 的成对与行序关系就是注册表的 pair 声明（第 33..40 行逐一
  * 校验对称与完整性）；C-04 的提交时机是 commit.kind 声明。 */
-export const proves = ["J-06", "C-03", "C-05", "C-09", "DC-02",
+export const proves = ["DC-05", "M-02", "TS-04", "L-07", "J-06", "C-03", "C-05", "C-09", "DC-02",
                        "T-10", "T-11", "T-12", "C-04", "V-18"];
 
 /* 正文里名为 name 的契约标记的内容（去掉首尾空白）；没有返回 null。 */
@@ -26,6 +26,36 @@ export function contractMarker(text, name) {
 /* 一段文字里反引号包住的标识符，保持出现顺序。 */
 const ticked = (s) => [...(s ?? "").matchAll(/`([^`]+)`/g)].map((m) => m[1]);
 
+// Only inspect the declared envelope. Provider payloads and user content are opaque.
+export function checkMessageContracts(byType, fail) {
+  const input = byType.get("input.received")?.content;
+  const kinds = input?.kind?.values;
+  const expected = ["user_message", "subagent_result", "subagent_message", "background_process", "system_notice", "config_update"];
+  if (input?.kind?.type !== "enum" || input.kind.required !== true || !Array.isArray(kinds)
+      || kinds.length !== expected.length || !expected.every(kind => kinds.includes(kind))
+      || input.title?.type !== "string" || input.title.required !== false) {
+    fail("DC-05", "input.received must declare its input kind and optional title");
+  }
+  for (const name of ["session.created", "input.received", "model.call", "tool.ended", "context.compaction", "run.ended", "session.forked"]) {
+    const field = ["session.created", "input.received"].includes(name) ? "messages" : "message";
+    if (byType.get(name)?.content?.[field]?.type !== field) fail("M-02", name + " must carry kernel " + field);
+  }
+  for (const { type, content } of byType.values()) {
+    for (const key of Object.keys(content ?? {})) {
+      if (/^(?:lease|lease_token|lease_credential|credential|token)$/.test(key)) fail("L-07", type + " exposes " + key);
+    }
+  }
+  const resolved = byType.get("tools.resolved")?.content;
+  const source = resolved?.sources?.items;
+  const envelope = new Set(["kind", "name", "status", "tools", "config_seq", "definition_seq", "reason", "detail"]);
+  if (resolved?.sources?.type !== "array" || resolved.sources.required !== true || !resolved.mode
+      || Object.keys(resolved).length !== 2 || !source || Object.keys(source).some(key => !envelope.has(key))
+      || !["kind", "name", "status"].every(key => source[key]?.required === true)
+      || source.kind.type !== "string" || source.tools?.type !== "array") {
+    fail("TS-04", "tools.resolved must keep the source-neutral envelope and an open source kind");
+  }
+}
+
 export default function checkJournalTypes({ sem, read, options, specs, defined, fail }) {
   const spec = specs.find((s) => s.name === options.spec).text;
   const registry = JSON.parse(read(join(sem, options.registry)));
@@ -33,6 +63,7 @@ export default function checkJournalTypes({ sem, read, options, specs, defined, 
   /* ---------- 注册表自身 ---------- */
   const types = registry.types;
   const byType = new Map(types.map((t) => [t.type, t]));
+  checkMessageContracts(byType, fail);
   const POINTS = Object.keys(registry.vocab.commit_points);
 
   /* J-06：类型数就是注册表的 types.length。正文用契约标记声明同一个数；标记缺失或与注册表不一致都报错。 */

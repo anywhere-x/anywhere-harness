@@ -1,4 +1,5 @@
 use super::native::{AttemptReply, NativeReply};
+use super::output::MIN_GENERATION;
 use super::request::ToolNames;
 use super::sse::Frame;
 use super::{AttemptEvent, AttemptFailure, FailureKind, provider_error};
@@ -334,10 +335,17 @@ impl ResponseStream {
         names: &ToolNames<'_>,
         now: Instant,
     ) -> Result<AttemptReply, AttemptFailure> {
+        // Set only when the terminal's `output` filter discarded accumulated
+        // content: the stream had text or calls, and the authoritative output
+        // retains none of them. A model that answered nothing from the start is
+        // a legitimate empty answer, not a lost terminal, and is left alone.
+        let mut discarded_by_output = false;
         if let Some(output) = terminal.response.get("output") {
             let mut known_text = HashSet::new();
             let mut known_reasoning = HashSet::new();
             let mut known_calls = HashSet::new();
+            let had_content = self.text.values().any(|part| !part.is_empty())
+                || !self.calls.is_empty();
             for (index, item) in output
                 .as_array()
                 .ok_or_else(AttemptFailure::invalid_stream)?
@@ -375,6 +383,9 @@ impl ResponseStream {
             self.reasoning
                 .retain(|(index, _), _| known_reasoning.contains(index));
             self.calls.retain(|index, _| known_calls.contains(index));
+            let has_content = self.text.values().any(|part| !part.is_empty())
+                || !self.calls.is_empty();
+            discarded_by_output = had_content && !has_content;
         }
         if terminal.length {
             self.calls.retain(|_, call| call.completed == Some(true));
@@ -397,18 +408,32 @@ impl ResponseStream {
         } else {
             "stop"
         };
+        let content: String = self.text.into_values().collect();
+        // The terminal's `output` dropped everything the stream had accumulated:
+        // returning it would end the turn as a silent empty success. Hand it to
+        // R-02 as a retryable missing terminal (same gate as finish_at_eof).
+        if discarded_by_output {
+            return Err(AttemptFailure::missing_terminal());
+        }
         let usage = terminal
             .response
             .get("usage")
             .filter(|value| value.is_object())
             .map(usage);
         let elapsed = now.duration_since(self.start);
-        let throughput_tps = usage
-            .and_then(|value| value.completion_tokens)
-            .filter(|_| !elapsed.is_zero())
-            .map_or(0.0, |tokens| tokens as f64 / elapsed.as_secs_f64());
+        // M-05: generation duration excludes the wait for the first token. When
+        // the first delta is also the last, the duration is ~0 and nothing is recorded.
+        let throughput_tps = self
+            .first
+            .map(|first| now.duration_since(first))
+            .filter(|generation| *generation >= MIN_GENERATION)
+            .map_or(0.0, |generation| {
+                usage
+                    .and_then(|value| value.completion_tokens)
+                    .map_or(0.0, |tokens| tokens as f64 / generation.as_secs_f64())
+            });
         let message = AssistantMessage {
-            content: self.text.into_values().collect(),
+            content,
             reasoning: self
                 .reasoning
                 .into_values()

@@ -46,16 +46,6 @@ impl TwoDevices {
     }
 }
 
-/// What `prepare` returned, in a form a failing assertion can print.
-fn describe(outcome: &Result<ToolAuthorization, PortError>) -> &'static str {
-    match outcome {
-        Ok(ToolAuthorization::Allow { .. }) => "Allow",
-        Ok(ToolAuthorization::Deny { .. }) => "Deny",
-        Ok(_) => "another authorization",
-        Err(_) => "Err",
-    }
-}
-
 /// Require a preparation-time refusal with the given basis `source`. Every
 /// `Failure` from `prepare_file` surfaces as `Deny`, so the source is what
 /// tells a parameter error from a permission denial.

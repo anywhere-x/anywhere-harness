@@ -940,7 +940,8 @@ async function suiteMain(devPaths) {
   const protocolTest = tests("device-protocol:test", "packages/device-protocol", "tests/*.test.mjs");
   const mockTest = tests("mock-model-and-native-staging:test", ".", "packages/mock-model/tests/*.test.mjs",
     "packages/engine/tests/*.test.mjs",
-    "scripts/stage-native-artifacts.test.mjs", "scripts/build-native.test.mjs", "scripts/rust-test-scheduling.test.mjs",
+    "scripts/stage-native-artifacts.test.mjs", "scripts/build-native.test.mjs", "scripts/build-engine-image.test.mjs",
+    "scripts/rust-test-scheduling.test.mjs",
     "scripts/with-cargo.test.mjs", "scripts/rust-target-cache.test.mjs",
     "scripts/test-engine-env.test.mjs",
     "scripts/pack-device-platform.test.mjs", "scripts/pack-engine-platform.test.mjs", "scripts/publish-packages.test.mjs",
@@ -952,8 +953,10 @@ async function suiteMain(devPaths) {
     "scripts/worktree.test.mjs",
     // The harness's own tests and the project extension checks' tests. They used to be
     // reachable only by running their files by hand, so a red one stayed red for weeks
-    // without any gate noticing; they share this lane so `npm test` runs them.
-    ".agents/skills/develop-harness/tests/*.test.mjs", "semantic/checks/*.test.mjs");
+    // without any gate noticing; they share this lane so `npm test` runs them. The bilingual
+    // documentation pairing gate (`npm run test:i18n`) is in the same position.
+    ".agents/skills/develop-harness/tests/*.test.mjs", ".agents/skills/bilingual-docs/tests/*.test.mjs",
+    "semantic/checks/*.test.mjs");
   // A real install of every published platform package downloads three platforms and is the
   // only evidence that a wrong integrity leaves a package out. The standard tier keeps the
   // running platform's install and the wrong-integrity case; the other platforms install in the

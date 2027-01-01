@@ -1,7 +1,9 @@
 import { join } from "node:path";
 import { allFiles } from "../../.agents/skills/develop-harness/scripts/lib.mjs";
 
-export const proves = ["H-01", "P-05", "N-04", "N-06", "O-01", "MB-01", "MB-04"];
+import { checkMessageBoundaries, messageRules } from "./rust-message-boundaries.mjs";
+
+export const proves = [...messageRules, "D-01", "L-07", "H-01", "P-05", "N-04", "N-06", "O-01", "MB-01", "MB-04"];
 
 const crates = "packages/engine/crates";
 const server = crates + "/engine-server/src/";
@@ -43,6 +45,31 @@ export default function checkRustFacilities({ root, read, fail }) {
       if (match.test(source) && !allowed.includes(path)) fail(id, path + " 超出已声明的写入或通知入口");
     }
   };
+
+  checkMessageBoundaries(sources, fail);
+
+  // Together with the insert and kind checks below, keep the delivery pump the
+  // sole consumer. Read-only probes from WaitMailbox do not claim a delivery.
+  const pump = server + "maintenance/delivery.rs";
+  for (const [path, source] of sources) {
+    if (!path.startsWith(store) && path !== pump && /\.\s*(?:apply_delivery(?:_with_partial)?|claim_delivery(?:_candidate)?)\s*\(/.test(source)) {
+      fail("D-01", path + " consumes deliveries outside the delivery pump");
+    }
+  }
+  require("D-01", pump, /\.claim_delivery_candidate\s*\([\s\S]*\.apply_delivery_with_partial\s*\(/, "missing claim or delivery effect");
+  const randomToken = {
+    sqlite: /hex\(randomblob\(16\)\)/i,
+    postgres: /gen_random_uuid\(\)/i,
+    mysql: /hex\(random_bytes\(16\)\)/i,
+  };
+  for (const provider of providers) {
+    const directory = store + "providers/" + provider + "/";
+    require("L-07", directory + "lease.rs", randomToken[provider], "missing random lease credential");
+    const journal = at(directory + "schema.sql").match(/CREATE TABLE (?:IF NOT EXISTS )?journal\s*\(([^;]*)/i)?.[1];
+    if (!journal || /\b(?:lease_token|lease_credential|token)\b/i.test(journal)) {
+      fail("L-07", provider + " journal must be independent of lease credentials");
+    }
+  }
 
   const idle = [
     [server + "observed_store.rs", /if\s+delta\.is_some_and\(\|delta\|\s*delta\.session_became_idle\)\s*\{[^{}]*\{[^{}]*\}[^{}]*\.session_became_idle\s*\(/],

@@ -24,6 +24,12 @@ use tokio::{
 };
 
 const SLOTS: usize = 512;
+/// The slot bound the maintenance fixture asserts on. Reached from
+/// `tests/background_process_maintenance.rs`, which compiles this file by path
+/// into its own crate: `cfg(test)` keeps it out of the plain bin, and the unit
+/// target never sees that caller, so the allow is what keeps it quiet here.
+#[cfg(test)]
+#[allow(dead_code)]
 pub(crate) const OBSERVER_SLOTS: usize = SLOTS;
 const OBSERVATION: Duration = Duration::from_secs(30);
 const RPC_BUDGET: Duration = Duration::from_secs(35);
@@ -258,20 +264,29 @@ fn timing(value: &Value) -> Result<BackgroundProcessTiming, ObservationUnavailab
 /// Store the slot in the native closure whenever the adapter starts blocking
 /// work. Dropping its await does not release the slot while that work runs.
 /// An async adapter holds the slot for the lifetime of its request future.
-pub(crate) struct RpcSlot(OwnedSemaphorePermit);
+/// The permit is never read: it is held so the slot is released when the
+/// adapter's work is dropped, which is the whole purpose of the type.
+pub(crate) struct RpcSlot {
+    _permit: OwnedSemaphorePermit,
+}
 
 impl RpcSlot {
     #[cfg(test)]
     pub(crate) fn fixture(permit: OwnedSemaphorePermit) -> Self {
-        Self(permit)
+        Self { _permit: permit }
     }
 
+    /// Test-only: run blocking work under the slot the maintenance fixture holds.
+    /// Reached from `tests/background_process_maintenance.rs` by path into its
+    /// own crate, so the unit target has no caller to see (`OBSERVER_SLOTS`).
+    #[cfg(test)]
+    #[allow(dead_code)]
     pub(crate) async fn run_native<T: Send + 'static>(
         self,
         work: impl FnOnce() -> T + Send + 'static,
     ) -> Result<T, ObservationUnavailable> {
         tokio::task::spawn_blocking(move || {
-            let _permit = self.0;
+            let _permit = self._permit;
             work()
         }).await.map_err(|_| ObservationUnavailable)
     }
@@ -709,7 +724,7 @@ impl<S: BackgroundProcessStore, D: ProcessDevice> Inner<S, D> {
     ) -> Result<ProcessReceipt, ObservationUnavailable> {
         let execute = async {
             let slot = self.native.clone().acquire_owned().await.map_err(|_| ObservationUnavailable)?;
-            self.device.request(registered, binding, request, RpcSlot(slot)).await
+            self.device.request(registered, binding, request, RpcSlot { _permit: slot }).await
         };
         tokio::select! {
             biased;

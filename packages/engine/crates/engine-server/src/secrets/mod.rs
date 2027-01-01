@@ -47,10 +47,14 @@ impl ConfigSecretError {
         Self { field, reason }
     }
 
+    // Test-only accessors: the Display text is the only production consumer of
+    // the two parts; the fixtures assert on them separately.
+    #[cfg(test)]
     pub(crate) const fn field(self) -> &'static str {
         self.field
     }
 
+    #[cfg(test)]
     pub(crate) const fn reason(self) -> &'static str {
         self.reason
     }
@@ -94,6 +98,9 @@ impl SecretCodec {
     /// The caller must choose an authorized, same-agent Store reference. For a
     /// retry use the original request config, even if a newer config is effective.
     /// Both inputs stay sealed and the comparison never creates a persistent digest.
+    /// Test-only for now: no production path re-submits a stored config yet
+    /// (`Source::Received` exists for this walk alone).
+    #[cfg(test)]
     pub(crate) fn reuse_sealed_values(
         &self,
         config: &Value,

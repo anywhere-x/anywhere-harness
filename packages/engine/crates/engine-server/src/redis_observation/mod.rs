@@ -303,6 +303,10 @@ impl RedisObservation {
         }
     }
 
+    /// The publication counters. Read by the `publication_stats` bus method under
+    /// `database-contract-tests` (the process-level probe) and by the fixtures
+    /// directly; the plain bin has no reader.
+    #[cfg(any(test, feature = "database-contract-tests"))]
     pub(crate) fn stats(&self) -> PublicationStats {
         *self
             .0
@@ -398,6 +402,7 @@ impl MessageBus for RedisObservation {
         Box::pin(self.activate_progress(target, challenge, owner))
     }
 
+    #[cfg(test)]
     fn live_binding<'a>(&'a self, target: Target<'a>) -> BusFuture<'a, Option<LiveBinding>> {
         Box::pin(self.current_live_binding(target))
     }

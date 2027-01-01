@@ -330,15 +330,6 @@ impl CrossAgentDeliveryStore for MysqlProvider {
             })).collect()
         }).await
     }
-
-    async fn has_waitable_delivery(&self, session_id: &str, agent_id: &str) -> Result<bool, StoreError> {
-        self.bounded(async {
-            let mut conn = self.checkout().await?;
-            let pending = has_waitable_delivery(&mut conn, Target { session_id, agent_id }).await?;
-            conn.finish_autocommit_read().await?;
-            Ok(pending)
-        }).await
-    }
 }
 
 fn claim_token() -> Result<String, StoreError> {
@@ -536,15 +527,6 @@ async fn lock_delivery_row(
         Some(row) if row.product_id == product && row.session_id == session && row.delivery_id == id => Ok(Some((conn, row))),
         Some(_) => Err(StoreError::InconsistentState),
     }
-}
-
-pub(super) async fn has_waitable_delivery(conn: &mut MySqlConnection, target: Target<'_>) -> Result<bool, StoreError> {
-    query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM delivery_outbox WHERE session_id = ? AND target_agent = ?
-                         AND kind IN ('resume', 'subagent_message', 'return_result'))
-             OR EXISTS (SELECT 1 FROM delivery_outbox WHERE session_id = ? AND source_agent = ? AND kind = 'create_subagent')",
-    ).bind(target.session_id).bind(target.agent_id).bind(target.session_id).bind(target.agent_id)
-        .fetch_one(conn).await.map_err(backend)
 }
 
 fn validate_claim(claim: &DeliveryClaim) -> Result<(), StoreError> {

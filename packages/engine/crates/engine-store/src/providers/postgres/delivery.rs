@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};
-use sqlx_core::{from_row::FromRow, query::query, query_as::query_as, query_scalar::query_scalar, row::Row};
+use sqlx_core::{from_row::FromRow, query::query, query_as::query_as, row::Row};
 use sqlx_postgres::{PgConnection, Postgres};
 
 use crate::store::{
@@ -331,25 +331,6 @@ impl CrossAgentDeliveryStore for PostgresProvider {
             })).collect()
         })).await
     }
-
-    async fn has_waitable_delivery(
-        &self,
-        session_id: &str,
-        agent_id: &str,
-    ) -> Result<bool, StoreError> {
-        let (session, agent) = (session_id.to_owned(), agent_id.to_owned());
-        self.read(move |connection| {
-            Box::pin(async move {
-                query_scalar(concat!("SELECT ", waitable_delivery!("$1", "$2")))
-                    .bind(session)
-                    .bind(agent)
-                    .fetch_one(connection)
-                    .await
-                    .map_err(query_error)
-            })
-        })
-        .await
-    }
 }
 
 impl PostgresProvider {
@@ -582,20 +563,24 @@ macro_rules! reserve_sql {
 }
 use reserve_sql;
 
+/// A-07: the in-flight half of the waitable-source decision. The product
+/// column is mandatory: both `delivery_outbox_wait_*` indexes lead with it.
 macro_rules! waitable_delivery {
-    ($session:literal, $agent:literal $(, $product:literal)?) => {
+    ($session:literal, $agent:literal, $product:literal) => {
         concat!(
             "(EXISTS (SELECT 1 FROM delivery_outbox WHERE session_id = ",
             $session,
             " AND target_agent = ",
             $agent,
-            $(" AND product_id = ", $product,)?
+            " AND product_id = ",
+            $product,
             " AND kind IN ('resume', 'subagent_message', 'return_result'))
         OR EXISTS (SELECT 1 FROM delivery_outbox WHERE session_id = ",
             $session,
             " AND source_agent = ",
             $agent,
-            $(" AND product_id = ", $product,)?
+            " AND product_id = ",
+            $product,
             " AND kind = 'create_subagent'))",
         )
     };

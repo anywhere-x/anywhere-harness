@@ -61,9 +61,11 @@ const cases = [
   ["the real tree is consistent", {}, null],
   ["an open code removed from the SDK table", { [ERRORS]: (s) => s.replace('"PERMISSION_DENIED", ', "") }, "PERMISSION_DENIED"],
   ["an open-code table deleted", { [ERRORS]: (s) => s.replace(/^const TRANSIENT_CODES = .*\r?\n/m, "") }, "TRANSIENT_CODES 必须"],
-  ["an open-code table that stops being a literal array", { [ERRORS]: (s) => s.replace('const TRANSIENT_CODES = ["RESOURCE_EXHAUSTED"];', "const TRANSIENT_CODES = [...spread];") }, "TRANSIENT_CODES 必须"],
+  ["an open-code table that stops being a literal array", { [ERRORS]: (s) => s.replace("const TRANSIENT_CODES = [];", "const TRANSIENT_CODES = [...spread];") }, "TRANSIENT_CODES 必须"],
   ["an open code present only in a comment", { [ERRORS]: (s) => s.replace('const DEVICE_AUTH_CODES = ["PERMISSION_DENIED", ', 'const DEVICE_AUTH_CODES = [ /* "PERMISSION_DENIED" */ ') }, "PERMISSION_DENIED"],
-  ["an open-code table that swallows a catalogue code", { [ERRORS]: (s) => s.replace('const TRANSIENT_CODES = ["RESOURCE_EXHAUSTED"];', 'const TRANSIENT_CODES = ["RESOURCE_EXHAUSTED", "FORBIDDEN"];') }, "不得收录目录码"],
+  // RESOURCE_EXHAUSTED is a catalogue code now (05-sdk/errors.md), so the empty TRANSIENT table
+  // is the right place to prove a table may not take a catalogue code back.
+  ["an open-code table that swallows a catalogue code", { [ERRORS]: (s) => s.replace("const TRANSIENT_CODES = [];", 'const TRANSIENT_CODES = ["RESOURCE_EXHAUSTED"];') }, "不得收录目录码"],
   ["a new code hard-coded on the engine egress", { [EGRESS]: (s) => s.replace(VETO_ARM, `${VETO_ARM}\n        "SOME_NEW_DEVICE_CODE" => "x",`) }, "SOME_NEW_DEVICE_CODE"],
   ["an engine code already listed by the SDK", { [EGRESS]: (s) => s.replace(VETO_ARM, `${VETO_ARM}\n        "CREDENTIAL_ROTATED" | "AUTHORIZATION_REVOKED" => "x",`) }, null],
 ];
@@ -90,11 +92,11 @@ test("the engine egress yields the codes it declares before its inline test modu
   assert.ok(before.includes("mod admission_test;"), "the header's test declaration is inside the scanned part");
   const catalogue = new Set(CATALOGUE.map((e) => e.code));
   const offCatalogue = [...codes].filter((code) => !catalogue.has(code)).sort();
-  // The seven Device-producer codes the egress names itself; the review found three, the rest are
-  // the same kind on the same egress.
+  // The six Device-producer codes the egress names itself; the review found three, the rest are
+  // the same kind on the same egress. RESOURCE_EXHAUSTED left this list for the catalogue.
   assert.deepEqual(offCatalogue, [
     "AUTHORIZATION_REVOKED", "CREDENTIAL_INVALID", "CREDENTIAL_ROTATED", "DEVICE_PROTOCOL_INCOMPATIBLE",
-    "DEVICE_PROTOCOL_VIOLATION", "PERMISSION_DENIED", "RESOURCE_EXHAUSTED",
+    "DEVICE_PROTOCOL_VIOLATION", "PERMISSION_DENIED",
   ]);
   assert.equal(codes.size, 20);
 });
@@ -102,11 +104,12 @@ test("the engine egress yields the codes it declares before its inline test modu
 test("readOpenCodeTables returns the declarations as written, comments excluded", () => {
   const tables = readOpenCodeTables(real[ERRORS]);
   assert.equal(tables.split("\n").length, OPEN_CODE_TABLES.length);
-  for (const table of OPEN_CODE_TABLES) assert.match(tables, new RegExp(`^const ${table} = \\["`, "m"));
+  // Every table still opens as a literal array; TRANSIENT_CODES is legitimately empty.
+  for (const table of OPEN_CODE_TABLES) assert.match(tables, new RegExp(`^const ${table} = \\[`, "m"));
   assert.deepEqual(
     [...tables.matchAll(/"([A-Z][A-Z0-9_]*)"/g)].map((m) => m[1]).sort(),
     ["AUTHORIZATION_REVOKED", "CREDENTIAL_INVALID", "CREDENTIAL_ROTATED", "DEVICE_PROTOCOL_INCOMPATIBLE",
-      "DEVICE_PROTOCOL_VIOLATION", "PERMISSION_DENIED", "RESOURCE_EXHAUSTED"],
+      "DEVICE_PROTOCOL_VIOLATION", "PERMISSION_DENIED"],
   );
 });
 

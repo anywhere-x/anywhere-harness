@@ -8,6 +8,7 @@
     "docs/testing.md",
     "semantic/specs/01-foundation/",
     "semantic/scenarios/agent-directory.md",
+    "semantic/scenarios/ai-review-criteria-three-questions.md",
     "semantic/scenarios/approval-suspend.md",
     "semantic/scenarios/archive-active-and-unread.md",
     "semantic/scenarios/archive-block-compression.md",
@@ -428,6 +429,7 @@
     "semantic/scenarios/orchestration-rejects.md",
     "semantic/scenarios/orchestration-role-isolation.md",
     "semantic/scenarios/patch-context-matching.md",
+    "semantic/scenarios/patch-add-marker.md",
     "semantic/scenarios/journal-registry-shipped.md",
     "semantic/scenarios/live-tool-call-preparation.md",
     "semantic/scenarios/live-tool-output-not-trimmed.md",
@@ -529,6 +531,7 @@
     "semantic/scenarios/startup-history-bounded.md",
     "semantic/scenarios/stop-one-subagent.md",
     "semantic/scenarios/takeover-live-reask.md",
+    "semantic/scenarios/terminal-runtime-ended.md",
     "semantic/scenarios/wait-timeout-sentence.md"
   ],
   "excluded": [

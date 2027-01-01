@@ -41,7 +41,7 @@ use crate::store::{
         SessionStatusItem, SessionTimelineOpening, SessionTimelinePage, SubagentsSnapshot,
         Timeline, TimelineChanges, TimelineCoordinate,
         TimelineEntry, TimelineGroup, TimelineKind, TimelineSelection,
-        authorized_watermark, decode_public_metadata, inbox_content_preview, inbox_title_preview, journal_fields, journal_source, preview,
+        authorized_watermark, decode_public_metadata, inbox_content, journal_fields, journal_source,
         projection::{TerminalCoordinates, timeline_patches},
         decode_timeline_card, raw_fields, selected_fields, timeline_fields, validate_tool_card,
         validated_sessions,
@@ -1092,7 +1092,7 @@ fn decode_subagents(
             parent_call_id: field(row, "parent_call_id")?,
             status,
             run_id,
-            last_title: field::<Option<&str>>(row, "last_title")?.map(preview),
+            last_title: field::<Option<String>>(row, "last_title")?,
             last_outcome,
             started_at: field(row, "started_at")?,
             finished_at: field(row, "finished_at")?,
@@ -1455,7 +1455,7 @@ fn summary(row: &MySqlRow) -> Result<AgentSummary, ObserveError> {
         status,
         run_id: field(row, "run_id")?,
         suspended: field(row, "suspended")?,
-        last_title: field::<Option<&str>>(row, "last_title")?.map(preview),
+        last_title: field::<Option<String>>(row, "last_title")?,
         last_outcome: field(row, "last_outcome")?,
         started_at: field(row, "started_at")?,
         finished_at: field(row, "finished_at")?,
@@ -1503,10 +1503,10 @@ pub(super) fn agent_document(parts: AgentParts<'_>) -> Result<AgentSnapshot, Obs
     let permission = config_section("permission", &["preset", "name", "presence", "attitude"])
         .and_then(|p| {
             Some(PermissionSummary {
-                preset: str_field(&p, "preset").map(preview),
-                name: str_field(&p, "name").map(preview),
-                presence: preview(str_field(&p, "presence")?),
-                attitude: preview(str_field(&p, "attitude")?),
+                preset: str_field(&p, "preset").map(str::to_owned),
+                name: str_field(&p, "name").map(str::to_owned),
+                presence: str_field(&p, "presence")?.to_owned(),
+                attitude: str_field(&p, "attitude")?.to_owned(),
             })
         });
     let context_usage = ContextUsageSummary::from_config(&config, catalog.as_ref(), parts.context_used);
@@ -1660,8 +1660,8 @@ async fn inbox_payload(
                 }).transpose()?;
             let compaction_intent = field(row, "compaction_intent")?;
             let compact = crate::store::admission::is_pending_compaction(field(row, "input_format")?, compaction_intent);
-            let public_title = inbox_title_preview(&kind, field(row, "title")?);
-            let public_content = inbox_content_preview(field(row, "body")?, &kind, compact);
+            let public_title: String = field(row, "title")?;
+            let public_content = inbox_content(&field::<String>(row, "body")?, compact);
             Ok(InboxItem {
                 arrival: field(row, "arrival")?,
                 received_at: field(row, "received_at")?,
@@ -2433,9 +2433,9 @@ fn str_field<'a>(fields: &'a Map<String, Value>, name: &str) -> Option<&'a str> 
 fn model_summary(model: &Map<String, Value>) -> Option<ModelSummary> {
     Some(ModelSummary {
         id: str_field(model, "id").map(str::to_owned),
-        name: preview(str_field(model, "name")?),
-        provider: preview(str_field(model, "provider")?),
-        thinking_level: str_field(model, "thinking_level").map(preview),
+        name: str_field(model, "name")?.to_owned(),
+        provider: str_field(model, "provider")?.to_owned(),
+        thinking_level: str_field(model, "thinking_level").map(str::to_owned),
     })
 }
 

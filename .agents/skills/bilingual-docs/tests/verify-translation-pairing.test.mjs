@@ -260,6 +260,96 @@ test("gate: an excluded source may have neither a translation nor a record", (t)
   assert.match(r.stderr, /excluded|排除/);
 });
 
+/* ---------- scenario completeness: the directory is held to the manifest, not the manifest to itself ---------- */
+
+/* The manifest names scenarios one file at a time, so a scenario left off that list is invisible to every check below:
+ * nothing verifies its record, its switchers or its structure, and nothing reports it. A scenario is bound to its tests
+ * by a digest of the English story, so it still counts as evidence while no reader of the gate is told it was never
+ * paired. Three sat that way: patch-add-marker.md with no Chinese side at all, and terminal-runtime-ended.md and
+ * ai-review-criteria-three-questions.md with a .zh.md and no record. The rule judges every English .md under the
+ * scenario directory, whether or not the manifest lists it. */
+const SCENARIO_MANIFEST = ".agents/skills/bilingual-docs/scripts/translation-pairing.manifest.json";
+/** An English story and its Chinese side whose switchers point at each other by `name` (without extension). */
+const story = (name) => `---\nid: s\ntitle: T\n---\n\nEnglish | [中文](${name}.zh.md)\n\n## When\n\nx\n\n## Then\n\ny\n`;
+const storyZh = (name) => `---\nid: s\ntitle: 译\n---\n\n[English](${name}.md) | 中文\n\n## 经过\n\nx\n\n## 应该看到\n\ny\n`;
+const STORY = story("s"), STORY_ZH = storyZh("s");
+/** The clean fixture, with an empty scenario directory and its manifest set from `manifest`. */
+function scenarioFixture(t, manifest = { scope: ["docs/"], excluded: [], noSourceSwitcher: [] }) {
+  const f = fixture(t);
+  writeFileSync(join(f.root, SCENARIO_MANIFEST), JSON.stringify(manifest));
+  mkdirSync(join(f.root, "semantic/scenarios/nested"), { recursive: true });
+  f.record();
+  return f;
+}
+
+test("gate: an English scenario the manifest never listed is reported, with no Chinese side or with one but no record", (t) => {
+  const f = scenarioFixture(t);
+  assert.equal(f.run().status, 0, "a clean listed pair and an empty scenario directory are green");
+  // The shape of patch-add-marker.md: not in `scope`, so none of the pair checks ever looked at it.
+  writeFileSync(join(f.root, "semantic/scenarios/s.md"), STORY);
+  let r = f.run();
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /semantic\/scenarios\/s\.md/);
+  assert.match(r.stderr, /scope/, "the finding names the remedy: list it in scope");
+  assert.match(r.stderr, /excluded/, "and the one alternative: declare it excluded");
+  // --list shows it as missing: a count read off --list includes it, so "0 missing" now covers the directory.
+  r = f.run("--list", "--lang", "en");
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^missing\s+semantic\/scenarios\/s\.md$/m);
+  // The shape of terminal-runtime-ended.md: a Chinese side beside it is not enough while it stays unlisted — nothing
+  // would ever check its record, its switchers or its structure.
+  writeFileSync(join(f.root, "semantic/scenarios/s.zh.md"), STORY_ZH);
+  writeFileSync(join(f.root, "semantic/scenarios/s.i18n.yaml"), "/when:\n  en: 0123456789abcdef\n  zh: fedcba9876543210\n");
+  r = f.run();
+  assert.equal(r.status, 1, "a complete unlisted trio is still unverified, so still reported");
+  assert.match(r.stderr, /semantic\/scenarios\/s\.md/);
+  // Listed in scope, it is the pair check's to verify: the directory rule is satisfied, and the pair check takes over.
+  writeFileSync(join(f.root, SCENARIO_MANIFEST), JSON.stringify({ scope: ["docs/", "semantic/scenarios/s.md"], excluded: [], noSourceSwitcher: [] }));
+  assert.equal(f.run("--write", "semantic/scenarios/s.md").status, 0);
+  assert.equal(f.run().status, 0);
+});
+
+test("gate: a scenario declared in excluded is silent on this rule; a nested directory counts; a README and a Chinese-only orphan are not judged", (t) => {
+  const f = scenarioFixture(t, { scope: ["docs/"], excluded: ["semantic/scenarios/s.md"], noSourceSwitcher: [] });
+  writeFileSync(join(f.root, "semantic/scenarios/s.md"), STORY);
+  assert.equal(f.run().status, 0, "excluded: the directory rule says nothing");
+  // A nested directory counts: the rule walks, it does not read one level.
+  writeFileSync(join(f.root, "semantic/scenarios/nested/deep.md"), story("deep"));
+  let r = f.run();
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /semantic\/scenarios\/nested\/deep\.md/);
+  // A README and a .zh.md with no English side are not English scenario documents: neither is judged here (a
+  // listed pair's own missing-translation check is the listed pair's business).
+  writeFileSync(join(f.root, "semantic/scenarios/README.md"), "# Overview\n\nEnglish only.\n");
+  writeFileSync(join(f.root, "semantic/scenarios/orphan.zh.md"), "# 孤儿\n");
+  r = f.run();
+  assert.equal(r.status, 1, "the nested one is still unlisted");
+  assert.doesNotMatch(r.stderr, /README|orphan/);
+  writeFileSync(join(f.root, SCENARIO_MANIFEST), JSON.stringify({ scope: ["docs/", "semantic/scenarios/nested/deep.md"], excluded: ["semantic/scenarios/s.md"], noSourceSwitcher: [] }));
+  writeFileSync(join(f.root, "semantic/scenarios/nested/deep.zh.md"), storyZh("deep"));
+  assert.equal(f.run("--write", "semantic/scenarios/nested/deep.md").status, 0);
+  r = f.run();
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /README|orphan/);
+});
+
+test("gate: a scenario in scope whose Chinese side is gone is reported by the pair check, never twice by the directory rule", (t) => {
+  // In scope, the pair check already owns the file. The directory rule must not add its own, differently worded
+  // finding for the same missing side — its message ("…or be declared in the manifest's excluded") would point at
+  // the manifest for a file the manifest already lists.
+  const f = scenarioFixture(t, { scope: ["docs/", "semantic/scenarios/s.md"], excluded: [], noSourceSwitcher: [] });
+  writeFileSync(join(f.root, "semantic/scenarios/s.md"), STORY);
+  writeFileSync(join(f.root, "semantic/scenarios/s.zh.md"), STORY_ZH);
+  // in scope, so the pair must also be recorded like any in-scope pair
+  assert.equal(f.run("--write", "semantic/scenarios/s.md").status, 0);
+  assert.equal(f.run().status, 0);
+  rmSync(join(f.root, "semantic/scenarios/s.zh.md"));
+  const r = f.run();
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /semantic\/scenarios\/s\.md/, "the pair check reports the missing side");
+  assert.doesNotMatch(r.stderr, /excluded/, "the directory rule stays silent on a file the manifest lists");
+});
+
 test("gate: the verdict does not depend on the reporting language", (t) => {
   const f = fixture(t);
   f.record();

@@ -514,7 +514,7 @@ impl State {
                         Err(fault) => fault.into(),
                     };
                 }
-                if let Some(mut outcome) = self.dispatch_commands(CommandDispatch {
+                if let Some(outcome) = self.dispatch_commands(CommandDispatch {
                     request,
                     fingerprint,
                     raw: &raw,

@@ -30,7 +30,7 @@ The model advances by script: a predicted-threshold compaction is triggered afte
 5. In step 4 the model gives a final answer and the ending gate starts: this ending can be vetoed and this run contains at least one step; at this moment there is still a newly arrived unread message in the inbox, which neither vetoes the ending nor makes the hook be skipped.
    The engine calls `stop` as usual, the payload carrying `last_assistant_text`; `gate` answers `veto`
    (body "The tests have not run yet; run the tests first"). The engine writes this sentence as an inbox row (system notice, title fixed as
-   "Ending vetoed", no wake, source key `hook:gate:{run id}:4`), and handles it as "do not end".
+   "End Vetoed", no wake, source key `hook:gate:{run id}:4`), and handles it as "do not end".
 6. In step 5 the new message and this reason to continue are intaken at an ordinary step boundary, and the model goes on working; in step 5 it again gives a final answer, and `stop` again answers `veto`
    (source key `hook:gate:{run id}:5`; the step number has changed, so this is a new row).
 7. At the start of step 6 the row written by the step-5 veto is intaken, and the model goes on working; after step 6 `max_steps` is reached:
@@ -48,7 +48,7 @@ The model advances by script: a predicted-threshold compaction is triggered afte
   with no separate timing; `kind=system_notice`, and no card.
 - When the latest assistant reply has no body, `stop` takes the content of the most recent assistant message that has a body. When there is no usable body, `last_assistant_text` is `null`.
 - When the inbox is non-empty `stop` is still called; the reason the current run continues is the hook's explicit `veto`, not the unread message itself. If the hook releases, the current run ends, and the unread messages are left to the layer above to handle per the wake rules.
-- A `veto` of `stop` only wrote an inbox row and changed nothing about "continue at the next step": the title is fixed as "Ending vetoed"
+- A `veto` of `stop` only wrote an inbox row and changed nothing about "continue at the next step": the title is fixed as "End Vetoed"
   (the product does not declare the title); the same veto takes effect only once on the same step number (when the source key already exists it is neither called nor written again).
 - Consecutive vetoes drag the run to step 6: the first two vetoes are both cases of `stop` being called and answering, and the ending when the limit is reached
   does not call `stop` (K-14, HK-14). The run ends as COMPLETED, not as a failure.

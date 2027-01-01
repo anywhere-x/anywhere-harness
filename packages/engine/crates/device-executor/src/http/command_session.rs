@@ -217,7 +217,7 @@ impl Session {
             return completed(fixture.dispatch(call, request, namespace, recheck, cancelled));
         }
         if let Some(resources) = &self.reverse {
-            return completed(self.dispatch_reverse(resources, call, request, lane, mcp_authority, recheck, cancelled));
+            return completed(self.dispatch_reverse(resources, call, lane, mcp_authority, recheck, cancelled));
         }
         self.owner.dispatch(call, recheck, cancelled)
     }
@@ -232,7 +232,6 @@ impl Session {
         &self,
         resources: &ReverseResources,
         call: Invocation<'_>,
-        request: &Envelope,
         lane: Lane,
         mcp_authority: Option<&McpAuthority>,
         recheck: &dyn Fn() -> Result<(), Fault>,

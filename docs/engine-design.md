@@ -107,7 +107,7 @@ The active workspace stays on the laptop (`source`). Here are the arguments for 
 }
 ```
 
-In `file://linux-server/work/app`, `linux-server` refers to a device in this configuration. It is neither a host address nor the workspace name `ci`. The target device interprets `/work/app`. **The session shares task context, not a file system or permissions.** A locator grants no access, and the checkouts do not synchronise automatically. The product decides which resources are available. The engine checks tool permissions and the Device checks authorisation. See the [workspace configuration example](integration/references/configuration-examples.md) and [cross-device copying](../semantic/specs/04-device/copy-paths.md).
+In `file://linux-server/work/app`, `linux-server` refers to a device in this configuration. It is neither a host address nor the workspace name `ci`. The target device interprets `/work/app`. **The session shares task context, not a file system or permissions.** A locator grants no access, and the checkouts do not synchronise automatically. The product decides which resources are available. The engine checks tool permissions and the Device checks authorisation. See the [workspace configuration example](integration/references/configuration-examples.md) (Chinese) and [cross-device copying](../semantic/specs/04-device/copy-paths.md).
 
 ## Why share an engine, and at what cost?
 

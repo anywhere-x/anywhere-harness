@@ -171,7 +171,10 @@ async fn receive_input(
         (body.to_bytes(), None)
     };
     let slot = state.secret_slots.clone().try_acquire_owned().map_err(|_| {
-        ApiError::before("DEVICE_UNAVAILABLE", "Device request validation is temporarily busy")
+        // A saturated engine-owned validation slot is capacity, not a Device
+        // the product should go and check (A13/A14; errors.md,
+        // `RESOURCE_EXHAUSTED` — the same code the upload slots answer above).
+        ApiError::before("RESOURCE_EXHAUSTED", "Device request validation is temporarily busy")
     })?;
     let secrets = state.secrets.clone();
     tokio::task::spawn_blocking(move || {
@@ -181,7 +184,9 @@ async fn receive_input(
             .map(|input| (input, upload))
     })
     .await
-    .map_err(|_| ApiError::before("DEVICE_UNAVAILABLE", "Device request validation unavailable"))?
+    // The blocking pool failed to run the engine's own validation: nothing
+    // reached a Device, so the Engine is the unavailable party (A13/A14).
+    .map_err(|_| ApiError::before("ENGINE_UNAVAILABLE", "Device request validation unavailable"))?
 }
 
 fn audit_operation(
@@ -428,7 +433,13 @@ impl ApiError {
     fn too_large() -> Self { Self::before("PAYLOAD_TOO_LARGE", "Device upload exceeds its byte limit") }
     fn missing_device() -> Self { Self::before("DEVICE_NOT_FOUND", "A known Device definition is required") }
     fn unauthorized() -> Self { Self::before("UNAUTHORIZED", "No current product authorization") }
-    fn authority_unavailable() -> Self { Self::before("DEVICE_UNAVAILABLE", "Product authorization storage unavailable") }
+    // The product authorization snapshot lives in the Engine's own Store; no
+    // Device takes part when it times out or faults (A13/A14). The SDK's
+    // recovery for `DEVICE_UNAVAILABLE` is `check_device`, which would send
+    // the product to inspect a Device that was never involved (errors.md
+    // reserves that code for image materialisation and a Device operation
+    // that cannot connect).
+    fn authority_unavailable() -> Self { Self::before("ENGINE_UNAVAILABLE", "Product authorization storage unavailable") }
     fn protocol() -> Self {
         Self { code: "DEVICE_PROTOCOL_VIOLATION", detail: "The Device did not supply a valid response", stage: DispatchStage::Sent, certainty: Certainty::Unknown }
     }

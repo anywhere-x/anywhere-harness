@@ -7,6 +7,8 @@
  *   - Transport encryption: RSA-OAEP-SHA256 wraps an AES-256-GCM data key and outputs a base64url `$enc` envelope
  */
 import { fetchEngineTransportDiscovery, signProductJwt, type ProductJwtInput, type EngineTransportDiscovery } from "./engine-identity.js";
+import { EngineError, ProtocolError, TransportError } from "./errors.js";
+import { parseEngineResponse } from "./engine-response.js";
 import { createPrivateKey, createPublicKey, generateKeyPairSync, privateDecrypt, publicEncrypt, constants, randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
 
 export const JWT_AUDIENCE = "anywhere-engine";
@@ -26,17 +28,56 @@ export async function registerProduct(input: {
   productId?: string;
   fetch?: typeof fetch;
 }): Promise<ProductRegistration> {
-  const fetchFn = input.fetch ?? fetch;
-  const response = await fetchFn(`${input.baseUrl.replace(/\/+$/, "")}/v1/products`, {
-    method: "POST",
-    redirect: "error",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: input.name, ...(input.productId ? { product_id: input.productId } : {}) }),
-  });
-  const body = (await response.json()) as ProductRegistration & { error?: string; detail?: string };
-  if (!response.ok) throw new Error(`product registration failed: ${body.error ?? response.status} ${body.detail ?? ""}`);
+  const url = `${input.baseUrl.replace(/\/+$/, "")}/v1/products`;
+  let response: Response;
+  try {
+    response = await (input.fetch ?? fetch)(url, {
+      method: "POST",
+      redirect: "error",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ name: input.name, ...(input.productId ? { product_id: input.productId } : {}) }),
+    });
+  } catch (cause) {
+    throw new TransportError(`requesting the engine failed: POST ${url}`, cause);
+  }
+  // The same translation as every other engine entry (CF-16): the caller branches on
+  // `code` -- NOT_FOUND when the host left `auth.allow_product_registration` at its default.
+  // The engine's own `detail` is kept off the message so a rejection never echoes a request body.
+  if (!response.ok) {
+    try {
+      await parseEngineResponse<never>(response);
+    } catch (error) {
+      if (error instanceof EngineError) {
+        throw new EngineError(error.code, REGISTRATION_REJECTIONS[error.code] ?? "Product registration was refused", error.status, { retryable: false });
+      }
+      // A bare 404 (empty or non-JSON body, e.g. from a fronting proxy) still means "closed":
+      // the status line alone carries the NOT_FOUND code, so no caller needs message matching.
+      if (error instanceof ProtocolError && response.status === 404) {
+        throw new EngineError("NOT_FOUND", REGISTRATION_REJECTIONS.NOT_FOUND, 404, { retryable: false });
+      }
+      throw error;
+    }
+  }
+  const body = await parseEngineResponse<ProductRegistration>(response);
+  if (!body || typeof body !== "object" || typeof body.product_id !== "string" || typeof body.name !== "string" ||
+      typeof body.private_key_pem !== "string" || typeof body.transport_public_key_pem !== "string") {
+    throw new ProtocolError("product registration response does not match the declared registration contract");
+  }
   return body;
 }
+
+/** Static SDK wording per catalogue code; the engine detail is never copied into a message. */
+const REGISTRATION_REJECTIONS: Readonly<Record<string, string>> = {
+  NOT_FOUND: "Product registration is closed on this engine (auth.allow_product_registration is false)",
+  INVALID_ARGUMENT: "Product registration body was rejected",
+  REQUEST_CONFLICT: "Product registration conflicts with an existing product",
+  FORBIDDEN: "Product registration requires a loopback listener and peer",
+  UNAUTHORIZED: "Product registration was refused",
+  // 503 while the engine drains for shutdown or a deployment guard is not held (errors.md,
+  // N-12/N-15): nothing was written; the caller decides when to try again, never an auto-resend.
+  ENGINE_UNAVAILABLE: "Product registration was not processed because the engine is draining; retry only after the engine is ready",
+  DEVICE_UNAVAILABLE: "Product registration is temporarily unavailable",
+};
 
 export { rotateProductKey } from "./product-rotation.js";
 

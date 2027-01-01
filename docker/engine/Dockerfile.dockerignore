@@ -17,9 +17,6 @@
 !semantic/
 !semantic/specs/
 !semantic/specs/**
-!docs/
-!semantic/
-!semantic/specs/
 !semantic/specs/05-sdk/
 !semantic/specs/05-sdk/contracts/
 !semantic/specs/05-sdk/contracts/next-design-schemas/

@@ -1,7 +1,7 @@
 //! The decision chain of one tool call through a real Engine, a real Local
 //! Device and real HTTP hooks (HK-03 / HK-05 / HK-06 / HK-08).
 //!
-//! @scenario adjudicate-hook-fallback@ebd13571bacc41a4
+//! @scenario adjudicate-hook-fallback@09c99f2d753c7c7a
 //! @proves HK-03 HK-04 HK-05 HK-06 HK-08 PM-21 PM-24
 
 mod pre_compact_support;
@@ -433,7 +433,7 @@ async fn dispatch_model_selection_uses_the_final_pre_tool_arguments() {
     }).await.unwrap();
 }
 
-// @scenario adjudicate-hook-fallback@ebd13571bacc41a4
+// @scenario adjudicate-hook-fallback@09c99f2d753c7c7a
 // @proves HK-03 HK-04 HK-05 HK-06 HK-08 PM-21 PM-24
 #[tokio::test]
 async fn pre_tool_and_approval_hooks_decide_the_call_and_fail_closed() {

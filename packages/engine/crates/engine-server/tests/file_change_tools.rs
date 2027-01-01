@@ -660,7 +660,7 @@ async fn write_edit_and_copy_file_declare_the_file_change() {
 
 // @scenario patch-context-matching@c6d2f58667850e2e
 // @scenario patch-replace-text@c97a9b2bbdd93db2
-// @scenario patch-add-marker@ad22d4f64b3d57f0
+// @scenario patch-add-marker@955f037f325bd257
 // @scenario patch-hunk-diagnostics@3f704ac573528dc2
 // @scenario write-custom-patch@b3695c1100df2e0d
 #[tokio::test]

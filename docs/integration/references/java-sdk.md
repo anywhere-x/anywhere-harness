@@ -7,14 +7,14 @@ Java 服务直接访问已有 Anywhere Harness 服务，不依赖 Node、桌面�
 使用 JDK 17 或以上版本。构件由接入负责人通过 Maven 私服或离线包交付，不从公共仓库猜测地址。交付包若附带 Java 构件，进入 `assets/java/`（包含 JAR 和配套 POM）后用下方命令安装。构件本身不内嵌第三方依赖，Maven 仍需能从已配置的软件源或缓存解析 Jackson；如果没有构件，直接使用 [HTTP API](http-api.md)，无需引擎工程。
 
 ```sh
-mvn install:install-file -Dfile=anywhere-harness-sdk-0.1.0.jar -DpomFile=pom.xml
+mvn install:install-file -Dfile=anywhere-harness-sdk-<交付方告知的版本>.jar -DpomFile=pom.xml
 ```
 
 ```xml
 <dependency>
   <groupId>com.anywhere.code</groupId>
   <artifactId>anywhere-harness-sdk</artifactId>
-  <version>0.1.0</version>
+  <version>交付方告知的版本</version>
 </dependency>
 ```
 

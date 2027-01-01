@@ -1047,7 +1047,7 @@ async fn read_legacy_stream(
                             bus.deliver(message);
                         }
                     }
-                    Err(e) => {
+                    Err(_) => {
                         bus.fail_all(Fault::InvalidResponse);
                         return;
                     }
@@ -1425,7 +1425,7 @@ mod legacy_limit_tests {
                 return;
             }
             tokio::time::sleep(CHUNK_PAUSE).await;
-            let mut piece = vec![b'x'; CHUNK];
+            let piece = vec![b'x'; CHUNK];
             for _ in 0..(mib - 1) * MIB / CHUNK {
                 // The client refused and dropped the stream: stop pushing.
                 if sender.send(Bytes::copy_from_slice(&piece)).is_err() {

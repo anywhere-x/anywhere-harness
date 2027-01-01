@@ -10,6 +10,7 @@ const auth=JSON.parse(readFileSync(path.join(authority,'device-authorization.sch
 const identity=JSON.parse(readFileSync(path.join(root,'semantic/specs/05-sdk/contracts/deployment-identity.schema.json'),'utf8'));
 const endpoints=JSON.parse(readFileSync(path.join(root,'semantic/specs/05-sdk/contracts/device-endpoints.schema.json'),'utf8'));
 const local=JSON.parse(readFileSync(path.join(authority,'device-local-frame.schema.json'),'utf8'));
+const reverse=JSON.parse(readFileSync(path.join(authority,'reverse-host-ipc.schema.json'),'utf8'));
 if(identity.$id!=='https://anywhere.invalid/engine/identity/v1/deployment-identity.schema.json')throw new Error('Deployment schema producer identity is not the declared formal URI');
 // Rust embeds the generated contracts. Preserve Cargo's input timestamps
 // when regeneration produces the exact same bytes.
@@ -24,7 +25,7 @@ function writeIfChanged(file, content) {
   if (!previous?.equals(bytes)) writeFileSync(file, bytes);
 }
 mkdirSync(dest,{recursive:true});
-for(const [name,value] of [['device-operations',ops],['device-authorization',auth],['deployment-identity',identity],['device-endpoints',endpoints],['device-local-frame',local]])writeIfChanged(path.join(dest,name+'.schema.json'),JSON.stringify(value,null,2)+'\n');
+for(const [name,value] of [['device-operations',ops],['device-authorization',auth],['deployment-identity',identity],['device-endpoints',endpoints],['device-local-frame',local],['reverse-host-ipc',reverse]])writeIfChanged(path.join(dest,name+'.schema.json'),JSON.stringify(value,null,2)+'\n');
 // Pairing is decided by version alone. The contract used to be digested and the digest compared
 // at every handshake, so a wording change to a schema could pass for a new protocol or an
 // unversioned change could hide behind an unchanged number. Neither holds now: the version is the
@@ -53,7 +54,17 @@ function localVersion(){
   return {ipc_version:binding.ipc_version,protocol_version:binding.protocol_version};
 }
 const localPairing=localVersion();
-writeIfChanged(path.join(dest,'manifest.json'),JSON.stringify({protocol_version:PROTOCOL_VERSION,operation_count:ops.$defs.operation.enum.length,local_ipc_version:localPairing.ipc_version},null,2)+'\n');
+// The private reverse host IPC (the trusted Node host and its Rust child) pairs on its own
+// version too, by the same rule and from its own schema: the one place the number is stated.
+// The manifest carries it so the Rust child, the TS host and the schema read one number.
+function reverseVersion(){
+  const version=reverse.$defs?.initialize?.properties?.ipc_version?.const;
+  if(!Number.isInteger(version)||version<1)throw new Error('reverse-host-ipc.schema.json must declare a positive integer ipc_version on $defs.initialize');
+  if(JSON.stringify(reverse).includes('contract_digest')||JSON.stringify(reverse).includes('local_frame_digest'))throw new Error('no digest belongs in the reverse host IPC: pairing is by version');
+  return version;
+}
+const REVERSE_IPC_VERSION=reverseVersion();
+writeIfChanged(path.join(dest,'manifest.json'),JSON.stringify({protocol_version:PROTOCOL_VERSION,operation_count:ops.$defs.operation.enum.length,local_ipc_version:localPairing.ipc_version,reverse_ipc_version:REVERSE_IPC_VERSION},null,2)+'\n');
 const name=s=>s.split(/[^a-zA-Z0-9]+/).filter(Boolean).map(x=>x[0].toUpperCase()+x.slice(1)).join('');
 function type(s,prefix){
  if(s.$ref){const [file,fragment]=s.$ref.split('#');const external=file?(file.includes('deployment-identity.schema.json')?'Identity':'Auth'):prefix;return external+name(fragment.split('/').at(-1));}
@@ -99,5 +110,9 @@ output+='export type DeviceRequest = Omit<DeviceRequestEnvelope, "operation" | "
 output+='export type DeviceResponse = Omit<DeviceResponseEnvelope, "operation" | "result"> & { [K in DeviceOperation]: { operation: K; result?: DeviceResultsByOperation[K] } }[DeviceOperation];\n';
 output+='export const DEVICE_HTTP_BINDING = '+JSON.stringify(ops['x-http-binding'])+' as const;\n';
 output+='export const DEVICE_CLIENT_DEFAULTS = '+JSON.stringify(ops['x-client-defaults'])+' as const;\n';
+// The private reverse host IPC's version, as a literal type: the Node host's `initialize` frame
+// is typed with it, so a host built for another version does not type-check. The value is the
+// schema's own const (read above), never restated here, and the manifest carries the same number.
+output+='export const DEVICE_REVERSE_IPC_VERSION = '+REVERSE_IPC_VERSION+' as const;\n';
 writeIfChanged(path.resolve(here,'../src/generated.ts'),output);
-console.log(JSON.stringify({source:'semantic/specs/04-device/contracts',protocol_version:PROTOCOL_VERSION,operation_count:ops.$defs.operation.enum.length,local_ipc_version:localPairing.ipc_version}));
+console.log(JSON.stringify({source:'semantic/specs/04-device/contracts',protocol_version:PROTOCOL_VERSION,operation_count:ops.$defs.operation.enum.length,local_ipc_version:localPairing.ipc_version,reverse_ipc_version:REVERSE_IPC_VERSION}));

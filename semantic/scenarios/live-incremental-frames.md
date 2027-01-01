@@ -15,7 +15,7 @@ The product has subscribed to session observation through the SDK. The model's b
 ## When
 
 1. The model begins a long output: the body entry first arrives as a complete entry, then each small increment arrives as the same `live` event, carrying the entry identity, the field, the Unicode code-point offset and the added body.
-2. The tool output grows past 65,536 characters: the consumer validates each append's offset against the length of the text it holds, and every frame carries `dropped: 0`.
+2. The tool output grows past 65536 characters: the consumer validates each append's offset against the length of the text it holds, and every frame carries `dropped: 0`.
 3. Deliberately inject an increment frame with a wrong offset, then inject a frame with a duplicate `rev`.
 4. Disconnect and reconnect: the reconnect opens with a complete `live_snapshot`, and the subsequent increment frames continue to apply.
 5. A formal entry commits, its `replaces` pointing at the streaming preview entry; a late increment frame then arrives.

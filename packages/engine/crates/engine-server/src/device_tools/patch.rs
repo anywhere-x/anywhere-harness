@@ -303,7 +303,7 @@ mod tests {
         assert_eq!(edit("a\na\na\n", "@@\n-a\n-a\n+b").unwrap(), "b\na\n");
     }
 
-    // @scenario patch-add-marker@ad22d4f64b3d57f0
+    // @scenario patch-add-marker@955f037f325bd257
     #[test]
     fn add_marker_is_local_to_the_first_line_of_each_file() {
         let input = "*** Begin Patch\r\n*** Add File: a\r\n@@\r\n+@@\r\n+\r\n*** Add File: b\r\n@@\r\n+hello\r\n*** End Patch";

@@ -26,7 +26,10 @@ use super::{
 };
 use crate::local_ipc::{Fault, SessionError, read_frame, write_frame};
 
-const IPC_VERSION: u32 = 3;
+/// The version of this private IPC, read from the generated manifest rather than stated here: the
+/// contract build takes it from `reverse-host-ipc.schema.json`, so the schema, the manifest, this
+/// child and the Node host read one number (DV-26). It is the one thing `initialize` pairs on.
+const IPC_VERSION: u32 = crate::contract::REVERSE_IPC_VERSION;
 const MAX_CONTROL_BYTES: usize = 8192;
 
 #[derive(Deserialize)]
@@ -430,6 +433,24 @@ mod tests {
         assert_eq!(reply.as_object().unwrap().len(), 2);
         assert!(reply.get(key).is_some(), "{reply}");
         reply[key].clone()
+    }
+
+    // @proves DV-26
+    //
+    // `initialize` pairs on this one number, and it is not stated here: it is the schema's
+    // `initialize.ipc_version` const, carried by the manifest and read from it. A schema that
+    // moved without a rebuilt manifest, or a manifest that moved without the schema, fails here.
+    #[test]
+    fn the_ipc_version_this_binding_pairs_on_is_the_schema_const() {
+        let schema: Value = serde_json::from_str(include_str!(
+            "../../../../../device-protocol/contracts/reverse-host-ipc.schema.json"
+        ))
+        .unwrap();
+        let declared = schema["$defs"]["initialize"]["properties"]["ipc_version"]["const"]
+            .as_u64()
+            .expect("reverse-host-ipc.schema.json declares initialize.ipc_version as an integer const");
+        assert_eq!(u64::from(IPC_VERSION), declared);
+        assert_eq!(u64::from(IPC_VERSION), u64::from(crate::contract::REVERSE_IPC_VERSION));
     }
 
     // @proves DV-28 DV-30 DV-33 DE-04

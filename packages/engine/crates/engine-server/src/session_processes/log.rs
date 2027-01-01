@@ -56,7 +56,7 @@ pub(super) async fn open<S: EngineStore>(
             || source.identity.stable_device_id.is_none()
             || source.identity.runtime_instance_id.is_none())
     {
-        return Err(Error::new("PROCESS_LOG_UNAVAILABLE"));
+        return Err(Error::ProcessLogUnavailable);
     }
     let redactor = source.config.as_ref().map(|config| {
         OutputRedactor::from_config(&config.value, &|envelope| {
@@ -96,10 +96,13 @@ async fn lookup(
     key: &BackgroundProcessKey,
     call_id: Option<&str>,
 ) -> Result<ProcessLogSource, Error> {
-    timeout(AUTH_BUDGET, store.process_log_source(auth, key, call_id))
-        .await
-        .map_err(|_| Error::new("DEVICE_UNAVAILABLE"))??
-        .ok_or_else(|| Error::new("PROCESS_NOT_FOUND"))
+    // A Store read that does not answer is the Engine's own fault (A-2), not a
+    // Device the product should go and check.
+    match timeout(AUTH_BUDGET, store.process_log_source(auth, key, call_id)).await {
+        Ok(result) => result?,
+        Err(_) => return Err(Error::StoreTimeout),
+    }
+    .ok_or_else(|| Error::ProcessNotFound)
 }
 
 enum Mode {
@@ -143,18 +146,18 @@ impl<S: EngineStore> LogStream<S> {
             || now.workspace_id != self.source.workspace_id
             || now.log_path != self.source.log_path
         {
-            return Err(Error::new("PROCESS_LOG_UNAVAILABLE"));
+            return Err(Error::ProcessLogUnavailable);
         }
         let config = now
             .config
             .as_ref()
-            .ok_or_else(|| Error::new("DEVICE_NOT_FOUND"))?;
+            .ok_or_else(|| Error::DeviceNotFound)?;
         let product = self.principal.product_source();
         if config.provenance.product_id != product.product_id
             || config.provenance.product_auth_version != product.product_auth_version
             || config.provenance.product_key_version != product.product_key_version
         {
-            return Err(Error::new("UNAUTHORIZED"));
+            return Err(Error::Unauthorized);
         }
         Ok(now)
     }
@@ -187,7 +190,7 @@ impl<S: EngineStore> LogStream<S> {
                 Ok(Ok(step)) => step,
                 Ok(Err(error)) => {
                     self.done = true;
-                    if error.device_disconnected {
+                    if error.device_disconnected() {
                         // If authority was lost while waiting, declare that before any Device fact.
                         return Some(
                             match verify(&self.store, self.authorization(), &self.key).await {
@@ -202,7 +205,8 @@ impl<S: EngineStore> LogStream<S> {
                     self.done = true;
                     return Some(
                         match verify(&self.store, self.authorization(), &self.key).await {
-                            Ok(()) => error_frame(Error::new("DEVICE_UNAVAILABLE")),
+                            // The Device did not answer within the batch budget.
+                            Ok(()) => error_frame(Error::Device(ProcessError::new("DEVICE_UNAVAILABLE"))),
                             Err(error) => error_frame(error),
                         },
                     );
@@ -233,7 +237,7 @@ impl<S: EngineStore> LogStream<S> {
         let config = found
             .config
             .as_ref()
-            .ok_or_else(|| Error::new("DEVICE_NOT_FOUND"))?;
+            .ok_or_else(|| Error::DeviceNotFound)?;
         let current = || -> PortFuture<'_, bool> {
             Box::pin(async { !*self.shutdown.borrow() && self.check_route(&found).await.is_ok() })
         };
@@ -251,7 +255,7 @@ impl<S: EngineStore> LogStream<S> {
             let path = found
                 .log_path
                 .as_deref()
-                .ok_or_else(|| Error::new("PROCESS_LOG_UNAVAILABLE"))?;
+                .ok_or_else(|| Error::ProcessLogUnavailable)?;
             let result = device
                 .authorize_snapshot(&found.identity, &current, path)
                 .await;
@@ -286,12 +290,12 @@ impl<S: EngineStore> LogStream<S> {
             }
         }
         if self.cursor.device_offset != 0 || matches!(self.mode, Mode::Original) {
-            return Err(Error::new("PROCESS_LOG_UNAVAILABLE"));
+            return Err(Error::ProcessLogUnavailable);
         }
         let path = found
             .log_path
             .as_deref()
-            .ok_or_else(|| Error::new("PROCESS_LOG_UNAVAILABLE"))?;
+            .ok_or_else(|| Error::ProcessLogUnavailable)?;
         let result = device.file_snapshot(&found.identity, &current, path).await;
         self.check_route(&found).await?;
         Ok(Step::NewSnapshot(result?))
@@ -306,7 +310,7 @@ impl<S: EngineStore> LogStream<S> {
                 .zip(now.config.as_ref())
                 .is_none_or(|(before, after)| !same_config(before, after))
         {
-            return Err(Error::new("PROCESS_LOG_UNAVAILABLE"));
+            return Err(Error::ProcessLogUnavailable);
         }
         Ok(())
     }
@@ -319,12 +323,13 @@ enum Step {
 }
 
 fn error_frame(error: Error) -> Bytes {
-    let code = if error.code == "AUTHORIZATION_REVOKED" {
+    let code = if error.code() == "AUTHORIZATION_REVOKED" {
         "UNAUTHORIZED"
     } else {
-        error.code
+        error.code()
     };
-    event("error", json!({"code":code,"detail":error.detail}))
+    let detail = error.detail();
+    event("error", json!({"code":code,"detail":detail}))
 }
 
 fn event(name: &str, payload: Value) -> Bytes {

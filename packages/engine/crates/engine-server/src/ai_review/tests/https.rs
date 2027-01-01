@@ -181,7 +181,7 @@ impl Service {
 // @scenario ai-review-criteria-three-questions@17a121f00406be83
 // @scenario ai-review-model-bounded-retry@5ba2b3513e693a86
 #[tokio::test]
-// @scenario approval-deny-timeout@cdb92f17990f8cfe
+// @scenario approval-deny-timeout@2fe3936acfa5d279
 async fn review_uses_historical_input_and_commits_only_one_typed_verdict() {
     let fixture = Fixture::new().await;
     let mut model = Mock::start(fixture._directory.path()).await;
@@ -254,7 +254,7 @@ async fn review_uses_historical_input_and_commits_only_one_typed_verdict() {
 // @scenario ai-review-external-writeback@a40a29319a291f60
 // @proves RV-01 RV-04 RV-06
 #[tokio::test]
-// @scenario approval-deny-timeout@cdb92f17990f8cfe
+// @scenario approval-deny-timeout@2fe3936acfa5d279
 async fn rejected_missing_invalid_and_late_reviews_cannot_dispatch() {
     for (label, text, expected) in [
         ("rejected", Some(r#"{"decision":"deny","risk":"high","reason":"Not requested"}"#), "rejected"),

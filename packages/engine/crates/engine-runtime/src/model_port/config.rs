@@ -197,12 +197,21 @@ impl EffectiveModel {
         let model = model.as_object().ok_or(ConfigError("model"))?;
         let identity = model_identity(model)?;
         let base_url = required_string(model.get("base_url"), "model.base_url")?;
+        // The public contract (request-config.schema.json ModelConfig) decides
+        // which model options accept null: `timeout_s` is a nullable number, so
+        // an explicit null means the default, like temperature and max_tokens.
+        // `max_retries` and `output_idle_timeout_s` do not admit null and are
+        // rejected here, at configuration load, before any model call is made.
         let max_retries = model
             .get("max_retries")
             .map(|value| value.as_u64().ok_or(ConfigError("model.max_retries")))
             .transpose()?
             .unwrap_or(DEFAULT_MAX_RETRIES);
-        let timeout = duration(model.get("timeout_s"), DEFAULT_TIMEOUT, "model.timeout_s")?;
+        let timeout = duration(
+            model.get("timeout_s").filter(|value| !value.is_null()),
+            DEFAULT_TIMEOUT,
+            "model.timeout_s",
+        )?;
         let output_idle_timeout = duration(
             model.get("output_idle_timeout_s"),
             DEFAULT_OUTPUT_IDLE_TIMEOUT,

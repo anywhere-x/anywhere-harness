@@ -1092,7 +1092,7 @@ fn opening_accepts_a_fresh_v2_database_with_the_answer_locator_and_process_comma
     let path = directory.path().join("engine.db");
     drop(SqliteStore::open(&path).unwrap());
     let observer = Connection::open(&path).unwrap();
-    assert_eq!(count(&observer, "PRAGMA user_version"), 5);
+    assert_eq!(count(&observer, "PRAGMA user_version"), 6);
     // The public answer is a locator, never a stored copy of the text: the
     // private answer stays in `subagent_result`, the public one is the card
     // `answer_seq` points to, and neither retired public column exists.
@@ -1154,7 +1154,7 @@ fn opening_refuses_v39_and_missing_required_columns_without_rewriting() {
     let before = std::fs::read(&path).unwrap();
     assert!(matches!(
         SqliteStore::open(&path),
-        Err(StoreError::SqliteSchemaVersionMismatch { found: 39, expected: 5 })
+        Err(StoreError::SqliteSchemaVersionMismatch { found: 39, expected: 6 })
     ));
     assert_eq!(std::fs::read(&path).unwrap(), before);
 

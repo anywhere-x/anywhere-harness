@@ -178,6 +178,9 @@ impl PublicationWorkers {
 }
 
 impl Publications {
+    /// Test-only entry without a process directory. Production assembles through
+    /// `start_with_directory`; the fixtures that need no directory call this.
+    #[cfg(test)]
     pub(crate) fn start(
         store: impl CommittedDocsStore + 'static,
         bus: SharedMessageBus,

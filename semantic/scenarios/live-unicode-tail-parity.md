@@ -15,7 +15,7 @@ The same progress is kept by the memory component and by the Redis component sep
 ## When
 
 1. Create model body, reasoning, tool-argument and tool-output entries, appending Chinese, emoji and mixed bodies one at a time.
-2. Bring the tool output to just below 65,536 characters, exactly at that count and above it, then keep appending multi-byte or empty bodies.
+2. Bring the tool output to just below 65536 characters, exactly at that count and above it, then keep appending multi-byte or empty bodies.
 3. Each time read the complete snapshot, compare the two producer components' bodies, discarded counts, positions of the next append and actual events, then hand the same event to the SDK for replay.
 4. Replay a duplicated segment, and check that it is recognised, that nothing is discarded and that the absolute position of the subsequent appends is right.
 

@@ -2,7 +2,7 @@
  * (semantic/specs/05-sdk/contracts/next-design-schemas/sessions/observation.schema.json).
  *
  * @proves SV-03 SV-13
- * @scenario live-incremental-frames@cc690154fcff3845
+ * @scenario live-incremental-frames@8a6246f9ed87b1ce
  * @scenario sdk-live-snapshot-lifecycle@f60de485ee20e416
  *
  * Run against the build output (npm run build first):
@@ -166,6 +166,52 @@ describe("the opening screen", () => {
       assert.equal(result.state, state);
       assert.equal(state.epoch, 0, "a refused screen never starts a new epoch");
     }
+  });
+
+  // @proves CF-23 PM-25 PM-26 PM-28
+  test("the effective model and permission summaries are shape-checked and passed through unchanged", () => {
+    const state = emptyObservation(SESSION);
+    const base = opening();
+    const agent = (patch: Record<string, unknown>) => ({ ...base.snapshot.agents[0], ...patch });
+    for (const patch of [
+      { model: "deep" },
+      { model: { id: "deep" } },
+      { model: { id: 7, name: "Deep", provider: "openai-chat" } },
+      { model: { id: null, name: "Deep", provider: "openai-chat", thinking_level: 3 } },
+      { model: { id: null, name: "Deep", provider: "openai-chat", unexpected: true } },
+      { permission: "readonly" },
+      { permission: { preset: "readonly", name: "Review", presence: "attended" } },
+      { permission: { preset: "readonly", name: "Review", presence: "alone", attitude: "cautious" } },
+      { permission: { preset: "readonly", name: "Review", presence: "attended", attitude: "reckless" } },
+      { permission: { preset: 1, name: "Review", presence: "attended", attitude: "cautious" } },
+      { permission: { preset: "readonly", name: "Review", presence: "attended", attitude: "cautious", rules: [] } },
+    ]) {
+      const screen = { ...base, snapshot: { ...base.snapshot, agents: [agent(patch)] } };
+      const result = applyObservationOpening(state, screen as unknown as ObservationOpening);
+      assert.equal(result.applied, false, JSON.stringify(patch));
+      assert.equal(result.reason, "malformed", JSON.stringify(patch));
+      assert.equal(state.epoch, 0);
+    }
+    // Null is a declared value (an automatic model selection, an undeclared preset), not a missing one.
+    const model = { id: "deep", name: "Deep", provider: "openai-responses", thinking_level: "high" };
+    const permission = { preset: "product-selected-preset", name: "Product mode", presence: "unattended", attitude: "ai_review" };
+    const applied = applyObservationOpening(state, opening({
+      snapshot: snapshot({ agents: [{ ...agentFields, agent_id: "m", status: "idle", model, permission, context_usage: null }] }),
+    }));
+    assert.equal(applied.applied, true);
+    const observed = applied.state.snapshot!.agents[0];
+    assert.deepEqual(observed.model, model);
+    assert.equal(observed.model!.id, "deep");
+    assert.deepEqual(observed.permission, permission);
+    assert.equal(observed.permission!.name, "Product mode");
+    const nullable = applyObservationOpening(emptyObservation(SESSION), opening({
+      snapshot: snapshot({ agents: [{ ...agentFields, agent_id: "m", status: "idle",
+        model: { id: null, name: "Auto", provider: "openai-chat" },
+        permission: { preset: null, name: null, presence: "attended", attitude: "cautious" }, context_usage: null }] }),
+    }));
+    assert.equal(nullable.applied, true);
+    assert.equal(nullable.state.snapshot!.agents[0].model!.id, null);
+    assert.equal(nullable.state.snapshot!.agents[0].permission!.preset, null);
   });
 
   test("an agent that is running must carry a run_id; an idle one must not be required to", () => {

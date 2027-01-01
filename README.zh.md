@@ -202,7 +202,7 @@ flowchart LR
 npm ci
 npm run setup      # installs the toolchain and dependencies
 npm run doctor     # confirms the machine is ready
-npm run check      # specification–scenario consistency
+npm run check -- --defer-windows   # specification–scenario consistency (on a Windows host: --defer-posix)
 ```
 
 <a id="layout"></a>
@@ -239,7 +239,7 @@ deploy/                           cloud image build, Compose and the configurati
 
 ## 包
 
-本仓库发布七个 npm 包，另有六个由它构建而不放在某个目录里：平台包。装与你正在做的事相符的那一个，它会带进自己需要的其余包。
+本仓库发布七个 npm 包，另有十二个由它构建而不放在某个目录里：平台包。装与你正在做的事相符的那一个，它会带进自己需要的其余包。
 
 | 你要做的是 | 安装 | 它会带进 |
 |---|---|---|
@@ -251,6 +251,11 @@ deploy/                           cloud image build, Compose and the configurati
 平台包各只带一个可执行文件，别的什么都不带：引擎的那份带 Rust 引擎，设备的那份带 Rust 设备。`@anywhere-x/engine` 和 `@anywhere-x/device` 是入口包，读与 `process.platform`、`process.arch` 匹配的平台包的清单，指名其中的可执行文件；它们不会被单独安装，机器没有对应平台的包时会按名字说出来。它们在这里没有目录：`npm run pack:engine` 和 `npm run pack:device` 用先编好的二进制构建它们，做法见 [CONTRIBUTING](CONTRIBUTING.zh.md)。
 
 `packages/` 下不在表里的包不发布：`admin-console` 被打进引擎，`mock-model` 和 `sdk-java` 在仓库内使用。
+
+本仓库不设变更日志。被删除的公共成员改在这里按所属包登记：
+
+- `@anywhere-x/engine-sdk`：`AgentTodo`、`AgentSnapshot` 的 `todos` 字段与 `TimelineResponse` 已不存在。产品仓的 `projection.ts` 仍从 `AgentSnapshot` 里 Pick `"todos"`；升级 SDK 后它的 `vue-tsc` 会在那一行报错，从 Pick 里去掉 `"todos"` 即可。运行时无影响：引擎从未输出过该字段。
+- `@anywhere-x/conversation-data`：`TimelineSync` 的 `ingestPage`、`ingestRun`、`docs`、`setLive`、`setInbox` 已不存在。产品仓 `frontend/tests` 下仍有 10 个文件调用它们，改用 `setSessionState`、`reset` 或 `reproject`。
 
 <a id="specification-layers"></a>
 

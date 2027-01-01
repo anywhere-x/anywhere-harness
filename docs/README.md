@@ -10,7 +10,7 @@ This directory contains the public setup, deployment and integration entry point
 - [Repository setup](../CONTRIBUTING.md#setting-up) explains the local toolchain and verification commands.
 - [Deployment](../deploy/README.md) covers the single-node and cluster deployment shapes.
 - [Contribution guide](../CONTRIBUTING.md) describes the specification, scenario and test workflow.
-- [Semantic specifications](../semantic/specs/README.md) define the engine's current behavior and constraints.
+- [Semantic specifications](../semantic/specs/README.md) (Chinese) define the engine's current behavior and constraints.
 - [Integration handbook](integration/README.md) covers HTTP, Node, Java and device integration.
 - [Bilingual documentation rules](../.agents/skills/bilingual-docs/SKILL.md) define how English and Chinese documents stay paired.
 

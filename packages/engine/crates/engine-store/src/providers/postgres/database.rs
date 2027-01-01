@@ -515,6 +515,19 @@ impl PostgresProvider {
                            AND pg_catalog.pg_get_indexdef(indexrelid, 5, true) = 'agent_id'
                            AND indcollation[4] = 'pg_catalog.\"C\"'::pg_catalog.regcollation
                      )
+                     -- The lease claim's owner read looks the agent up by (session_id, agent_id)
+                     -- with no product to narrow on. Name the exact key so an index rebuilt on
+                     -- another column order is refused instead of degrading every claim into a
+                     -- sequential scan of view_agent.
+                     AND EXISTS (
+                         SELECT 1 FROM pg_catalog.pg_index
+                         WHERE indexrelid = pg_catalog.to_regclass('view_agent_local_identity')
+                           AND indrelid = pg_catalog.to_regclass('view_agent')
+                           AND indisvalid AND indisready AND indnkeyatts = 3 AND indpred IS NULL
+                           AND pg_catalog.pg_get_indexdef(indexrelid, 1, true) = 'session_id'
+                           AND pg_catalog.pg_get_indexdef(indexrelid, 2, true) = 'agent_id'
+                           AND pg_catalog.pg_get_indexdef(indexrelid, 3, true) = 'product_id'
+                     )
                      AND (SELECT count(*) = 2 FROM pg_catalog.pg_index
                          WHERE indexrelid IN (pg_catalog.to_regclass('view_agent_child_active'),
                                               pg_catalog.to_regclass('view_agent_child_pending'))
@@ -1169,7 +1182,8 @@ const SCHEMA_RELATIONS: &[&str] = &[
     "hook_boundary_position", "tool_result_identity", "compaction_receipt", "view_agent",
     "view_agent_main", "view_agent_children", "view_agent_subagent_changes",
     "view_agent_child_active", "view_agent_child_pending", "view_agent_wake_running",
-    "view_agent_block_deadline", "view_agent_block_inbox_wait", "view_agent_creation_request",
+    "view_agent_local_identity", "view_agent_block_deadline", "view_agent_block_inbox_wait",
+    "view_agent_creation_request",
     "run_identity", "view_run_step", "view_timeline", "view_timeline_runs",
     "view_timeline_run_items", "view_timeline_mcp_warnings", "view_timeline_latest_work",
     "view_timeline_run_input", "view_timeline_revision", "view_timeline_completed", "view_timeline_compaction",

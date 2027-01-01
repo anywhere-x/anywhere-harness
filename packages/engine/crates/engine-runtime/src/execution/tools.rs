@@ -248,7 +248,7 @@ impl<S: LeaseStore + RunCommitStore + RunIntakeStore + BlockingStore, T: RunTool
         let mut resident = self.resident.lock().await;
         self.window.check()?;
         let block_id = start.id(&resident.state.identity().run_id, &call.id);
-        let mut row = start.row(&block_id, &call.id)?;
+        let row = start.row(&block_id, &call.id)?;
         rows.push(row);
         // BL-12 only: the dispatch row is still in this batch, so the lease
         // release is this commit. An external wait was dispatched earlier and

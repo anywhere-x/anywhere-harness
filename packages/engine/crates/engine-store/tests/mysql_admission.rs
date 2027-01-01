@@ -1566,19 +1566,19 @@ async fn offline_schema_version_refuses_drift_without_repair() {
         fixture.execute(include_str!("support/mysql_v1_endpoints.sql")).await;
         assert!(fixture.provider.initialize_schema().await.is_err());
         assert_eq!(fixture.provider.offline_database(false).await.unwrap(), Some(1));
-        assert_eq!(fixture.provider.offline_database(true).await.unwrap(), Some(5));
+        assert_eq!(fixture.provider.offline_database(true).await.unwrap(), Some(6));
         assert_eq!(fixture.count("SELECT count(*) FROM device_endpoint_bindings WHERE endpoint='dep_v1'
             AND binding_kind='product' AND product_id='registered' AND reconnect_digest IS NULL").await, 1);
         // BL-30: v2 -> v3 adds the nullable agent name; startup then accepts the database.
         assert_eq!(fixture.count("SELECT count(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
             AND TABLE_NAME = 'view_agent' AND COLUMN_NAME = 'agent_name' AND IS_NULLABLE = 'YES'").await, 1);
         assert!(fixture.provider.initialize_schema().await.is_ok());
-        assert_eq!(fixture.provider.offline_database(true).await.unwrap(), Some(5));
+        assert_eq!(fixture.provider.offline_database(true).await.unwrap(), Some(6));
         fixture.execute("UPDATE engine_schema SET version = 42").await;
         assert!(fixture.provider.initialize_schema().await.is_err());
         assert!(fixture.provider.offline_database(true).await.is_err());
         assert_eq!(fixture.provider.offline_database(false).await.unwrap(), Some(42));
-        fixture.execute("UPDATE engine_schema SET version = 5; DROP TABLE admin_audit").await;
+        fixture.execute("UPDATE engine_schema SET version = 6; DROP TABLE admin_audit").await;
         assert!(fixture.provider.initialize_schema().await.is_err());
         assert!(query_scalar::<_, bool>("SELECT NOT EXISTS (SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'admin_audit')").fetch_one(&mut fixture.observer).await.unwrap());
     }).await;

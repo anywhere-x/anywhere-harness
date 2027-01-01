@@ -173,7 +173,7 @@ Debug 的 `payload` 逐行展示已提交的声明字段，保留正文、结构
 | 压缩上下文 | 进行中 `stage` 为 `null`；成功结束后清除旧 usage 基线，`context_usage.used` 立即给出新请求估算（`basis=estimate`），下一次完整 usage 后重新校准 | SV-09 |
 | 产品发了一条带新模型、新权限的消息 | 读入前 `config_request_id`、`model`、`permission` 保持已生效值，`pending_config` 立即给出全部未读配置合成的安全摘要；撤回后按剩余队列回退。读入那一步起，生效字段更新，摘要变为剩余队列结果或 null，窗口与阈值按对应配置算 | SV-09、CF-03 |
 | 模型正在逐字输出 | `append` 操作带 `stats`（估算的累计数与速度，`estimated: true`），应用时整体替换条目上的 `stats`；调用成功后 `agent` 快照的 `last_call` 给出按准确用量算的速度 | SV-13、SV-09 |
-| 模型不流式、一次交回全部内容 | 没有片段与 `stats`，首 token 延迟为空。输出量已知且总耗时为正时给出平均速度 | SV-09 |
+| 模型不流式、一次交回全部内容 | There are no fragments or `stats`. The first-token delay is null. Report the average rate when the output count and positive duration are available. | SV-09 |
 | 产品的工作空间配置生效 | `agent` 快照的 `workspace` 反映新位置，当前有效配置的 active 同步更新。已提交的历史 `tool.ended.workspaces` 仍按 DV-08 重放 | SV-09、DV-08 |
 | 多个工具并行执行 | `stage.call_ids` 按派发顺序列出还没结束的调用，每结束一个推一次，全部结束后为 `null` | SV-09 |
 | 子代理开始或结束一次执行 | 子代理派遣、登记、开始的每个提交都到达主代理已打开的连接：一个 `update`，`subagent_changes.upsert` 带该子代理的目录行（`dispatched`、`running`、`idle`），主代理自己的 `upsert_items` 为空；子代理的逐字输出不进主代理的事件流 | SV-10 |

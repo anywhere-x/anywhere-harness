@@ -12,7 +12,8 @@
 //! itself. Any change to the contract that a peer could notice raises the version, and Engine,
 //! Device and SDK ship in the same implementation batch.
 
-/// The generated manifest: the protocol version, the operation count and the private frame's version.
+/// The generated manifest: the protocol version, the operation count, the private Local frame's
+/// version and the private reverse host IPC's version.
 pub const MANIFEST: &str = include_str!("../../../../device-protocol/contracts/manifest.json");
 /// The authoritative operation contract both bindings validate against.
 pub const OPERATIONS: &str =
@@ -49,6 +50,9 @@ pub const fn number_after(text: &str, marker: &str) -> u32 {
 pub const PROTOCOL_VERSION: u32 = number_after(MANIFEST, "\"protocol_version\": ");
 /// The private Local frame's version the manifest declares, as a constant.
 pub const LOCAL_IPC_VERSION: u32 = number_after(MANIFEST, "\"local_ipc_version\": ");
+/// The private reverse host IPC's version the manifest declares (the `initialize` frame's
+/// `ipc_version`, between the trusted Node host and this child), as a constant.
+pub const REVERSE_IPC_VERSION: u32 = number_after(MANIFEST, "\"reverse_ipc_version\": ");
 
 // Pairing is by version, so the manifest carries no digest and names none. A digest coming back
 // would mean two authorities for one decision again; this fails the build before it ships.
@@ -84,7 +88,8 @@ mod tests {
         let manifest: serde_json::Value = serde_json::from_str(MANIFEST).unwrap();
         assert_eq!(u64::from(PROTOCOL_VERSION), manifest["protocol_version"].as_u64().unwrap());
         assert_eq!(u64::from(LOCAL_IPC_VERSION), manifest["local_ipc_version"].as_u64().unwrap());
-        assert!(PROTOCOL_VERSION >= 1 && LOCAL_IPC_VERSION >= 1);
+        assert_eq!(u64::from(REVERSE_IPC_VERSION), manifest["reverse_ipc_version"].as_u64().unwrap());
+        assert!(PROTOCOL_VERSION >= 1 && LOCAL_IPC_VERSION >= 1 && REVERSE_IPC_VERSION >= 1);
     }
 
     #[test]
@@ -92,14 +97,35 @@ mod tests {
         let manifest: serde_json::Value = serde_json::from_str(MANIFEST).unwrap();
         let mut keys: Vec<&str> = manifest.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort_unstable();
-        assert_eq!(keys, ["local_ipc_version", "operation_count", "protocol_version"]);
+        assert_eq!(keys, ["local_ipc_version", "operation_count", "protocol_version", "reverse_ipc_version"]);
         assert_eq!(manifest["operation_count"].as_u64().unwrap(), 25);
         let local = include_str!("../../../../device-protocol/contracts/device-local-frame.schema.json");
-        for (name, text) in [("manifest", MANIFEST), ("operations", OPERATIONS), ("local", local)] {
+        let reverse = include_str!("../../../../device-protocol/contracts/reverse-host-ipc.schema.json");
+        for (name, text) in [("manifest", MANIFEST), ("operations", OPERATIONS), ("local", local), ("reverse", reverse)] {
             for digest in ["contract_digest", "local_frame_digest"] {
                 assert!(!text.contains(digest), "{name} names {digest}");
             }
         }
+    }
+
+    // @proves DV-26
+    //
+    // The reverse host IPC pairs on its version alone, and the number is stated once: the
+    // schema's `initialize.ipc_version` const. The manifest is read from it by the contract
+    // build and this constant is read from the manifest, so the three cannot drift apart
+    // without one of them failing to build or failing this test. The binding's own constant is
+    // this one (`http::reverse_ipc` checks its `initialize` against it), and that module's
+    // tests hold it to the same schema const from its own side.
+    #[test]
+    fn the_reverse_ipc_version_is_the_schema_const_in_the_manifest() {
+        let schema: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../device-protocol/contracts/reverse-host-ipc.schema.json"
+        ))
+        .unwrap();
+        let declared = schema["$defs"]["initialize"]["properties"]["ipc_version"]["const"]
+            .as_u64()
+            .expect("the reverse host IPC schema declares initialize.ipc_version as an integer const");
+        assert_eq!(u64::from(REVERSE_IPC_VERSION), declared, "the manifest's number is the schema's");
     }
 
     #[test]

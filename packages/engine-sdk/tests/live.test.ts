@@ -58,7 +58,7 @@ function run(doc: LiveDocument, events: LiveEvent[]): LiveDocument {
   return current;
 }
 
-// @scenario live-unicode-tail-parity@0c948fd570babef1
+// @scenario live-unicode-tail-parity@ed24bc012537ab41
 // @proves SV-13 N-13
 describe("Unicode code point offsets and tails", () => {
   for (const kind of ["text", "thinking", "tool_call", "tool_output"]) {
@@ -90,7 +90,7 @@ describe("Unicode code point offsets and tails", () => {
   }
 
   for (const seed of ["中", "😀", "a中😀é🚀"]) {
-    // @scenario live-tool-output-not-trimmed@9b202c34ab176a3d
+    // @scenario live-tool-output-not-trimmed@3dae546b0ba03467
     test(`put and append keep every complete code point past 65536: ${seed}`, () => {
       const points = Array.from(seed.repeat(70_000));
       for (const count of [65_535, 65_536, 65_537, 70_000]) {
@@ -425,7 +425,7 @@ describe("unknown operations and malformed input never throw", () => {
   });
 });
 
-// @scenario live-tool-output-not-trimmed@9b202c34ab176a3d
+// @scenario live-tool-output-not-trimmed@3dae546b0ba03467
 // @proves SV-13
 describe("tool_output is not trimmed", () => {
   test("put 200k characters: every character is kept and dropped stays 0", () => {

@@ -666,16 +666,7 @@ impl<S: AdminStore> AdminService<S> {
     ) -> Result<Response<ResponseBody>, AdminError> {
         let password = string_field(&payload, "password", policy::PASSWORD_MAX)
             .ok_or_else(|| AdminError::new(StatusCode::BAD_REQUEST, "ADMIN_INVALID_ARGUMENT"))?;
-        let account = self.account().await?;
-        let hash = account
-            .password_hash
-            .clone()
-            .filter(|hash| !hash.trim().is_empty())
-            .ok_or_else(|| AdminError::new(StatusCode::UNAUTHORIZED, "ADMIN_UNAUTHORIZED"))?;
-        let ok = password::verify(Zeroizing::new(password), hash)
-            .await
-            .map_err(|_| AdminError::new(StatusCode::SERVICE_UNAVAILABLE, "ADMIN_STORE_UNAVAILABLE"))?;
-        if !ok {
+        if !self.verify_session_password(password).await? {
             return Err(AdminError::new(StatusCode::UNAUTHORIZED, "ADMIN_INVALID_ARGUMENT"));
         }
         // AM-02 keeps one shared absolute window; a fresh proof never extends it.
@@ -708,16 +699,7 @@ impl<S: AdminStore> AdminService<S> {
         {
             return Err(AdminError::new(StatusCode::BAD_REQUEST, "ADMIN_INVALID_PASSWORD"));
         }
-        let account = self.account().await?;
-        let hash = account
-            .password_hash
-            .clone()
-            .filter(|hash| !hash.trim().is_empty())
-            .ok_or_else(|| AdminError::new(StatusCode::UNAUTHORIZED, "ADMIN_UNAUTHORIZED"))?;
-        let ok = password::verify(Zeroizing::new(current), hash)
-            .await
-            .map_err(|_| AdminError::new(StatusCode::SERVICE_UNAVAILABLE, "ADMIN_STORE_UNAVAILABLE"))?;
-        if !ok {
+        if !self.verify_session_password(current).await? {
             return Err(AdminError::new(StatusCode::BAD_REQUEST, "ADMIN_INVALID_PASSWORD"));
         }
         let verifier = password::hash(Zeroizing::new(new_password))
@@ -731,6 +713,39 @@ impl<S: AdminStore> AdminService<S> {
             )),
             Err(error) => Err(AdminError::from_store(&error)),
         }
+    }
+
+    /// AM-02: every online guess at the formal password — `login`,
+    /// `reauthenticate` and `change_password` alike — spends one attempt of the
+    /// same shared login window (A11-MINOR-1). An authenticated session is not
+    /// a licence for unlimited scrypt verification of the real verifier, so the
+    /// gate comes strictly before the first `password::verify` and answers with
+    /// the one `ADMIN_RATE_LIMITED` the login route uses. The Store keys the
+    /// window on the single administrator account, so the three routes share
+    /// one budget; `Allowed` also carries the account, which spares a second read.
+    async fn verify_session_password(&self, password: String) -> Result<bool, AdminError> {
+        let account = match self
+            .store
+            .admin_login_begin(policy::LOGIN_WINDOW_S, policy::LOGIN_ATTEMPTS)
+            .await
+            .map_err(|error| AdminError::from_store(&error))?
+        {
+            AdminLoginGate::Limited => {
+                return Err(AdminError::new(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "ADMIN_RATE_LIMITED",
+                ));
+            }
+            AdminLoginGate::Allowed(account) => account,
+        };
+        let hash = account
+            .password_hash
+            .clone()
+            .filter(|hash| !hash.trim().is_empty())
+            .ok_or_else(|| AdminError::new(StatusCode::UNAUTHORIZED, "ADMIN_UNAUTHORIZED"))?;
+        password::verify(Zeroizing::new(password), hash)
+            .await
+            .map_err(|_| AdminError::new(StatusCode::SERVICE_UNAVAILABLE, "ADMIN_STORE_UNAVAILABLE"))
     }
 
     /// AM-04: enable or disable one product under an explicit revision CAS.
@@ -776,6 +791,37 @@ impl<S: AdminStore> AdminService<S> {
         let product_id = identifier(&payload, "product_id")?;
         let expected = Self::expected_target(&payload)?;
         let actor = self.account().await?.id;
+        // A committed receipt answers before any key is generated, the way
+        // `product_create` does (AM-03): every page retry used to pay for an
+        // RSA-2048 and hold one of the two key slots only for the Store to
+        // answer `Replayed`, and enough concurrent retries could starve a real
+        // first-time create into a 503. Only an exact replay of the committed
+        // intent is short-circuited — the digest is the Store's own definition,
+        // so a match is exactly what the Store would rule. A divergent intent
+        // (a different `expected_*`) or a receipt without a digest is left to
+        // the Store, whose `Conflict` answer is unchanged.
+        let intent = anywhere_engine_store::store::mutation_digest(
+            "recover-key",
+            &product_id,
+            expected,
+            None,
+        );
+        if let Some(receipt) = self
+            .store
+            .admin_receipt(&actor, &request_id)
+            .await
+            .map_err(|error| AdminError::from_store(&error))?
+        {
+            if receipt.action == "recover-key"
+                && receipt.request_digest.as_deref() == Some(intent.as_str())
+            {
+                return Ok(json_response(
+                    StatusCode::OK,
+                    &json!({"receipt": receipt_value(&receipt)}),
+                    None,
+                ));
+            }
+        }
         let slot = self.key_slots.clone().try_acquire_owned().map_err(|_| {
             AdminError::new(StatusCode::SERVICE_UNAVAILABLE, "ADMIN_STORE_UNAVAILABLE")
         })?;

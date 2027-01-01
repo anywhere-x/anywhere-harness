@@ -212,7 +212,7 @@ async fn pending_submit_with_the_same_request_id_keeps_the_first_pending_input()
     // A different body under the same pending request_id does not replace the first.
     let mut different = fixture.message("same", &config);
     different.body = "a different body entirely";
-    let mut observer = fixture.observer();
+    let observer = fixture.observer();
     let before: i64 = observer
         .query_row("SELECT rev FROM view_agent", [], |row| row.get(0))
         .unwrap();

@@ -571,9 +571,10 @@ test("an --engine-only staging directory still carries the Device protocol the E
   assert.deepEqual(packedManifest.device_protocol, stagedManifest.device_protocol);
   const contract = JSON.parse(readFileSync(new URL("../packages/device-protocol/contracts/manifest.json", import.meta.url)));
   assert.deepEqual(packedManifest.device_protocol,
-    { protocol_version: contract.protocol_version, local_ipc_version: contract.local_ipc_version });
-  // Pairing is decided by the two versions alone: no digest rides along with them.
-  assert.deepEqual(Object.keys(packedManifest.device_protocol).sort(), ["local_ipc_version", "protocol_version"]);
+    { protocol_version: contract.protocol_version, local_ipc_version: contract.local_ipc_version,
+      reverse_ipc_version: contract.reverse_ipc_version });
+  // Pairing is decided by the three versions alone: no digest rides along with them.
+  assert.deepEqual(Object.keys(packedManifest.device_protocol).sort(), ["local_ipc_version", "protocol_version", "reverse_ipc_version"]);
   // Without the protocol the Engine package is refused: the manifest must say which protocol the Engine speaks.
   const missing = join(dirs.root, "no-protocol");
   mkdirSync(missing);
