@@ -19,7 +19,6 @@ npm test
 单文件测试也复用同一环境：
 
 ```sh
-python3 packages/engine/tests/python_runtime.py --run python3 -m unittest discover -s packages/engine/tests -p test_todo_tools.py
 ```
 
 Node/SDK 或产品集成测试通过 `python_runtime.py --run <命令及参数>` 取得同一解释器与依赖路径，不从当前 shell 猜测 Python。

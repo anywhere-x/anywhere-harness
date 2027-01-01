@@ -24,7 +24,11 @@ const ASSISTANT_TIMES: &[&str] = &[
 
 /// Validated and canonicalized background in the caller's original message order.
 #[derive(Default)]
-pub struct CreationBackground(Vec<Box<RawValue>>);
+pub struct CreationBackground {
+    messages: Vec<Box<RawValue>>,
+    // Only the immutable declaration participates in retry equality, never the live source snapshot.
+    pub(crate) inheritance: Option<Value>,
+}
 
 impl CreationBackground {
     pub fn new(messages: Vec<Value>) -> Result<Self> {
@@ -43,11 +47,25 @@ impl CreationBackground {
             .enumerate()
             .map(|(index, message)| to_raw_value(message).map_err(|_| index))
             .collect::<std::result::Result<Vec<_>, _>>()
-            .map(Self)
+            .map(|messages| Self { messages, inheritance: None })
+    }
+
+    pub fn with_inheritance(mut self, mut declaration: Value) -> Self {
+        declaration.sort_all_objects();
+        self.inheritance = Some(declaration);
+        self
+    }
+
+    /// Verify a portable export against the same rules as creation, before returning any data.
+    pub fn normalize_export(messages: &mut [Value]) -> Result<()> {
+        for message in &mut *messages {
+            normalize_message(message, false)?;
+        }
+        complete_tool_batches(messages).map_err(|_| INVALID)
     }
 
     pub(crate) fn messages(&self) -> &[Box<RawValue>] {
-        &self.0
+        &self.messages
     }
 }
 

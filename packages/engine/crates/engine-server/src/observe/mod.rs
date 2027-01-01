@@ -153,8 +153,9 @@ impl Operation {
             }
             Self::SessionStatus => session_status::read(store, product, bytes).await?,
             Self::Context => {
-                let request: TargetRequest = parse(bytes)?;
-                let body = context::read(store, product, request.target()).await?;
+                let request: ContextRequest = parse(bytes)?;
+                let target = ObserveTarget {session_id:&request.session_id,agent_id:&request.agent_id};
+                let body = context::read(store, product, target, request.incomplete_tools,request.background_only).await?;
                 return Ok(json_response(StatusCode::OK, body));
             }
             Self::ContextEntries => {
@@ -170,6 +171,17 @@ impl Operation {
         };
         Ok(response(StatusCode::OK, &value))
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ContextRequest {
+    session_id: String,
+    agent_id: String,
+    #[serde(default)]
+    incomplete_tools: anywhere_engine_store::store::observe::IncompleteTools,
+    #[serde(default)]
+    background_only: bool,
 }
 
 #[derive(Deserialize)]

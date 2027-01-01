@@ -21,7 +21,7 @@ The main agent already has several subagents. One of them has completed several 
 
 ## Then
 
-- The list has only the task, the status and one work preview, without the latest three steps or the complete to-do; existing identities do not repeat and are not missed because of a status change.
+- The list has only the task, the status and one work preview, without the latest three steps; existing identities do not repeat and are not missed because of a status change.
 - The summary echoes the actual run id, and the latest work can be expanded directly by record id; the historical run information is separate from the current run status.
 - The work record is read to the end in time order; the old cursor always belongs to the original run and the read upper bound, without mixing in the follow-up task or work newly added outside the upper bound.
 - The single safe JSON body, once its segments are joined, restores the complete content; Unicode characters are not corrupted, and the remaining content and the position to continue from are explicit.

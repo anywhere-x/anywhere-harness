@@ -120,8 +120,8 @@
       ],
       "status": "有效",
       "reviewed": {
-        "by": "Anywhere main agent (session s-d22a0db8e322eb74512fe7fd1e34d212), 2026-12-25: English translation reviewed against the Chinese original it derives from — modal strength one-to-one (不得/MUST NOT, 必须/MUST, 只能/only), machine tokens and constraint ids preserved; 13 strength errors found across the corpus and fixed before signing (5 negative-raising prohibitions, 1 prohibition weakened to a statement, 4 weakened obligations, 3 folded modals). Test evidence from the full npm test on the same input. Implementation itself not re-read.",
-        "digest": "75a7747f547fda0e"
+        "by": "Codex, 2027-01-01. Compared both languages with the previous DC-04 and checked the tool source and subagent permission paths. The example now uses agent-local tool state. The external side-effect boundary, defaults, approval rules and batch ordering are unchanged.",
+        "digest": "020467e3eaa92121"
       }
     },
     {

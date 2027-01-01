@@ -13,6 +13,19 @@ fn result(turn: &Turn, id: &str) -> Value {
     serde_json::from_str(body).unwrap_or_else(|_| panic!("expected structured result for {id}"))
 }
 
+fn assert_summary_fields(summary: &Value) {
+    let expected = [
+        "agent_id", "view", "run_id", "rev", "run", "name", "agent_name", "state",
+        "current_run_id", "last_title", "last_outcome", "suspended", "awaiting",
+        "state_truncated", "recent", "progress_truncated", "latest_report",
+    ];
+    let fields = summary.as_object().expect("structured summary");
+    assert_eq!(fields.len(), expected.len(), "unexpected summary fields: {:?}", fields.keys());
+    for field in expected {
+        assert!(fields.contains_key(field), "missing summary field: {field}");
+    }
+}
+
 fn child_call(turn: Turn, step: usize, name: &str, arguments: Value, report: &str) {
     let mut events = event("response.output_text.delta", json!({"delta":report}));
     events.push_str(&event("response.output_item.done", json!({"output_index":1,"item":{
@@ -28,10 +41,10 @@ async fn inspect(model: &mut Responses, parent: Turn, id: &str, args: Value) -> 
     (parent, value)
 }
 
-// @scenario subagent-progress-facts@d35933cec90b2b26
+// @scenario subagent-progress-facts@4c5493d263269965
 // @scenario subagent-observation-optional-arguments@2f7f8516ef98477b
-// @scenario subagent-status-fixed-run@31a479217263ad57
-// @scenario stop-status-views@79f190028629a6e0
+// @scenario subagent-status-fixed-run@630e572586c65f73
+// @scenario stop-status-views@b5c9036f118da1b2
 // @scenario timeline-tool-card-hydration@556753609e9bea18
 // @proves BL-20 BL-24 BL-25 BL-26
 #[tokio::test]
@@ -144,11 +157,7 @@ async fn status_reads_authoritative_work_and_old_records_over_model_http() {
     assert_eq!(recent[0]["tools"][0]["name"], "Read");
     assert_eq!(recent[0]["tools"][0]["status"], "completed", "recent tool records: {recent:?}");
     assert!(recent[0]["tools"][0].get("message").is_none());
-    // No Todo field may be projected any more. `progress_truncated` stays: it
-    // now reports clipping of the recent work rounds alone.
-    for field in ["todos", "todo_progress", "todos_scope"] {
-        assert!(summary.get(field).is_none(), "{field} must not be projected");
-    }
+    assert_summary_fields(&summary);
     assert_eq!(summary["latest_report"]["preview"], "The child finished the work");
 
     let (turn, history) = inspect(&mut model, turn, "history", json!({"agent_id":child_id,"view":"history"})).await;
@@ -215,7 +224,7 @@ async fn status_reads_authoritative_work_and_old_records_over_model_http() {
     let (turn, historical) = inspect(&mut model, turn, "historical-summary", json!({"agent_id":child_id,"run_id":first_run})).await;
     assert_eq!(historical["run_id"], first_run);
     assert_eq!(historical["current_run_id"], new_run);
-    assert!(historical.get("todo_progress").is_none());
+    assert_summary_fields(&historical);
     let mut page = history;
     let mut turn = turn;
     let mut positions = Vec::new();
@@ -293,12 +302,12 @@ async fn status_rejects_foreign_sessions_and_products_before_approval() {
     engine.stop().await;
 }
 
-// @scenario subagent-progress-facts@d35933cec90b2b26
+// @scenario subagent-progress-facts@4c5493d263269965
 // @scenario subagent-status-source-budget@5248b10e3ee7fcc3
 // @scenario tool-result-batch-budget@5455124552e5b905
 // @proves TL-19 TL-20 BL-26
 // @scenario subagent-observation-boundaries@5ec92d735777397e
-// @scenario subagent-observation-history@94df37e52ffd51f5
+// @scenario subagent-observation-history@6d14912321e123ec
 #[tokio::test]
 async fn status_budget_preserves_failed_outcome_and_the_original_cursor() {
     let engine = Engine::start().await;

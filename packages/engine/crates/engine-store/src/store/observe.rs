@@ -44,6 +44,8 @@ pub(crate) type RawFields<'a> = BTreeMap<String, &'a RawValue>;
 const WORK_CARD_FORMAT_VERSION: i64 = 1;
 
 pub(crate) mod agent;
+mod background;
+pub use background::IncompleteTools;
 mod context;
 pub mod output_mask;
 mod projection_fields;

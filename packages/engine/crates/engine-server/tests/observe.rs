@@ -1653,3 +1653,228 @@ async fn search_and_subagents_read_report_an_unsupported_card_format() {
         assert_eq!((status, error["error"].as_str()), (500, Some("JOURNAL_FORMAT_UNSUPPORTED")), "{route}: {error}");
     }
 }
+
+// @proves F-09 SK-01 SV-14
+// @scenario initialize-background-messages@5cd82d03c85dd7c7
+#[tokio::test]
+async fn semantic_background_uses_one_authorized_snapshot_and_never_replays_tools() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("engine.db");
+    let store = SqliteProvider::open(&path, NonZeroU16::new(4).unwrap())
+        .await
+        .unwrap();
+    let key = RsaPrivateKey::new(&mut OsRng, 2048).unwrap();
+    let public = key.to_public_key().to_public_key_pem(LineEnding::LF).unwrap();
+    store.product_put(OWNER, "owner", &public).await.unwrap();
+    store.product_put(OTHER, "other", &public).await.unwrap();
+    let key = SigningKey::new(key);
+    let bearer = jwt(&key, OWNER);
+    let server = FixtureEngine::start(directory.path());
+    let create = "/sessions/create";
+    let source = server.ok(create, &bearer, json!({"request_id":"initial"}));
+    let id = source["session_id"].as_str().unwrap();
+    let db = rusqlite::Connection::open(&path).unwrap();
+    let append = |seq: i64, message: Value| {
+        db.execute(
+            "INSERT INTO view_context (product_id,session_id,agent_id,seq,idx,entry_key,last_seq,message)
+            VALUES (?1,?2,'m',?3,0,?4,?3,?5)",
+            rusqlite::params![OWNER, id, seq, format!("ctx:{seq}"), message.to_string()],
+        )
+        .unwrap();
+    };
+    append(
+        2,
+        json!({"role":"summary-info","content":"prior summary","covered_until":1}),
+    );
+    append(
+        3,
+        json!({"role":"user","content":"follow-up","mid_run":true,"metadata":{"mid_run":"opaque"},
+        "attachments":[{"device_id":"files","path":"/notes"}]}),
+    );
+    append(
+        4,
+        json!({"role":"assistant","content":"checking","reasoning":"private thinking","tool_calls":[
+        {"id":"finished","name":"Read","arguments":{"path":"private argument"}},
+        {"id":"pending","name":"Edit"}]}),
+    );
+    append(
+        5,
+        json!({"role":"tool","tool_name":"Read","tool_call_id":"finished","outcome":"failed","content":"no file"}),
+    );
+    append(
+        6,
+        json!({"role":"system-reminder","kind":"model_init","content":"old environment"}),
+    );
+    let target = json!({"session_id":id,"agent_id":"m"});
+    let source_context = server.ok("/v1/sessions/context", &bearer, target.clone());
+    assert_eq!(source_context["entries"][1]["mid_run"], true);
+    assert!(source_context["background_messages"][1].get("mid_run").is_none());
+    assert_eq!(
+        source_context["background_messages"][1]["metadata"]["mid_run"],
+        "opaque"
+    );
+    let export = |session: &str, policy: &str| {
+        server.ok(
+            "/v1/sessions/context",
+            &bearer,
+            json!({"session_id":session,"agent_id":"m","background_only":true,"incomplete_tools":policy}),
+        )
+    };
+    let complete = export(id, "complete");
+    assert_eq!(complete["rev"], source_context["rev"]);
+    assert_eq!(
+        complete["background_messages"],
+        source_context["background_messages"]
+    );
+    for field in ["wire", "entries", "system_messages", "projection_status"] {
+        assert!(complete.get(field).is_none());
+    }
+    let tool_results = |response: &Value| {
+        response["background_messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["role"] == "tool")
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let results = tool_results(&complete);
+    assert_eq!(results.len(), 2);
+    assert_eq!(results[0]["outcome"], "failed");
+    assert_eq!(results[0]["content"], "no file");
+    assert_eq!(results[1]["tool_call_id"], "pending");
+    assert_eq!(results[1]["outcome"], "unknown");
+    let preserve = export(id, "preserve");
+    assert_eq!(
+        tool_results(&preserve),
+        [
+            json!({"role":"tool","tool_name":"Read","tool_call_id":"finished","outcome":"failed","content":"no file"})
+        ]
+    );
+    assert_eq!(
+        preserve["background_messages"][2]["tool_calls"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    let incomplete = server.post(
+        create,
+        Some(&bearer),
+        json!({"request_id":"incomplete",
+        "background_messages":preserve["background_messages"]}),
+    );
+    assert_eq!(incomplete.1["error"]["code"], "INVALID_BACKGROUND");
+    let omit = export(id, "omit");
+    assert_eq!(tool_results(&omit), results[..1]);
+    assert_eq!(
+        omit["background_messages"][2]["tool_calls"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    for (policy, background) in [("complete", &complete), ("omit", &omit)] {
+        let receipt = server.ok(
+            create,
+            &bearer,
+            json!({"request_id":format!("direct-{policy}"),
+            "background_messages":background["background_messages"]}),
+        );
+        let again = export(receipt["session_id"].as_str().unwrap(), "complete");
+        assert_eq!(again["background_messages"], background["background_messages"]);
+        let native = server.ok(
+            create,
+            &bearer,
+            json!({"request_id":format!("native-{policy}"),
+            "inherit_context":{"session_id":id,"agent_id":"m","incomplete_tools":policy}}),
+        );
+        assert_eq!(
+            export(native["session_id"].as_str().unwrap(), "complete")["background_messages"],
+            again["background_messages"]
+        );
+    }
+    assert_eq!(export(id, "preserve"), preserve);
+    assert_eq!(
+        server
+            .post(
+                "/v1/sessions/context",
+                Some(&bearer),
+                json!({"session_id":id,"agent_id":"m","incomplete_tools":"guess"})
+            )
+            .0,
+        400
+    );
+    assert_eq!(server.post(create, Some(&bearer),
+        json!({"request_id":"native-preserve","inherit_context":{"session_id":id,"agent_id":"m","incomplete_tools":"preserve"}})).1["error"]["code"],"INVALID_BACKGROUND");
+    let request = json!({"request_id":"copy","inherit_context":target});
+    assert_eq!(
+        server.post(create, Some(&jwt(&key, OTHER)), request.clone()).0,
+        400
+    );
+    let copy = server.ok(create, &bearer, request.clone());
+    let read = |receipt: &Value| {
+        server.ok(
+            "/v1/sessions/context-entries",
+            &bearer,
+            json!({"session_id":receipt["session_id"],"agent_id":"m"}),
+        )["entries"]
+            .clone()
+    };
+    let first = read(&copy);
+    let serialized = first.to_string();
+    for kept in [
+        "prior summary",
+        "follow-up",
+        "/notes",
+        "checking",
+        "Read",
+        "failed",
+        "no file",
+        "Edit",
+        "unknown",
+    ] {
+        assert!(serialized.contains(kept), "{kept}: {serialized}");
+    }
+    assert_eq!(first[2]["tool_calls"][0]["arguments"]["path"], "private argument");
+    assert!(first[1].get("mid_run").is_none());
+    for removed in ["private thinking", "old environment"] {
+        assert!(!serialized.contains(removed), "{removed}: {serialized}");
+    }
+    append(7, json!({"role":"user","content":"later"}));
+    assert_eq!(server.ok(create, &bearer, request.clone()), copy);
+    assert_eq!(read(&copy), first);
+    let mut changed = request.clone();
+    changed["inherit_context"]["note"] = json!("different");
+    assert_eq!(server.post(create, Some(&bearer), changed).0, 409);
+    let mut fresh = request;
+    fresh["request_id"] = json!("new-copy");
+    assert!(
+        read(&server.ok(create, &bearer, fresh))
+            .to_string()
+            .contains("later")
+    );
+    let simple = server.ok(create,&bearer,json!({"request_id":"simple","messages":[
+        {"role":"user","content":"question"},{"role":"assistant","content":"answer"},{"role":"tool","content":"result"}
+    ]}));
+    let entries = read(&simple);
+    assert!(entries.to_string().contains("result"));
+    assert!(
+        entries
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|message| message["role"] != "tool")
+    );
+    let with_metadata =
+        json!({"request_id":"spoof","inherit_context":target,"metadata":{"source_anchor":{}}});
+    assert_eq!(server.post(create, Some(&bearer), with_metadata).0, 400);
+    for invalid in [
+        json!({"request_id":"bad","messages":[],"inherit_context":target}),
+        json!({"request_id":"bad","messages":[],"background_messages":[]}),
+        json!({"request_id":"bad","messages":[{"role":"system","content":"no"}]}),
+        json!({"request_id":"bad","messages":[{"role":"user","content":"no","mid_run":true}]}),
+    ] {
+        assert_eq!(server.post(create, Some(&bearer), invalid).0, 400);
+    }
+}

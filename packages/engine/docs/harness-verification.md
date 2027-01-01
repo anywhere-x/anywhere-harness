@@ -21,7 +21,6 @@ npm test
 ## 定向检查与构建
 
 ```sh
-python3 packages/engine/tests/python_runtime.py --run python3 -m unittest discover -s packages/engine/tests -p test_todo_tools.py
 npm run test:harness
 npm run build:test
 ```

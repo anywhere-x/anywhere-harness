@@ -2,8 +2,8 @@ use std::io::{self, Write};
 
 use anywhere_engine_runtime::context_projection::{self, ContextProjectionError, ProjectionTools, ToolOrigin};
 use anywhere_engine_store::store::{
-    ProductSource, StoreError,
-    observe::{ObserveError, ObserveStore, ObserveTarget},
+    CreationBackground, ProductSource, StoreError,
+    observe::{IncompleteTools, ObserveError, ObserveStore, ObserveTarget},
 };
 use hyper::body::Bytes;
 use serde_json::{Value, json};
@@ -17,6 +17,8 @@ pub(super) async fn read(
     store: &impl ObserveStore,
     product: ProductSource<'_>,
     target: ObserveTarget<'_>,
+    policy: IncompleteTools,
+    background_only: bool,
 ) -> Result<Bytes, ObserveError> {
     let reservation = PROJECTIONS
         .try_acquire()
@@ -25,10 +27,21 @@ pub(super) async fn read(
     // serves the captured entries and the exact native request as they are, not
     // their public copies. CF-30 redaction applies to the user-facing surfaces
     // (timeline, history, live deltas), never to this read.
-    let snapshot = store.context_with_wire(product, target).await?;
+    let snapshot = if background_only {
+        store.context(product, target).await?
+    } else {
+        store.context_with_wire(product, target).await?
+    };
     let (session_id, agent_id) = (target.session_id.to_owned(), target.agent_id.to_owned());
     spawn_blocking(move || {
         let _reservation = reservation;
+        if background_only {
+            let rev = snapshot.rev;
+            let (messages, _) = snapshot.into_background(policy,None);
+            let mut response = json!({"session_id":session_id,"agent_id":agent_id,"rev":rev});
+            response["background_messages"] = Value::Array(messages);
+            return encode(response,policy);
+        }
         let mut mounts = None;
         let projection = if let Some((definitions, builtin_count)) = super::usage::declarations(&snapshot) {
             let mut origins = vec![Some(ToolOrigin::Builtin); builtin_count];
@@ -50,7 +63,7 @@ pub(super) async fn read(
         } else {
             "no_effective_config"
         };
-        let mut response = snapshot.into_json(&session_id, &agent_id, false);
+        let mut response = snapshot.into_json_with_policy(&session_id, &agent_id, false, policy);
         response["projection_status"] = status.into();
         if let Some(projection) = projection {
             if let Some(mounts) = mounts {
@@ -59,20 +72,28 @@ pub(super) async fn read(
             response["system_messages"] = projection.system_messages;
             response["wire"] = projection.wire;
         }
-        // Encode the whole success body under the same reservation. Send it only
-        // when it fits, so a successful background export is always complete.
-        let mut body = ResponseBuffer(Vec::with_capacity(4096));
-        serde_json::to_writer(&mut body, &response).map_err(|error| {
-            if error.is_io() {
-                ObserveError::ContextTooLarge
-            } else {
-                ObserveError::Store(StoreError::InconsistentState)
-            }
-        })?;
-        Ok(body.0.into())
+        encode(response, policy)
     })
     .await
     .map_err(|_| ObserveError::Store(StoreError::ConnectionLost))?
+}
+
+fn encode(mut response: Value, policy: IncompleteTools) -> Result<Bytes, ObserveError> {
+    if policy != IncompleteTools::Preserve {
+        let messages = response["background_messages"].as_array_mut().ok_or(StoreError::InconsistentState)?;
+        CreationBackground::normalize_export(messages).map_err(|_| StoreError::InconsistentState)?;
+    }
+    // Encode the whole success body under the same reservation. Send it only
+    // when it fits, so a successful background export is always complete.
+    let mut body = ResponseBuffer(Vec::with_capacity(4096));
+    serde_json::to_writer(&mut body, &response).map_err(|error| {
+        if error.is_io() {
+            ObserveError::ContextTooLarge
+        } else {
+            ObserveError::Store(StoreError::InconsistentState)
+        }
+    })?;
+    Ok(body.0.into())
 }
 
 /// SV-15. Never serialize the effective config, private catalogue or reviewer model.

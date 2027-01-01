@@ -19,7 +19,7 @@ and is idle; another subagent `sub-6` is running.
 1. The target of the stop is already idle: the delivery is written as usual and `stopping` is returned; when the delivery takes effect the target is found
    idle, and it is deleted by the idempotent rule (BL-08, BL-10) — between reading the view and committing, the target may
    have just finished, and the stop request cannot be lost because of this window.
-2. The subagent is running, and the main agent views progress: running, the latest work rounds and the Todo progress are returned, changing none of its state (BL-20, BL-21).
+2. The subagent is running, and the main agent views progress: the response includes `running` and the latest work rounds, changing none of its state (BL-20, BL-21).
 
 ## Then
 

@@ -28,4 +28,4 @@ Session `s-1` with main agent `m`; the subagent definition list of the effective
 - A template name not in the list, a missing required argument, or a derived id colliding are all rejected before dispatch with the reason stated (BL-01, BL-03).
 - When the target of a follow-up or a stop does not exist, it is rejected as `agent_not_found` (BL-05, BL-07).
 - A subagent cannot reach dispatch, follow-up or stop (already trimmed from the manifest, and validated once more at dispatch) (BL-09).
-- The viewing tools read only the committed latest work rounds and the Todo state; the summary is redacted first and then trimmed; it carries no raw arguments, commands, thinking or tool result bodies (BL-18, BL-20).
+- The viewing tools read only the committed latest work rounds; the summary is redacted first and then trimmed; it carries no raw arguments, commands, thinking or tool result bodies (BL-18, BL-20).

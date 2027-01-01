@@ -1,4 +1,4 @@
-//! BL-24..28: bounded reads of the owned child's committed work and current Todo.
+//! BL-24..28: bounded reads of the owned child's committed work.
 
 mod records;
 pub(crate) mod sql;

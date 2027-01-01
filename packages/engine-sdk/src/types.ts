@@ -72,8 +72,6 @@ export interface BackgroundUserMessage extends BackgroundMessageBase {
   origin?: "user" | "product" | "api" | "agent";
   agent_id?: string;
   kind?: "" | "round" | "result" | "followup" | "notice";
-  /** M-11: true when a step boundary of an already-started run read this message. */
-  mid_run?: boolean;
   attachments?: BackgroundAttachment[];
 }
 
@@ -126,9 +124,41 @@ export interface BackgroundSummaryMessage extends BackgroundMessageBase {
 export type BackgroundMessage = BackgroundUserMessage | BackgroundAssistantMessage
   | BackgroundToolMessage | BackgroundReminder | BackgroundSummaryMessage;
 
+/** Historical text only. A tool message is never a live tool result. */
+export interface HistoryMessage {
+  role: "user" | "assistant" | "tool";
+  content: string;
+  attachments?: BackgroundAttachment[];
+}
+
+/** Preserve is for inspection. Only complete and omit close open tool batches for import. */
+export type IncompleteTools = "complete" | "omit" | "preserve";
+
+export interface ExportBackgroundRequest {
+  session_id: string;
+  agent_id: string;
+  incomplete_tools?: IncompleteTools;
+}
+
+export interface ExportBackgroundResponse {
+  session_id: string;
+  agent_id: string;
+  rev: number;
+  background_messages: BackgroundMessage[];
+}
+
+/** The engine copies committed content once. reference_id labels the optional source anchor. */
+export interface InheritContext extends ExportBackgroundRequest {
+  reference_id?: string;
+  note?: string;
+}
+
 export interface CreateSessionNextRequest {
   request_id: string;
   main_agent_id?: string;
+  /** Supply only one of messages, inherit_context or strict background_messages. */
+  messages?: HistoryMessage[];
+  inherit_context?: InheritContext;
   background_messages?: BackgroundMessage[] | null;
   metadata?: MessageMetadata | null;
 }

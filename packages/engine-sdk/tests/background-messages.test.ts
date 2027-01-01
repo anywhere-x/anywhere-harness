@@ -66,3 +66,35 @@ test("createSessionNext passes portable background with the original request ID"
   }), TypeError);
   assert.deepEqual(requests, [request, request]);
 });
+
+test("semantic input and native context inheritance are distinct, JSON-only creation paths", async () => {
+  const {client, requests} = fixture();
+  const messages = [{ role: "tool" as const, content: "Historical output" }];
+  const inherit_context = { session_id: "source", agent_id: "m", reference_id: "external", note: "Independent task" };
+  await client.createSessionNext({ request_id: "text", messages });
+  await client.createSessionNext({ request_id: "copy", inherit_context });
+  assert.deepEqual(requests, [{ request_id: "text", messages }, { request_id: "copy", inherit_context }]);
+  await assert.rejects(client.createSessionNext({ request_id: "both", messages, inherit_context }), TypeError);
+  await assert.rejects(client.createSessionNext({ request_id: "bad", messages: [{ role: "user", content: NaN } as never] }), TypeError);
+  assert.equal(requests.length, 2);
+});
+
+test("exportBackground requests only background data and validates incomplete tool policy before I/O", async () => {
+  const requests: unknown[] = [];
+  const target = { session_id: "source", agent_id: "m" };
+  const result = { ...target, rev: 42, background_messages: [{ role: "user", content: "unchanged" }] };
+  const client = new AnywhereClient({ baseUrl: "https://engine.invalid", auth: noAuth(), fetch: async (url, init) => {
+    assert.equal(url, "https://engine.invalid/v1/sessions/context");
+    requests.push(JSON.parse(String(init?.body)));
+    return Response.json(result);
+  } });
+  assert.deepEqual(await client.exportBackground(target), result);
+  for (const policy of ["complete", "omit", "preserve"] as const) {
+    assert.deepEqual(await client.exportBackground({ ...target, incomplete_tools: policy }), result);
+  }
+  await assert.rejects(client.exportBackground({ ...target, incomplete_tools: "guess" as never }), TypeError);
+  await assert.rejects(client.createSessionNext({ request_id: "bad", inherit_context: { ...target, incomplete_tools: "guess" as never } }), TypeError);
+  assert.deepEqual(requests, ["complete","complete","omit","preserve"].map(incomplete_tools => ({
+    ...target, incomplete_tools, background_only: true,
+  })));
+});

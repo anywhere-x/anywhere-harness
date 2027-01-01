@@ -166,8 +166,9 @@
       {
         "code": "SESSION_NOT_FOUND",
         "status": 400,
-        "when": "分叉、回退或归档的来源会话不存在，或同代控制操作的会话不存在于调用产品的范围内。",
+        "when": "继承背景、分叉、回退或归档的来源会话不存在，或同代控制操作的会话不存在于调用产品的范围内。",
         "routes": [
+          "/sessions/create",
           "/sessions/inputs/withdraw",
           "/sessions/stop",
           "/sessions/blocks/respond",
@@ -621,7 +622,7 @@
             "$ref": "next-design-schemas/sessions/create.schema.json#/$defs/backgroundError"
           }
         },
-        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "INVALID_BACKGROUND", "REQUEST_CONFLICT", "SESSION_ARCHIVED", "ENGINE_UNAVAILABLE"]
+        "errors": ["UNAUTHORIZED", "INVALID_ARGUMENT", "INVALID_BACKGROUND", "REQUEST_CONFLICT", "SESSION_NOT_FOUND", "SESSION_ARCHIVED", "ENGINE_UNAVAILABLE"]
       }
     },
     "/sessions/inputs/submit": {
@@ -892,10 +893,12 @@
           "V-19",
           "SK-10"
         ],
-        "summary": "模型上下文的当前开发者调试读面：同份系统位、活条目、生效配置和已解析工具清单，经真实调用的排序与Provider转换生成请求和明确的来源卡片。不应用 CF-30（model_output_redaction 模型输出脱敏，既有 CF-29 工具返回脱敏不变）；由产品自管开发者访问授权，不增加引擎角色或接口参数。图片实际读取后仅省略长字节；不启动执行或保存历史请求。完整成功响应的 JSON 编码（含 entries、background_messages、system_messages、wire 及外层字段）最多 16777216 字节，超过时按 CONTEXT_TOO_LARGE 拒绝整次读取。",
+        "summary": "模型上下文的当前开发者调试读面：同份系统位、活条目、生效配置和已解析工具清单，经真实调用的排序与Provider转换生成请求和明确的来源卡片。不应用 CF-30（model_output_redaction 模型输出脱敏，既有 CF-29 工具返回脱敏不变）；由产品自管开发者访问授权，不增加引擎角色。图片实际读取后仅省略长字节；不启动执行或保存历史请求。完整成功响应的 JSON 编码（含 entries、background_messages、system_messages、wire 及外层字段）最多 16777216 字节，超过时按 CONTEXT_TOO_LARGE 拒绝整次读取。",
         "request": {
           "session_id": "会话编号（必填；SK-12：标识符只进 body）",
-          "agent_id": "代理编号（必填）"
+          "agent_id": "代理编号（必填）",
+          "incomplete_tools": {"enum":["complete","omit","preserve"],"default":"complete"},
+          "background_only": "可选布尔，true 时只返回 session_id、agent_id、rev 和 background_messages，跳过 wire 和调试投影"
         },
         "response": {
           "session_id": "会话编号",
@@ -906,7 +909,7 @@
             "enum": ["available", "no_effective_config", "projection_unavailable"],
             "description": "必填。available 带 wire。no_effective_config 表示尚无生效配置。projection_unavailable 表示已声明的同 Run 清单缺失、不一致、无法读取或超过清单补全上限。后两种均省略 wire，仍交回同一快照的 entries 与 background_messages。完整响应和一般投影资源超限仍按 CONTEXT_TOO_LARGE。"
           },
-          "background_messages": "可直接用于 createSessionNext.background_messages 的背景消息数组（SV-14、F-09；格式见 background-messages.schema.json），与rev同一读取快照。取当前active上下文，不含未读/实时/折叠原文；排除系统位、结构化环境提醒和旧背景边界；保留事实提醒、摘要、正文和当前已提交的工具调用及结果，不因未闭合而裁剪或补造；创建时完整性不合法则拒绝，产品自行决定闭合或裁剪。完全省略continuation并清空reasoning，摘要covered_until清空；非空末尾仅一条确定性背景边界。附件及全文仅保留引用，不复制文件和权限；无生效配置时仍返回。不得用entries的展示id或wire原生请求回灌。",
+          "background_messages": "可直接用于 createSessionNext.background_messages 的背景消息数组（SV-14、F-09；格式见 background-messages.schema.json），与rev同一读取快照。取当前active上下文，不含未读/实时/折叠原文；排除系统位、结构化环境提醒和旧背景边界；保留事实提醒、摘要、正文和当前已提交的工具调用及结果，缺失结果默认补 unknown，omit 仅移除未闭合的调用，preserve 保留未闭合状态。创建时仍严格校验完整性。完全省略continuation并清空reasoning，摘要covered_until清空；非空末尾仅一条确定性背景边界。附件及全文仅保留引用，不复制文件和权限；无生效配置时仍返回。不得用entries的展示id或wire原生请求回灌。",
           "entries": "当前活条目的原始消息数组，每条另带 id=context:<entry_key>；仅作来源目录，不由前端转换或按下标对位",
           "system_messages": "当前系统位原始消息数组，每条带生产方声明的 source 与稳定 id=system:<source>:<同来源序号>；仅作来源目录。读面合成的压缩留档目录提醒不是已提交活条目，生产方在同目录下以稳定 id=system:compaction-archive-directory:0 交付自己的来源记录，卡片的 source_ids 引用该 id",
           "rev": "当前代理读取版本；系统位、生效配置、活条目及工具清单属于同一份读取状态",

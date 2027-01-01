@@ -28,7 +28,7 @@ pub fn environment_source_key(run_id: &str, step: u64) -> String {
 }
 
 /// The registered step-boundary producers (R-11), in assembly order: the
-/// environment first. The todo reminder (TL-14) was abolished and removed.
+/// environment first.
 pub const BOUNDARY_SOURCES: [&str; 1] = [ENVIRONMENT_SOURCE];
 
 pub const ENVIRONMENT_SOURCE: &str = "environment";

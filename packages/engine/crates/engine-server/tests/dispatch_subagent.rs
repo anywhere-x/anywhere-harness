@@ -691,7 +691,7 @@ fn model_tool_result(request: &Value, call_id: &str) -> String {
 // @scenario model-identity-roundtrip@270dafce6a0b3c74
 // @scenario journal-order-and-fields@2728028b20bbd983
 // @scenario delegation-inflight-boundaries@745844b76ee5dc89
-// @scenario orchestration-tools@fccd9826318ac5ed
+// @scenario orchestration-tools@4daaf419ecc1f2f2
 // @scenario orchestration-role-isolation@2b38f330a08ab988
 // @scenario orchestration-rejects@cfef7db57c2a3156
 // @proves CF-22 SA-01 SA-02 SA-03 SA-04 SA-11 SA-14 BL-01 BL-02 BL-04 BL-09 PM-25 TL-15 O-02
@@ -1004,7 +1004,7 @@ async fn dispatches_once_and_reads_the_return_at_an_ordinary_boundary() {
 
 // @scenario subagent-contract@31db12d98c944cf7
 // @scenario list-subagents-committed-directory@b95852b368679400
-// @scenario orchestration-tools@fccd9826318ac5ed
+// @scenario orchestration-tools@4daaf419ecc1f2f2
 // @scenario orchestration-role-isolation@2b38f330a08ab988
 // @proves BL-18 BL-19 BL-23 BL-27 BL-28
 #[tokio::test]
@@ -1113,10 +1113,10 @@ async fn lists_dispatched_and_completed_children_from_committed_state() {
 }
 
 // @scenario subagent-contract@31db12d98c944cf7
-// @scenario subagent-progress-facts@d35933cec90b2b26
+// @scenario subagent-progress-facts@4c5493d263269965
 // @proves BL-23 BL-27
 // @scenario subagent-observation-boundaries@5ec92d735777397e
-// @scenario subagent-observation-history@94df37e52ffd51f5
+// @scenario subagent-observation-history@6d14912321e123ec
 // @scenario subagent-definition-identity@274e85ff9d15cc36
 #[tokio::test]
 async fn list_subagents_paginates_by_identity_and_binds_the_cursor_to_its_session() {
@@ -1383,7 +1383,7 @@ fn queued_stops(db: &Connection, session: &str) -> Vec<(String, String, String, 
 // @scenario delivery-pump-stop-recovery@556779d0f9006ede
 // @scenario stop-one-subagent@34eb4a5ba1d6c208
 // @scenario subagent-lifecycle@a8ea2d7d6817634d
-// @scenario stop-status-views@79f190028629a6e0
+// @scenario stop-status-views@b5c9036f118da1b2
 // @scenario subagent-final-followup-runs@860d51782f83937f
 // @scenario subagent-stop-initiator@3edf1db614717728
 #[tokio::test]

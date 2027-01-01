@@ -62,6 +62,6 @@ When a run does not finish (failed, stopped, or truncated by a budget), the time
 |---|---|---|
 | live output | The collective name for the model's verbatim output and live tool output, pushed by the Runtime's sockets directly to the bus | Letting the UI display while running; may be lost, never enters the journal |
 | socket | The call interface the Runtime gives the kernel: the model socket calls the model, the tool socket calls tools | The start and end of models and tools are recorded by the socket itself |
-| step-boundary producer | A component implementing `at_boundary(read-only view) → notice or none`, called by the Runtime at the injection point | Environment reminders, to-do reminders |
+| step-boundary producer | A component implementing `at_boundary(read-only view) → notice or none`, called by the Runtime at the injection point | Environment reminders |
 | injection point | The moment at the end of `before_model`, before `step.started` is written, when the step-boundary producers are called in turn and the rows they produce are committed | One of the engine's two injection slots (the other is the synchronous hook before intake, HK-10) |
 | run-ended reminder | The `SystemReminder` carried on a failed or stopped `run.ended` row (R-12) | Letting the next run's model know the last one did not finish, and why |

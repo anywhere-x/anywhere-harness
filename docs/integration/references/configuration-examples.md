@@ -53,7 +53,7 @@
 
 ## 背景消息和分叉的区别
 
-只希望新会话知道一段背景、不复制可见历史时，在创建请求传 `background_messages`，例如 `[{"role":"user","content":"项目使用 Java 17"}]`。也可使用经授权的上下文接口交付的同名字段。工具调用 ID 要唯一，结果必须能配对，缺结果先补齐或移除整个未闭合批次。不要把时间线卡片直接作为背景。需要继承已提交历史和检查点时改用分叉。[背景格式](schemas/background-messages.schema.json)
+只希望新会话知道一段背景、不复制可见历史时，优先在创建请求传 `messages`，例如 `[{"role":"user","content":"项目使用 Java 17"}]`。需要从已有会话继承背景时可传 `inherit_context`，由引擎复制完整工具对并为缺失的结果标记未知。严格回灌可使用经授权的上下文接口交付的 `background_messages`。工具调用 ID 要唯一，结果必须能配对，缺结果先补齐或移除整个未闭合批次。不要把时间线卡片直接作为背景。需要继承已提交历史和检查点时改用分叉。[背景格式](schemas/background-messages.schema.json)
 
 ## MCP 工具与技能来源
 
