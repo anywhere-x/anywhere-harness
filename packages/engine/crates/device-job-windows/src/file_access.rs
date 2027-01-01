@@ -1069,8 +1069,8 @@ pub enum Privacy {
     /// Owned by the running account, named once, and readable and writable by
     /// it alone (besides `SYSTEM` and administrators).
     Private,
-    /// Owned by another account, named more than once, or readable or
-    /// writable by one.
+    /// A reparse point, an object with multiple names, or an object owned
+    /// by or accessible to another account.
     Shared,
 }
 
@@ -1089,7 +1089,7 @@ impl Privacy {
 
 /// Verify, through a live file handle, that the object it refers to is owned
 /// by the account this process runs as, accessible to no other account, and
-/// named by exactly one directory entry.
+/// named by exactly one directory entry, and is not a reparse point.
 ///
 /// This is the Windows counterpart of the POSIX rule "owner-private ordinary
 /// file": the owner must be the process's own user, every access entry must
@@ -1115,23 +1115,23 @@ pub fn verify_private(file: &File) -> io::Result<Privacy> {
     // SAFETY: `parts.owner` points into `access.descriptor`, which is alive
     // for the call; `user.as_sid()` is a valid SID that `user` still owns.
     let owned = unsafe { EqualSid(parts.owner, user.as_sid()) } != 0;
-    // One name, read on the same handle: the count belongs to the object
-    // that is about to be read, not to the path it was opened by.
     // SAFETY: `file` is live for the call.
-    let named_once = unsafe { links_of(file.as_raw_handle())? } == 1;
+    let direct = unsafe { has_single_direct_name(file.as_raw_handle())? };
     // SAFETY: `parts.dacl` is a valid ACL inside `access.descriptor`, which
     // is alive for the call; `parts.owner` is a valid SID in the same buffer.
-    let private = owned && named_once && unsafe { dacl_is_private(parts.dacl, parts.owner)? };
+    let private = owned && direct && unsafe { dacl_is_private(parts.dacl, parts.owner)? };
     Ok(if private { Privacy::Private } else { Privacy::Shared })
 }
 
-/// The number of directory entries that name the object a handle refers to.
+/// Check both properties on the pinned object in the same metadata read.
+/// A reparse point can have one name and a private ACL. Ordinary directory
+/// handles used by archive staging must still be eligible.
 ///
 /// # Safety
 ///
 /// `handle` must be a live file handle, borrowed for the call and not closed
 /// here.
-unsafe fn links_of(handle: RawHandle) -> io::Result<u32> {
+unsafe fn has_single_direct_name(handle: RawHandle) -> io::Result<bool> {
     let mut info = BY_HANDLE_FILE_INFORMATION::default();
     // SAFETY: `handle` is live for the call. The call writes exactly
     // `size_of::<BY_HANDLE_FILE_INFORMATION>()` bytes into a buffer of that
@@ -1141,7 +1141,7 @@ unsafe fn links_of(handle: RawHandle) -> io::Result<u32> {
     if ok == 0 {
         return Err(io::Error::last_os_error());
     }
-    Ok(info.nNumberOfLinks)
+    Ok(info.nNumberOfLinks == 1 && info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT == 0)
 }
 
 /// Whether every entry of an access list grants nothing, or grants rights to

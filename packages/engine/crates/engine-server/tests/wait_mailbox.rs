@@ -609,12 +609,13 @@ async fn completes_ready_and_no_source_through_the_local_runtime() {
     assert_eq!(parameters["properties"]["timeout_ms"]["maximum"], 900_000);
     assert_eq!(parameters["required"], json!(["timeout_ms"]));
     assert_eq!(parameters["additionalProperties"], false);
-    // BL-12: the description must say that a resolved result does not mean
-    // the awaited source has replied (BL-13), or the model reads it as such.
     let description = wait_tool["description"].as_str().unwrap();
     // BL-12: the description teaches the reading — the message read in right
     // after the result is the one that ended the wait, whatever its kind.
-    for fragment in ["read in right after", "ended the wait", "whatever its kind"] {
+    for fragment in [
+        "after dispatching a subagent", "suspends only", "returns skipped",
+        "read in right after", "ended the wait", "whatever its kind",
+    ] {
         assert!(description.contains(fragment), "BL-12: WaitMailbox description must teach {fragment:?}: {description}");
     }
     assert!(

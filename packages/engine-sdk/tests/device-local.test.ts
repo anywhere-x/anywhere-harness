@@ -386,10 +386,15 @@ test('Rust exec applies a requested command sandbox and reports its own executio
   if (ready.sandbox === 'none') {
     await assert.rejects(local.exec('printf unused', { apply_sandbox: true }), unsupported);
   } else {
-    const wrote = await local.exec('printf forbidden > denied.txt', { apply_sandbox: true });
+    const policy = { apply_sandbox: true, sandbox_paths: { writable: ['writable'] } };
+    await mkdir(join(root, 'writable'));
+    if (process.platform === 'linux') {
+      await assert.rejects(local.exec('printf unused', { apply_sandbox: true }), { code: 'PERMISSION_DENIED' });
+    }
+    const wrote = await local.exec('printf forbidden > denied.txt', policy);
     assert.notEqual(wrote.exit_code, 0);
     await assert.rejects(readFile(join(root, 'denied.txt')), { code: 'ENOENT' });
-    assert.equal((await local.exec('printf sandboxed', { apply_sandbox: true })).output, 'sandboxed');
+    assert.equal((await local.exec('printf sandboxed', policy)).output, 'sandboxed');
   }
 });
 
@@ -423,11 +428,19 @@ test('Rust PTY uses one pinned Runtime for bounded output, input, resize and clo
   const local = await connectLocalDevice({ executablePath: binary, root, deviceId, authContext: context });
   t.after(() => local.close());
   const facts = await local.localCapabilities();
-  const options = { cols: 80, rows: 24, apply_sandbox: facts.sandbox !== 'none' };
+  // Linux supports restricted exec independently of PTYs. Check the refusal
+  // explicitly, then exercise the PTY lifecycle in the supported mode.
+  const linux = process.platform === 'linux';
+  const options = { cols: 80, rows: 24, apply_sandbox: !linux && facts.sandbox !== 'none' };
   if (!facts.terminal_follow) {
     await assert.rejects(local.terminalOpen('printf unused', options), unsupported);
     await assert.rejects(local.terminalOutput('unused').next(), unsupported);
     return;
+  }
+  if (linux) {
+    await assert.rejects(local.terminalOpen('printf unused', {
+      ...options, apply_sandbox: true, sandbox_paths: { writable: [root] },
+    }), unsupported);
   }
   for (const operation of ['terminal.status', 'terminal.resize', 'terminal.input', 'terminal.output', 'terminal.close'] as const) {
     assert(!Object.hasOwn(facts, 'operations'));

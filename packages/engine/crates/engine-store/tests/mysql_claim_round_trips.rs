@@ -350,12 +350,16 @@ async fn current_creation_without_background_uses_one_preparation_query() {
             main_agent_id: AGENT,
             metadata: Some(&metadata),
         };
+        // Bracket the request with idle connections, as in the other counter
+        // tests. Pool cleanup can still be running after the commit reply.
+        fixture.wait_for_returns().await;
         let before = statement_counts(&mut fixture.inspect).await;
         let watermarks = history_watermarks(&mut fixture.inspect).await;
         let SessionAdmission::Created(session) = fixture.worker
             .create_session_current(request, CreationBackground::default())
             .await.unwrap()
         else { panic!("the first request must allocate a new session") };
+        fixture.wait_for_returns().await;
         let summary = counts_since(&before, &statement_counts(&mut fixture.inspect).await);
         let history = history_since(&mut fixture.inspect, &watermarks).await;
         let executes: Vec<_> = history.iter()
@@ -406,8 +410,7 @@ async fn current_creation_without_background_uses_one_preparation_query() {
             .fetch_one(&mut fixture.inspect).await.unwrap();
         assert_eq!(serde_json::from_str::<Map<String, Value>>(&stored).unwrap(), metadata);
 
-        // Raw connection cleanup can send a SELECT after the COMMIT is acknowledged.
-        // Compare prepared executions only, which are all complete at this point.
+        // Compare prepared executions only. Connection cleanup can issue a text SELECT.
         assert_eq!(executes.len() as i64, summary.execute, "history and thread summary must agree");
         assert_eq!((summary.begin, summary.commit, summary.rollback), (1, 1, 0), "{summary:?}");
         assert_eq!(named_locks, 1, "one prepared GET_LOCK for the creation request");

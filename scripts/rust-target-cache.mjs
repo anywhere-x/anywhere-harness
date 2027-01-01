@@ -62,7 +62,10 @@ export function workspaceCargoPaths(directory, root) {
   // Cargo hashes the workspace wrapper's path into workspace crate artifacts.
   // The stable path also keeps env!("CARGO_BIN_EXE_…") correct on a warm build.
   const wrapper = join(workspace, "rustc");
-  writeFileSync(wrapper, '#!/bin/sh\nexec "$@"\n', { mode: 0o755 });
+  // Ubuntu's /bin/sh drops inherited names containing '-' (including the
+  // CARGO_BIN_EXE_anywhere-device that rustc needs for integration tests).
+  const shell = process.platform === "linux" ? "/bin/bash" : "/bin/sh";
+  writeFileSync(wrapper, '#!' + shell + '\nexec "$@"\n', { mode: 0o755 });
   return { CARGO_TARGET_DIR: target, CARGO_BUILD_BUILD_DIR: directory, RUSTC_WORKSPACE_WRAPPER: wrapper };
 }
 

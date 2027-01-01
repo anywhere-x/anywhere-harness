@@ -220,7 +220,10 @@ test('Node SDK proves a product against the Rust listener and reuses the persist
     assert.equal(closed.body.error, 'NOT_FOUND');
     assert.equal((await request(endpoint, '/v1/deployment-identity')).status, 404);
 
-    const control = new DatabaseSync(file);
+    // The restarted engine can hold a short write lock during maintenance.
+    // Wait only on this fixture connection. The engine must still return 503
+    // when this connection deliberately holds BEGIN EXCLUSIVE below.
+    const control = new DatabaseSync(file, { timeout: 5_000 });
     try {
       control.prepare('UPDATE products SET product_auth_version = 2, product_revision = 3 WHERE id = ?').run(productId);
       const revoked = await identityRequest(endpoint, current);

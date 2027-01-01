@@ -6189,16 +6189,34 @@ async fn a_null_retry_or_idle_timeout_option_is_dropped_at_intake_and_falls_back
     // call; the socket dials, and R-02 runs whichever budget is in effect.
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+    // A TCP read can stop before the end of the headers or the JSON body.
+    // Closing with unread bytes can turn the intended 429 into a connection
+    // reset on Windows. Count only complete requests.
     let (hits_tx, hits_rx) = std::sync::mpsc::channel::<()>();
     std::thread::spawn(move || {
-        for stream in listener.incoming() {
+        for stream in listener.incoming().take(12) {
             let mut stream = stream.unwrap();
-            let _ = hits_tx.send(());
-            let mut buffer = [0u8; 4096];
-            let _ = stream.read(&mut buffer);
-            let _ = stream.write_all(
+            stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+            let mut request = BufReader::new(&stream);
+            let mut length = None;
+            loop {
+                let mut line = String::new();
+                assert_ne!(request.read_line(&mut line).unwrap(), 0, "incomplete headers");
+                if line == "\r\n" {
+                    break;
+                }
+                if let Some((name, value)) = line.split_once(':')
+                    && name.eq_ignore_ascii_case("content-length")
+                {
+                    length = Some(value.trim().parse::<u64>().unwrap());
+                }
+            }
+            let length = length.expect("request body length");
+            assert_eq!(io::copy(&mut request.take(length), &mut io::sink()).unwrap(), length);
+            hits_tx.send(()).unwrap();
+            stream.write_all(
                 b"HTTP/1.1 429 Too Many Requests\r\nRetry-After: 0\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-            );
+            ).unwrap();
         }
     });
     // (key set to null, the other budget fields left declared, attempts the default budget runs)

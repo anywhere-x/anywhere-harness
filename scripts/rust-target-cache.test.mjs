@@ -15,6 +15,20 @@ import { hostTriple, resolveCargo } from "./with-cargo.mjs";
 
 const runFile = promisify(execFile);
 
+if (process.platform !== "win32") {
+  test("the workspace compiler wrapper preserves hyphenated Cargo executable paths", async t => {
+    const directory = mkdtempSync(join(tmpdir(), "rustc-wrapper-"));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const { RUSTC_WORKSPACE_WRAPPER } = workspaceCargoPaths(directory, directory);
+    const key = "CARGO_BIN_EXE_anywhere-device";
+    const binary = join(directory, "target with spaces", "anywhere-device");
+    const { stdout } = await runFile(RUSTC_WORKSPACE_WRAPPER, [
+      process.execPath, "-e", "process.stdout.write(process.env[process.argv[1]])", key,
+    ], { env: { ...process.env, [key]: binary } });
+    assert.equal(stdout, binary);
+  });
+}
+
 test("a dead reclaim lock is taken over and a newer file survives", () => {
   const root = mkdtempSync(join(tmpdir(), "rust-target-cache-"));
   try {
