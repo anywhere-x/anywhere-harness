@@ -5,7 +5,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 
 const HOST = '127.0.0.1';
-const SCENARIO_NAMES = ['one-run-basic', 'tool-loop', 'benchmark-workflow-parent', 'benchmark-workflow-child'];
+const SCENARIO_NAMES = ['one-run-basic', 'tool-loop', 'benchmark-workflow-parent', 'benchmark-workflow-child',
+  'benchmark-coordination-parent', 'benchmark-coordination-child'];
 const MAX_REQUEST_BYTES = 2 * 1024 * 1024;
 const SUBAGENT_RESULT_ENVELOPE = /^<system-reminder kind="subagent_result"(?: [a-z_]+="[^"<>]*")*>([^<]*)<\/system-reminder>$/;
 

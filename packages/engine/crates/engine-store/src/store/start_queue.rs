@@ -16,7 +16,10 @@ use tokio::{
     time::{Instant, timeout_at},
 };
 
-pub(crate) const MAX_GROUP_SIZE: usize = 8;
+// Pack more independent small operations per checkout without adding queue slots.
+const PENDING_PER_CONNECTION: usize = 8;
+pub(crate) const MAX_GROUP_SIZE: usize = 16;
+const GATHER_WINDOW: Duration = Duration::from_millis(1);
 pub(crate) const START_INPUT_BYTES: usize = 192 * 1024;
 
 /// Evidence from the locked agent, parent and sole inbox row. Only a first
@@ -295,7 +298,7 @@ impl FirstStartQueue {
             (StartLanes::SeparateChildren(_), None) => return self.groups.enqueue(request, None),
             _ => &self.groups,
         };
-        lane.enqueue(request, Some(Duration::from_millis(1)))
+        lane.coalesce(request)
     }
 }
 
@@ -309,6 +312,7 @@ struct Group<R: GroupRequest> {
 
 pub(crate) struct Member<R: GroupRequest> {
     pub(crate) request: R,
+    packet_slots: usize,
     reply: oneshot::Sender<R::Outcome>,
     _permit: OwnedSemaphorePermit,
 }
@@ -332,7 +336,7 @@ pub(crate) struct Ticket<R: GroupRequest> {
 impl<R: GroupRequest> GroupQueue<R> {
     pub(crate) fn new(connections: u32) -> Self {
         let max_pending = (connections as usize)
-            .saturating_mul(MAX_GROUP_SIZE)
+            .saturating_mul(PENDING_PER_CONNECTION)
             .min(Semaphore::MAX_PERMITS);
         Self {
             open: Mutex::default(),
@@ -349,10 +353,23 @@ impl<R: GroupRequest> GroupQueue<R> {
         }
     }
 
-    pub(crate) fn enqueue(
+    pub(crate) fn coalesce(&self, request: R) -> Option<Ticket<R>> {
+        self.enqueue(request, Some(GATHER_WINDOW))
+    }
+
+    fn enqueue(
+        &self,
+        request: R,
+        gather_for: Option<Duration>,
+    ) -> Option<Ticket<R>> {
+        self.enqueue_weighted(request, gather_for, 1)
+    }
+
+    fn enqueue_weighted(
         &self,
         mut request: R,
         gather_for: Option<Duration>,
+        packet_slots: usize,
     ) -> Option<Ticket<R>> {
         // A saturated queue leaves the caller on its ordinary path. No
         // payload waits on the admission semaphore.
@@ -373,13 +390,15 @@ impl<R: GroupRequest> GroupQueue<R> {
                 {
                     return None;
                 }
-                if members.len() < MAX_GROUP_SIZE {
+                let occupied = members.iter().map(|member| member.packet_slots).sum::<usize>();
+                if occupied + packet_slots <= MAX_GROUP_SIZE {
                     members.push(Member {
                         request,
+                        packet_slots,
                         reply: sender,
                         _permit: permit,
                     });
-                    if members.len() == MAX_GROUP_SIZE {
+                    if occupied + packet_slots == MAX_GROUP_SIZE || members.len() == self.max_pending {
                         group.full.notify_one();
                     }
                     return Some(Ticket {
@@ -403,6 +422,7 @@ impl<R: GroupRequest> GroupQueue<R> {
             full: Notify::new(),
             pending: Mutex::new(Some(vec![Member {
                 request,
+                packet_slots,
                 reply: sender,
                 _permit: permit,
             }])),
@@ -426,8 +446,7 @@ impl<R: GroupRequest> GroupQueue<R> {
 
 impl<R: GroupRequest> Group<R> {
     async fn gather(&self) -> Vec<Member<R>> {
-        // A known first start can gather through one short fixed window.
-        // Other calls only yield once, including patrol starts and deliveries.
+        // A single deadline covers the whole group. A full group never waits for the timer.
         if let Some(deadline) = self.gather_until {
             let _ = timeout_at(deadline, self.full.notified()).await;
         } else {
@@ -454,10 +473,14 @@ impl GroupQueue<Arc<PendingMessage>> {
         packet_limit: usize,
     ) -> Option<Ticket<Arc<PendingMessage>>> {
         let limit = packet_limit.min(256 * 1024).saturating_sub(8192);
-        if request.payload_bytes() + 1024 > limit / MAX_GROUP_SIZE {
+        // Preserve the original per-request bound. Large inputs consume
+        // two packet slots, so a mixed batch still fits one bounded write.
+        let bytes = request.payload_bytes().saturating_add(1024);
+        if bytes > limit / 8 {
             return None;
         }
-        self.enqueue(request.clone(), Some(Duration::from_millis(1)))
+        let slots = bytes.saturating_mul(MAX_GROUP_SIZE).div_ceil(limit);
+        self.enqueue_weighted(request.clone(), Some(GATHER_WINDOW), slots)
     }
 }
 impl<R: GroupRequest> Member<R> {
@@ -657,7 +680,7 @@ mod tests {
         let main = enqueue("c", false);
         assert!(Arc::ptr_eq(&first.phase, &second.phase));
         assert!(!Arc::ptr_eq(&first.phase, &main.phase));
-        assert_eq!(queue.groups.capacity.available_permits(), MAX_GROUP_SIZE - 3);
+        assert_eq!(queue.groups.capacity.available_permits(), PENDING_PER_CONNECTION - 3);
     }
 
     #[tokio::test]
@@ -682,7 +705,7 @@ mod tests {
         for peer in [second, third, fourth] {
             assert!(Arc::ptr_eq(&leader.phase, &peer.phase));
         }
-        assert_eq!(queue.capacity.available_permits(), MAX_GROUP_SIZE);
+        assert_eq!(queue.capacity.available_permits(), PENDING_PER_CONNECTION);
     }
 
     #[tokio::test]
@@ -690,16 +713,44 @@ mod tests {
         let queue = GroupQueue::new(1);
         let leader = queue.enqueue(request("one"), None).unwrap();
         let peer = queue.enqueue(request("two"), None).unwrap();
-        assert_eq!(queue.capacity.available_permits(), MAX_GROUP_SIZE - 2);
+        assert_eq!(queue.capacity.available_permits(), PENDING_PER_CONNECTION - 2);
         drop(leader);
         assert!(peer.reply.await.is_err());
-        assert_eq!(queue.capacity.available_permits(), MAX_GROUP_SIZE);
+        assert_eq!(queue.capacity.available_permits(), PENDING_PER_CONNECTION);
         assert!(!peer.phase.issued());
     }
 
     #[tokio::test]
-    async fn duplicate_and_overflow_deliveries_leave_the_open_group_intact() {
+    async fn a_burst_of_small_starts_shares_checkout_without_raising_the_payload_capacity() {
         let queue = GroupQueue::new(2);
+        let mut wave: Vec<_> = (0..16)
+            .map(|i| queue.enqueue(request(&i.to_string()), None).unwrap())
+            .collect();
+        assert!(queue.enqueue(request("overflow"), None).is_none());
+        let batch = wave[0].collect().await.unwrap();
+        assert_eq!(batch.len(), 16);
+        assert!(wave.iter().all(|peer| Arc::ptr_eq(&wave[0].phase, &peer.phase)));
+        drop(batch);
+        assert_eq!(queue.capacity.available_permits(), 16);
+    }
+
+    #[tokio::test]
+    async fn mixed_packet_sizes_preserve_the_group_byte_limit() {
+        let queue = GroupQueue::new(2);
+        let mut first = queue.enqueue_weighted(request("0"), None, 2).unwrap();
+        let peers: Vec<_> = (1..15)
+            .map(|i| queue.enqueue(request(&i.to_string()), None).unwrap())
+            .collect();
+        let mut next = queue.enqueue(request("15"), None).unwrap();
+        assert_eq!(first.collect().await.unwrap().len(), 15);
+        assert!(next.driver.is_some());
+        assert!(next.collect().await.is_none());
+        drop(peers);
+    }
+
+    #[tokio::test]
+    async fn duplicate_and_overflow_deliveries_leave_the_open_group_intact() {
+        let queue = GroupQueue::new((2 * MAX_GROUP_SIZE / PENDING_PER_CONNECTION) as u32);
         let enqueue = |id: usize| {
             queue.enqueue(
                 DeliveryClaim {

@@ -160,6 +160,7 @@ CREATE TABLE IF NOT EXISTS view_agent (
     definition_name TEXT,
     agent_name TEXT,
     model_metrics TEXT,
+    compaction_archives TEXT,
     task_title BYTEA,
     creation_state TEXT NOT NULL,
     status TEXT NOT NULL,
@@ -327,9 +328,6 @@ CREATE INDEX IF NOT EXISTS view_timeline_run_input ON view_timeline (product_id,
 CREATE INDEX IF NOT EXISTS view_timeline_revision ON view_timeline (product_id, session_id, agent_id, rev);
 CREATE INDEX IF NOT EXISTS view_timeline_completed ON view_timeline
     (product_id, session_id, agent_id, ended_at, last_seq) WHERE kind = 'run' AND completed;
-
-CREATE INDEX IF NOT EXISTS view_timeline_compaction ON view_timeline (product_id, session_id, seq)
-    WHERE kind = 'context.compaction';
 
 CREATE TABLE IF NOT EXISTS view_compaction_input (
     product_id TEXT NOT NULL,
@@ -722,4 +720,4 @@ CREATE TABLE IF NOT EXISTS engine_schema (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
     version INTEGER NOT NULL CHECK (version > 0)
 );
-INSERT INTO engine_schema (singleton, version) VALUES (1, 6);
+INSERT INTO engine_schema (singleton, version) VALUES (1, 7);

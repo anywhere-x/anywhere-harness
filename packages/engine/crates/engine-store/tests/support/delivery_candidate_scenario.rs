@@ -295,6 +295,24 @@ fn expected_order() -> Vec<&'static str> {
 pub async fn scenario<S: CrossAgentDeliveryStore>(nodes: &mut Nodes<S>) {
     let boundary = nodes.first.delivery_scan_boundary().await.unwrap();
     assert_eq!(boundary.recorded_through, 0, "a fresh database has recorded nothing");
+    assert!(nodes.first.begin_delivery_scan().await.unwrap().is_none());
+
+    // O-05. A watermark survives a drain. A future-only queue must not open
+    // a speculative reservation either. A new wake always samples afresh.
+    let now = nodes.inspector.now().await;
+    nodes.inspector.seed(&nodes.session, "future-only", now + 3600.0, None).await;
+    assert!(nodes.first.delivery_scan_boundary().await.unwrap().recorded_through > 0);
+    assert!(nodes.first.begin_delivery_scan().await.unwrap().is_none(), "backoff");
+    nodes.inspector.clear_queue().await;
+    assert!(nodes.first.delivery_scan_boundary().await.unwrap().recorded_through > 0);
+    assert!(nodes.first.begin_delivery_scan().await.unwrap().is_none(), "drained");
+    nodes.inspector.seed(&nodes.session, "held-first", now - 80.0, Some(("other-node", now + 3600.0))).await;
+    nodes.inspector.seed(&nodes.session, "due-behind", now - 60.0, None).await;
+    let scan = nodes.second.begin_delivery_scan().await.unwrap().expect("held head cannot hide due work");
+    let page = nodes.second.delivery_page(scan, None, 1).await.unwrap();
+    assert_eq!(page.len(), 1);
+    assert_eq!(page[0].0.delivery_id, "due-behind");
+    nodes.inspector.clear_queue().await;
     let now = nodes.inspector.now().await;
 
     // Seed the group in production order. `recorded_seq` follows insertion

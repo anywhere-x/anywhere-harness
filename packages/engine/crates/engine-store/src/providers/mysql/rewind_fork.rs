@@ -651,7 +651,7 @@ async fn install_projection(
              timeline_reset_rev = COALESCE(?, timeline_reset_rev), tool_sources = ?, inherited_subagents = ?,
              config_sources = ?, rewind_seq = ?,
              open_model_seq = NULL, open_model_outcome = NULL, open_tools = NULL, step_recovery = NULL, last_model_transport = NULL,
-            context_used = NULL, context_archive_seq = 0
+            context_used = NULL, context_archive_seq = 0, compaction_archives = ?
          WHERE session_id = ? AND agent_id = ? AND product_id = ? AND parent_agent_id IS NULL",
     )
     .bind(agent.metadata).bind(head).bind(revision).bind(revision)
@@ -661,6 +661,7 @@ async fn install_projection(
     .bind(reset_revision).bind(agent.tool_sources.encode()?).bind(inherited_subagents)
     .bind(config_sources)
     .bind(agent.rewind_seq)
+    .bind(agent.compaction_archives.encode()?)
     .bind(target.session_id).bind(target.agent_id).bind(owner)
     .execute(&mut *conn).await.map_err(backend)?;
     expect_one(updated.rows_affected())?;

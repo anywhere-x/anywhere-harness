@@ -24,7 +24,6 @@ HTTP 状态按失败类型区分：凭证问题使用 401 / 403，请求或状�
 | `INVALID_ARGUMENT` | 400 | 请求参数不成样子：必填缺失、枚举外的值、历史接口的分页参数或事件流的版本号写得不对、`request_id` 含 U+0000、答复的结论不在所属种类的封闭集合或种类不对、`reviewer` 为 `ai` 的审批打到人工答复入口（说明 AI 审批不接受人工答复，SV-06） | SK-03、SK-08、SK-10、SV-02、SV-06 |
 | `INVALID_BACKGROUND` | 400 | `/sessions/create` 的背景消息结构或工具批次配对非法，`error.details` 给出位置与原因 | SK-01 |
 | `INVALID_CONFIG` | 400 | 请求配置校验不过；`field` 指明字段路径（CF-01、DC-02） | SK-01 |
-| `MODEL_CONFIG_REQUIRED` | 400 | 执行点发现这个代理从没读入过带配置的消息——没有兜底模型，产品没给配置就拒绝（CF-01 修订） | SK-01 |
 | `AGENT_NOT_FOUND` | 400 | 发消息、停止或观测（历史接口、事件流）的目标代理不在会话里 | SK-03、SK-05、SV-02、SV-03 |
 | `NOT_A_SUBAGENT` | 400 | 停子代理的编号是主代理：主代理走 `/sessions/stop`，单目标子代理入口只接受子代理 | SK-05、S-06 |
 | `RUN_NOT_FOUND` | 400 | 历史接口带 `run_id` 读一次执行，这个代理没有这次执行 | SV-02 |
@@ -52,6 +51,8 @@ HTTP 状态按失败类型区分：凭证问题使用 401 / 403，请求或状�
 | `DEVICE_UNREACHABLE` | 400 | 设备连接失败、超时或读取响应时断线；固定安全说明并携生产方的 dispatch_stage / result_certainty，不把连接错误等同未执行 | EX-04 |
 | `DEVICE_TLS_VERIFICATION_FAILED` | 400 | HTTPS 设备证书验证失败；握手未通过时设备请求未发出。探活以 HTTP 200 返回 `reachable: false` 和此错误码 | DV-39 |
 | `NOT_FOUND` | 404 | 路径不是任何一条路由 | — |
+
+普通输入提交时缺少可沿用的生效配置，或无法确定有效模型时，按 CF-01 先受理，再在读入阶段记录 `input.rejected`，错误码为 `INVALID_CONFIG`。该输入不启动执行。
 
 答复已关闭或不存在的事项返回 `BLOCK_NOT_FOUND`（SK-08）。引擎等待者再次结算已结案的进程时按 BP-08 交回进程结案状态。
 

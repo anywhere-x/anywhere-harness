@@ -1435,13 +1435,13 @@ fn database_upgrade_is_offline_explicit_and_fails_closed() {
     let status = db("status");
     assert!(status.status.success());
     assert_eq!(serde_json::from_slice::<serde_json::Value>(&status.stdout).unwrap(),
-        serde_json::json!({"current":6,"target":6}));
+        serde_json::json!({"current":7,"target":7}));
     let bytes = fs::read(&path).unwrap();
     assert!(db("upgrade").status.success());
     assert_eq!(fs::read(&path).unwrap(), bytes);
     Connection::open(&path).unwrap().pragma_update(None, "user_version", 40).unwrap();
     let bytes = fs::read(&path).unwrap();
     assert!(!db("upgrade").status.success());
-    Process::spawn(&mut no_file_command(cwd.path())).expect_startup_failure("Engine failed: cannot initialize SQLite store: SQLite schema version mismatch (found 40, expected 6). Use a compatible engine or back up and upgrade the database.");
+    Process::spawn(&mut no_file_command(cwd.path())).expect_startup_failure("Engine failed: cannot initialize SQLite store: SQLite schema version mismatch (found 40, expected 7). Use a compatible engine or back up and upgrade the database.");
     assert_eq!(fs::read(&path).unwrap(), bytes);
 }

@@ -567,9 +567,25 @@ async fn offline_schema_version_refuses_drift_without_repair() {
         assert_eq!(store.offline_database(false).await.unwrap(), None);
         store.initialize_schema().await.unwrap();
         raw.execute(include_str!("support/postgres_v1_endpoints.sql")).await.unwrap();
+        raw.execute(include_str!("support/legacy_compaction_cards.sql")).await.unwrap();
         assert!(store.initialize_schema().await.is_err());
         assert_eq!(store.offline_database(false).await.unwrap(), Some(1));
-        assert_eq!(store.offline_database(true).await.unwrap(), Some(6));
+        assert_eq!(store.offline_database(true).await.unwrap(), Some(7));
+        use anywhere_engine_store::store::CompactionStore;
+        let parent = store.read_compaction_archives(
+            "registered", "archive-upgrade", "main", "run", 50,
+        ).await.unwrap();
+        assert!(parent.entries.is_empty());
+        assert!(query_scalar::<_, bool>("SELECT to_regclass('view_timeline_compaction') IS NULL")
+            .fetch_one(&mut raw).await.unwrap());
+        assert!(parent.baseline_matches());
+        let child = store.read_compaction_archives(
+            "registered", "archive-upgrade", "child", "run", 50,
+        ).await.unwrap();
+        assert_eq!(child.latest_seq, 7);
+        assert_eq!(child.entries[0].archive_name, "Child");
+        assert!(!child.baseline_matches());
+
         assert_eq!(query_scalar::<_, i64>("SELECT count(*) FROM device_endpoint_bindings WHERE endpoint='dep_v1'
             AND binding_kind='product' AND product_id='registered' AND reconnect_digest IS NULL").fetch_one(&mut raw).await.unwrap(), 1);
         // BL-30: v2 -> v3 adds the nullable agent name; startup then accepts the database.
@@ -577,12 +593,12 @@ async fn offline_schema_version_refuses_drift_without_repair() {
             WHERE attrelid = pg_catalog.to_regclass('view_agent') AND attname = 'agent_name' AND NOT attisdropped AND NOT attnotnull)")
             .fetch_one(&mut raw).await.unwrap(), true);
         assert!(store.initialize_schema().await.is_ok());
-        assert_eq!(store.offline_database(true).await.unwrap(), Some(6));
+        assert_eq!(store.offline_database(true).await.unwrap(), Some(7));
         raw.execute("UPDATE engine_schema SET version = 42").await.unwrap();
         assert!(store.initialize_schema().await.is_err());
         assert!(store.offline_database(true).await.is_err());
         assert_eq!(store.offline_database(false).await.unwrap(), Some(42));
-        raw.execute("UPDATE engine_schema SET version = 6; DROP TABLE admin_audit").await.unwrap();
+        raw.execute("UPDATE engine_schema SET version = 7; DROP TABLE admin_audit").await.unwrap();
         assert!(store.initialize_schema().await.is_err());
         assert!(query_scalar::<_, bool>("SELECT to_regclass('admin_audit') IS NULL").fetch_one(&mut raw).await.unwrap());
     }).await;

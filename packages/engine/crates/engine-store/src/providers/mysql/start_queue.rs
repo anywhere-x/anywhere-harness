@@ -115,7 +115,7 @@ impl StartQueue {
     ) -> Result<Option<crate::store::StepIntake>, StoreError> {
         let ticket = self
             .results
-            .enqueue(request, Some(Duration::from_millis(1)));
+            .coalesce(request);
         run_with_phase(ticket, provider, phase).await
     }
 
@@ -165,7 +165,7 @@ impl DeliveryQueue {
         phase: &mut Option<StartPhase>,
     ) -> Result<Option<DeliveryEffect>, StoreError> {
         let ticket = if request.stop_scope.is_none() {
-            self.groups.enqueue(request, None)
+            self.groups.coalesce(request)
         } else {
             None
         };

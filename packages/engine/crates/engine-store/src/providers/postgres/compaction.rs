@@ -1,6 +1,6 @@
-//! CP-01–CP-19. Leased maintenance and its atomic PostgreSQL projection.
+//! CP-01–CP-20. Leased maintenance and its atomic PostgreSQL projection.
 
-use crate::store::compaction::{CompactionArchiveDirectory, archive_directory_sql};
+use crate::store::compaction::{CompactionArchiveDirectory, CompactionArchiveEntry};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx_core::{query::query, query_as::query_as, query_scalar::query_scalar};
@@ -62,18 +62,14 @@ pub(super) async fn project_imported_archives(
 
 pub(super) async fn compaction_archives(
     connection: &mut PgConnection,
-    product_id: &str, session_id: &str, agent_id: &str, run_id: Option<&str>, limit: usize,
+    product_id: &str, session_id: &str, agent_id: &str, limit: usize,
 ) -> Result<CompactionArchiveDirectory, StoreError> {
-    let rows = query_scalar::<_, String>(concat!("SELECT ",  "payload::text", " FROM (",
-        archive_directory_sql!(
-            "$1::text", "$2::text", "$3::text", "$4::text", "$5::bigint",
-            "(c.payload::jsonb ->> 'archive_name')", "(c.payload::jsonb ->> 'archive_uri')",
-            "(c.payload::jsonb -> 'occurred_at')", "regexp_replace(uri, '[^/]+$', '')",
-            "jsonb_build_object", "bigint"
-        ), ") AS directory_result ORDER BY section, ordering"))
-        .bind(product_id).bind(session_id).bind(agent_id).bind(run_id).bind(limit as i64)
-        .fetch_all(connection).await.map_err(query_error)?;
-    CompactionArchiveDirectory::decode(rows.into_iter().map(Ok))
+    let (raw, usage): (Option<String>, i64) = query_as(
+        "SELECT compaction_archives, context_archive_seq FROM view_agent
+         WHERE product_id = $1 AND session_id = $2 AND agent_id = $3",
+    ).bind(product_id).bind(session_id).bind(agent_id)
+        .fetch_one(connection).await.map_err(query_error)?;
+    CompactionArchiveDirectory::read(raw.as_deref(), usage, limit)
 }
 
 impl CompactionStore for PostgresProvider {
@@ -82,14 +78,14 @@ impl CompactionStore for PostgresProvider {
         product_id: &str,
         session_id: &str,
         agent_id: &str,
-        run_id: &str,
+        _run_id: &str,
         limit: usize,
     ) -> Result<CompactionArchiveDirectory, StoreError> {
-        let (product, session, agent, run) = (
-            product_id.to_owned(), session_id.to_owned(), agent_id.to_owned(), run_id.to_owned(),
+        let (product, session, agent) = (
+            product_id.to_owned(), session_id.to_owned(), agent_id.to_owned(),
         );
         self.read(move |connection| Box::pin(async move {
-            compaction_archives(connection, &product, &session, &agent, Some(&run), limit).await
+            compaction_archives(connection, &product, &session, &agent, limit).await
         })).await
     }
 
@@ -209,7 +205,7 @@ impl CompactionStore for PostgresProvider {
                     &fact.content,
                 )
                 .await?;
-                write_recovery(connection, target, &agent.product_id, previous, version, state, true).await?;
+                write_recovery(connection, target, &agent.product_id, previous, version, state, true, fact.archive_entry(occurred_at)).await?;
                 set_registration(connection, target, &scope.lease, None).await?;
                 Ok(CompactionReceipt {
                     previous,
@@ -900,13 +896,24 @@ async fn write_recovery(
     version: RunVersion,
     state: CompactionState,
     publish_revision: bool,
+    archive: Option<CompactionArchiveEntry>,
 ) -> Result<(), StoreError> {
+    let archives = if let Some(entry) = archive {
+        let raw: Option<String> = query_scalar(
+            "SELECT compaction_archives FROM view_agent WHERE product_id = $1 AND session_id = $2 AND agent_id = $3",
+        ).bind(product_id).bind(target.session_id).bind(target.agent_id)
+            .fetch_one(&mut *connection).await.map_err(query_error)?;
+        CompactionArchiveDirectory::extend_stored(raw.as_deref(), version.journal_seq, entry)?
+    } else {
+        None
+    };
     let (overflow_step, reactive) = state.reactive.columns();
     let updated = query(
         "UPDATE view_agent SET compaction_count = $3, compaction_intent_seq = $4,
                 reactive_overflow_step = $5, reactive_compaction_outcome = $6, folded_through = $7,
                 rev = CASE WHEN $8 THEN $9 ELSE rev END,
-                agent_rev = CASE WHEN $8 THEN $9 ELSE agent_rev END, context_used = $12
+                agent_rev = CASE WHEN $8 THEN $9 ELSE agent_rev END, context_used = $12,
+                compaction_archives = COALESCE($14, compaction_archives)
          WHERE session_id = $1 AND agent_id = $2 AND folded_through = $10 AND rev = $11 AND product_id = $13",
     )
     .bind(target.session_id)
@@ -922,6 +929,7 @@ async fn write_recovery(
     .bind(signed(previous.revision)?)
     .bind(state.context_used.map(signed).transpose()?)
     .bind(product_id)
+    .bind(archives)
     .execute(connection)
     .await
     .map_err(query_error)?;
@@ -960,7 +968,7 @@ pub(super) async fn interrupt_compaction_for_stop(
     let state = apply_outcome(state, &registration.operation, agent.step, fact.outcome)?;
     let version = next_version(previous, agent.journal_head, 1)?;
     append_outcome(connection, target, agent, run_id, version, &fact, None).await?;
-    write_recovery(connection, target, &agent.product_id, previous, version, state, false).await?;
+    write_recovery(connection, target, &agent.product_id, previous, version, state, false, None).await?;
     set_registration(connection, target, lease, None).await?;
     Ok(true)
 }

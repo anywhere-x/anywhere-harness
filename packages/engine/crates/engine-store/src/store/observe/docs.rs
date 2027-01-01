@@ -18,7 +18,7 @@ use crate::store::{StoreError, valid_identifier};
 
 mod page;
 pub(crate) use page::{
-    PUBLICATION_CONTEXT_MESSAGE_BYTES, PUBLICATION_CONTEXT_ROWS, PublicationHead, PublicationPage,
+    PUBLICATION_CONTEXT_MESSAGE_BYTES, PUBLICATION_CONTEXT_ROWS, PublicationHead, PublicationPage, PublicationSupplement, decode_inline_context,
 };
 
 pub const MAX_DOCS_REVISION: i64 = (1 << 53) - 1;
@@ -127,8 +127,8 @@ impl PublicationRead {
 }
 
 /// A child cue is a hint, not evidence that the parent had no other changes.
-/// An adapter supplies an authorized head only after proving a single changed
-/// child, no parent cards and no pending child blocks in the same statement.
+/// An adapter supplies an authorized head only after proving the complete changed
+/// child interval, no parent cards and no pending child blocks in the same statement.
 #[derive(Serialize, Deserialize)]
 #[serde(transparent)]
 pub(crate) struct DirectoryRead(pub(crate) PublicationRead);
@@ -183,8 +183,9 @@ impl DirectoryRead {
         let config = config.map(super::raw_fields).transpose()?;
         let children = decode(agent, config.as_ref(), rev)?;
         if children.rev != rev
-            || children.items.len() != 1
-            || !plan.coverage.includes(children.items[0].change_rev)
+            || children.items.is_empty()
+            || children.items.len() > MAX_SUBAGENT_CHANGES
+            || children.items.iter().any(|child| !plan.coverage.includes(child.change_rev))
         {
             return Err(StoreError::InconsistentState.into());
         }
@@ -387,6 +388,50 @@ pub(crate) struct CommitDocs {
     scope: DocsScope,
     coverage: DocsCoverage,
     entries: Vec<TimelineEntry>,
+}
+
+/// Facts from the same statement snapshot, or a post-lock probe when the
+/// initial snapshot can predate a lock wait. A child can write on another node.
+#[derive(Clone, Copy)]
+pub(crate) struct PublicationScope {
+    pub owner_enabled: bool,
+    pub children_changed: bool,
+    pub pending_children: bool,
+}
+
+impl PublicationScope {
+    pub(crate) fn current(self) -> bool {
+        self.owner_enabled && !self.children_changed && !self.pending_children
+    }
+}
+
+/// A receipt can supply cards and the agent, never the inbox or blocked waits.
+#[derive(Clone, Copy)]
+pub(crate) struct CommitHead {
+    pub owner_enabled: bool,
+    pub main: bool,
+    pub suspended: bool,
+    pub rev: i64,
+    pub agent_rev: i64,
+    pub inbox_rev: i64,
+    pub last_child_change: Option<i64>,
+    pub pending_children: bool,
+}
+
+impl CommitHead {
+    pub(crate) fn direct_plan(self, previous: i64, version: i64) -> Option<PublicationPlan> {
+        let scope = PublicationScope {
+            owner_enabled: self.owner_enabled,
+            children_changed: self.last_child_change.is_some_and(|rev| !(0..=previous).contains(&rev)),
+            pending_children: self.pending_children,
+        };
+        if !self.main || self.suspended || self.rev != version || !scope.current() {
+            return None;
+        }
+        let plan = PublicationWindow::new(previous, version).ok()?
+            .plan(self.rev, self.agent_rev, self.inbox_rev, scope.children_changed).ok()?;
+        (!plan.inbox).then_some(plan)
+    }
 }
 
 impl CommitDocs {

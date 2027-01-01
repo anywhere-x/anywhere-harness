@@ -9,6 +9,8 @@ mod subagent_directory;
 mod subagent_status;
 pub(super) mod watermarks;
 
+use crate::store::observe::card::{Card, CardFields, decode_card};
+use crate::store::observe::agent::{AgentParts, open_tool_ids};
 use std::{
     collections::BTreeMap,
     future::Future,
@@ -33,17 +35,16 @@ use crate::store::{
     journal::checked_fields,
     observe::{
         SubagentPage, SubagentPageCursor, AgentSnapshot, AgentStatus, AgentSummary, CompletedRun, ContextEntry, ContextSnapshot, ContextSourceCard,
-        ContextUsageSummary, ContextWireInput, DebugJournalStore, InboxItem, InboxSnapshot,
-        JournalPage, JournalRow, JournalWindow, MAX_TIMELINE_CHANGES, MAX_TIMELINE_RUNS, ModelSummary,
+        ContextWireInput, DebugJournalStore, InboxItem, InboxSnapshot,
+        JournalPage, JournalRow, JournalWindow, MAX_TIMELINE_CHANGES, MAX_TIMELINE_RUNS,
         ObserveAuthorization, ObserveError, ObserveStore, ObserveTarget, ObservationWatermark,
-        PermissionSummary,
         RevisionFloor, SessionHistoryCursor, SessionHistoryRead, SessionObservationTarget,
         SessionStatusItem, SessionTimelineOpening, SessionTimelinePage, SubagentsSnapshot,
         Timeline, TimelineChanges, TimelineCoordinate,
         TimelineEntry, TimelineGroup, TimelineKind, TimelineSelection,
         authorized_watermark, decode_public_metadata, inbox_content, journal_fields, journal_source,
         projection::{TerminalCoordinates, timeline_patches},
-        decode_timeline_card, raw_fields, selected_fields, timeline_fields, validate_tool_card,
+        raw_fields,
         validated_sessions,
     },
     valid_identifier,
@@ -725,13 +726,8 @@ impl ObserveStore for MysqlProvider {
                         &target.session, &target.agent,
                     )? {
                         let available = wire.bind_resolved_tools(field(&row, "tool_sources")?).is_some();
-                        if available {
-                            let run_id = if field::<&str>(&row, "status")? == "running" {
-                                field::<Option<&str>>(&row, "run_id")?
-                            } else {
-                                None
-                            };
-                            wire.compaction_archives = super::compaction::compaction_archives(conn, &product, &target.session, &target.agent, run_id, crate::store::compaction::archive_limit(wire.prompt_config())).await?;
+                        if available && field::<bool>(&row, "needs_archive_directory")? {
+                            wire.compaction_archives = super::compaction::compaction_archives(conn, &product, &target.session, &target.agent, crate::store::compaction::archive_limit(wire.prompt_config())).await?;
                         }
                         snapshot.set_wire_result(available.then_some(wire));
                     }
@@ -1142,11 +1138,7 @@ const AGENT_SUMMARY: &str = "a.agent_id COLLATE utf8mb4_0900_ai_ci AS agent_id,
     a.started_at, a.finished_at, a.last_completed, a.metadata, a.blocks IS NOT NULL AS suspended";
 const AGENT_EXTRA: &str = "a.product_id COLLATE utf8mb4_0900_ai_ci AS catalogue_product,
     a.inbox_rev, a.step, a.open_tools, a.timeline_reset_rev, a.context_used, a.model_metrics,
-    (a.context_archive_seq <> 0 OR EXISTS (
-        SELECT 1 FROM view_timeline c FORCE INDEX (view_timeline_compaction)
-        WHERE c.product_id = a.product_id AND c.session_id = a.session_id
-          AND c.kind = 'context.compaction'
-    )) AS needs_archive_directory,
+    (a.context_archive_seq <> 0 OR a.compaction_archives IS NOT NULL) AS needs_archive_directory,
     a.config_request_id COLLATE utf8mb4_0900_ai_ci AS config_request_id, a.config, a.tool_sources,
     a.config_seq, a.parent_agent_id IS NULL AS is_main, a.folded_through, a.inherited_subagents, a.last_input_at";
 const COMPLETED_ID: &str = "(SELECT t.entry_key COLLATE utf8mb4_0900_ai_ci
@@ -1464,83 +1456,20 @@ fn summary(row: &MySqlRow) -> Result<AgentSummary, ObserveError> {
     })
 }
 
-/// Everything the agent document is built from, already decoded. The committed
-/// read fills it from one authorized row; a committing transaction fills it from
-/// the fence and its own plan, so both produce the document the same way.
-pub(super) struct AgentParts<'a> {
-    pub(super) model_metrics: Option<&'a str>,
-    pub(super) agent_id: &'a str,
-    pub(super) summary: AgentSummary,
-    pub(super) last_input_at: Option<f64>,
-    pub(super) step: i64,
-    pub(super) tool_call_ids: Vec<String>,
-    pub(super) tool_sources: Option<&'a str>,
-    pub(super) inherited_subagents: Option<&'a str>,
-    pub(super) config_request_id: Option<&'a str>,
-    pub(super) config: Option<&'a str>,
-    pub(super) context_used: Option<u64>,
-}
-
-/// The agent document without its context projection. Pure: nothing here reads.
-pub(super) fn agent_document(parts: AgentParts<'_>) -> Result<AgentSnapshot, ObserveError> {
-    let config = parts
-        .config
-        .map(raw_fields)
-        .transpose()?
-        .unwrap_or_default();
-    let config_section = |key, keys: &[&str]| {
-        config
-            .get(key)
-            .and_then(|value| raw_fields(value.get()).ok())
-            .map(|fields| selected_fields(&fields, keys))
-    };
-    let catalog = crate::store::observe::catalog_observation_config(&config)?;
-    let model = match catalog.as_ref() {
-        Some(config) => config.get("model").and_then(Value::as_object).and_then(model_summary),
-        None => config_section("model", &["id", "name", "provider", "thinking_level"])
-            .and_then(|model| model_summary(&model)),
-    };
-    let permission = config_section("permission", &["preset", "name", "presence", "attitude"])
-        .and_then(|p| {
-            Some(PermissionSummary {
-                preset: str_field(&p, "preset").map(str::to_owned),
-                name: str_field(&p, "name").map(str::to_owned),
-                presence: str_field(&p, "presence")?.to_owned(),
-                attitude: str_field(&p, "attitude")?.to_owned(),
-            })
-        });
-    let context_usage = ContextUsageSummary::from_config(&config, catalog.as_ref(), parts.context_used);
-    Ok(AgentSnapshot {
-        model_metrics: crate::store::model_metrics::ModelMetrics::read(parts.model_metrics)?,
-        agent_id: parts.agent_id.to_owned(),
-        last_activity_at: parts.summary.started_at.into_iter().chain(parts.last_input_at).reduce(f64::max),
-        summary: parts.summary,
-        step: parts.step,
-        tool_call_ids: parts.tool_call_ids,
-        tool_sources: crate::store::tool_sources::ToolSourceSummaries::decode(parts.tool_sources)?.into_list(),
-        inherited_subagents: crate::store::rewind_fork::InheritedSubagent::decode(parts.inherited_subagents)?,
-        config_request_id: parts.config_request_id.map(str::to_owned),
-        model,
-        permission,
-        workspace: crate::store::observe::WorkspaceSummary::from_config(&config),
-        context_usage,
-    })
-}
-
 fn snapshot_head(session: &str, row: &MySqlRow) -> Result<(AgentSnapshot, Option<ContextWireInput>), ObserveError> {
-    let agent = agent_document(AgentParts {
+    let agent = AgentParts {
         model_metrics: field(row, "model_metrics")?,
         agent_id: field(row, "agent_id")?,
         summary: summary(row)?,
         last_input_at: field(row, "last_input_at")?,
         step: field(row, "step")?,
-        tool_call_ids: open_tool_ids(row)?,
+        tool_call_ids: open_tool_ids(field(row, "open_tools")?)?,
         tool_sources: field(row, "tool_sources")?,
         inherited_subagents: field(row, "inherited_subagents")?,
         config_request_id: field(row, "config_request_id")?,
         config: field(row, "config")?,
         context_used: super::run_state::optional_unsigned(field(row, "context_used")?)?,
-    })?;
+    }.document()?;
     let wire = if agent.context_usage.is_some() {
         ContextWireInput::from_effective_config(
             field(row, "config")?, field(row, "config_seq")?, field(row, "is_main")?, field(row, "context_used")?,
@@ -1555,13 +1484,9 @@ async fn snapshot(conn: &mut MySqlConnection, session: &str, row: MySqlRow) -> R
     if let Some(mut wire) = wire {
         let product_id: &str = field(&row, "catalogue_product")?;
         let target = Target { session: session.to_owned(), agent: agent.agent_id.clone() };
-        let run_id = (agent.summary.status == AgentStatus::Running)
-            .then_some(agent.summary.run_id.as_deref()).flatten();
-        // The directory spans all agents in the session. Only a zero usage
-        // watermark AND no compaction cards prove that its default is exact.
         if field::<bool>(&row, "needs_archive_directory")? {
             wire.compaction_archives = super::compaction::compaction_archives(
-                conn, product_id, session, &agent.agent_id, run_id,
+                conn, product_id, session, &agent.agent_id,
                 crate::store::compaction::archive_limit(wire.prompt_config()),
             ).await?;
         }
@@ -1641,13 +1566,21 @@ async fn inbox_payload(
     if count == 0 {
         return Ok(InboxSnapshot { rev, items: Vec::new() });
     }
-    let rows = query(
-        "SELECT i.arrival, r.received_at, i.kind COLLATE utf8mb4_0900_ai_ci AS kind, i.title, i.body,
-                i.request_id COLLATE utf8mb4_0900_ai_ci AS request_id, i.metadata, i.attachments,
-                i.origin, COALESCE(i.requested_wake, i.wake) AS requested_wake, i.compaction_intent, i.input_format
+    let sql = format!(
+        "SELECT {INBOX_FIELDS}
          FROM inbox i LEFT JOIN inbox_receipt r USING (arrival) WHERE i.session_id = ? AND i.agent_id = ?
-           AND i.product_id = ? AND i.kind <> 'system_notice' ORDER BY i.arrival LIMIT ?",
-    ).bind(&target.session).bind(&target.agent).bind(product_id).bind(count).fetch_all(conn).await.map_err(backend)?;
+           AND i.product_id = ? AND i.kind <> 'system_notice' ORDER BY i.arrival LIMIT ?"
+    );
+    let rows = query(&sql).bind(&target.session).bind(&target.agent).bind(product_id).bind(count)
+        .fetch_all(conn).await.map_err(backend)?;
+    decode_inbox(&rows, rev)
+}
+
+const INBOX_FIELDS: &str = "i.arrival, r.received_at, i.kind COLLATE utf8mb4_0900_ai_ci AS kind, i.title, i.body,
+                i.request_id COLLATE utf8mb4_0900_ai_ci AS request_id, i.metadata, i.attachments,
+                i.origin, COALESCE(i.requested_wake, i.wake) AS requested_wake, i.compaction_intent, i.input_format";
+
+fn decode_inbox(rows: &[MySqlRow], rev: i64) -> Result<InboxSnapshot, ObserveError> {
     let items = rows
         .iter()
         .map(|row| {
@@ -1686,39 +1619,12 @@ const CARD_FIELDS: &str = "t.seq, t.idx, t.entry_key COLLATE utf8mb4_0900_ai_ci 
     t.last_seq, t.rev, t.run_id COLLATE utf8mb4_0900_ai_ci AS run_id, t.step,
     t.kind COLLATE utf8mb4_0900_ai_ci AS kind, t.payload";
 
-struct Card {
-    coordinate: TimelineCoordinate,
-    key: String,
-    last_seq: i64,
-    rev: i64,
-    run_id: Option<String>,
-    step: Option<i64>,
-    kind: TimelineKind,
-    payload: Map<String, Value>,
-}
-
 fn decode_cards(rows: Vec<MySqlRow>) -> Result<Vec<Card>, ObserveError> {
-    rows.into_iter()
-        .map(|row| {
-            let kind = TimelineKind::parse(field(&row, "kind")?)?;
-            let key: String = field(&row, "entry_key")?;
-            let run_id: Option<String> = field(&row, "run_id")?;
-            let payload = decode_timeline_card(kind, run_id.as_deref(), &key, field(&row, "payload")?)?;
-            Ok(Card {
-                coordinate: TimelineCoordinate {
-                    seq: field(&row, "seq")?,
-                    idx: field(&row, "idx")?,
-                },
-                key,
-                last_seq: field(&row, "last_seq")?,
-                rev: field(&row, "rev")?,
-                run_id,
-                step: field(&row, "step")?,
-                kind,
-                payload,
-            })
-        })
-        .collect()
+    rows.iter().map(|row| decode_card((
+        field(row, "seq")?, field(row, "idx")?, field(row, "entry_key")?, field(row, "last_seq")?,
+        field(row, "rev")?, field(row, "run_id")?, field(row, "step")?,
+        field::<&str>(row, "kind")?, field::<&str>(row, "payload")?,
+    ))).collect()
 }
 
 /// The next-generation timeline read over one authorized snapshot
@@ -1878,29 +1784,6 @@ async fn session_timeline_cards(
     let next = has_more.then(|| cards[0].coordinate);
     let items = public_entries(target, cards, rev)?;
     Ok(SessionTimelinePage { opening: None, items, before: next, complete_run_ids: Vec::new() })
-}
-
-/// The dispatched tool call ids of an agent row, oldest first: the calls whose
-/// dispatch is open (no end recorded). Shared by `snapshot` and the opening.
-fn open_tool_ids(row: &MySqlRow) -> Result<Vec<String>, ObserveError> {
-    let mut dispatched = Vec::new();
-    if let Some(open_tools) = field::<Option<&str>>(row, "open_tools")? {
-        let tools: Vec<Value> =
-            serde_json::from_str(open_tools).map_err(|_| StoreError::InconsistentState)?;
-        for tool in tools {
-            if let Some(seq) = tool.get("dispatched").and_then(Value::as_u64)
-                && tool.get("ended").is_some_and(Value::is_null)
-            {
-                let call = tool
-                    .get("call_id")
-                    .and_then(Value::as_str)
-                    .ok_or(StoreError::InconsistentState)?;
-                dispatched.push((seq, call.to_owned()));
-            }
-        }
-    }
-    dispatched.sort_unstable_by_key(|(seq, _)| *seq);
-    Ok(dispatched.into_iter().map(|(_, id)| id).collect())
 }
 
 async fn timeline_page(
@@ -2214,36 +2097,8 @@ fn public_entries(
     cards.into_iter().map(|card| public_entry(target, card, rev)).collect()
 }
 
-fn public_entry(
-    target: &Target,
-    mut card: Card,
-    rev: i64,
-) -> Result<TimelineEntry, ObserveError> {
-    if card.rev < 0
-        || card.rev > rev
-        || (card.kind == TimelineKind::Run && card.run_id.as_deref() != Some(&card.key))
-    {
-        return Err(StoreError::InconsistentState.into());
-    }
-    let replaces = card
-        .payload
-        .remove("replaces")
-        .map(|value| serde_json::from_value(value).map_err(|_| StoreError::InconsistentState))
-        .transpose()?
-        .unwrap_or_default();
-    validate_tool_card(card.kind, card.run_id.as_deref(), &card.key, card.last_seq, &mut card.payload)?;
-    Ok(TimelineEntry {
-        agent_id: target.agent.clone(),
-        coordinate: card.coordinate,
-        entry_key: card.key,
-        last_seq: card.last_seq,
-        rev: card.rev,
-        run_id: card.run_id,
-        step: card.step,
-        kind: card.kind,
-        replaces,
-        payload: timeline_fields(card.kind, &card.payload),
-    })
+fn public_entry(target: &Target, card: Card, rev: i64) -> Result<TimelineEntry, ObserveError> {
+    crate::store::observe::card::public_entry(&target.agent, card, rev)
 }
 
 async fn journal_page(
@@ -2427,16 +2282,6 @@ fn decode_context_snapshot(rows: Vec<MySqlRow>, rev: i64) -> Result<ContextSnaps
 
 fn str_field<'a>(fields: &'a Map<String, Value>, name: &str) -> Option<&'a str> {
     fields.get(name).and_then(Value::as_str)
-}
-
-/// The public model summary of a catalogue entry, from its Runtime-facing fields.
-fn model_summary(model: &Map<String, Value>) -> Option<ModelSummary> {
-    Some(ModelSummary {
-        id: str_field(model, "id").map(str::to_owned),
-        name: str_field(model, "name")?.to_owned(),
-        provider: str_field(model, "provider")?.to_owned(),
-        thinking_level: str_field(model, "thinking_level").map(str::to_owned),
-    })
 }
 
 fn json_param(values: &(impl serde::Serialize + ?Sized)) -> Result<String, StoreError> {

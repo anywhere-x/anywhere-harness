@@ -344,6 +344,16 @@ pub(crate) trait MessageBus: Send + Sync {
         Box::pin(std::future::ready(Ok(false)))
     }
 
+    /// An exact terminal preview may retire together with its writer.
+    /// Without a document this is allowed only if the same operation
+    /// establishes that nobody is watching. False means no mutation.
+    fn try_finish_preview<'a>(
+        &'a self, _target: Target<'a>, _binding: &'a LiveBinding, _run_id: &'a str,
+        _preview: &'a ConfirmedPreview, _docs: Option<&'a DocsBatch>,
+    ) -> BusFuture<'a, bool> {
+        Box::pin(std::future::ready(Ok(false)))
+    }
+
     /// A provider may combine the step snapshot with the interest check.
     /// Only the complete, still-current base may retire immediately, and
     /// only if that same atomic operation sees no observer.

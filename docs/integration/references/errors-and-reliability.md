@@ -46,7 +46,7 @@
 | 症状或代码 | 先核对 |
 |---|---|
 | `UNAUTHORIZED / FORBIDDEN` | 产品登录态与引擎产品身份分开排查；核对已绑定连接、双版本和用户权限。禁止失败后自动重新注册或刷新身份重放业务写入 |
-| `INVALID_CONFIG / MODEL_CONFIG_REQUIRED` | 首条消息是否有完整目录、引用存在的 `model_id`、根权限及正确封存；`config` 与 `config_patch` 是否互斥。未知 `preset` 不得改成 `name` 掩盖，子代理合法引用也不能删 |
+| `INVALID_CONFIG` | 首条消息是否有完整目录、引用存在的 `model_id`、根权限及正确封存；`config` 与 `config_patch` 是否互斥。未知 `preset` 不得改成 `name` 掩盖，子代理合法引用也不能删 |
 | `DEVICE_UNSUPPORTED / DEVICE_UNREACHABLE / DEVICE_TLS_VERIFICATION_FAILED` | 分别检查执行能力与部署、目标连通性、设备身份及证书信任；不绕过证书验证，不回退到宿主 |
 | `INPUT_NOT_FOUND / BLOCK_NOT_FOUND / ARCHIVE_BLOCKED` | 刷新队列、开放等待或归档条件。归档受阻可看 `archiveDetails` 的活动、等待项数及排队数；不要盲目强制关闭 |
 | 页面只有首屏或重复气泡 | 检查 POST 路径、事件流类型、代理缓冲、`update` 的 `id`、目标代理及单一订阅；检查 `replaces`、`inbox_arrival` 是否在转发和投影中保留 |

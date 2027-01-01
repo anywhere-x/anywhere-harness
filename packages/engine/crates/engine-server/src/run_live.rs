@@ -2097,6 +2097,29 @@ impl<S: LeaseStore + CommittedDocsStore> Consumer<'_, S> {
             }
             return;
         }
+        if commit.retire == RunLiveCommit::Ended
+            && let Some(binding) = &self.binding
+            && let Some(preview) = self.confirmed_preview.take()
+        {
+            let run = &self.attachment.run;
+            let docs = commit.cue.as_ref()
+                .and_then(|cue| cue.ready(target(run)))
+                .filter(|docs| docs.coverage().to_rev == commit.revision);
+            // The last acknowledgment is only a traffic hint. Redis checks
+            // current interest before retiring anything without documents.
+            if !preview.published || docs.is_some() {
+                let packet = if preview.published { docs.map(AsRef::as_ref) } else { None };
+                let finish = self.bus.try_finish_preview(target(run), binding, &run.run_id, &preview, packet);
+                match timeout(OPERATION_BUDGET, finish).await {
+                    Ok(Ok(true)) => return,
+                    Ok(Ok(false)) => {}
+                    _ => {
+                        self.request_repair(commit.revision, commit.retire);
+                        return;
+                    }
+                }
+            }
+        }
         if !self.publish_docs(&commit).await {
             self.request_repair(commit.revision, commit.retire);
         } else if commit.retire == RunLiveCommit::Ended {

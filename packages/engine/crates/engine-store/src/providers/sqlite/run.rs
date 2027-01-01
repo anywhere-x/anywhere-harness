@@ -695,10 +695,8 @@ pub(super) struct AgentDocumentSource {
     pub(super) config_request_id: Option<String>,
     pub(super) tool_sources: Option<String>,
     pub(super) inherited_subagents: Option<String>,
-    /// A subagent is registered under this agent. Its directory is versioned by
-    /// this agent's revision and travels with every later batch, and reading it
-    /// is the authorized reader's, not the commit's.
-    pub(super) directory: bool,
+    pub(super) last_child_change: Option<i64>,
+    pub(super) pending_children: bool,
 }
 
 impl AgentDocumentSource {
@@ -719,7 +717,8 @@ impl AgentDocumentSource {
             config: row.get(22)?,
             config_request_id: row.get(23)?,
             tool_sources: row.get(24)?,
-            directory: row.get(25)?,
+            last_child_change: row.get(25)?,
+            pending_children: row.get(32)?,
             inherited_subagents: row.get(27)?,
             last_input_at: row.get(29)?,
         }))
@@ -925,14 +924,18 @@ pub(super) fn read_agent_state_for_commit(
                     CASE WHEN ?3 THEN config END,
                     CASE WHEN ?3 THEN config_request_id END,
                     CASE WHEN ?3 THEN tool_sources END,
-                    CASE WHEN ?3 THEN EXISTS (SELECT 1 FROM view_agent AS c
+                    CASE WHEN ?3 THEN (SELECT c.subagent_change_rev FROM view_agent AS c
                         WHERE c.session_id = view_agent.session_id
                           AND c.parent_agent_id = view_agent.agent_id
                           AND c.product_id = view_agent.product_id
-                          AND c.creation_state IN ('dispatched', 'created')) END,
+                        ORDER BY c.subagent_change_rev DESC LIMIT 1) END,
                     product_id, CASE WHEN ?3 THEN inherited_subagents END,
                     json_extract(config_sources, '$.mcps'), CASE WHEN ?3 THEN last_input_at END,
-                    environment_notice_step, model_metrics
+                    environment_notice_step, model_metrics,
+                    CASE WHEN ?3 THEN EXISTS (SELECT 1 FROM view_agent AS c
+                        WHERE c.product_id = view_agent.product_id AND c.session_id = view_agent.session_id
+                          AND c.parent_agent_id = view_agent.agent_id
+                          AND c.creation_state = 'created' AND c.blocks IS NOT NULL) END
              FROM view_agent WHERE session_id = ?1 AND agent_id = ?2 AND creation_state = 'created'
                AND product_id = ?4",
         )?

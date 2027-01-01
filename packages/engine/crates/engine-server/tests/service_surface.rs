@@ -1,5 +1,5 @@
 // @proves SK-10
-// @scenario sdk-error-catalog@2603ba1c3961ee49
+// @scenario sdk-error-catalog@0eebb9cd6ef4c372
 // @scenario device-entry-addressing@fedec4b15af31add
 // @scenario sdk-entry@04efaec07c7e23c7
 // @scenario sdk-request-idempotent@cfe6e3c54b2034f7
@@ -12,17 +12,11 @@
 //! `INVALID_ARGUMENT` instead of inventing one.
 //!
 //! The static table below is generated from the machine contract
-//! `semantic/specs/05-sdk/contracts/openapi.json` (`x-errors.catalog`, 38
+//! `semantic/specs/05-sdk/contracts/openapi.json` (`x-errors.catalog`, 37
 //! codes); edit both sides together.
 //!
-//! Two catalog codes have no HTTP provocation in this harness and are
-//! pinned on an explicit remainder list instead (each with its reason):
-//! - `DEVICE_TLS_VERIFICATION_FAILED`: provoking it needs a TLS server that
-//!   presents an untrusted certificate; no such fixture exists in this crate;
-//! - `MODEL_CONFIG_REQUIRED`: no Engine path raises it. A message submitted
-//!   without any configuration is accepted and then rejected at the execution
-//!   point as `INVALID_CONFIG` (the journal probe asserts that), so there is
-//!   no response to provoke until the catalogue row and the implementation agree.
+//! Provoking `DEVICE_TLS_VERIFICATION_FAILED` needs a TLS server presenting
+//! an untrusted certificate, so that code is pinned in the remainder list.
 //!
 //! `ENGINE_UNAVAILABLE` is provoked over HTTP by a real Store fault: with the
 //! `products` table renamed out of the way, `product_auth_snapshot` fails and
@@ -91,7 +85,7 @@ const MAIN: &str = "m";
 
 /// The closed catalog: (code, HTTP status), from
 /// `semantic/specs/05-sdk/contracts/openapi.json` `x-errors.catalog`.
-const CATALOG: [(&str, u16); 38] = [
+const CATALOG: [(&str, u16); 37] = [
     ("FORBIDDEN", 403),
     ("UNAUTHORIZED", 401),
     ("INVALID_ARGUMENT", 400),
@@ -128,15 +122,13 @@ const CATALOG: [(&str, u16); 38] = [
     ("PROCESS_LOG_UNAVAILABLE", 400),
     ("DEVICE_UNREACHABLE", 400),
     ("DEVICE_TLS_VERIFICATION_FAILED", 400),
-    ("MODEL_CONFIG_REQUIRED", 400),
     ("SESSION_ARCHIVED", 400),
 ];
 
 /// Catalog codes without an HTTP provocation in this harness; see the module
 /// comment. The list itself is pinned: removing a code from the catalog or
 /// adding one must touch this test.
-const REMAINDER: [&str; 2] =
-    ["DEVICE_TLS_VERIFICATION_FAILED", "MODEL_CONFIG_REQUIRED"];
+const REMAINDER: [&str; 1] = ["DEVICE_TLS_VERIFICATION_FAILED"];
 
 fn config(base_url: &str, name: &str) -> Value {
     json!({

@@ -72,19 +72,18 @@ function reminder(kind, title, body) {
 }
 
 // CF-19 golden values derived from the fixed benchmark inputs, independently of either observed receipt.
-export function expectedEnvironment(model, permission, project, subagentModels = [], deviceOs = '', isMain = true) {
-  const identity = `openai-responses/${model}`;
+export function expectedEnvironment(model, permission, project, subagentModels = [], deviceOs = '', isMain = true, modelId = model) {
+  const identity = model;
   const capability = 'text input';
   const modelInit = `- Model: ${codeSpan(identity)}\n- Input capability: ${capability}`;
-  const catalogue = subagentModels.map(({ id, label = id }) => ({ id, label }));
+  const catalogue = subagentModels.map(({ id, label = id }) => ({ id, label, reference: label }));
   const directory = [
     '### Available models for subagents',
     '',
-    'For automatic selection, use a listed `model:level` choice. A unique display name can replace the model ID.',
+    'For automatic selection, use a listed `model:level` choice.',
     '',
-    ...catalogue.flatMap(({ id, label }) => [
+    ...catalogue.flatMap(({ label }) => [
       `- **${codeSpan(label)}**`,
-      `  - Model ID: ${codeSpan(id)}`,
       '  - Model choices: none available for explicit selection',
     ]),
   ].join('\n');
@@ -93,7 +92,7 @@ export function expectedEnvironment(model, permission, project, subagentModels =
     : '';
   return {
     snapshot: {
-      version: 1, model: { identity, capability, catalogue_format: catalogue.length ? 1 : 0,
+      version: 1, model: { identity, key: `id:${modelId}`, capability, catalogue_format: catalogue.length ? 1 : 0,
         ...(catalogue.length && { subagent_models: catalogue }) }, permission,
       workspaces: project ? { [WORKSPACE_ID]: { name: '', path: project.workspace, device_id: project.deviceId,
         device: { name: '', description: '', os: deviceOs, ...deviceShell(deviceOs) } } } : {},
@@ -109,7 +108,7 @@ export function expectedEnvironment(model, permission, project, subagentModels =
   };
 }
 
-function workflowEnvironment(scenario, project) {
+function workflowEnvironment(scenario, project, coldChild = false, coldResume = false) {
   // The launcher starts a private native HTTP file Device for each session in
   // each wave. Its platform is the driver's platform, not an observed output.
   // On a single node the parent's Write makes these facts available to P2
@@ -117,12 +116,17 @@ function workflowEnvironment(scenario, project) {
   const os = { darwin: 'darwin', linux: 'linux', win32: 'windows' }[process.platform] ?? 'posix';
   const parent = scenario === PARENT;
   const catalogue = parent ? WORKFLOW_SUBAGENT_MODELS : [];
-  const baseline = expectedEnvironment(`${scenario}-v1`, WORKFLOW_PERMISSION, project, catalogue, parent ? '' : os, parent);
-  if (!parent) return [{ step: 0, ...baseline }];
-  const { snapshot } = expectedEnvironment(`${scenario}-v1`, WORKFLOW_PERMISSION, project, catalogue, os);
-  return [{ step: 0, ...baseline }, { step: 1, snapshot, reminders: [
+  const baseline = expectedEnvironment(`${scenario}-v1`, WORKFLOW_PERMISSION, project, catalogue, parent || coldChild ? '' : os, parent, scenario);
+  if (!parent && !coldChild) return [{ step: 0, ...baseline }];
+  const { snapshot } = expectedEnvironment(`${scenario}-v1`, WORKFLOW_PERMISSION, project, catalogue, os, parent, scenario);
+  const notices = [{ step: 0, ...baseline }, { step: 1, snapshot, reminders: [
     reminder('workspace_list_change', 'Available Workspaces Changed', workspaceText(project, os)),
   ] }];
+  // The parent can resume after WaitMailbox on a third node with no local Device facts.
+  if (parent && coldResume) notices.push({ step: 3, snapshot: baseline.snapshot, reminders: [
+    reminder('workspace_list_change', 'Available Workspaces Changed', workspaceText(project, '')),
+  ] });
+  return notices;
 }
 
 function isEnvironmentNotice(row) {
@@ -139,7 +143,7 @@ export function matchesEnvironmentNotice(row, runId, { snapshot, reminders, step
 }
 
 // Responses carries each reminder as a user item stamped with the committed row time.
-export function environmentInput(input, { reminders }, firstTurn, change) {
+export function environmentInput(input, { reminders }, firstTurn, change, firstCall = PARENT_CALLS[0]) {
   if (!Array.isArray(input)) return null;
   const positions = [];
   for (const [index, item] of input.entries()) {
@@ -157,12 +161,11 @@ export function environmentInput(input, { reminders }, firstTurn, change) {
     matchesWireReminder(input[start + index], expected, occurredAt))) return null;
   if (!change) return { start, occurredAt };
 
-  // The change belongs immediately after the first Write result and before
-  // DispatchSubagent. Later native turns keep that same history item in place.
+  // Device discovery follows the first Write (parent) or Read (remote child).
   const changeIndex = end + 2;
   if (positions.at(-1) !== changeIndex || input[end]?.type !== 'function_call' ||
-      input[end].call_id !== PARENT_CALLS[0] || input[end + 1]?.type !== 'function_call_output' ||
-      input[end + 1].call_id !== PARENT_CALLS[0]) return null;
+      input[end].call_id !== firstCall || input[end + 1]?.type !== 'function_call_output' ||
+      input[end + 1].call_id !== firstCall) return null;
   const changeOccurredAt = reminderTime(input[changeIndex]);
   if (!changeOccurredAt || !matchesWireReminder(input[changeIndex], change, changeOccurredAt)) return null;
   return { start, occurredAt, changeIndex, changeOccurredAt };
@@ -207,15 +210,15 @@ function hasInput(input, text) {
 }
 
 export function summarizeWorkflowAttempts(calls) {
-  const phases = new Map([[PARENT, 4], [CHILD, 2]]);
-  const knownTools = new Set([...PARENT_TOOLS, ...CHILD_TOOLS, 'Edit', 'apply_patch']);
+  const phases = new Map([[PARENT, 4], [CHILD, 2], [coordinator, 5], [reviewer, 1]]);
+  const knownTools = new Set([...PARENT_TOOLS, ...CHILD_TOOLS, ...COORDINATION_TOOLS, 'Edit', 'apply_patch']);
   return calls.slice(0, 12).map(({ scenario, turn, status, tool_names: names, mock_error_code }) => {
     const count = phases.get(scenario);
     const index = turn === null ? 1 : Array.from({ length: count ?? 0 }, (_, i) => i + 2)
       .find(i => i <= count && turn === `${scenario}.${i}`);
     const errorCode = /^[A-Z][A-Z0-9_]{0,63}$/.test(mock_error_code) ? mock_error_code : null;
     return {
-      role: scenario === PARENT ? 'parent' : scenario === CHILD ? 'child' : 'unknown',
+      role: [PARENT, coordinator].includes(scenario) ? 'parent' : [CHILD, reviewer].includes(scenario) ? 'child' : 'unknown',
       turn: count ? index ?? null : null,
       status: Number.isInteger(status) && status >= 100 && status <= 599 ? status : null,
       ...(errorCode && { error_code: errorCode }),
@@ -224,13 +227,13 @@ export function summarizeWorkflowAttempts(calls) {
   });
 }
 
-export function validateWorkflowMock(calls, requestId, childId, project) {
+export function validateWorkflowMock(calls, requestId, childId, project, coldChild = false, coldResume = false) {
   if (calls.length !== 6) return 'workflow_model_count';
   for (const [scenario, names, callIds] of [[PARENT, PARENT_TOOLS, PARENT_CALLS], [CHILD, CHILD_TOOLS, CHILD_CALLS]]) {
     const turns = calls.filter(call => call.scenario === scenario);
     if (turns.length !== callIds.length + 1) return 'workflow_model_role_count';
     if (!project?.workspace || !project.deviceId) return 'workflow_model_environment';
-    const [baseline, change] = workflowEnvironment(scenario, project);
+    const [baseline, change, resume] = workflowEnvironment(scenario, project, coldChild, coldResume);
     let firstEnvironment, postWriteEnvironment;
     for (const [index, call] of turns.entries()) {
       const outputs = Array.isArray(call.input) && call.input.filter(item => item.type === 'function_call_output');
@@ -246,7 +249,13 @@ export function validateWorkflowMock(calls, requestId, childId, project) {
           call.response_end_ms < call.response_write_ms) {
         return 'workflow_model_http';
       }
-      const environment = environmentInput(call.input, baseline, index === 0, index > 0 && change?.reminders[0]);
+      let input = call.input;
+      if (resume && index === 3) {
+        const item = input.at(-1), time = reminderTime(item);
+        if (!time || !matchesWireReminder(item, resume.reminders[0], time)) return 'workflow_model_environment';
+        input = input.slice(0, -1);
+      }
+      const environment = environmentInput(input, baseline, index === 0, index > 0 && change?.reminders[0], callIds[0]);
       if (!environment) return 'workflow_model_environment';
       const { start, occurredAt, changeIndex, changeOccurredAt } = environment;
       if (index === 0) firstEnvironment = { start, occurredAt };
@@ -300,8 +309,8 @@ function terminal(rows, calls, answer) {
   return { start, end, startedSteps, endedSteps, models, tools };
 }
 
-function hasWorkflowEnvironment(rows, intake, run, scenario, project) {
-  const expected = workflowEnvironment(scenario, project);
+function hasWorkflowEnvironment(rows, intake, run, scenario, project, coldChild = false, coldResume = false) {
+  const expected = workflowEnvironment(scenario, project, coldChild, coldResume);
   const notices = rows.filter(isEnvironmentNotice);
   return notices.length === expected.length && expected.every((notice, index) => {
     const row = notices[index];
@@ -312,7 +321,7 @@ function hasWorkflowEnvironment(rows, intake, run, scenario, project) {
   });
 }
 
-export function validateWorkflowJournal(facts, { session_id: session, request_id: requestId }, { workspace, deviceId }) {
+export function validateWorkflowJournal(facts, { session_id: session, request_id: requestId }, { workspace, deviceId }, cluster = false) {
   const main = facts.filter(row => row.agent_id === AGENT);
   const children = facts.filter(row => row.agent_id !== AGENT);
   const id = children[0]?.agent_id;
@@ -368,12 +377,16 @@ export function validateWorkflowJournal(facts, { session_id: session, request_id
     return { error: 'workflow_delivery_chain' };
   }
   const project = { workspace, deviceId };
-  if (!hasWorkflowEnvironment(main, initial, parent, PARENT, project) ||
-      !hasWorkflowEnvironment(children, task[0], child, CHILD, project)) {
+  // A remote child may learn Device facts on its first Read. Require both
+  // committed notices and bind the Mock validation to that exact sequence.
+  const coldChild = cluster && children.filter(isEnvironmentNotice).length === 2;
+  const coldResume = cluster && main.filter(isEnvironmentNotice).length === 3;
+  if (!hasWorkflowEnvironment(main, initial, parent, PARENT, project, false, coldResume) ||
+      !hasWorkflowEnvironment(children, task[0], child, CHILD, project, coldChild)) {
     return { error: 'workflow_environment_notice' };
   }
   return {
-    run_id: parent.start.run_id, terminal_seq: parent.end.seq,
+    ...(coldChild && { coldChild }), ...(coldResume && { coldResume }), run_id: parent.start.run_id, terminal_seq: parent.end.seq,
     child: { agent_id: id, run_id: child.start.run_id, request_id: task[0].content.request_id, terminal_seq: child.end.seq },
     return_seq: returned.seq,
     handoff_fact: {
@@ -572,4 +585,101 @@ export async function validateWorkflowFile(workspace) {
   } catch {
     return false;
   }
+}
+
+// A full coordination workflow without a configured Device. Both directory
+// reads are real Store operations. The second must resolve the returned child.
+export const COORDINATION_PROMPT = 'List existing reviewers, delegate one review, await the result and verify the reviewer.';
+export const COORDINATION_TOOLS = ['ListSubagents', 'DispatchSubagent', 'WaitMailbox'];
+const coordinator = 'benchmark-coordination-parent';
+const reviewer = 'benchmark-coordination-child';
+const coordinationCalls = ['bench-before', 'bench-dispatch', 'bench-wait', 'bench-after'];
+
+export function coordinationConfig(url, request) {
+  const config = workflowConfig(url, request, { permission: { preset: 'workspace_default' } });
+  config.agent.tools = COORDINATION_TOOLS;
+  config.subagents[0].tools = ['WaitMailbox'];
+  config.subagents[0].description = 'Review the supplied text and return your result.';
+  config.models[0].extra_headers['x-mock-scenario'] = coordinator;
+  config.models[1].extra_headers['x-mock-scenario'] = reviewer;
+  return config;
+}
+
+function coordinationEnvironment(main) {
+  const id = main ? PARENT : CHILD;
+  return expectedEnvironment(`${id}-v1`, 'execute freely inside all configured workspace roots on the target device; writes outside them need confirmation',
+    undefined, main ? WORKFLOW_SUBAGENT_MODELS : [], '', main, id);
+}
+
+export function validateCoordinationMock(calls, request, childId) {
+  if (calls.length !== 6) return 'coordination_call_count';
+  for (const main of [true, false]) {
+    const name = main ? coordinator : reviewer;
+    const turns = calls.filter(c => c.scenario === name);
+    const tools = main ? COORDINATION_TOOLS : ['WaitMailbox'];
+    if (turns.length !== (main ? 5 : 1)) return 'coordination_role_count';
+    for (const [i, call] of turns.entries()) {
+      if (call.request_id !== request || call.method !== 'POST' || call.path !== '/v1/responses' ||
+          call.turn !== (i ? `${name}.${i + 1}` : null) || call.authorization_present ||
+          call.model !== `${main ? PARENT : CHILD}-v1` || call.stream !== true ||
+          !call.finished || call.status !== 200 || !matchesFunctionTools(call.tool_names, tools) ||
+          !Number.isFinite(call.body_end_ms) || !(call.body_end_ms <= call.response_write_ms &&
+            call.response_write_ms <= call.response_end_ms)) return 'coordination_http';
+      if (!environmentInput(call.input, coordinationEnvironment(main), i === 0)) return 'coordination_environment';
+      const outputs = call.input.filter(item => item.type === 'function_call_output');
+      if (outputs.length !== i || outputs.some((item, j) => item.call_id !== coordinationCalls[j] ||
+          typeof item.output !== 'string')) return 'coordination_outputs';
+      if (main && (!hasInput(call.input, COORDINATION_PROMPT) ||
+          (i >= 2 && !outputs[1].output.includes(childId)) ||
+          (i >= 3 && !hasInput(call.input, CHILD_ANSWER)) ||
+          (i === 4 && !outputs[3].output.includes(childId)))) return 'coordination_result';
+    }
+  }
+  return null;
+}
+
+export function validateCoordinationJournal(facts, row) {
+  const main = facts.filter(f => f.agent_id === AGENT);
+  const children = facts.filter(f => f.agent_id !== AGENT);
+  const id = children[0]?.agent_id;
+  const parent = terminal(main, coordinationCalls, PARENT_ANSWER);
+  const child = terminal(children, [], CHILD_ANSWER);
+  if (!parent || !child || !id || children.some(f => f.agent_id !== id)) return { error: 'coordination_steps' };
+  const inputs = rows => rows.filter(f => f.kind === 'input.received' && !isEnvironmentNotice(f));
+  const [initial, returned] = inputs(main);
+  const [task] = inputs(children);
+  const dispatches = main.filter(f => f.kind === 'tool.dispatched');
+  const created = children.filter(f => f.kind === 'session.created');
+  const childRequest = `d-${row.session_id}-m-${dispatches[1]?.seq}-create_subagent`;
+  const delivery = `d-${row.session_id}-${id}-${child.end.seq}-return_result`;
+  if (inputs(main).length !== 2 || inputs(children).length !== 1 || created.length !== 1 ||
+      initial.content.request_id !== row.request_id || initial.content.messages?.[0]?.content !== COORDINATION_PROMPT ||
+      parent.start.content.trigger?.request_id !== row.request_id || initial.run_id !== parent.start.run_id ||
+      child.start.content.trigger?.request_id !== childRequest || task.content.request_id !== childRequest ||
+      task.content.origin?.agent_id !== AGENT || task.run_id !== child.start.run_id ||
+      created[0].content.parent_agent_id !== AGENT || created[0].content.parent_call_id !== coordinationCalls[1] ||
+      dispatches.length !== 4 || dispatches.some((f, i) => f.content.call_id !== coordinationCalls[i] ||
+        f.step !== i + 1 || f.seq >= parent.tools[i].seq) || dispatches[1].content.child_agent_id !== id ||
+      children.some(f => f.kind === 'tool.dispatched') || returned.content.kind !== 'subagent_result' ||
+      returned.content.origin?.agent_id !== id || returned.content.request_id !== delivery ||
+      returned.run_id !== parent.start.run_id || !JSON.stringify(returned.content.messages).includes(CHILD_ANSWER) ||
+      !(dispatches[1].seq < child.start.seq && child.end.seq < returned.seq && returned.seq < parent.models[3].seq))
+    return { error: 'coordination_delivery' };
+  for (const [rows, run, mainAgent] of [[main, parent, true], [children, child, false]]) {
+    const notices = rows.filter(isEnvironmentNotice);
+    if (notices.length !== 1 || !matchesEnvironmentNotice(notices[0], run.start.run_id, coordinationEnvironment(mainAgent)))
+      return { error: 'coordination_environment_notice' };
+  }
+  try {
+    const before = JSON.parse(parent.tools[0].content.message.content);
+    const after = JSON.parse(parent.tools[3].content.message.content);
+    if (before.total !== 0 || before.agents.length || after.total !== 1 || after.agents.length !== 1 ||
+        after.agents[0].agent_id !== id) return { error: 'coordination_directory' };
+  } catch { return { error: 'coordination_directory' }; }
+  const wait = workflowWaitFact(main, parent, returned, row.session_id);
+  if (wait.status !== 'observed' && !(wait.status === 'missing' && !main.some(f => f.kind.startsWith('wait.')) &&
+      child.end.seq < parent.tools[2].seq)) return { error: 'coordination_wait' };
+  return { run_id: parent.start.run_id, terminal_seq: parent.end.seq,
+    child: { agent_id: id, run_id: child.start.run_id, request_id: childRequest, terminal_seq: child.end.seq },
+    return_seq: returned.seq, handoff_fact: { wait, delivery: traceKey(row.session_id, 'return_result', delivery) } };
 }

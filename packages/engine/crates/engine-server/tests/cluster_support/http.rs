@@ -55,7 +55,6 @@ pub(super) fn request(
                 | "AGENT_NOT_FOUND"
                 | "REQUEST_CONFLICT"
                 | "RUN_NOT_FOUND"
-                | "MODEL_CONFIG_REQUIRED"
                 | "FORBIDDEN"
         )
     });

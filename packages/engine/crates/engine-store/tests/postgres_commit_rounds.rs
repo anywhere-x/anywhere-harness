@@ -3352,6 +3352,41 @@ fn committed(outcome: Result<RunCommitOutcome, StoreError>) -> (RunVersion, RunV
     (previous, version)
 }
 
+#[tokio::test]
+async fn grouped_text_terminals_publish_their_own_committed_intervals() {
+    isolated_with_mask(true, |mut fixture| async move {
+        let group = grouped_sessions(&mut fixture, 4).await;
+        let sessions: Vec<_> = group.sessions.iter().map(String::as_str).collect();
+        let mut opened = group.opened;
+        let rows: Vec<_> = (0..4).map(|i| {
+            let mut rows = detail_terminal(&format!("result-{i} fixture-hidden")).to_vec();
+            rows[1].content.insert("usage".into(), json!({"prompt_tokens": 42, "completion_tokens": 7}));
+            rows
+        }).collect();
+        let (outcomes, _, report) = settle_group(&mut fixture, &sessions, &mut opened, &rows).await;
+        assert_one_group(&report);
+        assert_text_projection_budget(&report);
+        for (session, outcome) in sessions.into_iter().zip(&outcomes) {
+            assert_direct_group_member(&fixture, session, outcome).await;
+        }
+    }).await;
+}
+
+async fn assert_direct_group_member(
+    fixture: &Fixture, session: &str, outcome: &Result<RunCommitOutcome, StoreError>,
+) {
+    use anywhere_engine_store::store::observe::{ObserveTarget, docs::CommittedDocsStore};
+    let Ok(RunCommitOutcome::Committed { previous, version, delta, .. }) = outcome else {
+        panic!("expected fresh grouped commit");
+    };
+    let direct = delta.observation.as_ref().expect("group member uses its own committed projection");
+    let read = fixture.worker.committed_docs(PRODUCT.product_id, ObserveTarget {
+        session_id: session, agent_id: AGENT,
+    }, previous.revision as i64, version.revision as i64).await.unwrap();
+    assert!(direct.encode().unwrap() == read.encode().unwrap(),
+        "group member differs from its authorized reader");
+}
+
 fn assert_one_group(report: &str) {
     assert_eq!(commit_count(report), 1, "the whole group shares one COMMIT\n{report}");
     assert_eq!(statement_calls(report, "INSERT INTO journal"), 1, "one journal statement\n{report}");
@@ -3644,6 +3679,7 @@ async fn a_commit_group_reads_its_members_configuration_once_and_never_per_membe
                 // BEGIN, fences, guard, journal, cards, seal, COMMIT.
                 assert_eq!(total, 7, "a dispatch group adds no statement per member\n{report}");
                 for (i, outcome) in outcomes.into_iter().enumerate() {
+                    assert_direct_group_member(&fixture, sessions[i], &outcome).await;
                     let (previous, version) = committed(outcome);
                     assert_eq!(previous, opened[i].1);
                     opened[i].1 = version;
@@ -3666,6 +3702,7 @@ async fn a_commit_group_reads_its_members_configuration_once_and_never_per_membe
                 // for eight. HEAD sent 8 + members without a wired mask.
                 assert_eq!(total, 8 + i64::from(!masked), "close group\n{report}");
                 for (i, outcome) in outcomes.into_iter().enumerate() {
+                    assert_direct_group_member(&fixture, sessions[i], &outcome).await;
                     let (previous, version) = committed(outcome);
                     assert_eq!(previous, opened[i].1);
                     opened[i].1 = version;

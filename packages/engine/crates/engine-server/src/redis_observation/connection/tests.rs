@@ -282,3 +282,31 @@ async fn split_reply_uses_the_original_command_deadline() {
         std::io::ErrorKind::UnexpectedEof
     );
 }
+
+// @scenario redis-resource-capacity-budget@7788a7fa588d832a
+#[tokio::test]
+async fn independent_scripts_share_a_round_trip_and_cancel_without_shifting_replies() {
+    let (listener, bus) = fixture().await;
+    let call = |marker: &'static str| {
+        let client = bus.clone();
+        tokio::spawn(async move {
+            let script = redis::Script::new("return ARGV[1]");
+            client.0.connection.run::<String>(Lane::Publish, Request::Script(script.arg(marker))).await
+        })
+    };
+    let first = call("first");
+    let mut peer = accept(&listener).await;
+    read_setinfo(&mut peer).await;
+    peer.write_all(b"+OK\r\n+OK\r\n").await.unwrap();
+    read_through(&mut peer, b"first\r\n").await;
+    let second = call("second");
+    // Neither call has a reply yet. The second command must already be on this socket.
+    read_through(&mut peer, b"second\r\n").await;
+    first.abort();
+    assert!(first.await.unwrap_err().is_cancelled());
+    peer.write_all(b"+first\r\n+second\r\n").await.unwrap();
+    assert_eq!(second.await.unwrap().unwrap(), "second");
+    // A cancelled borrower prevents the socket from reentering the idle pool.
+    assert_eq!(timeout(TEST_TIMEOUT, peer.read_u8()).await.unwrap().unwrap_err().kind(),
+        std::io::ErrorKind::UnexpectedEof);
+}

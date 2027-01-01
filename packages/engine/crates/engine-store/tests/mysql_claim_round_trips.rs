@@ -117,6 +117,14 @@ impl Fixture {
         }).await.expect("all fixture checkouts returned to their pools");
     }
 
+    // The server can send a statement's reply before publishing its counters.
+    // Bracket each measurement after cleanup and a later command on each socket.
+    async fn flush_statement_counts(&self) {
+        self.wait_for_returns().await;
+        self.worker.test_flush_statement_counters().await.unwrap();
+        self.peer.test_flush_statement_counters().await.unwrap();
+    }
+
     async fn send(&self, request_id: &str) {
         let config = declaration();
         let (located, scheduled) = self
@@ -1006,7 +1014,7 @@ async fn concurrent_cold_claims_keep_busy_cancelled_and_wrong_product_requests_i
 
 // @proves CP-20 R-06
 #[tokio::test]
-async fn archive_probe_preserves_the_run_cut_and_product_scope() {
+async fn archive_probe_isolates_agents_across_handoff_and_subsequent_runs() {
     use anywhere_engine_store::store::CompactionStore;
     with_mysql(async |mut fixture| {
         let session = fixture.session.clone();
@@ -1024,8 +1032,8 @@ async fn archive_probe_preserves_the_run_cut_and_product_scope() {
         let opened = fixture.worker.open_run(&session, AGENT, RUN, &token).await.unwrap().unwrap();
         assert!(opened.snapshot.archive_directory_known_empty);
         assert_eq!(opened.snapshot.version.journal_seq, 3);
-        // Seed a committed child archive after this Run's start. Its visibility
-        // is pinned to the start, even across an execution-right handoff.
+        // Seed a committed child archive after this Run's start. It belongs
+        // to the child even across a handoff and the next parent Run.
         query(archive).bind(PRODUCT.product_id).bind(&session).bind(payload("Sibling"))
             .execute(&mut fixture.inspect).await.unwrap();
         query("UPDATE view_agent SET journal_head = 4 WHERE product_id = ? AND session_id = ? AND agent_id = ?")
@@ -1036,7 +1044,7 @@ async fn archive_probe_preserves_the_run_cut_and_product_scope() {
         ).await.unwrap() else { panic!("expected a resumed parent") };
         assert_eq!(run.kind, OpenedRunKind::Resumed);
         assert_eq!(run.run_id, RUN);
-        assert!(!run.snapshot.archive_directory_known_empty);
+        assert!(run.snapshot.archive_directory_known_empty);
         let prior = fixture.peer.read_compaction_archives(PRODUCT.product_id, &session, AGENT, RUN, 50).await.unwrap();
         assert!(prior.entries.is_empty());
         let rows = [
@@ -1051,10 +1059,10 @@ async fn archive_probe_preserves_the_run_cut_and_product_scope() {
         fixture.send("after-child").await;
         let token = fixture.lease().await;
         let next = fixture.worker.open_run(&session, AGENT, "next", &token).await.unwrap().unwrap();
-        assert!(!next.snapshot.archive_directory_known_empty);
+        assert!(next.snapshot.archive_directory_known_empty);
         let current = fixture.worker.read_compaction_archives(PRODUCT.product_id, &session, AGENT, "next", 50).await.unwrap();
-        assert_eq!(current.entries.len(), 1);
-        assert_eq!(current.entries[0].archive_name, "Sibling");
+        assert!(current.entries.is_empty());
+        assert_eq!(current.latest_seq, 0);
     }).await;
 }
 
@@ -2228,9 +2236,11 @@ impl ReturnDelivery {
                 "outcome": "completed", "stop_reason": {"kind": "model_completed", "text": "Complete"},
             })),
         ];
+        fixture.flush_statement_counts().await;
         let before = statement_counts(&mut fixture.inspect).await;
         let terminal = RunCommit { expected, rows: &answer, ..request };
         let finished = delivery_commit_version(fixture.peer.commit_run(terminal).await.unwrap());
+        fixture.flush_statement_counts().await;
         let cost = counts_since(&before, &statement_counts(&mut fixture.inspect).await);
         eprintln!("child result commit: {cost:?}");
         assert!(matches!(fixture.peer.commit_run(terminal).await.unwrap(),
@@ -3016,10 +3026,12 @@ async fn open_run_and_inbox_wait_stay_within_the_round_trip_ceiling() {
     with_mysql(async |mut fixture| {
         fixture.send("initial").await;
         let lease = fixture.lease().await;
+        fixture.flush_statement_counts().await;
         let before_summary = statement_counts(&mut fixture.inspect).await;
         let before_history = history_watermarks(&mut fixture.inspect).await;
         let opened = fixture.worker.open_run(&fixture.session, AGENT, RUN, &lease).await.unwrap().unwrap();
         assert_eq!(opened.kind, OpenedRunKind::Started);
+        fixture.flush_statement_counts().await;
         let open_summary = counts_since(&before_summary, &statement_counts(&mut fixture.inspect).await);
         let open_history = history_counts(&history_since(&mut fixture.inspect, &before_history).await);
 
@@ -3052,6 +3064,7 @@ async fn open_run_and_inbox_wait_stay_within_the_round_trip_ceiling() {
             SuspendOutcome::Parked,
         );
         fixture.send("while-waiting").await;
+        fixture.flush_statement_counts().await;
         let before_summary = statement_counts(&mut fixture.inspect).await;
         let before_history = history_watermarks(&mut fixture.inspect).await;
         let change: Option<BlockPatrolChange> = fixture
@@ -3061,6 +3074,7 @@ async fn open_run_and_inbox_wait_stay_within_the_round_trip_ceiling() {
             .unwrap();
         let change = change.expect("the waiting inbox message resolves the wait");
         assert_eq!(change.version.journal_seq, started.journal_seq + 1);
+        fixture.flush_statement_counts().await;
         let wait_summary = counts_since(&before_summary, &statement_counts(&mut fixture.inspect).await);
         let wait_history = history_counts(&history_since(&mut fixture.inspect, &before_history).await);
         assert_round_trips("open_run start", open_history, open_summary, OPEN_RUN_ROUND_TRIPS);

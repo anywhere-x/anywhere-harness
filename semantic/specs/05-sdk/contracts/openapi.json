@@ -453,14 +453,6 @@
         ]
       },
       {
-        "code": "MODEL_CONFIG_REQUIRED",
-        "status": 400,
-        "when": "执行点发现这个代理从没读入过带配置的消息（CF-01 修订：没有兜底模型——产品没给配置就拒绝，不回落部署默认）。",
-        "constraints": [
-          "CF-01"
-        ]
-      },
-      {
         "code": "SESSION_ARCHIVED",
         "status": 400,
         "when": "对已归档会话做受理期需要热会话的操作（停止、撤回、答复、发消息受理复验等）。",
@@ -488,6 +480,8 @@
         "response": {
           "$ref": "device-endpoints.schema.json#/$defs/connected"
         },
+        "errors": ["INVALID_ARGUMENT", "DEVICE_UNAVAILABLE", "RESOURCE_EXHAUSTED"],
+        "x-drain": {"http_status": 503, "error": "DEVICE_UNAVAILABLE", "established_close_code": 1001},
         "constraints": [
           "DE-01",
           "DE-02",
@@ -506,6 +500,8 @@
         "response": {
           "$ref": "device-endpoints.schema.json#/$defs/response"
         },
+        "errors": ["INVALID_ARGUMENT", "UNAUTHORIZED", "DEVICE_UNAVAILABLE"],
+        "x-drain": {"http_status": 503, "error": "DEVICE_UNAVAILABLE"},
         "constraints": [
           "DE-03",
           "DE-05",

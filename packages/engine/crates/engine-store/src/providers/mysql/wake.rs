@@ -3,13 +3,12 @@ use sqlx_mysql::MySqlConnection;
 
 use crate::store::{
     RunnableCursor, RunnablePage, StoreError, WakeLookup, WakeStore, WakeTarget, valid_identifier,
-    wake::{MAX_RUNNABLE_AGENTS, wake_keys},
+    wake::{MAX_RUNNABLE_AGENTS, RunnableScan, RunnableSeek, RunnableRow, wake_keys},
 };
 
 use super::{
     database::{MysqlProvider, backend, comparison_now},
     delivery_intake::idle_wake_input,
-    replay::begin_read_snapshot,
 };
 
 macro_rules! available {
@@ -107,8 +106,7 @@ const RUNNABLE_AGENTS: &str = concat!(
 macro_rules! expired_page_sql {
     ($seek:literal) => {
         concat!(
-            "SELECT l.session_id COLLATE utf8mb4_0900_ai_ci, l.agent_id COLLATE utf8mb4_0900_ai_ci,
-                    l.product_id COLLATE utf8mb4_0900_ai_ci, l.expires_at
+            "SELECT l.session_id, l.agent_id, l.product_id, l.expires_at
              FROM lease AS l FORCE INDEX (lease_wake_expiry)
              STRAIGHT_JOIN view_agent AS a ON a.product_id = l.product_id
                  AND a.session_id = l.session_id AND a.agent_id = l.agent_id
@@ -155,26 +153,55 @@ macro_rules! unleased_page_sql {
                      AND l.session_id = i.session_id AND l.agent_id = i.agent_id LIMIT 1) IS NULL
                ORDER BY i.session_id, i.agent_id, i.product_id LIMIT ?)
              )
-             SELECT c.session_id COLLATE utf8mb4_0900_ai_ci, c.agent_id COLLATE utf8mb4_0900_ai_ci,
-                    c.product_id COLLATE utf8mb4_0900_ai_ci FROM candidates AS c
+             SELECT c.session_id, c.agent_id, c.product_id FROM candidates AS c
              ORDER BY c.session_id, c.agent_id, c.product_id LIMIT ?"
         )
     };
 }
 
+// Preserve the indexed binary ordering until the outermost projection.
+// MySQL requires a constant LIMIT. When the expired page fills the request,
+// the scalar guards skip both unleased ranges. Otherwise each range and the
+// final merge are bounded, even if the database contains many active runs.
+macro_rules! mixed_page_sql {
+    ($expired_seek:literal) => {
+        concat!(
+            "WITH expired AS (", expired_page_sql!($expired_seek), "),
+                  unleased AS (",
+                unleased_page_sql!(
+                    "AND (SELECT COUNT(*) FROM expired) < ?",
+                    "AND (SELECT COUNT(*) FROM expired) < ?"
+                ),
+            ")
+             SELECT p.session_id COLLATE utf8mb4_0900_ai_ci, p.agent_id COLLATE utf8mb4_0900_ai_ci,
+                    p.product_id COLLATE utf8mb4_0900_ai_ci, p.expires_at
+             FROM (
+                SELECT session_id, agent_id, product_id, expires_at FROM expired
+                UNION ALL
+                SELECT session_id, agent_id, product_id, NULL FROM unleased
+             ) AS p
+             ORDER BY p.expires_at IS NULL, p.expires_at, p.session_id, p.agent_id, p.product_id LIMIT ?"
+        )
+    };
+}
+
 // MySQL needs expanded comparisons for a multi-column B-tree range seek.
-const EXPIRED_FIRST: &str = expired_page_sql!("");
-const EXPIRED_AFTER: &str = expired_page_sql!(
+const RUNNABLE_FIRST: &str = mixed_page_sql!("");
+const RUNNABLE_AFTER_EXPIRED: &str = mixed_page_sql!(
     "AND (l.expires_at > ? OR (l.expires_at = ? AND l.session_id > ?)
          OR (l.expires_at = ? AND l.session_id = ? AND l.agent_id > ?)
          OR (l.expires_at = ? AND l.session_id = ? AND l.agent_id = ? AND l.product_id > ?))"
 );
-const UNLEASED_FIRST: &str = unleased_page_sql!("", "");
-const UNLEASED_AFTER: &str = unleased_page_sql!(
-    "AND (a.session_id > ? OR (a.session_id = ? AND a.agent_id > ?)
+const UNLEASED_AFTER: &str = concat!(
+    "SELECT p.session_id COLLATE utf8mb4_0900_ai_ci, p.agent_id COLLATE utf8mb4_0900_ai_ci,
+            p.product_id COLLATE utf8mb4_0900_ai_ci, NULL AS expires_at FROM (",
+    unleased_page_sql!(
+        "AND (a.session_id > ? OR (a.session_id = ? AND a.agent_id > ?)
          OR (a.session_id = ? AND a.agent_id = ? AND a.product_id > ?))",
-    "AND (i.session_id > ? OR (i.session_id = ? AND i.agent_id > ?)
+        "AND (i.session_id > ? OR (i.session_id = ? AND i.agent_id > ?)
          OR (i.session_id = ? AND i.agent_id = ? AND i.product_id > ?))"
+    ),
+    ") AS p ORDER BY p.session_id, p.agent_id, p.product_id"
 );
 
 // Transactional callers only read eligibility. Publishing a start hint
@@ -218,29 +245,14 @@ impl WakeStore for MysqlProvider {
         limit: usize,
         after: Option<&RunnableCursor>,
     ) -> Result<RunnablePage, StoreError> {
-        if limit == 0 {
+        let Some(RunnableScan { limit, seek }) = RunnableScan::plan(limit, after) else {
             return Ok(RunnablePage::default());
-        }
-        let limit = limit.min(MAX_RUNNABLE_AGENTS);
+        };
         self.bounded(async {
-            let mut conn = begin_read_snapshot(self).await?;
-            let expired = match after {
-                Some(cursor) if cursor.expires_at.is_none() => Vec::new(),
-                _ => expired_page(&mut conn, limit as u32, after).await?,
-            };
-            let remaining = limit - expired.len();
-            let unleased = if remaining == 0 {
-                Vec::new()
-            } else {
-                unleased_page(
-                    &mut conn,
-                    remaining as u32,
-                    after.filter(|cursor| cursor.expires_at.is_none()),
-                )
-                .await?
-            };
-            conn.commit().await?;
-            Ok(RunnablePage::from_targets(limit, expired, unleased))
+            let mut conn = self.checkout().await?;
+            let rows = read_page(&mut conn, limit as u32, seek).await?;
+            conn.finish_autocommit_read().await?;
+            Ok(RunnablePage::from_rows(limit, rows))
         })
         .await
     }
@@ -283,70 +295,54 @@ impl WakeStore for MysqlProvider {
     }
 }
 
-async fn expired_page(
+async fn read_page(
     connection: &mut MySqlConnection,
     limit: u32,
-    after: Option<&RunnableCursor>,
-) -> Result<Vec<(WakeTarget, f64)>, StoreError> {
-    let mut query = query_as::<_, (String, String, String, f64)>(if after.is_some() {
-        EXPIRED_AFTER
-    } else {
-        EXPIRED_FIRST
-    });
-    if let Some(cursor) = after {
-        let expiry = cursor.expires_at;
-        query = query
-            .bind(expiry)
-            .bind(expiry)
-            .bind(&cursor.session_id)
-            .bind(expiry)
-            .bind(&cursor.session_id)
-            .bind(&cursor.agent_id)
-            .bind(expiry)
-            .bind(&cursor.session_id)
-            .bind(&cursor.agent_id)
-            .bind(&cursor.product_id);
-    }
-    Ok(query
-        .bind(limit)
-        .fetch_all(connection)
-        .await
-        .map_err(backend)?
-        .into_iter()
-        .map(|(session, agent, product, expiry)| (read_target((session, agent, product)), expiry))
-        .collect())
-}
-
-async fn unleased_page(
-    connection: &mut MySqlConnection,
-    limit: u32,
-    after: Option<&RunnableCursor>,
-) -> Result<Vec<WakeTarget>, StoreError> {
-    let mut query = query_as::<_, (String, String, String)>(if after.is_some() {
-        UNLEASED_AFTER
-    } else {
-        UNLEASED_FIRST
-    });
-    for _ in 0..2 {
-        if let Some(cursor) = after {
-            query = query
-                .bind(&cursor.session_id)
-                .bind(&cursor.session_id)
-                .bind(&cursor.agent_id)
-                .bind(&cursor.session_id)
-                .bind(&cursor.agent_id)
-                .bind(&cursor.product_id);
+    seek: RunnableSeek,
+) -> Result<Vec<RunnableRow>, StoreError> {
+    let query = match &seek {
+        RunnableSeek::Unleased(cursor) => {
+            let mut query = query_as::<_, RunnableRow>(UNLEASED_AFTER);
+            for _ in 0..2 {
+                query = query
+                    .bind(&cursor.session_id)
+                    .bind(&cursor.session_id)
+                    .bind(&cursor.agent_id)
+                    .bind(&cursor.session_id)
+                    .bind(&cursor.agent_id)
+                    .bind(&cursor.product_id)
+                    .bind(limit);
+            }
+            query.bind(limit)
         }
-        query = query.bind(limit);
-    }
-    Ok(query
-        .bind(limit)
-        .fetch_all(connection)
-        .await
-        .map_err(backend)?
-        .into_iter()
-        .map(read_target)
-        .collect())
+        range => {
+            let mut query = query_as::<_, RunnableRow>(if matches!(range, RunnableSeek::Expired(..)) {
+                RUNNABLE_AFTER_EXPIRED
+            } else {
+                RUNNABLE_FIRST
+            });
+            if let RunnableSeek::Expired(cursor, expiry) = range {
+                query = query
+                    .bind(expiry)
+                    .bind(expiry)
+                    .bind(&cursor.session_id)
+                    .bind(expiry)
+                    .bind(&cursor.session_id)
+                    .bind(&cursor.agent_id)
+                    .bind(expiry)
+                    .bind(&cursor.session_id)
+                    .bind(&cursor.agent_id)
+                    .bind(&cursor.product_id);
+            }
+            // One bound on expired, two guards, two unleased ranges,
+            // the sorted unleased page and the final merge.
+            for _ in 0..7 {
+                query = query.bind(limit);
+            }
+            query
+        }
+    };
+    query.fetch_all(connection).await.map_err(backend)
 }
 
 pub(super) async fn find_target(

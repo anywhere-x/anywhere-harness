@@ -7,6 +7,7 @@ use serde_json::{Map, Value, value::RawValue};
 
 use super::StoreError;
 
+pub(crate) mod card;
 pub mod docs;
 pub(crate) mod input_result;
 pub(crate) mod projection;
@@ -42,6 +43,7 @@ type Fields = Map<String, Value>;
 pub(crate) type RawFields<'a> = BTreeMap<String, &'a RawValue>;
 const WORK_CARD_FORMAT_VERSION: i64 = 1;
 
+pub(crate) mod agent;
 mod context;
 pub mod output_mask;
 mod projection_fields;

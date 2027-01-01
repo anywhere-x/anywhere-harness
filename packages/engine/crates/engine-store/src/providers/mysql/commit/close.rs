@@ -18,38 +18,49 @@ mod writes;
 // The group's checkout future, boxed in its own function so its state is built
 // off the commit chain's poll stack. That chain sits close to a debug worker's
 // stack limit on Windows, and `Ticket::collect` carries this future inline.
-fn begin_write(
+pub(super) fn begin_write(
     provider: &MysqlProvider,
 ) -> std::pin::Pin<Box<impl std::future::Future<Output = Result<Checkout, StoreError>> + '_>> {
     Box::pin(provider.begin_write())
 }
 
-pub(super) async fn run(
+// Keep group checkout, write and retry state out of the caller's poll frame.
+pub(super) fn run<'a>(
     mut ticket: Ticket,
-    provider: &MysqlProvider,
-    started: &mut Option<Checkout>,
-    turn: &mut Option<OwnedSemaphorePermit>,
-) -> Result<Option<RunCommitOutcome>, StoreError> {
-    let deadline = Instant::now() + provider.group_write_budget();
-    let mut cleanup = Ok(());
-    if let Some((mut conn, batch)) = ticket.collect(deadline, turn, begin_write(provider)).await? {
-        let Some(batch) = batch else {
-            *started = Some(conn);
-            return Ok(None);
-        };
-        conn.discard_on_drop();
-        match timeout_at(deadline, Box::pin(write(provider, &mut conn, &batch))).await {
-            Err(_) => drop(conn), // Never reuse a checkout with an interrupted statement.
-            Ok(Ok(outcomes)) if batch.issue_commit(&outcomes).is_ok() => {
-                conn.commit().await?;
-                batch.publish(outcomes);
+    provider: &'a MysqlProvider,
+    started: &'a mut Option<Checkout>,
+    turn: &'a mut Option<OwnedSemaphorePermit>,
+) -> std::pin::Pin<Box<impl std::future::Future<Output = Result<Option<RunCommitOutcome>, StoreError>> + 'a>> {
+    Box::pin(async move {
+        let deadline = Instant::now() + provider.group_write_budget();
+        let mut cleanup = Ok(());
+        if let Some((mut conn, batch)) = ticket.collect(deadline, turn, begin_write(provider)).await? {
+            let Some(batch) = batch else {
+                *started = Some(conn);
+                return Ok(None);
+            };
+            conn.discard_on_drop();
+            match timeout_at(deadline, group_write(provider, &mut conn, &batch)).await {
+                Err(_) => drop(conn), // Never reuse a checkout with an interrupted statement.
+                Ok(Ok(outcomes)) if batch.issue_commit(&outcomes).is_ok() => {
+                    conn.commit().await?;
+                    batch.publish(outcomes);
+                }
+                // The probe made no durable change. Isolate blocked, stale or
+                // conflicting sessions by retrying their original requests alone.
+                _ => cleanup = rollback_before(conn, deadline).await,
             }
-            // The probe made no durable change. Isolate blocked, stale or
-            // conflicting sessions by retrying their original requests alone.
-            _ => cleanup = rollback_before(conn, deadline).await,
         }
-    }
-    ticket.receive(cleanup).await
+        ticket.receive(cleanup).await
+    })
+}
+
+fn group_write<'a>(
+    provider: &'a MysqlProvider,
+    conn: &'a mut Checkout,
+    batch: &'a Batch,
+) -> std::pin::Pin<Box<impl std::future::Future<Output = Result<Vec<RunCommitOutcome>, StoreError>> + 'a>> {
+    Box::pin(write(provider, conn, batch))
 }
 
 async fn rollback_before(conn: Checkout, deadline: Instant) -> Result<(), StoreError> {
@@ -236,12 +247,13 @@ async fn write(
         }
         close.plan.delta.observation = direct_observation(
             close.publication.as_ref(),
-            close.checkpoint.target,
+            ObserveTarget {
+                session_id: close.checkpoint.target.session_id,
+                agent_id: close.checkpoint.target.agent_id,
+            },
             &close.request.run_id,
             close.previous,
             &close.plan,
-            close.checkpoint.batch.occurred_at,
-            close.plan.terminal.as_ref().map(|end| end.outcome),
             entries,
         );
     }

@@ -462,37 +462,56 @@ impl RedisObservation {
         self.execute(command).await.map_err(live_unavailable)
     }
 
-    pub(super) async fn publish_ready_step(
-        &self, target: Target<'_>, binding: &LiveBinding, run_id: &str, step: u64,
-        base: &ConfirmedPreview, docs: &anywhere_engine_store::store::observe::docs::DocsBatch,
+    pub(super) async fn publish_ready_preview(
+        &self, target: Target<'_>, binding: &LiveBinding, run_id: &str, step: Option<u64>,
+        base: &ConfirmedPreview, docs: Option<&anywhere_engine_store::store::observe::docs::DocsBatch>,
     ) -> Result<bool, BusError> {
-        if !base.published || !target.matches_docs(docs.scope()) || !docs.ready_for_publication()
-            || docs.encoded_len() > MAX_LIVE_DOCUMENT_BYTES
-        {
+        if let Some(docs) = docs {
+            if !base.published || !target.matches_docs(docs.scope()) || !docs.ready_for_publication()
+                || docs.encoded_len() > MAX_LIVE_DOCUMENT_BYTES
+            {
+                return Ok(false);
+            }
+        } else if step.is_some() {
             return Ok(false);
         }
-        let Some(state) = complete_step(base, binding, run_id, step) else { return Ok(false) };
+        let Some(state) = complete_preview(base, binding, run_id, step) else { return Ok(false) };
         self.ensure_open().map_err(live_unavailable)?;
         let keys = Keys::new(&self.0.scope, target)?;
         let member = directory::member(target, run_id)?;
         let mutation = LiveMutation {
-            binding: binding.clone(), run_id: run_id.to_owned(), step: Some(step),
-            operation: LiveChange::Apply(LiveOperation::Remove {
-                keys: state.snapshot.items.keys().cloned().collect(),
-            }),
+            binding: binding.clone(), run_id: run_id.to_owned(), step,
+            operation: match step {
+                Some(_) => LiveChange::Apply(LiveOperation::Remove {
+                    keys: state.snapshot.items.keys().cloned().collect(),
+                }),
+                None => LiveChange::RetireRun { run_id: run_id.to_owned() },
+            },
         };
         let Some(remove) = live::prepare(&state.snapshot.items, base.rev, base.count, base.bytes,
             binding, mutation).map_err(mutation_error)? else { return Ok(false) };
-        let mut command = keys.request("live_ready_step");
+        if remove.item_count != 0 || remove.item_bytes != 0 { return Ok(false); }
+        let mut command = keys.request(if docs.is_some() { "live_ready_step" } else { "live_remove_unwatched" });
         command.arg(&base.etag).arg(nonce()).arg(&binding.incarnation).arg(&binding.version)
-            .arg(&binding.owner).arg(remove.event.rev).arg(nonce()).arg(RETAINED_OBSERVATIONS)
-            .arg(MAX_RETAINED_BYTES).arg(serde_json::to_string(&remove.event.operation).map_err(live_unavailable)?)
-            .arg(member).arg(remove.item_count).arg(remove.item_bytes).arg("capture").arg(base.rev).arg(base.bytes)
-            .arg(docs.coverage().to_rev).arg(nonce()).arg(docs.encode().map_err(live_unavailable)?.as_slice())
-            .arg(remove.removed);
+            .arg(&binding.owner).arg(remove.event.rev);
+        if docs.is_some() {
+            command.arg(nonce()).arg(RETAINED_OBSERVATIONS).arg(MAX_RETAINED_BYTES)
+                .arg(serde_json::to_string(&remove.event.operation).map_err(live_unavailable)?);
+        } else {
+            command.arg("").arg("").arg("").arg("");
+        }
+        command.arg(member).arg(0).arg(0)
+            .arg(if step.is_some() { "capture" } else { "terminal" }).arg(base.rev).arg(base.bytes);
+        if let Some(docs) = docs {
+            command.arg(docs.coverage().to_rev).arg(nonce()).arg(docs.encode().map_err(live_unavailable)?.as_slice());
+        }
+        if step.is_none() {
+            command.arg(nonce()).arg(EMPTY_STATE_TTL.as_millis() as u64);
+        }
+        command.arg(remove.removed);
         let reply = self.execute(command).await;
         match reply.as_deref() {
-            Ok([status]) if status == "conflict" => Ok(false),
+            Ok([status]) if status == "conflict" || status == "watched" => Ok(false),
             Ok([status]) if status == "skipped" => Ok(true),
             Ok([status, bytes]) if status == "docs_only" => {
                 self.record(Channel::Docs, bytes.parse().ok());
@@ -512,7 +531,7 @@ impl RedisObservation {
     ) -> Result<StepCapture<'a>, BusError> {
         self.ensure_open().map_err(live_unavailable)?;
         let keys = Keys::new(&self.0.scope, target)?;
-        if let Some(state) = preview.as_ref().and_then(|base| complete_step(base, binding, run_id, step)) {
+        if let Some(state) = preview.as_ref().and_then(|base| complete_preview(base, binding, run_id, Some(step))) {
             let member = directory::member(target, run_id)?;
             let mut capture = keys.request("live_remove_unwatched");
             capture.arg(&state.etag).arg(nonce()).arg(&binding.incarnation).arg(&binding.version)
@@ -817,7 +836,7 @@ pub(super) fn confirmed_insert(
 
 // The last acknowledged put/append is a complete document only if all
 // entries are accounted for. Never infer another item from its key or count.
-fn complete_step(base: &ConfirmedPreview, binding: &LiveBinding, run_id: &str, step: u64) -> Option<Progress> {
+fn complete_preview(base: &ConfirmedPreview, binding: &LiveBinding, run_id: &str, step: Option<u64>) -> Option<Progress> {
     if base.rev >= super::MAX_DOCS_REVISION as u64 || base.count != 1 + usize::from(base.evidence.is_some()) {
         return None;
     }
@@ -825,7 +844,7 @@ fn complete_step(base: &ConfirmedPreview, binding: &LiveBinding, run_id: &str, s
     let mut items = BTreeMap::new();
     let mut bytes = 0;
     for item in std::iter::once(item).chain(base.evidence.clone()) {
-        if !item.is_model_progress() || item.run_id != run_id || item.step != step { return None; }
+        if !item.is_model_progress() || item.run_id != run_id || step.is_some_and(|step| item.step != step) { return None; }
         bytes += live::entry_bytes(&item).ok()?;
         if items.insert(item.key.clone(), item).is_some() { return None; }
     }

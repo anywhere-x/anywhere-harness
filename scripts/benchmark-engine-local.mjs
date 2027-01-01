@@ -30,12 +30,14 @@ sets max_connections on the disposable SQL instance when specified.
 
   --pg-tuned            Start the disposable PostgreSQL fixture on the tuned
                         server tier: shared_buffers=1GB, max_wal_size=4GB.
+  --mysql-cached        Give the private MySQL fixture a 1 GiB buffer pool.
+                        Leave commit flushing and redo log capacity at their defaults.
   --mysql-tuned         Start the disposable MySQL fixture on the tuned server
                         tier: innodb_flush_log_at_trx_commit=2,
                         innodb_buffer_pool_size=1g, innodb_redo_log_capacity=1g
                         (requires MySQL 8.0.30 or newer; the conda-forge team
                         fixture is 9.7.4).
-Both tiers default to off: the default tier keeps every server default so new
+By default every server setting keeps its original value so new
 reports stay comparable with the existing formal batch. The tiers only change
 the fixture postgres/mysqld process arguments, never the engine connection
 parameters. Every report records the selected tier and its exact server
@@ -152,6 +154,7 @@ export const sqlTuningTiers = {
   },
   mysql: {
     default: [],
+    cached: ['--innodb_buffer_pool_size=1g'],
     // innodb_flush_log_at_trx_commit=2: the default 1 fsyncs the redo log on
     // every commit, serializing the 120-way commit phase on disk flushes;
     // 2 writes redo to the OS page cache per commit (disposable fixture,
@@ -171,7 +174,7 @@ export const sqlTuningTiers = {
 
 export function sqlTuningServerArgs(backend, tier) {
   const args = sqlTuningTiers[backend]?.[tier];
-  if (!Array.isArray(args)) throw new BenchmarkError(`choose the default or tuned SQL fixture tier for ${backend}`);
+  if (!Array.isArray(args)) throw new BenchmarkError(`choose a supported SQL fixture tier for ${backend}`);
   return args.slice();
 }
 
@@ -179,7 +182,7 @@ export function sqlTuningServerArgs(backend, tier) {
 // returns the selected tier per backend. A flag must match the started
 // backend, so a mismatched flag never reaches the benchmark driver.
 export function parseSqlTuning(backend, argv) {
-  const flags = { '--pg-tuned': 'postgres', '--mysql-tuned': 'mysql' };
+  const flags = { '--pg-tuned': 'postgres', '--mysql-tuned': 'mysql', '--mysql-cached': 'mysql' };
   const tier = { postgres: 'default', mysql: 'default' };
   const args = [];
   for (const arg of argv) {
@@ -191,8 +194,10 @@ export function parseSqlTuning(backend, argv) {
     if (backend !== 'both' && backend !== target) {
       throw new BenchmarkError(`${arg} requires the ${target} or both backend`);
     }
-    if (tier[target] === 'tuned') throw new BenchmarkError(`supply ${arg} at most once`);
-    tier[target] = 'tuned';
+    const selected = arg === '--mysql-cached' ? 'cached' : 'tuned';
+    if (tier[target] === selected) throw new BenchmarkError(`supply ${arg} at most once`);
+    if (tier[target] !== 'default') throw new BenchmarkError('choose one MySQL fixture tier');
+    tier[target] = selected;
   }
   return { tier, args };
 }
@@ -393,8 +398,8 @@ async function main(backend, args, sqlTuning) {
       const tier = sqlTuning[name] ?? 'default';
       let services;
       try {
-        const stepStats = args.some((arg, i) => ['--workload=steps', '--workload=workflow'].includes(arg) ||
-          (arg === '--workload' && ['steps', 'workflow'].includes(args[i + 1])));
+        const stepStats = args.some((arg, i) => ['--workload=steps', '--workload=workflow', '--workload=coordination'].includes(arg) ||
+          (arg === '--workload' && ['steps', 'workflow', 'coordination'].includes(args[i + 1])));
         services = await startPrivateServices(name, process.env, abort.signal, tier, stepStats);
         const report = await runDriver(name, args, verified, services, abort.signal, root);
         report.sql_fixture_tuning = sqlFixtureTuningRecord(name, tier);

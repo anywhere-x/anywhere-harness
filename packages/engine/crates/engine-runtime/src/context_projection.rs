@@ -920,7 +920,7 @@ mod tests {
         }
     }
 
-    // @scenario compaction-archive-directory@af0f69fe3649e393
+    // @scenario compaction-archive-directory@6f498b67eb099e9d
     // @proves CP-20
     // The read-time synthesized directory reminder has no committed context entry, so the wire
     // projection must deliver its own source record: every card source_ids reference resolves in

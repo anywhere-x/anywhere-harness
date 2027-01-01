@@ -1004,6 +1004,38 @@ fn a_command_moved_to_the_background_keeps_its_caller() {
     assert!(device.finish(), "the Device must end cleanly on host EOF");
 }
 
+// @proves DV-07 DV-19
+#[test]
+fn windows_reclaims_the_promoted_job_when_the_device_process_exits() {
+    let root = Root::new();
+    let mut device = Device::start(&root);
+    let mut params = exec_params(&root, concat!(
+        "Set-Content managed.pid $PID -ErrorAction Stop; ",
+        "$deadline = (Get-Date).AddSeconds(45); ",
+        "while (!(Test-Path release.txt) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 50 }",
+    ));
+    params["timeout_ms"] = json!(300);
+    params["background_on_budget"] = json!(true);
+    let moved = device.run(CALLER_A, "exec", params);
+    assert_eq!(moved["outcome"], "backgrounded", "{moved}");
+    let mut pid = None;
+    assert!(wait_for(PROMPT, || {
+        pid = std::fs::read_to_string(root.path.join("managed.pid")).ok()
+            .and_then(|text| text.trim().parse().ok());
+        pid.is_some()
+    }), "the promoted command must have started");
+    let pid = pid.unwrap();
+    assert!(process_is_live(pid));
+
+    // Terminate only our fixture Device, bypassing its graceful shutdown.
+    // Keep the script bounded and release it even when reclamation fails.
+    device.child.kill().unwrap();
+    device.child.wait().unwrap();
+    let reclaimed = wait_for(REAP, || !process_is_live(pid));
+    std::fs::write(root.path.join("release.txt"), b"").unwrap();
+    assert!(reclaimed, "closing the Device's Job handle must reclaim the promoted command");
+}
+
 /// The host's own cleanup — `observe_detach`, with no caller to verify —
 /// retires the observation the lane opened and reports `ok`; a second detach
 /// of the same stream is still `ok` (nothing of anyone's is touched).

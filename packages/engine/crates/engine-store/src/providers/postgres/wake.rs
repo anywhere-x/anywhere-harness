@@ -5,7 +5,7 @@ use sqlx_postgres::{PgConnection, Postgres};
 
 use crate::store::{
     RunnableCursor, RunnablePage, StoreError, WakeLookup, WakeStore, WakeTarget, valid_identifier,
-    wake::{MAX_RUNNABLE_AGENTS, wake_keys},
+    wake::{MAX_RUNNABLE_AGENTS, RunnableScan, RunnableSeek, RunnableRow, wake_keys},
 };
 
 use super::{PostgresProvider, database::comparison_now};
@@ -198,12 +198,10 @@ impl WakeStore for PostgresProvider {
         limit: usize,
         after: Option<&RunnableCursor>,
     ) -> Result<RunnablePage, StoreError> {
-        if limit == 0 {
+        let Some(RunnableScan { limit, seek }) = RunnableScan::plan(limit, after) else {
             return Ok(RunnablePage::default());
-        }
-        let limit = limit.min(MAX_RUNNABLE_AGENTS);
-        let after = after.cloned();
-        self.read(move |connection| Box::pin(read_page(connection, limit, after)))
+        };
+        self.read(move |connection| Box::pin(read_page(connection, limit, seek)))
             .await
     }
 
@@ -304,19 +302,18 @@ pub(super) async fn read_product_wake_target(
 async fn read_page(
     connection: &mut PgConnection,
     limit: usize,
-    after: Option<RunnableCursor>,
+    seek: RunnableSeek,
 ) -> Result<RunnablePage, StoreError> {
-    let statement = match &after {
-        None => RUNNABLE_FIRST,
-        Some(cursor) if cursor.expires_at.is_some() => RUNNABLE_AFTER_EXPIRED,
-        Some(_) => UNLEASED_AFTER,
+    let (statement, cursor, expiry) = match seek {
+        RunnableSeek::First => (RUNNABLE_FIRST, None, None),
+        RunnableSeek::Expired(cursor, at) => (RUNNABLE_AFTER_EXPIRED, Some(cursor), Some(at)),
+        RunnableSeek::Unleased(cursor) => (UNLEASED_AFTER, Some(cursor), None),
     };
-    let mut query = query_as::<Postgres, (String, String, String, Option<f64>)>(statement)
-        .bind(limit as i64);
-    if let Some(cursor) = after {
-        if let Some(at) = cursor.expires_at {
-            query = query.bind(at);
-        }
+    let mut query = query_as::<Postgres, RunnableRow>(statement).bind(limit as i64);
+    if let Some(at) = expiry {
+        query = query.bind(at);
+    }
+    if let Some(cursor) = cursor {
         query = query
             .bind(cursor.session_id)
             .bind(cursor.agent_id)
@@ -326,16 +323,7 @@ async fn read_page(
         .fetch_all(connection)
         .await
         .map_err(StoreError::backend)?;
-    let mut expired = Vec::new();
-    let mut unleased = Vec::new();
-    for (session, agent, product, expiry) in rows {
-        let target = target((session, agent, product));
-        match expiry {
-            Some(at) => expired.push((target, at)),
-            None => unleased.push(target),
-        }
-    }
-    Ok(RunnablePage::from_targets(limit, expired, unleased))
+    Ok(RunnablePage::from_rows(limit, rows))
 }
 
 fn target((session_id, agent_id, product_id): TargetRow) -> WakeTarget {

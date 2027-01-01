@@ -1564,21 +1564,37 @@ async fn mysql_mcp_config_source_tracks_field_changes_and_survives_restore() {
 async fn offline_schema_version_refuses_drift_without_repair() {
     isolated(|mut fixture| async move {
         fixture.execute(include_str!("support/mysql_v1_endpoints.sql")).await;
+        fixture.execute(include_str!("support/legacy_compaction_cards.sql")).await;
         assert!(fixture.provider.initialize_schema().await.is_err());
         assert_eq!(fixture.provider.offline_database(false).await.unwrap(), Some(1));
-        assert_eq!(fixture.provider.offline_database(true).await.unwrap(), Some(6));
+        assert_eq!(fixture.provider.offline_database(true).await.unwrap(), Some(7));
+        use anywhere_engine_store::store::CompactionStore;
+        let parent = fixture.provider.read_compaction_archives(
+            "registered", "archive-upgrade", "main", "run", 50,
+        ).await.unwrap();
+        assert!(parent.entries.is_empty());
+        assert_eq!(fixture.count("SELECT count(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE()
+            AND TABLE_NAME='view_timeline' AND INDEX_NAME='view_timeline_compaction'").await, 0);
+        assert!(parent.baseline_matches());
+        let child = fixture.provider.read_compaction_archives(
+            "registered", "archive-upgrade", "child", "run", 50,
+        ).await.unwrap();
+        assert_eq!(child.latest_seq, 7);
+        assert_eq!(child.entries[0].archive_name, "Child");
+        assert!(!child.baseline_matches());
+
         assert_eq!(fixture.count("SELECT count(*) FROM device_endpoint_bindings WHERE endpoint='dep_v1'
             AND binding_kind='product' AND product_id='registered' AND reconnect_digest IS NULL").await, 1);
         // BL-30: v2 -> v3 adds the nullable agent name; startup then accepts the database.
         assert_eq!(fixture.count("SELECT count(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
             AND TABLE_NAME = 'view_agent' AND COLUMN_NAME = 'agent_name' AND IS_NULLABLE = 'YES'").await, 1);
         assert!(fixture.provider.initialize_schema().await.is_ok());
-        assert_eq!(fixture.provider.offline_database(true).await.unwrap(), Some(6));
+        assert_eq!(fixture.provider.offline_database(true).await.unwrap(), Some(7));
         fixture.execute("UPDATE engine_schema SET version = 42").await;
         assert!(fixture.provider.initialize_schema().await.is_err());
         assert!(fixture.provider.offline_database(true).await.is_err());
         assert_eq!(fixture.provider.offline_database(false).await.unwrap(), Some(42));
-        fixture.execute("UPDATE engine_schema SET version = 6; DROP TABLE admin_audit").await;
+        fixture.execute("UPDATE engine_schema SET version = 7; DROP TABLE admin_audit").await;
         assert!(fixture.provider.initialize_schema().await.is_err());
         assert!(query_scalar::<_, bool>("SELECT NOT EXISTS (SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'admin_audit')").fetch_one(&mut fixture.observer).await.unwrap());
     }).await;

@@ -6,6 +6,32 @@ use crate::store::observe::{
     SubagentsSnapshot,
 };
 
+#[test]
+fn a_direct_interval_requires_a_stable_directory_and_no_pending_children() {
+    let head = CommitHead {
+        owner_enabled: true, main: true, suspended: false,
+        rev: 7, agent_rev: 7, inbox_rev: 5,
+        last_child_change: Some(5), pending_children: false,
+    };
+    assert!(head.direct_plan(5, 7).unwrap().agent);
+    assert!(!CommitHead { last_child_change: None, agent_rev: 5, ..head }
+        .direct_plan(5, 7).unwrap().agent);
+    for stale in [
+        CommitHead { last_child_change: Some(6), ..head },
+        CommitHead { last_child_change: Some(-1), ..head },
+        CommitHead { pending_children: true, ..head },
+        CommitHead { inbox_rev: 6, ..head },
+        CommitHead { inbox_rev: -1, ..head },
+        CommitHead { agent_rev: 8, ..head },
+        CommitHead { rev: 8, ..head },
+        CommitHead { main: false, ..head },
+        CommitHead { suspended: true, ..head },
+        CommitHead { owner_enabled: false, ..head },
+    ] {
+        assert!(stale.direct_plan(5, 7).is_none());
+    }
+}
+
 fn scope() -> DocsScope {
     DocsScope::new(
         ObserveTarget {
@@ -220,6 +246,27 @@ fn directory_only_publication_requires_complete_parent_and_wait_evidence() {
         })
         .is_err()
     );
+}
+
+// @proves SV-03 V-19
+#[test]
+fn inline_context_requires_a_complete_ordered_image() {
+    let message = json!({"role": "user", "content": "工具\u{0}\n🧭"}).to_string();
+    let summary = json!({"role": "summary-info", "content": "earlier"}).to_string();
+    let rows = json!([
+        ["second", 4, 1, message], ["summary", 8, 0, summary],
+        ["first", 4, 0, message], ["earliest", 2, 0, message]
+    ]).to_string();
+    let entries = decode_inline_context(Some(&rows)).unwrap().unwrap();
+    assert_eq!(entries.iter().map(|entry| entry.key.as_str()).collect::<Vec<_>>(),
+        ["summary", "earliest", "first", "second"]);
+    assert_eq!(entries[2].message["content"], "工具\u{0}\n🧭");
+    assert!(decode_inline_context(None).unwrap().is_none());
+    assert!(decode_inline_context(Some("[]")).unwrap().unwrap().is_empty());
+    let partial = json!([["first", 4, 0, message], ["second", 4, 1, null]]).to_string();
+    assert!(decode_inline_context(Some(&partial)).unwrap().is_none());
+    let overflow = vec![("entry", 1, 0, &message); PUBLICATION_CONTEXT_ROWS + 1];
+    assert!(decode_inline_context(Some(&serde_json::to_string(&overflow).unwrap())).unwrap().is_none());
 }
 
 // @proves SV-03 V-20

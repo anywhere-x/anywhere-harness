@@ -64,6 +64,116 @@ async fn ready_step_conflict_neither_publishes_docs_nor_retires_a_newer_writer()
 
 // @proves MB-06 MB-08 SV-03 SV-13
 #[tokio::test]
+async fn terminal_preview_rotates_the_binding_in_the_same_write_as_retirement() {
+    use crate::message_bus::live::{LiveChange, LiveItem, LiveKind, LiveOperation};
+    for watched in [false, true] {
+        let fixture = IsolatedRedis::start().await;
+        let writer = fixture.bus();
+        let observer = fixture.bus();
+        let challenge = writer.prepare_live(TARGET).await.unwrap();
+        let binding = writer.activate_live(TARGET, &challenge, "writer").await.unwrap();
+        let mut preview = None;
+        let put = |args: &str| LiveMutation {
+            binding: binding.clone(), run_id: "run".into(), step: Some(1),
+            operation: LiveChange::Apply(LiveOperation::Put { item: LiveItem {
+                key: "preview".into(), run_id: "run".into(), step: 1, started_at: 1.25,
+                details: LiveKind::ToolCall {
+                    call_id: "call".into(), name: "Read".into(), arguments: args.into(), index: 0, title: None,
+                },
+            }}),
+        };
+        writer.publish_progress(TARGET, put("{"), &mut preview).await.unwrap();
+        let old = preview.take().unwrap();
+        assert!(!old.published);
+        let mut opening = if watched {
+            let sub = observer.subscribe(TARGET).await.unwrap();
+            // The first subscription raced the unwatched acknowledgement.
+            assert!(!writer.try_finish_preview(TARGET, &binding, "run", &old, None).await.unwrap());
+            assert_eq!(writer.stop_snapshot(TARGET).await.unwrap().unwrap().1.items.len(), 1);
+            Some(sub)
+        } else { None };
+        writer.publish_progress(TARGET, put("{}"), &mut preview).await.unwrap();
+        let latest = preview.unwrap();
+        assert_eq!(latest.published, watched);
+        let packet = batch(TARGET, 1, 2);
+        assert!(!writer.try_finish_preview(TARGET, &binding, "run", &old, None).await.unwrap());
+        assert!(!writer.try_finish_preview(TARGET, &binding, "other", &latest, None).await.unwrap());
+        let mut tail = if watched { Some(observer.subscribe(TARGET).await.unwrap()) } else { None };
+        let before = command_calls(&writer, "evalsha").await;
+        assert!(writer.try_finish_preview(TARGET, &binding, "run", &latest,
+            watched.then_some(packet.as_ref())).await.unwrap());
+        assert_eq!(command_calls(&writer, "evalsha").await - before, 1);
+        assert!(writer.stop_snapshot(TARGET).await.unwrap().is_none());
+        assert!(writer.observation_snapshot(TARGET).await.unwrap().items.is_empty());
+        assert!(writer.publish_progress(TARGET, put("late"), &mut None).await.is_err());
+        let keys = Keys::new(&writer.0.scope, TARGET).unwrap();
+        let mut ttl = redis::cmd("PTTL");
+        ttl.arg(keys.progress);
+        assert!(inspect::<i64>(&writer, ttl).await > 0);
+        if let Some(tail) = tail.as_mut() {
+            let ObservationRead::Event { cursor, event: ObservationRecord::DocsBatch(docs) } =
+                tail.reader.next(&tail.start).await.unwrap() else { panic!("terminal docs first") };
+            assert_eq!(docs.encode().unwrap(), packet.encode().unwrap());
+            let ObservationRead::Event { event: ObservationRecord::Live(removal), .. } =
+                tail.reader.next(&cursor).await.unwrap() else { panic!("terminal removal") };
+            assert!(matches!(removal.operation, LiveOperation::Remove { keys } if keys == ["preview"]));
+            tail.reader.close().await.unwrap();
+        }
+        if let Some(opening) = opening.as_mut() { opening.reader.close().await.unwrap(); }
+    }
+}
+
+// @proves MB-06 MB-08 SV-03 SV-13
+#[tokio::test]
+async fn ready_step_accounts_for_both_records_once_and_delivers_docs_before_removal() {
+    use crate::message_bus::live::{LiveChange, LiveItem, LiveKind, LiveOperation};
+    let fixture = IsolatedRedis::start().await;
+    let writer = fixture.bus();
+    let observer = fixture.bus();
+    let challenge = writer.prepare_live(TARGET).await.unwrap();
+    let binding = writer.activate_live(TARGET, &challenge, "writer").await.unwrap();
+    let mut opening = observer.subscribe(TARGET).await.unwrap();
+    let mut preview = None;
+    let mutation = LiveMutation {
+        binding: binding.clone(), run_id: "run".into(), step: Some(1),
+        operation: LiveChange::Apply(LiveOperation::Put { item: LiveItem {
+            key: "preview".into(), run_id: "run".into(), step: 1, started_at: 1.25,
+            details: LiveKind::ToolCall {
+                call_id: "call".into(), name: "Read".into(), arguments: "{}".into(), index: 0, title: None,
+            },
+        }}),
+    };
+    writer.publish_progress(TARGET, mutation, &mut preview).await.unwrap();
+    let mut tail = observer.subscribe(TARGET).await.unwrap();
+    let packet = batch(TARGET, 1, 2);
+    let commands = ["xlen", "hget", "hset", "pexpireat", "xadd", "publish"];
+    let mut before = Vec::new();
+    for name in commands {
+        before.push(command_calls(&writer, name).await);
+    }
+    assert!(writer.try_publish_step(TARGET, &binding, "run", 1, &preview.unwrap(), &packet).await.unwrap());
+    let mut deltas = Vec::new();
+    for (name, value) in commands.into_iter().zip(before) {
+        deltas.push(command_calls(&writer, name).await - value);
+    }
+    assert_eq!(deltas, [1, 1, 2, 1, 2, 1]);
+    let ObservationRead::Event { cursor, event: ObservationRecord::DocsBatch(docs) } =
+        tail.reader.next(&tail.start).await.unwrap() else { panic!("committed projection first") };
+    assert_eq!(docs.encode().unwrap(), packet.encode().unwrap());
+    let ObservationRead::Event { event: ObservationRecord::Live(removal), .. } =
+        tail.reader.next(&cursor).await.unwrap() else { panic!("missing removal") };
+    assert!(matches!(removal.operation, LiveOperation::Remove { keys } if keys == ["preview"]));
+    let keys = Keys::new(&writer.0.scope, TARGET).unwrap();
+    let mut size = redis::cmd("HGET");
+    size.arg(keys.versions).arg("stream_bytes");
+    assert_eq!(inspect::<u64>(&writer, size).await,
+        expected_stream_bytes(&writer, TARGET, "docs_batch").await + expected_stream_bytes(&writer, TARGET, "live").await);
+    opening.reader.close().await.unwrap();
+    tail.reader.close().await.unwrap();
+}
+
+// @proves MB-06 MB-08 SV-03 SV-13
+#[tokio::test]
 async fn ready_step_preserves_stop_snapshot_and_exact_stream_bytes_on_either_append_failure() {
     use crate::message_bus::live::{LiveChange, LiveItem, LiveKind, LiveOperation};
     for (last, published) in [

@@ -22,7 +22,6 @@ HTTP status distinguishes kinds of failure: credential problems use 401 / 403, a
 | `INVALID_ARGUMENT` | 400 | Request parameters are malformed: a required field missing, a value outside the enum, a wrong paging parameter or event-stream revision, a `request_id` containing U+0000, a response whose outcome is not in the closed set of its kind or whose kind is wrong, an approval with `reviewer` of `ai` sent to the human response entry (meaning an AI approval does not accept a human response, SV-06) | SK-03, SK-08, SK-10, SV-02, SV-06 |
 | `INVALID_BACKGROUND` | 400 | The background message structure or tool batch pairing of `/sessions/create` is illegal; `error.details` gives the position and reason | SK-01 |
 | `INVALID_CONFIG` | 400 | Request configuration validation failed; `field` names the field path (CF-01, DC-02) | SK-01 |
-| `MODEL_CONFIG_REQUIRED` | 400 | The execution point finds that this agent has never taken in a message carrying configuration — there is no fallback model, so when the product gives none the request is rejected (CF-01 revision) | SK-01 |
 | `AGENT_NOT_FOUND` | 400 | The target agent of a send, a stop or an observation (history interface, event stream) is not in the session | SK-03, SK-05, SV-02, SV-03 |
 | `NOT_A_SUBAGENT` | 400 | The id given to stop a subagent is the main agent's: the main agent goes through `/sessions/stop`, and the single-target subagent entry accepts subagents only | SK-05, S-06 |
 | `RUN_NOT_FOUND` | 400 | The history interface reads one run with `run_id`, and this agent has no such run | SV-02 |
@@ -50,6 +49,8 @@ HTTP status distinguishes kinds of failure: credential problems use 401 / 403, a
 | `DEVICE_UNREACHABLE` | 400 | The device connection failed, timed out or disconnected while reading the response; a fixed safe explanation carrying the producer's dispatch_stage / result_certainty, not equating a connection error with not executed | EX-04 |
 | `DEVICE_TLS_VERIFICATION_FAILED` | 400 | HTTPS device certificate verification failed; when the handshake does not pass, the device request was not sent. The liveness probe returns `reachable: false` and this error code with HTTP 200 | DV-39 |
 | `NOT_FOUND` | 404 | The path is not any route | — |
+
+Per CF-01, ordinary input with no effective configuration to reuse or no resolvable model is accepted first. Intake then records `input.rejected` with `INVALID_CONFIG` and starts no execution.
 
 Responding to an item that is already closed or does not exist returns `BLOCK_NOT_FOUND` (SK-08). When the engine's waiter settles an already-closed process again, it returns the process closure state per BP-08.
 

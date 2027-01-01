@@ -7,7 +7,7 @@ use super::{
     DeliveryClaim, DeliveryRow, StoreError, StoredDelivery, backend, comparison_now, validate_claim,
 };
 
-const MAX_GROUP: usize = 8;
+use crate::store::start_queue::MAX_GROUP_SIZE;
 const GROUP_BYTES: usize = 192 * 1024;
 
 // Keep at most two exact matches per claim. Match across all products and
@@ -92,7 +92,7 @@ pub(super) async fn lock_group(
     claims: &[&DeliveryClaim],
 ) -> Result<Vec<StoredDelivery>, StoreError> {
     let count = claims.len();
-    if !(1..=MAX_GROUP).contains(&count) {
+    if !(1..=MAX_GROUP_SIZE).contains(&count) {
         return Err(StoreError::RequestConflict);
     }
     let row_budget = GROUP_BYTES / count;

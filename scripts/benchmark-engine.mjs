@@ -1,3 +1,4 @@
+import { runClosedLoop, sustainedWindows } from './benchmark-engine-sustained.mjs';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
@@ -12,6 +13,7 @@ import {
 } from './benchmark-engine-fixture.mjs';
 import { mysqlStatementDelta, storeTimingIssue, summarizeBatchShape, summarizeLeaseReadCounts, summarizeMysqlStatementCounts, summarizeSqlSamples, validateLeaseReadCounts, validateSqlSamples } from './benchmark-engine-sql.mjs';
 import {
+  COORDINATION_PROMPT, COORDINATION_TOOLS, coordinationConfig, validateCoordinationJournal, validateCoordinationMock,
   PARENT_TOOLS, WORKFLOW_PROMPT, environmentInput, expectedEnvironment, matchesEnvironmentNotice,
   summarizeWorkflowAttempts, summarizeWorkflowHandoff, validateWorkflowFile, validateWorkflowHandoff,
   summarizeWorkflowModelCalls, validateWorkflowJournal, validateWorkflowMock, workflowConfig,
@@ -38,7 +40,7 @@ const comparisonLimit = 1.20;
 const comparisonLimits = { 32: 1.10, 120: comparisonLimit };
 const publicErrorCodes = new Set([
   'DEVICE_UNAVAILABLE', 'UNAUTHORIZED', 'FORBIDDEN', 'INVALID_ARGUMENT', 'INVALID_CONFIG',
-  'MODEL_CONFIG_REQUIRED', 'REQUEST_CONFLICT', 'SESSION_ARCHIVED', 'AGENT_NOT_FOUND',
+  'REQUEST_CONFLICT', 'SESSION_ARCHIVED', 'AGENT_NOT_FOUND',
   'SESSION_NOT_FOUND', 'ENGINE_UNAVAILABLE', 'NOT_FOUND',
 ]);
 
@@ -103,7 +105,13 @@ creates and drops a new SQL schema/database. The fixture owner disposes of Redis
 The engine child inherits this host's OS CPU and memory allocation. Reserve the
 same allocation for all four cells. The Mock runs in a separate Node process.
 
+  --scale-out            Workflow or coordination. Compare one session on one node to 400 on
+                         three nodes. Fixed 1000 ms Mock. Both SSE modes must
+                         meet 1.20x p95 with verified workflow and peak overlap.
   --baseline-waves N     Default 30; 60 baseline samples per SSE mode
+  --sustain-seconds N    With --workload coordination --scale-out, replace each SQL-observed
+                         terminal with a fresh session for 30 to 180 seconds per SSE mode.
+                         One continuous run per mode. Session replenishment counts as load.
   --stress-waves N       Default 3 per level and SSE mode
   --warmup-waves N       Default 1 per level and SSE mode, run before the measured
                          waves and excluded from every statistic. The first waves
@@ -131,6 +139,10 @@ same allocation for all four cells. The Mock runs in a separate Node process.
                          for diagnosis, 20 for confirmation. Only with --workload steps.
   --concurrency N        Single diagnostic level (1..400) in both subscription modes,
                          no baseline or ratio. Replaces the steps staircase.
+  --workload coordination
+                         No Device. Read the child directory, dispatch a review,
+                         wait for it and read the directory again. Six Mock calls.
+                         Requires --scale-out.
   --workload workflow    Write, delegate, wait for the child to read and
                          return, then finish the original parent Run.
                          Each wave starts distinct HTTP Device processes before timing.
@@ -168,10 +180,11 @@ function options(argv) {
   try {
     ({ values } = parseArgs({ args: argv, options: Object.fromEntries([
       ['help', { type: 'boolean' }],
+      ['scale-out', { type: 'boolean' }],
       ['sample-sql-pool', { type: 'boolean', default: false }],
       ['sample-store-phases', { type: 'boolean', default: false }],
       ['sample-mysql-statements', { type: 'boolean', default: false }],
-      ...['backend', 'baseline-waves', 'stress-waves', 'mock-delay-ms', 'pool-size',
+      ...['sustain-seconds', 'backend', 'baseline-waves', 'stress-waves', 'mock-delay-ms', 'pool-size',
         'min-pool-size', 'timeout-ms', 'concurrency-staircase', 'workload', 'warmup-waves',
         'max-active-runs', 'secret-slots', 'steps-per-session', 'concurrency'].map(key => [key, { type: 'string' }]),
     ]) }));
@@ -183,6 +196,12 @@ function options(argv) {
     return value;
   }
   const steps = values.workload === 'steps';
+  const scaleOut = values['scale-out'];
+  check(!scaleOut || (['workflow', 'coordination'].includes(values.workload) && !values['concurrency-staircase']
+    && integer('mock-delay-ms', 1000, 1000, 1000) === 1000), '--scale-out requires workflow or coordination with a fixed 1000 ms Mock and no staircase');
+  const sustainSeconds = values['sustain-seconds'] === undefined ? null : integer('sustain-seconds', 120, 30, 180);
+  check(!sustainSeconds || (scaleOut && values.workload === 'coordination' && values['stress-waves'] === undefined),
+    '--sustain-seconds requires coordination with --scale-out and no --stress-waves');
   const singleLevel = values.concurrency !== undefined;
   check(steps || (!singleLevel && values['steps-per-session'] === undefined),
     '--concurrency and --steps-per-session require --workload steps');
@@ -199,14 +218,15 @@ function options(argv) {
   check(!(steps && values['sample-store-phases'] && !(singleLevel && levels[0] <= 2)), 'store phases for step workloads require --concurrency 1 or 2');
   check(!(values.backend === 'sqlite' && (values['sample-sql-pool'] || values['min-pool-size'] !== undefined || values['pool-size'] !== undefined)),
     'SQLite has no server pool');
-  const sampleMysqlStatements = values['sample-mysql-statements'] || (steps && values.backend === 'mysql');
+  const sampleMysqlStatements = values['sample-mysql-statements'] || ((steps || scaleOut) && values.backend === 'mysql');
   check(!sampleMysqlStatements || values.backend === 'mysql', '--sample-mysql-statements requires --backend mysql');
   const workload = values.workload;
-  check(workload === undefined || workload === 'workflow' || steps, '--workload requires workflow or steps');
+  check(workload === undefined || workload === 'workflow' || steps || (scaleOut && workload === 'coordination'), '--workload requires workflow, steps or coordination with --scale-out');
   return { backend: values.backend, ...(workload && { workload }), ...(steps && { stepsPerSession }),
-    baselineWaves: integer('baseline-waves', steps ? 1 : 30, 1, 120), stressWaves: integer('stress-waves', steps ? 1 : 3, 1, 24),
+    baselineWaves: integer('baseline-waves', steps ? 1 : 30, 1, 120), stressWaves: sustainSeconds ? 1 : integer('stress-waves', steps ? 1 : 3, 1, 24),
+    ...(sustainSeconds && { sustainSeconds }),
     warmupWaves: integer('warmup-waves', steps ? 0 : 1, 0, 10),
-    mockDelayMs: integer('mock-delay-ms', steps ? 1000 : 500, 0, 10_000), ...(values.backend === 'sqlite' ? {} : { poolSize, minPoolSize }),
+    mockDelayMs: integer('mock-delay-ms', steps || scaleOut ? 1000 : 500, 0, 10_000), ...(values.backend === 'sqlite' ? {} : { poolSize, minPoolSize }),
     timeoutMs: integer('timeout-ms', steps ? 1_800_000 : 90_000, 2_000, steps ? 1_800_000 : 180_000),
     sampleSqlPool: values['sample-sql-pool'] || (steps && values.backend !== 'sqlite'), sampleStorePhases: values['sample-store-phases'],
     ...(sampleMysqlStatements && { sampleMysqlStatements }),
@@ -214,7 +234,7 @@ function options(argv) {
     // given. The ranges are the engine loader's own, so an invalid value fails here first.
     ...((steps || values['max-active-runs'] !== undefined) && { maxActiveRuns: integer('max-active-runs', steps ? 512 : 256, 1, 512) }),
     ...(values['secret-slots'] !== undefined && { secretSlots: integer('secret-slots', 8, 1, 32) }),
-    ...(levels && { concurrencyStaircase: levels }) };
+    ...(scaleOut ? { scaleOut, concurrencyStaircase: [1, 400] } : levels && { concurrencyStaircase: levels }) };
 }
 
 export function parseStaircase(raw) {
@@ -296,6 +316,110 @@ export function judgeThreeNode300(input) {
 }
 
 // Half-open intervals. Ends at a given instant are removed before starts.
+// One actual node for the baseline, then grow that deployment to three nodes.
+// The timing clock and concurrency evidence stay in the driver and Mock respectively.
+// Count all top-level executions during the wave (including control statements
+// and background activity). Only completed, independently verified steps count.
+function scaleOutCost(waves) {
+  if (!waves.length || waves.some(w => w.runs.length !== w.requested ||
+      w.workflow_chains_verified !== w.requested ||
+      w.runs.some(r => r.errors.length || r.completed_steps !== 6))) return null;
+  const steps = waves.reduce((n, w) => n + w.runs.reduce((s, r) => s + r.completed_steps, 0), 0);
+  function perStep(counter) {
+    const counts = waves.map(counter);
+    return steps && counts.every(n => Number.isSafeInteger(n) && n >= 0)
+      ? counts.reduce((sum, n) => sum + n, 0) / steps : null;
+  }
+  const sql = perStep(w => w.statements?.total);
+  return { completed_steps: steps, sql_per_step: sql, commits_per_step: perStep(w => w.statements?.commits),
+    redis_commands_per_step: perStep(w => w.redis?.delta?.total_commands_processed),
+    redis_evalsha_per_step: perStep(w => w.redis?.delta?.cmdstat_evalsha),
+    sql_limit: 10, sql_status: sql === null ? 'incomplete' : sql <= 10 ? 'pass' : 'fail' };
+}
+
+export function judgeSustained(waves, { baselineWaves, sustainSeconds }, changed = false) {
+  const comparisons = [false, true].map(sse => {
+    const initial = waves.filter(w => w.sse === sse && w.requested === 1);
+    const loads = waves.filter(w => w.sse === sse && w.sustained);
+    const missing = new Set();
+    if (changed) missing.add('allocation_changed');
+    if (initial.length !== baselineWaves || loads.length !== 1 || waves.length !== 2 * (baselineWaves + 1))
+      missing.add('wave_count');
+    for (const wave of [...initial, ...loads]) {
+      const load = wave.sustained;
+      const nodes = load ? 3 : 1;
+      if (wave.node_count !== nodes || !distinctNodeIds(wave.lease_holders) || wave.lease_holders.length !== nodes ||
+          wave.runs.some(row => row.timing?.node_id && !wave.lease_holders.includes(row.timing.node_id)))
+        missing.add('execution_nodes');
+      if (wave.workflow_chains_verified !== wave.requested || wave.runs.length !== wave.requested ||
+          wave.undrained || wave.unattributed_model_http || wave.model_http_requests !== 6 * wave.requested ||
+          wave.runs.some(row => row.errors.length || row.completed_steps !== 6 ||
+            !(row.sent_to_sql_observed_ms > 0) || !Number.isFinite(row.sent_to_sql_observed_ms))) missing.add('workflows');
+      if (wave.observers?.ready !== (sse ? wave.requested : 0) || wave.observers?.broken !== 0 ||
+          wave.observers?.completed !== (sse ? wave.requested : 0) ||
+          (sse && wave.runs.some(row => !row.sse_observation?.terminal_matched))) missing.add('subscriptions');
+      if (!load) continue;
+      if (load.capacity !== 400 || load.failure || load.seconds !== sustainSeconds || wave.requested <= 400 ||
+          load.windows?.length !== Math.ceil(sustainSeconds / 30) ||
+          load.leases?.some(({ holders }) => holders.some(h => !wave.lease_holders.includes(h.id) ||
+            !Number.isSafeInteger(h.count) || h.count <= 0) || holders.reduce((n, h) => n + h.count, 0) > 400) ||
+          load.windows.some(w => w.mean_in_flight < 399 || w.mean_in_flight > 400.001 || !w.completions ||
+            !w.issued || w.errors || !w.three_node_samples)) missing.add('continuous_load');
+    }
+    const load = loads[0];
+    const cohort = load?.runs.filter(row => row.offset_ms >= 0 && row.offset_ms < sustainSeconds * 1000) ?? [];
+    const baseline = { ...percentiles(initial.flatMap(w => w.runs.map(r => r.sent_to_sql_observed_ms))), cost: scaleOutCost(initial) };
+    const stress = { ...percentiles(cohort.map(r => r.sent_to_sql_observed_ms)), cost: scaleOutCost(loads) };
+    if (!baseline.p95 || !stress.p95) missing.add('latency');
+    const ratio = missing.size ? null : stress.p95 / baseline.p95;
+    return { sse, baseline, stress, ratio, limit: comparisonLimit, missing: [...missing],
+      status: missing.size ? 'incomplete' : ratio <= comparisonLimit ? 'pass' : 'fail' };
+  });
+  return { comparisons, status: comparisons.some(c => c.status === 'fail') ? 'fail'
+    : comparisons.every(c => c.status === 'pass') ? 'pass' : 'incomplete' };
+}
+
+export function judgeScaleOut(waves, { baselineWaves, stressWaves }, changed = false) {
+  const comparisons = [false, true].map(sse => {
+    const missing = new Set();
+    if (changed) missing.add('allocation_changed');
+    if (waves.length !== 2 * (baselineWaves + stressWaves)) missing.add('wave_count');
+    function group(size, count, nodes) {
+      const selected = waves.filter(w => w.sse === sse && w.requested === size);
+      if (selected.length !== count) missing.add('wave_count');
+      const latencies = [];
+      for (const wave of selected) {
+        const holders = wave.lease_holders;
+        const traced = new Set(wave.runs.map(r => r.timing?.node_id).filter(Boolean));
+        if (wave.node_count !== nodes || !distinctNodeIds(holders) || holders.length !== nodes ||
+            [...traced].some(id => !holders.includes(id)) ||
+            (wave.runs.every(r => r.timing) && traced.size !== nodes))
+          missing.add('execution_nodes');
+        if (wave.mock_peak_distinct !== size) missing.add('concurrency');
+        const expected = sse ? size : 0;
+        if (wave.observers?.ready !== expected || wave.observers?.completed !== expected || wave.observers?.broken !== 0)
+          missing.add('subscriptions');
+        if (wave.runs.length !== size || wave.workflow_chains_verified !== size || wave.unattributed_model_http)
+          missing.add('workflows');
+        for (const row of wave.runs) {
+          if (row.errors.length || (sse && !row.sse_observation?.terminal_matched)) missing.add('terminal');
+          if (Number.isFinite(row.sent_to_sql_observed_ms) && row.sent_to_sql_observed_ms > 0)
+            latencies.push(row.sent_to_sql_observed_ms);
+          else missing.add('latency');
+        }
+      }
+      return { ...percentiles(latencies), cost: selected.length === count ? scaleOutCost(selected) : null };
+    }
+    const baseline = group(1, baselineWaves, 1);
+    const stress = group(400, stressWaves, 3);
+    const ratio = missing.size ? null : stress.p95 / baseline.p95;
+    return { sse, baseline, stress, ratio, limit: comparisonLimit, missing: [...missing],
+      status: missing.size ? 'incomplete' : ratio <= comparisonLimit ? 'pass' : 'fail' };
+  });
+  return { comparisons, status: comparisons.some(c => c.status === 'fail') ? 'fail'
+    : comparisons.every(c => c.status === 'pass') ? 'pass' : 'incomplete' };
+}
+
 export function peakDistinct(intervals) {
   const edges = [];
   for (const { id, start, end } of intervals) {
@@ -360,7 +484,7 @@ export function validateTiming(entries, identity, requireStorePhases = false) {
     ...(sqlIssue && { storeTimingMissing: sqlIssue }) };
 }
 
-export function validateWorkflowTiming(entries, identity, requireStorePhases = false) {
+export function validateWorkflowTiming(entries, identity, requireStorePhases = false, expectDevice = true) {
   if (entries.length !== 1) return { timing: null, reason: entries.length ? 'duplicate_trace' : 'missing_trace' };
   const trace = entries[0];
   if (trace.type !== 'run' || trace.admission !== traceKey(identity.session_id, AGENT, identity.request_id) ||
@@ -382,7 +506,7 @@ export function validateWorkflowTiming(entries, identity, requireStorePhases = f
     span.start_ns >= bound && span.end_ns > span.start_ns && span.end_ns < end);
   const handoff = validateWorkflowHandoff(joinedChild ? childTiming : null, identity, bound, end, validSpans ? waits : []);
   const complete = joinedChild && handoff.resultComplete && validSpans && trace.waits_complete === true &&
-    waits.some(span => span.kind === 'model') && waits.some(span => span.kind === 'device');
+    waits.some(span => span.kind === 'model') && waits.some(span => span.kind === 'device') === expectDevice;
   const sqlSamples = validateSqlSamples(trace.sql_samples);
   const sqlIssue = storeTimingIssue(sqlSamples, trace.sql_samples_truncated, requireStorePhases);
   const leaseReads = validateLeaseReadCounts(trace.lease_status_reads);
@@ -550,7 +674,7 @@ const expectedModelInput = [
   { role: 'user', content: PROMPT },
 ];
 const basicEnvironment = expectedEnvironment(
-  MODEL, 'execute freely inside the workspace; outside needs confirmation', undefined, [{ id: MODEL }],
+  MODEL, 'execute freely inside all configured workspace roots on the target device; writes outside them need confirmation', undefined, [{ id: MODEL }],
 );
 
 export function validateMock(calls, requestId) {
@@ -856,7 +980,7 @@ function usageBetween(before, after) {
 
 export function waveStatements(settings, fixtures, delta, digests) {
   if (!settings.sampleMysqlStatements) {
-    return ['steps', 'workflow'].includes(settings.workload) ? fixtures.statementCounts(delta) : null;
+    return ['steps', 'workflow', 'coordination'].includes(settings.workload) ? fixtures.statementCounts(delta) : null;
   }
   // The isolated MySQL fixture has only one binary-protocol client (the engine).
   // MySQL 8.4 omits COM_STMT_EXECUTE from schema digests. Count those executions
@@ -986,22 +1110,25 @@ function startSqlPoolSampler(sample, waveStarted, poolSize, steps) {
   } };
 }
 
-async function runWave(context, size, withSse, number) {
+async function runWave(context, size, withSse, number, sustainSeconds) {
   const diagnosticStarted = performance.now();
   const { engine, mock, fixtures, product, settings, root, device } = context;
   const steps = settings.workload === 'steps';
-  const workflow = settings.workload === 'workflow';
+  const coordination = settings.workload === 'coordination';
+  const workflow = coordination || settings.workload === 'workflow';
   const token = product.token(), base = engine.baseUrl;
+  const nodes = context.nodes ?? [engine];
+  const endpoint = i => nodes[i % nodes.length].baseUrl;
   const runs = Array.from({ length: size }, () => ({ request_id: `bench-${randomUUID()}`, errors: [] }));
   const projects = new Map();
   const create = async (row, ordinal) => {
-    if (workflow || steps) {
+    if (device) {
       const workspace = await realpath(await mkdtemp(join(root, 'project-')));
       const config = device.configFor(workspace, steps ? deviceIndex(ordinal) : ordinal);
       projects.set(row.request_id, { workspace, config, deviceId: config.devices.list[0].device_id });
     }
     try {
-      const result = await requestJson(base, token, '/sessions/create', {
+      const result = await requestJson(endpoint(ordinal), token, '/sessions/create', {
         request_id: row.request_id, main_agent_id: AGENT,
       });
       check(result.status === 'created' && result.request_id === row.request_id &&
@@ -1014,13 +1141,14 @@ async function runWave(context, size, withSse, number) {
     }
   };
   // Provisioning is not the submission burst. Do not measure SQLite's create queue as Run capacity.
-  const width = steps ? 12 : size;
+  const width = steps ? 12 : Math.min(size, 120);
   for (let i = 0; i < size; i += width) {
     await Promise.all(runs.slice(i, i + width).map((row, j) => create(row, i + j)));
   }
   const pending = runs.filter(row => row.session_id);
+  if (sustainSeconds) check(pending.length === size, 'initial continuous sessions unavailable');
   const streams = [];
-  const report = { number, requested: size, sse: withSse, runs, terminal_poll_queries: 0 };
+  const report = { number, node_count: nodes.length, requested: size, sse: withSse, runs, terminal_poll_queries: 0 };
   function recordSseFailures() {
     for (const [index, { state }] of streams.entries()) {
       if (state.failure) pending[index].sse_failure = { category: state.failure.category,
@@ -1028,7 +1156,7 @@ async function runWave(context, size, withSse, number) {
     }
   }
   if (withSse) for (let i = 0; i < pending.length; i += width) {
-    const batch = pending.slice(i, i + width).map(row => stream(base, token, row.session_id));
+    const batch = pending.slice(i, i + width).map((row, j) => stream(endpoint(i + j), token, row.session_id));
     streams.push(...batch);
     const opened = await bounded(Promise.all(batch.map(s => s.opened)), 35_000);
     if (!opened || !opened.every(Boolean)) {
@@ -1044,24 +1172,30 @@ async function runWave(context, size, withSse, number) {
     return report;
   }
   // Health probes run outside the SQL window so they do not inflate the step cost.
-  const publicationsBefore = await loadCounter(() => fixtures.publicationStats?.(base));
+  async function probes() {
+    // The private counter channel is sequential. Complete one probe before starting the next.
+    const results = [];
+    for (const node of nodes) results.push((await loadCounter(() => fixtures.publicationStats?.(node.baseUrl))).value);
+    return results;
+  }
+  const beforeNodes = await probes();
   const [sqlBefore, redisBefore, statementsBefore] = await Promise.all([
     loadCounter(() => fixtures.sqlStats(base)), fixtures.redisStats ? loadCounter(fixtures.redisStats) : { missing: 'in-process bus' },
     settings.sampleMysqlStatements ? loadCounter(fixtures.mysqlStatements) : null,
   ]);
-  const sampler = startResourceSampler(engine.pid, root, steps ? 400 : 100);
-  await sampler.ready;
+  const samplers = nodes.map(node => startResourceSampler(node.pid, root, steps ? 400 : 100));
+  await Promise.all(samplers.map(s => s.ready));
   const waveStarted = performance.now();
   const driverElu = performance.eventLoopUtilization();
-  const poolSampler = settings.sampleSqlPool ? startSqlPoolSampler(fixtures.sqlPoolSample, waveStarted, settings.poolSize, steps) : null;
+  const poolSampler = settings.sampleSqlPool ? startSqlPoolSampler(fixtures.sqlPoolSample, waveStarted, settings.poolSize * nodes.length, steps || !!sustainSeconds) : null;
   try {
-    await Promise.all(pending.map(async row => {
+    const submit = async (row, i) => {
       row.sent_ms = performance.now();
       try {
-        const ack = await requestJson(base, token, '/sessions/inputs/submit', {
+        const ack = await requestJson(endpoint(i), token, '/sessions/inputs/submit', {
           session_id: row.session_id, request_id: row.request_id,
-          input: { kind: 'message', text: workflow || steps ? WORKFLOW_PROMPT : PROMPT },
-          config: workflow || steps
+          input: { kind: 'message', text: coordination ? COORDINATION_PROMPT : workflow || steps ? WORKFLOW_PROMPT : PROMPT },
+          config: coordination ? coordinationConfig(mock.baseUrl, row.request_id) : workflow || steps
             ? workflowConfig(mock.baseUrl, row.request_id, projects.get(row.request_id).config, steps ? stepScenario : undefined)
             : benchmarkRunConfig(mock.baseUrl, row.request_id),
         });
@@ -1072,50 +1206,104 @@ async function runWave(context, size, withSse, number) {
         if (Number.isInteger(error.httpStatus)) row.message_http_status = error.httpStatus;
         if (error.publicCode) row.message_public_error = error.publicCode;
       }
-    }));
-    // A rejected burst must not spend the entire long-run timeout waiting for Runs
-    // that were never accepted. Stop after this wave when the outcome is ambiguous.
-    const accepted = steps ? pending.filter(row => !row.errors.includes('send_message')) : pending;
-    const remaining = new Map(accepted.map(row => [row.session_id, row]));
-    while (remaining.size && performance.now() < waveStarted + settings.timeoutMs) {
-      const exit = engine.exit();
-      if (exit) {
-        report.engine_exit = exit;
-        break;
-      }
-      report.terminal_poll_queries += 1;
-      let seen;
-      try { seen = await fixtures.terminals([...remaining.keys()]); }
-      catch (error) {
-        const wave_elapsed_ms = performance.now() - diagnosticStarted;
+    };
+    if (sustainSeconds) {
+      const slots = pending.map((row, i) => ({ id: row.session_id, row, ordinal: i, index: i, observer: streams[i] }));
+      const load = await runClosedLoop({
+        slots, seconds: sustainSeconds, timeoutMs: settings.timeoutMs,
+        probe: ids => fixtures.terminals(ids),
+        sample: ids => fixtures.executionHolders(ids, true),
+        async prepare(ordinal) {
+          const row = { request_id: 'bench-' + randomUUID(), errors: [] };
+          await create(row, ordinal);
+          check(row.session_id, 'replacement session unavailable');
+          const observer = withSse ? stream(endpoint(ordinal), token, row.session_id) : null;
+          if (observer && !await bounded(observer.opened, 15000)) {
+            await observer.close();
+            throw new BenchmarkError('replacement subscription unavailable');
+          }
+          return { id: row.session_id, row, ordinal, observer };
+        },
+        async launch(slot) {
+          if (slot.index === undefined) {
+            slot.index = pending.push(slot.row) - 1;
+            runs.push(slot.row);
+            if (withSse) streams.push(slot.observer);
+          }
+          await submit(slot.row, slot.ordinal);
+          check(!slot.row.errors.length, 'continuous submission failed');
+        },
+        async retire({ observer, index }) {
+          if (!observer) return;
+          await bounded(observer.completed, 3000);
+          await observer.close();
+          streams[index] = { state: observer.state, completed: Promise.resolve(), close: async () => {} };
+        },
+        dispose: slot => slot.observer?.close(),
+      });
+      report.terminal_poll_queries = load.terminal_polls;
+      report.lease_poll_queries = load.leases.length;
+      report.lease_holders = load.leases.find(entry => entry.holders.length === nodes.length)?.holders.map(h => h.id) ?? [];
+      report.undrained = load.undrained;
+      report.requested = runs.length;
+      report.sustained = load;
+    } else {
+      await Promise.all(pending.map(submit));
+      // A rejected burst must not spend the entire long-run timeout waiting for Runs
+      // that were never accepted. Stop after this wave when the outcome is ambiguous.
+      const accepted = steps ? pending.filter(row => !row.errors.includes('send_message')) : pending;
+      const remaining = new Map(accepted.map(row => [row.session_id, row]));
+      while (remaining.size && performance.now() < waveStarted + settings.timeoutMs) {
         const exit = engine.exit();
-        report.terminal_probe = 'unavailable';
-        report.terminal_probe_diagnostic = {
-          ...(error instanceof FixtureCommandError ? error.diagnostic : { category: 'probe_failed', code: null, signal: null }),
-          wave_elapsed_ms, engine_exit: exit,
-        };
-        if (exit) report.engine_exit = exit;
-        break;
+        if (exit) {
+          report.engine_exit = exit;
+          break;
+        }
+        report.terminal_poll_queries += 1;
+        let seen;
+        try {
+          const ids = [...remaining.keys()];
+          if (settings.scaleOut && (report.lease_holders?.length ?? 0) < nodes.length &&
+              report.terminal_poll_queries <= 8) {
+            // No union across probes. Node changes across time do not prove overlap.
+            report.lease_poll_queries = (report.lease_poll_queries ?? 0) + 1;
+            [seen, report.lease_holders] = await Promise.all([fixtures.terminals(ids), fixtures.executionHolders(ids)]);
+          } else {
+            seen = await fixtures.terminals(ids);
+          }
+        }
+        catch (error) {
+          const wave_elapsed_ms = performance.now() - diagnosticStarted;
+          const exit = engine.exit();
+          report.terminal_probe = 'unavailable';
+          report.terminal_probe_diagnostic = {
+            ...(error instanceof FixtureCommandError ? error.diagnostic : { category: 'probe_failed', code: null, signal: null }),
+            wave_elapsed_ms, engine_exit: exit,
+          };
+          if (exit) report.engine_exit = exit;
+          break;
+        }
+        const observed = performance.now();
+        for (const id of seen) {
+          const row = remaining.get(id);
+          if (!row) continue;
+          row.sent_to_sql_observed_ms = observed - row.sent_ms;
+          remaining.delete(id);
+        }
+        if (remaining.size) await delay(75);
       }
-      const observed = performance.now();
-      for (const id of seen) {
-        const row = remaining.get(id);
-        if (!row) continue;
-        row.sent_to_sql_observed_ms = observed - row.sent_ms;
-        remaining.delete(id);
-      }
-      if (remaining.size) await delay(75);
+      for (const row of remaining.values()) row.errors.push('durable_terminal_unobserved');
+      // Later waves cannot share the same node with a cohort that may still be running.
+      report.undrained = remaining.size + pending.length - accepted.length;
     }
-    for (const row of remaining.values()) row.errors.push('durable_terminal_unobserved');
-    // Later waves cannot share the same node with a cohort that may still be running.
-    report.undrained = remaining.size + pending.length - accepted.length;
     report.driver_window_ms = performance.now() - waveStarted;
     report.generator_event_loop_utilization = performance.eventLoopUtilization(driverElu).utilization;
     // Include delivery of SSE terminal revisions in usage. Client latency still ends at the independent SQL read.
     if (withSse) await bounded(Promise.all(streams.map(s => s.completed)), steps ? 15_000 : 3_000);
     report.counter_window_ms = performance.now() - waveStarted;
-    const [resources, poolActivity] = await Promise.all([sampler.finish(), poolSampler?.finish()]);
-    report.resources = resources;
+    const [resources, poolActivity] = await Promise.all([Promise.all(samplers.map(s => s.finish())), poolSampler?.finish()]);
+    report.resources = resources[0];
+    if (settings.scaleOut) report.node_resources = resources;
     if (poolActivity) report.sql_pool_activity = poolActivity;
     const [sqlAfter, redisAfter, statementsAfter] = await Promise.all([
       loadCounter(() => fixtures.sqlStats(base)), fixtures.redisStats ? loadCounter(fixtures.redisStats) : { missing: 'in-process bus' },
@@ -1123,18 +1311,28 @@ async function runWave(context, size, withSse, number) {
     ]);
     report.sql = usageBetween(sqlBefore, sqlAfter);
     report.redis = usageBetween(redisBefore, redisAfter);
-    const publicationsAfter = await loadCounter(() => fixtures.publicationStats?.(base));
-    report.redis.publications = publicationDelta(publicationsBefore.value, publicationsAfter.value);
+    const afterNodes = await probes();
+    const telemetry = nodes.map(({ pid }, i) => ({ pid,
+      publications: publicationDelta(beforeNodes[i], afterNodes[i]),
+      waits: waitCounterDelta(beforeNodes[i]?.waits, afterNodes[i]?.waits),
+      queue: queueDepthWave(afterNodes[i]?.queue), pump: pumpPageWave(afterNodes[i]?.pump),
+    }));
+    if (settings.scaleOut) report.nodes = telemetry;
+    report.redis.publications = telemetry.every(n => n.publications)
+      ? Object.fromEntries(['docs', 'live', 'hints'].map(k => [k, Object.fromEntries(
+        ['count', 'bytes', 'unconfirmed'].map(f => [f, telemetry.reduce((s, n) => s + n.publications[k][f], 0)]))]))
+      : null;
     // Slow-wave diagnosis. Wait counters are monotonic, so the wave is the
     // difference of the two probe snapshots the driver already takes. The
     // dispatcher gauges are high-water marks that each probe read resets, so
     // the "after" snapshot alone is the wave's maximum: no extra probe runs
     // inside the timing window. Absent on an engine or probe without them,
     // which is `null`, never a guess.
-    report.wait_counters = waitCounterDelta(publicationsBefore.value?.waits, publicationsAfter.value?.waits);
-    report.queue_depth = queueDepthWave(publicationsAfter.value?.queue);
-    // W13: page-read totals reset on each probe read, so the closing snapshot is the wave's.
-    report.pump_pages = pumpPageWave(publicationsAfter.value?.pump);
+    if (nodes.length === 1) {
+      report.wait_counters = telemetry[0].waits;
+      report.queue_depth = telemetry[0].queue;
+      report.pump_pages = telemetry[0].pump;
+    }
     if (settings.sampleMysqlStatements) {
       report.mysql_statement_deltas = mysqlStatementDelta(statementsBefore.value, statementsAfter.value);
     }
@@ -1144,7 +1342,7 @@ async function runWave(context, size, withSse, number) {
       broken: streams.filter(s => s.state.broken).length, updates: streams.reduce((n, s) => n + s.state.updates, 0),
       live: streams.reduce((n, s) => n + s.state.live, 0), bytes: streams.reduce((n, s) => n + s.state.bytes, 0) };
     let facts = [];
-    try { if (pending.length) facts = steps ? await fixtures.stepFacts(pending.map(row => row.session_id))
+    try { if (!sustainSeconds && pending.length) facts = steps ? await fixtures.stepFacts(pending.map(row => row.session_id))
       : await fixtures.facts(pending.map(row => row.session_id), workflow); }
     catch { report.journal_probe = 'unavailable'; }
     const calls = mock.calls.splice(0);
@@ -1162,17 +1360,24 @@ async function runWave(context, size, withSse, number) {
     const intervals = [];
     const childIntervals = [];
     const byRequest = Map.groupBy(calls, call => call.request_id);
-    const bySession = Map.groupBy(facts, fact => fact.session_id);
+    let bySession = Map.groupBy(facts, fact => fact.session_id);
     for (const [index, row] of pending.entries()) {
+      if (sustainSeconds && index % 32 === 0) {
+        // Bound live journal data independently of the sustained duration.
+        bySession = Map.groupBy(await fixtures.facts(pending.slice(index, index + 32).map(r => r.session_id), true),
+          fact => fact.session_id);
+      }
       const cohort = byRequest.get(row.request_id) ?? [];
       const sessionFacts = bySession.get(row.session_id) ?? [];
       if (!report.journal_probe) row.completed_steps = sessionFacts.filter(f => f.kind === 'step.ended' &&
         (steps ? f.outcome : f.content?.outcome) === 'completed').length;
       const project = projects.get(row.request_id);
-      const journal = steps ? validateSteps(sessionFacts, row.request_id, settings.stepsPerSession) : workflow
-        ? validateWorkflowJournal(sessionFacts, row, project) : validateJournal(sessionFacts, row.request_id);
-      const mockError = steps ? validateStepCalls(cohort, settings.mockDelayMs, settings.stepsPerSession) : workflow
-        ? validateWorkflowMock(cohort, row.request_id, journal.child?.agent_id, project) : validateMock(cohort, row.request_id);
+      const journal = coordination ? validateCoordinationJournal(sessionFacts, row)
+        : steps ? validateSteps(sessionFacts, row.request_id, settings.stepsPerSession) : workflow
+        ? validateWorkflowJournal(sessionFacts, row, project, nodes.length > 1) : validateJournal(sessionFacts, row.request_id);
+      const mockError = coordination ? validateCoordinationMock(cohort, row.request_id, journal.child?.agent_id)
+        : steps ? validateStepCalls(cohort, settings.mockDelayMs, settings.stepsPerSession) : workflow
+        ? validateWorkflowMock(cohort, row.request_id, journal.child?.agent_id, project, journal.coldChild, journal.coldResume) : validateMock(cohort, row.request_id);
       if (mockError) {
         row.errors.push(mockError);
         if (workflow) {
@@ -1192,7 +1397,7 @@ async function runWave(context, size, withSse, number) {
             row.mock_http.last_ms = Math.max(...modelSpans.map(span => span.end));
           }
           intervals.push(...modelSpans);
-          childIntervals.push(...modelSpans.filter((_, i) => cohort[i].scenario === 'benchmark-workflow-child'));
+          childIntervals.push(...modelSpans.filter((_, i) => cohort[i].scenario === (coordination ? 'benchmark-coordination-child' : 'benchmark-workflow-child')));
         } else intervals.push({ id: row.session_id, start: body_end_ms, end: response_end_ms });
       }
       if (journal.error) {
@@ -1203,12 +1408,20 @@ async function runWave(context, size, withSse, number) {
         row.terminal_seq = journal.terminal_seq;
         if (workflow) {
           row.child = journal.child;
+          if (settings.scaleOut && !sustainSeconds) {
+            const ordered = sessionFacts.toSorted((a, b) => a.seq - b.seq);
+            const start = ordered[0].occurred_at;
+            row.journal_ms = ordered.map(f => [f.kind, f.agent_id === AGENT ? 'parent' : 'child', f.step,
+              Math.round((f.occurred_at - start) * 1000)]);
+          }
+          if (journal.coldChild) row.child_cold_device = true;
+          if (journal.coldResume) row.resumed_cold_device = true;
           row.child_result_seq = journal.return_seq;
           row.handoff_fact = journal.handoff_fact;
         }
       }
       if (steps && !await validateStepFile(project.workspace, settings.stepsPerSession)) row.errors.push('step_file_bytes');
-      if (workflow && !await validateWorkflowFile(project.workspace)) row.errors.push('workflow_file_bytes');
+      if (workflow && !coordination && !await validateWorkflowFile(project.workspace)) row.errors.push('workflow_file_bytes');
       if (withSse) {
         const observer = streams[index].state;
         // A failed intermediate tool must fail the wave, but does not by itself prove an SSE loss.
@@ -1220,7 +1433,16 @@ async function runWave(context, size, withSse, number) {
           terminal_revision: observer.completedRun?.rev ?? null, terminal_matched: terminalMatched, disconnected: observer.broken };
         if (!terminalMatched || observer.broken) row.errors.push('sse_terminal_unproven');
       }
-      delete row.sent_ms;
+      if (sustainSeconds) {
+        row.offset_ms = row.sent_ms - report.sustained.start_ms;
+        delete row.mock_http;
+      } else delete row.sent_ms;
+    }
+    if (sustainSeconds) {
+      const load = report.sustained;
+      load.windows = sustainedWindows(pending, load, percentiles);
+      for (const row of pending) delete row.sent_ms;
+      delete load.start_ms;
     }
     report.mock_peak_distinct = peakDistinct(intervals);
     if (workflow) {
@@ -1232,7 +1454,7 @@ async function runWave(context, size, withSse, number) {
   } finally {
     await Promise.all(streams.map(s => s.close()));
     recordSseFailures();
-    if (!report.resources) await sampler.finish();
+    if (!report.resources) await Promise.all(samplers.map(s => s.finish()));
     if (poolSampler && !report.sql_pool_activity) await poolSampler.finish();
   }
 }
@@ -1498,7 +1720,21 @@ async function benchmark(settings, options) {
     const deviceFixture = workflow || steps ? await import('./benchmark-engine-device.mjs') : null;
     const deviceSettings = deviceFixture?.deviceBinarySettings(process.env);
     const environment = await nodeResources(engine.pid);
-    const ctx = { engine, mock, fixtures, product, settings: options, root };
+    const nodes = [engine];
+    const ctx = { engine, nodes, mock, fixtures, product, settings: options, root };
+    const stops = [stopEngine];
+    async function expandCluster() {
+      while (nodes.length < 3) {
+        const directory = await mkdtemp(join(root, 'peer-'));
+        const peer = await startEngine(binary, fixtures, directory, options);
+        let closing;
+        const stop = () => closing ??= peer.close();
+        cleanup.push(async () => check((await stop()).code === 0, 'peer did not shut down cleanly'));
+        stops.push(stop);
+        check(await waitReady(peer, settings.backend) === threads, 'node worker allocation differs');
+        nodes.push(peer);
+      }
+    }
     if (steps) {
       ctx.device = await deviceFixture.startBenchmarkDevice(deviceSettings, root, engine.baseUrl, sharedDevices);
       cleanup.push(() => ctx.device.close());
@@ -1507,7 +1743,8 @@ async function benchmark(settings, options) {
     // The engine caches verified HTTP Device facts by route and credential.
     // Each wave starts fresh listeners with fresh random credentials (even if
     // the OS recycles a port), then reaps them after its timing window.
-    const runIsolatedWave = async (size, sse, number) => {
+    const runIsolatedWave = async (size, sse, number, sustained) => {
+      if (options.scaleOut && size === 400) await expandCluster();
       let waveDevice;
       try {
         if (workflow) {
@@ -1515,7 +1752,7 @@ async function benchmark(settings, options) {
           check(new Set(waveDevice.pids).size === size,
             'benchmark needs one fresh Device process per concurrent session in every wave');
         }
-        const wave = await runWave({ ...ctx, device: waveDevice ?? ctx.device }, size, sse, number);
+        const wave = await runWave({ ...ctx, device: waveDevice ?? ctx.device }, size, sse, number, sustained);
         if (steps) {
           wave.device_pool = 'shared';
           wave.device_count = sharedDevices;
@@ -1534,7 +1771,7 @@ async function benchmark(settings, options) {
 
     const waves = [];
     // Warm-up runs the same wave code on the same engine and is reported, never summarised.
-    const warmupPlan = warmupSchedule(options.warmupWaves, staircase);
+    const warmupPlan = warmupSchedule(options.warmupWaves, options.scaleOut ? [1] : staircase);
     const warmup = [];
     let warmupFailed = false;
     for (const { size, sse } of warmupPlan) {
@@ -1547,29 +1784,40 @@ async function benchmark(settings, options) {
         ...(wave.engine_exit && { engine_exit: wave.engine_exit }),
         ...(wave.terminal_probe_diagnostic && { terminal_probe_diagnostic: wave.terminal_probe_diagnostic }),
         ...(sseFailures.length && { sse_failures: sseFailures }) });
-      if (wave.undrained) { warmupFailed = true; warmup.push({ error: 'warm-up wave did not drain' }); break; }
+      if (wave.undrained || (options.scaleOut && wave.workflow_chains_verified !== size)) { warmupFailed = true; break; }
     }
     if (!warmupFailed) for (const { size, sse } of order) {
-      const wave = await runIsolatedWave(size, sse, waves.length + 1);
+      if (options.scaleOut && size === 400 && nodes.length === 1) {
+        await expandCluster();
+        for (const warm of warmupSchedule(options.warmupWaves, [400])) {
+          const trial = await runIsolatedWave(400, warm.sse, warmup.length + 1);
+          warmup.push({ requested: 400, sse: warm.sse, failed: 400 - trial.workflow_chains_verified,
+            wall_ms: trial.driver_window_ms, undrained: trial.undrained });
+          if (trial.workflow_chains_verified !== 400) { warmupFailed = true; break; }
+        }
+        if (warmupFailed) break;
+      }
+      const wave = await runIsolatedWave(size, sse, waves.length + 1, size === 400 && options.sustainSeconds);
       waves.push(wave);
-      if (wave.undrained || (workflow && wave.workflow_chains_verified !== size)) break;
+      if (wave.undrained || (workflow && !options.scaleOut && wave.workflow_chains_verified !== size)) break;
     }
-    const allocationChanged = JSON.stringify(environment) !== JSON.stringify(await nodeResources(engine.pid));
+    const allocationChanged = (await Promise.all(nodes.map(n => nodeResources(n.pid))))
+      .some(allocation => JSON.stringify(environment) !== JSON.stringify(allocation));
     // Child close drains both trace pipes, including late and duplicate records.
-    await stopEngine();
+    await Promise.all(stops.map(stop => stop()));
     for (const wave of waves) {
       const engineWaits = [];
       for (const row of wave.runs) {
         if (steps) continue;
         const admission = row.session_id ? traceKey(row.session_id, AGENT, row.request_id) : null;
-        const entries = admission ? engine.trace.get(admission) ?? [] : [];
+        const entries = admission ? nodes.flatMap(n => n.trace.get(admission) ?? []) : [];
         if (!row.run_id) {
           const trace = unboundEngineTrace(entries);
           if (trace) row.engine_trace = trace;
           continue;
         }
-        const result = options.workload === 'workflow'
-          ? validateWorkflowTiming(entries, row, options.sampleStorePhases)
+        const result = options.workload === 'workflow' || options.workload === 'coordination'
+          ? validateWorkflowTiming(entries, row, options.sampleStorePhases, options.workload !== 'coordination')
           : validateTiming(entries, row, options.sampleStorePhases);
         row.timing = result.timing;
         row.timing_missing = result.reason;
@@ -1578,17 +1826,19 @@ async function benchmark(settings, options) {
           if (span.kind === 'model') engineWaits.push({ id: admission, start: span.start_ns, end: span.end_ns });
         }
       }
-      wave.engine_model_pending_peak = engineWaits.length ? peakDistinct(engineWaits) : null;
+      // Per-process monotonic clocks cannot be compared across engines.
+      wave.engine_model_pending_peak = wave.node_count === 1 && engineWaits.length ? peakDistinct(engineWaits) : null;
     }
     report = { version: 1, backend: settings.backend, deployment: sqlite ? 'single' : 'cluster', build: settings.build,
       resource_allocation_changed: allocationChanged, skipped_waves: order.length - waves.length,
       binary_sha256: settings.sha256, configuration: { ...options,
-        toolAllowlist: steps ? mixedTools : workflow ? PARENT_TOOLS : TOOL_ALLOWLIST,
+        ...(options.workload === 'coordination' && { deviceCount: 0, childToolAllowlist: ['WaitMailbox'] }),
+        toolAllowlist: options.workload === 'coordination' ? COORDINATION_TOOLS : steps ? mixedTools : workflow ? PARENT_TOOLS : TOOL_ALLOWLIST,
         ...(steps && { childToolAllowlist: ['Read'], deviceCount: sharedDevices, devicePool: 'shared', deviceTransport: 'http' }),
         ...(workflow && { childToolAllowlist: ['Read'], deviceCount: Math.max(...order.map(wave => wave.size)),
           devicePool: 'cold_per_wave', deviceTransport: 'http' }) },
       warmup: { waves: options.warmupWaves, excluded_from_statistics: true, runs: warmup,
-        ...(warmupFailed && { error: 'warm-up wave did not drain; measured waves were not run' }) },
+        ...(warmupFailed && { error: 'warm-up failed; measurements incomplete' }) },
       resource_allocation: environment,
       engine_pid: engine.pid, tokio_worker_threads: threads, mock_pid: mock.pid,
       ...(steps && { device_binary_sha256: deviceSettings.sha256, device_pids: ctx.device.pids }),
@@ -1596,8 +1846,13 @@ async function benchmark(settings, options) {
         device_pids: [...new Set([...warmup, ...waves].flatMap(wave => wave.device_pids ?? []))] }),
       sql_connection_limits: sqlLimits.value, sql_connection_limits_missing: sqlLimits.missing,
       sql_pool_at_ready: sqlPoolAtReady,
-      attribution: workflow ? {
+      attribution: options.workload === 'coordination' ? {
+        model: 'Five parent calls and one child call. The parent verifies the child directory before dispatch and after receiving the result. No Device is configured.',
+        latency: 'Client submit until a read-only observer sees durable main Run termination. No waits are subtracted.',
+        concurrency: 'Distinct sessions with overlapping Mock HTTP calls. One baseline node, then three execution nodes.',
+      } : workflow ? {
         ...attribution,
+        ...(options.scaleOut && { percentile: 'Nearest rank across validated waves, with execution on all three stress nodes.' }),
         model: 'Four parent and two child Responses requests with the fixed delay on each. The parent writes one project file, dispatches one child, waits for its return, and completes after consuming that result in the same Run. The child reads the file through the selected real Device and completes.',
         concurrency: 'Distinct sessions with overlapping Mock body-end to response-finish spans from either role. Child overlap is reported independently. The driver does not hold replies waiting for peers.',
         engine: 'Diagnostic only, not a gate. Parent HTTP entry through its durable terminal receipt less the union of verified parent and child model and Device HTTP pending intervals on one clock. WaitMailbox and delivery are internal. If complete wait evidence is unavailable, engine-only latency is null; the end-to-end gate does not depend on it.',
@@ -1608,10 +1863,18 @@ async function benchmark(settings, options) {
         sql: 'Execution window excludes setup. Includes transaction control. MySQL: engine namespace digests plus binary executions missing from digests (dedicated server). Private PG: top-level pg_stat_statements calls excluding driver probes. SQLite: engine PROFILE callbacks. Reads and writes classify top-level SELECT and DML only; WITH statements are separate and can write. Missing counters or unverified waves produce null averages.',
         engine: 'Long sessions are outside the short-run trace budget; use measured client latency and process resources.',
       } : attribution,
+      ...(options.scaleOut && { scale_out_metrics: {
+        ...(options.sustainSeconds && { replenishment: '400 closed-loop slots, rolling fresh sessions, up to 96 staged replacements. Mean in-flight uses client send to observed SQL terminal. Latency uses submissions within the plateau, throughput uses completions within it. Cost includes ramp, drain and staged session creation, SSE opening and closing. Mock overlap and valid main leases are measured separately.' }),
+        nodes: 'Each wave must show live main-agent leases on all expected nodes in one SQL snapshot. Any engine trace must agree with the observed holders.',
+        latency: 'Nearest rank p95 of client send through SQL-observed terminal across validated waves. The ratio uses one baseline node and three stress nodes with no subtraction of external waits.',
+        cost: 'SQL includes transaction control and background work. Redis total includes Lua subcommands. EVALSHA counts script invocations separately. Divisor is the number of committed completed parent and child steps. The SQL budget is assessed separately from latency.',
+      } }),
       redis_engine_category_counters: waves.length && waves.every(w => w.redis?.publications)
         ? waves.map(w => ({ wave: w.number, ...w.redis.publications })) : null,
-      ...summarize(waves, engine.malformed(), allocationChanged, staircase, order,
-        { pids: [engine.pid], endpoint_fixed: true, configuration: { backend: settings.backend, workload: options.workload, mockDelayMs: options.mockDelayMs, stepsPerSession: options.stepsPerSession } }),
+      ...(options.scaleOut ? { ...(options.sustainSeconds ? judgeSustained : judgeScaleOut)(waves, options, allocationChanged),
+        engine_pids: nodes.map(n => n.pid), malformed_traces: nodes.reduce((sum, n) => sum + n.malformed(), 0) }
+        : summarize(waves, engine.malformed(), allocationChanged, staircase, order,
+        { pids: [engine.pid], endpoint_fixed: true, configuration: { backend: settings.backend, workload: options.workload, mockDelayMs: options.mockDelayMs, stepsPerSession: options.stepsPerSession } })),
       waves: waves.map(wave => ({
         ...wave, runs: wave.runs.map(({ session_id, request_id, run_id, child, handoff_fact: _handoffFact, sent_ms: _sentMs, ...row }) => ({
           ...row, admission: session_id ? traceKey(session_id, AGENT, request_id) : null,

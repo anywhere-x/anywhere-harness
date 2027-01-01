@@ -1,7 +1,7 @@
 use std::{
     future::{Future, poll_fn},
     pin::Pin,
-    sync::{Arc, Mutex, Weak},
+    sync::{Arc, Mutex, Weak, atomic::{AtomicUsize, Ordering}},
     task::Poll,
     time::Duration,
 };
@@ -131,6 +131,10 @@ impl Connection {
             if self.capacity.available_permits() == 0 {
                 return Err(BusError::AtCapacity);
             }
+            // Exclusive commands, guarded writes and probes keep their original cancellation boundary.
+            if observation.is_some() && permit.is_none() && let Request::Script(script) = request {
+                return self.script(pool, script, deadline).await.map(Some);
+            }
             let mut lease = pool.acquire(&self.capacity, observation).await?;
             // The driver owns the socket. On cancellation it closes before the
             // slot is returned, even if Redis is still processing the command.
@@ -167,6 +171,62 @@ impl Connection {
             _ = hints::closed(&mut stopping) => Err(BusError::Unavailable),
             result = timeout_at(deadline, work) => result.map_err(|_| BusError::Unavailable)?,
         }
+    }
+
+    // Only non-blocking observation scripts may share a flight. Each caller
+    // drives its own command future and retains its original deadline. The
+    // socket driver is polled by one live caller at a time, so dropping that
+    // caller hands polling to a peer without spawning a detached worker.
+    async fn script<T: FromRedisValue>(
+        &self,
+        pool: &Pool,
+        script: ScriptInvocation<'_>,
+        deadline: Instant,
+    ) -> Result<T, BusError> {
+        let group = pool.join_scripts();
+        let shared = group.socket.get_or_init(|| async {
+            let mut lease = pool.acquire(&self.capacity, Some(&self.observation_capacity)).await?;
+            let socket = match lease.socket.take() {
+                Some(socket) => socket,
+                None => self.connect(&self.info, AsyncConnectionConfig::new(), deadline, &lease.permit).await?,
+            };
+            Ok(Flight {
+                commands: socket.commands.clone(),
+                driver: tokio::sync::Mutex::new(Some(socket)),
+                permit: lease.permit,
+            })
+        }).await.as_ref().map_err(|error| *error)?;
+        if *self.stopping.borrow() {
+            return Err(BusError::Unavailable);
+        }
+        let mut commands = shared.commands.clone();
+        let result = tokio::select! {
+            reply = script.invoke_async(&mut commands) => reply.map_err(|_| BusError::Unavailable)?,
+            () = async {
+                let mut transport = shared.driver.lock().await;
+                if let Some(socket) = transport.as_mut() {
+                    socket.driver.as_mut().await;
+                    *transport = None;
+                }
+            } => return Err(BusError::Unavailable),
+        };
+        let stopping = self.stopping.borrow();
+        if *stopping {
+            return Err(BusError::Unavailable);
+        }
+        group.completed.fetch_add(1, Ordering::Relaxed);
+        if let Some(group) = Arc::into_inner(group)
+            && group.completed.into_inner() == group.members.into_inner()
+            && let Some(Ok(flight)) = group.socket.into_inner()
+        {
+            // Any cancellation or error discards the socket after the other
+            // borrowers leave. Never return a connection with unread replies.
+            if let Some(socket) = flight.driver.into_inner() {
+                pool.recycle(socket);
+            }
+            drop(flight.permit);
+        }
+        Ok(result)
     }
 
     pub(super) async fn subscribe(
@@ -238,14 +298,40 @@ impl Connection {
     }
 }
 
+// A fixed membership cap bounds outstanding replies on each socket. The
+// pool retains no strong reference, even during connection establishment.
+#[derive(Default)]
+struct Scripts {
+    members: AtomicUsize,
+    completed: AtomicUsize,
+    socket: tokio::sync::OnceCell<Result<Flight, BusError>>,
+}
+
+struct Flight {
+    commands: MultiplexedConnection,
+    driver: tokio::sync::Mutex<Option<Socket>>,
+    permit: Arc<ConnectionPermit>,
+}
+
 struct Pool {
+    scripts: Mutex<Weak<Scripts>>,
     sockets: Arc<Mutex<Vec<Socket>>>,
     slots: Arc<Semaphore>,
 }
 
 impl Pool {
+    fn join_scripts(&self) -> Arc<Scripts> {
+        const MAX_IN_FLIGHT: usize = 16;
+        let mut open = self.scripts.lock().expect("script group lock");
+        let group = open.upgrade().unwrap_or_default();
+        let size = group.members.fetch_add(1, Ordering::Relaxed) + 1;
+        *open = if size == MAX_IN_FLIGHT { Weak::new() } else { Arc::downgrade(&group) };
+        group
+    }
+
     fn new(capacity: usize, sockets: Arc<Mutex<Vec<Socket>>>) -> Self {
         Self {
+            scripts: Mutex::default(),
             sockets,
             slots: Arc::new(Semaphore::new(capacity)),
         }

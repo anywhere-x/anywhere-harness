@@ -903,11 +903,11 @@ async fn rebuild(
              parent_call_id, definition_name, task_title, processes_rev, tool_sources, inherited_subagents,
              config_sources, creation_request_id, subagent_result, answer_seq, last_input_at,
              rewind_seq, creation_content_digest, dispatch_run, first_round_started_at, first_round_finished_at,
-             agent_name, model_metrics)
+             agent_name, model_metrics, compaction_archives)
          VALUES (?, ?, ?, ?, 'created', 'idle',
                  ?, ?, ?, ?, ?, ?, ?, ?, ?,
                  ?, ?, ?, ?, ?, ?, ?, ?,
-                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     ).bind(target.session_id).bind(target.agent_id).bind(owner).bind(agent.parent_agent_id)
         .bind(agent.metadata).bind(head).bind(session_head)
         .bind(revision).bind(revision).bind(revision).bind(revision)
@@ -930,7 +930,7 @@ async fn rebuild(
         .bind(agent.first_round_started_at)
         .bind(agent.first_round_finished_at)
         // BL-30: the agent name comes back from `session.created`, NULL on an older row.
-        .bind(agent.agent_name).bind(agent.model_metrics)
+        .bind(agent.agent_name).bind(agent.model_metrics).bind(agent.compaction_archives.encode()?)
         .execute(&mut *conn).await.map_err(backend)?;
     expect_one(inserted.rows_affected())?;
     super::tool_state::install(conn, owner, target.session_id, target.agent_id, &plan.tool_state, false).await?;

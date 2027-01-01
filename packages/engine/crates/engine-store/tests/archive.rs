@@ -1223,8 +1223,10 @@ async fn a_child_keeps_its_agent_name_through_the_parent_run_and_an_archive_rest
     let _ = parent_end;
 }
 
+// @scenario compaction-archive-directory@6f498b67eb099e9d
+// @proves CP-20
 #[tokio::test]
-async fn child_compaction_invalidates_idle_parent_meter_and_survives_fork_restore() {
+async fn child_compaction_stays_local_during_and_after_parent_run_and_fork_restore() {
     let mut fixture = Fixture::new().await;
     let (dispatch_rows, mut action) = child_dispatch();
     let ToolDeliveryAction::CreateSubagent(child_config) = &mut action else {
@@ -1284,6 +1286,12 @@ async fn child_compaction_invalidates_idle_parent_meter_and_survives_fork_restor
         step: 0,
     }, 0, completed_context_compaction(opened.snapshot.context_coordinates[1], "Child handoff")).await;
 
+    let local = fixture.archive.read_compaction_archives(
+        PRODUCT.product_id, &fixture.session, &child, CHILD_RUN, 50,
+    ).await.unwrap();
+    assert_eq!(local.latest_seq, child_compaction.version.journal_seq);
+    assert_eq!(local.entries.len(), 1);
+
     let running = fixture.archive.context_with_wire(PRODUCT, target).await.unwrap();
     let wire = running.wire_source().unwrap();
     assert!(wire.compaction_archives.entries.is_empty());
@@ -1299,10 +1307,9 @@ async fn child_compaction_invalidates_idle_parent_meter_and_survives_fork_restor
     }).unwrap() else { panic!("expected the parent to finish") };
     let idle = fixture.archive.context_with_wire(PRODUCT, target).await.unwrap();
     let wire = idle.wire_source().unwrap();
-    assert_eq!(wire.compaction_archives.latest_seq, child_compaction.version.journal_seq);
-    assert_eq!(wire.usage_baseline(), None);
-    let window = wire.compaction_archives.entries.clone();
-    assert_eq!(window.len(), 1);
+    assert_eq!(wire.compaction_archives.latest_seq, 0);
+    assert_eq!(wire.usage_baseline(), Some(21));
+    assert!(wire.compaction_archives.entries.is_empty());
 
     let ForkOutcome::Forked { session_id, .. } = fixture.archive.fork_session(SessionFork {
         product: PRODUCT,
@@ -1313,13 +1320,13 @@ async fn child_compaction_invalidates_idle_parent_meter_and_survives_fork_restor
     let forked = ObserveTarget { session_id: &session_id, agent_id: AGENT };
     let archive_target = ArchiveTarget { product: PRODUCT, session_id: &session_id };
     let fork_context = fixture.archive.context_with_wire(PRODUCT, forked).await.unwrap();
-    assert_eq!(fork_context.wire_source().unwrap().compaction_archives.entries, window);
+    assert!(fork_context.wire_source().unwrap().compaction_archives.entries.is_empty());
     fixture.archive.archive_current(ArchiveSession {
         target: archive_target, close_active: false, retention_seconds: 120.0, holder: "archive-node",
     }, "archive-fork").await.unwrap();
     fixture.archive.restore_current(archive_target, "restore-fork").await.unwrap();
     let restored = fixture.archive.context_with_wire(PRODUCT, forked).await.unwrap();
-    assert_eq!(restored.wire_source().unwrap().compaction_archives.entries, window);
+    assert!(restored.wire_source().unwrap().compaction_archives.entries.is_empty());
 }
 
 // @scenario archive-admission-races@47e3300a8c23bb20
@@ -2441,6 +2448,11 @@ async fn committed_compaction_rebuilds_the_same_context_after_archive_fork_and_r
         panic!("second Run must have a terminal boundary")
     };
 
+    let archives = fixture.archive.read_compaction_archives(
+        PRODUCT.product_id, &fixture.session, AGENT, NEXT_RUN, 50,
+    ).await.unwrap();
+    assert_eq!(archives.entries.len(), 2, "failed compactions leave no directory entry");
+    assert_eq!(archives.latest_seq, second.version.journal_seq);
     let hot = context_rows(&fixture.inspect, &fixture.session);
     let old_summary = hot
         .iter()
@@ -2483,6 +2495,11 @@ async fn committed_compaction_rebuilds_the_same_context_after_archive_fork_and_r
         .await
         .unwrap();
     assert_eq!(context_rows(&fixture.inspect, &fixture.session), hot);
+    let restored_archives = fixture.archive.read_compaction_archives(
+        PRODUCT.product_id, &fixture.session, AGENT, NEXT_RUN, 50,
+    ).await.unwrap();
+    assert_eq!(restored_archives.entries, archives.entries);
+    assert_eq!(restored_archives.latest_seq, archives.latest_seq);
     fixture.inspect.execute("ALTER TABLE journal RENAME TO fixture_journal", []).unwrap();
     let restored = fixture.archive.context(PRODUCT, target).await.unwrap();
     assert!(restored.wire_entries().eq(before.wire_entries()));
@@ -2531,6 +2548,16 @@ async fn committed_compaction_rebuilds_the_same_context_after_archive_fork_and_r
         .await
         .unwrap();
     assert_eq!(context_rows(&fixture.inspect, &fixture.session), first_rows);
+    let after_rewind = fixture.archive.read_compaction_archives(
+        PRODUCT.product_id, &fixture.session, AGENT, RUN, 50,
+    ).await.unwrap();
+    assert_eq!(after_rewind.entries, archives.entries[..1]);
+    assert_eq!(after_rewind.latest_seq, first_seq as u64);
+    let fork_archives = fixture.archive.read_compaction_archives(
+        PRODUCT.product_id, &session_id, AGENT, NEXT_RUN, 50,
+    ).await.unwrap();
+    assert_eq!(fork_archives.entries, archives.entries);
+    assert_eq!(fork_archives.latest_seq, archives.latest_seq);
     assert_eq!(context_rows(&fixture.inspect, &session_id), forked);
 }
 

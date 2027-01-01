@@ -187,9 +187,12 @@ impl SqliteStore {
     }
 
     pub fn delivery_scan_boundary(&self) -> Result<DeliveryScanBoundary, StoreError> {
-        Ok(self.connection()?.prepare_cached(
-            concat!("SELECT ", super::database::comparison_now!(), ", coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'delivery_outbox'), 0)"),
-        )?.query_row([], |r| Ok(DeliveryScanBoundary::single(r.get(0)?, r.get(1)?)))?)
+        let (now, through, earliest) = self.connection()?.prepare_cached(concat!(
+            "SELECT ", super::database::comparison_now!(), ",
+                coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'delivery_outbox'), 0),
+                (SELECT next_attempt_at FROM delivery_outbox ORDER BY next_attempt_at, recorded_seq LIMIT 1)"
+        ))?.query_row([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+        DeliveryScanBoundary::sampled(now, through, None, earliest)
     }
 
     pub fn due_deliveries(

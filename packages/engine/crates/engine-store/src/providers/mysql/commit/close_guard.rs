@@ -15,7 +15,8 @@ const HEADS: &str = "SELECT CAST(r.pos AS SIGNED) AS ordinal,
     a.tool_sources AS stored_tool_sources, a.inherited_subagents, a.config AS step_config,
     a.config_request_id COLLATE utf8mb4_0900_ai_ci AS config_request_id,
     a.metadata, a.last_title, a.started_at, a.last_input_at, a.blocks IS NOT NULL AS has_blocks,
-    a.last_completed IS NOT NULL AS has_previous_completion, a.context_archive_seq,
+    a.last_completed IS NOT NULL AS has_previous_completion,
+    (a.context_archive_seq <> 0 OR a.compaction_archives IS NOT NULL) AS has_archives,
     (a.parent_agent_id IS NULL AND a.run_purpose = 'normal' AND a.compaction_intent_seq IS NULL
       AND a.dispatch_run IS NULL AND a.first_round_started_at IS NULL) AS simple_terminal,
     (a.parent_agent_id IS NOT NULL AND a.run_purpose = 'normal' AND a.compaction_intent_seq IS NULL) AS child_terminal,
@@ -44,8 +45,6 @@ const CLOCKS: &str = concat!(
     comparison_now!(),
     ",
         (EXISTS (SELECT 1 FROM products p WHERE p.id=l.product_id AND p.status != 'enabled')
-         OR EXISTS (SELECT 1 FROM view_timeline t FORCE INDEX (view_timeline_compaction)
-                    WHERE t.product_id=l.product_id AND t.session_id=l.session_id AND t.kind='context.compaction')
          OR EXISTS (SELECT 1 FROM view_agent c FORCE INDEX (view_agent_subagent_changes)
                     WHERE c.product_id=l.product_id AND c.session_id=l.session_id AND c.parent_agent_id=l.agent_id
                       AND c.subagent_change_rev > r.publication_floor)

@@ -154,15 +154,22 @@ impl CrossAgentDeliveryStore for MysqlProvider {
     async fn delivery_scan_boundary(&self) -> Result<DeliveryScanBoundary, StoreError> {
         self.bounded(async {
             let mut conn = self.checkout().await?;
-            let rows: Vec<(f64, i64)> = query_as(concat!(
-                "SELECT ", comparison_now!(), ", recorded_through FROM delivery_order ORDER BY id"
+            // Read the first due-index entry once, alongside all 32 committed
+            // positions. No locking reads or transaction on an idle tick.
+            let rows: Vec<(f64, i64, Option<f64>)> = query_as(concat!(
+                "SELECT ", comparison_now!(), ", recorded_through,
+                    CASE WHEN id = 1 THEN (
+                        SELECT next_attempt_at FROM delivery_outbox FORCE INDEX (delivery_due)
+                        ORDER BY next_attempt_at, recorded_seq LIMIT 1
+                    ) END
+                 FROM delivery_order ORDER BY id"
             )).fetch_all(&mut *conn).await.map_err(backend)?;
             conn.finish_autocommit_read().await?;
-            let rows: [(_, _); 32] = rows.try_into().map_err(|_| StoreError::InconsistentState)?;
-            let now = rows[0].0;
-            let counters = rows.map(|(_, position)| position);
+            let rows: [(_, _, _); 32] = rows.try_into().map_err(|_| StoreError::InconsistentState)?;
+            let (now, _, earliest) = rows[0];
+            let counters = rows.map(|(_, position, _)| position);
             let recorded_through = counters.into_iter().max().unwrap_or(0);
-            Ok(DeliveryScanBoundary { now, recorded_through, counters: Some(counters) })
+            DeliveryScanBoundary::sampled(now, recorded_through, Some(counters), earliest)
         }).await
     }
 

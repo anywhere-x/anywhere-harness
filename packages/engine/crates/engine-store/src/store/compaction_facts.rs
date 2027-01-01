@@ -302,14 +302,20 @@ pub(crate) struct CompactionFact {
     pub(crate) applied: Vec<CompactionHookState>,
 }
 
-impl CompactionFact {
-    pub(crate) fn archive_entry(&self, occurred_at: f64) -> Option<super::CompactionArchiveEntry> {
-        let archive = self.content.get("archive")?;
-        Some(super::CompactionArchiveEntry {
+impl super::CompactionArchiveEntry {
+    pub(crate) fn from_fact(content: &Value, occurred_at: f64) -> Option<Self> {
+        let archive = content.get("archive")?;
+        Some(Self {
             archive_name: archive["name"].as_str()?.to_owned(),
             archive_uri: archive["uri"].as_str()?.to_owned(),
             occurred_at,
         })
+    }
+}
+
+impl CompactionFact {
+    pub(crate) fn archive_entry(&self, occurred_at: f64) -> Option<super::CompactionArchiveEntry> {
+        super::CompactionArchiveEntry::from_fact(&self.content, occurred_at)
     }
 
     /// `None` is reserved for the Stop transaction, which already replaced the lease.

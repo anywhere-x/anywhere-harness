@@ -243,21 +243,25 @@ async fn postgres_wake_queries_isolate_same_numbered_products() {
         .execute("DELETE FROM archive_block WHERE product_id = 'first'")
         .await
         .unwrap();
-    let page = read_page(&mut fixture, 1, None).await.unwrap();
+    async fn one(connection: &mut PgConnection, after: Option<RunnableCursor>) -> RunnablePage {
+        let RunnableScan { limit, seek } = RunnableScan::plan(1, after.as_ref()).unwrap();
+        read_page(connection, limit, seek).await.unwrap()
+    }
+    let page = one(&mut fixture, None).await;
     assert_eq!(page.targets[0].product_id, "first");
-    let page = read_page(&mut fixture, 1, page.next_cursor).await.unwrap();
+    let page = one(&mut fixture, page.next_cursor).await;
     assert_eq!(page.targets[0].product_id, "second");
-    let page = read_page(&mut fixture, 1, page.next_cursor).await.unwrap();
+    let page = one(&mut fixture, page.next_cursor).await;
     assert_eq!(page.targets[0].product_id, "third");
 
     fixture.execute("DELETE FROM lease").await.unwrap();
-    let page = read_page(&mut fixture, 1, None).await.unwrap();
+    let page = one(&mut fixture, None).await;
     assert_eq!(page.targets[0].product_id, "first");
-    let page = read_page(&mut fixture, 1, page.next_cursor).await.unwrap();
+    let page = one(&mut fixture, page.next_cursor).await;
     assert_eq!(page.targets[0].product_id, "second");
-    let page = read_page(&mut fixture, 1, page.next_cursor).await.unwrap();
+    let page = one(&mut fixture, page.next_cursor).await;
     assert_eq!(page.targets[0].product_id, "third");
-    let page = read_page(&mut fixture, 1, page.next_cursor).await.unwrap();
+    let page = one(&mut fixture, page.next_cursor).await;
     assert!(page.targets.is_empty());
     fixture.rollback().await.unwrap();
     }).await;

@@ -2,6 +2,7 @@ mod process_reads;
 mod subagent_directory;
 mod subagent_status;
 
+use crate::store::observe::agent::{AgentParts, open_tool_ids};
 use std::collections::BTreeMap;
 
 use rusqlite::{OptionalExtension, Row, Transaction, params, params_from_iter, types::Value as SqlValue};
@@ -17,18 +18,17 @@ use crate::store::{
     journal::checked_fields,
     observe::{
         SubagentPage, SubagentPageCursor, AgentSnapshot, AgentStatus, AgentSummary, CompletedRun, ContextEntry, ContextSnapshot, ContextSourceCard,
-        ContextUsageSummary, DebugJournalStore, InboxItem, InboxSnapshot, JournalPage, JournalRow,
-        JournalWindow, MAX_TIMELINE_CHANGES, ModelSummary, ObservationWatermark,
-        ObserveAuthorization, ObserveError, ObserveStore, ObserveTarget, PermissionSummary,
+        DebugJournalStore, InboxItem, InboxSnapshot, JournalPage, JournalRow,
+        JournalWindow, MAX_TIMELINE_CHANGES, ObservationWatermark,
+        ObserveAuthorization, ObserveError, ObserveStore, ObserveTarget,
         RevisionFloor, SessionStatusItem, SessionStatusRead,
         SessionHistoryCursor, SessionHistoryRead, SessionObservationTarget, SessionTimelineOpening,
         SessionTimelinePage, Timeline, TimelineChanges,
         TimelineCoordinate, TimelineEntry, TimelineGroup, TimelineKind,
         TimelineSelection, decode_public_metadata, docs::DocsBatch,
-        completed_run_id, inbox_content, journal_fields, journal_source, raw_fields, selected_fields,
-        decode_timeline_card, stored_card_source, timeline_fields, validate_tool_card, validated_sessions,
+        completed_run_id, inbox_content, journal_fields, journal_source, raw_fields,
+        decode_timeline_card, stored_card_source, validated_sessions,
     },
-    rewind_fork::InheritedSubagent,
     subagent_status::sql::SubagentDetail,
     valid_identifier,
 };
@@ -831,13 +831,8 @@ impl ObserveStore for SqliteProvider {
                     &target.session_id, &target.agent_id,
                 )? {
                     let available = wire.bind_resolved_tools(row.tool_sources.as_deref()).is_some();
-                    if available {
-                        let run_id = if row.status == "running" {
-                            row.run_id.as_deref()
-                        } else {
-                            None
-                        };
-                        wire.compaction_archives = super::compaction::compaction_archives(tx, product, &target.session_id, &target.agent_id, run_id, crate::store::compaction::archive_limit(wire.prompt_config()))?;
+                    if available && !row.no_archives {
+                        wire.compaction_archives = super::compaction::compaction_archives(tx, product, &target.session_id, &target.agent_id, crate::store::compaction::archive_limit(wire.prompt_config()))?;
                     }
                     snapshot.set_wire_result(available.then_some(wire));
                 }
@@ -1138,29 +1133,22 @@ pub(super) fn direct_commit_docs(
     source: &AgentDocumentSource,
     projected: &Projected,
 ) -> Option<std::sync::Arc<DocsBatch>> {
-    use crate::store::observe::docs::{CommitDocs, DocsScope};
+    use crate::store::observe::docs::{CommitDocs, CommitHead, DocsScope};
 
     let previous = i64::try_from(previous.revision).ok()?;
     let version = i64::try_from(version.revision).ok()?;
-    // A subagent's documents reach its watcher through the reader: its commit
-    // also moves its parent's directory, which the publisher announces apart.
-    if parent.is_some() {
-        return None;
-    }
-    // The reader only finds an agent whose product is enabled, and one with no
-    // subagent directory: that document is versioned by this agent's revision,
-    // travels with every later batch, and holds rows this commit never read.
     let owner = source.owner.as_deref()?;
-    if source.directory {
-        return None;
-    }
-    // A pending block is read from the blocking tables, and the mailbox's rows
-    // from the inbox. This batch moved neither: a closed Run holds no open
-    // block, and a commit does not touch the mailbox. If the row says
-    // otherwise this does not argue with it.
-    if source.suspended || !(0..=previous).contains(&source.inbox_rev) {
-        return None;
-    }
+    // A successful text close advances both revisions to the committed version.
+    CommitHead {
+        owner_enabled: source.owner.is_some(),
+        main: parent.is_none(),
+        suspended: source.suspended,
+        rev: version,
+        agent_rev: version,
+        inbox_rev: source.inbox_rev,
+        last_child_change: source.last_child_change,
+        pending_children: source.pending_children,
+    }.direct_plan(previous, version)?;
     if projected.withheld {
         return None;
     }
@@ -1252,9 +1240,7 @@ const AGENT_COLUMNS: &str = "a.agent_id, a.creation_state, a.status, a.rev, a.ag
     a.open_tools, a.config_request_id, a.config, a.inbox_rev, a.timeline_reset_rev,
     a.blocks IS NOT NULL, a.context_used, a.tool_sources, a.config_seq, a.parent_agent_id IS NULL,
     a.inherited_subagents, a.last_input_at, a.model_metrics,
-    a.context_archive_seq = 0 AND NOT EXISTS (
-        SELECT 1 FROM view_timeline c WHERE c.product_id = a.product_id AND c.session_id = a.session_id
-          AND c.kind = 'context.compaction')";
+    a.context_archive_seq = 0 AND a.compaction_archives IS NULL";
 
 struct AgentRow {
     model_metrics: Option<String>,
@@ -1283,7 +1269,7 @@ struct AgentRow {
     is_main: bool,
     inherited_subagents: Option<String>,
     last_input_at: Option<f64>,
-    /// No compaction has ever archived this session: the archive directory
+    /// This agent has no archives or associated baseline. The directory
     /// is exactly its default, so `snapshot` need not read it. Carried by the
     /// same statement as the rest of the row, as PostgreSQL's `no_archives`
     /// and MySQL's `needs_archive_directory` are.
@@ -1561,10 +1547,8 @@ fn snapshot(
         ).ok().flatten()
     {
         let target = Target { session_id: session.to_owned(), agent_id: agent.agent_id.clone() };
-        let run_id = (agent.summary.status == AgentStatus::Running)
-            .then_some(agent.summary.run_id.as_deref()).flatten();
         if !row.no_archives {
-            wire.compaction_archives = super::compaction::compaction_archives(tx, product_id, session, &agent.agent_id, run_id, crate::store::compaction::archive_limit(wire.prompt_config()))?;
+            wire.compaction_archives = super::compaction::compaction_archives(tx, product_id, session, &agent.agent_id, crate::store::compaction::archive_limit(wire.prompt_config()))?;
         }
         if let Some(usage) = agent.context_usage.as_mut() {
             usage.used = wire.usage_baseline();
@@ -1590,79 +1574,22 @@ fn snapshot(
     Ok(agent)
 }
 
-fn model_summary(model: &Fields) -> Option<ModelSummary> {
-    Some(ModelSummary {
-        id: text(model, "id").map(str::to_owned),
-        name: text(model, "name")?.to_owned(),
-        provider: text(model, "provider")?.to_owned(),
-        thinking_level: text(model, "thinking_level").map(str::to_owned),
-    })
-}
-
-/// The public agent document over a row and its summary, with no context
-/// projection: what the reader and a committing transaction build alike.
 fn agent_document(row: &AgentRow, summary: AgentSummary) -> Result<AgentSnapshot, ObserveError> {
-    let config = row
-        .config
-        .as_deref()
-        .map(raw_fields)
-        .transpose()?
-        .unwrap_or_default();
-    let catalog = crate::store::observe::catalog_observation_config(&config)?;
-    let model = match catalog.as_ref() {
-        Some(config) => config.get("model").and_then(Value::as_object).and_then(model_summary),
-        None => config.get("model")
-            .and_then(|value| raw_fields(value.get()).ok())
-            .and_then(|raw| model_summary(&selected_fields(&raw, &["id", "name", "provider", "thinking_level"]))),
-    };
-    let permission = config
-        .get("permission")
-        .and_then(|value| raw_fields(value.get()).ok())
-        .and_then(|raw| {
-            let p = selected_fields(&raw, &["preset", "name", "presence", "attitude"]);
-            Some(PermissionSummary {
-                preset: text(&p, "preset").map(str::to_owned),
-                name: text(&p, "name").map(str::to_owned),
-                presence: text(&p, "presence")?.to_owned(),
-                attitude: text(&p, "attitude")?.to_owned(),
-            })
-        });
-    let context_used = row.context_used.map(u64::try_from).transpose()
-        .map_err(|_| StoreError::InconsistentState)?;
-    let context_usage = ContextUsageSummary::from_config(&config, catalog.as_ref(), context_used);
-    let mut dispatched = Vec::new();
-    if let Some(tools) = row.open_tools.as_deref().map(decode).transpose()? {
-        for tool in tools.as_array().ok_or(StoreError::InconsistentState)? {
-            if let Some(seq) = tool.get("dispatched").and_then(Value::as_u64)
-                && tool.get("ended").is_some_and(Value::is_null)
-            {
-                let id = tool
-                    .get("call_id")
-                    .and_then(Value::as_str)
-                    .ok_or(StoreError::InconsistentState)?;
-                dispatched.push((seq, id.to_owned()));
-            }
-        }
-    }
-    dispatched.sort_unstable_by_key(|(seq, _)| *seq);
-    let tool_call_ids = dispatched.into_iter().map(|(_, id)| id).collect();
-    Ok(AgentSnapshot {
-        model_metrics: crate::store::model_metrics::ModelMetrics::read(row.model_metrics.as_deref())?,
-        agent_id: row.agent_id.clone(),
-        last_activity_at: row.started_at.into_iter().chain(row.last_input_at).reduce(f64::max),
+    AgentParts {
+        model_metrics: row.model_metrics.as_deref(),
+        agent_id: &row.agent_id,
+        last_input_at: row.last_input_at,
         summary,
         step: row.step,
-        tool_call_ids,
-        tool_sources: crate::store::tool_sources::ToolSourceSummaries::decode(row.tool_sources.as_deref())?.into_list(),
-        inherited_subagents: InheritedSubagent::decode(row.inherited_subagents.as_deref())?,
-        config_request_id: row.config_request_id.clone(),
-        model,
-        permission,
-        workspace: crate::store::observe::WorkspaceSummary::from_config(&config),
-        context_usage,
-    })
+        tool_call_ids: open_tool_ids(row.open_tools.as_deref())?,
+        tool_sources: row.tool_sources.as_deref(),
+        inherited_subagents: row.inherited_subagents.as_deref(),
+        config_request_id: row.config_request_id.as_deref(),
+        config: row.config.as_deref(),
+        context_used: row.context_used.map(u64::try_from).transpose()
+            .map_err(|_| StoreError::InconsistentState)?,
+    }.document()
 }
-
 
 fn observation_waits(
     tx: &Transaction<'_>,
@@ -2281,36 +2208,18 @@ fn public_entries(
     cards.into_iter().map(|card| public_entry(target, card, rev)).collect()
 }
 
-fn public_entry(
-    target: &Target,
-    mut card: CardRow,
-    rev: i64,
-) -> Result<TimelineEntry, ObserveError> {
-    if card.rev < 0
-        || card.rev > rev
-        || (card.kind == TimelineKind::Run && card.run_id.as_deref() != Some(&card.entry_key))
-    {
-        return Err(StoreError::InconsistentState.into());
-    }
-    let replaces = card
-        .fields
-        .remove("replaces")
-        .map(|value| serde_json::from_value(value).map_err(|_| StoreError::InconsistentState))
-        .transpose()?
-        .unwrap_or_default();
-    validate_tool_card(card.kind, card.run_id.as_deref(), &card.entry_key, card.last_seq, &mut card.fields)?;
-    Ok(TimelineEntry {
-        agent_id: target.agent_id.clone(),
+fn public_entry(target: &Target, card: CardRow, rev: i64) -> Result<TimelineEntry, ObserveError> {
+    use crate::store::observe::card::{self, Card};
+    card::public_entry(&target.agent_id, Card {
         coordinate: card.coordinate,
-        entry_key: card.entry_key,
+        key: card.entry_key,
         last_seq: card.last_seq,
         rev: card.rev,
         run_id: card.run_id,
         step: card.step,
         kind: card.kind,
-        replaces,
-        payload: timeline_fields(card.kind, &card.fields),
-    })
+        payload: card.fields,
+    }, rev)
 }
 
 fn journal_page(
@@ -2479,14 +2388,6 @@ fn context_snapshot(
         }
     }
     Ok(ContextSnapshot::new(rev, entries))
-}
-
-fn decode(raw: &str) -> Result<Value, StoreError> {
-    serde_json::from_str(raw).map_err(|_| StoreError::InconsistentState)
-}
-
-fn text<'a>(source: &'a Fields, key: &str) -> Option<&'a str> {
-    source.get(key).and_then(Value::as_str)
 }
 
 #[cfg(test)]

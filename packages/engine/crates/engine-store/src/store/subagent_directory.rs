@@ -171,6 +171,53 @@ pub(crate) type AgentRow = (
     Option<String>,
 );
 
+/// The extra row tells ListSubagents whether a continuation is needed.
+pub(crate) struct DirectoryRead {
+    pub sequence: i64,
+    pub window: DirectoryWindow,
+    pub limit: usize,
+}
+
+impl DirectoryRead {
+    pub(crate) fn plan(
+        caller: ConfigProvenanceScope<'_>,
+        window: DirectoryWindow,
+    ) -> Result<Self, StoreError> {
+        window.validate()?;
+        Ok(Self {
+            sequence: caller.sequence().ok_or(StoreError::Forbidden)?,
+            window,
+            limit: subagent_budget("list_agents") + 1,
+        })
+    }
+}
+
+impl DirectoryPage {
+    pub(crate) fn push_row(
+        &mut self,
+        row: AgentRow,
+        run: Option<&str>,
+        work: Option<WorkRow>,
+    ) -> Result<(), StoreError> {
+        let mut agent = DirectoryAgent::decode(row)?;
+        if agent.run_id.is_some() {
+            agent.set_run(run.ok_or(StoreError::InconsistentState)?)?;
+            if let Some(work) = work {
+                agent.set_work(work)?;
+            }
+        }
+        self.agents.push(agent);
+        Ok(())
+    }
+
+    pub(crate) fn authorized(
+        product: &str, proof: (&str, i64, i64), window: DirectoryWindow, total: i64, highest: Option<String>,
+    ) -> Result<Self, StoreError> {
+        super::ConfigProvenance::verify(product, proof.0, proof.1, proof.2).ok_or(StoreError::Forbidden)?;
+        Ok(Self { agents: Vec::new(), upper: window.upper.or(highest), total })
+    }
+}
+
 pub(crate) const AGENT_FIELDS: &str = "a.agent_id, a.definition_name, a.parent_call_id, a.creation_state,
     a.status, a.run_id, a.last_title, a.task_title, a.last_outcome, a.blocks, a.config,
     a.blocks IS NOT NULL AND NOT EXISTS (SELECT 1 FROM lease l WHERE l.product_id=a.product_id AND l.session_id=a.session_id AND l.agent_id=a.agent_id),

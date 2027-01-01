@@ -407,6 +407,10 @@ impl PostgresProvider {
                         } else {
                             (&mut *connection).execute(step.postgres).await.map_err(StoreError::backend)?;
                         }
+                        if step.from == 6 {
+                            migration::backfill_archives!(&mut *connection, migration::ARCHIVE_AGENTS, "$1", "$2", "$3", "$4");
+                            (&mut *connection).execute(migration::DROP_ARCHIVE_INDEX).await.map_err(StoreError::backend)?;
+                        }
                         let changed = query("UPDATE engine_schema SET version = $1 WHERE singleton = 1 AND version = $2")
                             .bind(step.from + 1).bind(step.from).execute(&mut *connection).await.map_err(StoreError::backend)?;
                         if changed.rows_affected() != 1 { return Err(StoreError::UnsupportedDatabase); }
@@ -462,9 +466,9 @@ impl PostgresProvider {
                      )
                      AND pg_catalog.to_regclass('view_process_directory') IS NOT NULL
                      -- BL-30: the agent name column, nullable for every row written before it.
-                     AND EXISTS (SELECT 1 FROM pg_catalog.pg_attribute
+                     AND (SELECT count(*) = 2 FROM pg_catalog.pg_attribute
                          WHERE attrelid = pg_catalog.to_regclass('view_agent')
-                           AND attname = 'model_metrics' AND NOT attisdropped
+                           AND attname IN ('model_metrics', 'compaction_archives') AND NOT attisdropped
                            AND atttypid = 'pg_catalog.text'::regtype AND NOT attnotnull)
                      AND EXISTS (SELECT 1 FROM pg_catalog.pg_attribute
                          WHERE attrelid = pg_catalog.to_regclass('view_agent')
@@ -1186,7 +1190,7 @@ const SCHEMA_RELATIONS: &[&str] = &[
     "view_agent_creation_request",
     "run_identity", "view_run_step", "view_timeline", "view_timeline_runs",
     "view_timeline_run_items", "view_timeline_mcp_warnings", "view_timeline_latest_work",
-    "view_timeline_run_input", "view_timeline_revision", "view_timeline_completed", "view_timeline_compaction",
+    "view_timeline_run_input", "view_timeline_revision", "view_timeline_completed",
     "view_compaction_input", "view_subagent_detail_source", "view_subagent_detail_arguments",
     "view_review_input", "view_input_result", "view_tool_state", "view_context", "inbox",
     "inbox_input_result_request", "inbox_run_intake", "inbox_hook_run",

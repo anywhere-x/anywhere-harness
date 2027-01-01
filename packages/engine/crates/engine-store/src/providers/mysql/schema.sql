@@ -157,6 +157,7 @@ CREATE TABLE IF NOT EXISTS view_agent (
     -- BL-30: display-only, never compared, so it takes the text collation.
     agent_name LONGTEXT COLLATE utf8mb4_0900_ai_ci,
     model_metrics LONGTEXT COLLATE utf8mb4_0900_ai_ci,
+    compaction_archives LONGTEXT COLLATE utf8mb4_0900_ai_ci,
     task_title LONGTEXT COLLATE utf8mb4_0900_ai_ci,
     creation_state VARCHAR(190) NOT NULL,
     status VARCHAR(190) NOT NULL,
@@ -302,7 +303,6 @@ CREATE TABLE IF NOT EXISTS view_timeline (
     ended_at DOUBLE,
     completed BOOLEAN NOT NULL DEFAULT FALSE,
     CHECK (last_seq >= seq),
-    KEY view_timeline_compaction (product_id, session_id, kind, seq),
     PRIMARY KEY (product_id, session_id, agent_id, seq, idx),
     UNIQUE KEY view_timeline_entry (product_id, session_id, agent_id, entry_key_digest),
     KEY view_timeline_runs (product_id, session_id, agent_id, kind, seq, idx),
@@ -716,4 +716,4 @@ CREATE TABLE IF NOT EXISTS engine_schema (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
     version INTEGER NOT NULL CHECK (version > 0)
 );
-INSERT INTO engine_schema (singleton, version) VALUES (1, 6);
+INSERT INTO engine_schema (singleton, version) VALUES (1, 7);

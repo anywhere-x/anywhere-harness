@@ -862,8 +862,8 @@ async fn project_batch(
             group.push(member);
         } else {
             projected = measure(Phase::TimelineProjection, project_text_terminals(
-                connection, &state.product_id, vec![member], direct_candidate,
-            )).await?;
+                connection, &state.product_id, vec![member], direct_candidate.then_some(DirectConfig::Returned),
+            )).await?.pop().unwrap_or_default();
         }
     } else if !batch_facts.is_empty() {
         projected = measure(
