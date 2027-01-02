@@ -1103,6 +1103,71 @@ async fn mailbox_precheck_uses_the_current_claim_and_prefers_admitted_input() {
     }).await;
 }
 
+// A-07③ + D-07, the PostgreSQL twin of `idle_child_with_a_waking_machine_delivery_is_a_waitable_source`
+// in `tests/blocking.rs` and `tests/mysql_blocking.rs`: an idle child counts as
+// a waitable source exactly when its inbox holds a wakeable task, and
+// "wakeable" is the same `idle_wake_input` predicate the idle wake uses — the
+// wake flag, and a machine delivery only when the child's last run completed.
+// @proves A-07 D-07
+#[tokio::test]
+async fn idle_child_with_a_waking_machine_delivery_is_a_waitable_source() {
+    use anywhere_engine_store::store::InboxWaitStatus;
+
+    isolated(|mut f| async move {
+        let (lease, _) = f.begin(&["wait-call"]).await;
+        assert_eq!(f.second.inbox_wait_status(f.run(&lease)).await.unwrap(), InboxWaitStatus::NoSource);
+
+        query(
+            "INSERT INTO view_agent (session_id, agent_id, parent_agent_id, product_id,
+                                    creation_state, status, folded_through, rev, agent_rev, inbox_rev, last_outcome)
+             VALUES ($1, 'child', $2, $3, 'created', 'idle', 1, 1, 1, 0, 'completed')",
+        )
+        .bind(&f.session).bind(AGENT).bind(PRODUCT.product_id)
+        .execute(&mut f.inspect).await.unwrap();
+        for (key, kind) in [("child-result", "subagent_result"), ("child-message", "subagent_message")] {
+            query(
+                "INSERT INTO inbox (session_id, agent_id, source_key, kind, title, body, wake,
+                                    config, request_id, source_principal, origin, product_id)
+                 VALUES ($1, 'child', $2, $3, 'fixture', 'fixture', FALSE, '{}', $2, '{}', $4, $5)",
+            )
+            .bind(&f.session).bind(key).bind(kind)
+            .bind(r#"{"agent_id":"m"}"#)
+            .bind(PRODUCT.product_id)
+            .execute(&mut f.inspect).await.unwrap();
+            assert_eq!(f.second.inbox_wait_status(f.run(&lease)).await.unwrap(), InboxWaitStatus::NoSource, "{key} without the wake flag");
+            query("UPDATE inbox SET wake = TRUE WHERE session_id = $1 AND agent_id = 'child' AND source_key = $2")
+                .bind(&f.session).bind(key).execute(&mut f.inspect).await.unwrap();
+            assert_eq!(f.second.inbox_wait_status(f.run(&lease)).await.unwrap(), InboxWaitStatus::Waitable, "{key} with the wake flag");
+            query("DELETE FROM inbox WHERE session_id = $1 AND agent_id = 'child' AND source_key = $2")
+                .bind(&f.session).bind(key).execute(&mut f.inspect).await.unwrap();
+            assert_eq!(f.second.inbox_wait_status(f.run(&lease)).await.unwrap(), InboxWaitStatus::NoSource, "{key} removed");
+        }
+        // D-07: after an abnormal end only a user message wakes.
+        query("UPDATE view_agent SET last_outcome = 'failed' WHERE session_id = $1 AND agent_id = 'child'")
+            .bind(&f.session).execute(&mut f.inspect).await.unwrap();
+        query(
+            "INSERT INTO inbox (session_id, agent_id, source_key, kind, title, body, wake,
+                                config, request_id, source_principal, origin, product_id)
+             VALUES ($1, 'child', 'child-result', 'subagent_result', 'fixture', 'fixture', TRUE, '{}', 'child-result', '{}', $2, $3)",
+        )
+        .bind(&f.session)
+        .bind(r#"{"agent_id":"m"}"#)
+        .bind(PRODUCT.product_id)
+        .execute(&mut f.inspect).await.unwrap();
+        assert_eq!(f.second.inbox_wait_status(f.run(&lease)).await.unwrap(), InboxWaitStatus::NoSource,
+            "a machine delivery does not wake a child whose last run failed");
+        query(
+            "INSERT INTO inbox (session_id, agent_id, source_key, kind, title, body, wake,
+                                config, request_id, source_principal, product_id)
+             VALUES ($1, 'child', 'child-user', 'user_message', 'fixture', 'fixture', TRUE, '{}', 'child-user', '{}', $2)",
+        )
+        .bind(&f.session).bind(PRODUCT.product_id)
+        .execute(&mut f.inspect).await.unwrap();
+        assert_eq!(f.second.inbox_wait_status(f.run(&lease)).await.unwrap(), InboxWaitStatus::Waitable,
+            "a user message wakes whatever the last outcome");
+    }).await;
+}
+
 // DV-18. A long-running Bash probes the inbox through `inbox_wait_status` and
 // yields the foreground only on `Ready`. The probe runs while a tool is
 // dispatched, so that exact step state must be readable, and `Ready` must

@@ -385,26 +385,29 @@ pub(crate) enum Cards<'a> {
     Range(&'a str, TimelineCoordinate, TimelineCoordinate),
 }
 
+/// Which provider the subagent-status statements are rendered for.
+///
+/// The dialect SQL itself is rendered here, in `store`, on purpose: `store`
+/// has no reference to `providers` (the adapters are selected by composition,
+/// never imported by the contracts), and the providers reach for these
+/// statements rather than the other way round. A new dialect is added by
+/// extending this enum and the matches below in this file; the column lists
+/// that depend on a provider's collation rules (`agent_fields`) are owned by
+/// `providers::directory_sql` and handed in by the caller.
 #[derive(Clone, Copy)]
-pub(crate) enum Dialect {
+pub(crate) enum SqlDialect {
     Sqlite,
     Postgres,
     Mysql,
 }
 
-impl Dialect {
-    pub(crate) fn agent_columns(self) -> &'static str {
-        use crate::store::subagent_directory::{AGENT_FIELDS, MYSQL_AGENT_FIELDS};
-        if matches!(self, Self::Mysql) {
-            MYSQL_AGENT_FIELDS
-        } else {
-            AGENT_FIELDS
-        }
-    }
-
-    pub(crate) fn child(self, detail: bool) -> String {
+impl SqlDialect {
+    /// The child-row statement: the caller's agent columns in `AgentRow`'s
+    /// order (`providers::directory_sql::agent_fields`) and, with `detail`,
+    /// the two revision columns of the child's own row.
+    pub(crate) fn child(self, agent_columns: &str, detail: bool) -> String {
         let columns = if detail {
-            format!("{}, a.rev, a.timeline_reset_rev", self.agent_columns())
+            format!("{agent_columns}, a.rev, a.timeline_reset_rev")
         } else {
             "1".into()
         };
@@ -471,15 +474,15 @@ impl Query {
         self.int(" LIMIT ?", count as i64);
     }
 
-    fn bound(&mut self, dialect: Dialect, value: TimelineCoordinate, upper: bool) {
+    fn bound(&mut self, dialect: SqlDialect, value: TimelineCoordinate, upper: bool) {
         match (dialect, upper) {
             // MySQL does not use the full composite key with row-value inequalities.
-            (Dialect::Mysql, true) => {
+            (SqlDialect::Mysql, true) => {
                 self.int(" AND (t.seq<?", value.seq);
                 self.int(" OR (t.seq=?", value.seq);
                 self.int(" AND t.idx<=?))", value.idx);
             }
-            (Dialect::Mysql, false) => {
+            (SqlDialect::Mysql, false) => {
                 self.int(" AND (t.seq>?", value.seq);
                 self.int(" OR (t.seq=?", value.seq);
                 self.int(" AND t.idx>?))", value.idx);
@@ -499,14 +502,14 @@ impl Query {
     }
 
     pub(crate) fn cards(
-        dialect: Dialect,
+        dialect: SqlDialect,
         product: &str,
         session: &str,
         child: &str,
         cards: Cards<'_>,
     ) -> Self {
         let columns = match dialect {
-            Dialect::Mysql => "t.seq,t.idx,t.entry_key COLLATE utf8mb4_0900_ai_ci,t.last_seq,t.rev,
+            SqlDialect::Mysql => "t.seq,t.idx,t.entry_key COLLATE utf8mb4_0900_ai_ci,t.last_seq,t.rev,
                 t.run_id COLLATE utf8mb4_0900_ai_ci,t.step,t.kind COLLATE utf8mb4_0900_ai_ci,t.payload",
             _ => "t.seq,t.idx,t.entry_key,t.last_seq,t.rev,t.run_id,t.step,t.kind,t.payload",
         };
@@ -588,9 +591,9 @@ impl Query {
         query
     }
 
-    fn detail(dialect: Dialect, product: &str, session: &str, child: &str) -> Self {
+    fn detail(dialect: SqlDialect, product: &str, session: &str, child: &str) -> Self {
         let columns = match dialect {
-            Dialect::Mysql => "j.seq,j.type COLLATE utf8mb4_0900_ai_ci,j.run_id COLLATE utf8mb4_0900_ai_ci,
+            SqlDialect::Mysql => "j.seq,j.type COLLATE utf8mb4_0900_ai_ci,j.run_id COLLATE utf8mb4_0900_ai_ci,
                 j.call_id COLLATE utf8mb4_0900_ai_ci,j.format_version,j.content,j.content_digest,j.occurred_at,j.step",
             _ => "j.seq,j.type,j.run_id,j.call_id,j.format_version,j.content,j.content_digest,j.occurred_at,j.step",
         };
@@ -605,7 +608,7 @@ impl Query {
     }
 
     pub(crate) fn facts(
-        dialect: Dialect,
+        dialect: SqlDialect,
         product: &str,
         session: &str,
         child: &str,
@@ -623,7 +626,7 @@ impl Query {
     }
 
     pub(crate) fn argument_fact(
-        dialect: Dialect,
+        dialect: SqlDialect,
         product: &str,
         session: &str,
         child: &str,
@@ -752,7 +755,7 @@ mod tests {
     /// A child's card reads its arguments back from the stored source of the call's rewrite.
     fn declaration(db: &rusqlite::Connection, call: &str) -> Option<Fact> {
         let query = Query::argument_fact(
-            Dialect::Sqlite,
+            SqlDialect::Sqlite,
             "product",
             "session",
             "child",

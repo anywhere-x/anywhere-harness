@@ -356,49 +356,26 @@ pub(crate) fn wake_template(sql: &str) -> String {
 mod predicate_tests {
     use super::*;
 
-    /// Each half of the predicate appears exactly `streams` times: once per
-    /// idle stream the statement reads, and never through a second spelling.
-    fn assert_shared_predicate(name: &str, sql: &str, streams: usize) {
-        for (half, text) in [
-            ("row", idle_wake_row!()),
-            ("outcome", idle_wake_outcome!("a.last_outcome")),
-        ] {
-            assert_eq!(sql.matches(text).count(), streams, "{name} must carry the idle-wake {half} half {streams}x: {sql}");
-        }
-        for placeholder in [IDLE_WAKE_ROW_PLACEHOLDER, IDLE_WAKE_OUTCOME_PLACEHOLDER] {
-            assert!(!sql.contains(placeholder), "{name} still carries an unrendered placeholder");
-        }
-        // The kinds and the completed-outcome rule are the predicate; another
-        // spelling of either is a hand-written copy.
-        for fragment in [
-            "kind IN ('user_message', 'subagent_message', 'subagent_result', 'background_process')",
-            "= 'completed', true",
-        ] {
-            assert_eq!(sql.matches(fragment).count(), streams, "{name} spells {fragment:?} outside the shared predicate");
-        }
-    }
-
-    /// The whole predicate is its two halves joined, and every wake statement
-    /// carries both halves through the shared text alone.
+    /// Every rendered wake statement has had its placeholders replaced: an
+    /// unrendered placeholder would reach PostgreSQL as a syntax error. This is
+    /// the one structural check kept on the rendered text; which rows the
+    /// predicate wakes is behaviour, and `wake_tests.rs`
+    /// (`postgres_wake_statements_wake_only_idle_wake_deliveries`) proves it
+    /// against a real database rather than by counting text.
     #[test]
-    fn every_wake_statement_carries_the_one_idle_wake_predicate() {
-        assert_eq!(
-            idle_wake_input!("a.last_outcome"),
-            format!("{} AND {}", idle_wake_row!(), idle_wake_outcome!("a.last_outcome"))
-        );
-        for (name, sql, streams) in [
-            ("wake_point.sql", PRODUCT_WAKE_TARGET.as_str(), 1),
-            ("wake_patrol.sql", RUNNABLE_AGENTS.as_str(), 1),
-            ("LEGACY_WAKE_TARGET", LEGACY_WAKE_TARGET.as_str(), 1),
-            ("WAKE_TARGETS", WAKE_TARGETS.as_str(), 1),
-            // The unleased page has one idle stream.
-            ("UNLEASED_AFTER", UNLEASED_AFTER, 1),
-            // A mixed page merges the expired-lease stream and the unleased
-            // stream, each with its own idle probe.
-            ("RUNNABLE_FIRST", RUNNABLE_FIRST, 2),
-            ("RUNNABLE_AFTER_EXPIRED", RUNNABLE_AFTER_EXPIRED, 2),
+    fn every_rendered_wake_statement_has_no_unrendered_placeholder() {
+        for (name, sql) in [
+            ("wake_point.sql", PRODUCT_WAKE_TARGET.as_str()),
+            ("wake_patrol.sql", RUNNABLE_AGENTS.as_str()),
+            ("LEGACY_WAKE_TARGET", LEGACY_WAKE_TARGET.as_str()),
+            ("WAKE_TARGETS", WAKE_TARGETS.as_str()),
+            ("UNLEASED_AFTER", UNLEASED_AFTER),
+            ("RUNNABLE_FIRST", RUNNABLE_FIRST),
+            ("RUNNABLE_AFTER_EXPIRED", RUNNABLE_AFTER_EXPIRED),
         ] {
-            assert_shared_predicate(name, sql, streams);
+            for placeholder in [IDLE_WAKE_ROW_PLACEHOLDER, IDLE_WAKE_OUTCOME_PLACEHOLDER] {
+                assert!(!sql.contains(placeholder), "{name} still carries an unrendered placeholder");
+            }
         }
     }
 }

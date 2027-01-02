@@ -82,6 +82,7 @@
     "semantic/scenarios/rewind-boundary.md",
     "semantic/scenarios/rewind-run.md",
     "semantic/scenarios/rewind-to-seq.md",
+    "semantic/scenarios/run-configuration-missing.md",
     "semantic/scenarios/run-ended-notice.md",
     "semantic/scenarios/secret-output-redaction.md",
     "semantic/scenarios/session-fork-full-prefix.md",

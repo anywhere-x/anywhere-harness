@@ -510,6 +510,9 @@ export async function runCargoTargets({ cargo, cargoArgs, spawnOptions, director
     if (publishTimings) {
       try {
         publishTimings({ platform: process.platform, arch: process.arch,
+          // The input digest the run was checked against, so a history reader can tell
+          // two runs of different inputs apart (and skip a failed one's neighbours).
+          ...(digest && { digest }),
           groups: cargo_targets.groups.filter(group => group.started_ms !== undefined) });
       } catch (error) { cleanupError ??= error; }
     }

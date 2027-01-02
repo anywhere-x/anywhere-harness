@@ -3,9 +3,10 @@ use std::{future::Future, num::NonZeroU16, path::PathBuf};
 use anywhere_engine_store::{
     providers::sqlite::{SqliteProvider, SqliteStore},
     store::{
-        CreateSessionWithBackground, CreationBackground, InboxReceipt, LeaseStore,
-        MessageAdmission, NewSession, OpenedRunKind, PreparedUserMessage, ProductSource,
-        RunIntakeStore, RunVersion, ScheduledAdmissionStore, SessionAdmission, StoreError,
+        BlockRun, BlockingStore, CreateSessionWithBackground, CreationBackground, InboxReceipt, InboxWaitStatus,
+        LeaseStore, MessageAdmission, NewSession, OpenedRunKind, PreparedUserMessage, ProductSource,
+        RunCommit, RunCommitOutcome, RunCommitRow, RunCommitStore, RunIntakeStore, RunRowKind, RunVersion,
+        ScheduledAdmissionStore, SessionAdmission, StoreError,
     },
 };
 use rusqlite::{Connection, params};
@@ -742,6 +743,40 @@ fn a_run_started_by_a_machine_delivery_reads_and_intakes_before_any_configuratio
             Err(StoreError::RequestConflict)
         ));
         assert_eq!(count(&observer, "SELECT count(*) FROM inbox"), 0);
+        // The Run at `config_seq = 0` commits and is asked about its inbox like
+        // any active Run. The Runtime ends it `failed` before the model is
+        // asked (a Run with no configuration is a business failure), so the
+        // one commit this Run makes is its terminal; a provider whose seal
+        // still required a configuration position refused that terminal.
+        let status = worker.inbox_wait_status(BlockRun {
+            session_id: &fixture.session, agent_id: AGENT, run_id: "machine-run", lease: &token,
+        }).await.unwrap_or_else(|error| panic!("inbox_wait_status on a Run at config_seq = 0: {error}"));
+        assert_eq!(status, InboxWaitStatus::NoSource, "nothing further arrived and no producer is pending");
+        let failed = RunCommitRow {
+            kind: RunRowKind::RunEnded,
+            source_key: "machine-run-end".into(),
+            content: json!({
+                "outcome": "failed", "stop_reason": {"kind": "failed", "text": "Failure reason: no effective configuration"},
+                "message": {"role": "system_reminder", "kind": "run_failed", "content": "The previous run failed and did not complete."},
+            }).as_object().unwrap().clone(),
+        };
+        // The two intakes above moved the Run; the terminal names its current version.
+        let current = worker.read_run_snapshot(&fixture.session, AGENT, "machine-run", &token).await.unwrap();
+        assert_eq!(current.config_seq, 0, "a machine delivery declares no configuration");
+        let committed = worker.commit_run(RunCommit {
+            product_id: PRODUCT.product_id, session_id: &fixture.session, agent_id: AGENT, run_id: "machine-run",
+            lease: &token, expected: current.version, rows: std::slice::from_ref(&failed),
+        }).await.unwrap_or_else(|error| panic!("a Run at config_seq = 0 must be able to end: {error}"));
+        assert!(matches!(committed, RunCommitOutcome::Committed { .. }), "{committed:?}");
+        let (agent_status, last_outcome): (String, Option<String>) = observer
+            .query_row(
+                "SELECT status, last_outcome FROM view_agent WHERE session_id = ?1 AND agent_id = ?2",
+                params![fixture.session, AGENT],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(agent_status, "idle", "the failed ending put the agent back to idle");
+        assert_eq!(last_outcome.as_deref(), Some("failed"));
     });
 }
 

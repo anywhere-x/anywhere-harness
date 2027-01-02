@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for semantic/scenarios/run-configuration-missing.md (.agents/skills/bilingual-docs/SKILL.md): per heading section,
+# a hash of its English and Chinese prose outside code blocks.
+# After editing either side, bring the other along and re-record with:
+#   node .agents/skills/bilingual-docs/scripts/verify-translation-pairing.mjs --write semantic/scenarios/run-configuration-missing.md
+/a-machine-delivery-wakes-a-run-before-any-configuration-was-declared:
+  en: 242daa6f349136eb
+  zh: e4cdf83d7930ca0c
+/a-machine-delivery-wakes-a-run-before-any-configuration-was-declared/given:
+  en: fe01b897fd5aca16
+  zh: 5eb20c1aad0f2a44
+/a-machine-delivery-wakes-a-run-before-any-configuration-was-declared/when:
+  en: 5c0298a8aa60d590
+  zh: 96a6a951a8d7dff1
+/a-machine-delivery-wakes-a-run-before-any-configuration-was-declared/then:
+  en: 67bbc6592d1a8f67
+  zh: c90361168e99ff4e

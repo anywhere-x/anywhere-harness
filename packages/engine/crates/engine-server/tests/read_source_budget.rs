@@ -418,7 +418,8 @@ impl Engine {
             .unwrap()
             .query_map([session, MAIN], |row| {
                 let content: String = row.get(2)?;
-                Ok(Fact { seq: row.get(0)?, kind: row.get(1)?, content: serde_json::from_str(&content).unwrap() })
+                // `seq` is selected only to order the rows; it is not read.
+                Ok(Fact { kind: row.get(1)?, content: serde_json::from_str(&content).unwrap() })
             })
             .unwrap()
             .collect::<rusqlite::Result<_>>()
@@ -454,7 +455,6 @@ fn sign(private_key_pem: &str) -> String {
 }
 
 struct Fact {
-    seq: i64,
     kind: String,
     content: Value,
 }

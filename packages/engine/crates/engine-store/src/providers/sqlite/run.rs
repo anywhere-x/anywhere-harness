@@ -65,7 +65,7 @@ impl RunIntakeStore for SqliteProvider {
         run_id: &str,
         token: &LeaseToken,
     ) -> Result<RunSnapshot, StoreError> {
-        validate_identity(session_id, agent_id, run_id)?;
+        crate::store::run::validate_run_identity(session_id, agent_id, run_id)?;
         let reservation = self.observations.reserve()?;
         let (session, agent, run, token) = (
             session_id.to_owned(),
@@ -97,7 +97,7 @@ impl RunIntakeStore for SqliteProvider {
         if !valid_identifier(product_id) {
             return Err(StoreError::InvalidIdentity);
         }
-        validate_identity(session_id, agent_id, run_id)?;
+        crate::store::run::validate_run_identity(session_id, agent_id, run_id)?;
         let reservation = self.observations.reserve()?;
         let (session, agent, run, token) = (
             session_id.to_owned(),
@@ -172,13 +172,13 @@ impl RunIntakeStore for SqliteProvider {
             })
             .await
     }
-    async fn peek_step_boundary(
+    async fn peek_step_boundary_guarded(
         &self, session_id: &str, agent_id: &str, run_id: &str, token: &LeaseToken, step: u64,
     ) -> Result<BoundarySnapshot, StoreError> {
-        self.peek_step_boundary_with_states(session_id, agent_id, run_id, token, step, None).await
+        self.peek_step_boundary_with_states_guarded(session_id, agent_id, run_id, token, step, None).await
     }
 
-    async fn peek_step_boundary_with_states(
+    async fn peek_step_boundary_with_states_guarded(
         &self, session_id: &str, agent_id: &str, run_id: &str, token: &LeaseToken, step: u64,
         hook_states: Option<BTreeMap<String, Map<String, Value>>>,
     ) -> Result<BoundarySnapshot, StoreError> {
@@ -196,7 +196,7 @@ impl RunIntakeStore for SqliteProvider {
         }).await.map_err(snapshot_read_error)
     }
 
-    async fn intake_frozen_step(
+    async fn intake_frozen_step_guarded(
         &self, session_id: &str, agent_id: &str, run_id: &str, token: &LeaseToken,
         step: u64, intake: BoundaryIntake, guard: RunWriteGuard,
     ) -> Result<BoundaryIntakeOutcome, StoreError> {
@@ -225,7 +225,7 @@ impl RunIntakeStore for SqliteProvider {
         }).await
     }
 
-    async fn hook_notice_state(
+    async fn hook_notice_state_guarded(
         &self, session_id: &str, agent_id: &str, run_id: &str, token: &LeaseToken,
     ) -> Result<HookNoticeState, StoreError> {
         let reservation = self.observations.reserve()?;
@@ -251,7 +251,7 @@ impl RunIntakeStore for SqliteProvider {
         }).await.map_err(snapshot_read_error)
     }
 
-    async fn write_hook_notice_with_state(
+    async fn write_hook_notice_with_state_guarded(
         &self, session_id: &str, agent_id: &str, notice: &HookNotice<'_>, token: &LeaseToken,
         rows: &[crate::store::RunCommitRow],
     ) -> Result<(bool, Option<crate::store::RunCommitOutcome>), StoreError> {
@@ -343,7 +343,7 @@ impl SqliteStore {
         &mut self, session_id: &str, agent_id: &str, proposed_run_id: &str, token: &LeaseToken,
         mode: &OpenRunMode, guard: &RunWriteGuard,
     ) -> Result<RunOpening, StoreError> {
-        validate_identity(session_id, agent_id, proposed_run_id)?;
+        crate::store::run::validate_run_identity(session_id, agent_id, proposed_run_id)?;
         let target = Target {
             session_id,
             agent_id,
@@ -565,7 +565,7 @@ impl SqliteStore {
         guard: &RunWriteGuard,
         after_probe: impl FnOnce(bool),
     ) -> Result<StepIntake, StoreError> {
-        validate_identity(target.session_id, target.agent_id, run_id)?;
+        crate::store::run::validate_run_identity(target.session_id, target.agent_id, run_id)?;
         let empty = self
             .probe_empty_step(target, run_id, token)
             .map_err(snapshot_read_error)?;
@@ -722,17 +722,6 @@ impl AgentDocumentSource {
             inherited_subagents: row.get(27)?,
             last_input_at: row.get(29)?,
         }))
-    }
-}
-
-fn validate_identity(session_id: &str, agent_id: &str, run_id: &str) -> Result<(), StoreError> {
-    if [session_id, agent_id, run_id]
-        .into_iter()
-        .all(valid_identifier)
-    {
-        Ok(())
-    } else {
-        Err(StoreError::InvalidIdentity)
     }
 }
 

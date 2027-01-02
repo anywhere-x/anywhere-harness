@@ -1323,15 +1323,24 @@ async fn session_stream_reports_revocation_after_releasing_the_subscription() {
 #[tokio::test]
 async fn established_stream_uses_original_versions_after_jwt_expiry() {
     let fixture = Fixture::new().await;
-    // A token that is valid while the stream opens and has expired half a second later. It
-    // cannot be issued already expired: `fixture.stream` authenticates it (and unwraps), and
-    // `validate` refuses `exp <= now`, so `iat < exp` with a short positive `ttl` is the
-    // smallest token that still lets the stream be established. The store reads the wall
-    // clock (`unixepoch('subsec')`), not the test clock, so the wait is a real one.
+    // A token that is valid while the stream opens and expires shortly after. It cannot be
+    // issued already expired: `fixture.stream` authenticates it (and unwraps), and `validate`
+    // refuses `exp <= now`, so `iat < exp` with a short positive `ttl` is the smallest token
+    // that still lets the stream be established. The store reads the wall clock
+    // (`unixepoch('subsec')`), not the test clock, so expiry is a real wait — but it is a
+    // precondition of this case, not its subject: the subject is that the established stream
+    // keeps its pinned versions once the token has expired. So expiry is polled (an
+    // in-process check every 10 ms) rather than assumed after a fixed sleep.
     let token = headers(0.5);
     let mut stream = fixture.stream(&token, None).await;
     open_preview(&mut stream).await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while authenticate_product(&fixture.store, &token).await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the token must expire while the stream is established");
     assert!(authenticate_product(&fixture.store, &token).await.is_err());
     stream.auth_at = Instant::now();
     stream.heartbeat_at = Instant::now();

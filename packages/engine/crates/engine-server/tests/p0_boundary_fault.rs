@@ -290,21 +290,6 @@ fn reminder_kinds(request: &Value) -> Vec<String> {
     kinds
 }
 
-/// Poll a durable condition until it holds, or panic at `budget`. The probe
-/// reads SQLite in-process, so the interval is 25 ms (the fixture's `POLL`).
-async fn eventually(what: &str, budget: Duration, mut probe: impl FnMut() -> bool) {
-    tokio::time::timeout(budget, async {
-        loop {
-            if probe() {
-                return;
-            }
-            tokio::time::sleep(p0_fault_support::POLL).await;
-        }
-    })
-    .await
-    .unwrap_or_else(|_| panic!("timed out waiting for {what}"));
-}
-
 // ---------------------------------------------------------------------------
 // T1 -- the environment boundary notice's own commit
 // ---------------------------------------------------------------------------

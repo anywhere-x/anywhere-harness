@@ -654,6 +654,72 @@ async fn inbox_wait_status_is_ready_exactly_for_yieldable_input_while_a_tool_run
 }
 
 
+// A-07③ + D-07. A subagent that is idle counts as a waitable source exactly
+// when its inbox holds a *wakeable* task, and "wakeable" is D-07's predicate,
+// the same one every provider's idle wake uses: the row carries the wake flag,
+// and a machine delivery (a result or a message handed back) counts when the
+// child's last run completed. A user message counts whatever the last outcome.
+// The wait criterion and the wake criterion are one predicate on every
+// provider, so an idle child holding only a waking machine delivery makes the
+// parent's wait begin instead of being skipped for "no waitable source".
+// @proves A-07 D-07
+#[tokio::test]
+async fn idle_child_with_a_waking_machine_delivery_is_a_waitable_source() {
+    use anywhere_engine_store::store::InboxWaitStatus;
+
+    let fixture = Fixture::new().await;
+    let worker = fixture.provider().await;
+    let (lease, _) = fixture.start(&worker, &["wait-call"]).await;
+    let probe = || fixture.claim(&lease);
+    assert_eq!(worker.inbox_wait_status(probe()).await.unwrap(), InboxWaitStatus::NoSource);
+
+    let seed = fixture.observer();
+    seed.execute(
+        "INSERT INTO view_agent (session_id, agent_id, product_id, parent_agent_id, creation_state,
+             status, folded_through, rev, agent_rev, inbox_rev, last_outcome)
+         VALUES (?1, 'child', ?2, ?3, 'created', 'idle', 1, 1, 1, 0, 'completed')",
+        params![fixture.session, PRODUCT.product_id, AGENT],
+    ).unwrap();
+    let insert = |key: &str, kind: &str, wake: i64| {
+        seed.execute(
+            "INSERT INTO inbox (session_id, agent_id, source_key, kind, title, body, wake,
+                 config, request_id, source_principal, origin, product_id)
+             VALUES (?1, 'child', ?2, ?3, 'fixture', 'fixture', ?4, '{}', ?2, '{}', '{\"agent_id\":\"m\"}', ?5)",
+            params![fixture.session, key, kind, wake, PRODUCT.product_id],
+        ).unwrap();
+    };
+    let remove = |key: &str| {
+        seed.execute("DELETE FROM inbox WHERE session_id = ?1 AND agent_id = 'child' AND source_key = ?2",
+            params![fixture.session, key]).unwrap();
+    };
+
+    // A waking machine delivery is a wakeable task: the parent's wait begins.
+    for (key, kind) in [("child-result", "subagent_result"), ("child-message", "subagent_message")] {
+        insert(key, kind, 0);
+        assert_eq!(worker.inbox_wait_status(probe()).await.unwrap(), InboxWaitStatus::NoSource, "{key} without the wake flag");
+        seed.execute("UPDATE inbox SET wake = 1 WHERE session_id = ?1 AND agent_id = 'child' AND source_key = ?2",
+            params![fixture.session, key]).unwrap();
+        assert_eq!(worker.inbox_wait_status(probe()).await.unwrap(), InboxWaitStatus::Waitable, "{key} with the wake flag");
+        remove(key);
+        assert_eq!(worker.inbox_wait_status(probe()).await.unwrap(), InboxWaitStatus::NoSource, "{key} removed");
+    }
+    // D-07: after an abnormal end only a user message wakes, so the same
+    // machine delivery is no longer a wakeable task and the wait is skipped.
+    seed.execute(
+        "UPDATE view_agent SET last_outcome = 'failed' WHERE session_id = ?1 AND agent_id = 'child'",
+        params![fixture.session],
+    ).unwrap();
+    insert("child-result", "subagent_result", 1);
+    assert_eq!(worker.inbox_wait_status(probe()).await.unwrap(), InboxWaitStatus::NoSource,
+        "a machine delivery does not wake a child whose last run failed");
+    insert("child-user", "user_message", 1);
+    assert_eq!(worker.inbox_wait_status(probe()).await.unwrap(), InboxWaitStatus::Waitable,
+        "a user message wakes whatever the last outcome");
+    remove("child-user");
+    remove("child-result");
+    assert_eq!(worker.inbox_wait_status(probe()).await.unwrap(), InboxWaitStatus::NoSource);
+}
+
 // ---- Subject span: what the subject itself recorded between two positions ----
 // The Runtime's block-answer refresh may only extend its view across rows of
 // this subject that are block answers. Other subjects may hold any number of

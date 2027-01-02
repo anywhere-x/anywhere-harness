@@ -3,10 +3,11 @@ use std::collections::BTreeSet;
 use sqlx_core::{query::query, query_as::query_as, row::Row};
 use sqlx_mysql::MySqlConnection;
 
+use crate::providers::directory_sql::{DirectoryDialect, agent_fields};
 use crate::store::{
     ConfigProvenanceScope, StoreError, subagent_directory::DirectoryAgent,
     subagent_status::{self, StatusAccess, StatusError, StatusRead, SubagentStatusStore,
-        sql::{Bind, Card, CardRow, Cards, Dialect, Fact, Query, Snapshot}},
+        sql::{Bind, Card, CardRow, Cards, SqlDialect, Fact, Query, Snapshot}},
 };
 
 use super::{MysqlProvider, backend, begin_read_snapshot, super::config_provenance::config_provenance_at};
@@ -21,7 +22,7 @@ impl SubagentStatusStore for MysqlProvider {
             if config_provenance_at(&mut db, caller, access.lease()).await?.is_none() {
                 return Err(StoreError::Forbidden);
             }
-            let sql = Dialect::Mysql.child(matches!(access, StatusAccess::Dispatch { .. }));
+            let sql = SqlDialect::Mysql.child(agent_fields(DirectoryDialect::Mysql), matches!(access, StatusAccess::Dispatch { .. }));
             let row = query(&sql).bind(caller.session_id).bind(child).bind(caller.product_id).bind(caller.agent_id)
                 .fetch_optional(&mut *db).await.map_err(backend)?.ok_or(StoreError::AgentNotFound)?;
             let result = if let StatusAccess::Dispatch { query, .. } = access {
@@ -63,13 +64,13 @@ impl Reader<'_> {
 
 impl Snapshot for Reader<'_> {
     async fn cards(&mut self, cards: Cards<'_>) -> Result<Vec<Card>, StoreError> {
-        self.query::<CardRow>(Query::cards(Dialect::Mysql, self.product, self.session, self.child, cards))
+        self.query::<CardRow>(Query::cards(SqlDialect::Mysql, self.product, self.session, self.child, cards))
             .await?.into_iter().map(Card::try_from).collect()
     }
     async fn facts(&mut self, seqs: BTreeSet<i64>) -> Result<Vec<Fact>, StoreError> {
-        self.query(Query::facts(Dialect::Mysql, self.product, self.session, self.child, seqs)).await
+        self.query(Query::facts(SqlDialect::Mysql, self.product, self.session, self.child, seqs)).await
     }
     async fn argument_fact(&mut self, card: &Card, call: &str, approval_before: Option<i64>) -> Result<Option<Fact>, StoreError> {
-        Ok(self.query(Query::argument_fact(Dialect::Mysql, self.product, self.session, self.child, card, call, approval_before)).await?.pop())
+        Ok(self.query(Query::argument_fact(SqlDialect::Mysql, self.product, self.session, self.child, card, call, approval_before)).await?.pop())
     }
 }

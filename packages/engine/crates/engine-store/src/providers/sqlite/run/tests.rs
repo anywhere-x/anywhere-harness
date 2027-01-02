@@ -11,7 +11,7 @@ use rusqlite::{
 use serde_json::{Map, Value, json};
 
 use crate::store::{
-    ClaimedRun, LeaseToken, MessageAdmission, NewSession, OpenedRun, PendingCompactionConfig,
+    BlockRun, BlockingStore, ClaimedRun, LeaseToken, MessageAdmission, NewSession, OpenedRun, PendingCompactionConfig,
     PreparedUserMessage, ProductSource,
     RunClaimStore, RunCommit, RunCommitRow, RunIntakeStore, RunRowKind, RunVersion, RunWriteGuard,
     CreateSessionWithBackground, ScheduledAdmissionStore, SessionAdmission, StepIntake, StopAgent,
@@ -407,6 +407,133 @@ fn model_facts() -> [RunCommitRow; 2] {
             .clone(),
         },
     ]
+}
+
+/// CP-13's manual-compaction intake happens only "at the end of a settled open
+/// step" (the SQLite twin of `exercise_compaction_probe` in
+/// `tests/step_intake_network.rs`). A Run that has only started is at step 0
+/// with no open step: the intake is a `RequestConflict`, reads nothing and
+/// leaves the intent queued for the step that does settle. The answer comes
+/// from the open-step pointers, not from a step inequality of the provider's own.
+// @proves CP-13
+#[tokio::test]
+async fn manual_compaction_intake_refuses_step_zero() {
+    use crate::store::{CompactionScope, CompactionStore, PendingCompactionConfig, ScheduledAdmissionStore};
+    let fixture = Fixture::new();
+    let provider = SqliteProvider::open(&fixture.directory.path().join("engine.db"), NonZeroU16::MIN)
+        .await.unwrap();
+    assert_eq!(fixture.run.snapshot.step, 0);
+    let (_, scheduled) = provider
+        .submit_pending_compaction(
+            PreparedUserMessage {
+                product: PRODUCT, session_id: &fixture.session, agent_id: "",
+                request_id: "compact-later", body: "", title: None,
+                config: &resolvable_config(), metadata: None,
+            },
+            PendingCompactionConfig::Inherited,
+            Some("Later"),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(scheduled.admission, MessageAdmission::Delivered(_)));
+    let queued = |inspector: &Connection| -> i64 {
+        inspector.query_row(
+            "SELECT count(*) FROM inbox WHERE session_id = ?1 AND agent_id = ?2 AND compaction_intent = 1",
+            [&fixture.session, AGENT], |row| row.get(0),
+        ).unwrap()
+    };
+    assert_eq!(queued(&fixture.inspector()), 1);
+    // Queuing the intent raises the directory revision; the baseline is taken
+    // after it, so the refusal below is shown to move nothing.
+    let before = provider.read_run_snapshot(&fixture.session, AGENT, RUN, &fixture.lease).await.unwrap();
+    assert_eq!(before.version.journal_seq, fixture.run.snapshot.version.journal_seq);
+
+    let scope = CompactionScope {
+        product_id: PRODUCT.product_id, session_id: &fixture.session, agent_id: AGENT, run_id: RUN,
+        lease: &fixture.lease, expected: before.version, step: 0,
+    };
+    assert!(matches!(
+        provider.intake_compaction(scope, RunWriteGuard::unrestricted()).await,
+        Err(StoreError::RequestConflict)
+    ));
+    // Nothing was read: the intent is still queued and the Run's position is the same.
+    assert_eq!(queued(&fixture.inspector()), 1);
+    let after = provider.read_run_snapshot(&fixture.session, AGENT, RUN, &fixture.lease).await.unwrap();
+    assert_eq!(after.version, before.version);
+    assert_eq!(after.step, 0);
+}
+
+/// The Run path's identity guard, at every entry that names a session, an
+/// agent and a Run, mirrors `exercise_identity` in
+/// `tests/step_intake_network.rs`: one identifier with a control character in
+/// each position is refused by every entry with `InvalidIdentity`, before the
+/// database is consulted. The refusal is the common guard's, so the answer is
+/// the same on every provider.
+#[tokio::test]
+async fn run_path_entries_refuse_control_characters_in_identifiers() {
+    use crate::store::{BoundaryIntake, HookNotice};
+    let fixture = Fixture::new();
+    let provider = SqliteProvider::open(&fixture.directory.path().join("engine.db"), NonZeroU16::MIN)
+        .await.unwrap();
+    let session = fixture.session.clone();
+    let lease = fixture.lease.clone();
+    const CONTROL: &str = "bad\u{0007}id";
+    let control_notice = HookNotice { run_id: CONTROL, source_key: "veto", title: "Veto", body: "Check again" };
+    let empty = || BoundaryIntake { arrivals: Default::default(), injections: Vec::new(), applied: Vec::new(), terminal: None };
+    for (session_id, agent_id, run_id) in [
+        (CONTROL, AGENT, RUN),
+        (session.as_str(), CONTROL, RUN),
+        (session.as_str(), AGENT, CONTROL),
+    ] {
+        let entry = format!("{session_id:?}/{agent_id:?}/{run_id:?}");
+        assert!(matches!(
+            provider.peek_step_boundary_with_states(session_id, agent_id, run_id, &lease, 0, None).await,
+            Err(StoreError::InvalidIdentity)), "peek_step_boundary_with_states at {entry}");
+        assert!(matches!(
+            provider.peek_step_boundary(session_id, agent_id, run_id, &lease, 0).await,
+            Err(StoreError::InvalidIdentity)), "peek_step_boundary at {entry}");
+        assert!(matches!(
+            provider.intake_frozen_step(session_id, agent_id, run_id, &lease, 0, empty(), RunWriteGuard::unrestricted()).await,
+            Err(StoreError::InvalidIdentity)), "intake_frozen_step at {entry}");
+        assert!(matches!(
+            provider.hook_notice_state(session_id, agent_id, run_id, &lease).await,
+            Err(StoreError::InvalidIdentity)), "hook_notice_state at {entry}");
+        let notice = HookNotice { run_id, ..control_notice };
+        assert!(matches!(
+            provider.write_hook_notice_with_state(session_id, agent_id, &notice, &lease, &[]).await,
+            Err(StoreError::InvalidIdentity)), "write_hook_notice_with_state at {entry}");
+        assert!(matches!(
+            provider.write_hook_notice(session_id, agent_id, &notice, &lease).await,
+            Err(StoreError::InvalidIdentity)), "write_hook_notice at {entry}");
+        assert!(matches!(
+            provider.intake_step_for_notice(session_id, agent_id, run_id, &lease, PRODUCT.product_id, 1).await,
+            Err(StoreError::InvalidIdentity)), "intake_step_for_notice at {entry}");
+        assert!(matches!(
+            provider.intake_step(session_id, agent_id, run_id, &lease).await,
+            Err(StoreError::InvalidIdentity)), "intake_step at {entry}");
+        assert!(matches!(
+            provider.read_run_snapshot(session_id, agent_id, run_id, &lease).await,
+            Err(StoreError::InvalidIdentity)), "read_run_snapshot at {entry}");
+        assert!(matches!(
+            provider.inbox_wait_status(BlockRun { session_id, agent_id, run_id, lease: &lease }).await,
+            Err(StoreError::InvalidIdentity)), "inbox_wait_status at {entry}");
+    }
+    assert!(matches!(
+        provider.write_hook_notice(&session, AGENT, &control_notice, &lease).await,
+        Err(StoreError::InvalidIdentity)), "write_hook_notice with a control character in notice.run_id");
+    assert!(matches!(
+        provider.write_hook_notice_with_state(&session, AGENT, &control_notice, &lease, &[]).await,
+        Err(StoreError::InvalidIdentity)), "write_hook_notice_with_state with a control character in notice.run_id");
+
+    // A valid Run is untouched by the refusals above.
+    let state = provider.hook_notice_state(&session, AGENT, RUN, &lease).await.unwrap();
+    // The fixture's own start input is the only committed source; no refusal wrote a notice.
+    assert!(state.pending.is_empty());
+    assert!(!state.committed.contains("veto"));
+    let boundary = provider.peek_step_boundary_with_states(&session, AGENT, RUN, &lease, 0, None).await.unwrap();
+    assert!(!boundary.compacted);
+    assert!(matches!(provider.inbox_wait_status(BlockRun { session_id: &session, agent_id: AGENT, run_id: RUN, lease: &lease }).await,
+        Ok(crate::store::InboxWaitStatus::NoSource) | Ok(crate::store::InboxWaitStatus::Ready)));
 }
 
 // @proves V-26

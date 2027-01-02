@@ -114,19 +114,6 @@ pub struct ChildResumeSnapshot {
 
 pub(crate) type ChildResumeRow = (String, Option<String>, Option<String>, Option<String>);
 
-// Before the first read the initial configuration is either in the inbox
-// or still in the accepted creation delivery. The effective view wins once
-// the child has read a configuration. Queued follow-ups never supply a template.
-pub(crate) const CHILD_RESUME_SQL: &str = "SELECT a.definition_name,
-    COALESCE(a.config, (SELECT i.config FROM inbox i
-        WHERE i.session_id=a.session_id AND i.agent_id=a.agent_id AND i.kind='user_message'
-        ORDER BY i.arrival LIMIT 1)),
-    a.metadata, CASE WHEN a.creation_state='dispatched' THEN (SELECT d.content FROM delivery_outbox d
-        WHERE d.session_id=a.session_id AND d.source_agent=a.parent_agent_id
-        AND d.target_agent=a.agent_id AND d.kind='create_subagent' LIMIT 1) END
-    FROM view_agent a WHERE a.session_id=$1 AND a.parent_agent_id=$2 AND a.product_id=$3
-    AND a.agent_id=$4 AND a.creation_state IN ('dispatched','created')";
-
 impl ChildResumeSnapshot {
     pub(crate) fn decode(row: ChildResumeRow) -> Result<Self, StoreError> {
         let (definition_name, config, metadata, pending_create) = row;
@@ -217,18 +204,6 @@ impl DirectoryPage {
         Ok(Self { agents: Vec::new(), upper: window.upper.or(highest), total })
     }
 }
-
-pub(crate) const AGENT_FIELDS: &str = "a.agent_id, a.definition_name, a.parent_call_id, a.creation_state,
-    a.status, a.run_id, a.last_title, a.task_title, a.last_outcome, a.blocks, a.config,
-    a.blocks IS NOT NULL AND NOT EXISTS (SELECT 1 FROM lease l WHERE l.product_id=a.product_id AND l.session_id=a.session_id AND l.agent_id=a.agent_id),
-    a.agent_name";
-pub(crate) const MYSQL_AGENT_FIELDS: &str = "a.agent_id COLLATE utf8mb4_0900_ai_ci,
-    a.definition_name COLLATE utf8mb4_0900_ai_ci, a.parent_call_id COLLATE utf8mb4_0900_ai_ci,
-    a.creation_state COLLATE utf8mb4_0900_ai_ci, a.status COLLATE utf8mb4_0900_ai_ci,
-    a.run_id COLLATE utf8mb4_0900_ai_ci, a.last_title, a.task_title,
-    a.last_outcome COLLATE utf8mb4_0900_ai_ci, a.blocks, a.config,
-    a.blocks IS NOT NULL AND NOT EXISTS (SELECT 1 FROM lease l WHERE l.product_id=a.product_id AND l.session_id=a.session_id AND l.agent_id=a.agent_id),
-    a.agent_name";
 
 impl DirectoryAgent {
     pub(crate) fn decode(row: AgentRow) -> Result<Self, StoreError> {

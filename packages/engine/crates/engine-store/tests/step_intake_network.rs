@@ -14,9 +14,9 @@ use std::{
 use anywhere_engine_store::{
     providers::{mysql::MysqlProvider, postgres::PostgresProvider},
     store::{
-        BoundaryInjection, BoundaryIntake, BoundaryIntakeOutcome, ClaimedRun, CompactionScope,
+        BlockRun, BlockingStore, BoundaryInjection, BoundaryIntake, BoundaryIntakeOutcome, ClaimedRun, CompactionScope,
         CreateSessionWithBackground, CreationBackground,
-        CompactionStore, HookNotice, LeaseStatus, MessageAdmission,
+        CompactionStore, HookNotice, InboxWaitStatus, LeaseStatus, MessageAdmission,
         LeaseStore, LeaseToken, NewSession, OpenedRun, OpenedRunKind,
         PendingCompactionConfig, PreparedUserMessage, ProductSource, RunClaimStore, RunCommit, RunCommitRow,
         RunCommitStore, RunIntakeStore, RunRowKind,
@@ -102,6 +102,19 @@ async fn mysql_explicit_compaction_intake() {
     mysql(Case::ExplicitCompaction).await;
 }
 
+/// CP-13. The manual-compaction intake happens only at the end of a settled
+/// open step. At step 0 there is no open step, so the intake is a conflict on
+/// every provider and the pending intent stays in the inbox.
+#[tokio::test]
+async fn postgres_manual_compaction_intake_refuses_step_zero() {
+    postgres(Case::CompactionProbe).await;
+}
+
+#[tokio::test]
+async fn mysql_manual_compaction_intake_refuses_step_zero() {
+    mysql(Case::CompactionProbe).await;
+}
+
 #[tokio::test]
 async fn postgres_hook_boundary_tracks_committed_sources() {
     postgres(Case::HookBoundary).await;
@@ -110,6 +123,19 @@ async fn postgres_hook_boundary_tracks_committed_sources() {
 #[tokio::test]
 async fn mysql_hook_boundary_tracks_committed_sources() {
     mysql(Case::HookBoundary).await;
+}
+
+/// Every Run-path entry refuses an identifier carrying a control character
+/// before it touches the database, with `InvalidIdentity`, and the refusal is
+/// the common guard's: the three providers answer the same way.
+#[tokio::test]
+async fn postgres_run_path_entries_refuse_control_characters_in_identifiers() {
+    postgres(Case::Identity).await;
+}
+
+#[tokio::test]
+async fn mysql_run_path_entries_refuse_control_characters_in_identifiers() {
+    mysql(Case::Identity).await;
 }
 
 #[tokio::test]
@@ -130,6 +156,8 @@ enum Case {
     ClaimAndOpen,
     ExplicitCompaction,
     HookBoundary,
+    Identity,
+    CompactionProbe,
     Profile,
 }
 
@@ -236,12 +264,14 @@ async fn mysql(case: Case) {
 async fn run_case<S>(worker: S, peer: S, control: Control, case: Case)
 where
     S: CreateSessionWithBackground + RunClaimStore + RunCommitStore + StopStore + ScheduledAdmissionStore
-        + ObserveStore + CompactionStore + WithdrawStore + Clone + 'static,
+        + ObserveStore + CompactionStore + WithdrawStore + BlockingStore + Clone + 'static,
 {
     match case {
         Case::ClaimAndOpen => exercise_claim_and_open(worker, peer, control).await,
         Case::ExplicitCompaction => exercise_explicit_compaction(worker, control).await,
         Case::HookBoundary => exercise_hook_boundary(worker, control).await,
+        Case::Identity => exercise_identity(worker).await,
+        Case::CompactionProbe => exercise_compaction_probe(worker).await,
         Case::Intake | Case::Profile => {
             exercise(worker, peer, control, case == Case::Profile).await
         }
@@ -371,6 +401,94 @@ async fn exercise_hook_boundary(
     assert_eq!(collapsed[0]["entry_key"], same_request[0]["entry_key"]);
 }
 
+/// The Run path's identity guard, at every entry that names a session, an
+/// agent and a Run. One identifier with a control character in each position
+/// is refused by every entry, and the refusal is `InvalidIdentity` — never a
+/// lookup miss, a lease answer or a conflict, because the guard runs before
+/// the database is consulted. The entries are: the boundary peek, the frozen
+/// intake, the hook-notice read and write, the notice-source intake, and the
+/// inbox-wait status read (A-06/A-07), which the same guard covers.
+async fn exercise_identity<S>(store: S)
+where
+    S: CreateSessionWithBackground + ScheduledAdmissionStore + RunClaimStore + RunIntakeStore
+        + BlockingStore + Clone + 'static,
+{
+    const CONTROL: &str = "bad\u{0007}id";
+    let SessionAdmission::Created(session) = store.create_session_current(NewSession {
+        product: PRODUCT, request_id: "identity", main_agent_id: AGENT, metadata: None,}, CreationBackground::default()).await.unwrap() else {
+        panic!("expected a new session");
+    };
+    send(&store, &session, "start").await;
+    let ClaimedRun::Opened { grant, .. } = store.claim_and_open_run_guarded(
+        PRODUCT.product_id, &session, AGENT, RUN, "worker", RunWriteGuard::unrestricted(),
+    ).await.unwrap() else {
+        panic!("expected a running session");
+    };
+    let token = &grant.token;
+    let notice = HookNotice { run_id: RUN, source_key: "veto", title: "Veto", body: "Check again" };
+    let control_notice = HookNotice { run_id: CONTROL, source_key: "veto", title: "Veto", body: "Check again" };
+    let empty = || BoundaryIntake { arrivals: Default::default(), injections: Vec::new(), applied: Vec::new(), terminal: None };
+
+    // Each entry, once per identifier position, so the guard is proved to
+    // read every id and not just the first.
+    for (session_id, agent_id, run_id) in [
+        (CONTROL, AGENT, RUN),
+        (&session, CONTROL, RUN),
+        (&session, AGENT, CONTROL),
+    ] {
+        let entry = format!("{session_id:?}/{agent_id:?}/{run_id:?}");
+        assert!(matches!(
+            store.peek_step_boundary_with_states(session_id, agent_id, run_id, token, 0, None).await,
+            Err(StoreError::InvalidIdentity)), "peek_step_boundary_with_states at {entry}");
+        assert!(matches!(
+            store.peek_step_boundary(session_id, agent_id, run_id, token, 0).await,
+            Err(StoreError::InvalidIdentity)), "peek_step_boundary at {entry}");
+        assert!(matches!(
+            store.intake_frozen_step(session_id, agent_id, run_id, token, 0, empty(), RunWriteGuard::unrestricted()).await,
+            Err(StoreError::InvalidIdentity)), "intake_frozen_step at {entry}");
+        assert!(matches!(
+            store.hook_notice_state(session_id, agent_id, run_id, token).await,
+            Err(StoreError::InvalidIdentity)), "hook_notice_state at {entry}");
+        let control_run_notice = HookNotice { run_id, ..notice };
+        assert!(matches!(
+            store.write_hook_notice_with_state(session_id, agent_id, &control_run_notice, token, &[]).await,
+            Err(StoreError::InvalidIdentity)), "write_hook_notice_with_state at {entry}");
+        assert!(matches!(
+            store.write_hook_notice(session_id, agent_id, &control_run_notice, token).await,
+            Err(StoreError::InvalidIdentity)), "write_hook_notice at {entry}");
+        assert!(matches!(
+            store.intake_step_for_notice(session_id, agent_id, run_id, token, PRODUCT.product_id, 1).await,
+            Err(StoreError::InvalidIdentity)), "intake_step_for_notice at {entry}");
+        assert!(matches!(
+            store.intake_step(session_id, agent_id, run_id, token).await,
+            Err(StoreError::InvalidIdentity)), "intake_step at {entry}");
+        assert!(matches!(
+            store.read_run_snapshot(session_id, agent_id, run_id, token).await,
+            Err(StoreError::InvalidIdentity)), "read_run_snapshot at {entry}");
+        assert!(matches!(
+            store.inbox_wait_status(BlockRun { session_id, agent_id, run_id, lease: token }).await,
+            Err(StoreError::InvalidIdentity)), "inbox_wait_status at {entry}");
+    }
+    // The notice's own Run id is an identifier the write names too.
+    assert!(matches!(
+        store.write_hook_notice(&session, AGENT, &control_notice, token).await,
+        Err(StoreError::InvalidIdentity)), "write_hook_notice with a control character in notice.run_id");
+    assert!(matches!(
+        store.write_hook_notice_with_state(&session, AGENT, &control_notice, token, &[]).await,
+        Err(StoreError::InvalidIdentity)), "write_hook_notice_with_state with a control character in notice.run_id");
+
+    // A valid Run is untouched by the refusals above: the same entries answer
+    // normally once the identifiers are well-formed.
+    let state = store.hook_notice_state(&session, AGENT, RUN, token).await.unwrap();
+    // The fixture's own start input is the only committed source; no refusal wrote a notice.
+    assert!(state.pending.is_empty());
+    assert!(!state.committed.contains("veto"));
+    let boundary = store.peek_step_boundary_with_states(&session, AGENT, RUN, token, 0, None).await.unwrap();
+    assert!(!boundary.compacted);
+    assert!(matches!(store.inbox_wait_status(BlockRun { session_id: &session, agent_id: AGENT, run_id: RUN, lease: token }).await,
+        Ok(InboxWaitStatus::NoSource) | Ok(InboxWaitStatus::Ready)));
+}
+
 async fn exercise_explicit_compaction<S>(store: S, mut control: Control)
 where
     S: CreateSessionWithBackground + RunClaimStore + ScheduledAdmissionStore + ObserveStore + CompactionStore,
@@ -429,6 +547,60 @@ where
         panic!("the second request must stay queued while the first owns the compaction intent");
     };
     assert_eq!(queued.request_id, second.request_id);
+}
+
+/// CP-13's manual-compaction intake is defined "at the end of a settled open
+/// step". A Run that has only started is at step 0 with no open step: the
+/// intake is a `RequestConflict` on every provider, reads nothing and leaves
+/// the intent in the inbox for the step that does settle. The three providers
+/// reach that answer from the same open-step pointers, not from a step
+/// inequality of their own.
+async fn exercise_compaction_probe<S>(store: S)
+where
+    S: CreateSessionWithBackground + ScheduledAdmissionStore + RunClaimStore + RunIntakeStore
+        + CompactionStore + ObserveStore + Clone + 'static,
+{
+    let SessionAdmission::Created(session) = store.create_session_current(NewSession {
+        product: PRODUCT, request_id: "compaction-probe", main_agent_id: AGENT, metadata: None,}, CreationBackground::default()).await.unwrap() else {
+        panic!("expected a new session");
+    };
+    // A Run opened by an ordinary input, with a manual compaction request
+    // queued behind it: the Run is at step 0 and the intent is pending.
+    send(&store, &session, "start").await;
+    let ClaimedRun::Opened { run, grant } = store.claim_and_open_run_guarded(
+        PRODUCT.product_id, &session, AGENT, RUN, "worker", RunWriteGuard::unrestricted(),
+    ).await.unwrap() else {
+        panic!("expected a running session");
+    };
+    assert_eq!(run.snapshot.step, 0);
+    let request = PreparedUserMessage {
+        product: PRODUCT, session_id: &session, agent_id: AGENT, request_id: "compact-later",
+        body: "", title: None, config: &declaration(), metadata: None,
+    };
+    store.submit_pending_compaction(request, PendingCompactionConfig::Inherited, Some("Later")).await.unwrap();
+    let opening = store.session_timeline(PRODUCT, &session, 10, None).await.unwrap().opening.unwrap();
+    let pending: Vec<_> = opening.inbox.items.iter().map(|item| item.request_id.as_str()).collect();
+    assert!(pending.contains(&"compact-later"), "{pending:?}");
+    // Queuing the intent raises the directory revision; the baseline is taken
+    // after it, so the refusal below is shown to move nothing.
+    let before = store.read_run_snapshot(&session, AGENT, RUN, &grant.token).await.unwrap();
+    assert_eq!(before.version.journal_seq, run.snapshot.version.journal_seq);
+
+    let scope = CompactionScope {
+        product_id: PRODUCT.product_id, session_id: &session, agent_id: AGENT, run_id: RUN,
+        lease: &grant.token, expected: before.version, step: 0,
+    };
+    assert!(matches!(
+        store.intake_compaction(scope, RunWriteGuard::unrestricted()).await,
+        Err(StoreError::RequestConflict)
+    ));
+    // Nothing was read: the intent is still queued and the Run's position is the same.
+    let after = store.read_run_snapshot(&session, AGENT, RUN, &grant.token).await.unwrap();
+    assert_eq!(after.version, before.version);
+    assert_eq!(after.step, 0);
+    let opening = store.session_timeline(PRODUCT, &session, 10, None).await.unwrap().opening.unwrap();
+    let pending: Vec<_> = opening.inbox.items.iter().map(|item| item.request_id.as_str()).collect();
+    assert!(pending.contains(&"compact-later"), "{pending:?}");
 }
 
 async fn exercise_claim_and_open<S>(worker: S, peer: S, mut control: Control)

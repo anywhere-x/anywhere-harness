@@ -268,3 +268,129 @@ async fn postgres_wake_queries_isolate_same_numbered_products() {
     super::pg_statement_counts::drop_database(&mut admin, &name, true).await;
     result.unwrap();
 }
+
+/// The idle-wake predicate decides which pending deliveries wake an idle agent:
+/// only a delivery that asked to wake (`wake`), is of a waking kind, and — unless it is a
+/// user message — follows a completed last run. This is checked on real rows through the
+/// statements that read it (`wake_targets`, `runnable_agents`, `runnable_page`, the point
+/// lookup), not by counting how often the predicate's text appears in the rendered SQL.
+#[tokio::test]
+async fn postgres_wake_statements_wake_only_idle_wake_deliveries() {
+    let options: PgConnectOptions = std::env::var("ANYWHERE_TEST_POSTGRES_URL")
+        .expect("database contract tests require an isolated ANYWHERE_TEST_POSTGRES_URL")
+        .parse()
+        .unwrap();
+    let mut admin = PgConnection::connect_with(&options).await.unwrap();
+    let suffix: String =
+        query_scalar("SELECT replace(pg_catalog.gen_random_uuid()::text, '-', '')")
+            .fetch_one(&mut admin)
+            .await
+            .unwrap();
+    assert!(suffix.len() == 32 && suffix.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    let name = format!("wake_predicate_{suffix}");
+    let options = super::pg_statement_counts::isolate_database(&mut admin, &options, &name).await;
+    let result = tokio::spawn(async move {
+    let mut connection = PgConnection::connect_with(&options).await.unwrap();
+    let mut fixture = connection.begin().await.unwrap();
+    fixture.execute(include_str!("schema.sql")).await.unwrap();
+    // Five idle agents, one pending delivery each. Only `plain` and `after_completed` are
+    // legitimate wake-ups; each of the others fails exactly one half of the predicate.
+    fixture
+        .execute(
+            "INSERT INTO view_agent (product_id, session_id, agent_id, creation_state, status,
+                                 folded_through, rev, agent_rev, inbox_rev, last_outcome)
+             SELECT 'fixture', session, 'm', 'created', 'idle', 1, 1, 1, 0, last_outcome
+             FROM (VALUES
+                     ('plain', NULL::text),
+                     ('after_completed', 'completed'),
+                     ('not_wake', NULL::text),
+                     ('other_kind', NULL::text),
+                     ('after_failed', 'failed')
+                  ) AS seeds(session, last_outcome);
+             INSERT INTO inbox (product_id, session_id, agent_id, source_key, kind, title, body,
+                                wake, config, request_id, source_principal)
+             SELECT 'fixture', session, 'm', 'delivery', kind, '', '', wake, '{}',
+                    'delivery', '{}'
+             FROM (VALUES
+                     ('plain', 'user_message', true),
+                     ('after_completed', 'subagent_message', true),
+                     ('not_wake', 'user_message', false),
+                     ('other_kind', 'hook_injection', true),
+                     ('after_failed', 'subagent_message', true)
+                  ) AS seeds(session, kind, wake);
+             ANALYZE view_agent; ANALYZE inbox;",
+        )
+        .await
+        .unwrap();
+
+    fn sessions(targets: impl IntoIterator<Item = WakeTarget>) -> Vec<String> {
+        let mut names: Vec<String> = targets.into_iter().map(|t| t.session_id).collect();
+        names.sort();
+        names
+    }
+    let expected = ["after_completed", "plain"];
+    let assert_woken = |entry: &str, woken: &[String]| {
+        assert_eq!(
+            woken, expected,
+            "{entry}: only the plain user message and the delivery after a completed run wake"
+        );
+    };
+    let keys = ["after_completed", "after_failed", "not_wake", "other_kind", "plain"];
+
+    // `wake_targets` is a `CROSS JOIN LATERAL` over the requested keys, so a key that
+    // fails the predicate is not answered at all — the batch carries only the rows the
+    // predicate wakes, in request order (the same contract `postgres_wake_queries_
+    // isolate_same_numbered_products` checks, and what the scheduler relies on when a
+    // forged hint must wake nothing). So every returned row must be a legitimate wake-up,
+    // and both legitimate ones must be present.
+    let rows = query_targets(
+        &mut fixture,
+        vec!["fixture".to_owned(); keys.len()],
+        keys.iter().map(|s| (*s).to_owned()).collect(),
+        vec!["m".to_owned(); keys.len()],
+    )
+    .await
+    .unwrap();
+    let answered: Vec<String> = rows.iter().map(|(session, ..)| session.clone()).collect();
+    assert!(
+        rows.iter().all(|(_, _, _, idle)| *idle),
+        "wake_targets: every answered row is idle (woken), never a row the predicate refused"
+    );
+    assert_woken("wake_targets", &answered);
+
+    // `runnable_agents`: the patrol lists only agents that may be woken.
+    let patrol = query_as::<Postgres, TargetRow>(&RUNNABLE_AGENTS)
+        .bind(10i64)
+        .fetch_all(&mut *fixture)
+        .await
+        .unwrap();
+    assert_woken("runnable_agents", &sessions(patrol.into_iter().map(target)));
+
+    // `runnable_page`: the unleased page, read to exhaustion one key at a time so a page
+    // boundary cannot hide a row.
+    let mut paged = Vec::new();
+    let mut after: Option<RunnableCursor> = None;
+    loop {
+        let RunnableScan { limit, seek } = RunnableScan::plan(1, after.as_ref()).unwrap();
+        let page = read_page(&mut fixture, limit, seek).await.unwrap();
+        let next = page.next_cursor;
+        paged.extend(page.targets);
+        match next {
+            Some(cursor) => after = Some(cursor),
+            None => break,
+        }
+    }
+    assert_woken("runnable_page", &sessions(paged));
+
+    // The point lookup (the product-scoped statement behind `wake_target`) agrees per key.
+    for session in keys {
+        let point = read_product_wake_target(&mut fixture, "fixture", session, "m")
+            .await
+            .unwrap();
+        assert_eq!(point.is_some(), expected.contains(&session), "wake_point {session}");
+    }
+    fixture.rollback().await.unwrap();
+    }).await;
+    super::pg_statement_counts::drop_database(&mut admin, &name, true).await;
+    result.unwrap();
+}

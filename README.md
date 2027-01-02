@@ -64,7 +64,7 @@ await engine.stop();
 
 Every request is signed by a product (CF-16), which is why the example registers one first. `startEngine` reads the listen address from the engine's ready line, so `baseUrl` is never guessed. Give `components` (`store` and `message_bus`) explicitly: without them the engine exits at startup. The last lines poll the timeline until the run ends, giving up after 30 seconds. The model needs `id`, `name` and `base_url`, and the permission needs its `preset`.
 
-The example names a local endpoint that answers the OpenAI Responses protocol, so it runs with no account and no key. For a real provider, see [request configuration](docs/integration/references/request-config.md) (Chinese) and the [engine-runtime README](packages/engine-runtime/README.md) and [SDK README](packages/engine-sdk/README.md). Two things to know before you point `base_url` at one: the SDK refuses a plaintext `api_key` locally, and a model that carries an `api_key` at all — sealed with `sealValue` or not — is currently refused by the engine with `INVALID_CONFIG`.
+The example names a local endpoint that answers the OpenAI Responses protocol, so it runs with no account and no key. For a real provider, see [request configuration](docs/integration/references/request-config.md) (Chinese) and the [engine-runtime README](packages/engine-runtime/README.md) and [SDK README](packages/engine-sdk/README.md). Two things to know before you point `base_url` at one: the SDK refuses a plaintext `api_key` locally, and the engine requires `api_key` to arrive sealed (an `$enc` envelope from `sealValue`, CF-17) and refuses an unsealed one with `INVALID_CONFIG`.
 
 ```mermaid
 flowchart LR

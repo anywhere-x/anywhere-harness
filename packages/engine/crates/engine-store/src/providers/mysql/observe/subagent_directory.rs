@@ -1,10 +1,10 @@
 use sqlx_core::{from_row::FromRow, query::query, query_as::query_as, row::Row};
 use sqlx_mysql::MySqlConnection;
 
-use crate::providers::directory_sql::DirectorySql;
+use crate::providers::directory_sql::{ChildResumeSql, DirectoryDialect, DirectorySql, agent_fields};
 use crate::store::{ConfigProvenanceScope, LeaseToken, StoreError, subagent_directory::{
-    MYSQL_AGENT_FIELDS, AgentRow, DirectoryRead, DirectoryPage, DirectoryWindow,
-    CHILD_RESUME_SQL, ChildResumeRow, ChildResumeSnapshot, SubagentDirectoryStore,
+    AgentRow, DirectoryRead, DirectoryPage, DirectoryWindow,
+    ChildResumeRow, ChildResumeSnapshot, SubagentDirectoryStore,
 }};
 
 use super::{MysqlProvider, backend, begin_read_snapshot, super::config_provenance::config_provenance_at};
@@ -21,18 +21,13 @@ impl SubagentDirectoryStore for MysqlProvider {
             if config_provenance_at(&mut conn, caller, Some(token)).await?.is_none() {
                 return Err(StoreError::Forbidden);
             }
-            // MySQL returns a LONGTEXT column with a binary collation (the table
-            // default `utf8mb4_0900_bin`, used by `definition_name`) as BLOB on the
-            // wire, which does not decode into `String`. Force the text collation
-            // on that one column, matching MYSQL_AGENT_FIELDS; the remaining
-            // columns already use `utf8mb4_0900_ai_ci`.
-            let sql = CHILD_RESUME_SQL.replacen(
-                "SELECT a.definition_name,",
-                "SELECT a.definition_name COLLATE utf8mb4_0900_ai_ci,",
-                1,
-            );
-            let sql = ["$1", "$2", "$3", "$4"].into_iter().fold(sql, |sql, parameter| sql.replace(parameter, "?"));
-            let row: ChildResumeRow = query_as(&sql)
+            // Rendered for MySQL once, by the shared directory SQL: `?`
+            // placeholders and the text collation on `definition_name` (see
+            // `providers::directory_sql::ChildResumeSql`), with no rewriting
+            // of another provider's statement text.
+            static SQL: std::sync::LazyLock<String> =
+                std::sync::LazyLock::new(|| ChildResumeSql::new(DirectoryDialect::Mysql).statement());
+            let row: ChildResumeRow = query_as(&SQL)
                 .bind(caller.session_id).bind(caller.agent_id).bind(caller.product_id).bind(child)
                 .fetch_optional(&mut *conn).await.map_err(backend)?
                 .ok_or(StoreError::AgentNotFound)?;
@@ -65,7 +60,7 @@ async fn page(
 ) -> Result<DirectoryPage, StoreError> {
     static SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| DirectorySql {
         now: super::super::database::comparison_now!(),
-        fields: MYSQL_AGENT_FIELDS,
+        fields: agent_fields(DirectoryDialect::Mysql),
         id: "a.agent_id",
         upper: "b.highest COLLATE utf8mb4_0900_ai_ci",
         latest: "latest.entry_key COLLATE utf8mb4_0900_ai_ci, latest.kind COLLATE utf8mb4_0900_ai_ci",

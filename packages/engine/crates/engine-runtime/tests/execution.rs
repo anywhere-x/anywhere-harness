@@ -23,8 +23,9 @@ use anywhere_engine_core::{
     Value as CoreValue,
 };
 use anywhere_engine_runtime::execution::{
-    AdvanceOutcome, AdvanceTarget, ModelExchange, ResponsesRunModel, RunModel, RunTools, Terminal,
-    RunHints, StopHint, ToolAuthorization, ToolCompletion, advance, advance_with_stop_hints,
+    AdvanceOutcome, AdvanceTarget, COMMIT_WINDOW, ModelExchange, ResponsesRunModel, RunModel,
+    RunTools, Terminal, RunHints, StopHint, ToolAuthorization, ToolCompletion, advance,
+    advance_with_stop_hints, check_commit_window,
 };
 use anywhere_engine_runtime::model_http::{ResponsesClient, ResponsesTool};
 use anywhere_engine_runtime::model_port::ModelPolicy;
@@ -3650,7 +3651,14 @@ async fn a_late_nonterminal_receipt_cannot_start_a_new_snapshot_window() {
         1
     );
     // Wait for the original submit window while a durable receipt is in flight.
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    // The window's length is the Runtime's own `COMMIT_WINDOW`, and the check
+    // below proves through the Runtime's own predicate that it has elapsed.
+    let write_by = tokio::time::Instant::now() + COMMIT_WINDOW;
+    tokio::time::sleep(COMMIT_WINDOW + Duration::from_millis(200)).await;
+    assert!(
+        check_commit_window(write_by).is_err(),
+        "the commit window must have elapsed before the receipt is released"
+    );
     assert_pending(driver.as_mut()).await;
     gate.resume.notify_one();
     let error = tokio::time::timeout(LIMIT, driver)
@@ -3920,7 +3928,14 @@ async fn a_queued_retry_cannot_enter_sqlite_after_its_commit_window() {
     assert_eq!(gate.attempts.load(Ordering::SeqCst), 2);
     // This retry has reached the port. Let its batch deadline expire before the
     // provider acquires its write lock, while the original lease is still held.
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    // The window's length is the Runtime's own `COMMIT_WINDOW`; the check proves
+    // through the Runtime's own predicate that it has elapsed on the real clock.
+    let write_by = tokio::time::Instant::now() + COMMIT_WINDOW;
+    tokio::time::sleep(COMMIT_WINDOW + Duration::from_millis(200)).await;
+    assert!(
+        check_commit_window(write_by).is_err(),
+        "the commit window must have elapsed while the original lease is still held"
+    );
     assert_pending(driver.as_mut()).await;
     assert_eq!(
         fixture.column("SELECT count(*) FROM lease WHERE expires_at > unixepoch('subsec')"),

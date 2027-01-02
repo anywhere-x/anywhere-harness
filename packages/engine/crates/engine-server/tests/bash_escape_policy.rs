@@ -320,7 +320,6 @@ fn seed_frozen(db: &Connection, session: &str, started: &Value, policy: &Value) 
 
 struct Model {
     endpoint: String,
-    seen: Arc<Mutex<Vec<Value>>>,
     serving: JoinHandle<()>,
 }
 
@@ -328,8 +327,7 @@ impl Model {
     async fn start(calls: Vec<(&'static str, Value)>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let endpoint = format!("http://{}/v1", listener.local_addr().unwrap());
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let collected = seen.clone();
+        let collected: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
         let calls = Arc::new(calls);
         let serving = tokio::spawn(async move {
             while let Ok((socket, _)) = listener.accept().await {
@@ -362,7 +360,7 @@ impl Model {
                     .serve_connection(TokioIo::new(socket), service).await;
             }
         });
-        Self { endpoint, seen, serving }
+        Self { endpoint, serving }
     }
 }
 

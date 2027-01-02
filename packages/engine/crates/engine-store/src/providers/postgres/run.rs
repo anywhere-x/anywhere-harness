@@ -149,7 +149,9 @@ impl RunIntakeStore for PostgresProvider {
         &self, session_id: &str, agent_id: &str, proposed_run_id: &str, token: &LeaseToken,
         mode: OpenRunMode, guard: RunWriteGuard,
     ) -> Result<RunOpening, StoreError> {
-        let claim = Claim::new(session_id, agent_id, proposed_run_id, token)?;
+        // Reached directly by the batched start path, beside `open_run`'s own guard.
+        crate::store::run::validate_run_identity(session_id, agent_id, proposed_run_id)?;
+        let claim = Claim::new(session_id, agent_id, proposed_run_id, token);
         self.write(Some(session_id), move |connection| {
             Box::pin(async move { open_run(connection, &claim, &mode, &guard).await })
         })
@@ -181,6 +183,8 @@ impl RunIntakeStore for PostgresProvider {
         token: &LeaseToken,
         guard: RunWriteGuard,
     ) -> Result<StepIntake, StoreError> {
+        // Reached directly by callers that hold a guard, beside `intake_step`'s own.
+        crate::store::run::validate_run_identity(session_id, agent_id, run_id)?;
         Ok(self.intake_step_inner(session_id, agent_id, run_id, token, guard, None).await?.0)
     }
 
@@ -191,7 +195,7 @@ impl RunIntakeStore for PostgresProvider {
     /// source that used to be a second read. The source is `None` unless the
     /// probe proved the boundary empty and the configuration carries an
     /// enabled product of the accepted generations.
-    async fn intake_step_for_notice(
+    async fn intake_step_for_notice_guarded(
         &self,
         session_id: &str,
         agent_id: &str,
@@ -209,17 +213,17 @@ impl RunIntakeStore for PostgresProvider {
         ).await
     }
 
-    async fn peek_step_boundary(
+    async fn peek_step_boundary_guarded(
         &self, session_id: &str, agent_id: &str, run_id: &str, token: &LeaseToken, step: u64,
     ) -> Result<BoundarySnapshot, StoreError> {
-        self.peek_step_boundary_with_states(session_id, agent_id, run_id, token, step, None).await
+        self.peek_step_boundary_with_states_guarded(session_id, agent_id, run_id, token, step, None).await
     }
 
-    async fn peek_step_boundary_with_states(
+    async fn peek_step_boundary_with_states_guarded(
         &self, session_id: &str, agent_id: &str, run_id: &str, token: &LeaseToken, step: u64,
         hook_states: Option<BTreeMap<String, Map<String, Value>>>,
     ) -> Result<BoundarySnapshot, StoreError> {
-        let claim = Claim::new(session_id, agent_id, run_id, token)?;
+        let claim = Claim::new(session_id, agent_id, run_id, token);
         self.read_snapshot(move |conn| Box::pin(async move {
             let target = claim.target();
             let state = claimed_agent(conn, target, &claim.lease, ConfigRead::Always, false).await?;
@@ -246,11 +250,11 @@ impl RunIntakeStore for PostgresProvider {
         })).await
     }
 
-    async fn intake_frozen_step(
+    async fn intake_frozen_step_guarded(
         &self, session_id: &str, agent_id: &str, run_id: &str, token: &LeaseToken,
         step: u64, frozen: BoundaryIntake, guard: RunWriteGuard,
     ) -> Result<BoundaryIntakeOutcome, StoreError> {
-        let claim = Claim::new(session_id, agent_id, run_id, token)?;
+        let claim = Claim::new(session_id, agent_id, run_id, token);
         let masks = self.masks.clone();
         self.write(Some(session_id), move |conn| Box::pin(async move {
             let masks = masks.clone();
@@ -279,10 +283,10 @@ impl RunIntakeStore for PostgresProvider {
         })).await
     }
 
-    async fn hook_notice_state(
+    async fn hook_notice_state_guarded(
         &self, session_id: &str, agent_id: &str, run_id: &str, token: &LeaseToken,
     ) -> Result<HookNoticeState, StoreError> {
-        let claim = Claim::new(session_id, agent_id, run_id, token)?;
+        let claim = Claim::new(session_id, agent_id, run_id, token);
         self.read_snapshot(move |connection| {
             Box::pin(async move {
                 let target = claim.target();
@@ -305,7 +309,7 @@ impl RunIntakeStore for PostgresProvider {
         }).await
     }
 
-    async fn write_hook_notice_with_state(
+    async fn write_hook_notice_with_state_guarded(
         &self, session_id: &str, agent_id: &str, notice: &HookNotice<'_>, token: &LeaseToken,
         rows: &[crate::store::RunCommitRow],
     ) -> Result<(bool, Option<crate::store::RunCommitOutcome>), StoreError> {
@@ -313,7 +317,7 @@ impl RunIntakeStore for PostgresProvider {
             notice.run_id.to_owned(), notice.source_key.to_owned(),
             notice.title.as_bytes().to_vec(), notice.body.as_bytes().to_vec(),
         );
-        let claim = Claim::new(session_id, agent_id, notice.run_id, token)?;
+        let claim = Claim::new(session_id, agent_id, notice.run_id, token);
         let rows = rows.to_vec();
         self.write(Some(session_id), move |conn| Box::pin(async move {
             let target = claim.target();
@@ -352,7 +356,9 @@ impl RunIntakeStore for PostgresProvider {
         run_id: &str,
         token: &LeaseToken,
     ) -> Result<RunSnapshot, StoreError> {
-        let claim = Claim::new(session_id, agent_id, run_id, token)?;
+        // A required trait entry with no common wrapper: it carries the guard itself.
+        crate::store::run::validate_run_identity(session_id, agent_id, run_id)?;
+        let claim = Claim::new(session_id, agent_id, run_id, token);
         self.read_snapshot(move |connection| {
             Box::pin(async move { read_claimed_snapshot(connection, &claim).await })
         })
@@ -374,7 +380,9 @@ impl RunIntakeStore for PostgresProvider {
         if !valid_identifier(product_id) {
             return Err(StoreError::InvalidIdentity);
         }
-        let claim = Claim::new(session_id, agent_id, run_id, token)?;
+        // A required trait entry with no common wrapper: it carries the guard itself.
+        crate::store::run::validate_run_identity(session_id, agent_id, run_id)?;
+        let claim = Claim::new(session_id, agent_id, run_id, token);
         let product_id = product_id.to_owned();
         self.read_snapshot(move |connection| {
             Box::pin(async move { read_claimed_span(connection, &product_id, &claim, known).await })
@@ -397,7 +405,7 @@ impl PostgresProvider {
         guard: RunWriteGuard,
         notice: Option<(&str, i64)>,
     ) -> Result<(StepIntake, Option<crate::store::ConfigProvenance>), StoreError> {
-        let claim = Claim::new(session_id, agent_id, run_id, token)?;
+        let claim = Claim::new(session_id, agent_id, run_id, token);
         let deadline = self.write_deadline()?;
         let check = StepCheck::new(session_id, agent_id, run_id, token);
         let check = match notice {
@@ -493,24 +501,17 @@ struct Claim {
 }
 
 impl Claim {
-    fn new(
-        session_id: &str,
-        agent_id: &str,
-        run_id: &str,
-        lease: &LeaseToken,
-    ) -> Result<Self, StoreError> {
-        if ![session_id, agent_id, run_id]
-            .into_iter()
-            .all(valid_identifier)
-        {
-            return Err(StoreError::InvalidIdentity);
-        }
-        Ok(Self {
+    /// The identifiers are checked once, by the trait's default wrapper in
+    /// front of every Run-path entry (`store::run::validate_run_identity`);
+    /// this constructor only owns them. `claim_run_with_boundary` and the
+    /// batched start paths name their own identifiers and check them there.
+    fn new(session_id: &str, agent_id: &str, run_id: &str, lease: &LeaseToken) -> Self {
+        Self {
             session_id: session_id.to_owned(),
             agent_id: agent_id.to_owned(),
             run_id: run_id.to_owned(),
             lease: lease.clone(),
-        })
+        }
     }
 
     fn target(&self) -> Target<'_> {
@@ -553,7 +554,8 @@ async fn probe_steps(
          LEFT JOIN products p ON p.id = a.product_id AND p.status = 'enabled'
          WHERE a.creation_state='created' AND a.status='running'
            AND a.open_model_seq IS NULL AND a.step >= 0 AND a.rev >= 0
-           AND a.config_seq BETWEEN 1 AND a.folded_through
+           AND a.config_seq BETWEEN 0 AND a.folded_through
+           AND (a.config_seq > 0 OR a.config IS NULL)
            AND (a.last_step_end_seq IS NULL OR a.last_step_end_seq BETWEEN 1 AND a.folded_through)
            AND NOT EXISTS (SELECT 1 FROM archive_block b WHERE b.session_id=a.session_id AND b.product_id=a.product_id)"
     ))

@@ -6,7 +6,13 @@ export function rustTestBudget(cpuCount = availableParallelism()) {
 }
 
 /** Shared by overlapping Node files and Cargo test groups. A slot remains
- * charged until the child exits. */
+ * charged until the holder gives it back. `tryTake` returns a releaser that
+ * gives back every slot it took when called with no argument, or exactly the
+ * `count` it is given — so a holder whose work drains one file at a time can
+ * hand back the slots it no longer uses while its child is still running,
+ * instead of holding its full width to the end and starving a neighbour that
+ * was ready (measured: `local_ipc` waited 12.75 s for a slot a finished Node
+ * file still held). */
 export function testSlots(limit) {
   let used = 0;
   let peak = 0;
@@ -15,8 +21,12 @@ export function testSlots(limit) {
     if (used + count > limit) return null;
     used += count;
     peak = Math.max(peak, used);
-    return () => {
-      used -= count;
+    let held = count;
+    return (give = held) => {
+      give = Math.min(give, held);
+      if (give <= 0) return;
+      held -= give;
+      used -= give;
       changed.resolve();
       changed = Promise.withResolvers();
     };
@@ -28,7 +38,9 @@ export function testSlots(limit) {
     async run(count, run) {
       let release;
       while (!(release = tryTake(count))) await changed.promise;
-      try { return await run(); }
+      // `run` receives the releaser so a lane whose work drains before its
+      // child exits can give slots back early; `finally` gives back the rest.
+      try { return await run(release); }
       finally { release(); }
     },
   };

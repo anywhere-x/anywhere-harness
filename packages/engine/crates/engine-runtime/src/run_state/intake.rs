@@ -98,9 +98,24 @@ impl RunState<LeaseToken> {
         stored: StoredSnapshot,
     ) -> Result<LoadedRun, IntakeError> {
         let version = stored.version;
-        let source_seq = NonZeroU64::new(stored.config_seq)
-            .filter(|seq| seq.get() <= version.journal_seq)
-            .ok_or(IntakeError::InvalidProjection)?;
+        // The effective configuration is present exactly when the agent has
+        // one (the Store's own rule). A Run may be started by a machine
+        // delivery carrying the wake flag (D-07) before any product input
+        // declared a configuration: the row is then at `config_seq = 0` and
+        // the Run reads with none, as it does when the same Run is resumed.
+        // That is an ordinary Run that has not been given a configuration,
+        // not a damaged projection; the driver decides what it means. A
+        // configuration position the Journal has not reached is damage.
+        let config = match NonZeroU64::new(stored.config_seq) {
+            // No position: a configuration body here contradicts the row.
+            None if !stored.config.is_empty() => return Err(IntakeError::InvalidProjection),
+            None => None,
+            Some(source_seq) if source_seq.get() <= version.journal_seq => Some(EffectiveConfig {
+                source_seq,
+                value: stored.config.into(),
+            }),
+            Some(_) => return Err(IntakeError::InvalidProjection),
+        };
         let number = stored.step;
         let elapsed_wall = Duration::try_from_secs_f64(stored.elapsed_wall_seconds)
             .map_err(|_| IntakeError::InvalidProjection)?;
@@ -135,10 +150,7 @@ impl RunState<LeaseToken> {
         let snapshot = RunSnapshot {
             version,
             step,
-            config: Some(EffectiveConfig {
-                source_seq,
-                value: stored.config.into(),
-            }),
+            config,
             context: decode_messages(stored.context)?,
             completed_tools,
             tool_state: stored.tool_state.into(),
@@ -323,5 +335,134 @@ impl RunState<LeaseToken> {
     fn require_intake_reload<T>(&mut self) -> Result<T, IntakeError> {
         self.blocked = Some(RunStateError::NeedsReload);
         Err(IntakeError::State(RunStateError::NeedsReload))
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/support/pending_fixture_config.rs"]
+mod pending_fixture_config;
+
+#[cfg(test)]
+mod hydrate_config_tests {
+    //! The hydration rule for the effective configuration, decided on one real
+    //! Store snapshot whose `config_seq` the test then edits: `0` is a Run
+    //! without a configuration (D-07), a position the Journal reached is a
+    //! configured Run, a position ahead of the Journal is damage.
+
+    use super::*;
+    use crate::run_state::LogicalStep;
+    use anywhere_engine_store::providers::sqlite::SqliteProvider;
+    use anywhere_engine_store::store::{
+        CreateSessionWithBackground, CreationBackground, LeaseStore, NewSession, PreparedUserMessage,
+        ProductSource, ProductStore, RunIntakeStore, ScheduledAdmissionStore, SessionAdmission,
+    };
+
+    const PRODUCT: ProductSource<'static> = ProductSource {
+        product_id: "runtime-hydrate-fixture",
+        product_auth_version: 1,
+        product_key_version: 1,
+        expires_at: f64::MAX,
+    };
+
+    /// One real `open_run` on a session whose first input declared a
+    /// configuration: the lease and the snapshot the hydration reads.
+    async fn opened() -> (tempfile::TempDir, SqliteProvider, String, LeaseToken, StoredSnapshot) {
+        let directory = tempfile::tempdir().unwrap();
+        let store = SqliteProvider::open(&directory.path().join("hydrate.db"), std::num::NonZeroU16::new(1).unwrap())
+            .await
+            .unwrap();
+        store
+            .product_put(PRODUCT.product_id, "Fixture", "-----BEGIN PUBLIC KEY-----\nZml4dHVyZQ==\n-----END PUBLIC KEY-----\n")
+            .await
+            .unwrap();
+        let SessionAdmission::Created(session_id) = store
+            .create_session_current(
+                NewSession { product: PRODUCT, request_id: "create", main_agent_id: "agent", metadata: None },
+                CreationBackground::default(),
+            )
+            .await
+            .unwrap()
+        else {
+            panic!("fresh test session")
+        };
+        store
+            .submit_pending_message(PreparedUserMessage {
+                product: PRODUCT,
+                session_id: &session_id,
+                agent_id: "agent",
+                request_id: "send",
+                body: "hello",
+                title: None,
+                config: &super::pending_fixture_config::pending_config(
+                    serde_json::json!({"model": {"provider": "openai", "name": "model-a", "input_types": ["text/plain"]}})
+                        .as_object()
+                        .unwrap(),
+                ),
+                metadata: None,
+            })
+            .await
+            .unwrap();
+        let lease = store.acquire_lease(&session_id, "agent", "holder").await.unwrap().unwrap().token;
+        let opened = store.open_run(&session_id, "agent", "run", &lease).await.unwrap().unwrap();
+        (directory, store, session_id, lease, opened.snapshot)
+    }
+
+    fn identity(session_id: &str) -> RunIdentity {
+        RunIdentity {
+            product_id: PRODUCT.product_id.to_owned(),
+            session_id: session_id.to_owned(),
+            agent_id: "agent".into(),
+            run_id: "run".into(),
+        }
+    }
+
+    fn hydrate(session_id: &str, lease: &LeaseToken, snapshot: StoredSnapshot) -> Result<LoadedRun, IntakeError> {
+        RunState::hydrate_snapshot(identity(session_id), lease.clone(), OpenedRunKind::Started, snapshot)
+    }
+
+    // @proves D-07
+    #[tokio::test]
+    async fn a_run_at_config_seq_zero_hydrates_without_a_configuration() {
+        let (_directory, _store, session_id, lease, mut snapshot) = opened().await;
+        assert!(snapshot.config_seq > 0, "the fixture's first input declared a configuration");
+        // The row a machine delivery leaves when it wakes an unconfigured agent.
+        snapshot.config_seq = 0;
+        snapshot.config.clear();
+        let loaded = hydrate(&session_id, &lease, snapshot).expect("config_seq = 0 is a Run without a configuration, not damage");
+        assert!(loaded.state.committed().config.is_none(), "no configuration is projected for the Run");
+        assert!(matches!(loaded.state.committed().step, LogicalStep::Between { number: 0 }));
+    }
+
+    // A configured Run keeps its configuration and the input fact it came from (CF-03).
+    #[tokio::test]
+    async fn a_run_within_the_journal_hydrates_with_its_configuration() {
+        let (_directory, _store, session_id, lease, snapshot) = opened().await;
+        let expected = snapshot.config_seq;
+        let loaded = hydrate(&session_id, &lease, snapshot).unwrap();
+        let config = loaded.state.committed().config.as_ref().expect("a configured Run");
+        assert_eq!(config.source_seq.get(), expected);
+    }
+
+    // @proves R-05
+    #[tokio::test]
+    async fn a_configuration_position_ahead_of_the_journal_is_a_damaged_projection() {
+        let (_directory, _store, session_id, lease, mut snapshot) = opened().await;
+        snapshot.config_seq = snapshot.version.journal_seq + 7;
+        assert!(
+            matches!(hydrate(&session_id, &lease, snapshot), Err(IntakeError::InvalidProjection)),
+            "a configuration position the Journal has not reached is damage"
+        );
+    }
+
+    // A configuration present without a position is damage as well: the Store's
+    // rule is that the two agree, and hydration keeps it on the Runtime side.
+    #[tokio::test]
+    async fn a_configuration_body_without_a_position_is_a_damaged_projection() {
+        let (_directory, _store, session_id, lease, mut snapshot) = opened().await;
+        snapshot.config_seq = 0;
+        assert!(
+            matches!(hydrate(&session_id, &lease, snapshot), Err(IntakeError::InvalidProjection)),
+            "a configuration body at config_seq = 0 is a contradiction, not a missing configuration"
+        );
     }
 }

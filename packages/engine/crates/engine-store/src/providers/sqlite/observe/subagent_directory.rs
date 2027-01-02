@@ -1,8 +1,9 @@
 use rusqlite::{OptionalExtension, Transaction, params};
 
+use crate::providers::directory_sql::{ChildResumeSql, DirectoryDialect, agent_fields};
 use crate::store::{ConfigProvenanceScope, LeaseToken, StoreError, subagent_directory::{
-    AGENT_FIELDS, DirectoryAgent, DirectoryPage, DirectoryWindow,
-    CHILD_RESUME_SQL, ChildResumeRow, ChildResumeSnapshot, SubagentDirectoryStore, WORK_KINDS, WorkRow, DirectoryRead,
+    DirectoryAgent, DirectoryPage, DirectoryWindow,
+    ChildResumeRow, ChildResumeSnapshot, SubagentDirectoryStore, WORK_KINDS, WorkRow, DirectoryRead,
 }};
 
 use super::{SqliteProvider, super::config_provenance::config_provenance_at};
@@ -27,7 +28,9 @@ impl SubagentDirectoryStore for SqliteProvider {
             if config_provenance_at(&tx, caller, Some(&token))?.is_none() {
                 return Err(StoreError::Forbidden);
             }
-            let row: ChildResumeRow = tx.prepare_cached(CHILD_RESUME_SQL)?
+            static SQL: std::sync::LazyLock<String> =
+                std::sync::LazyLock::new(|| ChildResumeSql::new(DirectoryDialect::Sqlite).statement());
+            let row: ChildResumeRow = tx.prepare_cached(&SQL)?
                 .query_row(params![session, parent, product, child],
                     |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))
                 .optional()?.ok_or(StoreError::AgentNotFound)?;
@@ -76,8 +79,9 @@ fn page(tx: &Transaction<'_>, (session, parent, product): (&str, &str, &str), re
     let mut agents = Vec::new();
     if let Some(upper) = &upper {
         let mut query = tx.prepare_cached(&format!(
-            "SELECT {AGENT_FIELDS} FROM view_agent a WHERE {CHILDREN}
-             AND a.agent_id>?4 AND a.agent_id<=?5 ORDER BY a.agent_id LIMIT ?6"
+            "SELECT {} FROM view_agent a WHERE {CHILDREN}
+             AND a.agent_id>?4 AND a.agent_id<=?5 ORDER BY a.agent_id LIMIT ?6",
+            agent_fields(DirectoryDialect::Sqlite),
         ))?;
         let rows = query.query_map(params![session, parent, product,
             window.after.as_deref().unwrap_or_default(), upper, limit as i64], |row| {

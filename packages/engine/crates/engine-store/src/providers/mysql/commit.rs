@@ -493,16 +493,15 @@ fn decode_commit_head<'a>(
         return Err(StoreError::InconsistentState);
     }
     let run_id: Option<&str> = row.try_get("run_id").map_err(backend)?;
-    // A terminal batch committed during the wait is already idle and its
-    // journal has moved, while this statement's anchor join still shows
-    // nothing. Rejecting the idle status here would hide that replay (C-02).
-    // The clock statement decides archive, replay, then lease and conflict.
-    // A batch whose journal still matches is a different request.
-    if request.expected.journal_seq == journal_seq
-        && (status != "running" || run_id != Some(request.run_id.as_str()))
-    {
-        return Err(StoreError::RequestConflict);
-    }
+    // C-02's one exception to the shared active-Run guard, named in
+    // `store::run::require_active_unless_replayed`: a terminal batch that
+    // committed during the wait has already left the agent idle and moved the
+    // journal, while this statement's anchor join still shows nothing. The
+    // clock statement decides archive, replay, then lease and conflict; a
+    // batch whose journal still matches is a different request.
+    crate::store::run::require_active_unless_replayed(
+        status, run_id, &request.run_id, request.expected.journal_seq, journal_seq,
+    )?;
     // `folded_through` is a locked column, so it can already name a batch that
     // committed during the wait while the anchor join above still shows nothing.
     // Rejecting here would turn that same-batch retry into `RequestConflict`

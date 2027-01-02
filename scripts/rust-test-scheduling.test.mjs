@@ -298,3 +298,129 @@ test('the fixed-MCP stage as this checkout ships it partitions into two lanes an
     assert.ok(single.every(file => rest.includes(file)), 'the one file runs in the remainder');
   }
 });
+
+test('a slot holder can give slots back one at a time before it is done', async () => {
+  const slots = testSlots(3);
+  const release = slots.tryTake(3);
+  assert.ok(release);
+  assert.equal(slots.tryTake(1), null, 'all three slots are held');
+  // Giving back `n` gives back exactly `n`: after `release(1)` one slot is free and only
+  // one — the second take is refused while the holder still holds two.
+  release(1);
+  const one = slots.tryTake(1);
+  assert.ok(one, 'release(1) freed exactly one slot');
+  assert.equal(slots.tryTake(1), null, 'release(1) did not free a second slot');
+  one();
+  release(1);
+  // A waiting lane takes the slot handed back while the holder still runs.
+  let started = false;
+  const waiting = slots.run(1, () => { started = true; });
+  await waiting;
+  assert.equal(started, true);
+  // The holder holds one. Giving back more than that is clamped to what it holds, and the
+  // ledger never goes negative: afterwards every slot is free — and no more than that.
+  release(5);
+  release(1);
+  const all = slots.tryTake(3);
+  assert.ok(all, 'the holder gave back the one it still held, so all three are free');
+  assert.equal(slots.tryTake(1), null, 'release(5) on a holder of one freed no extra slot: the ledger did not go negative');
+  all();
+  assert.equal(slots.peak, 3);
+});
+
+test('a Node group hands a slot back as each file finishes, not when the child exits', async () => {
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join, resolve } = await import('node:path');
+  const { runNodeTests } = await import('../.agents/skills/develop-harness/scripts/test-evidence.mjs');
+  const { EventEmitter } = await import('node:events');
+  const directory = mkdtempSync(join(tmpdir(), 'anywhere-slot-release-'));
+  const files = ['a.test.mjs', 'b.test.mjs', 'c.test.mjs'].map(name => join(directory, name));
+  for (const file of files) writeFileSync(file, 'import test from "node:test"; test("x", () => {});\n');
+  try {
+    const slots = testSlots(4);
+    // A Rust lane already holds one slot, as a heavy group does at start.
+    const releaseRust = slots.tryTake(1);
+    // The fake child reports one finished file at a time; a real child's reporter writes
+    // the receipt the same way, one summary line per finished file.
+    const spawnChild = (_execPath, command, _options) => {
+      const child = new EventEmitter();
+      child.kill = () => true;
+      const receipt = command.find(arg => arg.startsWith('--test-reporter-destination=')).split('=').slice(1).join('=');
+      let index = 0;
+      const report = () => {
+        // The child stays alive well after its last file: a lane that only gave slots
+        // back on exit would hold them here, and the waiting Rust lane could not start.
+        if (index === files.length) { setTimeout(() => child.emit('close', 0, null), 500); return; }
+        writeFileSync(receipt, JSON.stringify({ file: files[index], success: true,
+          counts: { tests: 1, suites: 0, pass: 1, fail: 0, cancelled: 0, skipped: 0, todo: 0 } }) + '\n', { flag: 'a' });
+        index += 1;
+        setTimeout(report, 80);
+      };
+      setTimeout(report, 20);
+      return child;
+    };
+    let rustStarted = false;
+    // The group takes three slots (one per file it may run at once) beside the Rust lane's one.
+    const group = runNodeTests({ root: directory, cwd: directory, patterns: [join(directory, '*.test.mjs')],
+      env: process.env, quiet: true, spawnChild, slots, concurrency: 3 });
+    await new Promise(fulfill => setTimeout(fulfill, 10));
+    assert.equal(slots.tryTake(1), null, 'three files, three slots held, none free');
+    // After two files' summaries the child can run at most one file at once, so a lane
+    // needing two slots starts while the child is still alive.
+    const rust = slots.run(2, () => { rustStarted = true; });
+    await new Promise(fulfill => setTimeout(fulfill, 350));
+    assert.equal(rustStarted, true, 'a finished file handed its slot to the waiting Rust lane before the child exited');
+    releaseRust();
+    const result = await group;
+    await rust;
+    assert.equal(result.exit_code, 0);
+    assert.equal(Object.keys(result.files).length, 3);
+    assert.equal(slots.peak, 4);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('the Rust timing history appends each run and keeps the newest twenty', async () => {
+  const { mkdtempSync, readFileSync, rmSync, existsSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { TIMING_HISTORY_LIMIT, publishTimings } = await import('../.agents/skills/develop-harness/scripts/test-evidence.mjs');
+  const directory = mkdtempSync(join(tmpdir(), 'anywhere-timing-history-'));
+  try {
+    const timingPath = join(directory, 'rust-target-timings.json');
+    const historyPath = join(directory, 'rust-target-timings-history.jsonl');
+    assert.equal(TIMING_HISTORY_LIMIT, 20);
+    // Twenty-five whole runs of different inputs: the digest is what tells them apart.
+    for (let run = 0; run < 25; run++) {
+      publishTimings(timingPath, { platform: 'darwin', arch: 'arm64', digest: run.toString(16).padStart(16, '0'),
+        groups: [{ args: ['--test', `t${run}`], weight: 1, started_ms: run, ended_ms: run + 1, exit_code: 0, signal: null }] });
+    }
+    const lines = readFileSync(historyPath, 'utf8').split('\n').filter(Boolean);
+    assert.equal(lines.length, 20, 'the history is capped at twenty runs, not grown without bound');
+    const entries = lines.map(line => JSON.parse(line));
+    // Appended, newest last: the oldest five were dropped, the newest twenty kept in order.
+    assert.deepEqual(entries.map(entry => entry.groups[0].args[1]), Array.from({ length: 20 }, (_, i) => `t${i + 5}`));
+    assert.equal(entries[0].digest, (5).toString(16).padStart(16, '0'));
+    assert.equal(entries.at(-1).digest, (24).toString(16).padStart(16, '0'));
+    // Every line carries what an audit needs to compare runs: input digest and timestamp.
+    for (const entry of entries) {
+      assert.match(entry.digest, /^[0-9a-f]{16}$/);
+      assert.equal(typeof entry.timestamp, 'string');
+      assert.equal(Number.isNaN(Date.parse(entry.timestamp)), false);
+    }
+    // The latest file is overwritten with only the newest run; it is what the scheduler reads.
+    const latest = JSON.parse(readFileSync(timingPath, 'utf8'));
+    assert.deepEqual(latest.groups.map(group => group.args[1]), ['t24']);
+    // A second publish with the same input is a second entry: appending never deduplicates.
+    publishTimings(timingPath, { platform: 'darwin', arch: 'arm64', digest: 'f'.repeat(16), groups: [] });
+    const after = readFileSync(historyPath, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
+    assert.equal(after.length, 20);
+    assert.equal(after.at(-1).digest, 'f'.repeat(16));
+    assert.equal(after.at(-2).digest, (24).toString(16).padStart(16, '0'));
+    assert.equal(existsSync(`${historyPath}.tmp`), false, 'no staging file is left behind');
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

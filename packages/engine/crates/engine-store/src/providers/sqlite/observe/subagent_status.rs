@@ -2,10 +2,11 @@ use std::{collections::BTreeSet, future::ready};
 
 use rusqlite::{OptionalExtension, Row, Transaction, params, params_from_iter, types::Value};
 
+use crate::providers::directory_sql::{DirectoryDialect, agent_fields};
 use crate::store::{
     ConfigProvenanceScope, StoreError, subagent_directory::DirectoryAgent,
     subagent_status::{self, StatusAccess, StatusError, StatusRead, SubagentStatusStore,
-        sql::{Bind, Card, CardRow, Cards, Dialect, Fact, Query, Snapshot}},
+        sql::{Bind, Card, CardRow, Cards, SqlDialect, Fact, Query, Snapshot}},
 };
 
 use super::{SqliteProvider, super::config_provenance::config_provenance_at};
@@ -31,7 +32,7 @@ impl SubagentStatusStore for SqliteProvider {
             }
             let scope = params![session, child, product, parent];
             let result = if let StatusAccess::Dispatch { query, .. } = access {
-                let state = tx.prepare_cached(&Dialect::Sqlite.child(true))?.query_row(scope, |row| {
+                let state = tx.prepare_cached(&SqlDialect::Sqlite.child(agent_fields(DirectoryDialect::Sqlite), true))?.query_row(scope, |row| {
                     Ok(((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?,
                          row.get(6)?, row.get(7)?, row.get(8)?, row.get(9)?, row.get(10)?, row.get(11)?, row.get(12)?),
                         row.get(13)?, row.get(14)?))
@@ -41,7 +42,7 @@ impl SubagentStatusStore for SqliteProvider {
                     &mut snapshot, DirectoryAgent::decode(state.0)?, state.1, state.2, query,
                 ))
             } else {
-                tx.prepare_cached(&Dialect::Sqlite.child(false))?.query_row(scope, |_| Ok(()))
+                tx.prepare_cached(&SqlDialect::Sqlite.child(agent_fields(DirectoryDialect::Sqlite), false))?.query_row(scope, |_| Ok(()))
                     .optional()?.ok_or(StoreError::AgentNotFound)?;
                 Ok(StatusRead::Checked)
             };
@@ -71,18 +72,18 @@ impl Reader<'_> {
 
 impl Snapshot for Reader<'_> {
     fn cards(&mut self, cards: Cards<'_>) -> impl Future<Output = Result<Vec<Card>, StoreError>> + Send {
-        let query = Query::cards(Dialect::Sqlite, self.product, self.session, self.child, cards);
+        let query = Query::cards(SqlDialect::Sqlite, self.product, self.session, self.child, cards);
         ready(self.query(query, |r| -> rusqlite::Result<CardRow> {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?))
         }).and_then(|rows| rows.into_iter().map(Card::try_from).collect()))
     }
 
     fn facts(&mut self, seqs: BTreeSet<i64>) -> impl Future<Output = Result<Vec<Fact>, StoreError>> + Send {
-        ready(self.query(Query::facts(Dialect::Sqlite, self.product, self.session, self.child, seqs), fact))
+        ready(self.query(Query::facts(SqlDialect::Sqlite, self.product, self.session, self.child, seqs), fact))
     }
 
     fn argument_fact(&mut self, card: &Card, call: &str, approval_before: Option<i64>) -> impl Future<Output = Result<Option<Fact>, StoreError>> + Send {
-        ready(self.query(Query::argument_fact(Dialect::Sqlite, self.product, self.session, self.child, card, call, approval_before), fact)
+        ready(self.query(Query::argument_fact(SqlDialect::Sqlite, self.product, self.session, self.child, card, call, approval_before), fact)
             .map(|mut rows| rows.pop()))
     }
 

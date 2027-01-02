@@ -703,7 +703,9 @@ async fn probe_empty_manual_intake(
     // An expiry during the query must fall back to the locked lease check.
     // The step's tool ends may still ride in the Runtime's buffer (C-05):
     // settlement is enforced by the consuming write path (step_boundary), not
-    // by this empty probe.
+    // by this empty probe. CP-13's "settled open step" is the open-step
+    // pointers below (`open_model_seq` set and the model completed), which a
+    // Run at step 0 never has; the probe carries no step inequality of its own.
     let started = Instant::now();
     let rows: Vec<(i64, i64, i64, Option<i64>, f64)> = query_as(concat!(
         "SELECT a.rev, a.folded_through, a.config_seq, a.context_used, l.expires_at - ",
@@ -711,7 +713,7 @@ async fn probe_empty_manual_intake(
         " FROM view_agent AS a JOIN lease AS l USING (product_id, session_id, agent_id)
          WHERE a.product_id = ? AND a.session_id = ? AND a.agent_id = ? AND a.run_id = ?
            AND a.creation_state = 'created' AND a.status = 'running'
-           AND a.step = ? AND a.step > 0 AND a.folded_through = ? AND a.rev >= ?
+           AND a.step = ? AND a.folded_through = ? AND a.rev >= ?
            AND l.token = ? AND l.compaction IS NULL
            AND a.config_seq BETWEEN 1 AND a.folded_through
            AND a.open_model_seq BETWEEN 1 AND a.folded_through

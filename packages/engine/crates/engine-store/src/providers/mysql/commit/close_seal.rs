@@ -108,7 +108,7 @@ macro_rules! projection_rows {
 macro_rules! subject_conditions {
     () => {
         " AND a.creation_state = 'created' AND a.status = 'running'
-          AND a.run_id = wanted.run_id AND a.config_seq > 0
+          AND a.run_id = wanted.run_id
           AND a.folded_through = wanted.previous_seq AND a.rev = wanted.previous_rev
           AND (wanted.boundary = 0
                OR (a.step = wanted.step AND a.last_step_end_seq <=> wanted.last_step_end_seq))"

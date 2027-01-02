@@ -8,8 +8,8 @@ import { test } from 'node:test';
 import { globToRegex, parseFrontMatter, scenarioBindingDigest, sha, verificationInputDigest } from '../scripts/lib.mjs';
 import { resolveCargo } from '../../../../scripts/with-cargo.mjs';
 import {
-  collectRustEvidence, recordNodeEvidence, recordRustEvidence, recordSuiteEvidence, runNodeTests, runRustTests,
-  scenarioEvidenceGaps,
+  collectRustEvidence, publishTimings, receiptTail, recordNodeEvidence, recordRustEvidence, recordSuiteEvidence, runNodeTests,
+  runRustTests, scenarioEvidenceGaps,
 } from '../scripts/test-evidence.mjs';
 import { CASES as REDACTION_CASES } from './fixtures/redaction-cases.mjs';
 import { ANCHORS as GATE_ANCHORS } from './fixtures/gate-anchors.mjs';
@@ -2253,4 +2253,54 @@ test('input drift after a build discards earlier evidence and blocks later test 
   assert.deepEqual(evidence.stages.map(({ status, exit_code }) => [status, exit_code]),
     [['pass', 0], ['stale', 0], ['not_run', null]]);
   assert.equal(evidence.stages[0].files['tests/pass.test.mjs'].status, 'stale');
+});
+
+test('the receipt tail reads a multi-byte file name whole when the writer is caught mid-character', () => {
+  // One summary line for a CJK-named file, as the reporter writes it. The split is placed
+  // inside a multi-byte character (文 is U+6587, three bytes in UTF-8), which is where a
+  // 50 ms sample of a child's write can land.
+  const file = join(tmpdir(), '文测试一.test.mjs');
+  const line = JSON.stringify({ file, success: true,
+    counts: { tests: 1, suites: 0, pass: 1, fail: 0, cancelled: 0, skipped: 0, todo: 0 } }) + '\n';
+  const whole = Buffer.from(line, 'utf8');
+  const split = Buffer.from(line.slice(0, line.indexOf('文')), 'utf8').length + 1; // one byte into 文
+  assert.ok(split > 0 && split < whole.length && (whole[split] & 0xc0) === 0x80, 'the split is inside a continuation byte');
+  let written = Buffer.alloc(0);
+  const next = receiptTail(() => written);
+  written = whole.subarray(0, split);
+  assert.deepEqual(next(), [], 'a line that is not complete yet yields nothing');
+  written = whole;
+  assert.deepEqual(next(), [file], 'the completed line yields the exact path, first byte included');
+  // A second line appended afterwards is read once, and the carried bytes are not re-read.
+  const second = Buffer.from(JSON.stringify({ file: join(tmpdir(), 'b.test.mjs'), success: true,
+    counts: { tests: 1, suites: 0, pass: 1, fail: 0, cancelled: 0, skipped: 0, todo: 0 } }) + '\n', 'utf8');
+  written = Buffer.concat([whole, second]);
+  assert.deepEqual(next(), [join(tmpdir(), 'b.test.mjs')]);
+  // An unreadable receipt (not created yet) is an empty read, not a throw.
+  assert.deepEqual(receiptTail(() => { throw new Error('ENOENT'); })(), []);
+});
+
+test('a timing history that cannot be written is reported and does not fail the run', t => {
+  const directory = mkdtempSync(join(tmpdir(), 'anywhere-timing-history-blocked-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const timingPath = join(directory, 'rust-target-timings.json');
+  // The history path is a directory, so its staged rename cannot land: this is the
+  // EISDIR/EACCES shape a read-only or mis-shaped .harness produces.
+  const history = join(directory, 'rust-target-timings-history.jsonl');
+  mkdirSync(history);
+  const warnings = [];
+  t.mock.method(console, 'warn', (...args) => warnings.push(args.join(' ')));
+  const cargoTargets = { platform: 'darwin', arch: 'arm64', digest: '0'.repeat(16), groups: [] };
+  assert.doesNotThrow(() => publishTimings(timingPath, cargoTargets));
+  // The latest timings — the scheduler's input — were still overwritten.
+  assert.deepEqual(JSON.parse(readFileSync(timingPath, 'utf8')), cargoTargets);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /timing history not updated/);
+  assert.equal(existsSync(`${history}.tmp`), false, 'no staging file is left behind');
+  // With the directory gone the same call appends normally, so one blocked run loses one
+  // entry and nothing more.
+  rmSync(history, { recursive: true });
+  assert.doesNotThrow(() => publishTimings(timingPath, cargoTargets));
+  assert.equal(readFileSync(history, 'utf8').split('\n').filter(Boolean).length, 1);
+  assert.equal(warnings.length, 1);
 });

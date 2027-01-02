@@ -597,6 +597,25 @@ macro_rules! empty_archive_directory_sql {
 }
 pub(crate) use empty_archive_directory_sql;
 
+/// The identity guard every Run-path entry shares. A Run-path request names a
+/// session, an agent and a Run; each is an identifier, and one that is empty or
+/// carries a control character is refused before any provider consults the
+/// database, so the refusal is `InvalidIdentity` on every provider and never a
+/// lookup miss, a lease answer or a conflict. The providers implement the
+/// `_guarded` entry behind each default wrapper; the wrapper is the only place
+/// this check lives, as `intake_step`'s default is for its own guard.
+pub(crate) fn validate_run_identity(
+    session_id: &str,
+    agent_id: &str,
+    run_id: &str,
+) -> Result<(), StoreError> {
+    if [session_id, agent_id, run_id].into_iter().all(super::valid_identifier) {
+        Ok(())
+    } else {
+        Err(StoreError::InvalidIdentity)
+    }
+}
+
 /// The active-Run guard every provider shares. A request names one Run of one
 /// agent; the agent's row is the only authority on whether that Run is the one
 /// currently open. Another Run or a non-running agent is a conflict with the
@@ -617,6 +636,33 @@ pub(crate) fn require_active_run(
         return Err(StoreError::RequestConflict);
     }
     Ok(())
+}
+
+/// [`require_active_run`] with C-02's one replay exception. A commit request
+/// anchors its expected version at a journal position. If the agent's journal
+/// still sits at that position, the request is a different one from whatever
+/// moved the agent, and the ordinary guard applies in full. If the journal has
+/// moved past it while the agent is no longer running this Run, the caller's
+/// own terminal batch may have committed during its wait (it published the
+/// receipt, released the lease and left the agent idle, while the statement's
+/// anchor join still shows nothing); refusing the idle status here would hide
+/// that replay. So this guard stands aside and the clock statement, which
+/// re-reads the anchor, decides whether it is that replay.
+///
+/// This is the only active-Run check that does not go through
+/// [`require_active_run`] unconditionally; the exception is named here, beside
+/// the guard, rather than spelled out in a provider.
+pub(crate) fn require_active_unless_replayed(
+    status: &str,
+    current_run_id: Option<&str>,
+    run_id: &str,
+    expected_journal_seq: u64,
+    journal_seq: u64,
+) -> Result<(), StoreError> {
+    if expected_journal_seq != journal_seq {
+        return Ok(());
+    }
+    require_active_run(status, current_run_id, run_id)
 }
 
 /// The open step decoded from the three pointer columns read with the agent's
@@ -1065,13 +1111,17 @@ pub trait RunIntakeStore: Send + Sync {
         proposed_run_id: &str,
         token: &LeaseToken,
     ) -> impl Future<Output = Result<Option<OpenedRun>, StoreError>> + Send {
-        self.open_run_guarded(
-            session_id,
-            agent_id,
-            proposed_run_id,
-            token,
-            RunWriteGuard::unrestricted(),
-        )
+        async move {
+            validate_run_identity(session_id, agent_id, proposed_run_id)?;
+            self.open_run_guarded(
+                session_id,
+                agent_id,
+                proposed_run_id,
+                token,
+                RunWriteGuard::unrestricted(),
+            )
+            .await
+        }
     }
 
     /// Read ordinary inputs at `before_model` for this exact current Run. The
@@ -1083,13 +1133,17 @@ pub trait RunIntakeStore: Send + Sync {
         run_id: &str,
         token: &LeaseToken,
     ) -> impl Future<Output = Result<StepIntake, StoreError>> + Send {
-        self.intake_step_guarded(
-            session_id,
-            agent_id,
-            run_id,
-            token,
-            RunWriteGuard::unrestricted(),
-        )
+        async move {
+            validate_run_identity(session_id, agent_id, run_id)?;
+            self.intake_step_guarded(
+                session_id,
+                agent_id,
+                run_id,
+                token,
+                RunWriteGuard::unrestricted(),
+            )
+            .await
+        }
     }
 
     /// Read ordinary inputs as [`Self::intake_step`] does and, when the same
@@ -1110,6 +1164,25 @@ pub trait RunIntakeStore: Send + Sync {
     /// must never consume inputs here and answer `None`, or the caller's
     /// ordinary read would find a boundary already emptied.
     fn intake_step_for_notice(
+        &self,
+        session_id: &str,
+        agent_id: &str,
+        run_id: &str,
+        token: &LeaseToken,
+        product_id: &str,
+        config_seq: u64,
+    ) -> impl Future<Output = Result<(StepIntake, Option<super::ConfigProvenance>), StoreError>> + Send {
+        async move {
+            validate_run_identity(session_id, agent_id, run_id)?;
+            self.intake_step_for_notice_guarded(
+                session_id, agent_id, run_id, token, product_id, config_seq,
+            )
+            .await
+        }
+    }
+
+    /// [`Self::intake_step_for_notice`] after the common identity guard.
+    fn intake_step_for_notice_guarded(
         &self,
         session_id: &str,
         agent_id: &str,
@@ -1177,19 +1250,40 @@ pub trait RunIntakeStore: Send + Sync {
         }
     }
 
+    /// The boundary read with the Store's own hook states. Like
+    /// [`Self::peek_step_boundary_with_states`], the common identity guard
+    /// runs before the provider's `_guarded` entry.
     fn peek_step_boundary(
         &self,
-        _session_id: &str,
-        _agent_id: &str,
-        _run_id: &str,
-        _token: &LeaseToken,
-        _step: u64,
+        session_id: &str,
+        agent_id: &str,
+        run_id: &str,
+        token: &LeaseToken,
+        step: u64,
     ) -> impl Future<Output = Result<BoundarySnapshot, StoreError>> + Send {
+        async move {
+            validate_run_identity(session_id, agent_id, run_id)?;
+            self.peek_step_boundary_guarded(session_id, agent_id, run_id, token, step).await
+        }
+    }
+
+    /// [`Self::peek_step_boundary`] after the common identity guard.
+    fn peek_step_boundary_guarded(
+        &self,
+        session_id: &str,
+        agent_id: &str,
+        run_id: &str,
+        token: &LeaseToken,
+        step: u64,
+    ) -> impl Future<Output = Result<BoundarySnapshot, StoreError>> + Send {
+        let _ = (session_id, agent_id, run_id, token, step);
         async { Err(StoreError::InconsistentState) }
     }
 
     /// MB-05: freeze the next inputs with the current owner's committed hook
     /// state. `None` is for a caller that needs the Store to load that view.
+    /// The boundary read after the common identity guard. A provider that
+    /// has no boundary read leaves this default.
     fn peek_step_boundary_with_states(
         &self,
         session_id: &str,
@@ -1200,8 +1294,29 @@ pub trait RunIntakeStore: Send + Sync {
         hook_states: Option<BTreeMap<String, Map<String, Value>>>,
     ) -> impl Future<Output = Result<BoundarySnapshot, StoreError>> + Send {
         async move {
+            validate_run_identity(session_id, agent_id, run_id)?;
+            self.peek_step_boundary_with_states_guarded(
+                session_id, agent_id, run_id, token, step, hook_states,
+            )
+            .await
+        }
+    }
+
+    /// [`Self::peek_step_boundary_with_states`] after the common identity
+    /// guard. The default composes the plain boundary read with the caller's
+    /// hook states, so a provider with only `peek_step_boundary` keeps working.
+    fn peek_step_boundary_with_states_guarded(
+        &self,
+        session_id: &str,
+        agent_id: &str,
+        run_id: &str,
+        token: &LeaseToken,
+        step: u64,
+        hook_states: Option<BTreeMap<String, Map<String, Value>>>,
+    ) -> impl Future<Output = Result<BoundarySnapshot, StoreError>> + Send {
+        async move {
             let mut snapshot = self
-                .peek_step_boundary(session_id, agent_id, run_id, token, step)
+                .peek_step_boundary_guarded(session_id, agent_id, run_id, token, step)
                 .await?;
             if let Some(hook_states) = hook_states {
                 snapshot.hook_states = hook_states;
@@ -1212,14 +1327,35 @@ pub trait RunIntakeStore: Send + Sync {
 
     fn intake_frozen_step(
         &self,
-        _session_id: &str,
-        _agent_id: &str,
-        _run_id: &str,
-        _token: &LeaseToken,
-        _step: u64,
-        _intake: BoundaryIntake,
-        _guard: RunWriteGuard,
+        session_id: &str,
+        agent_id: &str,
+        run_id: &str,
+        token: &LeaseToken,
+        step: u64,
+        intake: BoundaryIntake,
+        guard: RunWriteGuard,
     ) -> impl Future<Output = Result<BoundaryIntakeOutcome, StoreError>> + Send {
+        async move {
+            validate_run_identity(session_id, agent_id, run_id)?;
+            self.intake_frozen_step_guarded(
+                session_id, agent_id, run_id, token, step, intake, guard,
+            )
+            .await
+        }
+    }
+
+    /// [`Self::intake_frozen_step`] after the common identity guard.
+    fn intake_frozen_step_guarded(
+        &self,
+        session_id: &str,
+        agent_id: &str,
+        run_id: &str,
+        token: &LeaseToken,
+        step: u64,
+        intake: BoundaryIntake,
+        guard: RunWriteGuard,
+    ) -> impl Future<Output = Result<BoundaryIntakeOutcome, StoreError>> + Send {
+        let _ = (session_id, agent_id, run_id, token, step, intake, guard);
         async { Err(StoreError::InconsistentState) }
     }
 
@@ -1227,11 +1363,26 @@ pub trait RunIntakeStore: Send + Sync {
     /// hook lines already folded into `run_id`'s journal, for stop-gate dedup.
     fn hook_notice_state(
         &self,
-        _session_id: &str,
-        _agent_id: &str,
-        _run_id: &str,
-        _token: &LeaseToken,
+        session_id: &str,
+        agent_id: &str,
+        run_id: &str,
+        token: &LeaseToken,
     ) -> impl Future<Output = Result<HookNoticeState, StoreError>> + Send {
+        async move {
+            validate_run_identity(session_id, agent_id, run_id)?;
+            self.hook_notice_state_guarded(session_id, agent_id, run_id, token).await
+        }
+    }
+
+    /// [`Self::hook_notice_state`] after the common identity guard.
+    fn hook_notice_state_guarded(
+        &self,
+        session_id: &str,
+        agent_id: &str,
+        run_id: &str,
+        token: &LeaseToken,
+    ) -> impl Future<Output = Result<HookNoticeState, StoreError>> + Send {
+        let _ = (session_id, agent_id, run_id, token);
         async { Err(StoreError::InconsistentState) }
     }
 
@@ -1254,14 +1405,33 @@ pub trait RunIntakeStore: Send + Sync {
 
     /// HK-15: write the adopted stop answers in the transaction that inserts
     /// the veto notice. A duplicate notice must never apply its answers again.
+    /// The notice's own Run id is an identifier this entry names, so the
+    /// common guard reads it with the session and agent.
     fn write_hook_notice_with_state(
         &self,
-        _session_id: &str,
-        _agent_id: &str,
-        _notice: &HookNotice<'_>,
-        _token: &LeaseToken,
-        _rows: &[RunCommitRow],
+        session_id: &str,
+        agent_id: &str,
+        notice: &HookNotice<'_>,
+        token: &LeaseToken,
+        rows: &[RunCommitRow],
     ) -> impl Future<Output = Result<(bool, Option<RunCommitOutcome>), StoreError>> + Send {
+        async move {
+            validate_run_identity(session_id, agent_id, notice.run_id)?;
+            self.write_hook_notice_with_state_guarded(session_id, agent_id, notice, token, rows)
+                .await
+        }
+    }
+
+    /// [`Self::write_hook_notice_with_state`] after the common identity guard.
+    fn write_hook_notice_with_state_guarded(
+        &self,
+        session_id: &str,
+        agent_id: &str,
+        notice: &HookNotice<'_>,
+        token: &LeaseToken,
+        rows: &[RunCommitRow],
+    ) -> impl Future<Output = Result<(bool, Option<RunCommitOutcome>), StoreError>> + Send {
+        let _ = (session_id, agent_id, notice, token, rows);
         async { Err(StoreError::InconsistentState) }
     }
 
@@ -1491,5 +1661,46 @@ fn raw_object(raw: &str) -> Result<&RawValue, StoreError> {
         Ok(value)
     } else {
         Err(StoreError::InconsistentState)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{StoreError, require_active_run, require_active_unless_replayed};
+
+    fn ok(result: Result<(), StoreError>) -> bool {
+        matches!(result, Ok(()))
+    }
+
+    fn conflict(result: Result<(), StoreError>) -> bool {
+        matches!(result, Err(StoreError::RequestConflict))
+    }
+
+    // @proves C-02
+    #[test]
+    fn active_guard_refuses_any_other_run_and_a_non_running_agent() {
+        assert!(ok(require_active_run("running", Some("run"), "run")));
+        assert!(conflict(require_active_run("running", Some("other"), "run")));
+        assert!(conflict(require_active_run("running", None, "run")));
+        assert!(conflict(require_active_run("idle", Some("run"), "run")));
+    }
+
+    // @proves C-02
+    #[test]
+    fn replay_exception_applies_only_when_the_journal_has_moved() {
+        // The journal is where the caller anchored it: the ordinary guard
+        // applies in full, so an idle agent or another Run is a different
+        // request and is refused.
+        assert!(ok(require_active_unless_replayed("running", Some("run"), "run", 7, 7)));
+        assert!(conflict(require_active_unless_replayed("idle", Some("run"), "run", 7, 7)));
+        assert!(conflict(require_active_unless_replayed("running", Some("other"), "run", 7, 7)));
+        assert!(conflict(require_active_unless_replayed("running", None, "run", 7, 7)));
+        // The journal has moved past the anchor while the agent is no longer
+        // running this Run: the caller's own terminal batch may have committed
+        // during its wait. The guard stands aside; the clock statement decides
+        // whether this is that replay (C-02).
+        assert!(ok(require_active_unless_replayed("idle", None, "run", 7, 9)));
+        assert!(ok(require_active_unless_replayed("idle", Some("other"), "run", 7, 9)));
+        assert!(ok(require_active_unless_replayed("running", Some("run"), "run", 7, 9)));
     }
 }

@@ -66,7 +66,7 @@ await engine.stop();
 
 每个请求都由产品签名（CF-16），所以示例先注册一个产品。`startEngine` 从引擎的 ready 行读出监听地址，所以 `baseUrl` 不是猜的。`components`（`store` 和 `message_bus`）要显式给：不给的话引擎启动即退。模型要有 `id`、`name` 和 `base_url`，权限要给 `preset`。最后几行轮询时间线直到这次执行结束，30 秒后放弃。
 
-示例指向一个本机端点，它讲 OpenAI Responses 协议，所以不需要账号和密钥就能跑。接真实供应商时见[执行配置](docs/integration/references/request-config.md)、[engine-runtime README](packages/engine-runtime/README.md) 和 [SDK README](packages/engine-sdk/README.md)。把 `base_url` 指向真实端点之前有两点要知道：SDK 在本地就拒绝明文的 `api_key`；而带 `api_key` 的模型——不管有没有用 `sealValue` 封存——目前会被引擎以 `INVALID_CONFIG` 拒绝。
+示例指向一个本机端点，它讲 OpenAI Responses 协议，所以不需要账号和密钥就能跑。接真实供应商时见[执行配置](docs/integration/references/request-config.md)、[engine-runtime README](packages/engine-runtime/README.md) 和 [SDK README](packages/engine-sdk/README.md)。把 `base_url` 指向真实端点之前有两点要知道：SDK 在本地就拒绝明文的 `api_key`；引擎要求 `api_key` 以封存形式送达（`sealValue` 产出的 `$enc` 信封，CF-17），未封存的会以 `INVALID_CONFIG` 拒绝。
 
 ```mermaid
 flowchart LR

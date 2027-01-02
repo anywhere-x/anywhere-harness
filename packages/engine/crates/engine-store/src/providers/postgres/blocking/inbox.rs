@@ -11,6 +11,9 @@ use crate::store::{
 
 use super::{PostgresProvider, Target, comparison_clock, end_pending, lock_blocked_agent};
 use super::super::delivery::waitable_delivery;
+// `idle_wake_input!` expands its two sibling macros by bare name, so a caller
+// from another module brings all three into scope, as `wake.rs` does.
+use super::super::delivery_intake::{idle_wake_input, idle_wake_outcome, idle_wake_row};
 
 // A-06/W-06/DV-18. The wake flag has one meaning: only a delivery row that
 // carries it releases the mailbox wait and yields the foreground. A row
@@ -108,6 +111,11 @@ async fn probe(
 }
 
 // Check the claim, then prefer already received input over any durable source.
+// A-07③'s "wakeable task" in an idle child's inbox is D-07's wakeable inbox
+// item: the same `idle_wake_input` predicate every idle wake on this provider
+// uses (the wake flag, and a machine delivery only when the child's last run
+// completed), so the wait criterion is never narrower than the wake it waits
+// for. SQLite and MySQL read the same predicate in their wait status.
 const STATUS: &str = concat!(
     "SELECT CASE
        WHEN EXISTS (SELECT 1 FROM archive_block WHERE session_id = $1 AND product_id = owned.product_id) THEN 'archived'
@@ -115,7 +123,6 @@ const STATUS: &str = concat!(
             ", super::comparison_now!(), " THEN 'lease_lost'
        WHEN a.status IS NULL THEN 'agent_missing'
        WHEN a.status <> 'running' OR a.run_id IS DISTINCT FROM $4 THEN 'run_changed'
-       WHEN a.config_seq NOT BETWEEN 1 AND a.folded_through THEN 'inconsistent'
        WHEN ", inbox_has_content!("$1", "$2", "a.product_id"), " OR ($5 AND EXISTS (
            SELECT 1 FROM inbox WHERE session_id = $1 AND agent_id = $2
              AND product_id = a.product_id AND kind = 'system_notice' AND hook_run_id = $4
@@ -129,7 +136,8 @@ const STATUS: &str = concat!(
               AND child.creation_state = 'created'
               AND (child.status = 'running' OR (child.status = 'idle' AND EXISTS (
                   SELECT 1 FROM inbox AS i WHERE i.session_id = child.session_id
-                    AND i.agent_id = child.agent_id AND i.product_id = child.product_id AND i.kind = 'user_message' AND i.wake
+                    AND i.agent_id = child.agent_id AND i.product_id = child.product_id AND ",
+                    idle_wake_input!("child.last_outcome"), "
               )))
        ) THEN 'waitable'
        ELSE 'no_source'

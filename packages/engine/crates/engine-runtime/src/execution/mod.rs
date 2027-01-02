@@ -66,6 +66,7 @@ use self::hooks::Boundaries;
 pub use self::hooks::STOP_VETO_LIMIT;
 use self::lease::{RunControl, StopReason};
 use self::record::ModelRecorder;
+pub use self::write::{COMMIT_WINDOW, check_commit_window};
 #[cfg(test)]
 pub(crate) use self::record::terminal_row;
 use self::tools::ToolRecorder;
@@ -86,6 +87,39 @@ pub struct AdvanceTarget<'a> {
 /// two declared reasons — not a node shutdown, not a lost execution right.
 /// Fixed engine wording; the product localises it by the declared identity.
 pub const UNEXPECTED_CANCELLATION: &str = "unexpected cancellation";
+
+/// A business failure of the Run itself that no socket reported: the Run is
+/// wound down `failed` with its reason on `run.ended` (R-05), the same ending
+/// a kernel failure takes, and the agent returns to idle. Never a fault of the
+/// engine's storage, lease or projection, so it is not an `IntakeError`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunFailure {
+    /// The Run started before any input declared a configuration: a machine
+    /// delivery carrying the wake flag woke an agent that has none (D-07). The
+    /// Run starts as any Run does and ends at its first step boundary, before
+    /// the model is asked — an assembly failure with no open step (R-12).
+    ConfigurationMissing,
+}
+
+impl RunFailure {
+    /// The reason recorded on `run.ended.stop_reason.text` (R-05): fixed
+    /// English engine wording; the product localises it by the declared identity.
+    pub const fn text(self) -> &'static str {
+        match self {
+            Self::ConfigurationMissing => {
+                "no effective configuration: the Run was started before any input declared one"
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for RunFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.text())
+    }
+}
+
+impl std::error::Error for RunFailure {}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum AdvanceOutcome {
@@ -1215,6 +1249,19 @@ where
     };
     if failed_open {
         boundaries.finish_failed_step().await?;
+        return Ok(AdvanceOutcome::Finished { run, terminal: Terminal::Failed });
+    }
+    // A Run the Store opened at `config_seq = 0` has no effective
+    // configuration: a machine delivery carrying the wake flag woke an agent
+    // no product input had configured (D-07). The Run started as any Run does
+    // (`run.started`, the agent running); at its first step boundary, before
+    // the model is asked, the missing configuration ends it as a business
+    // failure — the kernel's own failure path, R-05 — so the agent is idle
+    // again and a later claim has nothing to replay. Every path below needs
+    // the configuration, so none of them may see `None` as a projection fault.
+    let configuration_missing = resident.lock().await.state.committed().config.is_none();
+    if configuration_missing {
+        boundaries.finish_failure(RunFailure::ConfigurationMissing.text()).await?;
         return Ok(AdvanceOutcome::Finished { run, terminal: Terminal::Failed });
     }
     if initial_compaction.purpose == RunPurpose::CompactionOnly {

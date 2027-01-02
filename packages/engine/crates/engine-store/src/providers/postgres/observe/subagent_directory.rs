@@ -1,10 +1,10 @@
 use sqlx_core::{from_row::FromRow, query::query, query_as::query_as, row::Row};
 use sqlx_postgres::PgConnection;
 
-use crate::providers::directory_sql::DirectorySql;
+use crate::providers::directory_sql::{ChildResumeSql, DirectoryDialect, DirectorySql, agent_fields};
 use crate::store::{ConfigProvenanceScope, LeaseToken, StoreError, subagent_directory::{
-    AGENT_FIELDS, AgentRow, DirectoryRead, DirectoryPage, DirectoryWindow,
-    CHILD_RESUME_SQL, ChildResumeRow, ChildResumeSnapshot, SubagentDirectoryStore,
+    AgentRow, DirectoryRead, DirectoryPage, DirectoryWindow,
+    ChildResumeRow, ChildResumeSnapshot, SubagentDirectoryStore,
 }};
 
 use super::{PostgresProvider, super::config_provenance::config_provenance_at};
@@ -27,7 +27,9 @@ impl SubagentDirectoryStore for PostgresProvider {
             if config_provenance_at(conn, caller, Some(&token)).await?.is_none() {
                 return Err(StoreError::Forbidden);
             }
-            let row: ChildResumeRow = query_as(CHILD_RESUME_SQL)
+            static SQL: std::sync::LazyLock<String> =
+                std::sync::LazyLock::new(|| ChildResumeSql::new(DirectoryDialect::Postgres).statement());
+            let row: ChildResumeRow = query_as(&SQL)
                 .bind(&session).bind(&parent).bind(&product).bind(&child)
                 .fetch_optional(conn).await.map_err(super::backend)?
                 .ok_or(StoreError::AgentNotFound)?;
@@ -74,7 +76,7 @@ async fn page(
 ) -> Result<DirectoryPage, StoreError> {
     static SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| DirectorySql {
         now: super::super::database::comparison_now!(),
-        fields: AGENT_FIELDS,
+        fields: agent_fields(DirectoryDialect::Postgres),
         id: r#"a.agent_id COLLATE "C""#,
         upper: "b.highest",
         latest: "latest.entry_key, latest.kind",

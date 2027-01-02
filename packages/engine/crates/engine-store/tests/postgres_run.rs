@@ -21,6 +21,7 @@ use anywhere_engine_store::{
         CreateSessionWithBackground, CreationBackground,
         LeaseStatus, LeaseStore, LeaseToken,
         MessageAdmission, NewSession, OpenedRunKind, PreparedUserMessage, ProductSource,
+        BlockRun, BlockingStore, InboxWaitStatus,
         RunCommit, RunCommitOutcome, RunCommitRow, RunCommitStore, RunIntakeStore,
         RunRowKind, RunVersion, ScheduledAdmissionStore, SessionAdmission, StoreError, WakeStore,
         observe::{ObserveAuthorization, ObserveStore, ObserveTarget},
@@ -278,6 +279,32 @@ async fn a_run_started_by_a_machine_delivery_reads_and_intakes_before_any_config
         let inbox: i64 = query_scalar("SELECT count(*) FROM inbox")
             .fetch_one(&mut fixture.inspect).await.unwrap();
         assert_eq!(inbox, 0);
+        // The Run at `config_seq = 0` commits and is asked about its inbox like
+        // any active Run. The Runtime ends it `failed` before the model is
+        // asked (a Run with no configuration is a business failure), so the
+        // one commit this Run makes is its terminal; a provider whose seal
+        // still required a configuration position refused that terminal.
+        let status = fixture.peer.inbox_wait_status(BlockRun { session_id: session, agent_id: AGENT, run_id: RUN, lease: &lease })
+            .await
+            .unwrap_or_else(|error| panic!("inbox_wait_status on a Run at config_seq = 0: {error}"));
+        assert_eq!(status, InboxWaitStatus::NoSource, "nothing further arrived and no producer is pending");
+        let failed = row(RunRowKind::RunEnded, "machine-run-end", json!({
+            "outcome": "failed", "stop_reason": {"kind": "failed", "text": "Failure reason: no effective configuration"},
+            "message": {"role": "system_reminder", "kind": "run_failed", "content": "The previous run failed and did not complete."},
+        }));
+        // The two intakes above moved the Run; the terminal names its current version.
+        let current = fixture.worker.read_run_snapshot(session, AGENT, RUN, &lease).await.unwrap();
+        assert_eq!(current.config_seq, 0, "a machine delivery declares no configuration");
+        let committed = fixture.worker.commit_run(RunCommit {
+            product_id: PRODUCT.product_id, session_id: session, agent_id: AGENT, run_id: RUN,
+            lease: &lease, expected: current.version, rows: std::slice::from_ref(&failed),
+        }).await.unwrap_or_else(|error| panic!("a Run at config_seq = 0 must be able to end: {error}"));
+        assert!(matches!(committed, RunCommitOutcome::Committed { .. }), "{committed:?}");
+        let (agent_status, last_outcome): (String, Option<String>) = query_as(
+            "SELECT status, last_outcome FROM view_agent WHERE session_id = $1 AND agent_id = $2",
+        ).bind(session).bind(AGENT).fetch_one(&mut fixture.inspect).await.unwrap();
+        assert_eq!(agent_status, "idle", "the failed ending put the agent back to idle");
+        assert_eq!(last_outcome.as_deref(), Some("failed"));
     }).await;
 }
 

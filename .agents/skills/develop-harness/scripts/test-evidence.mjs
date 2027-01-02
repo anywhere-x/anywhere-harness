@@ -441,7 +441,7 @@ export function runRustTests({ root, watched, cargo, cargoArgs, spawnOptions, jo
     const history = timingPath ?? spawnOptions.env?.ANYWHERE_RUST_TARGET_TIMINGS;
     return runCargoTargets({ cargo, cargoArgs, spawnOptions, directory, jobs, assertUnchanged, docPackages, slots, onReady,
       timingPath: history ? resolve(root, history) : undefined,
-      publishTimings: timingPath ? cargo_targets => publish(resolve(root, timingPath), cargo_targets) : undefined,
+      publishTimings: timingPath ? cargo_targets => publishTimings(resolve(root, timingPath), cargo_targets) : undefined,
       display: output => displayRustOutput(output, diagnostics) }).then(({ output, exit_code, signal, error, cargo_targets }) => {
       const collected = collect(output, exit_code);
       return { ...collected, passed: collected.passed && !error, signal, error, cargo_targets };
@@ -555,12 +555,56 @@ async function runFile(root, file) {
   return { exit_code: run.exit_code, signal: run.signal, ...run.files[file] };
 }
 
+/** A reader for a receipt that is being appended to while we read it. Each `read()` returns
+ * the `file` of every summary line completed since the previous read, in file order.
+ *
+ * The offset is counted in bytes, not characters: a read may catch the writer between the
+ * bytes of a multi-byte UTF-8 character (a CJK test path, say), and decoding a truncated
+ * buffer turns that character into U+FFFD and — worse — makes a character offset disagree
+ * with what was consumed, so the next read resumes mid-character and drops a byte. So the
+ * buffer is split on 0x0A first and only whole lines are decoded; the incomplete remainder
+ * is carried as bytes. Only complete lines count: a half-written line would fail to parse. */
+export function receiptTail(read) {
+  let offset = 0;
+  let carried = Buffer.alloc(0);
+  return () => {
+    let whole;
+    try { whole = read(); } catch { return []; }
+    const chunk = Buffer.concat([carried, whole.subarray(Math.min(offset, whole.length))]);
+    offset = whole.length;
+    const end = chunk.lastIndexOf(0x0a);
+    if (end < 0) { carried = chunk; return []; }
+    carried = chunk.subarray(end + 1);
+    return chunk.subarray(0, end).toString('utf8').split('\n')
+      .flatMap(line => { try { const row = JSON.parse(line); return row.counts ? [row.file] : []; } catch { return []; } });
+  };
+}
+
 /** Run one Node test child over `paths`, returning its receipt-derived file
  * records. `testArguments` may replace the whole command line, which is how a
- * stage wraps its files in a cluster runner. */
-async function runNodeGroup({ root, cwd, paths, env, quiet, testArguments, receiptPrefix, spawnChild = spawn, concurrency }) {
+ * stage wraps its files in a cluster runner.
+ *
+ * `onFileDone`, when given, is called once for every file whose summary the
+ * child has written to the receipt while the child is still running. The
+ * receipt is written one line per finished file (the reporter above yields a
+ * file's summary as it completes), so this is the child's real progress, not
+ * an estimate of it; the caller uses it to hand back slots it no longer needs.
+ * A line that is not yet complete is left for the next read. */
+async function runNodeGroup({ root, cwd, paths, env, quiet, testArguments, receiptPrefix, spawnChild = spawn, concurrency, onFileDone }) {
   const directory = mkdtempSync(resolve(tmpdir(), 'anywhere-node-tests-'));
   const receipt = resolve(directory, `${receiptPrefix}receipt.jsonl`);
+  // Each read starts where the previous one stopped, so the cost is one pass over the
+  // receipt in total, not one pass per tick.
+  const finishedFiles = receiptTail(() => readFileSync(receipt));
+  const reported = new Set();
+  const progress = onFileDone ? setInterval(() => {
+    for (const file of finishedFiles()) {
+      if (reported.has(file)) continue;
+      reported.add(file);
+      onFileDone();
+    }
+  }, 50) : undefined;
+  if (progress) progress.unref?.();
   try {
     const args = [`--test-reporter=${reporter}`, `--test-reporter-destination=${receipt}`];
     if (concurrency !== undefined) args.push(`--test-concurrency=${concurrency}`);
@@ -586,6 +630,7 @@ async function runNodeGroup({ root, cwd, paths, env, quiet, testArguments, recei
         process.off('SIGTERM', stop);
       });
     });
+    if (progress) clearInterval(progress);
     const cases = new Map(paths.map(path => [path, []]));
     const summaries = new Map();
     const wrappers = new Map();
@@ -648,9 +693,22 @@ export async function runNodeTests({ root, cwd, patterns, env, quiet = false, te
   const paths = [...new Set(matches.flat().map(file => resolve(cwd, file)))].sort();
   const runGroup = (paths, receiptPrefix) => {
     const count = Math.min(concurrency, paths.length);
-    const run = () => spawnGroup({ root, cwd, paths, env, quiet, testArguments, spawnChild, receiptPrefix,
-      ...(slots && { concurrency: count }) });
-    return slots ? slots.run(count, run) : run();
+    // The group holds one slot per file it may run at once. As files finish the
+    // child cannot use that width any more — it has fewer files left than slots
+    // — so each finished file hands one slot back while the child is still
+    // running. The slots go to whichever lane is ready (a Rust group waiting for
+    // its weight) instead of idling until this child's last file ends.
+    const spawn = release => {
+      let done = 0;
+      return spawnGroup({ root, cwd, paths, env, quiet, testArguments, spawnChild, receiptPrefix, concurrency: count,
+        ...(release && { onFileDone: () => {
+          done += 1;
+          // The child can still run `remaining` files at once, so it needs that many slots.
+          const spare = count - Math.min(count, paths.length - done);
+          if (spare > 0) release(Math.min(spare, 1));
+        } }) });
+    };
+    return slots ? slots.run(count, spawn) : spawn();
   };
   if (!groups) {
     const run = await runGroup(paths, '');
@@ -727,6 +785,49 @@ function publish(path, value) {
     renameSync(temporary, path);
   } finally {
     rmSync(temporary, { force: true });
+  }
+}
+
+/** How many whole runs the timing history keeps. A reader wants at least two hot-cache
+ * runs to compare (AGENTS.md: audit numbers come from ≥2 hot-cache measurements, never one
+ * log), so the bound keeps a useful window without growing a file nobody prunes. */
+export const TIMING_HISTORY_LIMIT = 20;
+
+/** Overwrite the latest Rust target timings at `timingPath` and append the same run to the
+ * history beside it, `<timingPath without .json>-history.jsonl`, keeping the newest
+ * `TIMING_HISTORY_LIMIT` entries. The latest file is what the scheduler reads back for its
+ * estimates; the history is what an audit reads, so one run's spans can be set against
+ * another's instead of being overwritten by the next `npm test`.
+ *
+ * Each history line is `{ digest, timestamp, platform, arch, groups }` on one line. The
+ * history is rewritten whole (newest last) through a staged write (temporary file, then
+ * rename) as every other evidence file is, so a reader never sees a half-truncated file.
+ * The history is diagnostic: a missing or unparsable line is dropped, and a history that
+ * cannot be written (its path is a directory, say) is reported on stderr and the run goes
+ * on — the latest file above is the scheduler's input and has already been written, and
+ * nothing decides a verdict on the history. */
+export function publishTimings(timingPath, cargoTargets) {
+  publish(timingPath, cargoTargets);
+  const history = timingPath.replace(/\.json$/, '') + '-history.jsonl';
+  const entry = { ...cargoTargets, timestamp: new Date().toISOString() };
+  const lines = [];
+  try {
+    for (const line of readFileSync(history, 'utf8').split('\n').filter(Boolean)) {
+      try { lines.push(JSON.stringify(JSON.parse(line))); } catch {}
+    }
+  } catch {}
+  try {
+    lines.push(JSON.stringify(entry));
+    const temporary = `${history}.tmp`;
+    rmSync(temporary, { force: true });
+    try {
+      writeFileSync(temporary, lines.slice(-TIMING_HISTORY_LIMIT).join('\n') + '\n', { flag: 'wx', mode: 0o600 });
+      renameSync(temporary, history);
+    } finally {
+      rmSync(temporary, { force: true });
+    }
+  } catch (error) {
+    console.warn(`[test-evidence] Rust timing history not updated (${history}): ${error.message}`);
   }
 }
 

@@ -108,7 +108,7 @@ impl RunClaimStore for MysqlProvider {
         prepare_boundary: bool,
         guard: RunWriteGuard,
     ) -> Result<ClaimedRun, StoreError> {
-        validate_identity(session_id, agent_id, proposed_run_id)?;
+        crate::store::run::validate_run_identity(session_id, agent_id, proposed_run_id)?;
         if !valid_identifier(product_id) || !valid_identifier(holder) {
             return Err(StoreError::InvalidIdentity);
         }
@@ -168,7 +168,7 @@ impl RunIntakeStore for MysqlProvider {
         run_id: &str,
         token: &LeaseToken,
     ) -> Result<RunSnapshot, StoreError> {
-        validate_identity(session_id, agent_id, run_id)?;
+        crate::store::run::validate_run_identity(session_id, agent_id, run_id)?;
         let result = self
             .bounded(async {
                 let target = Target {
@@ -200,7 +200,7 @@ impl RunIntakeStore for MysqlProvider {
         if !valid_identifier(product_id) {
             return Err(StoreError::InvalidIdentity);
         }
-        validate_identity(session_id, agent_id, run_id)?;
+        crate::store::run::validate_run_identity(session_id, agent_id, run_id)?;
         let result = self
             .bounded(async {
                 let target = Target {
@@ -260,7 +260,7 @@ impl RunIntakeStore for MysqlProvider {
         &self, session_id: &str, agent_id: &str, proposed_run_id: &str, token: &LeaseToken,
         mode: OpenRunMode, guard: RunWriteGuard,
     ) -> Result<RunOpening, StoreError> {
-        validate_identity(session_id, agent_id, proposed_run_id)?;
+        crate::store::run::validate_run_identity(session_id, agent_id, proposed_run_id)?;
         let mut stage = WriteStage::default();
         let result = self
             .bounded(async {
@@ -320,7 +320,7 @@ impl RunIntakeStore for MysqlProvider {
         token: &LeaseToken,
         guard: RunWriteGuard,
     ) -> Result<StepIntake, StoreError> {
-        validate_identity(session_id, agent_id, run_id)?;
+        crate::store::run::validate_run_identity(session_id, agent_id, run_id)?;
         let mut stage = WriteStage::default();
         let mut group_phase = None;
         let result = self
@@ -369,17 +369,16 @@ impl RunIntakeStore for MysqlProvider {
             None => stage.classify(result),
         }
     }
-    async fn peek_step_boundary(
+    async fn peek_step_boundary_guarded(
         &self, session_id: &str, agent_id: &str, run_id: &str, token: &LeaseToken, step: u64,
     ) -> Result<BoundarySnapshot, StoreError> {
-        self.peek_step_boundary_with_states(session_id, agent_id, run_id, token, step, None).await
+        self.peek_step_boundary_with_states_guarded(session_id, agent_id, run_id, token, step, None).await
     }
 
-    async fn peek_step_boundary_with_states(
+    async fn peek_step_boundary_with_states_guarded(
         &self, session_id: &str, agent_id: &str, run_id: &str, token: &LeaseToken, step: u64,
         hook_states: Option<BTreeMap<String, Map<String, Value>>>,
     ) -> Result<BoundarySnapshot, StoreError> {
-        validate_identity(session_id, agent_id, run_id)?;
         let result = self.bounded(async {
             let target = Target { session_id, agent_id };
             let mut conn = begin_read_snapshot(self).await?;
@@ -425,11 +424,10 @@ impl RunIntakeStore for MysqlProvider {
         WriteStage::BeforeCommit.classify(result)
     }
 
-    async fn intake_frozen_step(
+    async fn intake_frozen_step_guarded(
         &self, session_id: &str, agent_id: &str, run_id: &str, token: &LeaseToken,
         step: u64, frozen: BoundaryIntake, guard: RunWriteGuard,
     ) -> Result<BoundaryIntakeOutcome, StoreError> {
-        validate_identity(session_id, agent_id, run_id)?;
         let mut stage = WriteStage::default();
         let result = self.bounded(async {
             let target = Target { session_id, agent_id };
@@ -464,10 +462,9 @@ impl RunIntakeStore for MysqlProvider {
         stage.classify(result)
     }
 
-    async fn hook_notice_state(
+    async fn hook_notice_state_guarded(
         &self, session_id: &str, agent_id: &str, run_id: &str, token: &LeaseToken,
     ) -> Result<HookNoticeState, StoreError> {
-        validate_identity(session_id, agent_id, run_id)?;
         let result = self.bounded(async {
             let target = Target { session_id, agent_id };
             let mut conn = self.begin_locked(session_id).await?;
@@ -489,11 +486,10 @@ impl RunIntakeStore for MysqlProvider {
         WriteStage::BeforeCommit.classify(result)
     }
 
-    async fn write_hook_notice_with_state(
+    async fn write_hook_notice_with_state_guarded(
         &self, session_id: &str, agent_id: &str, notice: &HookNotice<'_>, token: &LeaseToken,
         rows: &[crate::store::RunCommitRow],
     ) -> Result<(bool, Option<crate::store::RunCommitOutcome>), StoreError> {
-        validate_identity(session_id, agent_id, notice.run_id)?;
         let mut stage = WriteStage::default();
         let result = self.bounded(async {
             let target = Target { session_id, agent_id };
@@ -547,7 +543,8 @@ type StepProbe = crate::store::run::StepProbe<Checkout>;
 macro_rules! empty_step_conditions {
     () => { "AND a.creation_state = 'created' AND a.status = 'running'
             AND a.open_model_seq IS NULL AND a.step >= 0 AND a.rev >= 0
-            AND a.config_seq BETWEEN 1 AND a.folded_through
+            AND a.config_seq BETWEEN 0 AND a.folded_through
+            AND (a.config_seq > 0 OR a.config IS NULL)
             AND (a.last_step_end_seq IS NULL OR a.last_step_end_seq BETWEEN 1 AND a.folded_through)
             AND NOT EXISTS (SELECT 1 FROM archive_block AS b WHERE b.product_id = a.product_id AND b.session_id = a.session_id)
             " };
@@ -613,17 +610,6 @@ impl BatchRead for StepCheck {
                 StepProbe::classify(EmptyStep((rev, head, config, used, remaining), started), product, kind),
             _ => StepProbe::LockedRead(None),
         }).collect())
-    }
-}
-
-fn validate_identity(session_id: &str, agent_id: &str, run_id: &str) -> Result<(), StoreError> {
-    if [session_id, agent_id, run_id]
-        .into_iter()
-        .all(valid_identifier)
-    {
-        Ok(())
-    } else {
-        Err(StoreError::InvalidIdentity)
     }
 }
 

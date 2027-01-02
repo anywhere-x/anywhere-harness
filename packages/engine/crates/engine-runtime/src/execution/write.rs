@@ -33,7 +33,12 @@ use super::{
 pub(super) mod compaction;
 
 const CONFIRM_TIMEOUT: Duration = Duration::from_secs(2);
-pub(super) const COMMIT_WINDOW: Duration = Duration::from_secs(3);
+/// How long a commit batch may stay open before its write is refused. The
+/// integration tests read it so a case that needs the window to have elapsed
+/// waits for this value rather than a hand-copied number. `pub` rather than
+/// `pub(crate)` because the integration tests sit outside the crate and reach
+/// it through `execution::COMMIT_WINDOW`.
+pub const COMMIT_WINDOW: Duration = Duration::from_secs(3);
 
 fn commit_backoff() -> impl Iterator<Item = Duration> {
     [25, 75, 175]
@@ -872,7 +877,10 @@ async fn confirm_ambiguous_commit(
     }
 }
 
-pub(super) fn check_commit_window(write_by: Instant) -> Result<(), StoreError> {
+/// Whether the batch's write window is still open at `write_by`. Exposed so a
+/// test can prove, through the Runtime's own check, that a window has elapsed.
+/// `pub` for the same reason as `COMMIT_WINDOW`: the integration tests are outside the crate.
+pub fn check_commit_window(write_by: Instant) -> Result<(), StoreError> {
     if Instant::now() >= write_by {
         return Err(StoreError::Retryable(Box::new(std::io::Error::new(
             std::io::ErrorKind::TimedOut,

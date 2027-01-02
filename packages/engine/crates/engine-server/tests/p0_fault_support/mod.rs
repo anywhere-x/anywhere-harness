@@ -939,23 +939,6 @@ impl Running<'_, '_> {
         );
     }
 
-    /// The same submission with a caller-supplied request configuration, for
-    /// a case whose tools need a declared Device and workspace.
-    #[cfg(feature = "exact-fault-hooks")]
-    pub(super) fn submit_with_config(&self, request_id: &str, config: &Value) {
-        let sent = self.post("/sessions/inputs/submit", &json!({
-            "session_id": self.session,
-            "request_id": request_id,
-            "input": {"kind":"message", "text":"p0 fixture input"},
-            "config": config,
-        }));
-        assert_eq!(sent.status, 200, "message intake: {}", sent.body);
-        assert_eq!(
-            sent.body,
-            json!({"request_id":request_id, "status":"accepted"})
-        );
-    }
-
     pub(super) fn session_timeline(&self) -> Value {
         let reply = self.post(
             "/sessions/timeline/read",

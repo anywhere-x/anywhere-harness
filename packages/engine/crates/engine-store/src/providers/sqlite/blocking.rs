@@ -31,6 +31,12 @@ mod patrol;
 
 impl SqliteProvider {
     async fn read_inbox_status(&self, run: BlockRun<'_>, for_yield: bool) -> Result<InboxWaitStatus, StoreError> {
+        if ![run.session_id, run.agent_id, run.run_id]
+            .into_iter()
+            .all(valid_identifier)
+        {
+            return Err(StoreError::InvalidIdentity);
+        }
         let reservation = self.observations.reserve()?;
         let (session_id, agent_id, run_id, lease) = (
             run.session_id.to_owned(), run.agent_id.to_owned(), run.run_id.to_owned(), run.lease.clone(),
@@ -52,21 +58,26 @@ impl SqliteProvider {
             } else {
                 // A-07 includes durable sources only. Ordinary user messages
                 // cannot be predicted, and stops do not produce any inbox input here.
+                // A-07③'s "wakeable task" is D-07's wakeable inbox item: the
+                // same `idle_wake_input` predicate every idle wake on this
+                // provider uses (the wake flag, and a machine delivery only
+                // when the child's last run completed), so the wait criterion
+                // is never narrower than the wake it waits for.
                 let pending = super::delivery::has_waitable_delivery(&tx, target, &state.product_id)?;
                 let active_source: bool = if pending {
                     true
                 } else {
-                    tx.prepare_cached(
+                    tx.prepare_cached(concat!(
                         "SELECT EXISTS (SELECT 1 FROM view_agent AS child
                            WHERE child.session_id = ?1 AND child.parent_agent_id = ?2
                              AND child.product_id = ?3 AND child.creation_state = 'created'
                              AND (child.status = 'running' OR (child.status = 'idle' AND EXISTS (
                                 SELECT 1 FROM inbox AS i WHERE i.session_id = child.session_id
                                   AND i.agent_id = child.agent_id AND i.product_id = child.product_id
-                                  AND i.kind = 'user_message' AND i.wake = 1
+                                  AND ", super::delivery_intake::idle_wake_input!("child.last_outcome"), "
                              )))) OR EXISTS (SELECT 1 FROM background_process
                                               WHERE session_id = ?1 AND agent_id = ?2 AND product_id = ?3)",
-                    )?.query_row(params![session_id, agent_id, state.product_id], |row| row.get(0))?
+                    ))?.query_row(params![session_id, agent_id, state.product_id], |row| row.get(0))?
                 };
                 if active_source { InboxWaitStatus::Waitable } else { InboxWaitStatus::NoSource }
             };
