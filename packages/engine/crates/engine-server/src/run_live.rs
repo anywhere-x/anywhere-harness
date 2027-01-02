@@ -308,6 +308,30 @@ impl<S: LeaseStore + CommittedDocsStore + Clone + 'static> RunLive<S> {
         repair: Option<ObservationRepair>,
         trace: Option<Arc<crate::bench_trace::Trace>>,
     ) -> Self {
+        Self::start_inner(store, bus, stopping, repair, trace, None)
+    }
+
+    /// Test-only: start with the publisher held back until `resume` turns
+    /// `true`, so a test can fill the command channel the way a stalled
+    /// publication would and observe what the queue does under that pressure.
+    #[cfg(test)]
+    pub(crate) fn start_stalled(
+        store: S,
+        bus: SharedMessageBus,
+        stopping: watch::Receiver<bool>,
+        resume: watch::Receiver<bool>,
+    ) -> Self {
+        Self::start_inner(store, bus, stopping, None, None, Some(resume))
+    }
+
+    fn start_inner(
+        store: S,
+        bus: SharedMessageBus,
+        stopping: watch::Receiver<bool>,
+        repair: Option<ObservationRepair>,
+        trace: Option<Arc<crate::bench_trace::Trace>>,
+        stall: Option<watch::Receiver<bool>>,
+    ) -> Self {
         let (commands, receive) = mpsc::channel(PROGRESS_SLOTS + CONTROL_SLOTS);
         let (receipts, controls) = watch::channel(ControlReceipts::default());
         let worker_repair = repair.clone();
@@ -319,6 +343,13 @@ impl<S: LeaseStore + CommittedDocsStore + Clone + 'static> RunLive<S> {
         let model_redactor: Arc<Mutex<Option<Arc<OutputRedactor>>>> = Arc::new(Mutex::new(None));
         let worker_redactor = model_redactor.clone();
         let worker = tokio::spawn(async move {
+            if let Some(mut resume) = stall {
+                while !*resume.borrow_and_update() {
+                    if resume.changed().await.is_err() {
+                        return;
+                    }
+                }
+            }
             consume(store, bus, receive, controls, worker_repair, &stopped, worker_commits, worker_stop, trace, worker_redactor).await;
             stopped.store(true, Ordering::Release);
         });

@@ -649,7 +649,9 @@ async fn until<T>(mut check: impl FnMut() -> Option<T>) -> T {
             Instant::now() < deadline,
             "fixture did not reach expected state"
         );
-        sleep(Duration::from_millis(50)).await;
+        // 10 ms: an in-process SQLite query (the tiering in AGENTS.md). The
+        // 50 ms tier is for an HTTP round trip, which this poll never makes.
+        sleep(Duration::from_millis(10)).await;
     }
 }
 

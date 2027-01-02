@@ -41,7 +41,7 @@ use anywhere_engine_store::{
         CompactionOperation, CompactionReceipt, CompactionResult, CompactionScope, CompactionStore,
         CompactionTrigger, DeliveryCommitStore,
         InboxWaitStatus, LeaseClaim, LeaseGrant, LeaseReadPurpose, LeaseStatus, LeaseStore, LeaseToken, NewSession, OpenedRun,
-        PreparedUserMessage, ProductSource, ReplayReceipt, RunClaimStore, RunCommit,
+        PendingStop, PreparedUserMessage, ProductSource, ReplayReceipt, RunClaimStore, RunCommit,
         RunCommitOutcome, RunCommitRow, RunCommitStore, RunIntakeStore, RunRowKind, RunSnapshot,
         RunVersion, RunWriteGuard, SessionAdmission, StepIntake, StopAgent, StopOutcome, StopStore,
         StoreError, SubjectSpan, SuspendOutcome, WaitAnswer,
@@ -1146,6 +1146,9 @@ struct ProbeStore<'a> {
     renew_attempts: AtomicUsize,
     status_checked: Notify,
     status_queries: AtomicUsize,
+    /// `has_pending_stop` reads the Store answered for a stop hint that named
+    /// a delivery (L-06): one per hint round that carried a delivery id.
+    pending_stop_queries: AtomicUsize,
     /// Purpose declared by the caller for each `lease_status` read (step 0.4).
     lease_read_purposes: Mutex<Vec<Option<LeaseReadPurpose>>>,
     step_intakes: AtomicUsize,
@@ -1256,6 +1259,7 @@ impl<'a> ProbeStore<'a> {
             renew_attempts: AtomicUsize::new(0),
             status_checked: Notify::new(),
             status_queries: AtomicUsize::new(0),
+            pending_stop_queries: AtomicUsize::new(0),
             lease_read_purposes: Mutex::new(Vec::new()),
             step_intakes: AtomicUsize::new(0),
             compaction_reads: AtomicUsize::new(0),
@@ -1373,6 +1377,11 @@ impl LeaseStore for ProbeStore<'_> {
         let status = self.sql.lease_status(session, agent, token).await;
         self.status_checked.notify_one();
         status
+    }
+
+    async fn has_pending_stop(&self, hint: PendingStop<'_>) -> Result<bool, StoreError> {
+        self.pending_stop_queries.fetch_add(1, Ordering::SeqCst);
+        self.sql.has_pending_stop(hint).await
     }
 
     async fn release_lease(
@@ -4415,6 +4424,127 @@ async fn committed_stop_hint_cancels_the_actual_resumed_run_before_renewal() {
         0
     );
     assert_eq!(fixture.column("SELECT count(*) FROM journal WHERE type = 'run.ended' AND json_extract(content, '$.stop_reason.kind') = 'user_stopped'"), 1);
+}
+
+// A stop hint that lands before the Run is bound — the dispatcher's `Opening`
+// state parks it in the watch slot — is still the first thing the bound Run
+// checks: the slot holds the latest value, so `mark_changed` after binding
+// releases that value to the first round rather than consuming it. The hint
+// names this Run, its lease is intact, so the Run continues and pays exactly
+// one independent lease read for it.
+// @proves L-06 S-05
+#[tokio::test]
+async fn a_stop_hint_parked_before_the_run_is_bound_is_checked_once_on_binding() {
+    let fixture = Fixture::start(&json!({"model":{"name":"fixture"}})).await;
+    seed_original_run(&fixture).await;
+    let store = ProbeStore::new(&fixture);
+    let model = LingerModel::default();
+    let tool = ReceiptTool::default();
+    let target = AdvanceTarget {
+        proposed_run_id: "not-the-persisted-run",
+        ..fixture.target()
+    };
+    let (hints, rx) = watch::channel(None);
+    // The hint arrives while no Run is bound yet: it names the Run the claim
+    // is about to resume, and it is in the slot before `advance` is first polled.
+    let resumed = RunIdentity {
+        product_id: PRODUCT.product_id.to_owned(),
+        session_id: fixture.session.clone(),
+        agent_id: "m".into(),
+        run_id: "r-original".into(),
+    };
+    hints.send_replace(Some(StopHint { run: resumed.clone(), delivery_id: None }));
+    let mut driver = pin!(advance_with_stop_hints(
+        &store,
+        target,
+        &model,
+        &tool,
+        pending(),
+        rx
+    ));
+    until_gate(&model.started, driver.as_mut()).await;
+    assert_eq!(
+        model.run.lock().unwrap().as_ref().unwrap().run_id,
+        "r-original",
+        "the claim resumed the Run the parked hint names"
+    );
+    // The parked hint is checked on binding, independently of the model call:
+    // by the time the first model request is in flight that round is over.
+    until_gate(&store.status_checked, driver.as_mut()).await;
+    assert_eq!(store.status_queries.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        *store.lease_read_purposes.lock().unwrap(),
+        [Some(LeaseReadPurpose::Independent)],
+    );
+    // Step 0.4: the read is independent. The lease holds, so nothing stops.
+    assert_pending(driver.as_mut()).await;
+    assert!(!model.dropped.load(Ordering::SeqCst));
+    // A second hint for the same Run is a second round, not a replay of the first.
+    hints.send_replace(Some(StopHint { run: resumed, delivery_id: None }));
+    until_gate(&store.status_checked, driver.as_mut()).await;
+    assert_eq!(store.status_queries.load(Ordering::SeqCst), 2);
+    drop(hints);
+    model.finish.notify_one();
+    let result = tokio::time::timeout(LIMIT, driver).await.unwrap().unwrap();
+    assert!(
+        matches!(result, AdvanceOutcome::Finished { run, terminal: Terminal::ModelCompleted } if run.run_id == "r-original")
+    );
+}
+
+// The same parked hint, now naming a delivery: the binding round asks the
+// Store whether that stop is still pending (L-06), once, before the model
+// request is in flight — so a stop committed while the Run was unbound is
+// honoured by the Run that resumes, not only by the lease it holds.
+// @proves L-06 S-05
+#[tokio::test]
+async fn a_parked_stop_hint_naming_a_delivery_reads_the_pending_stop_on_binding() {
+    let fixture = Fixture::start(&json!({"model":{"name":"fixture"}})).await;
+    seed_original_run(&fixture).await;
+    let store = ProbeStore::new(&fixture);
+    let model = LingerModel::default();
+    let tool = ReceiptTool::default();
+    let target = AdvanceTarget {
+        proposed_run_id: "not-the-persisted-run",
+        ..fixture.target()
+    };
+    let (hints, rx) = watch::channel(None);
+    let resumed = RunIdentity {
+        product_id: PRODUCT.product_id.to_owned(),
+        session_id: fixture.session.clone(),
+        agent_id: "m".into(),
+        run_id: "r-original".into(),
+    };
+    hints.send_replace(Some(StopHint { run: resumed, delivery_id: Some("delivery-parked".into()) }));
+    let mut driver = pin!(advance_with_stop_hints(
+        &store,
+        target,
+        &model,
+        &tool,
+        pending(),
+        rx
+    ));
+    until_gate(&model.started, driver.as_mut()).await;
+    until_gate(&store.status_checked, driver.as_mut()).await;
+    assert_eq!(store.status_queries.load(Ordering::SeqCst), 1);
+    // The pending-stop read follows the lease read inside the same round, so it
+    // lands a poll after `status_checked`: wait on the condition, not a delay.
+    tokio::time::timeout(LIMIT, async {
+        while store.pending_stop_queries.load(Ordering::SeqCst) < 1 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the parked delivery is asked of the Store once the Run is bound");
+    assert_eq!(store.pending_stop_queries.load(Ordering::SeqCst), 1);
+    // No stop is pending for this delivery, so the Run continues.
+    assert_pending(driver.as_mut()).await;
+    assert!(!model.dropped.load(Ordering::SeqCst));
+    drop(hints);
+    model.finish.notify_one();
+    let result = tokio::time::timeout(LIMIT, driver).await.unwrap().unwrap();
+    assert!(
+        matches!(result, AdvanceOutcome::Finished { run, terminal: Terminal::ModelCompleted } if run.run_id == "r-original")
+    );
 }
 
 // @scenario lease-recovery-clock@f0488277854984c9

@@ -631,18 +631,13 @@ pub(super) struct AgentState {
 }
 
 impl AgentState {
+    /// The shared active-Run guard (`store::run::require_active_run`).
     pub(super) fn require_active(&self, run_id: &str) -> Result<(), StoreError> {
-        if self.status != "running" || self.run_id.as_deref() != Some(run_id) {
-            return Err(StoreError::RequestConflict);
-        }
-        if self.config_seq == 0 {
-            return Err(StoreError::InconsistentState);
-        }
-        Ok(())
+        crate::store::run::require_active_run(&self.status, self.run_id.as_deref(), run_id)
     }
 
     pub(super) fn open_pointers(&self) -> Result<Option<OpenPointers>, StoreError> {
-        OpenPointers::decode(
+        crate::store::run::decode_open_pointers(
             self.open_model_seq,
             self.open_model_outcome.as_deref(),
             self.open_tools.as_deref(),
@@ -1275,8 +1270,11 @@ async fn read_active_snapshot(
         context_coordinates,
         compaction,
         // The persisted declaration is the baseline for the next config patch;
-        // the snapshot hands Runtime the view derived from it.
-        config: runtime_config(state.read_config()?.as_ref())?.ok_or(StoreError::InconsistentState)?,
+        // the snapshot hands Runtime the view derived from it. `read_config`
+        // has already refused a configuration without a position or a position
+        // without its configuration; a Run started by a machine delivery before
+        // any product input declared one (D-07) reads with an empty view.
+        config: runtime_config(state.read_config()?.as_ref())?.unwrap_or_default(),
         config_seq: state.config_seq,
         tool_state,
         elapsed_wall_seconds,

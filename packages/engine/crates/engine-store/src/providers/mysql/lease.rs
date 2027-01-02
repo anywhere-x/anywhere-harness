@@ -89,6 +89,8 @@ impl LeaseStore for MysqlProvider {
         }).await
     }
 
+    /// L-05. Release only the matching credential. A handoff with a CP-09
+    /// registration expires the claim and leaves the operation for its successor.
     async fn release_lease(
         &self,
         session_id: &str,
@@ -98,16 +100,35 @@ impl LeaseStore for MysqlProvider {
         self.bounded(async {
             let mut conn = self.begin_locked(session_id).await?;
             // L-05 permits releasing the exact credential even after expiry or archive.
-            let deleted =
-                query("DELETE FROM lease WHERE session_id = ? AND agent_id = ? AND token = ?")
-                    .bind(session_id)
-                    .bind(agent_id)
-                    .bind(&token.0)
-                    .execute(&mut *conn)
-                    .await
-                    .map_err(backend)?;
+            let deleted = query(
+                "DELETE FROM lease WHERE session_id = ? AND agent_id = ? AND token = ?
+                   AND compaction IS NULL",
+            )
+            .bind(session_id)
+            .bind(agent_id)
+            .bind(&token.0)
+            .execute(&mut *conn)
+            .await
+            .map_err(backend)?;
+            if deleted.rows_affected() == 1 {
+                conn.commit().await?;
+                return Ok(true);
+            }
+            let expired = query(concat!(
+                "UPDATE lease SET expires_at = ",
+                db_now!(),
+                " WHERE session_id = ? AND agent_id = ? AND token = ?
+                   AND compaction IS NOT NULL AND expires_at > ",
+                comparison_now!()
+            ))
+            .bind(session_id)
+            .bind(agent_id)
+            .bind(&token.0)
+            .execute(&mut *conn)
+            .await
+            .map_err(backend)?;
             conn.commit().await?;
-            Ok(deleted.rows_affected() == 1)
+            Ok(expired.rows_affected() == 1)
         })
         .await
     }

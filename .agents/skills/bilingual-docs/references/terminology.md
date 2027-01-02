@@ -88,7 +88,7 @@
 | sandbox escape | 脱箱 | 命令类工具显式申请不带路径沙箱执行。不要译作 escape、越权。 |
 | bare run | 裸跑 | 不带路径沙箱策略执行的那一种形态（见 wording.md「无沙箱策略」）。动词 run bare，名词 a bare run；不译 unsandboxed、no-sandbox execution。 |
 | tool | 工具 | — |
-| core tool | 核心工具 | 引擎内置的八个常规工具。 |
+| core tool | 核心工具 | 引擎内置的九个常规工具。 |
 | orchestration tool | 编排工具 | 引擎自己提供的七个子代理相关工具。 |
 | tool source | 工具源 | 工具的来源声明。 |
 | tool manifest | 工具清单 | — |

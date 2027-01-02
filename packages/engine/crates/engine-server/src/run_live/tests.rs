@@ -1594,6 +1594,61 @@ async fn a_full_progress_queue_does_not_hide_the_next_model_step() {
     live.join().await;
 }
 
+// A fragment that finds a free slot but a full command channel — a publication
+// stalled behind control traffic — is refused for the same reason as one that
+// finds no slot, and the consequence is the same and is deliberate: the
+// refused fragment is gone (its slot permit is dropped with it), so the rest
+// of this `(step, attempt)` is dropped too. Delivering a later fragment
+// without it would leave a hole in the text that every later `append` offset
+// misreports (SV-13). This pins that the two capacity refusals are one
+// decision, and that neither leaks a slot.
+// @proves SV-13
+#[tokio::test]
+async fn a_fragment_refused_by_a_full_channel_drops_the_rest_of_the_attempt_like_a_full_slot() {
+    let fixture = Fixture::new().await;
+    let (resume, held) = watch::channel(false);
+    let live = RunLive::start_stalled(fixture.store.clone(), fixture.bus.clone(), fixture.stop.subscribe(), held);
+    live.bind(&fixture.run, &fixture.lease, fixture.version);
+    // The Bind holds one place. Fill the rest with control traffic, which
+    // takes a channel place and no progress slot, until the channel is full
+    // while every progress slot is still free.
+    while live.commands.capacity() > 0 {
+        live.send_control(Command::CompactionDispatched(LiveItem {
+            key: "live:run:1:compaction".into(), run_id: fixture.run.run_id.clone(), step: 1,
+            started_at: 1.0, details: LiveKind::Compaction { label: "fixture".into() },
+        })).expect("room in the channel until it is full");
+    }
+    assert_eq!(live.commands.capacity(), 0, "the channel is full");
+    assert_eq!(live.slots.available_permits(), PROGRESS_SLOTS, "and every progress slot is free");
+
+    // The attempt's own first record is refused here, before any text exists.
+    live.progress(fixture.event(RunProgressKind::AttemptStarted));
+    assert_eq!(
+        live.progress_queue.lock().unwrap().dropped_model_through,
+        Some((1, 1)),
+        "a refusal with a free slot and a full channel drops the attempt exactly as a full slot does"
+    );
+    assert_eq!(live.slots.available_permits(), PROGRESS_SLOTS, "the refused fragment's slot goes back at once");
+    // Text that follows is refused without touching the channel or a slot, so
+    // it can never be published after the refused record as a hole-free prefix.
+    live.progress(fixture.event(RunProgressKind::TextDelta("after the refusal")));
+    assert_eq!(live.commands.capacity(), 0);
+    assert_eq!(live.slots.available_permits(), PROGRESS_SLOTS);
+
+    // Release the publisher: what it drains is the control traffic only. No
+    // model record of this attempt was ever queued, so nothing of it is
+    // published and no `append` can name an offset the consumer did not see.
+    resume.send_replace(true);
+    timeout(Duration::from_secs(5), async {
+        while live.commands.capacity() < PROGRESS_SLOTS + CONTROL_SLOTS {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the publisher drains the held traffic");
+    live.join().await;
+}
+
 #[tokio::test]
 async fn a_dropped_model_fragment_does_not_hide_a_retry_or_later_tools_in_the_same_step() {
     let fixture = Fixture::new().await;

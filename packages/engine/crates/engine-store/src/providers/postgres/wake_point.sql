@@ -1,3 +1,6 @@
+-- A wake template. The two idle-wake placeholders are rendered from the
+-- provider's one idle-wake predicate (providers/postgres/delivery_intake.rs,
+-- idle_wake_input!); no copy of that predicate is written here.
 SELECT a.session_id, a.agent_id, a.product_id, a.status = 'idle' AS idle
 FROM view_agent AS a
 WHERE a.session_id = $1 AND a.agent_id = $2 AND a.product_id = $3
@@ -12,6 +15,6 @@ WHERE a.session_id = $1 AND a.agent_id = $2 AND a.product_id = $3
   AND ((a.status = 'running' AND a.blocks IS NULL) OR (a.status = 'idle' AND EXISTS (
       SELECT 1 FROM inbox AS i WHERE i.session_id = a.session_id AND i.agent_id = a.agent_id
         AND i.product_id = a.product_id
-        AND i.wake AND i.kind IN ('user_message', 'subagent_message', 'subagent_result', 'background_process')
-        AND (i.kind = 'user_message' OR COALESCE(a.last_outcome = 'completed', true))
+        AND {idle_wake_row}
+        AND {idle_wake_outcome}
   )))

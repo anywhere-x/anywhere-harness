@@ -266,6 +266,8 @@ impl LeaseStore for PostgresProvider {
         })).await
     }
 
+    /// L-05. Release only the matching credential. A handoff with a CP-09
+    /// registration expires the claim and leaves the operation for its successor.
     async fn release_lease(
         &self,
         session_id: &str,
@@ -276,15 +278,31 @@ impl LeaseStore for PostgresProvider {
         self.write(Some(session_id), move |connection| {
             Box::pin(async move {
                 let deleted = query(
-                    "DELETE FROM lease WHERE session_id = $1 AND agent_id = $2 AND token = $3",
+                    "DELETE FROM lease WHERE session_id = $1 AND agent_id = $2 AND token = $3
+                       AND compaction IS NULL",
                 )
-                .bind(session)
-                .bind(agent)
-                .bind(token.0)
+                .bind(&session)
+                .bind(&agent)
+                .bind(&token.0)
+                .execute(&mut *connection)
+                .await
+                .map_err(StoreError::backend)?;
+                if deleted.rows_affected() == 1 {
+                    return Ok(true);
+                }
+                let expired = query(concat!(
+                    "UPDATE lease SET expires_at = EXTRACT(EPOCH FROM pg_catalog.clock_timestamp())::double precision",
+                    " WHERE session_id = $1 AND agent_id = $2 AND token = $3
+                       AND compaction IS NOT NULL AND expires_at > ",
+                    comparison_now!()
+                ))
+                .bind(&session)
+                .bind(&agent)
+                .bind(&token.0)
                 .execute(connection)
                 .await
                 .map_err(StoreError::backend)?;
-                Ok(deleted.rows_affected() == 1)
+                Ok(expired.rows_affected() == 1)
             })
         })
         .await

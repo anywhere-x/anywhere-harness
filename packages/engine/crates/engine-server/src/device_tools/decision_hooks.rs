@@ -13,6 +13,7 @@ use anywhere_engine_runtime::{
 use anywhere_engine_store::store::ApprovalReviewer;
 use serde_json::{Map, Value, json};
 use std::cell::RefCell;
+use std::sync::Arc;
 
 use super::{BoundDeviceTools, Failure};
 use crate::pre_compact::decision_hooks::{self, Approval, PreTool, Round};
@@ -95,7 +96,12 @@ impl BoundDeviceTools<'_> {
         if arguments_truncated || reason_truncated {
             body["truncated"] = json!(true);
         }
-        let hook_states = APPROVAL_ROUND.try_with(|round| round.hook_states.clone()).unwrap_or_default();
+        // The round owns the state for the whole call; an approval consultation
+        // reads it through the shared handle: one reference-count bump, never
+        // a copy of the state itself.
+        let empty = HookStates::new();
+        let shared = APPROVAL_ROUND.try_with(|round| Arc::clone(&round.hook_states)).ok();
+        let hook_states = shared.as_deref().unwrap_or(&empty);
         let Some(round) = hooks.http.approval(
             self.hook_scope(), hooks.secrets, &handlers, &body, &hook_states,
         ).await?
@@ -126,7 +132,7 @@ impl BoundDeviceTools<'_> {
 // snapshot and drafts to this one call future, including when a tool batch
 // prepares calls concurrently or the Runtime cancels an in-flight consultation.
 struct ApprovalRound {
-    hook_states: HookStates,
+    hook_states: Arc<HookStates>,
     applied: RefCell<Vec<HookApplied>>,
 }
 
@@ -144,7 +150,7 @@ pub(super) async fn prepare_for_run_with_hooks(
 ) -> Result<(ToolAuthorization, Vec<HookApplied>), PortError> {
     use anywhere_engine_runtime::execution::RunTools;
     APPROVAL_ROUND.scope(ApprovalRound {
-        hook_states: hook_states.clone(), applied: RefCell::new(Vec::new()),
+        hook_states: Arc::new(hook_states.clone()), applied: RefCell::new(Vec::new()),
     }, async {
         let authorization = bound.prepare_for_run(config, call, context, preparation).await?;
         let mut applied = APPROVAL_ROUND.with(|round| round.applied.take());

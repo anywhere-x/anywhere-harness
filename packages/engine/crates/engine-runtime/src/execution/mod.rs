@@ -516,6 +516,15 @@ pub trait RunTools: Sync {
         false
     }
 
+    /// Whether this adapter consults the `pre_tool` / `approval` decision chain
+    /// (HK-03 / HK-05) with the committed hook state. The Runtime builds that
+    /// state only when this answers `true` and the config declares one of the two
+    /// timings; otherwise the call's committed state is never read, so the deep
+    /// copy is never made.
+    fn decision_hooks_enabled(&self) -> bool {
+        false
+    }
+
     fn step_boundary<'a>(
         &'a self,
         _request: StepBoundaryRequest<'a>,

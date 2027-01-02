@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { basename } from 'node:path';
 import test from 'node:test';
 import { parseWeights } from '../.agents/skills/develop-harness/scripts/parallel-rust-tests.mjs';
-import { curatedTargetWeights, isolatedHeavyGroups, partitionNodeStage, rustTestBudget, rustTestScheduling, testSlots } from './rust-test-scheduling.mjs';
+import { curatedTargetWeights, isolatedHeavyGroups, lptShards, partitionNodeStage, rustTestBudget, rustTestScheduling, testSlots } from './rust-test-scheduling.mjs';
 
 test('the default Rust schedule uses 80% of available CPUs with no overrides', () => {
   for (const [cpus, platform, budget] of [[15, 'darwin', 12], [4, 'linux', 3], [64, 'linux', 51], [1, 'linux', 1]]) {
@@ -66,26 +66,31 @@ test('the curated plan is empty on Windows and on a one-job budget', () => {
   for (const [selector] of isolatedHeavyGroups) assert.ok(plan.includes(selector + '='));
 });
 
-test('delivery_scenarios runs four isolated case threads and the plan still fits the budget', () => {
+test('delivery_scenarios runs three isolated case threads and the plan still fits the budget', () => {
   // Its 18 cases each own an Engine process, a temporary root and port 0, so
   // they are independent. Two of them wait for the pump's fault report, a
-  // period the fixture now shortens; with two threads the rest drained early
-  // and left the slots idle. Four is the most this target may charge on the
-  // 12-slot reference machine, so the curated plan must carry exactly that.
-  assert.equal(isolatedHeavyGroups.get('--test delivery_scenarios'), 4);
+  // period the fixture now shortens, and that made the target short (6.0 s
+  // measured). Weight 4 needs four contiguous free slots, so the target started
+  // last and finished the window; weight 3 is the most that still runs all 18
+  // cases without queuing (18 / 3 = 6 whole rounds).
+  assert.equal(isolatedHeavyGroups.get('--test delivery_scenarios'), 3);
+  // The "no case queues" claim: the case count divides by the weight.
+  assert.equal(18 % isolatedHeavyGroups.get('--test delivery_scenarios'), 0);
+  // A weight of 4 would leave two cases queued behind a finished thread.
+  assert.notEqual(18 % 4, 0);
   const plan = curatedTargetWeights({}, 12, 'darwin');
-  assert.ok(plan.split(';').includes('--test delivery_scenarios=4'));
+  assert.ok(plan.split(';').includes('--test delivery_scenarios=3'));
   // A weight above the budget cannot be charged in full, but the target must not
   // lose its scheduling note on a small machine: it is clamped to the budget,
   // not dropped. Dropping it sent the slowest targets back to one case at a
   // time exactly where there are the fewest slots to spare.
   const clamp = (budget) => Object.fromEntries(curatedTargetWeights({}, budget, 'linux').split(';')
     .filter(Boolean).map(entry => entry.split('=')));
-  assert.equal(clamp(3)['--test delivery_scenarios'], '3');
   assert.equal(clamp(3)['--test bash_device_process'], '3');
   assert.equal(clamp(2)['--test delivery_scenarios'], '2');
   // Weights within the budget are unchanged, and every entry is still parseable
   // against that budget (the parser rejects anything above it).
+  assert.equal(clamp(3)['--test delivery_scenarios'], '3');
   assert.equal(clamp(3)['--test dispatch_subagent'], '3');
   assert.equal(clamp(3)['--lib'], '2');
   assert.equal(clamp(3)['--test execution'], '2');
@@ -111,6 +116,50 @@ test('Node and Rust reclaim slots from the same 80 percent limit', async () => {
   assert.equal(started, true);
   assert.equal(slots.peak, 12);
   releaseRust();
+});
+
+test('a two-shard Node stage splits by longest-first on the previous run\u0027s case counts', () => {
+  // The parity split this replaces, measured on `18368af`: 165 cases in one
+  // child and 214 in the other, so the second child carried the stage alone
+  // for the difference. Case count is the weight because the result file
+  // records each file\u0027s cases and not its duration.
+  const files = ['a', 'b', 'c', 'd', 'e', 'f'];
+  const weights = { a: 49, b: 45, c: 44, d: 29, e: 28, f: 24 };
+  const shards = lptShards(files, weights, 2);
+  const load = shard => shard.reduce((sum, file) => sum + weights[file], 0);
+  // By hand: a→0 (49), b→1 (45), c→1 (89), d→0 (78), e→0 (106), f→1 (113). The
+  // total is 219, and no subset sums to 110 or 109, so 7 is the smallest gap.
+  assert.deepEqual(shards, [['b', 'c', 'f'], ['a', 'd', 'e']]);
+  assert.deepEqual(shards.map(load), [113, 106]);
+  // Heaviest shard first, which is the order `runNodeTests` asks for.
+  assert.ok(load(shards[0]) >= load(shards[1]));
+  // Exactly once, every file, nothing invented.
+  assert.deepEqual(shards.flat().sort(), files);
+  assert.equal(new Set(shards.flat()).size, files.length);
+  // The same input gives the same split, whatever order it arrives in.
+  assert.deepEqual(lptShards([...files].reverse(), weights, 2), shards);
+  // The input is not reordered by the sort.
+  assert.deepEqual(files, ['a', 'b', 'c', 'd', 'e', 'f']);
+  // A weight of 0 is a real count (a file whose run collected no case); the
+  // split still covers it and does not fall back.
+  assert.deepEqual(lptShards(files, { ...weights, f: 0 }, 2).flat().sort(), files);
+});
+
+test('the longest-first split declines when the history is incomplete, so the caller keeps its parity split', () => {
+  const files = ['a', 'b'];
+  // No history at all: a first run, or a result file that could not be read.
+  assert.equal(lptShards(files, {}, 2), null);
+  assert.equal(lptShards(files, undefined, 2), null);
+  // One file the history does not know: a new test file. Balancing the rest
+  // would be a split made on half a picture, so it declines as a whole.
+  assert.equal(lptShards(files, { a: 10 }, 2), null);
+  // A count that is not a natural number is not a case count.
+  for (const bad of [-1, 1.5, NaN, '10', null]) {
+    assert.equal(lptShards(files, { a: 10, b: bad }, 2), null, String(bad));
+  }
+  // Fewer files than shards leaves a shard empty; the caller drops it.
+  assert.deepEqual(lptShards(['a'], { a: 3 }, 2), [['a'], []]);
+  assert.throws(() => lptShards(files, { a: 1, b: 1 }, 0), /positive shard count/);
 });
 
 // Two ordinary lanes and one serial media chain cover the fixed-MCP files.

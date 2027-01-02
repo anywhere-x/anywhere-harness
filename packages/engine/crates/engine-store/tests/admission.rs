@@ -5,7 +5,8 @@ use anywhere_engine_store::{
     store::{
         ArchiveSession, ArchiveStore, ArchiveTarget, CreateSessionWithBackground, CreationBackground, InboxReceipt,
         LeaseStore, MessageAdmission, NewSession, PreparedUserMessage, PendingCompactionConfig, PendingMessagePreflight, ProductSource,
-        RunIntakeStore, ScheduledAdmission, ScheduledAdmissionStore, SessionAdmission, StoreError,
+        NormalizedImage, RunIntakeStore, ScheduledAdmission, ScheduledAdmissionStore, SessionAdmission,
+        StoreError,
         observe::ObserveStore,
     },
 };
@@ -545,6 +546,92 @@ async fn a_used_key_rejects_content_changes_and_the_write_checks_product_ownersh
         .query_row("SELECT config FROM inbox WHERE request_id = 'input-1'", [], |row| row.get(0))
         .unwrap();
     assert_eq!(config(&stored), prepared);
+}
+
+// @proves RQ-01 SK-03
+// @scenario inbox-races@343c43aef07d87e4
+#[tokio::test]
+async fn a_pending_request_id_keeps_the_first_admission_whatever_the_retry_carries() {
+    // RQ-01, SK-03: product input is deduplicated by session while it is
+    // pending, and the same id returns the original admission result *and
+    // keeps the content of the first admission*. The pending request number
+    // is an idempotency key, not a content fingerprint: a retry that differs
+    // in body, configuration, metadata, attachments or compaction intent is
+    // answered with the first receipt and changes nothing. ("The same id with
+    // different content is refused" belongs to the request numbers that name
+    // one durable fact: session creation, SK-01, and rewind, RW-09.)
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("engine.db");
+    open_fixture(&path);
+    let (provider, id) = created(&path, session()).await;
+    let prepared = declaration("same");
+    let request = message(&id, &prepared);
+    let (agent, receipt) = delivered(&provider, request).await;
+    assert_eq!(agent, "m");
+    let observer = read_only(&path);
+    let revision = count(&observer, "SELECT rev FROM view_agent");
+    let metadata = serde_json::json!({"trace": {"step": [2, 1]}, "tags": []});
+    let image = NormalizedImage {
+        device_id: "test-device".into(),
+        path: format!("/fixture/media/{:0>64x}.png", 0),
+        mime_type: "image/png".into(),
+        filename: "user-image-0.png".into(),
+        size: 1_024,
+        tokens_estimated: Some(64),
+    };
+    // Same content: the original receipt.
+    let (_, same) = submit(&provider, message(&id, &prepared)).await;
+    assert_eq!(same.admission, MessageAdmission::AlreadyDelivered(receipt));
+    // Different body.
+    let (_, changed) = submit(&provider, PreparedUserMessage { body: "different", ..request }).await;
+    assert_eq!(changed.admission, MessageAdmission::AlreadyDelivered(receipt), "body");
+    // Different title.
+    let (_, changed) = submit(&provider, PreparedUserMessage { title: Some("different"), ..request }).await;
+    assert_eq!(changed.admission, MessageAdmission::AlreadyDelivered(receipt), "title");
+    // Different configuration.
+    let (_, changed) = submit(
+        &provider,
+        PreparedUserMessage { config: &declaration("different"), ..request },
+    )
+    .await;
+    assert_eq!(changed.admission, MessageAdmission::AlreadyDelivered(receipt), "config");
+    // Different metadata.
+    let (_, changed) = submit(
+        &provider,
+        PreparedUserMessage { metadata: metadata.as_object(), ..request },
+    )
+    .await;
+    assert_eq!(changed.admission, MessageAdmission::AlreadyDelivered(receipt), "metadata");
+    // Different attachments.
+    let (_, scheduled) = provider
+        .submit_pending_message_with_images(request, &[image])
+        .await
+        .unwrap();
+    assert_eq!(scheduled.admission, MessageAdmission::AlreadyDelivered(receipt), "attachments");
+    // A different input kind under the same id: a compaction instruction.
+    let (_, scheduled) = provider
+        .submit_pending_compaction(request, PendingCompactionConfig::Inherited, Some("keep"))
+        .await
+        .unwrap();
+    assert_eq!(scheduled.admission, MessageAdmission::AlreadyDelivered(receipt), "compaction_intent");
+    // The inbox still holds exactly the first admission, verbatim.
+    assert_eq!(count(&observer, "SELECT count(*) FROM inbox"), 1);
+    assert_eq!(count(&observer, "SELECT rev FROM view_agent"), revision, "a kept duplicate bumps nothing");
+    let stored: (String, String, Option<String>, Option<String>) = observer
+        .query_row(
+            "SELECT body, config, metadata, attachments FROM inbox WHERE request_id = 'input-1'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .unwrap();
+    assert_eq!(stored.0, "test input");
+    assert_eq!(config(&stored.1), prepared);
+    assert_eq!(stored.2, None, "the first admission carried no metadata");
+    assert_eq!(stored.3, None, "the first admission carried no attachments");
+    assert_eq!(
+        count(&observer, "SELECT count(*) FROM inbox WHERE compaction_intent = 1"),
+        0
+    );
 }
 
 #[tokio::test]

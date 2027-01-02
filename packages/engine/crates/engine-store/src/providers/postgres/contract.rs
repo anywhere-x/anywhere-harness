@@ -21,6 +21,13 @@ pub fn context_clock_template(message: &serde_json::Value) -> Result<String, Sto
     super::commit::journal_clock_message(message)
 }
 
+/// The statement a wake `.sql` template becomes once the provider renders its
+/// idle-wake predicate into it: the same text `wake.rs` sends, so a contract
+/// test that explains or executes the template reads what production reads.
+pub fn wake_statement(template: &str) -> String {
+    super::wake::wake_template(template)
+}
+
 /// One journal fact of an intake, as the provider's intake hands it to the
 /// projector: the same scope, sequence, revision and time as the journal row.
 #[derive(Clone, Copy)]

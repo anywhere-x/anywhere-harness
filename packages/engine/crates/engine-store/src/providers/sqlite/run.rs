@@ -1047,11 +1047,9 @@ pub(super) fn register_run_id(
     Ok(())
 }
 
+/// The shared active-Run guard (`store::run::require_active_run`).
 pub(super) fn require_active(state: &AgentState, run_id: &str) -> Result<(), StoreError> {
-    if state.status != "running" || state.run_id.as_deref() != Some(run_id) {
-        return Err(StoreError::RequestConflict);
-    }
-    Ok(())
+    crate::store::run::require_active_run(&state.status, state.run_id.as_deref(), run_id)
 }
 
 impl AgentState {
@@ -1059,7 +1057,7 @@ impl AgentState {
     /// only source of the open step: the same statement read all three columns,
     /// so nothing in the transaction can have changed them in between.
     pub(super) fn open_pointers(&self) -> Result<Option<OpenPointers>, StoreError> {
-        OpenPointers::decode(
+        crate::store::run::decode_open_pointers(
             self.open_model_seq,
             self.open_model_outcome.as_deref(),
             self.open_tools.as_deref(),

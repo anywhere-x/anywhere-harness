@@ -420,6 +420,15 @@ impl<L: Eq> RunState<L> {
         &self.committed
     }
 
+    /// Test support: replace the committed tool state as a commit would fold it.
+    ///
+    /// Production folds `tool_state` from Store receipts only. Unit tests use
+    /// this to stage a committed hook state and observe whether a call read it.
+    #[doc(hidden)]
+    pub fn replace_tool_state_for_test(&mut self, tool_state: std::sync::Arc<ToolState>) {
+        self.committed.tool_state = tool_state;
+    }
+
     /// Test support: mark this exact claim as having lost its lease.
     ///
     /// Production learns of a lost lease from a Store receipt

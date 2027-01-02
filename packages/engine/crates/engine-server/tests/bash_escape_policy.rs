@@ -486,7 +486,8 @@ async fn until<T>(mut check: impl FnMut() -> Option<T>) -> T {
             return value;
         }
         assert!(Instant::now() < deadline, "fixture did not reach expected state");
-        sleep(Duration::from_millis(50)).await;
+        // 10 ms: an in-process SQLite query (the tiering in AGENTS.md), not an HTTP round trip.
+        sleep(Duration::from_millis(10)).await;
     }
 }
 
@@ -510,7 +511,7 @@ async fn reach<T>(db: &Connection, session: &str, what: &str, mut check: impl Fn
                 .collect();
             panic!("fixture did not reach expected state: {what}. journal so far: {rows:?}. tool.ended rows: {:?}", refusals(db, session));
         }
-        sleep(Duration::from_millis(50)).await;
+        sleep(Duration::from_millis(10)).await;
     }
 }
 

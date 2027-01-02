@@ -1,7 +1,10 @@
 // @proves W-02 W-06 IB-07 IB-08 SK-04
-use anywhere_engine_store::store::{
-    LeaseStatus, LeaseStore, ProductSource, ReceiptVersions, RunIntakeStore, ScheduledAdmissionStore,
-    StoreError, WakeStore, WakeTarget, WithdrawPendingInput, WithdrawPendingOutcome, WithdrawStore,
+use anywhere_engine_store::{
+    providers::postgres::contract::wake_statement,
+    store::{
+        LeaseStatus, LeaseStore, ProductSource, ReceiptVersions, RunIntakeStore, ScheduledAdmissionStore,
+        StoreError, WakeStore, WakeTarget, WithdrawPendingInput, WithdrawPendingOutcome, WithdrawStore,
+    },
 };
 use serde_json::json;
 use sqlx_core::{
@@ -9,11 +12,17 @@ use sqlx_core::{
     query_scalar::query_scalar,
 };
 use sqlx_postgres::PgConnection;
+use std::sync::LazyLock;
 
 use super::{AGENT, PRODUCT, RUN, count, input, isolated};
 
-const WAKE_POINT: &str = include_str!("../../src/providers/postgres/wake_point.sql");
-const WAKE_PATROL: &str = include_str!("../../src/providers/postgres/wake_patrol.sql");
+// The two wake templates carry the provider's idle-wake predicate as a
+// placeholder; the production statement is the rendered text, so the test
+// explains and executes exactly that (`contract::wake_statement`).
+const WAKE_POINT: LazyLock<String> =
+    LazyLock::new(|| wake_statement(include_str!("../../src/providers/postgres/wake_point.sql")));
+const WAKE_PATROL: LazyLock<String> =
+    LazyLock::new(|| wake_statement(include_str!("../../src/providers/postgres/wake_patrol.sql")));
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn postgres_patrol_caps_ordered_candidates_and_uses_partial_indexes() {
@@ -73,7 +82,7 @@ async fn postgres_patrol_caps_ordered_candidates_and_uses_partial_indexes() {
 
         let point_plan = explain_point(&mut fixture.inspect).await;
         assert!(point_plan.contains("inbox_wake_user"), "{point_plan}");
-        let patrol_sql = format!("EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY OFF) {WAKE_PATROL}");
+        let patrol_sql = format!("EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY OFF) {}", WAKE_PATROL.as_str());
         let patrol_plan: Vec<String> = query_scalar(&patrol_sql).bind(100_i64)
             .fetch_all(&mut fixture.inspect).await.unwrap();
         let patrol_plan = patrol_plan.join("\n");
@@ -85,7 +94,7 @@ async fn postgres_patrol_caps_ordered_candidates_and_uses_partial_indexes() {
 }
 
 async fn explain_point(connection: &mut PgConnection) -> String {
-    let sql = format!("EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY OFF) {WAKE_POINT}");
+    let sql = format!("EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY OFF) {}", WAKE_POINT.as_str());
     let plan: Vec<String> = query_scalar(&sql)
         .bind("s000")
         .bind("a1")
@@ -113,7 +122,7 @@ async fn assert_queries_need_only_scheduling_columns(connection: &mut PgConnecti
         .await
         .unwrap();
     type Identity = (String, String, String);
-    let point: Identity = query_as(WAKE_POINT)
+    let point: Identity = query_as(WAKE_POINT.as_str())
         .persistent(false)
         .bind("s000")
         .bind("a1")
@@ -121,7 +130,7 @@ async fn assert_queries_need_only_scheduling_columns(connection: &mut PgConnecti
         .fetch_one(&mut *transaction)
         .await
         .unwrap();
-    let patrol: Vec<Identity> = query_as(WAKE_PATROL)
+    let patrol: Vec<Identity> = query_as(WAKE_PATROL.as_str())
         .persistent(false)
         .bind(2_i64)
         .fetch_all(&mut *transaction)

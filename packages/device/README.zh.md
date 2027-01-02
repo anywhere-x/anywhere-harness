@@ -24,7 +24,7 @@ anywhere-device config --type https --host 0.0.0.0 --port 8443 --cert /etc/devic
 anywhere-device config --type http --host 127.0.0.1 --port 8080
 ```
 
-选择其中一行，然后运行 `start`。修改正在运行的配置文件后，运行 `restart`。不带 TLS 的 HTTP 只限回环地址。HTTPS 需要服务器证书链和一个属主私有的密钥。在 Windows 上这是访问列表的事实，对应 POSIX 上的 `chmod 600`：证书不得被其他账户写入，密钥只允许本账户、`SYSTEM` 和管理员组读取，其他账户一律不得读取（`icacls <文件> /inheritance:r /grant:r <账户>:(F)`）。通配监听地址不是客户端可用的地址：请把证书所覆盖的服务器名交给客户端。远程引擎请使用 HTTPS/WSS。引擎地址可以带部署前缀。所选引擎必须接受反向连接，并已配置主密钥环。独立连接不需要产品 JWT。经引擎调用的客户端仍然需要有效的引擎访问权限和设备操作令牌。
+选择其中一行，然后运行 `start`。修改正在运行的身份目录后，运行 `restart`。不带 TLS 的 HTTP 只限回环地址。HTTPS 需要服务器证书链和一个属主私有的密钥。在 Windows 上这是访问列表的事实，对应 POSIX 上的 `chmod 600`：证书不得被其他账户写入，密钥只允许本账户、`SYSTEM` 和管理员组读取，其他账户一律不得读取（`icacls <文件> /inheritance:r /grant:r <账户>:(F)`）。通配监听地址不是客户端可用的地址：请把证书所覆盖的服务器名交给客户端。远程引擎请使用 HTTPS/WSS。引擎地址可以带部署前缀。所选引擎必须接受反向连接，并已配置主密钥环。独立连接不需要产品 JWT。经引擎调用的客户端仍然需要有效的引擎访问权限和设备操作令牌。
 
 <a id="explicit-plaintext-ws-on-a-trusted-network"></a>
 
@@ -40,7 +40,7 @@ anywhere-device config --type ws --engine-url http://engine.example.com:8788 --a
 
 在 Node 的 `startDevice` 里，只对选定的明文 WS 连接设置 `allowInsecureWebSocket: true`。安全地址或回环地址不需要这项例外。
 
-`start` 在后台运行宿主。`stop` 通过私有控制套接字寻址，从不使用保存的进程号。在**每个**命令上添加 `--identity-dir /absolute/private/directory` 可以选择另一个配置文件目录。默认位置在 macOS 上是 `~/Library/Application Support/AnywhereDevice`，在 Windows 上是 `~/AppData/Local/AnywhereDevice`，在 Linux 上是 `~/.local/state/anywhere-device`。请使用专门的目录（POSIX 上权限 0700），位于工作区和共享文件夹之外。宿主使用私有文件，不提示交互式钥匙串解锁。不需要管理员权限。在 Unix 上，`control.sock` 的完整路径必须不超过 103 字节；必要时请选择较短的 `--identity-dir`。
+`start` 在后台运行宿主。`stop` 通过私有控制套接字寻址，从不使用保存的进程号。在**每个**命令上添加 `--identity-dir /absolute/private/directory` 可以选择另一个身份目录。默认位置在 macOS 上是 `~/Library/Application Support/AnywhereDevice`，在 Windows 上是 `~/AppData/Local/AnywhereDevice`，在 Linux 上是 `~/.local/state/anywhere-device`。请使用专门的目录（POSIX 上权限 0700），位于工作区和共享文件夹之外。宿主使用私有文件，不提示交互式钥匙串解锁。不需要管理员权限。在 Unix 上，`control.sock` 的完整路径必须不超过 103 字节；必要时请选择较短的 `--identity-dir`。
 
 <a id="give-a-client-access"></a>
 
@@ -66,7 +66,7 @@ try {
 }
 ```
 
-`startDevice` 也接受 `{ type: 'https', host, port, tls: { certFile, keyFile } }` 和回环的 `{ type: 'http', host, port }`。`identityDir` 选择一个私有配置文件目录，`executablePath` 选择一个可信的二进制文件；没有指名它们的环境变量。独立 CLI 用 `--device-binary` 接受同一个路径。`createHostedDevice` 是更底层的入口，面向已有产品宿主，需要显式的操作范围、产品认证和 endpoint 持久化回调。独立 CLI 不使用这些回调。
+`startDevice` 也接受 `{ type: 'https', host, port, tls: { certFile, keyFile } }` 和回环的 `{ type: 'http', host, port }`。`identityDir` 选择一个私有身份目录，`executablePath` 选择一个可信的二进制文件；没有指名它们的环境变量。独立 CLI 用 `--device-binary` 接受同一个路径。`createHostedDevice` 是更底层的入口，面向已有产品宿主，需要显式的操作范围、产品认证和 endpoint 持久化回调。独立 CLI 不使用这些回调。
 
 <a id="resolve-the-device-executable"></a>
 
@@ -91,4 +91,4 @@ await verifyDeviceExecutable(device);
 
 - **Endpoint**：引擎签发的 WS 地址。仅有这个地址不授予任何访问权。
 - **操作令牌**：客户端在设备请求上出示的凭据。
-- **重连凭据**：限定于配置文件目录和目标引擎地址的私有证明。引擎只保存它的校验值。请跨重启保留该目录；丢失它就失去绑定。新的运行时无法复用旧的终端或进程句柄。
+- **重连凭据**：限定于身份目录和目标引擎地址的私有证明。引擎只保存它的校验值。请跨重启保留该目录；丢失它就失去绑定。新的运行时无法复用旧的终端或进程句柄。

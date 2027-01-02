@@ -2533,6 +2533,12 @@ impl RunTools for BoundDeviceTools<'_> {
         self.pre_compact.is_some()
     }
 
+    /// HK-03 / HK-05: only a binding with a decision chain can consult the
+    /// committed hook state, so the Runtime builds it only for one.
+    fn decision_hooks_enabled(&self) -> bool {
+        self.decision_hooks.is_some()
+    }
+
     /// HK-03: ask the `pre_tool` timing before this call is judged. A binding
     /// without a decision chain answers `None`, so the call is judged unchanged.
     fn pre_tool<'a>(

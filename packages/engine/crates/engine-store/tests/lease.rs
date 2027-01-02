@@ -335,3 +335,61 @@ fn lease_writes_report_native_write_contention_as_retryable() {
     assert!(store.release_lease(&id, AGENT, &grant.token).unwrap());
     assert_eq!(leases(&observer), 0);
 }
+
+// @proves CP-09 R-01 L-05
+#[test]
+fn release_expires_a_registered_compaction_and_leaves_it_for_the_takeover() {
+    // CP-09, shared three-provider contract. A Run that ends while it holds a
+    // registered compaction hands the operation to its successor: releasing
+    // the credential expires the claim and leaves the lease row with its
+    // registration; the takeover reads the registration from that row.
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("engine.db");
+    let (mut store, id) = fixture(&path);
+    let observer = Connection::open(&path).unwrap();
+    let grant = store.acquire_lease(&id, AGENT, "node").unwrap().unwrap();
+    observer
+        .execute(
+            "UPDATE lease SET compaction = '{\"operation_id\":\"handoff\"}'
+             WHERE session_id = ?1 AND agent_id = ?2",
+            params![id, AGENT],
+        )
+        .unwrap();
+
+    assert!(
+        store.release_lease(&id, AGENT, &grant.token).unwrap(),
+        "the holder releases a registered claim"
+    );
+    assert!(!store.release_lease(&id, AGENT, &grant.token).unwrap());
+    let registration: Option<String> = observer
+        .query_row(
+            "SELECT compaction FROM lease WHERE session_id = ?1 AND agent_id = ?2",
+            params![id, AGENT],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        registration.as_deref(),
+        Some("{\"operation_id\":\"handoff\"}"),
+        "the lease row keeps the registration for the takeover"
+    );
+    assert_eq!(
+        store.lease_status(&id, AGENT, &grant.token).unwrap(),
+        LeaseStatus::Lost
+    );
+    let takeover = store
+        .acquire_lease(&id, AGENT, "takeover")
+        .unwrap()
+        .expect("the expired claim is takeable");
+    assert_ne!(takeover.token, grant.token);
+    // The takeover inherits the registration: it reads the handover, and its
+    // own release hands it on again rather than deleting it.
+    let registration: Option<String> = observer
+        .query_row(
+            "SELECT compaction FROM lease WHERE session_id = ?1 AND agent_id = ?2",
+            params![id, AGENT],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(registration.as_deref(), Some("{\"operation_id\":\"handoff\"}"));
+}

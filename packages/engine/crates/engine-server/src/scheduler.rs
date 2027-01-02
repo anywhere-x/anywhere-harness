@@ -176,6 +176,7 @@ impl Scheduler {
             patrol_freshness: PageFreshness::New,
             openings: Arc::new(Semaphore::new(resources.patrol_openings)),
             queued_wakes: VecDeque::new(),
+            queued_index: HashSet::new(),
             deferred_wakes: HashSet::new(),
             task_targets: HashMap::new(),
             stop_hints: StopChannels::default(),
@@ -400,6 +401,11 @@ struct Dispatcher<S> {
     patrol_freshness: PageFreshness,
     openings: Arc<Semaphore>,
     queued_wakes: VecDeque<TargetKey>,
+    // The membership half of `queued_wakes`: the same keys, so the queue keeps
+    // its arrival order while a repeat hint is still one lookup, without a scan
+    // of the whole queue per arrival or per launch. Every removal from the
+    // queue removes from the index in the same statement.
+    queued_index: HashSet<TargetKey>,
     deferred_wakes: HashSet<TargetKey>,
     task_targets: HashMap<Id, TargetKey>,
     stop_hints: StopChannels,
@@ -590,8 +596,12 @@ impl<S: EngineStore> Dispatcher<S> {
             // Recheck after this task exits if the hint raced intake or terminal commit.
             self.deferred_wakes.insert(key);
         } else {
-            let queued = self.queued_wakes.contains(&key);
+            // A repeat hint while its key is still queued is one wake. `insert`
+            // on a present key changes nothing and answers `queued`, so the
+            // dropped `key` is the whole cost of the repeat.
+            let queued = !self.queued_index.insert(key.clone());
             if !queued && self.queued_wakes.len() == HINT_CAPACITY {
+                self.queued_index.remove(&key);
                 discarded(&self.counts);
                 return;
             }
@@ -625,7 +635,13 @@ impl<S: EngineStore> Dispatcher<S> {
             return 0;
         }
         let mut keys = if lookup.pages.is_empty() {
-            self.queued_wakes.drain(..limit).collect::<Vec<_>>()
+            // Take the front of the queue together with its index entries: the
+            // two must leave as one, or a repeat hint would be mis-counted.
+            let keys: Vec<_> = self.queued_wakes.drain(..limit).collect();
+            for key in &keys {
+                self.queued_index.remove(key);
+            }
+            keys
         } else {
             // A repeated hint may be newer than the pending snapshot. Keep it
             // queued until that page returns; don't block unrelated targets.
@@ -633,6 +649,7 @@ impl<S: EngineStore> Dispatcher<S> {
             let mut keys = Vec::with_capacity(limit);
             self.queued_wakes.retain(|key| {
                 if keys.len() == limit || pending.contains(key) { return true; }
+                self.queued_index.remove(key);
                 keys.push(key.clone());
                 false
             });
@@ -688,7 +705,10 @@ impl<S: EngineStore> Dispatcher<S> {
             // The new claim starts after every hint already in this queue.
             // An absent lookup result leaves its queued hint intact: it may
             // have arrived after the lookup took its snapshot.
-            self.queued_wakes.retain(|pending| pending != &key);
+            // The index answers first: a target with no queued hint skips the scan.
+            if self.queued_index.remove(&key) {
+                self.queued_wakes.retain(|pending| pending != &key);
+            }
             if from_wake && let Some(index) = self.patrol_pending.iter().position(|old|
                 old.product_id == key.product_id && old.session_id == key.session_id
                     && old.agent_id == key.agent_id)
@@ -1043,6 +1063,19 @@ impl<S: EngineStore> Dispatcher<S> {
         let mut counts = self.counts.lock().expect("dispatcher counters");
         counts.execution_failures = counts.execution_failures.saturating_add(1);
     }
+
+    /// The index is only the membership half of the queue. After every mutation
+    /// the two hold exactly the same keys, in whatever order the queue keeps.
+    #[cfg(test)]
+    fn assert_wake_queue_synced(&self) {
+        let queued: HashSet<&TargetKey> = self.queued_wakes.iter().collect();
+        assert_eq!(queued.len(), self.queued_wakes.len(), "a key is queued at most once");
+        assert_eq!(
+            queued,
+            self.queued_index.iter().collect(),
+            "the index must hold exactly the queue's keys"
+        );
+    }
 }
 
 async fn receive_hints(
@@ -1356,6 +1389,7 @@ mod tests {
             patrol_freshness: PageFreshness::New,
             openings: Arc::new(Semaphore::new(32)),
             queued_wakes: VecDeque::new(),
+            queued_index: HashSet::new(),
             deferred_wakes: HashSet::new(),
             task_targets: HashMap::new(),
             stop_hints: StopChannels::default(),
@@ -1381,6 +1415,70 @@ mod tests {
         assert_eq!(reserved, 2 * WAKE_BATCH_SIZE);
         assert_eq!(lookup.pages.len(), 2);
         assert_eq!(dispatcher.queued_wakes.len(), 1, "leave one opening for recovery");
+        stop.send_replace(true);
+    }
+
+    // The queue's membership index is not a cache that may drift: every path
+    // that adds, dedupes, refuses, extracts or keeps a key updates both halves
+    // together, so a repeat hint is one lookup and a launch removes exactly
+    // the hint it owes, on any product/session/agent triple.
+    #[tokio::test]
+    async fn the_queued_wake_index_stays_the_queue_through_every_path() {
+        let (_directory, mut dispatcher, stop) = dispatcher_fixture().await;
+        let key = |session: &str| TargetKey::new(A, session, "agent");
+        dispatcher.assert_wake_queue_synced();
+
+        // New keys enter once, in arrival order; a repeat is one wake.
+        for session in ["one", "two", "three"] {
+            dispatcher.accept_wake(key(session));
+        }
+        dispatcher.accept_wake(key("two"));
+        assert_eq!(dispatcher.queued_wakes.len(), 3);
+        assert!(dispatcher.queued_index.contains(&key("two")));
+        dispatcher.assert_wake_queue_synced();
+
+        // A full queue refuses a new key outright, and the refusal leaves no
+        // trace in the index either.
+        let full = dispatcher.queued_wakes.len();
+        dispatcher.queued_wakes.extend((0..HINT_CAPACITY - full).map(|index| key(&format!("fill-{index}"))));
+        dispatcher.queued_index.extend(dispatcher.queued_wakes.iter().cloned());
+        let before = dispatcher.counts.lock().unwrap().notifications_discarded;
+        dispatcher.accept_wake(key("refused"));
+        assert_eq!(dispatcher.counts.lock().unwrap().notifications_discarded, before + 1);
+        assert!(!dispatcher.queued_index.contains(&key("refused")), "a refused key leaves no index entry");
+        // A repeat of a queued key is still admitted without a second discard.
+        dispatcher.accept_wake(key("one"));
+        assert_eq!(dispatcher.counts.lock().unwrap().notifications_discarded, before + 1);
+        dispatcher.assert_wake_queue_synced();
+
+        // The front page takes its keys out of both halves at once.
+        let mut lookup = WakeLookups::default();
+        dispatcher.max_active = WAKE_BATCH_SIZE;
+        assert_eq!(dispatcher.start_wake_lookup(&mut lookup, 0), WAKE_BATCH_SIZE);
+        assert_eq!(lookup.pages.len(), 1, "a lookup of one page is in flight");
+        assert_eq!(dispatcher.queued_wakes.len(), HINT_CAPACITY - WAKE_BATCH_SIZE);
+        assert!(!dispatcher.queued_index.contains(&key("one")));
+        dispatcher.assert_wake_queue_synced();
+
+        // While that page is in flight, a key of the page is kept queued (its
+        // repeat may be newer than the page), and a different key is extracted
+        // from the middle of the queue with its index entry.
+        dispatcher.accept_wake(key("one"));
+        assert_eq!(dispatcher.queued_wakes.len(), HINT_CAPACITY - WAKE_BATCH_SIZE + 1);
+        dispatcher.max_active = 4 * WAKE_BATCH_SIZE;
+        let extracted = dispatcher.start_wake_lookup(&mut lookup, 0);
+        assert!(extracted >= WAKE_BATCH_SIZE, "a later page fills from the keys unrelated to the pending one: {extracted}");
+        assert!(dispatcher.queued_index.contains(&key("one")), "a key pending in a page stays queued");
+        assert!(dispatcher.queued_wakes.iter().any(|queued| queued == &key("one")));
+        assert_eq!(dispatcher.queued_wakes.len(), HINT_CAPACITY - WAKE_BATCH_SIZE + 1 - extracted);
+        dispatcher.assert_wake_queue_synced();
+
+        // An active target's hint goes to the recheck set and touches neither half.
+        dispatcher.stop_hints.lock().unwrap().insert(key("active"), Arc::new(StopSignal::new(watch::channel(None).0)));
+        dispatcher.accept_wake(key("active"));
+        assert!(dispatcher.deferred_wakes.contains(&key("active")));
+        assert!(!dispatcher.queued_index.contains(&key("active")));
+        dispatcher.assert_wake_queue_synced();
         stop.send_replace(true);
     }
 
@@ -1500,6 +1598,8 @@ mod tests {
         assert!(matches!(&page.result, Ok(Ok(targets)) if targets.len() == 1));
         dispatcher.complete_wake_page(page, 1); // No slot at this dispatch.
         assert_eq!(dispatcher.queued_wakes, [key.clone()]);
+        assert!(dispatcher.queued_index.contains(&key), "a requeued hint is indexed again");
+        dispatcher.assert_wake_queue_synced();
         assert_eq!(dispatcher.wake_queued_at[&key], first);
         assert!(dispatcher.wake_lookup_at.is_empty());
         assert_eq!(trace.wait_counters()["wake_queue"]["count"].as_u64(), Some(0));
@@ -1509,6 +1609,8 @@ mod tests {
         dispatcher.complete_wake_page(page, lookup.reserved());
         assert!(dispatcher.is_active(&key));
         assert!(dispatcher.queued_wakes.is_empty());
+        assert!(dispatcher.queued_index.is_empty(), "a launch removes its hint from both halves");
+        dispatcher.assert_wake_queue_synced();
         assert!(dispatcher.wake_queued_at.is_empty());
         assert!(dispatcher.wake_lookup_at.is_empty());
         assert_eq!(trace.wait_counters()["wake_queue"]["count"].as_u64(), Some(1));

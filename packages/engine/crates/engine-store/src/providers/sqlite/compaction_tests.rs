@@ -994,3 +994,63 @@ fn archive_directory_bounds_distinct_devices_and_matches_incremental_projection(
     assert!(compaction_archives(conn, PRODUCT.product_id, &test.session, AGENT, limit).unwrap().baseline_matches());
     assert_eq!(compaction_archives(conn, PRODUCT.product_id, &test.session, AGENT, 50).unwrap().entries, stored.entries);
 }
+
+// @proves CP-09 R-01 L-05 S-05
+#[test]
+fn a_stopped_takeover_commits_the_handed_over_operation_as_interrupted() {
+    // CP-09, shared three-provider contract. A Run that ends while it holds a
+    // registered compaction hands the operation to its successor: the release
+    // expires the claim and leaves the registration on the lease row. The
+    // successor consumes it on the Stop path, which commits the interrupted
+    // outcome of the registered operation and clears the registration.
+    let mut test = Fixture::new();
+    let (scope, reg) = test.compaction(0, CompactionTrigger::Predictive, None);
+    test.store
+        .begin_compaction_prepared(&scope, &reg, &guard())
+        .unwrap();
+    assert!(
+        test.store
+            .release_lease(&test.session, AGENT, &test.token)
+            .unwrap()
+    );
+    let registration = |db: &rusqlite::Connection| -> Option<String> {
+        db.query_row(
+            "SELECT compaction FROM lease WHERE session_id = ?1 AND agent_id = ?2",
+            params![test.session, AGENT],
+            |row| row.get(0),
+        )
+        .unwrap()
+    };
+    let persisted = registration(test.store.connection().unwrap()).unwrap();
+    assert!(reg.encode().unwrap().starts_with('{') && persisted.contains(&reg.operation.operation_id));
+
+    test.store
+        .stop_agent(StopAgent {
+            product: PRODUCT,
+            session_id: &test.session,
+            agent_id: AGENT,
+            holder: "takeover-stopper",
+        })
+        .unwrap();
+    // The Stop consumed the handover itself: the interrupted outcome of the
+    // handed-over operation is committed, and no lease row carries the
+    // registration any more.
+    let recorded = test.journal();
+    let outcomes: Vec<&Value> = recorded
+        .iter()
+        .filter(|(_, kind, _)| kind == "context.compaction")
+        .map(|(_, _, content)| content)
+        .collect();
+    assert_eq!(outcomes.len(), 1, "exactly one compaction outcome: {outcomes:?}");
+    assert_eq!(outcomes[0]["outcome"], "interrupted");
+    assert_eq!(outcomes[0]["operation_id"], reg.operation.operation_id);
+    let db = test.store.connection().unwrap();
+    let registered: i64 = db
+        .query_row(
+            "SELECT count(*) FROM lease WHERE session_id = ?1 AND agent_id = ?2 AND compaction IS NOT NULL",
+            params![test.session, AGENT],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(registered, 0, "no lease row still carries the registration");
+}

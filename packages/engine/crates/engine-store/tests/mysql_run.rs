@@ -25,6 +25,9 @@ use anywhere_engine_store::{
     },
 };
 use serde_json::{Map, Value, json};
+
+#[path = "support/machine_delivery.rs"]
+mod machine_delivery;
 use sqlx_core::{
     Url,
     connection::{ConnectOptions, Connection},
@@ -872,6 +875,98 @@ async fn normalized_dsn_warms_the_business_pool_and_probe_checks_mysql() {
         assert_eq!(target.product_id, PRODUCT.product_id);
     })
     .await;
+}
+
+// @proves D-07 R-06
+#[tokio::test]
+async fn a_run_started_by_a_machine_delivery_reads_and_intakes_before_any_configuration() {
+    // D-07, shared three-provider contract. When there is no run outcome yet,
+    // a machine delivery carrying the wake flag wakes the idle agent and
+    // starts its Run. No product input has declared a configuration at that
+    // point, so the running row is at `config_seq = 0`: a legal state, and
+    // every read that requires the active Run continues on it. (A provider
+    // that answered `InconsistentState` here refused a Run it had just
+    // started.)
+    with_mysql(async |mut fixture| {
+        let session = fixture.session.clone();
+        let reader = fixture.sender.clone();
+        seed_machine_delivery(&mut fixture.observer, &session, PRODUCT.product_id, "scope/main/run/call").await;
+        let lease = fixture.claim().await;
+        let opened = fixture.worker.open_run(&session, AGENT, RUN, &lease).await.unwrap()
+            .unwrap_or_else(|| panic!("the waking machine delivery must start a Run"));
+        assert_eq!(opened.run_id, RUN);
+        assert_eq!(opened.snapshot.config_seq, 0, "no product input declared a configuration yet");
+        let stored: i64 = query_scalar("SELECT config_seq FROM view_agent WHERE session_id = ? AND agent_id = ?")
+            .bind(&session).bind(AGENT).fetch_one(&mut fixture.observer).await.unwrap();
+        assert_eq!(stored, 0);
+
+        let snapshot = reader.read_run_snapshot(&session, AGENT, RUN, &lease).await.unwrap();
+        assert_eq!(snapshot.version, opened.snapshot.version);
+        assert_eq!(snapshot.config_seq, 0);
+        // The start consumed the waking delivery as its first intake; the
+        // context the Run opened with carries it.
+        assert_eq!(snapshot.context, opened.snapshot.context);
+        assert!(snapshot.context.iter().any(|message| {
+            message["payload"]["origin"]["call_id"] == "scope/main/run/call"
+        }), "the waking machine delivery is the Run's first input");
+        // The next step boundary reads an empty inbox on the same Run.
+        let intake = reader.intake_step(&session, AGENT, RUN, &lease).await.unwrap();
+        assert!(intake.messages.is_empty());
+        assert_eq!(intake.version, snapshot.version);
+        assert!(intake.config.is_none(), "a machine delivery declares no configuration");
+        assert_eq!(intake.config_seq, 0);
+        // A further machine delivery is read in at the ordinary boundary.
+        seed_machine_delivery(&mut fixture.observer, &session, PRODUCT.product_id, "scope/main/run/second").await;
+        let intake = reader.intake_step(&session, AGENT, RUN, &lease).await.unwrap();
+        assert_eq!(intake.messages.len(), 1);
+        assert_eq!(intake.messages[0]["payload"]["origin"]["call_id"], "scope/main/run/second");
+        assert_eq!(intake.config_seq, 0);
+        // Another Run is a conflict with the request, never a damaged store.
+        assert!(matches!(
+            reader.read_run_snapshot(&session, AGENT, "another-run", &lease).await,
+            Err(StoreError::RequestConflict)
+        ));
+        assert_eq!(fixture.count("SELECT COUNT(*) FROM inbox").await, 0);
+    })
+    .await;
+}
+
+/// Store one internal-format `background_process` delivery carrying the wake
+/// flag the way `internal_inbox::put` does: the producer's own source key and
+/// origin, empty configuration and principal, a receipt row, and the agent
+/// revision raised by the arrival.
+async fn seed_machine_delivery(observer: &mut MySqlConnection, session: &str, product: &str, call_id: &str) {
+    let delivery = machine_delivery::MachineDelivery::completed(call_id);
+    query(
+        "INSERT INTO inbox (product_id, session_id, agent_id, source_key, kind, title, body, wake, config,
+                            request_id, source_principal, metadata, origin, requested_wake)
+         VALUES (?, ?, ?, ?, 'background_process', ?, ?, TRUE, '{}', ?, '{}', NULL, ?, TRUE)",
+    )
+    .bind(product)
+    .bind(session)
+    .bind(AGENT)
+    .bind(&delivery.source_key)
+    .bind(machine_delivery::TITLE)
+    .bind(machine_delivery::BODY)
+    .bind(&delivery.source_key)
+    .bind(&delivery.origin)
+    .execute(&mut *observer)
+    .await
+    .unwrap();
+    // The provider's own database clock expression (`db_now!`).
+    query("INSERT INTO inbox_receipt (arrival, received_at) VALUES (LAST_INSERT_ID(), UNIX_TIMESTAMP(UTC_TIMESTAMP(6)) + 0E0)")
+        .execute(&mut *observer)
+        .await
+        .unwrap();
+    let raised = query(
+        "UPDATE view_agent SET rev = rev + 1, agent_rev = rev + 1, inbox_rev = rev + 1
+         WHERE product_id = ? AND session_id = ? AND agent_id = ?",
+    )
+    .bind(product).bind(session).bind(AGENT)
+    .execute(observer)
+    .await
+    .unwrap();
+    assert_eq!(raised.rows_affected(), 1, "the arrival raises the agent revision once");
 }
 
 #[tokio::test]

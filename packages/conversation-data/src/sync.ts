@@ -10,8 +10,6 @@ import { projectConversation, type ConversationEntry, type PendingInboxRow, type
  * entry table here.
  */
 export class TimelineSync {
-  private live: LiveDocument = { rev: 0, items: {} };
-  private inboxItems: readonly PendingInboxRow[] = [];
   private projected: ConversationEntry[] = [];
   rev = -1;
 
@@ -19,8 +17,6 @@ export class TimelineSync {
 
   setSessionState(entries: TimelineItem[], live: LiveDocument, inbox: readonly PendingInboxRow[],
     completeRunIds: ReadonlySet<string>, origin: TimelineReadOrigin): void {
-    this.live = live;
-    this.inboxItems = inbox;
     this.projected = projectConversation({ entries, live, inbox, completeRunIds }, this.projected);
     this.publish(this.projected, origin);
   }
@@ -36,8 +32,6 @@ export class TimelineSync {
    */
   reset(): void {
     this.projected = [];
-    this.live = { rev: 0, items: {} };
-    this.inboxItems = [];
     this.rev = -1;
   }
 }

@@ -9,6 +9,8 @@ mod guard;
 mod stop_partial;
 #[path = "support/postgres_wake.rs"]
 mod wake_withdraw;
+#[path = "support/machine_delivery.rs"]
+mod machine_delivery;
 
 use std::{env, num::NonZeroU32, time::Duration};
 
@@ -223,6 +225,93 @@ async fn postgres_clock_stamping_preserves_verbatim_user_model_and_argument_stri
         assert_eq!(restored.context[1], delta.messages[0]);
         assert_eq!(restored.context[1]["timestamp"].as_f64(), Some(delta.occurred_at));
     }).await;
+}
+
+// @proves D-07 R-06
+#[tokio::test]
+async fn a_run_started_by_a_machine_delivery_reads_and_intakes_before_any_configuration() {
+    // D-07, shared three-provider contract. When there is no run outcome yet,
+    // a machine delivery carrying the wake flag wakes the idle agent and
+    // starts its Run. No product input has declared a configuration at that
+    // point, so the running row is at `config_seq = 0`: a legal state, and
+    // every read that requires the active Run continues on it. (A provider
+    // that answered `InconsistentState` here refused a Run it had just
+    // started.)
+    isolated(|mut fixture| async move {
+        let session = &fixture.session;
+        seed_machine_delivery(&mut fixture.inspect, session, "scope/main/run/call").await;
+        let lease = fixture.worker.acquire_lease(session, AGENT, "worker").await.unwrap().unwrap().token;
+        let opened = fixture.worker.open_run(session, AGENT, RUN, &lease).await.unwrap()
+            .unwrap_or_else(|| panic!("the waking machine delivery must start a Run"));
+        assert_eq!(opened.run_id, RUN);
+        assert_eq!(opened.snapshot.config_seq, 0, "no product input declared a configuration yet");
+        let stored: i64 = query_scalar("SELECT config_seq FROM view_agent WHERE session_id = $1 AND agent_id = $2")
+            .bind(session).bind(AGENT).fetch_one(&mut fixture.inspect).await.unwrap();
+        assert_eq!(stored, 0);
+
+        let snapshot = fixture.peer.read_run_snapshot(session, AGENT, RUN, &lease).await.unwrap();
+        assert_eq!(snapshot.version, opened.snapshot.version);
+        assert_eq!(snapshot.config_seq, 0);
+        // The start consumed the waking delivery as its first intake; the
+        // context the Run opened with carries it.
+        assert_eq!(snapshot.context, opened.snapshot.context);
+        assert!(snapshot.context.iter().any(|message| {
+            message["payload"]["origin"]["call_id"] == "scope/main/run/call"
+        }), "the waking machine delivery is the Run's first input");
+        // The next step boundary reads an empty inbox on the same Run.
+        let intake = fixture.peer.intake_step(session, AGENT, RUN, &lease).await.unwrap();
+        assert!(intake.messages.is_empty());
+        assert_eq!(intake.version, snapshot.version);
+        assert!(intake.config.is_none(), "a machine delivery declares no configuration");
+        assert_eq!(intake.config_seq, 0);
+        // A further machine delivery is read in at the ordinary boundary.
+        seed_machine_delivery(&mut fixture.inspect, session, "scope/main/run/second").await;
+        let intake = fixture.peer.intake_step(session, AGENT, RUN, &lease).await.unwrap();
+        assert_eq!(intake.messages.len(), 1);
+        assert_eq!(intake.messages[0]["payload"]["origin"]["call_id"], "scope/main/run/second");
+        assert_eq!(intake.config_seq, 0);
+        // Another Run is a conflict with the request, never a damaged store.
+        assert!(matches!(
+            fixture.peer.read_run_snapshot(session, AGENT, "another-run", &lease).await,
+            Err(StoreError::RequestConflict)
+        ));
+        let inbox: i64 = query_scalar("SELECT count(*) FROM inbox")
+            .fetch_one(&mut fixture.inspect).await.unwrap();
+        assert_eq!(inbox, 0);
+    }).await;
+}
+
+/// Store one internal-format `background_process` delivery carrying the wake
+/// flag the way `internal_inbox::put` does: the producer's own source key and
+/// origin, empty configuration and principal, a receipt row, and the agent
+/// revision raised by the arrival.
+async fn seed_machine_delivery(connection: &mut PgConnection, session: &str, call_id: &str) {
+    let delivery = machine_delivery::MachineDelivery::completed(call_id);
+    let changed = query(
+        "WITH incoming AS (
+            INSERT INTO inbox (session_id, agent_id, source_key, kind, title, body, wake, requested_wake,
+                               config, request_id, source_principal, metadata, origin, product_id)
+            VALUES ($1, $2, $3, 'background_process', $4, $5, true, true, '{}', $3, '{}', NULL, $6, $7)
+            RETURNING arrival
+        ), receipt AS (
+            INSERT INTO inbox_receipt (arrival, received_at)
+            SELECT arrival, EXTRACT(EPOCH FROM pg_catalog.clock_timestamp())::double precision FROM incoming
+            RETURNING arrival
+        )
+        UPDATE view_agent SET rev = rev + 1, agent_rev = rev + 1, inbox_rev = rev + 1
+        WHERE session_id = $1 AND agent_id = $2 AND product_id = $7",
+    )
+    .bind(session)
+    .bind(AGENT)
+    .bind(&delivery.source_key)
+    .bind(machine_delivery::TITLE.as_bytes())
+    .bind(machine_delivery::BODY.as_bytes())
+    .bind(&delivery.origin)
+    .bind(PRODUCT.product_id)
+    .execute(connection)
+    .await
+    .unwrap();
+    assert_eq!(changed.rows_affected(), 1, "the arrival raises the agent revision once");
 }
 
 // @proves M-10

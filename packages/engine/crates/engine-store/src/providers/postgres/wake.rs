@@ -8,14 +8,20 @@ use crate::store::{
     wake::{MAX_RUNNABLE_AGENTS, RunnableScan, RunnableSeek, RunnableRow, wake_keys},
 };
 
-use super::{PostgresProvider, database::comparison_now};
+use super::{
+    PostgresProvider,
+    database::comparison_now,
+    delivery_intake::{idle_wake_input, idle_wake_outcome, idle_wake_row},
+};
 
 #[cfg(all(test, feature = "database-contract-tests"))]
 #[path = "../../../tests/support/pg_statement_counts.rs"]
 mod pg_statement_counts;
 
-static PRODUCT_WAKE_TARGET: LazyLock<String> = LazyLock::new(|| comparison_query(include_str!("wake_point.sql")));
-static RUNNABLE_AGENTS: LazyLock<String> = LazyLock::new(|| comparison_query(include_str!("wake_patrol.sql")));
+static PRODUCT_WAKE_TARGET: LazyLock<String> =
+    LazyLock::new(|| comparison_query(&wake_template(include_str!("wake_point.sql"))));
+static RUNNABLE_AGENTS: LazyLock<String> =
+    LazyLock::new(|| comparison_query(&wake_template(include_str!("wake_patrol.sql"))));
 
 fn comparison_query(sql: &str) -> String {
     sql.replace(
@@ -72,8 +78,7 @@ macro_rules! expired_page_sql {
                    AND ((a.status = 'running' AND a.blocks IS NULL) OR (a.status = 'idle' AND EXISTS (
                        SELECT 1 FROM inbox i WHERE i.session_id = a.session_id AND i.agent_id = a.agent_id
                          AND i.product_id = a.product_id
-                         AND i.wake AND i.kind IN ('user_message', 'subagent_message', 'subagent_result', 'background_process')
-                         AND (i.kind = 'user_message' OR COALESCE(a.last_outcome = 'completed', true))
+                         AND ", idle_wake_input!("a.last_outcome"), "
                    )))
                    AND NOT EXISTS (SELECT 1 FROM archive_block b
                                    WHERE b.product_id = a.product_id AND b.session_id = a.session_id)
@@ -106,14 +111,13 @@ macro_rules! unleased_page_sql {
                UNION ALL
                (SELECT DISTINCT ON (i.session_id, i.agent_id, i.product_id)
                         i.session_id, i.agent_id, i.product_id
-                FROM inbox AS i WHERE i.wake
-                  AND i.kind IN ('user_message', 'subagent_message', 'subagent_result', 'background_process') ",
+                FROM inbox AS i WHERE ", idle_wake_row!(), " ",
             $idle_seek,
             " AND (SELECT EXISTS (
                     SELECT 1 FROM view_agent AS a WHERE a.session_id = i.session_id AND a.agent_id = i.agent_id
                       AND a.product_id = i.product_id
                       AND a.creation_state = 'created' AND a.status = 'idle'
-                      AND (i.kind = 'user_message' OR COALESCE(a.last_outcome = 'completed', true))
+                      AND ", idle_wake_outcome!("a.last_outcome"), "
                 ))
                 AND NOT (SELECT EXISTS (SELECT 1 FROM archive_block b
                                         WHERE b.product_id = i.product_id AND b.session_id = i.session_id))
@@ -331,6 +335,71 @@ fn target((session_id, agent_id, product_id): TargetRow) -> WakeTarget {
         session_id,
         agent_id,
         product_id,
+    }
+}
+
+/// The placeholders a wake `.sql` template carries where the two halves of the
+/// idle-wake predicate belong; [`wake_template`] replaces them with the one
+/// predicate's text, bound to `a`, the agent alias both templates probe.
+const IDLE_WAKE_ROW_PLACEHOLDER: &str = "{idle_wake_row}";
+const IDLE_WAKE_OUTCOME_PLACEHOLDER: &str = "{idle_wake_outcome}";
+
+/// Render one wake `.sql` template. A template carries no hand-written copy of
+/// the predicate, so the rendered statement cannot drift from the macro the
+/// Rust statements are built from.
+pub(crate) fn wake_template(sql: &str) -> String {
+    sql.replace(IDLE_WAKE_ROW_PLACEHOLDER, idle_wake_row!())
+        .replace(IDLE_WAKE_OUTCOME_PLACEHOLDER, idle_wake_outcome!("a.last_outcome"))
+}
+
+#[cfg(test)]
+mod predicate_tests {
+    use super::*;
+
+    /// Each half of the predicate appears exactly `streams` times: once per
+    /// idle stream the statement reads, and never through a second spelling.
+    fn assert_shared_predicate(name: &str, sql: &str, streams: usize) {
+        for (half, text) in [
+            ("row", idle_wake_row!()),
+            ("outcome", idle_wake_outcome!("a.last_outcome")),
+        ] {
+            assert_eq!(sql.matches(text).count(), streams, "{name} must carry the idle-wake {half} half {streams}x: {sql}");
+        }
+        for placeholder in [IDLE_WAKE_ROW_PLACEHOLDER, IDLE_WAKE_OUTCOME_PLACEHOLDER] {
+            assert!(!sql.contains(placeholder), "{name} still carries an unrendered placeholder");
+        }
+        // The kinds and the completed-outcome rule are the predicate; another
+        // spelling of either is a hand-written copy.
+        for fragment in [
+            "kind IN ('user_message', 'subagent_message', 'subagent_result', 'background_process')",
+            "= 'completed', true",
+        ] {
+            assert_eq!(sql.matches(fragment).count(), streams, "{name} spells {fragment:?} outside the shared predicate");
+        }
+    }
+
+    /// The whole predicate is its two halves joined, and every wake statement
+    /// carries both halves through the shared text alone.
+    #[test]
+    fn every_wake_statement_carries_the_one_idle_wake_predicate() {
+        assert_eq!(
+            idle_wake_input!("a.last_outcome"),
+            format!("{} AND {}", idle_wake_row!(), idle_wake_outcome!("a.last_outcome"))
+        );
+        for (name, sql, streams) in [
+            ("wake_point.sql", PRODUCT_WAKE_TARGET.as_str(), 1),
+            ("wake_patrol.sql", RUNNABLE_AGENTS.as_str(), 1),
+            ("LEGACY_WAKE_TARGET", LEGACY_WAKE_TARGET.as_str(), 1),
+            ("WAKE_TARGETS", WAKE_TARGETS.as_str(), 1),
+            // The unleased page has one idle stream.
+            ("UNLEASED_AFTER", UNLEASED_AFTER, 1),
+            // A mixed page merges the expired-lease stream and the unleased
+            // stream, each with its own idle probe.
+            ("RUNNABLE_FIRST", RUNNABLE_FIRST, 2),
+            ("RUNNABLE_AFTER_EXPIRED", RUNNABLE_AFTER_EXPIRED, 2),
+        ] {
+            assert_shared_predicate(name, sql, streams);
+        }
     }
 }
 

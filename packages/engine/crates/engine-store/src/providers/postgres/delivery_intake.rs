@@ -9,6 +9,32 @@ use crate::store::{
     run::{config_delta, plain_user_message},
 };
 
+// The ready query for W-06 and A-06 and the DB-filtered intake for D-07 read
+// the wake flag the same way (D-07, A-06, DV-18): a row without it neither
+// starts a Run nor releases a wait; it is read in at a normal step boundary.
+// Only the machine kinds take the last outcome into account for waking an
+// idle agent. The predicate is two halves: the inbox row's own conditions,
+// kept where a statement drives from `inbox_wake_user`, and the agent's
+// last-outcome condition, kept where the same statement probes the agent.
+// Every PostgreSQL wake statement, the two `.sql` templates included, is
+// rendered from these texts alone.
+macro_rules! idle_wake_row {
+    () => { "i.wake AND i.kind IN ('user_message', 'subagent_message', 'subagent_result', 'background_process')" };
+}
+pub(super) use idle_wake_row;
+
+macro_rules! idle_wake_outcome {
+    ($last_outcome:literal) => { concat!("(i.kind = 'user_message' OR COALESCE(", $last_outcome, " = 'completed', true))") };
+}
+pub(super) use idle_wake_outcome;
+
+/// The whole idle-wake predicate, both halves joined, for a statement that
+/// reads the inbox rows inside one predicate position.
+macro_rules! idle_wake_input {
+    ($last_outcome:literal) => { concat!(idle_wake_row!(), " AND ", idle_wake_outcome!($last_outcome)) };
+}
+pub(super) use idle_wake_input;
+
 pub(super) fn decode_origin(
     kind: InternalInboxKind,
     wake: bool,

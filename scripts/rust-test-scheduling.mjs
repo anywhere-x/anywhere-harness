@@ -70,11 +70,15 @@ export const isolatedHeavyGroups = new Map([
   ['--lib', 2],
   // 18 cases (17 under delivery_scenarios/ plus one in the shared fixture
   // tests/support/delivery_engine.rs), each with its own Engine process,
-  // temporary root and port 0, so four may run at once. Two of them wait for
-  // the pump's fault report, a period the fixture now shortens (it used to be
-  // the production 30 s, which made this target 75 s long); with two threads
-  // the other sixteen drained early and left the slots idle.
-  ['--test delivery_scenarios', 4],
+  // temporary root and port 0, so three may run at once: six rounds per
+  // thread, so no case queues behind another. Two of them wait for the pump's
+  // fault report, a period the fixture now shortens (it used to be the
+  // production 30 s, which made this target 75 s long). The fixture shortening
+  // also made the target short — 6.0 s measured in `.harness/rust-target-timings.json`
+  // — and a weight of 4 then needs four contiguous free slots, so it started
+  // last (59.5 s into the 65.5 s window) and became the finisher. Weight 3 keeps
+  // the cases unqueued (18 / 3 = 6 rounds) and starts sooner.
+  ['--test delivery_scenarios', 3],
   ['--test dispatch_subagent', 3],
   ['--test local_ipc', 3],
   ['--bin anywhere-engine', 3],
@@ -140,4 +144,38 @@ export function partitionNodeStage({ selected, shards = [], serial = [], remaind
   const concurrent = resolve(shards);
   const rest = remainder ? [...new Set(selected)].filter(file => !claimed.has(file)) : [];
   return { concurrent, serial: serialShards, rest };
+}
+
+/** Split `files` into `count` shards by longest-processing-time-first: the file with the most
+ * cases goes to the least loaded shard, again and again. `weights` maps a file to the case count
+ * of its previous run. Pure: no file is read and the input is not changed.
+ *
+ * Returns `null` when the history cannot be trusted — a file that has no recorded count (a new
+ * file, a first run, a run whose result file was rewritten) or a count that is not a natural
+ * number — so the caller falls back to its own split instead of balancing on half a picture.
+ *
+ * A shard may end up empty when there are fewer files than shards; the caller drops those. The
+ * returned shards are ordered by load, heaviest first, which is the order `runNodeTests` asks
+ * the caller to list them in. Both shards still start together, so the order fixes the receipt
+ * prefix and nothing about scheduling; what shortens the stage is that the two children finish
+ * together instead of one of them carrying the stage alone. */
+export function lptShards(files, weights, count) {
+  if (!Number.isSafeInteger(count) || count < 1) throw new Error('lptShards needs a positive shard count');
+  const cost = file => {
+    const value = weights?.[file];
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  };
+  if (files.some(file => cost(file) === null)) return null;
+  const ordered = [...files].sort((a, b) => cost(b) - cost(a) || (a < b ? -1 : a > b ? 1 : 0));
+  const shards = Array.from({ length: count }, () => ({ files: [], load: 0 }));
+  for (const file of ordered) {
+    // Ties go to the lower index, so the same input always yields the same split.
+    let target = 0;
+    for (let index = 1; index < shards.length; index++) {
+      if (shards[index].load < shards[target].load) target = index;
+    }
+    shards[target].files.push(file);
+    shards[target].load += cost(file);
+  }
+  return shards.sort((a, b) => b.load - a.load).map(shard => shard.files);
 }

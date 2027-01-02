@@ -537,6 +537,16 @@ impl RunSnapshotViews {
         } = self;
         context.extend(receipt.messages);
         context_coordinates.extend(receipt.message_coordinates);
+        // The effective configuration is present exactly when the agent has one.
+        // A Run may be started by a machine delivery carrying the wake flag
+        // (D-07) before any product input has declared a configuration: the
+        // receipt then carries none and the agent is at `config_seq = 0`, and
+        // the opened Run reads with an empty configuration, as it does when
+        // the same Run is resumed. A configuration without a position, or a
+        // position without its configuration, is a damaged row.
+        if receipt.config.is_some() != (receipt.config_seq != 0) {
+            return Err(StoreError::InconsistentState);
+        }
         // Intake sets the Run fields and preserves the agent's rewind position.
         let compaction = CompactionState {
             purpose,
@@ -564,7 +574,7 @@ impl RunSnapshotViews {
                 context,
                 context_coordinates,
                 compaction,
-                config: receipt.config.ok_or(StoreError::InconsistentState)?,
+                config: receipt.config.unwrap_or_default(),
                 config_seq: receipt.config_seq,
                 tool_sources: Default::default(),
                 tool_state,
@@ -586,6 +596,41 @@ macro_rules! empty_archive_directory_sql {
     };
 }
 pub(crate) use empty_archive_directory_sql;
+
+/// The active-Run guard every provider shares. A request names one Run of one
+/// agent; the agent's row is the only authority on whether that Run is the one
+/// currently open. Another Run or a non-running agent is a conflict with the
+/// caller's expectation (`RequestConflict`), never a damaged store.
+///
+/// The open Run's configuration position is not part of this guard. A Run may
+/// be started by a machine delivery carrying the wake flag (D-07) before any
+/// product input has declared a configuration, so a running row at
+/// `config_seq = 0` is a legal state and its reads continue; the configuration
+/// a Run reads is checked where it is read (`config` present iff `config_seq`
+/// is non-zero), not here.
+pub(crate) fn require_active_run(
+    status: &str,
+    current_run_id: Option<&str>,
+    run_id: &str,
+) -> Result<(), StoreError> {
+    if status != "running" || current_run_id != Some(run_id) {
+        return Err(StoreError::RequestConflict);
+    }
+    Ok(())
+}
+
+/// The open step decoded from the three pointer columns read with the agent's
+/// row. `step` and `high_water` are the same row's committed position; the
+/// decoder is the only reading of the open step on every provider.
+pub(crate) fn decode_open_pointers(
+    model_seq: Option<u64>,
+    outcome: Option<&str>,
+    tools: Option<&str>,
+    step: u64,
+    high_water: u64,
+) -> Result<Option<super::commit::projection::OpenPointers>, StoreError> {
+    super::commit::projection::OpenPointers::decode(model_seq, outcome, tools, step, high_water)
+}
 
 pub(crate) fn sample_clock(now: f64, started_at: Option<f64>) -> Result<(f64, f64), StoreError> {
     let elapsed = now - started_at.ok_or(StoreError::InconsistentState)?;

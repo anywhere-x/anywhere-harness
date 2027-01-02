@@ -11,11 +11,11 @@ use anywhere_engine_store::{
         ArchiveSession, ArchiveStore, ArchiveTarget,
         CompactionArchive, CompactionHookNote, CompactionOperation, CompactionOutcome,
         CompactionResult, CompactionScope, CompactionStore, CompactionTrigger, ContextCoordinate,
-        CreateSessionWithBackground, CreationBackground, LeaseStore, LeaseToken,
+        CreateSessionWithBackground, CreationBackground, LeaseStatus, LeaseStore, LeaseToken,
         MessageAdmission, NewSession, OpenedRunKind, PendingCompactionConfig, ScheduledAdmissionStore,
         PreparedUserMessage, ProductSource, ReactiveCompaction, RunCommit, RunCommitOutcome,
         RunCommitRow, RunCommitStore, RunIntakeStore, RunRowKind, RunSnapshot, RunVersion,
-        RunWriteGuard, SessionAdmission, StoreError,
+        RunWriteGuard, SessionAdmission, StopAgent, StopOutcome, StopStore, StoreError,
         compaction::CompactionInput,
     },
 };
@@ -370,6 +370,93 @@ async fn postgres_reads_the_current_compaction_request_after_lease_takeover() {
             Some(receipt.version),
         );
         journal_lock.rollback().await.unwrap();
+    }).await;
+}
+
+// @proves CP-09 R-01 L-05
+#[tokio::test]
+async fn postgres_release_keeps_a_registered_compaction_for_the_takeover() {
+    // CP-09: a Run that ends while it holds a registered compaction hands the
+    // operation to its successor. Releasing the credential expires the claim
+    // and leaves the lease row with its registration. The registration names
+    // its producer, so the successor does not confirm it as its own; the
+    // successor consumes it on the Stop path, which owns the replacement
+    // lease and reads the declaration the row kept.
+    isolated(|mut fixture| async move {
+        let (lease, initial) = fixture.start().await;
+        let original = scope(&fixture.session, &lease, initial.version, 0);
+        let operation = operation(0, 1, CompactionTrigger::Predictive, None);
+        fixture.worker.begin_compaction(original, &operation, guard()).await.unwrap();
+        assert!(fixture.worker.confirm_compaction_started(original, &operation).await.unwrap());
+
+        assert!(
+            fixture.worker.release_lease(&fixture.session, AGENT, &lease).await.unwrap(),
+            "the holder releases a registered claim"
+        );
+        assert!(!fixture.worker.release_lease(&fixture.session, AGENT, &lease).await.unwrap());
+        let registration: Option<Option<String>> = query_scalar(
+            "SELECT compaction FROM lease WHERE session_id = $1 AND agent_id = $2 AND product_id = $3",
+        )
+        .bind(&fixture.session).bind(AGENT).bind(PRODUCT.product_id)
+        .fetch_optional(&mut fixture.inspect).await.unwrap();
+        assert!(
+            registration.is_some_and(|value| value.is_some()),
+            "the lease row keeps the registration for the takeover"
+        );
+        assert!(matches!(
+            fixture.worker.lease_status(&fixture.session, AGENT, &lease).await.unwrap(),
+            LeaseStatus::Lost
+        ));
+
+        let takeover = fixture.peer.acquire_lease(&fixture.session, AGENT, "takeover").await.unwrap().unwrap().token;
+        let resumed = CompactionScope { lease: &takeover, ..original };
+        // The registration names the producer that declared it: the successor
+        // is not that producer, and reading it as its own answers `false`.
+        assert!(!fixture.peer.confirm_compaction_started(resumed, &operation).await.unwrap());
+        // The Stop path owns the replacement lease and consumes the handover
+        // the release left on the row.
+        let outcome = fixture.peer.stop_agent(StopAgent {
+            product: PRODUCT,
+            session_id: &fixture.session,
+            agent_id: AGENT,
+            holder: "stopper",
+        }).await.unwrap();
+        assert!(matches!(outcome, StopOutcome::Accepted { .. }), "{outcome:?}");
+        // The Stop consumed the handover: no lease row still carries a
+        // registration (the row is either cleared with the Run's end, or
+        // released and deleted once it carried nothing).
+        // The Stop consumed the handover itself: it committed the interrupted
+        // outcome of the registered operation and cleared the registration
+        // (`interrupt_compaction_for_stop`). A Stop that merely ended the Run
+        // would leave neither the interrupted fact nor clear the row.
+        let contents: Vec<String> = query_scalar(
+            "SELECT content FROM journal
+             WHERE session_id = $1 AND agent_id = $2 AND product_id = $3 AND run_id = $4
+               AND type = 'context.compaction'
+             ORDER BY seq",
+        )
+        .bind(&fixture.session).bind(AGENT).bind(PRODUCT.product_id).bind(RUN)
+        .fetch_all(&mut fixture.inspect).await.unwrap();
+        let interrupted: Vec<Value> = contents.iter()
+            .map(|content| serde_json::from_str(content).unwrap())
+            .collect();
+        assert_eq!(interrupted.len(), 1, "exactly one compaction outcome: {interrupted:?}");
+        assert_eq!(interrupted[0]["outcome"], "interrupted");
+        assert_eq!(interrupted[0]["operation_id"], operation.operation_id, "the handed-over operation");
+        // The registration is cleared; the Run's release then deleted the row.
+        let registered: i64 = query_scalar(
+            "SELECT count(*) FROM lease
+             WHERE session_id = $1 AND agent_id = $2 AND product_id = $3 AND compaction IS NOT NULL",
+        )
+        .bind(&fixture.session).bind(AGENT).bind(PRODUCT.product_id)
+        .fetch_one(&mut fixture.inspect).await.unwrap();
+        assert_eq!(registered, 0, "no lease row still carries the registration");
+        let rows: i64 = query_scalar(
+            "SELECT count(*) FROM lease WHERE session_id = $1 AND agent_id = $2 AND product_id = $3",
+        )
+        .bind(&fixture.session).bind(AGENT).bind(PRODUCT.product_id)
+        .fetch_one(&mut fixture.inspect).await.unwrap();
+        assert_eq!(rows, 0, "the Run's release deleted the row once it carried nothing");
     }).await;
 }
 

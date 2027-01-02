@@ -484,6 +484,7 @@
       "id": "RQ-01",
       "owner": "请求去重",
       "checks": [
+        "test",
         "review"
       ],
       "status": "有效",

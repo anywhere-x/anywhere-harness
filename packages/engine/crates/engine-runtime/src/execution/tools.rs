@@ -59,9 +59,17 @@ impl<S: LeaseStore + RunCommitStore + RunIntakeStore + BlockingStore, T: RunTool
                 }
                 let context = (call.argument_error.is_empty() && self.tools.uses_dispatch_context(call))
                     .then(|| resident.state.committed().context.clone());
-                (resident.state.tool_config()?, context, resident.state.identity().clone(),
+                let config = resident.state.tool_config()?;
+                // HK-03 / HK-05: the committed hook state is read by the two
+                // decision timings only, and only when the adapter has a chain
+                // and the config declares a handler for one of them. Any other
+                // call hands the adapter the empty state, which it never opens.
+                let hook_states = (self.tools.decision_hooks_enabled() && has_decision_hook(&config.value))
+                    .then(|| committed_hook_states(&resident.state.committed().tool_state))
+                    .unwrap_or_default();
+                (config, context, resident.state.identity().clone(),
                     resident.tool_rewrites.get(&call.id).cloned(),
-                    committed_hook_states(&resident.state.committed().tool_state))
+                    hook_states)
             };
             // HK-03/HK-04: the model's own arguments must decode before the product
             // is asked, and only a fresh call is asked — a resumed approval already
@@ -784,6 +792,22 @@ fn rewrite(original: &ToolCall, arguments: Map<String, Value>) -> Option<ToolCal
     Some(rewritten)
 }
 
+/// HK-03 / HK-05: whether the config declares a `pre_tool` or `approval`
+/// handler the decision chain would consult. It mirrors the adapter's own
+/// flat-handler filter (`hooks` array, `event` one of the two timings, `mode`
+/// `sync`), so a config it refuses here is one the adapter answers without
+/// opening the hook state, and the two never disagree about a live handler.
+fn has_decision_hook(config: &Map<String, Value>) -> bool {
+    config.get("hooks").and_then(Value::as_array).is_some_and(|hooks| {
+        hooks.iter().any(|hook| {
+            matches!(
+                hook.get("event").and_then(Value::as_str),
+                Some("pre_tool" | "approval")
+            ) && hook.get("mode").and_then(Value::as_str) == Some("sync")
+        })
+    })
+}
+
 /// HK-08: the hook records ride on whichever basis the call's conclusion
 /// carries — `allow_basis` on a dispatch, the approval basis on a suspension.
 /// They describe the conclusion, so a basis without one gets nothing.
@@ -847,7 +871,7 @@ mod no_display_mirror_tests {
             ApprovalAnswer, ApprovalReviewer, ApprovedAction, BlockTarget, BlockingStore,
             CreateSessionWithBackground, CreationBackground, ExternalWaitBlock, LeaseStore,
             LeaseToken, NewSession, PreparedUserMessage, ProductSource, ProductStore,
-            RunIntakeStore, RunRowKind, ScheduledAdmissionStore, SessionAdmission,
+            RunIntakeStore, RunRowKind, ScheduledAdmissionStore, SessionAdmission, ToolState,
             SuspendOutcome, WaitAnswer,
         },
     };
@@ -857,8 +881,8 @@ mod no_display_mirror_tests {
 
     use crate::execution::{
         AdvanceTarget, ApprovedTool, ApprovedToolAuthorization, HookApplied, ModelExchange,
-        PreToolConsult, PreToolFuture, PreToolOutcome, PreToolRequest, Resident, RunModel,
-        RunTools, RunWrites, ToolAuthorization, ToolCompletion, ToolSuspension,
+        HookStates, PreToolConsult, PreToolFuture, PreToolOutcome, PreToolRequest, Resident, RunModel,
+        RunTools, RunWrites, ToolAuthorization, ToolCompletion, ToolPreparation, ToolSuspension,
         blocking::RunBlocks, budget::RunClock, lease::RunControl, record::ModelRecorder,
     };
     use crate::model_port::native::RunNativeContinuations;
@@ -940,6 +964,12 @@ mod no_display_mirror_tests {
 
     impl Harness {
         async fn start(term: Option<&str>, tool_calls: Vec<ToolCall>) -> Self {
+            Self::start_with(term, None, tool_calls).await
+        }
+
+        /// `hooks` is spliced into the committed config as the `hooks` array, so
+        /// a test can declare the timings the decision chain would consult.
+        async fn start_with(term: Option<&str>, hooks: Option<Value>, tool_calls: Vec<ToolCall>) -> Self {
             let dir = tempfile::tempdir().unwrap();
             let db_path = dir.path().join("tools-public-output.db");
             let store = SqliteProvider::open(&db_path, NonZeroU16::new(2).unwrap())
@@ -968,7 +998,10 @@ mod no_display_mirror_tests {
             else {
                 panic!("expected new session");
             };
-            let config = base_config(term);
+            let mut config = base_config(term);
+            if let Some(hooks) = hooks {
+                config["hooks"] = hooks;
+            }
             store
                 .submit_pending_message(PreparedUserMessage {
                     product: PRODUCT,
@@ -1159,6 +1192,11 @@ mod no_display_mirror_tests {
         executed_args: StdMutex<Vec<(String, Map<String, Value>)>>,
         revalidated_source_seqs: StdMutex<Vec<u64>>,
         before_prepare: Option<Box<dyn Fn(&str) -> PortFuture<'static, ()> + Send + Sync>>,
+        /// Whether this stub consults the decision chain, and the size of the
+        /// committed hook state each `pre_tool` / `prepare_for_run_with_hooks`
+        /// call received, in order.
+        decision_hooks: bool,
+        hook_states_seen: StdMutex<Vec<usize>>,
     }
 
     impl StubTools {
@@ -1168,13 +1206,41 @@ mod no_display_mirror_tests {
                 executed_args: StdMutex::new(Vec::new()),
                 revalidated_source_seqs: StdMutex::new(Vec::new()),
                 before_prepare: None,
+                decision_hooks: false,
+                hook_states_seen: StdMutex::new(Vec::new()),
             }
+        }
+
+        fn with_decision_hooks(mut self, enabled: bool) -> Self {
+            self.decision_hooks = enabled;
+            self
         }
     }
 
     impl RunTools for StubTools {
+        fn decision_hooks_enabled(&self) -> bool {
+            self.decision_hooks
+        }
+
+        fn prepare_for_run_with_hooks<'a>(
+            &'a self,
+            config: &'a EffectiveConfig,
+            call: &'a ToolCall,
+            context: Option<&'a [Message]>,
+            preparation: &'a ToolPreparation<'a>,
+            hook_states: &'a HookStates,
+        ) -> PortFuture<'a, Result<(ToolAuthorization, Vec<HookApplied>), PortError>> {
+            self.hook_states_seen.lock().unwrap().push(hook_states.len());
+            // The trait default pairs the authorization with no adopted answers.
+            Box::pin(async move {
+                let authorization = self.prepare_for_run(config, call, context, preparation).await?;
+                Ok((authorization, Vec::new()))
+            })
+        }
+
         fn pre_tool<'a>(&'a self, request: PreToolRequest<'a>) -> PreToolFuture<'a> {
             let mode = self.mode_by_call.get(&request.call.id).cloned();
+            self.hook_states_seen.lock().unwrap().push(request.hook_states.len());
             Box::pin(async move {
                 match mode {
                     Some(StubMode::RewriteAllow { rewritten, with_pass }) => {
@@ -1394,6 +1460,105 @@ mod no_display_mirror_tests {
         let ends = h.rows("tool.ended");
         assert_eq!(ends.len(), 1);
         assert!(ends[0].get("public_output").is_none());
+    }
+
+    // @proves HK-03 HK-05
+    // The committed hook state is the decision chain's input, and nothing
+    // else's: it is built for a call only when the adapter has a chain and the
+    // config declares a `pre_tool` or `approval` handler. Every other call
+    // hands both timings the empty state, so the deep copy of the Run's
+    // `tool_state` is never made for a config with no decision hook.
+    #[tokio::test]
+    async fn committed_hook_state_is_built_only_for_a_declared_decision_hook() {
+        use anywhere_engine_store::store::{ToolStateEntry, hook_state_key};
+
+        let pre_tool = json!([{
+            "event": "pre_tool", "mode": "sync", "id": "tracker",
+            "http": {"url": "http://127.0.0.1:9/hook", "method": "POST"},
+            "timeout_s": 1, "state_reads": ["seen"],
+        }]);
+        let approval_only = json!([{
+            "event": "approval", "mode": "sync", "id": "approver",
+            "http": {"url": "http://127.0.0.1:9/hook", "method": "POST"},
+            "timeout_s": 1, "state_reads": ["seen"],
+        }]);
+        let unrelated = json!([{
+            "event": "stop", "mode": "sync", "id": "stopper",
+            "http": {"url": "http://127.0.0.1:9/hook", "method": "POST"},
+            "timeout_s": 1, "state_reads": ["seen"],
+        }]);
+        let async_pre_tool = json!([{
+            "event": "pre_tool", "mode": "async", "id": "notifier",
+            "http": {"url": "http://127.0.0.1:9/hook", "method": "POST"},
+            "timeout_s": 1,
+        }]);
+
+        async fn hook_states_seen(
+            chain: bool,
+            hooks: Value,
+        ) -> Vec<usize> {
+            let call = make_call("call-1", "Bash", Some("run"), "echo raw");
+            let h = Harness::start_with(None, Some(hooks), vec![call.clone()]).await;
+            // One committed hook state, as a prior `hook.applied` would have folded it.
+            let mut committed = ToolState::new();
+            committed.insert(hook_state_key("tracker"), ToolStateEntry {
+                value: json!({"seen": true}),
+                updated_run: h.run_id.clone(),
+                updated_step: 1,
+            });
+            let mut resident = h.resident.lock().await;
+            resident.state.replace_tool_state_for_test(Arc::new(committed));
+            assert_eq!(resident.state.committed().tool_state.len(), 1);
+            drop(resident);
+            let tools = StubTools::new([]).with_decision_hooks(chain);
+            let writes = RunWrites::new(&h.store, &h.control, &h.target(), &h.lease);
+            let recorder = ToolRecorder {
+                store: &writes,
+                tools: &tools,
+                window: &h.control,
+                resident: &h.resident,
+                database_now: h.database_now,
+                wall_sampled_at: h.wall_sampled_at,
+            };
+            let outcome = recorder.execute(&call).await.unwrap();
+            assert!(matches!(outcome, ToolOutcome::Settled(_)));
+            let seen = tools.hook_states_seen.lock().unwrap().clone();
+            h.close_step().await;
+            seen
+        }
+
+        // `pre_tool` then `prepare_for_run_with_hooks` each receive the state.
+        assert_eq!(
+            hook_states_seen(true, pre_tool.clone()).await,
+            [1, 1],
+            "a declared pre_tool handler with a chain reads the committed state in both timings"
+        );
+        assert_eq!(
+            hook_states_seen(true, approval_only.clone()).await,
+            [1, 1],
+            "a declared approval handler is read the same way"
+        );
+        // No chain, or no handler of the two timings: nothing is built.
+        assert_eq!(
+            hook_states_seen(false, pre_tool.clone()).await,
+            [0, 0],
+            "an adapter without a decision chain never receives the state"
+        );
+        assert_eq!(
+            hook_states_seen(true, unrelated.clone()).await,
+            [0, 0],
+            "a `stop` handler is not a decision hook"
+        );
+        assert_eq!(
+            hook_states_seen(true, async_pre_tool.clone()).await,
+            [0, 0],
+            "an asynchronous pre_tool is not consulted synchronously"
+        );
+        assert_eq!(
+            hook_states_seen(true, json!([])).await,
+            [0, 0],
+            "an empty hooks array declares nothing"
+        );
     }
 
     // @proves CF-30

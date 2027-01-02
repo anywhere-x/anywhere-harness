@@ -503,9 +503,6 @@ fn decode_commit_head<'a>(
     {
         return Err(StoreError::RequestConflict);
     }
-    if config_seq == 0 {
-        return Err(StoreError::InconsistentState);
-    }
     // `folded_through` is a locked column, so it can already name a batch that
     // committed during the wait while the anchor join above still shows nothing.
     // Rejecting here would turn that same-batch retry into `RequestConflict`

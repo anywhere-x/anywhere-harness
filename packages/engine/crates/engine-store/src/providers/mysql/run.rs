@@ -881,7 +881,10 @@ async fn read_active_snapshot(
         compaction: head.compaction()?,
         // The persisted declaration is the baseline for the next config patch; the
         // Runtime view is recovered from the generation recorded when it was read.
-        config: runtime_config(Some(&decode_config(head.config()?)?))?.ok_or(StoreError::InconsistentState)?,
+        // The configuration is present exactly when the agent has one: a Run
+        // started by a machine delivery before any product input declared one
+        // (D-07) reads with an empty view; either without the other is damaged.
+        config: runtime_config(head.config_declaration()?.as_ref())?.unwrap_or_default(),
         config_seq: state.config_seq,
         tool_state,
         last_model_transport: head.last_model_transport(run_id)?,

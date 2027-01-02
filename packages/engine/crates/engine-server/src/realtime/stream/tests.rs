@@ -1183,6 +1183,65 @@ async fn a_live_frame_is_reauthorized_per_connection_before_delivery() {
     assert_eq!(item["attempt"], 1);
 }
 
+// The re-check before a live frame is not an opening-only formality: every
+// live record on an established connection gets its own authorization read,
+// so a revocation that lands between two records of one Run is honoured by
+// the very next record, with no idle deadline and no newer committed cue
+// involved. This pins the design decision against throttling the per-frame
+// read (a revision- or time-based reuse of the previous watermark would
+// deliver record two here): two connections share one bus pipe, and only
+// this read tells a revoked one from an authorized one.
+// @proves SV-03
+#[tokio::test]
+async fn a_revocation_between_two_live_frames_stops_the_next_frame() {
+    async fn publish(fixture: &Fixture, binding: &crate::message_bus::live::LiveBinding, attempt: u64) {
+        fixture.bus.publish_observation(
+            fixture.target(),
+            ObservationEvent::Live(LiveMutation {
+                binding: binding.clone(),
+                run_id: "shared-run".into(),
+                step: Some(1),
+                operation: LiveChange::Apply(LiveOperation::Put {
+                    item: LiveItem {
+                        key: format!("live:shared-run:1:attempt-{attempt}"),
+                        run_id: "shared-run".into(),
+                        step: 1,
+                        started_at: 1.0,
+                        details: LiveKind::ModelAttempt { attempt },
+                    },
+                }),
+            }),
+        ).await.unwrap();
+    }
+
+    let fixture = Fixture::new().await;
+    let mut stream = fixture.stream(&headers(60.0), None).await;
+    open_preview(&mut stream).await;
+    let target = fixture.target();
+    let challenge = fixture.bus.prepare_live(target).await.unwrap();
+    let binding = fixture.bus.activate_live(target, &challenge, "fixture-lease").await.unwrap();
+
+    // Record one is delivered under the current authorization.
+    publish(&fixture, &binding, 1).await;
+    let first = frame_value(&stream.next_frame().await.unwrap(), "live");
+    assert_eq!(first["op"]["put"]["item"]["attempt"], 1);
+    assert_eq!(stream.live_revision, Some(1));
+
+    // The key rotation lands between the two records, before the next poll.
+    publish(&fixture, &binding, 2).await;
+    let revoked_at = Instant::now();
+    fixture.change_product("UPDATE products SET product_key_version = 2 WHERE id = ?1");
+    let position = stream.position.clone();
+    let outcome = stream.next_frame().await;
+    assert!(
+        matches!(outcome, Err(Finish::Control(Terminal::AccessRevoked))),
+        "the record after the revocation must be refused by its own read: {outcome:?}"
+    );
+    assert!(stream.auth_at > revoked_at, "no idle deadline was reached");
+    assert_eq!(stream.position, position, "a refused record leaves the pipe position");
+    assert_eq!(stream.live_revision, Some(1), "the refused record is not applied to the preview");
+}
+
 // @proves RW-01 SV-03
 #[tokio::test]
 async fn a_lost_rewind_hint_still_requires_replacing_older_timeline_baselines() {
@@ -1264,10 +1323,15 @@ async fn session_stream_reports_revocation_after_releasing_the_subscription() {
 #[tokio::test]
 async fn established_stream_uses_original_versions_after_jwt_expiry() {
     let fixture = Fixture::new().await;
-    let token = headers(2.0);
+    // A token that is valid while the stream opens and has expired half a second later. It
+    // cannot be issued already expired: `fixture.stream` authenticates it (and unwraps), and
+    // `validate` refuses `exp <= now`, so `iat < exp` with a short positive `ttl` is the
+    // smallest token that still lets the stream be established. The store reads the wall
+    // clock (`unixepoch('subsec')`), not the test clock, so the wait is a real one.
+    let token = headers(0.5);
     let mut stream = fixture.stream(&token, None).await;
     open_preview(&mut stream).await;
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(authenticate_product(&fixture.store, &token).await.is_err());
     stream.auth_at = Instant::now();
     stream.heartbeat_at = Instant::now();

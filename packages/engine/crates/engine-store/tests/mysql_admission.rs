@@ -28,7 +28,8 @@ use anywhere_engine_store::{
     store::{
         ArchiveSession, ArchiveStore, ArchiveTarget, ClaimedRun, CreateSessionWithBackground,
         CreationBackground, InboxReceipt,
-        LeaseStore, MessageAdmission, NewSession, PendingMessagePreflight, PreparedUserMessage, ProductSource,
+        LeaseStore, MessageAdmission, NewSession, NormalizedImage, PendingCompactionConfig,
+        PendingMessagePreflight, PreparedUserMessage, ProductSource,
         ReceiptVersions, RunClaimStore, RunIntakeStore, RunWriteGuard, ScheduledAdmission,
         ScheduledAdmissionStore, SessionAdmission, StoreError, WakeTarget, WithdrawPendingInput,
         WithdrawPendingOutcome, WithdrawStore, observe::{InputReceiptStatus, ObserveStore},
@@ -398,6 +399,73 @@ async fn pending_submit_with_the_same_request_id_keeps_the_first_pending_input()
             product: PRODUCT, session_id: &fixture.session, input_request_id: "same",
             expected_arrival: None,
         }).await.unwrap(), WithdrawPendingOutcome::Withdrawn { .. }));
+    })
+    .await;
+}
+
+// @proves RQ-01 SK-03
+#[tokio::test]
+async fn mysql_pending_request_id_keeps_the_first_admission_whatever_the_retry_carries() {
+    // RQ-01, SK-03, shared three-provider contract: product input is
+    // deduplicated by session while it is pending, and the same id returns
+    // the original admission result *and keeps the content of the first
+    // admission*. The pending request number is an idempotency key, not a
+    // content fingerprint: a retry that differs in body, title, configuration,
+    // metadata, attachments or compaction intent is answered with the first
+    // receipt and changes nothing.
+    isolated(|mut fixture| async move {
+        let config = resolvable_config();
+        let (main_agent, first) = fixture.provider.submit_pending_message(fixture.pending("idem-1", &config)).await.unwrap();
+        assert_eq!(main_agent, AGENT);
+        let receipt = delivered(first, Some(fixture.target()));
+        let before = fixture.revisions().await;
+        let metadata = json!({"trace": {"step": [2, 1]}, "tags": []});
+        let image = NormalizedImage {
+            device_id: "test-device".into(),
+            path: format!("/fixture/media/{:0>64x}.png", 0),
+            mime_type: "image/png".into(),
+            filename: "user-image-0.png".into(),
+            size: 1_024,
+            tokens_estimated: Some(64),
+        };
+        let request = fixture.pending("idem-1", &config);
+        // Same content: the original receipt.
+        let (_, same) = fixture.provider.submit_pending_message(request).await.unwrap();
+        assert_eq!(same.admission, MessageAdmission::AlreadyDelivered(receipt));
+        let kept = |scheduled: ScheduledAdmission, label: &str| {
+            assert!(scheduled.wake.is_none() && scheduled.projection.is_none(), "{label}");
+            assert_eq!(scheduled.admission, MessageAdmission::AlreadyDelivered(receipt), "{label}");
+        };
+        // Different body.
+        kept(fixture.provider.submit_pending_message(PreparedUserMessage { body: "different", ..request }).await.unwrap().1, "body");
+        // Different title.
+        kept(fixture.provider.submit_pending_message(PreparedUserMessage { title: Some("different"), ..request }).await.unwrap().1, "title");
+        // Different configuration.
+        kept(fixture.provider.submit_pending_message(PreparedUserMessage { config: &unresolvable_config(), ..request }).await.unwrap().1, "config");
+        // Different metadata.
+        kept(fixture.provider.submit_pending_message(PreparedUserMessage { metadata: metadata.as_object(), ..request }).await.unwrap().1, "metadata");
+        // Different attachments.
+        kept(fixture.provider.submit_pending_message_with_images(request, &[image]).await.unwrap().1, "attachments");
+        // A different input kind under the same id: a compaction instruction.
+        kept(fixture.provider.submit_pending_compaction(request, PendingCompactionConfig::Inherited, Some("keep")).await.unwrap().1, "compaction_intent");
+        assert_eq!(fixture.revisions().await, before, "a kept duplicate bumps nothing");
+        let rows = fixture.pending_rows().await;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].1, "idem-1");
+        let (body, stored_config, stored_metadata, stored_attachments, compaction): (
+            String, String, Option<String>, Option<String>, bool,
+        ) = query_as(
+            "SELECT body COLLATE utf8mb4_0900_ai_ci, config COLLATE utf8mb4_0900_ai_ci,
+                    metadata COLLATE utf8mb4_0900_ai_ci, attachments COLLATE utf8mb4_0900_ai_ci, compaction_intent
+             FROM inbox WHERE session_id = ? AND agent_id = ? AND request_id = ?",
+        )
+        .bind(&fixture.session).bind(AGENT).bind("idem-1")
+        .fetch_one(&mut fixture.observer).await.unwrap();
+        assert_eq!(body, "fixture message");
+        assert_eq!(serde_json::from_str::<Value>(&stored_config).unwrap(), Value::Object(config));
+        assert_eq!(stored_metadata, None, "the first admission carried no metadata");
+        assert_eq!(stored_attachments, None, "the first admission carried no attachments");
+        assert!(!compaction, "the first admission was no compaction instruction");
     })
     .await;
 }

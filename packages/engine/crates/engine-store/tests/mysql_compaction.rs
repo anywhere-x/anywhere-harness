@@ -8,11 +8,11 @@ use anywhere_engine_store::{
         ArchiveSession, ArchiveStore, ArchiveTarget, PendingCompactionConfig,
         CompactionArchive, CompactionHookNote, CompactionOperation,
         CompactionResult, CompactionScope, CompactionStore, CompactionTrigger,
-        CreateSessionWithBackground, CreationBackground, LeaseStore, LeaseToken, MessageAdmission,
-        NewSession, PreparedUserMessage, ProductSource, RunCommit,
+        CreateSessionWithBackground, CreationBackground, LeaseStatus, LeaseStore, LeaseToken,
+        MessageAdmission, NewSession, PreparedUserMessage, ProductSource, RunCommit,
         RunCommitOutcome, RunCommitRow, RunCommitStore, RunIntakeStore, RunPurpose, RunRowKind,
         RunSnapshot, RunVersion, RunWriteGuard, ScheduledAdmission, ScheduledAdmissionStore,
-        SessionAdmission, StoreError,
+        SessionAdmission, StopAgent, StopOutcome, StopStore, StoreError,
         compaction::CompactionInput,
     },
 };
@@ -240,6 +240,92 @@ fn failed() -> CompactionResult {
         model: None,
         usage: None,
     }
+}
+
+// @proves CP-09 R-01 L-05
+#[tokio::test]
+async fn mysql_release_keeps_a_registered_compaction_for_the_takeover() {
+    // CP-09: a Run that ends while it holds a registered compaction hands the
+    // operation to its successor. Releasing the credential expires the claim
+    // and leaves the lease row with its registration. The registration names
+    // its producer, so the successor does not confirm it as its own; the
+    // successor consumes it on the Stop path, which owns the replacement
+    // lease and reads the declaration the row kept.
+    with_mysql(async |mut test| {
+        let session = test.session.clone();
+        let lease = test.token.clone();
+        let original = scope(&session, &lease, test.opened.version, 0);
+        let operation = operation(0, CompactionTrigger::Predictive, None);
+        test.worker.begin_compaction(original, &operation, guard()).await.unwrap();
+        assert!(test.worker.confirm_compaction_started(original, &operation).await.unwrap());
+
+        assert!(
+            test.worker.release_lease(&session, AGENT, &lease).await.unwrap(),
+            "the holder releases a registered claim"
+        );
+        assert!(!test.worker.release_lease(&session, AGENT, &lease).await.unwrap());
+        let registration: Option<Option<String>> = query_scalar(
+            "SELECT compaction FROM lease WHERE session_id = ? AND agent_id = ? AND product_id = ?",
+        )
+        .bind(&session).bind(AGENT).bind(PRODUCT.product_id)
+        .fetch_optional(&mut test.observer).await.unwrap();
+        assert!(
+            registration.is_some_and(|value| value.is_some()),
+            "the lease row keeps the registration for the takeover"
+        );
+        assert!(matches!(
+            test.worker.lease_status(&session, AGENT, &lease).await.unwrap(),
+            LeaseStatus::Lost
+        ));
+
+        let takeover = test.peer.acquire_lease(&session, AGENT, "takeover").await.unwrap().unwrap().token;
+        let resumed = CompactionScope { lease: &takeover, ..original };
+        // The registration names the producer that declared it: the successor
+        // is not that producer, and reading it as its own answers `false`.
+        assert!(!test.peer.confirm_compaction_started(resumed, &operation).await.unwrap());
+        // The Stop path owns the replacement lease and consumes the handover
+        // the release left on the row.
+        let outcome = test.peer.stop_agent(StopAgent {
+            product: PRODUCT,
+            session_id: &session,
+            agent_id: AGENT,
+            holder: "stopper",
+        }).await.unwrap();
+        assert!(matches!(outcome, StopOutcome::Accepted { .. }), "{outcome:?}");
+        // The Stop consumed the handover itself: it committed the interrupted
+        // outcome of the registered operation and cleared the registration
+        // (`interrupt_compaction_for_stop`). A Stop that merely ended the Run
+        // would leave neither the interrupted fact nor clear the row.
+        let contents: Vec<String> = query_scalar(
+            "SELECT content COLLATE utf8mb4_0900_ai_ci FROM journal
+             WHERE session_id = ? AND agent_id = ? AND product_id = ? AND run_id = ?
+               AND type = 'context.compaction'
+             ORDER BY seq",
+        )
+        .bind(&session).bind(AGENT).bind(PRODUCT.product_id).bind(RUN)
+        .fetch_all(&mut test.observer).await.unwrap();
+        let interrupted: Vec<Value> = contents.iter()
+            .map(|content| serde_json::from_str(content).unwrap())
+            .collect();
+        assert_eq!(interrupted.len(), 1, "exactly one compaction outcome: {interrupted:?}");
+        assert_eq!(interrupted[0]["outcome"], "interrupted");
+        assert_eq!(interrupted[0]["operation_id"], operation.operation_id, "the handed-over operation");
+        // The registration is cleared; the Run's release then deleted the row.
+        let registered: i64 = query_scalar(
+            "SELECT COUNT(*) FROM lease
+             WHERE session_id = ? AND agent_id = ? AND product_id = ? AND compaction IS NOT NULL",
+        )
+        .bind(&session).bind(AGENT).bind(PRODUCT.product_id)
+        .fetch_one(&mut test.observer).await.unwrap();
+        assert_eq!(registered, 0, "no lease row still carries the registration");
+        let rows: i64 = query_scalar(
+            "SELECT COUNT(*) FROM lease WHERE session_id = ? AND agent_id = ? AND product_id = ?",
+        )
+        .bind(&session).bind(AGENT).bind(PRODUCT.product_id)
+        .fetch_one(&mut test.observer).await.unwrap();
+        assert_eq!(rows, 0, "the Run's release deleted the row once it carried nothing");
+    })
+    .await;
 }
 
 // @proves V-10 V-17

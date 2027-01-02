@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { availableParallelism, tmpdir } from "node:os";
 import { copyFileSync, existsSync, globSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { basename, delimiter, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { curatedTargetWeights, partitionNodeStage, rustTestBudget, rustTestScheduling, testSlots } from "./rust-test-scheduling.mjs";
+import { curatedTargetWeights, lptShards, partitionNodeStage, rustTestBudget, rustTestScheduling, testSlots } from "./rust-test-scheduling.mjs";
 import {
   cacheChildEnvironment, driverTargetDir, prepareSharedTarget, reclaimLeastRecentlyUsed,
   spawnCacheCargo, spawnCacheCargoSync, spawnCacheChild, spawnCacheChildSync, withCacheUse, workspaceCargoPaths,
@@ -97,11 +97,24 @@ const productDeviceIntegration = {
 // target is gated behind a Cargo feature (see anywhere-engine-server/Cargo.toml) and the suite
 // builds the Device binary first and runs the test in its own stage. Without the feature Cargo
 // neither builds nor runs it, so rust-workspace and rust-fast stay as they are.
+// The one feature set every instrumented `anywhere-engine-server` stage builds the crate with:
+// `engine-server:diagnostics`, `engine-server:p0-exact-fault`, `engine-server:device-receipt:test`
+// and the cluster tier's `cluster:p0-exact-fault` (`clusterModes` below). Cargo keys a crate's
+// artifact by its whole feature set, member by member, and the driver builds with
+// `incremental=false`, so stages on different sets compile and link the whole crate once each.
+// The Device-receipt stage used to pass `node-device-receipt` alone, a feature that enables
+// nothing (`= []` in Cargo.toml) and exists only to gate the test target, and paid a full rebuild
+// for one case (31.1 s measured). Its test starts the Engine with `env_clear()`, so the
+// exact-fault gate is `None` there and the hooks stay inert, exactly as in the diagnostic
+// modules. The `node-device-receipt` member is what makes Cargo build that test target at all.
+const instrumentedServerFeatures = "database-contract-tests,exact-fault-hooks,node-device-receipt";
 const deviceReceipt = {
   // `cargoPackage`/`binary` name what `buildNativeBinary` builds: the Rust Device binary.
   cargoPackage: "anywhere-device-executor", binary: "anywhere-device", variable: "ANYWHERE_TEST_DEVICE_BIN",
-  // `testPackage`/`feature`/`test` name the feature-gated Engine test that spawns it.
-  testPackage: "anywhere-engine-server", feature: "node-device-receipt", test: "node_device_receipt",
+  // `testPackage`/`feature`/`test` name the feature-gated Engine test that spawns it. It builds
+  // with the shared instrumented feature set so its compilation is the one the other two stages
+  // already paid for.
+  testPackage: "anywhere-engine-server", feature: instrumentedServerFeatures, test: "node_device_receipt",
 };
 const options = {
   cwd: resolve(root, "packages/engine"),
@@ -360,7 +373,13 @@ const clusterModes = new Map([
   ["store-contracts", { mode: "--store-contracts", package: "anywhere-engine-store", targets: [] }],
   ["device-endpoint", { mode: "--device-endpoint", package: "anywhere-engine-server", targets: ["device_endpoint_process"] }],
   ["p0-exact-fault", { mode: "--p0-exact-fault", package: "anywhere-engine-server", targets: ["p0_cluster"],
-    features: "database-contract-tests,exact-fault-hooks" }],
+    // The same string the standard tier's three instrumented stages pass, so
+    // `anywhere-engine-server` is compiled once for all four. Cargo keys a
+    // crate's artifact by its whole feature set, member by member, and an
+    // empty feature (`node-device-receipt = []`) still makes a different key:
+    // the shared cache held one build per distinct set. `node-device-receipt`
+    // enables nothing, so the p0 lane's build is unchanged by carrying it.
+    features: instrumentedServerFeatures }],
 ]);
 
 function withClusterCargo(selected, tail, run, fixtureEnv = {}) {
@@ -470,6 +489,43 @@ function shardMatches(cwd, patterns) {
   return [patterns].flat().flatMap(expand);
 }
 
+/** The split `engine-sdk:test` used before per-file history: the known-heavy
+ * file first, then every other file by turn. Kept as the fallback for a run that
+ * has no case counts to balance on. */
+function parityShards(files) {
+  const shards = [[], []];
+  const ordered = [...files].sort((left, right) => Number(right.endsWith("/device-local.test.ts"))
+    - Number(left.endsWith("/device-local.test.ts")));
+  ordered.forEach((file, index) => shards[index % shards.length].push(file));
+  return shards;
+}
+
+/** Each file's case count from the previous suite run, keyed by absolute path,
+ * for `lptShards`. Read from `.harness/results.json` and nowhere else.
+ *
+ * This must be read while that file still holds the previous run: the suite
+ * recorder rewrites it as its first act, before any stage starts, so the counts
+ * are read once when the stages are built, never inside a stage. A missing,
+ * unreadable or differently-shaped file yields `{}`, and `lptShards` then
+ * declines — the caller's parity split runs instead. Only files of `stage` are
+ * returned; a file with no recorded count is left out on purpose, so the
+ * balance is not made on half a picture. */
+function previousCaseCounts(stage) {
+  let evidence;
+  try { evidence = JSON.parse(readFileSync(resolve(root, ".harness/results.json"), "utf8")); }
+  catch { return {}; }
+  const files = evidence?.stages?.find(entry => entry?.name === stage)?.files;
+  if (!files || typeof files !== "object") return {};
+  const counts = {};
+  for (const [file, record] of Object.entries(files)) {
+    const tests = record?.counts?.tests;
+    if (record?.status === "pass" && Number.isSafeInteger(tests) && tests >= 0) {
+      counts[resolve(root, file)] = tests;
+    }
+  }
+  return counts;
+}
+
 /** Resolve a stage's declared process partition against the files this checkout actually
  * selected. The partition itself is `partitionNodeStage`; this expands its patterns. A
  * declared shard that does not exist here (an older tree, or a fixture that still ships one
@@ -528,7 +584,7 @@ async function runShardedNodeStage({ cwd, tests, env, groups, serial, slots }) {
     files, passed: !failed && Object.values(files).every(file => file.status === "pass") };
 }
 
-function nativeStages(name, integration, completedBuilds, { additional = () => [], slots, concurrency } = {}) {
+function nativeStages(name, integration, completedBuilds, { additional = () => [], slots, concurrency, shardCosts } = {}) {
   const artifacts = [integration, ...(integration.companions ?? [])];
   const binaries = {};
   return [
@@ -550,11 +606,17 @@ function nativeStages(name, integration, completedBuilds, { additional = () => [
       // runs the ordinary lanes (including the revoked-Run shard) beside them.
       const env = { ...options.env, ...integration.env, ...binaries };
       if (integration.shardFiles) {
-        const shards = [[], []];
         const files = shardMatches(integration.cwd, patterns);
-        files.sort((left, right) => Number(right.endsWith("/device-local.test.ts"))
-          - Number(left.endsWith("/device-local.test.ts")));
-        files.forEach((file, index) => shards[index % shards.length].push(file));
+        // Two child processes. With the previous run's per-file case counts the
+        // split is longest-first (`lptShards`, heaviest shard listed first);
+        // without them — a first run, or a file the history does not know — it
+        // falls back to the parity split below. That fallback only put the
+        // one known-heavy file first: measured on `18368af` it gave one shard
+        // 165 cases and the other 214, so the second child carried the stage
+        // for the difference. Case count is the weight: the result file records
+        // each file's cases but not its duration.
+        const balanced = lptShards(files, shardCosts, 2);
+        const shards = balanced ?? parityShards(files);
         return runNodeTests({ root, cwd: integration.cwd, patterns, env, spawnChild: spawnCacheChild, slots,
           groups: { files: shards.filter(group => group.length) } });
       }
@@ -878,7 +940,17 @@ async function suiteMain(devPaths) {
     cwd: resolve(root, "packages/engine-sdk"),
     tests: ["tests/*.test.ts", "tests/!(reverse-device-rust|reverse-device-sdk).test.mjs"],
     shardFiles: Boolean(workspaceReady),
-  }, completedBuilds, { slots, concurrency: Math.min(6, budget) });
+  }, completedBuilds, {
+    slots,
+    // Four per shard, eight for the two. This stage runs inside the Rust window
+    // (it starts once Cargo has prepared the workspace targets), and every child
+    // holds `concurrency` shared slots until it exits: at `min(6, budget)` the
+    // two shards took 12 of the 12 slots between them and left the other Node
+    // lanes in that window an average of 1.4 free slots. Eight leaves four.
+    concurrency: Math.min(4, budget),
+    // Read here, while `.harness/results.json` is still the previous run's.
+    shardCosts: workspaceReady ? previousCaseCounts("engine-sdk:test") : {},
+  });
   const sdkEngine = nativeStages("sdk-engine", sdkIntegration, completedBuilds, { slots });
   const buildsOf = (list) => list.filter((stage) => stage.name.endsWith(":cargo-build"));
   const testsOf = (list) => list.filter((stage) => !stage.name.endsWith(":cargo-build"));
@@ -890,18 +962,19 @@ async function suiteMain(devPaths) {
     ["maintenance::delivery::tests::", "maintenance/delivery/tests.rs"],
     ["scheduler::tests::", "scheduler.rs"],
   ]);
-  // Both instrumented stages build `anywhere-engine-server` with this one
-  // feature set, which is also the cluster tier's (`cluster:p0-exact-fault`
-  // and `cluster:device-endpoint`), so a cold cache compiles the crate's
-  // dependencies once for all of them instead of once per set. The exact-fault
+  // Every instrumented stage builds `anywhere-engine-server` with the one
+  // `instrumentedServerFeatures` set defined beside `deviceReceipt` (module
+  // scope, so the Device-receipt stage and the cluster tier's `cluster:p0-exact-fault`
+  // name the same string): all four compile the crate once between them instead of
+  // once per set. The exact-fault
   // hooks are inert unless a process is given `ANYWHERE_ENGINE_EXACT_FAULT`
   // and a target file (engine-store `exact_fault.rs`: the gate is read once
   // and is `None` without the variable, and every call site is a synchronous
   // `pause()` that returns at once), so the diagnostic modules' behaviour is
   // unchanged by them; nothing in the standard tier sets that variable. The
-  // p0 targets use no `database-contract-tests` gate and no rusqlite
-  // hook/trace API, so that feature adds no path to them either.
-  const instrumentedServerFeatures = "database-contract-tests,exact-fault-hooks";
+  // p0 targets and the Device-receipt test use no `database-contract-tests`
+  // gate and no rusqlite hook/trace API, so that feature adds no path to them
+  // either, and the receipt test's Engine starts with `env_clear()`.
   const instrumentedServer = [
     // The complete feature-enabled bin also needs two databases and a Device.
     // cluster:device-endpoint owns that run. Locally require every declared

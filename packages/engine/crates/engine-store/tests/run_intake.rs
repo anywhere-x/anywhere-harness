@@ -11,6 +11,9 @@ use anywhere_engine_store::{
 use rusqlite::{Connection, params};
 use serde_json::{Map, Value, json};
 
+#[path = "support/machine_delivery.rs"]
+mod machine_delivery;
+
 const AGENT: &str = "main";
 const PRODUCT: ProductSource<'static> = ProductSource {
     product_id: "fixture-product",
@@ -655,4 +658,116 @@ fn a_lease_is_not_proof_of_an_existing_or_writable_agent() {
         ));
         assert_eq!(count(&observer, "SELECT count(*) FROM journal"), 1);
     });
+}
+// @proves D-07 R-06
+// @scenario wake-decision@43beb1696f54a838
+#[test]
+fn a_run_started_by_a_machine_delivery_reads_and_intakes_before_any_configuration() {
+    // D-07, shared three-provider contract. When there is no run outcome yet,
+    // a machine delivery carrying the wake flag wakes the idle agent and
+    // starts its Run. No product input has declared a configuration at that
+    // point, so the running row is at `config_seq = 0`: a legal state, and
+    // every read that requires the active Run continues on it. (A provider
+    // that answered `InconsistentState` here refused a Run it had just
+    // started.)
+    current(|| async {
+        let (fixture, mut producer) = Fixture::new().await;
+        let worker = SqliteProvider::open(&fixture.path, NonZeroU16::MIN)
+            .await
+            .unwrap();
+        let observer = fixture.inspect();
+        seed_sqlite_machine_delivery(&observer, &fixture.session, AGENT, PRODUCT.product_id, "scope/main/run/call");
+        let token = producer
+            .acquire_lease(&fixture.session, AGENT, "worker")
+            .unwrap()
+            .unwrap()
+            .token;
+        let opened = worker
+            .open_run(&fixture.session, AGENT, "machine-run", &token)
+            .await
+            .unwrap()
+            .unwrap_or_else(|| panic!("the waking machine delivery must start a Run"));
+        assert_eq!(opened.run_id, "machine-run");
+        assert_eq!(opened.snapshot.config_seq, 0, "no product input declared a configuration yet");
+        assert_eq!(
+            observer
+                .query_row(
+                    "SELECT config_seq FROM view_agent WHERE session_id = ?1 AND agent_id = ?2",
+                    params![fixture.session, AGENT],
+                    |row| row.get::<_, i64>(0),
+                )
+                .unwrap(),
+            0
+        );
+
+        let snapshot = worker
+            .read_run_snapshot(&fixture.session, AGENT, "machine-run", &token)
+            .await
+            .unwrap();
+        assert_eq!(snapshot.version, opened.snapshot.version);
+        assert_eq!(snapshot.config_seq, 0);
+        // The start consumed the waking delivery as its first intake; the
+        // context the Run opened with carries it.
+        assert_eq!(snapshot.context, opened.snapshot.context);
+        assert!(
+            snapshot.context.iter().any(|message| {
+                message["payload"]["origin"]["call_id"] == "scope/main/run/call"
+            }),
+            "the waking machine delivery is the Run's first input"
+        );
+        // The next step boundary reads an empty inbox on the same Run.
+        let intake = worker
+            .intake_step(&fixture.session, AGENT, "machine-run", &token)
+            .await
+            .unwrap();
+        assert!(intake.messages.is_empty());
+        assert_eq!(intake.version, snapshot.version);
+        assert!(intake.config.is_none(), "a machine delivery declares no configuration");
+        assert_eq!(intake.config_seq, 0);
+        // A further machine delivery is read in at the ordinary boundary.
+        seed_sqlite_machine_delivery(&observer, &fixture.session, AGENT, PRODUCT.product_id, "scope/main/run/second");
+        let intake = worker
+            .intake_step(&fixture.session, AGENT, "machine-run", &token)
+            .await
+            .unwrap();
+        assert_eq!(intake.messages.len(), 1);
+        assert_eq!(
+            intake.messages[0]["payload"]["origin"]["call_id"],
+            "scope/main/run/second"
+        );
+        assert_eq!(intake.config_seq, 0);
+        // Another Run is a conflict with the request, never a damaged store.
+        assert!(matches!(
+            worker.read_run_snapshot(&fixture.session, AGENT, "another-run", &token).await,
+            Err(StoreError::RequestConflict)
+        ));
+        assert_eq!(count(&observer, "SELECT count(*) FROM inbox"), 0);
+    });
+}
+
+/// Store the delivery in a SQLite inbox: the synchronous provider's shape.
+fn seed_sqlite_machine_delivery(
+    observer: &Connection,
+    session: &str,
+    agent: &str,
+    product: &str,
+    call_id: &str,
+) {
+    let delivery = machine_delivery::MachineDelivery::completed(call_id);
+    observer
+        .execute(
+            "INSERT INTO inbox (session_id, agent_id, source_key, kind, title, body, wake, config,
+                                request_id, source_principal, origin, input_format, product_id)
+             VALUES (?1, ?2, ?3, 'background_process', ?4, ?5, 1, '{}', ?3, '{}', ?6, 1, ?7)",
+            params![
+                session,
+                agent,
+                delivery.source_key,
+                machine_delivery::TITLE,
+                machine_delivery::BODY,
+                delivery.origin,
+                product
+            ],
+        )
+        .unwrap();
 }

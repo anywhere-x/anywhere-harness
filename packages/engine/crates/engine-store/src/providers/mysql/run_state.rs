@@ -1,6 +1,6 @@
 use std::{num::NonZeroU64, time::Instant};
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 use sqlx_core::{query::query, query_builder::QueryBuilder, query_scalar::query_scalar, row::Row};
 use sqlx_mysql::{MySql, MySqlConnection, MySqlRow};
 
@@ -301,11 +301,19 @@ impl RunSnapshotHead {
         Ok(seq)
     }
 
-    pub(super) fn config(&self) -> Result<&str, StoreError> {
-        self.row
-            .try_get::<Option<&str>, _>("config")
-            .map_err(backend)?
-            .ok_or(StoreError::InconsistentState)
+    /// The agent's persisted configuration for a snapshot read, present
+    /// exactly when the agent has a configuration position: a Run started by
+    /// a machine delivery before any product input declared a configuration
+    /// (D-07) has none. A configuration without a position, or a position
+    /// without its configuration, is a damaged row.
+    pub(super) fn config_declaration(&self) -> Result<Option<Map<String, Value>>, StoreError> {
+        let raw: Option<&str> = self.row.try_get("config").map_err(backend)?;
+        if raw.is_some() != (self.state.config_seq != 0) {
+            return Err(StoreError::InconsistentState);
+        }
+        raw.map(serde_json::from_str)
+            .transpose()
+            .map_err(|_| StoreError::InconsistentState)
     }
 
     pub(super) fn tool_sources_summary(&self) -> Result<Option<&str>, StoreError> {
@@ -498,14 +506,9 @@ fn decode_compaction_state(
     .checked_for_run(version, step, has_open_model)
 }
 
+/// The shared active-Run guard (`store::run::require_active_run`).
 pub(super) fn require_active(state: &AgentState, run_id: &str) -> Result<(), StoreError> {
-    if state.status != "running" || state.run_id.as_deref() != Some(run_id) {
-        return Err(StoreError::RequestConflict);
-    }
-    if state.config_seq == 0 {
-        return Err(StoreError::InconsistentState);
-    }
-    Ok(())
+    crate::store::run::require_active_run(&state.status, state.run_id.as_deref(), run_id)
 }
 
 pub(super) async fn read_open_pointers(
@@ -536,7 +539,7 @@ fn decode_open_pointers(
     if state.open_model_seq.is_none() {
         return Ok(None);
     }
-    OpenPointers::decode(
+    crate::store::run::decode_open_pointers(
         state.open_model_seq,
         row.try_get("open_model_outcome").map_err(backend)?,
         row.try_get("open_tools").map_err(backend)?,

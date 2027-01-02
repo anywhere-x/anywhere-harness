@@ -323,10 +323,6 @@ impl Counters {
         self.lease_status_unlabeled.load(Ordering::Relaxed)
     }
 
-    fn parent_revision_reads(&self) -> usize {
-        self.parent_revision.load(Ordering::Relaxed)
-    }
-
     fn live_lease_reads(&self) -> usize {
         self.lease_status_live.load(Ordering::Relaxed)
     }
@@ -2412,14 +2408,6 @@ impl WorkflowFixture {
             .await
             .unwrap();
         fixture
-    }
-
-    fn target<'a>(&'a self, agent: &'a str) -> WakeTarget {
-        WakeTarget {
-            session_id: self.session.clone(),
-            agent_id: agent.to_owned(),
-            product_id: PRODUCT.product_id.to_owned(),
-        }
     }
 
     fn authority<'a>(&'a self, target: &'a WakeTarget, stop: &'a StopSignal) -> CountingAuthority<'a> {

@@ -1,5 +1,8 @@
 -- Running and idle are disjoint. Trim each stream of distinct agent identities
 -- before merging.
+-- A wake template. The two idle-wake placeholders are rendered from the
+-- provider's one idle-wake predicate (providers/postgres/delivery_intake.rs,
+-- idle_wake_input!); no copy of that predicate is written here.
 WITH candidates AS MATERIALIZED (
     SELECT session_id, agent_id, product_id FROM (
         (SELECT a.session_id, a.agent_id, a.product_id FROM view_agent AS a
@@ -15,13 +18,12 @@ WITH candidates AS MATERIALIZED (
         UNION ALL
         (SELECT DISTINCT ON (i.session_id, i.agent_id, i.product_id)
                 i.session_id, i.agent_id, i.product_id
-         FROM inbox AS i WHERE i.wake
-           AND i.kind IN ('user_message', 'subagent_message', 'subagent_result', 'background_process')
+         FROM inbox AS i WHERE {idle_wake_row}
            AND EXISTS (
                SELECT 1 FROM view_agent AS a WHERE a.session_id = i.session_id AND a.agent_id = i.agent_id
                  AND a.product_id = i.product_id
                  AND a.creation_state = 'created' AND a.status = 'idle'
-                 AND (i.kind = 'user_message' OR COALESCE(a.last_outcome = 'completed', true))
+                 AND {idle_wake_outcome}
            )
            AND NOT EXISTS (SELECT 1 FROM archive_block AS b
                            WHERE b.product_id = i.product_id AND b.session_id = i.session_id)

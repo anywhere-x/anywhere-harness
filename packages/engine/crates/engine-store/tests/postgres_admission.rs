@@ -11,7 +11,8 @@ use anywhere_engine_store::{
     store::{
         ArchiveSession, ArchiveStore, ArchiveTarget, CreateSessionWithBackground,
         CreationBackground, InboxReceipt, LeaseStore,
-        MessageAdmission, NewSession, PendingMessagePreflight, PreparedUserMessage, ProductSource,
+        MessageAdmission, NewSession, NormalizedImage, PendingCompactionConfig, PendingMessagePreflight,
+        PreparedUserMessage, ProductSource,
         ReceiptVersions, RunIntakeStore, ScheduledAdmission, ScheduledAdmissionStore,
         SessionAdmission, StopAgent, StopStore, StoreError, WakeTarget, WithdrawPendingInput,
         WithdrawPendingOutcome, WithdrawStore, observe::{InputReceiptStatus, ObserveStore},
@@ -403,6 +404,74 @@ async fn postgres_pending_submit_with_the_same_request_id_keeps_the_first_pendin
         assert_eq!(inbox_state(&mut observer, &session).await, (1, 1, 2, 2, 2));
     })
     .await;
+}
+
+// @proves RQ-01 SK-03
+#[tokio::test]
+async fn postgres_pending_request_id_keeps_the_first_admission_whatever_the_retry_carries() {
+    // RQ-01, SK-03, shared three-provider contract: product input is
+    // deduplicated by session while it is pending, and the same id returns
+    // the original admission result *and keeps the content of the first
+    // admission*. The pending request number is an idempotency key, not a
+    // content fingerprint: a retry that differs in body, title, configuration,
+    // metadata, attachments or compaction intent is answered with the first
+    // receipt and changes nothing.
+    isolated(|mut fixture| async move {
+        let config = declaration();
+        let mut other = declaration();
+        other["agent"] = serde_json::json!({"model_policy": {"model_id": "other"}});
+        let request = message(&fixture.session, "idem-1", &config);
+        let receipt = delivered(
+            fixture.provider.submit_pending_message(request).await.unwrap().1,
+            Some(target(&fixture.session)),
+        );
+        let before = inbox_state(&mut fixture.observer, &fixture.session).await;
+        let metadata = serde_json::json!({"trace": {"step": [2, 1]}, "tags": []});
+        let image = NormalizedImage {
+            device_id: "test-device".into(),
+            path: format!("/fixture/media/{:0>64x}.png", 0),
+            mime_type: "image/png".into(),
+            filename: "user-image-0.png".into(),
+            size: 1_024,
+            tokens_estimated: Some(64),
+        };
+        // Same content: the original receipt.
+        let (_, same) = fixture.provider.submit_pending_message(request).await.unwrap();
+        assert_eq!(same.admission, MessageAdmission::AlreadyDelivered(receipt));
+        let kept = |scheduled: ScheduledAdmission, label: &str| {
+            assert!(scheduled.wake.is_none() && scheduled.projection.is_none(), "{label}");
+            assert_eq!(scheduled.admission, MessageAdmission::AlreadyDelivered(receipt), "{label}");
+        };
+        // Different body.
+        kept(fixture.provider.submit_pending_message(PreparedUserMessage { body: "different", ..request }).await.unwrap().1, "body");
+        // Different title.
+        kept(fixture.provider.submit_pending_message(PreparedUserMessage { title: Some("different"), ..request }).await.unwrap().1, "title");
+        // Different configuration.
+        kept(fixture.provider.submit_pending_message(PreparedUserMessage { config: &other, ..request }).await.unwrap().1, "config");
+        // Different metadata.
+        kept(fixture.provider.submit_pending_message(PreparedUserMessage { metadata: metadata.as_object(), ..request }).await.unwrap().1, "metadata");
+        // Different attachments.
+        kept(fixture.provider.submit_pending_message_with_images(request, &[image]).await.unwrap().1, "attachments");
+        // A different input kind under the same id: a compaction instruction.
+        kept(fixture.provider.submit_pending_compaction(request, PendingCompactionConfig::Inherited, Some("keep")).await.unwrap().1, "compaction_intent");
+        assert_eq!(inbox_state(&mut fixture.observer, &fixture.session).await, before, "a kept duplicate writes nothing");
+        let rows = pending_rows(&mut fixture.observer, &fixture.session).await;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].1, "idem-1");
+        let (body, stored_config, stored_metadata, stored_attachments, compaction): (
+            Vec<u8>, String, Option<String>, Option<String>, bool,
+        ) = query_as(
+            "SELECT body, config, metadata, attachments, compaction_intent FROM inbox
+             WHERE session_id = $1 AND agent_id = $2 AND request_id = $3",
+        )
+        .bind(&fixture.session).bind(AGENT).bind("idem-1")
+        .fetch_one(&mut fixture.observer).await.unwrap();
+        assert_eq!(body, b"idem-1");
+        assert_eq!(serde_json::from_str::<Value>(&stored_config).unwrap(), Value::Object(config));
+        assert_eq!(stored_metadata, None, "the first admission carried no metadata");
+        assert_eq!(stored_attachments, None, "the first admission carried no attachments");
+        assert!(!compaction, "the first admission was no compaction instruction");
+    }).await;
 }
 
 #[tokio::test]
